@@ -15,6 +15,8 @@ and check that:
 - a write that lands while the record is built, before or after the build read its rows, is
   never kept as "unchanged": the check that saw it, or the next one, builds again;
 - a version that cannot be read keeps nothing;
+- a build one of whose reads failed (a section frozen as unavailable, a Sample QC note of a
+  failed read) keeps nothing;
 - a worker keeps at most ``MAX_KEPT_CHECKS`` records of a fingerprint per section;
 - the sign-out and the signed record never read a kept record.
 """
@@ -195,6 +197,21 @@ def test_a_degraded_build_with_unavailable_section_is_never_cached(world: _World
     world.body = quiet_body()
     recovered = _check(signed)
     assert recovered["matches"] is True
+    assert world.builds == 2
+
+
+@pytest.mark.parametrize("note", sorted(check.READ_FAILURE_NOTES))
+def test_a_build_whose_sample_qc_read_failed_is_never_kept(world: _World, note: str) -> None:
+    """A Sample QC read that failed is frozen as a note of the report, which no version moves:
+    the next check builds the record again, and reads what the failed read could not."""
+    signed = quiet_body()
+    world.body["sample_qc"] = {**world.body["sample_qc"], "notes": [note]}
+    first = _check(signed)
+    assert first["matches"] is False and "sample_qc" in first["changed_sections"]
+    assert world.builds == 1
+
+    world.body = quiet_body()
+    assert _check(signed)["matches"] is True
     assert world.builds == 2
 
 

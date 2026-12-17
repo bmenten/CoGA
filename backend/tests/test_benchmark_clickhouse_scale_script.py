@@ -70,6 +70,38 @@ def test_the_measured_families_are_two_trios_and_a_singleton() -> None:
     assert searched_trio != overwritten
 
 
+@pytest.mark.asyncio
+async def test_the_carrier_summary_step_stands_in_for_the_parts_the_app_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The benchmark imports the app as the backend's own process does.
+    from app.services import variant_carrier_state as state
+    from app.services import variant_carrier_summary as summary
+
+    # Each part the step replaces is a name the app holds (put back after the test), and the
+    # step reads the states and the contributions where the app keeps them.
+    for module, name in ((state, "_desired_states"), (summary, "_summary_session"), (summary, "_try_lock_family")):
+        monkeypatch.setattr(module, name, getattr(module, name))
+    assert callable(state.applied_contributions) and callable(summary._refresh_family)
+
+    async def never_written(_assembly_name: str, _family_uuids: Any) -> dict[str, str]:
+        return {}
+
+    monkeypatch.setattr(state, "_data_versions", never_written)
+    families = bench.cohort_families(bench.CohortModel(), 4, projects=4)
+    bench.stub_carrier_summary_postgres(families)
+
+    states = await state.family_states(
+        None,  # type: ignore[arg-type]
+        "bench-assembly",
+        bench.ASSEMBLY,
+        [family.family_uuid for family in families],
+    )
+
+    assert {family_uuid: (read.projects, read.shown_samples, read.shared_samples) for family_uuid, read in states.items()} == {
+        family.family_uuid: ((family.project_uuid,), tuple(sorted(sample.sample_id for sample in family.samples)), ())
+        for family in families
+    }
+
+
 @pytest.mark.parametrize("chromosome", bench.CHROMOSOMES)
 def test_the_generated_xpos_ranks_chromosomes_as_the_storage_does(chromosome: str) -> None:
     rank = bench.CHROMOSOMES.index(chromosome) + 1

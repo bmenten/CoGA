@@ -27,6 +27,7 @@ import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import { clampRegionWindow, roiOnAssembly, searchWithResolvedProject, useTrackWidth } from './viewerShared';
 import { apiPath, raw } from '../../lib/apiPath';
 import { isSmallVariantListPage } from '../families/smallVariantResultUtils';
+import { LIST_SORT_PARAMS } from '../families/variantListSort';
 import { routePath } from '../../lib/routePath';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import { trackFilterPairs, trackFiltersFromParams } from '../../lib/trackQuery';
@@ -120,12 +121,13 @@ const ChromosomeViewPage: React.FC = () => {
     params.delete('project_id');
     params.delete('sample');
     params.delete('sample_filter');
-    // The list's own page and ranking are not filters: a track reads its window from the first row.
+    // The list's own page, ranking and sort are not filters: a track reads its window from the first row.
     params.delete('page');
     params.delete('page_size');
     params.delete('origin');
     params.delete('prioritize');
     params.delete('rank_by');
+    LIST_SORT_PARAMS.forEach((key) => params.delete(key));
     return trackFiltersFromParams(params);
   }, [location.search]);
 

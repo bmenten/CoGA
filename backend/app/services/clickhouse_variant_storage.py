@@ -399,6 +399,9 @@ async def insert_structural_variant_records(
     project_ids: Sequence[str],
     records: Sequence[StructuralVariantRecord],
 ) -> None:
+    """Store the family's SV ``records``: each one's details row, its key and its entries row
+    in each project, then its ``cohort_sites`` rows. Rows are stored from the first insert on,
+    so the family's SV data version moves whether or not the rest was stored."""
     await ensure_clickhouse_variant_tables(assembly_name)
     detail_rows, lookup_rows, entry_rows = _structural_variant_entry_rows(
         assembly_name,
@@ -406,7 +409,9 @@ async def insert_structural_variant_records(
         project_ids,
         records,
     )
-    if detail_rows:
+    if not entry_rows:
+        return
+    try:
         await _execute(
             f"""
             INSERT INTO {_structural_table_name(assembly_name, 'variants/details')} (
@@ -428,12 +433,10 @@ async def insert_structural_variant_records(
             """,
             data=detail_rows,
         )
-    if lookup_rows:
         await _execute(
             f"INSERT INTO {_structural_table_name(assembly_name, 'key_lookup')} (family_guid, variantId, source, key) VALUES",
             data=lookup_rows,
         )
-    if entry_rows:
         await _execute(
             f"""
             INSERT INTO {_structural_table_name(assembly_name, 'entries')} (
@@ -461,6 +464,7 @@ async def insert_structural_variant_records(
             data=entry_rows,
         )
         await _write_family_cohort_sites(assembly_name, family_uuid, keys=sorted({row[0] for row in entry_rows}))
+    finally:
         await bump_family_structural_variant_data_version(assembly_name, family_uuid)
 
 

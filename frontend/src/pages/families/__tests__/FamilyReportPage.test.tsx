@@ -4244,6 +4244,24 @@ describe('FamilyReportPage', () => {
       expect(apiMock.post.mock.calls[0][1]).toMatchObject({ analysis_type: 'short_read_wgs' });
     });
 
+    // The answer of a sign-out is shown for the analysis chosen: no other can be chosen until it came.
+    it('keeps the analysis chosen while its sign-out is under way', async () => {
+      serveAnalyses(['long_read_wgs', 'short_read_wgs'], [analysisEntry(1, 'long_read_wgs')]);
+      let fail: (reason: unknown) => void = () => undefined;
+      apiMock.post.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));
+      renderPage(undefined, '/families/F1/report?view=live');
+
+      const choice = await screen.findByRole('combobox', { name: 'Analysis to sign out' });
+      expect(choice).toBeEnabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Amend sign-out of the long-read WGS' }));
+      await waitFor(() => expect(apiMock.post).toHaveBeenCalled());
+      expect(choice).toBeDisabled();
+
+      // A sign-out that failed says so for the analysis it was of, which can then be changed.
+      await act(async () => fail(new Error('the request failed')));
+      await waitFor(() => expect(choice).toBeEnabled());
+    });
+
     // Each analysis's own annotation and pipeline versions: the live page shows every analysis's
     // data, each built with its own.
     it('names the versions of each analysis in the live report footer', async () => {

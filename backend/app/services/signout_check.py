@@ -55,6 +55,7 @@ from .report_signout_service import (
     resolve_signout_analysis,
     snapshot_gaps,
 )
+from .sample_integrity_service import READ_FAILURE_NOTES
 from .signed_record_findings import paraphase_catalogue_identity
 from .signed_record_nipt import is_nipt_family
 from .signed_record_sections import RECORD_SECTIONS
@@ -239,7 +240,7 @@ async def _record_fingerprints(
             analysis_type=analysis,
             include_package_source_changes=False,
         )
-    if snapshot_gaps(record):
+    if snapshot_gaps(record) or READ_FAILURE_NOTES.intersection(record.sample_qc.notes):
         had_gaps.append(True)
     return MappingProxyType(
         {section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS}
@@ -265,8 +266,8 @@ async def _kept_record_fingerprints(
     had_gaps: list[bool] = []
 
     async def _after_version() -> str:
-        # Never cache a degraded build whose guarded sections hit a transient failure:
-        # returning a fresh nonce makes KeptComputations serve this response without keeping it.
+        # A build one of whose reads failed (a section frozen as unavailable, a Sample QC
+        # note of a failed read) is answered and never kept: a value no other read gives.
         if had_gaps:
             return f"gapped:{secrets.token_hex(8)}"
         return await _input_versions(context, nipt)

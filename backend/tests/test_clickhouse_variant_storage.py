@@ -946,6 +946,30 @@ async def test_an_insert_bumps_the_version_only_when_entries_were_written(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failing", ["SV/variants/details", "SV/key_lookup", "SV/entries", "SV/cohort_sites"])
+async def test_an_sv_insert_that_fails_still_moves_the_sv_data_version(
+    clickhouse: _ClickHouse, monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    # A statement that fails may have stored its rows, and the ones before it did: a result
+    # kept under the version before the insert is not served for the rows as they are now.
+    monkeypatch.setattr(
+        cvs, "_structural_variant_entry_rows", lambda *a, **k: ([("detail",)], [("lookup",)], [(7, "entry")])
+    )
+
+    def answer(query: str) -> Any:
+        if query.lstrip().startswith("INSERT INTO") and f"{failing}`" in query:
+            raise RuntimeError("the insert failed")
+        return []
+
+    clickhouse.answer = answer
+    with pytest.raises(RuntimeError, match="the insert failed"):
+        await cvs.insert_structural_variant_records("GRCh38", "fam-1", ["p1"], ["record"])
+
+    assert len(_version_bumps(clickhouse, _SV_VERSION)) == 1
+    assert _SV_VERSION in clickhouse.sent[-1].query
+
+
+@pytest.mark.asyncio
 async def test_each_bump_writes_a_fresh_random_token(clickhouse: _ClickHouse) -> None:
     await cvs.bump_family_small_variant_data_version("GRCh38", "fam-1")
     await cvs.bump_family_small_variant_data_version("GRCh38", "fam-1")

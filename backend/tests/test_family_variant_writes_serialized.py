@@ -1391,6 +1391,45 @@ async def test_an_imports_hold_of_its_family_is_checked_as_its_variant_writes_ar
 
 
 @pytest.mark.asyncio
+async def test_an_imports_holds_are_checked_without_waiting_while_it_waits_for_another_writer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    postgres = _Postgres()
+    held = postgres.session("import")
+    monkeypatch.setattr(family_variant_write_lock, "get_postgres_sessionmaker", lambda: lambda: held)
+    # Another writer of the family (an upload, a project copy) holds its variant-write locks.
+    other = postgres.session("other writer")
+    await lock_family_variant_writes(other, _FAMILY, VARIANT_TYPES)  # type: ignore[arg-type]
+    holds_variant_writes, may_end = asyncio.Event(), asyncio.Event()
+
+    async def connection_lost(_statement: Any, _params: Any = None) -> Any:
+        raise ConnectionError("server closed the connection")
+
+    with watch_family_variant_holds() as check:
+
+        async def the_import() -> None:
+            async with hold_family_import("FAM1"):
+                async with hold_family_variant_writes(_FAMILY):
+                    holds_variant_writes.set()
+                    await may_end.wait()
+
+        run = asyncio.create_task(the_import())
+        await asyncio.sleep(0.05)
+        assert not holds_variant_writes.is_set()
+        # The import waits on its import lock's connection: the check answers, and takes the
+        # wait for no lost connection.
+        await asyncio.wait_for(check(), timeout=1)
+        await other.rollback()
+        await asyncio.wait_for(holds_variant_writes.wait(), timeout=1)
+        # Once it holds the locks, the connection is checked again.
+        held.execute = connection_lost  # type: ignore[method-assign]
+        with pytest.raises(VariantWriteHoldLost, match="import lock"):
+            await check()
+        may_end.set()
+        await asyncio.wait_for(run, timeout=1)
+
+
+@pytest.mark.asyncio
 async def test_a_hold_whose_connection_is_lost_keeps_the_blocks_outcome(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
