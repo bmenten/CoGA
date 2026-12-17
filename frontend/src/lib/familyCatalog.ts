@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
 import api from './api';
 import { apiPath, raw } from './apiPath';
-import type { FamilyCatalogPageOut } from './apiSchema.generated';
+import type { FamilyCatalogFiltersOut, FamilyCatalogPageOut } from './apiSchema.generated';
 
 /** The orders `GET /families` lists families in; family ID breaks every tie. */
 export type FamilyCatalogSort = 'family_id' | 'created_at' | 'samples';
@@ -14,10 +14,20 @@ export const FAMILY_CATALOG_PAGE_SIZE = 50;
 export const FAMILY_SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Which families a catalogue list reads: those matching `search` (a family ID, a sample ID or a
- * project name), of one project, or linked to none; in `sort` order.
+ * What the catalogue's filters narrow it to: a status (by key), an assignee and a reviewer (by
+ * user ID). Unset, a filter lets every family through.
  */
-export interface FamilyCatalogScope {
+export interface FamilyCatalogFilters {
+  status?: string;
+  assignedTo?: string;
+  reviewedBy?: string;
+}
+
+/**
+ * Which families a catalogue list reads: those matching `search` (a family ID, a sample ID or a
+ * project name) and the filters, of one project, or linked to none; in `sort` order.
+ */
+export interface FamilyCatalogScope extends FamilyCatalogFilters {
   search?: string;
   projectId?: string;
   unassigned?: boolean;
@@ -30,6 +40,9 @@ function catalogParams(scope: FamilyCatalogScope, page: number, pageSize: number
   if (scope.search) params.set('search', scope.search);
   if (scope.projectId) params.set('project_id', scope.projectId);
   if (scope.unassigned) params.set('unassigned', 'true');
+  if (scope.status) params.set('status', scope.status);
+  if (scope.assignedTo) params.set('assigned_to', scope.assignedTo);
+  if (scope.reviewedBy) params.set('reviewed_by', scope.reviewedBy);
   if (scope.sort) params.set('sort', scope.sort);
   if (scope.descending) params.set('descending', 'true');
   return params;
@@ -48,6 +61,17 @@ export function familyCatalogQuery(scope: FamilyCatalogScope, page: number, page
     placeholderData: keepPreviousData,
   });
 }
+
+/**
+ * What the catalogue's filters offer (`GET /family-catalog/filters`): each status, assignee and
+ * reviewer set on a family the caller can see. Under `['families', …]`, so a family's changed
+ * status or assignee refreshes it with the lists.
+ */
+export const familyCatalogFiltersQuery = queryOptions({
+  queryKey: ['families', 'catalog-filters'],
+  queryFn: async (): Promise<FamilyCatalogFiltersOut> =>
+    (await api.get<FamilyCatalogFiltersOut>(apiPath`/family-catalog/filters`)).data,
+});
 
 export interface FamilyCatalogPage {
   data: FamilyCatalogPageOut | undefined;

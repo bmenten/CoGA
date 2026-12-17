@@ -16,13 +16,20 @@ from fastapi.testclient import TestClient
 from backend.app.core.postgres import get_postgres_session
 from backend.app.main import app
 from backend.app.routers import families as families_router
-from backend.app.schemas import FamilyCatalogPageOut
+from backend.app.routers import lookups as lookups_router
+from backend.app.schemas import FamilyCatalogFiltersOut, FamilyCatalogPageOut
 from backend.app.services import family_catalog
 from backend.app.services.access_control import CurrentUser, RecordNotVisible
-from backend.app.services.family_catalog import FamilyCatalogQuery, list_family_catalog_page
+from backend.app.services.family_catalog import (
+    FamilyCatalogQuery,
+    list_family_catalog_filters,
+    list_family_catalog_page,
+)
 
 PROJECT = "11111111-1111-4111-8111-111111111111"
 OTHER = "22222222-2222-4222-8222-222222222222"
+WORKER = "33333333-3333-4333-8333-333333333333"
+CHECKER = "44444444-4444-4444-8444-444444444444"
 
 
 def _user(role: str, projects: list[str] | None = None) -> CurrentUser:
@@ -85,6 +92,26 @@ def test_the_route_hands_the_service_the_request_with_a_canonical_project(asked)
     assert queries[-1] == FamilyCatalogQuery(page=1, page_size=50)
 
 
+def test_the_route_hands_the_service_the_filters_with_canonical_user_ids(asked) -> None:
+    client, queries = asked
+    response = client.get(
+        "/api/families",
+        params={"status": "solved", "assigned_to": WORKER.upper(), "reviewed_by": CHECKER},
+    )
+    assert response.status_code == 200
+    assert queries == [
+        FamilyCatalogQuery(page=1, page_size=50, status="solved", assigned_to=WORKER, reviewed_by=CHECKER)
+    ]
+
+
+@pytest.mark.parametrize("param", ["assigned_to", "reviewed_by"])
+def test_a_user_filter_that_spells_no_uuid_is_refused(asked, param: str) -> None:
+    client, queries = asked
+    response = client.get("/api/families", params={param: "PROBAND"})
+    assert (response.status_code, response.json()) == (400, {"detail": "Invalid user id"})
+    assert queries == []
+
+
 @pytest.mark.parametrize(
     "params",
     [
@@ -93,6 +120,8 @@ def test_the_route_hands_the_service_the_request_with_a_canonical_project(asked)
         {"page_size": 0},
         {"page_size": family_catalog.FAMILY_CATALOG_MAX_PAGE_SIZE + 1},
         {"search": "x" * 201},
+        {"status": ""},
+        {"status": "x" * 201},
     ],
 )
 def test_the_route_refuses_what_it_does_not_list(asked, params: dict[str, Any]) -> None:
@@ -172,6 +201,80 @@ def test_a_superuser_reads_every_family_and_anyone_else_their_projects_only() ->
     own = _page(_user("analyst", [PROJECT]), FamilyCatalogQuery(page=1, page_size=50))
     assert [str(value) for value in own.statements[0][1]["visible_project_ids"]] == [PROJECT]
     assert own.statements[0][1]["pattern"] is None
+
+
+def test_the_page_binds_the_filters() -> None:
+    session = _page(
+        _user("admin"),
+        FamilyCatalogQuery(page=1, page_size=50, status="solved", assigned_to=WORKER, reviewed_by=CHECKER),
+    )
+    for statement, params in session.statements:
+        assert "st.key = CAST(:status AS text)" in statement
+        assert (params["status"], params["assigned_to"], params["reviewed_by"]) == ("solved", WORKER, CHECKER)
+    unfiltered = _page(_user("admin"), FamilyCatalogQuery(page=1, page_size=50))
+    assert {(params["status"], params["assigned_to"], params["reviewed_by"]) for _, params in unfiltered.statements} == {
+        (None, None, None)
+    }
+
+
+def test_the_filters_offer_each_status_and_person_set_on_a_visible_family() -> None:
+    worker = {"id": WORKER, "username": "worker", "email": "worker@example.org", "first_name": "Wim", "last_name": ""}
+    checker = {"id": CHECKER, "username": "checker", "email": "checker@example.org", "first_name": "", "last_name": ""}
+
+    class _FilterSession(_Session):
+        async def execute(self, statement: Any, params: dict[str, Any]) -> _Result:
+            self.statements.append((str(statement), params))
+            if "family_statuses" in str(statement).split("WHERE")[0]:
+                return _Result([{"key": "solved", "label": "Solved", "color": "#1f9d57", "sort_order": 1}])
+            return _Result([worker, checker] if "u.id = f.assigned_to_id" in str(statement) else [checker])
+
+    session = _FilterSession()
+    offered = asyncio.run(list_family_catalog_filters(session, _user("analyst", [PROJECT])))  # type: ignore[arg-type]
+    assert offered.model_dump() == {
+        "statuses": [{"key": "solved", "label": "Solved", "color": "#1f9d57"}],
+        "assigned_to": [worker, checker],
+        "reviewed_by": [checker],
+    }
+    # Every statement reads the analyst's projects only, with no other condition bound.
+    assert len(session.statements) == 3
+    for _, params in session.statements:
+        assert [str(value) for value in params["visible_project_ids"]] == [PROJECT]
+        assert {key: value for key, value in params.items() if key != "visible_project_ids"} == {
+            "project_id": None,
+            "unassigned": False,
+            "pattern": None,
+            "status": None,
+            "assigned_to": None,
+            "reviewed_by": None,
+        }
+
+
+def test_the_filters_route_answers_with_what_the_service_offers(monkeypatch: pytest.MonkeyPatch) -> None:
+    offered = FamilyCatalogFiltersOut(statuses=[], assigned_to=[], reviewed_by=[])
+    users: list[CurrentUser] = []
+
+    async def filters(session: Any, user: CurrentUser) -> FamilyCatalogFiltersOut:
+        users.append(user)
+        return offered
+
+    async def session() -> Any:
+        yield object()
+
+    async def user() -> CurrentUser:
+        return _user("viewer", [PROJECT])
+
+    original = dict(app.dependency_overrides)
+    app.state.skip_startup_tasks = True
+    app.dependency_overrides[get_postgres_session] = session
+    app.dependency_overrides[lookups_router.get_current_user] = user
+    monkeypatch.setattr(lookups_router, "list_family_catalog_filters", filters)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/family-catalog/filters")
+    finally:
+        app.dependency_overrides = original
+    assert (response.status_code, response.json()) == (200, {"statuses": [], "assigned_to": [], "reviewed_by": []})
+    assert [user.role for user in users] == ["viewer"]
 
 
 def test_another_project_is_refused_before_any_statement() -> None:

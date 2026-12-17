@@ -6,7 +6,9 @@ the families:
 * A1 (ALPHA; PROBAND, MOTHER, and an inactive FATHER1), A2 (ALPHA; PROBAND), A3 (ALPHA; no
   member), PCT% (ALPHA; PROBAND), whose ID holds a ``%``;
 * AB (ALPHA, BETA and HIDDEN; PROBAND, MOTHER);
-* H (HIDDEN; PROBAND), U (no project; PROBAND).
+* H (HIDDEN; PROBAND), U (no project; PROBAND);
+
+and the statuses, assignees and reviewers of ``_WORKFLOW``.
 
 An analyst of ALPHA and BETA and an administrator read them. The checks: paging in a stable
 order with the totals of every match; each sort, family ID breaking ties; the search by family
@@ -15,7 +17,8 @@ project name the caller can see, with ``%`` and ``_`` taken literally; a family 
 analyst's projects is never listed or counted, not by its sample nor by its hidden project's
 name, and a row lists only the projects the caller can see; another project answers 404 as an
 unknown one does; the
-families in no project; and the counts of the project list.
+families in no project; the filters by status, assignee and reviewer, and what they offer the
+analyst (never what only a hidden family holds); and the counts of the project list.
 
 Everything the test made is removed at the end. Skipped unless ``RUN_INTEGRATION=1`` (see
 conftest.py).
@@ -49,6 +52,17 @@ _FAMILIES: dict[str, tuple[list[str], list[tuple[str, bool]], int]] = {
 }
 
 
+# Family → its status, assignee and reviewer (None: unset). OPEN comes before SOLVED in the
+# status catalogue.
+_WORKFLOW: dict[str, tuple[str, str, str | None]] = {
+    "A1": ("SOLVED", "WORKER", "CHECKER"),
+    "A2": ("OPEN", "CHECKER", None),
+    "AB": ("SOLVED", "WORKER", None),
+    "H": ("HIDDENONLY", "OUTSIDER", "OUTSIDER"),
+}
+_STATUS_ORDER = {"OPEN": 10, "SOLVED": 20, "HIDDENONLY": 30}
+
+
 def _user(role: str, projects: list[str]) -> Any:
     from backend.app.services.access_control import CurrentUser
 
@@ -63,6 +77,23 @@ def _user(role: str, projects: list[str]) -> Any:
 
 
 async def _seed(session: Any, run: str, made: dict[str, Any]) -> None:
+    for name, sort_order in _STATUS_ORDER.items():
+        made["statuses"][name] = (
+            await session.execute(
+                text("INSERT INTO family_statuses (key, label, sort_order) VALUES (:k, :l, :o) RETURNING id::text"),
+                {"k": f"cat{run}-{name.lower()}", "l": name.capitalize(), "o": sort_order},
+            )
+        ).scalar_one()
+    for name in ("WORKER", "CHECKER", "OUTSIDER"):
+        made["users"][name] = (
+            await session.execute(
+                text(
+                    "INSERT INTO users (username, hashed_password, role, email, first_name) "
+                    "VALUES (:u, 'unused', 'analyst', :e, :f) RETURNING id::text"
+                ),
+                {"u": f"cat{run}-{name.lower()}", "e": f"cat{run}-{name.lower()}@example.org", "f": name.capitalize()},
+            )
+        ).scalar_one()
     made["species"] = await fresh_species(session, f"catalogue-{run}")
     made["assembly"] = await fresh_assembly(session, made["species"], f"CATALOGUE{run}")
     for name in ("ALPHA", "BETA", "HIDDEN"):
@@ -83,6 +114,20 @@ async def _seed(session: Any, run: str, made: dict[str, Any]) -> None:
             )
         ).scalar_one()
         made["families"].append(family_uuid)
+        if family in _WORKFLOW:
+            status, assignee, reviewer = _WORKFLOW[family]
+            await session.execute(
+                text(
+                    "UPDATE families SET status_id = CAST(:s AS uuid), assigned_to_id = CAST(:a AS uuid), "
+                    "reviewed_by_id = CAST(:r AS uuid) WHERE id = CAST(:f AS uuid)"
+                ),
+                {
+                    "s": made["statuses"][status],
+                    "a": made["users"][assignee],
+                    "r": made["users"].get(reviewer),
+                    "f": family_uuid,
+                },
+            )
         for project in projects:
             await session.execute(
                 text("INSERT INTO family_projects (family_id, project_id) VALUES (CAST(:f AS uuid), CAST(:p AS uuid))"),
@@ -116,16 +161,25 @@ async def _remove(session: Any, made: dict[str, Any]) -> None:
         await session.execute(text("DELETE FROM assemblies WHERE id = CAST(:a AS uuid)"), {"a": made["assembly"]})
     if made.get("species"):
         await session.execute(text("DELETE FROM species WHERE id = CAST(:s AS uuid)"), {"s": made["species"]})
+    for status_id in made["statuses"].values():
+        await session.execute(text("DELETE FROM family_statuses WHERE id = CAST(:s AS uuid)"), {"s": status_id})
+    for user_id in made["users"].values():
+        await session.execute(text("DELETE FROM users WHERE id = CAST(:u AS uuid)"), {"u": user_id})
     await session.commit()
 
 
 async def _run() -> dict[str, Any]:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services.access_control import RecordNotVisible
-    from backend.app.services.family_catalog import FamilyCatalogQuery, list_family_catalog_page, list_project_catalog
+    from backend.app.services.family_catalog import (
+        FamilyCatalogQuery,
+        list_family_catalog_filters,
+        list_family_catalog_page,
+        list_project_catalog,
+    )
 
     run = uuid4().hex[:10]
-    made: dict[str, Any] = {"projects": {}, "families": []}
+    made: dict[str, Any] = {"projects": {}, "families": [], "statuses": {}, "users": {}}
     out: dict[str, Any] = {}
     sm = get_postgres_sessionmaker()
     try:
@@ -167,6 +221,21 @@ async def _run() -> dict[str, Any]:
         out["analyst_unassigned"] = await page(analyst, unassigned=True)
         out["admin_unassigned"] = ids(await page(admin, unassigned=True))
         out["admin_all"] = await page(admin)
+        status_key = {name: f"cat{run}-{name.lower()}" for name in _STATUS_ORDER}
+        users = made["users"]
+        out["by_status"] = ids(await page(analyst, status=status_key["SOLVED"]))
+        out["by_status_assignee_reviewer"] = ids(
+            await page(analyst, status=status_key["SOLVED"], assigned_to=users["WORKER"], reviewed_by=users["CHECKER"])
+        )
+        out["by_assignee"] = ids(await page(analyst, assigned_to=users["CHECKER"]))
+        out["by_reviewer"] = ids(await page(analyst, reviewed_by=users["CHECKER"]))
+        out["analyst_hidden_status"] = await page(analyst, status=status_key["HIDDENONLY"])
+        out["admin_hidden_status"] = ids(await page(admin, status=status_key["HIDDENONLY"]))
+        async with sm() as session:
+            out["analyst_filters"] = await list_family_catalog_filters(session, analyst)
+        async with sm() as session:
+            out["admin_filters"] = await list_family_catalog_filters(session, admin)
+        out["run"] = run
         refusals = {}
         for name, user, project_id in (("hidden", analyst, projects["HIDDEN"]), ("unknown", admin, str(uuid4()))):
             try:
@@ -269,3 +338,33 @@ def test_the_project_list_counts_each_projects_families_and_active_samples(catal
     assert (analyst[projects["BETA"]].family_count, analyst[projects["BETA"]].sample_count) == (1, 2)
     admin = catalogue["admin_projects"]
     assert (admin[projects["HIDDEN"]].family_count, admin[projects["HIDDEN"]].sample_count) == (2, 3)
+
+
+def test_the_filters_narrow_the_families_to_a_status_an_assignee_and_a_reviewer(catalogue) -> None:
+    assert catalogue["by_status"] == ["A1", "AB"]
+    assert catalogue["by_status_assignee_reviewer"] == ["A1"]
+    assert catalogue["by_assignee"] == ["A2"]
+    assert catalogue["by_reviewer"] == ["A1"]
+    # A status only a hidden family holds lists nothing for the analyst, H for the administrator.
+    listed = catalogue["analyst_hidden_status"]
+    assert (listed.total, listed.sample_total, listed.items) == (0, 0, [])
+    assert catalogue["admin_hidden_status"] == ["H"]
+
+
+def test_the_filters_offer_what_is_set_on_a_family_the_caller_can_see(catalogue) -> None:
+    run = catalogue["run"]
+
+    def own(names: list[str]) -> list[str]:
+        return [name.removeprefix(f"cat{run}-") for name in names if name.startswith(f"cat{run}-")]
+
+    analyst = catalogue["analyst_filters"]
+    # In catalogue order, and never H's status or people: the analyst cannot see H.
+    assert [status.key for status in analyst.statuses] == [f"cat{run}-open", f"cat{run}-solved"]
+    assert [status.label for status in analyst.statuses] == ["Open", "Solved"]
+    assert [person.username for person in analyst.assigned_to] == [f"cat{run}-checker", f"cat{run}-worker"]
+    assert [person.first_name for person in analyst.assigned_to] == ["Checker", "Worker"]
+    assert [person.username for person in analyst.reviewed_by] == [f"cat{run}-checker"]
+    admin = catalogue["admin_filters"]
+    assert own([status.key for status in admin.statuses]) == ["open", "solved", "hiddenonly"]
+    assert own([person.username for person in admin.assigned_to]) == ["checker", "outsider", "worker"]
+    assert own([person.username for person in admin.reviewed_by]) == ["checker", "outsider"]

@@ -52,7 +52,8 @@ whole:
 
 ### Reviewing a case
 
-1. On the **dashboard**, search for a project, family or sample, and open the family.
+1. On the **dashboard**, search for a project, family or sample, or narrow the families by **Status**,
+   **Assigned to** or **Reviewed by**, and open the family. The families added last come first.
 2. On the family page, pick the analysis that fits the question. A button appears only when the family
    has that kind of data.
 3. Check **Sample QC** before you interpret.

@@ -199,8 +199,8 @@ class FamilyCatalogRowOut(BaseModel):
 
 
 class FamilyCatalogPageOut(BaseModel):
-    """One page of the families the caller can see that match the catalogue's search and scope,
-    with the totals of every match."""
+    """One page of the families the caller can see that match the catalogue's search, scope and
+    filters, with the totals of every match."""
 
     total: int
     # The distinct samples of the active members of every matching family.
@@ -208,6 +208,16 @@ class FamilyCatalogPageOut(BaseModel):
     page: int
     page_size: int
     items: List[FamilyCatalogRowOut]
+
+
+class FamilyCatalogFiltersOut(BaseModel):
+    """What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each status,
+    assignee and reviewer set on at least one family the caller can see, so every choice lists a
+    family. Statuses in their catalogue order, people by name."""
+
+    statuses: List[FamilyStatusRef]
+    assigned_to: List[UserRefOut]
+    reviewed_by: List[UserRefOut]
 
 
 class FamilyMetadataUpdate(BaseModel):

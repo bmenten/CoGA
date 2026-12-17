@@ -3,12 +3,15 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
   FAMILY_SEARCH_DEBOUNCE_MS,
+  type FamilyCatalogFilters,
+  type FamilyCatalogScope,
   familyCatalogQuery,
   useDebouncedValue,
   useFamilyCatalogPage,
 } from '../lib/familyCatalog';
 import { getErrorMessage } from '../lib/errorMessage';
 import { assemblyDisplayName, useProjectCatalog } from '../lib/reference';
+import FamilyCatalogFilterControls from './FamilyCatalogFilterControls';
 import FamilyCatalogTable from './FamilyCatalogTable';
 import PageState from './PageState';
 import { routePath } from '../lib/routePath';
@@ -34,12 +37,15 @@ interface ProjectCatalogWorkspaceProps {
 
 type RenderFamilyName = (familyId: string) => React.ReactNode;
 
+// Every list here shows the families last added first.
+const NEWEST_FIRST: FamilyCatalogScope = { sort: 'created_at', descending: true };
+
 /** An open project's families, a page at a time, read when the project is opened. */
 const ProjectFamilies: React.FC<{ projectId: string; renderFamilyName: RenderFamilyName }> = ({
   projectId,
   renderFamilyName,
 }) => {
-  const catalog = useFamilyCatalogPage({ projectId });
+  const catalog = useFamilyCatalogPage({ projectId, ...NEWEST_FIRST });
   return <FamilyCatalogTable catalog={catalog} renderFamilyName={renderFamilyName} emptyMessage="No families" />;
 };
 
@@ -58,15 +64,16 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
   const setSearch = onSearchTermChange ?? setLocalSearch;
   // The search runs on the server, once the user stops typing.
   const serverSearch = useDebouncedValue(search.trim(), FAMILY_SEARCH_DEBOUNCE_MS);
-  const searching = serverSearch.length > 0;
+  const [filters, setFilters] = useState<FamilyCatalogFilters>({});
+  const narrowed = serverSearch.length > 0 || Object.values(filters).some(Boolean);
 
-  // Searching, the families that match, every project's together; else the projects, each
-  // reading its families when opened, and the families linked to none.
-  const matches = useFamilyCatalogPage({ search: serverSearch }, searching);
-  const unassigned = useFamilyCatalogPage({ unassigned: true }, !searching);
+  // Searching or filtering, the families that match, every project's together; else the
+  // projects, each reading its families when opened, and the families linked to none.
+  const matches = useFamilyCatalogPage({ search: serverSearch, ...filters, ...NEWEST_FIRST }, narrowed);
+  const unassigned = useFamilyCatalogPage({ unassigned: true, ...NEWEST_FIRST }, !narrowed);
   // The totals of the whole catalogue, from a page of one.
-  const { data: overall } = useQuery({ ...familyCatalogQuery({}, 1, 1), enabled: !searching });
-  const totals = searching ? matches.data : overall;
+  const { data: overall } = useQuery({ ...familyCatalogQuery({}, 1, 1), enabled: !narrowed });
+  const totals = narrowed ? matches.data : overall;
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
     openProjectId ? { [openProjectId]: true } : {},
@@ -147,18 +154,21 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
     return <PageState kicker="Collections" title="Could not load families" message={detail} />;
   }
 
-  const summary = (
-    <div className="family-catalog-summary">
-      <span className="badge-chip">Projects {projects.length}</span>
-      <span className="badge-chip">Families {totals?.total ?? '—'}</span>
-      <span className="badge-chip">Samples {totals?.sample_total ?? '—'}</span>
-    </div>
+  const filtersAndTotals = (
+    <>
+      <FamilyCatalogFilterControls filters={filters} onChange={setFilters} />
+      <div className="family-catalog-summary">
+        <span className="badge-chip">Projects {projects.length}</span>
+        <span className="badge-chip">Families {totals?.total ?? '—'}</span>
+        <span className="badge-chip">Samples {totals?.sample_total ?? '—'}</span>
+      </div>
+    </>
   );
 
   return (
     <>
       {embedded ? (
-        <section className="family-catalog-toolbar family-catalog-toolbar--embedded">{summary}</section>
+        <section className="family-catalog-toolbar family-catalog-toolbar--embedded">{filtersAndTotals}</section>
       ) : (
         <section className="surface-card-flat family-catalog-toolbar">
           <label className="field-label family-catalog-search">
@@ -170,17 +180,17 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          {summary}
+          {filtersAndTotals}
         </section>
       )}
 
-      {searching ? (
+      {narrowed ? (
         <section className="data-table-shell" aria-label="Matching families">
           <FamilyCatalogTable
             catalog={matches}
             renderFamilyName={renderFamilyName}
             projectNames={projectNames}
-            emptyMessage="No families match the current search."
+            emptyMessage="No families match the current search and filters."
           />
         </section>
       ) : (
@@ -242,7 +252,7 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
         </div>
       )}
 
-      {!searching && (unassigned.data?.total ?? 0) > 0 && (
+      {!narrowed && (unassigned.data?.total ?? 0) > 0 && (
         <section data-testid="unassigned-families" className="surface-card-flat space-y-4">
           <div>
             <h2 className="section-title">Unassigned families</h2>

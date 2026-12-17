@@ -1,7 +1,8 @@
 """The catalogue the dashboard and the Projects page read: the caller's projects with their
-family and sample counts (``GET /projects``), and one page of the families the caller can see,
-searched, scoped and ordered in SQL (``GET /families``). A family's full record is
-``GET /families/{family_id}``; the pickers' light project list is ``project_summaries``.
+family and sample counts (``GET /projects``), one page of the families the caller can see,
+searched, scoped, filtered and ordered in SQL (``GET /families``), and what its filters offer
+(``GET /family-catalog/filters``). A family's full record is ``GET /families/{family_id}``; the
+pickers' light project list is ``project_summaries``.
 
 Every family query applies the caller's projects in its WHERE clause, so a family outside them
 is never listed and never counted."""
@@ -18,10 +19,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import uuid_values
 from ..schemas import (
     ApiId,
+    FamilyCatalogFiltersOut,
     FamilyCatalogPageOut,
     FamilyCatalogRowOut,
     FamilyCatalogSort,
+    FamilyStatusRef,
     ProjectCatalogOut,
+    UserRefOut,
 )
 from .access_control import (
     CurrentUser,
@@ -52,7 +56,8 @@ _SORT_EXPRESSIONS: dict[FamilyCatalogSort, str] = {
 # - one project the caller can see;
 # - only the families linked to no project;
 # - the search: a family ID, an active member's sample ID or the name of one of the family's
-#   projects the caller can see holds the term, in any case.
+#   projects the caller can see holds the term, in any case;
+# - the family's status (by key), its assignee and its reviewer.
 _FAMILY_FILTER = """
     WHERE (
         CAST(:visible_project_ids AS uuid[]) IS NULL
@@ -92,6 +97,15 @@ _FAMILY_FILTER = """
               AND pj.name ILIKE CAST(:pattern AS text) ESCAPE '!'
         )
     )
+    AND (
+        CAST(:status AS text) IS NULL
+        OR EXISTS (
+            SELECT 1 FROM family_statuses st
+            WHERE st.id = f.status_id AND st.key = CAST(:status AS text)
+        )
+    )
+    AND (CAST(:assigned_to AS uuid) IS NULL OR f.assigned_to_id = CAST(:assigned_to AS uuid))
+    AND (CAST(:reviewed_by AS uuid) IS NULL OR f.reviewed_by_id = CAST(:reviewed_by AS uuid))
 """
 
 _TOTALS = text(
@@ -149,6 +163,31 @@ _PAGE_FROM = """
     ) m
 """
 
+# What the filters offer, over every family the caller can see (the filter with only its
+# visibility condition bound).
+_FILTER_STATUSES = text(
+    f"""
+    SELECT DISTINCT fs.key, fs.label, fs.color, fs.sort_order
+    FROM families f
+    JOIN family_statuses fs ON fs.id = f.status_id
+    {_FAMILY_FILTER}
+    ORDER BY fs.sort_order, fs.label, fs.key
+    """
+)
+
+_FILTER_PEOPLE = {
+    role: text(
+        f"""
+        SELECT DISTINCT u.id::text AS id, u.username, u.email, u.first_name, u.last_name
+        FROM families f
+        JOIN users u ON u.id = f.{role}_id
+        {_FAMILY_FILTER}
+        ORDER BY u.first_name, u.last_name, u.username, u.email
+        """
+    )
+    for role in ("assigned_to", "reviewed_by")
+}
+
 _PROJECT_COUNTS = text(
     """
     SELECT
@@ -170,14 +209,18 @@ _PROJECT_EXISTS = text("SELECT 1 FROM projects WHERE id = CAST(:project_id AS uu
 
 @dataclass(frozen=True)
 class FamilyCatalogQuery:
-    """One request for a page of the catalogue. ``project_id`` is a canonical UUID; ``search`` is
-    the term as typed, matched once stripped."""
+    """One request for a page of the catalogue. ``project_id``, ``assigned_to`` and
+    ``reviewed_by`` are canonical UUIDs, ``status`` a status key; ``search`` is the term as typed,
+    matched once stripped."""
 
     page: int
     page_size: int
     search: str = ""
     project_id: str | None = None
     unassigned: bool = False
+    status: str | None = None
+    assigned_to: str | None = None
+    reviewed_by: str | None = None
     sort: FamilyCatalogSort = "family_id"
     descending: bool = False
 
@@ -191,8 +234,25 @@ def _like_pattern(term: str) -> str | None:
     return f"%{escaped}%"
 
 
+# A request with no condition: every family the caller can see (what the filters offer reads).
+_EVERY_FAMILY = FamilyCatalogQuery(page=1, page_size=1)
+
+
 def _visible_project_ids(user: CurrentUser) -> list[str] | None:
     return None if has_superuser_rights(user) else uuid_values(user_metadata_project_ids(user))
+
+
+def _filter_params(query: FamilyCatalogQuery, user: CurrentUser) -> dict[str, Any]:
+    """The parameters of ``_FAMILY_FILTER``: the caller's projects and the query's conditions."""
+    return {
+        "visible_project_ids": _visible_project_ids(user),
+        "project_id": query.project_id,
+        "unassigned": query.unassigned,
+        "pattern": _like_pattern(query.search),
+        "status": query.status,
+        "assigned_to": query.assigned_to,
+        "reviewed_by": query.reviewed_by,
+    }
 
 
 async def _require_visible_project(session: AsyncSession, project_id: str, user: CurrentUser) -> None:
@@ -222,12 +282,7 @@ async def list_family_catalog_page(
     breaking ties, with the totals of every match."""
     if query.project_id is not None:
         await _require_visible_project(session, query.project_id, user)
-    params = {
-        "visible_project_ids": _visible_project_ids(user),
-        "project_id": query.project_id,
-        "unassigned": query.unassigned,
-        "pattern": _like_pattern(query.search),
-    }
+    params = _filter_params(query, user)
     totals = (await session.execute(_TOTALS, params)).mappings().one()
     direction = "DESC" if query.descending else "ASC"
     page = text(
@@ -245,6 +300,21 @@ async def list_family_catalog_page(
         page=query.page,
         page_size=query.page_size,
         items=[_row_out(dict(row), user) for row in result.mappings().all()],
+    )
+
+
+async def list_family_catalog_filters(session: AsyncSession, user: CurrentUser) -> FamilyCatalogFiltersOut:
+    """Each status, assignee and reviewer set on at least one family the caller can see."""
+    params = _filter_params(_EVERY_FAMILY, user)
+    statuses = (await session.execute(_FILTER_STATUSES, params)).mappings().all()
+    people = {
+        role: [UserRefOut.model_validate(row) for row in (await session.execute(statement, params)).mappings().all()]
+        for role, statement in _FILTER_PEOPLE.items()
+    }
+    return FamilyCatalogFiltersOut(
+        statuses=[FamilyStatusRef.model_validate(row) for row in statuses],
+        assigned_to=people["assigned_to"],
+        reviewed_by=people["reviewed_by"],
     )
 
 
