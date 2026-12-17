@@ -12,11 +12,11 @@
 # build must be byte-for-byte reproducible and supply-chain-verifiable
 # (technical file TF-08 SOUP register, TF-13 cybersecurity).
 
-fastapi==0.165.2
+fastapi==0.168.0
 # Starlette is pinned explicitly: it is the ASGI core the app's middleware and routing build
 # on directly. Re-verify the middleware chain in app/main.py before moving the pin.
 starlette==1.10.0
-uvicorn[standard]==0.55.0
+uvicorn[standard]==0.56.0
 sqlalchemy>=2.1.10
 greenlet>=3.5.6
 asyncpg
