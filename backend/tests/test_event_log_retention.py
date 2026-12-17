@@ -6,6 +6,7 @@ The run itself (export, removal and its audit entry, the dry run) is shown on re
 
 from __future__ import annotations
 
+import csv
 import gzip
 from datetime import datetime, timedelta, timezone
 
@@ -81,6 +82,15 @@ def _export(tmp_path, body: bytes, rows: int) -> retention.MonthExport:
 def test_an_export_that_holds_its_rows_verifies(tmp_path) -> None:
     export = _export(tmp_path, b'id,label\r\n1,"two\nlines, quoted"\r\n2,b\r\n', 2)
     retention.verify_export(export, ["id", "label"])
+
+
+def test_an_export_with_a_value_longer_than_the_csv_readers_limit_verifies(tmp_path) -> None:
+    # The request audit stores an error's text whole: one long text must not keep its month, and
+    # the months after it, from ever being removed.
+    limit = csv.field_size_limit()
+    export = _export(tmp_path, b"id,error\r\n1," + b"e" * (limit + 1) + b"\r\n2,b\r\n", 2)
+    retention.verify_export(export, ["id", "error"])
+    assert csv.field_size_limit() == limit
 
 
 @pytest.mark.parametrize(

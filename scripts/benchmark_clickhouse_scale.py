@@ -1175,11 +1175,18 @@ def stub_carrier_summary_postgres(families: list[Family]) -> None:
     Its ClickHouse queries are the app's own."""
     from contextlib import asynccontextmanager
 
+    from app.services import variant_carrier_state as state
     from app.services import variant_carrier_summary as summary
 
-    # Every synthetic sample is a member of one family: none is shown twice.
+    # Every synthetic sample is a member of one family: none is shown twice, none is another's
+    # person.
     states = {
-        family.family_uuid: ((family.project_uuid,), tuple(sorted(sample.sample_id for sample in family.samples)), ())
+        family.family_uuid: (
+            (family.project_uuid,),
+            tuple(sorted(sample.sample_id for sample in family.samples)),
+            (),
+            (),
+        )
         for family in families
     }
 
@@ -1195,13 +1202,9 @@ def stub_carrier_summary_postgres(families: list[Family]) -> None:
     async def lock_granted(*_args: Any, **_kwargs: Any) -> bool:
         return True
 
-    async def current_states(assembly_id: Any, assembly_name: Any, family_uuids: Any) -> Any:
-        return await summary._family_states(None, assembly_id, assembly_name, family_uuids)  # type: ignore[arg-type]
-
-    summary._desired_states = desired_states  # type: ignore[assignment]
+    state._desired_states = desired_states  # type: ignore[assignment]
     summary._summary_session = summary_session  # type: ignore[assignment]
     summary._try_lock_family = lock_granted  # type: ignore[assignment]
-    summary._current_states = current_states  # type: ignore[assignment]
 
 
 async def build_carrier_summary(recorder: Recorder, step: int, families: list[Family]) -> None:
@@ -1209,11 +1212,13 @@ async def build_carrier_summary(recorder: Recorder, step: int, families: list[Fa
     one family at a time as the reconciler does, each family's addition measured; then one
     trio's refresh after a change, as a writer and the reconciler make it: its contribution
     taken out and added again."""
+    from app.services import variant_carrier_state as state
     from app.services import variant_carrier_summary as summary
 
     stub_carrier_summary_postgres(families)
-    states = await summary._family_states(None, "bench-assembly", ASSEMBLY, None)  # type: ignore[arg-type]
-    applied = await summary._applied(ASSEMBLY)
+    family_uuids = [family.family_uuid for family in families]
+    states = await state.family_states(None, "bench-assembly", ASSEMBLY, family_uuids)  # type: ignore[arg-type]
+    applied = await state.applied_contributions(ASSEMBLY, family_uuids)
     for number, family in enumerate(families, start=1):
         if not summary._stale(states.get(family.family_uuid), applied.get(family.family_uuid)):
             continue

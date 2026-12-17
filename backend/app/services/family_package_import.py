@@ -340,7 +340,7 @@ async def execute_family_package_import(
         # One write of the family's variants at a time, and this import is one write from its
         # snapshot to its restore: it commits after its datasets, and a restore puts back the
         # family's rows as they were before the import, so a write that ran in between would
-        # be undone. The locks are held for the whole run on a connection of their own; the
+        # be undone. The locks are held for the whole run on the import lock's connection; the
         # dataset loaders take none of their own for this family. Taken after the family's
         # registration has committed, so this session holds no lock another writer waits for.
         try:

@@ -24,6 +24,9 @@ batch when it stops, and the rows are read back.
   counted once and logged once with its payload, and no log line quotes the database's error,
   which repeats the rows. (A row naming a deleted user is not this case: it is stored without
   the link, as above.)
+- A UI event the browser sends again is received at another time: the writer skips an id the
+  table holds from the day before on, and two writes of one event at the same moment store it
+  once, because the writers hold a lock until they commit.
 - The rows stored are read back by the administrator's lists (``list_audit_log_events``,
   ``list_ui_events``), which no other test ran: each filter (the request's method, its status,
   the user's e-mail address, the start of the path, the UI event's type) keeps exactly the
@@ -36,6 +39,7 @@ job sets it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -526,3 +530,48 @@ def test_a_ui_event_received_again_later_is_stored_once(monkeypatch) -> None:
 
     assert [(row["name"], row["event_id"]) for row in rows] == [(f"{prefix} once", event_id)]
     assert roles and set(roles) == {"coga_app"}
+
+
+def test_a_ui_event_sent_twice_at_once_is_stored_once(monkeypatch) -> None:
+    """Two writes of one event at the same moment (two tabs, or a page's last send beside its
+    next flush), each received at its own time: the second waits under the writers' lock until
+    the first has committed, and then finds the event stored."""
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services import ui_event_pg
+
+    prefix = f"ui-twice-{uuid4().hex[:12]}"
+    event_id = str(uuid4())
+    first = datetime.now(timezone.utc) - timedelta(minutes=5)
+
+    def _sessionmaker():
+        sessionmaker = get_postgres_sessionmaker()
+
+        @asynccontextmanager
+        async def _session():
+            async with sessionmaker() as session:
+                commit = session.commit
+
+                async def commit_after_the_other_write_had_its_turn() -> None:
+                    await asyncio.sleep(0.3)
+                    await commit()
+
+                session.commit = commit_after_the_other_write_had_its_turn
+                yield session
+
+        return _session
+
+    monkeypatch.setattr(ui_event_pg, "get_postgres_sessionmaker", _sessionmaker)
+
+    def received(at: datetime) -> ui_event_pg.UiEventPayload:
+        return ui_event_pg.UiEventPayload(event_type="click", label=f"{prefix} once", event_id=event_id, created_at=at)
+
+    async def _exercise() -> list[dict]:
+        await asyncio.gather(
+            ui_event_pg._insert_ui_event_rows([received(first)]),
+            ui_event_pg._insert_ui_event_rows([received(first + timedelta(seconds=1))]),
+        )
+        return await _stored("ui_events", "label", "detail", prefix)
+
+    rows = run_closing_stores(_exercise, init_schema=True)
+
+    assert [(row["name"], row["event_id"]) for row in rows] == [(f"{prefix} once", event_id)]

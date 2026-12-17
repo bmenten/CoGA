@@ -483,6 +483,13 @@ class _ReportInputs:
     nipt: _NiptChecks
 
 
+# The note of each read a report could not make: a fixed sentence, never the error's text.
+NIPT_PARENT_SEX_UNREAD_NOTE = "The NIPT parents' sex could not be checked."
+GENOTYPES_UNREAD_NOTE = "Genotypes could not be loaded."
+NIPT_ANALYSIS_UNRUN_NOTE = "NIPT cfDNA analysis could not run."
+READ_FAILURE_NOTES = frozenset({NIPT_PARENT_SEX_UNREAD_NOTE, GENOTYPES_UNREAD_NOTE, NIPT_ANALYSIS_UNRUN_NOTE})
+
+
 class _ReadFailed(Exception):
     """A report one of whose genotype reads failed: answered, as computed, and never kept."""
 
@@ -531,7 +538,7 @@ async def _computed_report(inputs: _ReportInputs) -> SampleIntegrityReport:
         logger.warning(
             "NIPT parents' sex could not be checked for family %s: %s", context.family_uuid, describe_error(exc)
         )
-        notes.append("The NIPT parents' sex could not be checked.")
+        notes.append(NIPT_PARENT_SEX_UNREAD_NOTE)
         parent_sex_checks = _unread_parent_sex_checks(context, inputs.nipt.parents)
         read_failed = True
 
@@ -571,7 +578,7 @@ async def _computed_report(inputs: _ReportInputs) -> SampleIntegrityReport:
             logger.warning(
                 "Genotypes could not be loaded for family %s: %s", context.family_uuid, describe_error(exc)
             )
-            notes.append("Genotypes could not be loaded.")
+            notes.append(GENOTYPES_UNREAD_NOTE)
             autosomal = {sample: [] for sample in samples}
             x_genotypes = {sample: [] for sample in samples}
             read_failed = True
@@ -660,7 +667,7 @@ async def get_family_sample_integrity_qc(
             logger.warning(
                 "NIPT cfDNA QC could not run for family %s: %s", context.family_uuid, describe_error(exc)
             )
-            nipt = _NiptChecks(notes=("NIPT cfDNA analysis could not run.",))
+            nipt = _NiptChecks(notes=(NIPT_ANALYSIS_UNRUN_NOTE,))
 
     async def data_version() -> str | None:
         return await _data_version(context)

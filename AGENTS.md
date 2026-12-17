@@ -87,7 +87,7 @@
   schema change is a revision (`docs/database.md`, "Schema Migrations"). Migrations run as the
   table owner, never as `coga_app`. ClickHouse: the SQL
   file only creates the database; the per-assembly tables are created at runtime
-  (`clickhouse_variant_storage.py`, `clickhouse_interval_tracks.py`). `docs/database.md` is
+  (`clickhouse_variant_ddl.py`, `clickhouse_interval_tracks.py`). `docs/database.md` is
   the table-by-table reference — treat it as the source of truth and keep it current.
 - The traceability tables (annotation manifest, evidence snapshots, the hash-chained clinical
   audit, sign-out and pedigree structure-version tables, integrity anchors, and the

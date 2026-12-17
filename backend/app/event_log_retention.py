@@ -230,11 +230,16 @@ def verify_export(export: MonthExport, columns: list[str]) -> None:
     """Refuse an export whose file on disk is not the one written, or does not hold the rows."""
     if _file_sha256(export.path) != export.sha256:
         raise RetentionRefused(f"The export {export.path.name} does not have the checksum it was written with.")
-    records = _csv_records(export.path)
-    if next(records, None) != columns:
-        raise RetentionRefused(f"The export {export.path.name} does not name its table's columns.")
-    if sum(1 for _ in records) != export.rows:
-        raise RetentionRefused(f"The export {export.path.name} does not hold the rows it was written with.")
+    # A field is as long as its column's value, and the request audit's error text has no bound.
+    field_limit = csv.field_size_limit(sys.maxsize)
+    try:
+        records = _csv_records(export.path)
+        if next(records, None) != columns:
+            raise RetentionRefused(f"The export {export.path.name} does not name its table's columns.")
+        if sum(1 for _ in records) != export.rows:
+            raise RetentionRefused(f"The export {export.path.name} does not hold the rows it was written with.")
+    finally:
+        csv.field_size_limit(field_limit)
 
 
 async def remove_month(session: AsyncSession, month: EventLogMonth, export: MonthExport) -> None:

@@ -7,7 +7,7 @@ probes show that it runs in a worker thread instead:
   has run while it runs (``LoopProbe.run``). That coroutine can run only when the function
   runs in a worker thread: on the event loop the call holds the loop, its wait times out,
   and the probe records that the loop was held (``held``). Deterministic, whatever the
-  machine's speed.
+  machine's speed. A run in which the function was never called fails: it showed nothing.
 * ``longest_stall`` runs an awaitable beside a coroutine that wakes every millisecond, and
   returns the longest time that coroutine waited to be served.
 
@@ -57,9 +57,11 @@ class LoopProbe:
         """Await ``work`` while another coroutine on the loop answers the wrapped call."""
         other = asyncio.create_task(self._meanwhile())
         try:
-            return await work
+            result = await work
         finally:
             other.cancel()
+        assert self.started.is_set(), "the wrapped function was not called"
+        return result
 
 
 async def longest_stall(work: Awaitable[T]) -> tuple[T, float, float]:

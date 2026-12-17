@@ -1589,7 +1589,7 @@ async def _upload_trio_through_the_insert(
 @pytest.mark.parametrize(
     "module, stage",
     [
-        (variant_upload_service, "_parse_format"),  # each call's FORMAT fields
+        (variant_upload_stream, "parse_format"),  # each call's FORMAT fields
         (clickhouse_variant_storage, "small_variant_rows"),  # each batch's rows
     ],
     ids=["parse", "rows"],

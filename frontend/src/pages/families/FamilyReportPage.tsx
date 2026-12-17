@@ -575,6 +575,8 @@ const LiveFamilyReport: React.FC = () => {
               <select
                 aria-label="Analysis to sign out"
                 value={signOutAnalysis ?? ''}
+                // The answer of a sign-out is shown for the analysis chosen: it stays chosen meanwhile.
+                disabled={signOutPending}
                 onChange={(event) => setChosenAnalysis(event.target.value)}
               >
                 {pageAnalyses.map((analysisType) => (

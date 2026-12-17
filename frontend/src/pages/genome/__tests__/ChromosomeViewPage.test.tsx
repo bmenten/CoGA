@@ -291,12 +291,12 @@ describe('ChromosomeViewPage', () => {
 
   // The SV list's link carries its page and ranking; a track that sent them on would skip the
   // first rows of its window and show none.
-  it('keeps the list page and ranking out of the track filters', async () => {
+  it('keeps the list page, ranking and sort out of the track filters', async () => {
     serve({ members: [PROBAND], samples: { PROBAND: EVERY_TRACK } });
 
     renderPage(
       '/families/F1/chromosome/1?start=100&end=200&page=2&page_size=100&origin=structural-variants' +
-        '&prioritize=false&rank_by=variant_score&type=DEL&panel_id=panel-1&project_id=p1',
+        '&prioritize=false&rank_by=variant_score&sort=gene&order=desc&type=DEL&panel_id=panel-1&project_id=p1',
     );
 
     await waitFor(() => expect(screen.getByTestId('chromosome-workspace')).toHaveTextContent('100:200'));

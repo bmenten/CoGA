@@ -47,7 +47,7 @@ _VARIANTS = {
 
 
 def test_annotation_display_by_locus_equals_the_read_by_key(monkeypatch) -> None:
-    import backend.app.services.variant_explorer_service as svc
+    import backend.app.services.variant_explorer_carriers as carriers
     from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
 
@@ -58,33 +58,38 @@ def test_annotation_display_by_locus_equals_the_read_by_key(monkeypatch) -> None
         ]
         await insert_small_variant_records(_ASSEMBLY, "55555555-5555-4555-8555-555555555555", [], records)
         index = _small_table_name(_ASSEMBLY, "variants/annotation_index")
-        stored = await svc.execute_clickhouse(
+        stored = await carriers.execute_clickhouse(
             f"SELECT DISTINCT key, chrom, pos FROM {index} WHERE variantId IN %(ids)s",
             {"ids": tuple(_VARIANTS)},
         )
         loci = {int(key): (str(chrom), int(pos)) for key, chrom, pos in stored}
         assert len(loci) == len(_VARIANTS)
 
-        monkeypatch.setattr(svc, "_COLUMN_KEYS_AT_ONCE", 2)
-        by_locus = await svc._fetch_annotation_display(_ASSEMBLY, loci)
+        monkeypatch.setattr(carriers, "_COLUMN_KEYS_AT_ONCE", 2)
+        by_locus = await carriers._fetch_annotation_display(_ASSEMBLY, loci)
 
-        real = svc.execute_clickhouse
+        real = carriers.execute_clickhouse
+        read_by_key: list[str] = []
+
         # The read by key alone: the locus predicate taken out of both queries.
         async def key_only(query, params=None):
             assert "(chrom, pos) IN %(loci)s AND " in query
+            read_by_key.append(query)
             return await real(query.replace("(chrom, pos) IN %(loci)s AND ", ""), params)
 
-        monkeypatch.setattr(svc, "execute_clickhouse", key_only)
-        by_key = await svc._fetch_annotation_display(_ASSEMBLY, loci)
+        monkeypatch.setattr(carriers, "execute_clickhouse", key_only)
+        by_key = await carriers._fetch_annotation_display(_ASSEMBLY, loci)
 
+        # The five variants are read in three chunks of two, each with two queries.
+        assert len(read_by_key) == 6
         assert by_locus == by_key
         assert set(by_locus) == set(loci) and all("shown" in display for display in by_locus.values())
         # The stop gained of the first variant is shown, not its MANE missense.
         first = next(key for key, (_chrom, pos) in loci.items() if pos == 55_000_100)
         assert by_locus[first]["shown"] == ["stop_gained", "ENST_B:c.7C>T", "ENSP_B:p.Gln3*"]
 
-        monkeypatch.setattr(svc, "execute_clickhouse", real)
-        wrong = await svc._fetch_annotation_display(_ASSEMBLY, {first: ("14", 55_000_999)})
+        monkeypatch.setattr(carriers, "execute_clickhouse", real)
+        wrong = await carriers._fetch_annotation_display(_ASSEMBLY, {first: ("14", 55_000_999)})
         assert wrong == {}
 
     run_closing_stores(_scenario)

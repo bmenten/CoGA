@@ -49,7 +49,7 @@ Run the gates CI runs. From the repository root, with the backend tools installe
 
 ```bash
 # backend
-ruff check . && mypy && python -m pytest -q
+ruff check . && mypy && python scripts/check-mypy-ratchet.py && python -m pytest -q
 python scripts/generate-api-types.py --check
 
 # frontend
@@ -103,6 +103,10 @@ The rules these gates enforce, and the ones they cannot:
 - **Clinical-critical modules keep their coverage.** A module listed under `[tool.mypy]` in
   `pyproject.toml` needs a floor in `scripts/check-coverage-floor.py`, or CI fails. The whole
   backend's floor there is also the unit run's `--cov-fail-under` in `ci.yml`: change both.
+- **A new backend module is type-checked.** `scripts/check-mypy-ratchet.py` fails on a module
+  under `backend/app/` that is neither listed under `[tool.mypy]` nor in the script's list of
+  modules not yet type-checked. That list only shrinks: list a new module under `[tool.mypy]`
+  and give it its coverage floor.
 - **The backend locks are compiled, not edited.** After changing `backend/requirements*.in`,
   run `./scripts/compile-requirements.sh` (Docker, Python 3.12 for linux/amd64) and commit
   both locks. CI's `lock` job runs the script again and fails when a lock differs from what

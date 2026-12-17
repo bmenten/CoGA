@@ -61,7 +61,7 @@ Postgres is authoritative for metadata and state, ClickHouse for variant payload
   variants and CNVs, and the interval tracks: coverage, a capture panel's per-target
   coverage, copy-number segments, APCAD, PCF APCAD segments, an embryo's APCAD segregation
   (from the PGT pipeline's table) and haplotypes. The SQL file in
-  `backend/db/schema/clickhouse/` only creates the database. `clickhouse_variant_storage.py`
+  `backend/db/schema/clickhouse/` only creates the database. `clickhouse_variant_ddl.py`
   and `clickhouse_interval_tracks.py` create an assembly's tables at its first use.
 
 [database.md](database.md) lists every table and the file that defines it. Metadata IDs are

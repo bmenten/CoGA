@@ -37,11 +37,14 @@ without it the imports of two analyses of one family could interleave, each writ
 had read before the other wrote. Keyed by the family's ID, since a new family has no row yet, and
 held on a connection of its own, checked as the variant-write hold is.
 
-A lock held for a whole package import (:func:`hold_family_variant_writes`) lives on a
-connection of its own, and goes with it: Postgres releases it when the connection is lost,
-and nothing tells the import, which would go on writing beside the next writer. Such a
-hold can be checked (:func:`watch_family_variant_holds`): a check runs ``SELECT 1`` in the
-lock's transaction, which answers only while that transaction, and so the lock, lives.
+A lock held for a whole package import (:func:`hold_family_variant_writes`) lives on the
+connection that holds the family's import lock, or on one of its own outside an import, and
+goes with it: Postgres releases it when the connection is lost, and nothing tells the import,
+which would go on writing beside the next writer. Such a hold can be checked
+(:func:`watch_family_variant_holds`): a check runs ``SELECT 1`` in the lock's transaction,
+which answers only while that transaction, and so the lock, lives. A connection that is
+taking a nested hold's locks waits for the family's other writer and is not checked
+meanwhile: a lost connection fails that statement itself.
 """
 
 from __future__ import annotations
@@ -271,6 +274,10 @@ async def _held(
     in_use = asyncio.Lock()
 
     async def probe() -> None:
+        # In use, the session is ending, or taking a nested hold's locks behind the family's
+        # other writer for as long as that writer takes: the check does not wait with it.
+        if in_use.locked():
+            return
         async with in_use:
             if not hold.active:
                 return

@@ -1,9 +1,9 @@
 """One background ranking warm per family at a time, one more waiting — real Postgres.
 
 Each HPO term, member or pedigree edit asks for a warm of the family's prioritised ranking
-(``precompute_family_ranking_safe``). ``one_ranking_warm_at_a_time`` lets one run and one wait,
-across API processes, through two advisory locks; a request that finds a warm waiting leaves.
-Against the real database this checks that
+(``precompute_family_ranking_safe``). ``one_ranking_warm_at_a_time`` lets one run and one wait
+in an API process; a request that finds a warm waiting leaves. Against the real database this
+checks that
 
 * ten requests asked at once compute at most two rankings;
 * a request asked while a warm runs, with none waiting, runs after it, never beside it;

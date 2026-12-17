@@ -1350,7 +1350,7 @@ stop in `env.py`: the revisions run only through the migration step.
 [001_coga_variant_storage.sql](../backend/db/schema/clickhouse/001_coga_variant_storage.sql)
 only creates the database. Each assembly gets its own tables, created the first time the
 backend uses that assembly, by
-[clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py) and
+[clickhouse_variant_ddl.py](../backend/app/services/clickhouse_variant_ddl.py) and
 [clickhouse_interval_tracks.py](../backend/app/services/clickhouse_interval_tracks.py). Their
 names start with the assembly, for example `GRCh38/SNV_INDEL/entries`.
 
@@ -1692,7 +1692,7 @@ erDiagram
     SV_data_version["SV/family_data_version"]
 ```
 
-Column-level detail lives with the DDL in `clickhouse_variant_storage.py`
+Column-level detail lives with the DDL in `clickhouse_variant_ddl.py`
 (`ensure_clickhouse_variant_tables`) and `clickhouse_interval_tracks.py`. Notable columns:
 
 | Table | Column | Why it exists |
@@ -1848,8 +1848,8 @@ the summary refresh (which ends every write of `entries`: an import or upload, a
 source-scoped delete, a project link or unlink, a snapshot restore) once they complete, and a
 write in steps also when it begins. The count and sum of the family's tokens are its
 small-variant data version, which the ranking cache puts in its key, a kept monogenic NIPT
-analysis, the kept Variant summary statistics and the kept Sample QC report among their inputs
-(`kept_computations`), and
+analysis and list, the kept Variant summary statistics, the kept Sample QC report and the kept
+sign-out check among their inputs (`kept_computations`), and
 each API process the members without calls the family list names
 (`small_variant_called_samples`) beside. Rows are never collapsed, so the version never returns
 to an earlier value. `settled` is 1 for the row that ends a step of a write (the summary
@@ -2170,8 +2170,9 @@ the driver sends every statement as a POST. So a GET request's reads are stopped
   response, so the background tasks that run after it are not stopped either.
 - A computation that several requests share runs apart from the request that started it
   (`detach_from_request`): a result kept per worker (`kept_computations.py`: the NIPT
-  analysis, the Variant summary's statistics, the Sample QC report) serves every request that asks for it,
-  whichever client goes away.
+  analysis and list, the Variant summary's statistics, the Sample QC report, the sign-out
+  check, the Explorer's views) serves every request that asks for it, whichever client goes
+  away.
 
 The Python code of the request is not cancelled: it sees the error of its read, as of any
 failed read, and its Postgres session closes as usual. A read already answered when the
@@ -2319,7 +2320,7 @@ commits before the count, and one written after waits and then finds no project.
 ### The callset recurrence projection
 
 `SNV_INDEL/entries` carries a projection, `callset_recurrence`
-([clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py),
+([clickhouse_variant_ddl.py](../backend/app/services/clickhouse_variant_ddl.py),
 `_SMALL_VARIANT_RECURRENCE_PROJECTION`): in every part, a second copy of the six columns the
 family search's callset recurrence filter reads (`source`, `xpos`, `key`, `family_guid`, `sign`,
 `calls.gt`), sorted by position, allele and callset (`xpos, key, source`). ClickHouse writes it
@@ -2351,7 +2352,7 @@ pregnancy. The projection takes 6 to 9 % of the table's disk; the costs and the 
 `SNV_INDEL/entries` is sorted by project, family, position, allele and callset. A read of a
 family's rows by position needs nothing more; four skip indexes serve the readers whose bound
 the sort key leaves open, each over four granules
-([clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py)):
+([clickhouse_variant_ddl.py](../backend/app/services/clickhouse_variant_ddl.py)):
 
 | Index | Column | Readers it narrows |
 | --- | --- | --- |
@@ -2376,7 +2377,7 @@ matches the family's SVs against every other family's: of one kind on one chromo
 overlapping by 80 % of the longer, breakpoints (and a breakend's mates) at most 1 kb apart, every
 caller and every project, a family stored under two projects once. `SV/entries`, sorted by
 project and family, has no order that serves it, so the count reads `SV/cohort_sites`
-([clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py)), a
+([clickhouse_variant_ddl.py](../backend/app/services/clickhouse_variant_ddl.py)), a
 plain `MergeTree` sorted by `chrom, kind, width, bin` with `index_granularity = 1024`:
 
 - One row per family, source, key and span that a sample of the family carries
