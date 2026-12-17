@@ -75,3 +75,19 @@ REVOKE UPDATE, DELETE, TRUNCATE ON import_delivery_revisions FROM coga_app;
 GRANT EXECUTE ON FUNCTION ensure_event_log_partitions() TO coga_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON ancestry_reference_panels, ancestry_results, ancestry_sample_choices FROM coga_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON gene_penetrance_lists, gene_penetrance_genes FROM coga_app;
+
+-- No temporary objects: coga_app may make no temporary table, type or function. Where a
+-- search_path does not name pg_temp, the session's temporary schema is searched first for table
+-- and type names: a temporary table named family_record_changes would take the rows of a trigger
+-- that runs as coga_app, and a temporary type the place of one a function names. The application
+-- makes none; the owner keeps the privilege. The REVOKE names the database the baselines are
+-- applied to. A migrating role that does not own the database cannot revoke it, so the step
+-- stops rather than leave it.
+DO $$
+BEGIN
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+    IF has_database_privilege('coga_app', current_database(), 'TEMPORARY') THEN
+        RAISE EXCEPTION 'coga_app still holds TEMPORARY on database %', current_database();
+    END IF;
+END
+$$;

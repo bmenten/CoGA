@@ -3,9 +3,9 @@
 The integration tests (``integration/test_postgres_migrations.py``) run the migration on real
 Postgres; these pin what can be read without one: the revisions form one forward-only line,
 revision 0001 applies the baselines and records their digest, the baselines create plainly and
-guard only what exists already (the extension, Alembic's ledger, the role), the ledger and
-digest tables and their REVOKE are where Alembic and 05_grants.sql need them, Alembic refuses
-to run outside
+guard only what exists already (the extension, Alembic's ledger, the role), a function that runs
+as the owner searches the temporary schema last, the ledger and digest tables and their REVOKE
+are where Alembic and 05_grants.sql need them, Alembic refuses to run outside
 CoGA's migration step, and the step refuses the runtime role and any database this version did
 not make before anything runs: tables without a ledger, a ledger naming a revision this version
 does not have, a database made from other baselines. A start that does not migrate checks the
@@ -174,6 +174,22 @@ def test_the_baselines_guard_only_what_exists_already() -> None:
         ("04_traceability.sql", "CREATE TABLE IF NOT EXISTS alembic_version"),
         ("05_grants.sql", "DO $$ BEGIN IF NOT EXISTS"),
     ]
+
+
+def test_a_function_that_runs_as_the_owner_searches_the_temporary_schema_last() -> None:
+    # A search_path that does not name pg_temp is searched after the caller's temporary schema
+    # for table and type names, so a caller's temporary type could run its code as the owner. Every
+    # SECURITY DEFINER function sets a path, and every path set (the helpers' too) ends with pg_temp.
+    functions = [
+        statement
+        for path in _schema_files()
+        for statement in _split_sql_script(path.read_text())
+        if statement.startswith("CREATE FUNCTION")
+    ]
+    definers = [function for function in functions if "SECURITY DEFINER" in function]
+    paths = {path for function in functions for path in re.findall(r"^SET search_path = (.+)$", function, re.M)}
+    assert definers and all("\nSET search_path = " in function for function in definers)
+    assert paths == {"pg_catalog, public, pg_temp"}
 
 
 def test_alembic_runs_only_inside_the_migration_step() -> None:
