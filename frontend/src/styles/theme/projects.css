@@ -547,6 +547,23 @@
   margin-top: 0.3125rem;
 }
 
+/* The catalogue's status, assignee and reviewer filters, side by side. */
+.family-catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.3125rem 0.5625rem;
+}
+
+.family-catalog-filters .field-label {
+  margin: 0;
+}
+
+.family-catalog-filters select {
+  margin-top: 0.3125rem;
+  min-width: 10rem;
+}
+
 .family-catalog-table th,
 .family-catalog-table td {
   padding: 0.3125rem 0.5rem;

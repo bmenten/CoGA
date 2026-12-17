@@ -1,4 +1,5 @@
 import type {
+  FamilyCatalogFiltersOut,
   FamilyCatalogPageOut,
   FamilyCatalogRowOut,
   ProjectCatalogOut,
@@ -52,8 +53,8 @@ export function catalogProject(
 /**
  * The answer `GET /families?…` gives over `families`, as the server finds them: the page asked
  * for of those in the project asked for (or in none), whose family ID, sample ID or project
- * name (`projectNames`) holds the search, in the order asked for (family ID by default), family
- * ID breaking ties. Null for any other URL.
+ * name (`projectNames`) holds the search, with the status, assignee and reviewer asked for, in
+ * the order asked for (family ID by default), family ID breaking ties. Null for any other URL.
  */
 export function answerFamilyCatalog(
   url: string,
@@ -65,6 +66,9 @@ export function answerFamilyCatalog(
   const term = (params.get('search') ?? '').toLowerCase();
   const projectId = params.get('project_id');
   const unassigned = params.get('unassigned') === 'true';
+  const status = params.get('status');
+  const assignedTo = params.get('assigned_to');
+  const reviewedBy = params.get('reviewed_by');
   const page = Number(params.get('page'));
   const pageSize = Number(params.get('page_size'));
   const holds = (value: string) => value.toLowerCase().includes(term);
@@ -82,6 +86,9 @@ export function answerFamilyCatalog(
       (family) =>
         (!projectId || family.project_ids.includes(projectId)) &&
         (!unassigned || family.project_ids.length === 0) &&
+        (!status || family.status?.key === status) &&
+        (!assignedTo || family.assigned_to?.id === assignedTo) &&
+        (!reviewedBy || family.reviewed_by?.id === reviewedBy) &&
         (!term ||
           holds(family.family_id) ||
           family.sample_ids.some(holds) ||
@@ -98,5 +105,24 @@ export function answerFamilyCatalog(
     page,
     page_size: pageSize,
     items: matched.slice((page - 1) * pageSize, page * pageSize),
+  };
+}
+
+/**
+ * The answer `GET /family-catalog/filters` gives over `families`: each status, assignee and
+ * reviewer set on one of them, once. Null for any other URL.
+ */
+export function answerFamilyCatalogFilters(
+  url: string,
+  families: readonly FamilyCatalogRowOut[],
+): FamilyCatalogFiltersOut | null {
+  if (url !== '/family-catalog/filters') return null;
+  const unique = <T>(values: (T | null | undefined)[], key: (value: T) => string): T[] => [
+    ...new Map(values.filter((value): value is T => value != null).map((value) => [key(value), value])).values(),
+  ];
+  return {
+    statuses: unique(families.map((family) => family.status), (status) => status.key),
+    assigned_to: unique(families.map((family) => family.assigned_to), (user) => user.id),
+    reviewed_by: unique(families.map((family) => family.reviewed_by), (user) => user.id),
   };
 }

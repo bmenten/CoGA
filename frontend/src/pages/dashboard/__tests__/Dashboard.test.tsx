@@ -4,7 +4,12 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Dashboard from '../Dashboard';
-import { answerFamilyCatalog, catalogFamily, catalogProject } from '../../../test/familyCatalog';
+import {
+  answerFamilyCatalog,
+  answerFamilyCatalogFilters,
+  catalogFamily,
+  catalogProject,
+} from '../../../test/familyCatalog';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
@@ -23,8 +28,8 @@ const FAMILIES = [
 function serve(families = FAMILIES, projects = [catalogProject('p1', 'Project One', { family_count: 1, sample_count: 2 })]) {
   get.mockImplementation((url: string) => {
     if (url === '/projects') return Promise.resolve({ data: projects });
-    const page = answerFamilyCatalog(url, families, { p1: 'Project One' });
-    return Promise.resolve({ data: page ?? [] });
+    const catalog = answerFamilyCatalog(url, families, { p1: 'Project One' }) ?? answerFamilyCatalogFilters(url, families);
+    return Promise.resolve({ data: catalog ?? [] });
   });
 }
 
@@ -195,16 +200,19 @@ describe('Dashboard', () => {
     const search = screen.getByRole('textbox', { name: /search projects, families, or samples/i });
 
     fireEvent.change(search, { target: { value: 'NOTHING' } });
-    expect(await screen.findByText('No families match the current search.')).toBeInTheDocument();
+    expect(await screen.findByText('No families match the current search and filters.')).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: '' } });
     expect(await screen.findByRole('button', { name: /project one/i })).toBeInTheDocument();
   });
 
-  it('reads a project’s families only once it is opened, and pages through them', async () => {
+  it('reads a project’s families only once it is opened, and pages through them, last added first', async () => {
     localStorage.setItem('role', 'viewer');
+    // F001 added first, F060 last.
     const many = Array.from({ length: 60 }, (_, index) =>
-      catalogFamily(`F${String(index + 1).padStart(3, '0')}`, ['S'], ['p1']),
+      catalogFamily(`F${String(index + 1).padStart(3, '0')}`, ['S'], ['p1'], {
+        created_at: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+      }),
     );
     serve(many, [catalogProject('p1', 'Project One', { family_count: 60, sample_count: 60 })]);
     renderDashboard();
@@ -215,15 +223,98 @@ describe('Dashboard', () => {
     expect(projectReads()).toBe(0);
 
     fireEvent.click(projectButton);
-    expect(await screen.findByRole('link', { name: 'F001' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'F060' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'F010' })).not.toBeInTheDocument();
     expect(screen.getByText('1–50 of 60')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByRole('link', { name: 'F051' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'F010' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.textContent).filter((name) => /^F\d{3}$/.test(name ?? '')))
+      .toEqual(['F010', 'F009', 'F008', 'F007', 'F006', 'F005', 'F004', 'F003', 'F002', 'F001']);
     expect(screen.getByText('51–60 of 60')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    expect(get).toHaveBeenCalledWith('/families?page=2&page_size=50&project_id=p1');
+    expect(get).toHaveBeenCalledWith('/families?page=2&page_size=50&project_id=p1&sort=created_at&descending=true');
+  });
+
+  it('lists the families in no project last added first too', async () => {
+    localStorage.setItem('role', 'viewer');
+    serve([
+      catalogFamily('U1', ['S1'], [], { created_at: '2026-02-01T00:00:00Z' }),
+      catalogFamily('U2', ['S2'], [], { created_at: '2026-03-01T00:00:00Z' }),
+      catalogFamily('U3', ['S3'], [], { created_at: '2026-01-01T00:00:00Z' }),
+    ]);
+    renderDashboard();
+
+    const unassigned = await screen.findByTestId('unassigned-families');
+    await within(unassigned).findByRole('link', { name: 'U2' });
+    expect(within(unassigned).getAllByRole('link').map((link) => link.textContent)).toEqual(['U2', 'U1', 'U3']);
+  });
+
+  it('filters the families by status, assignee and reviewer, and lists the matches with their projects', async () => {
+    localStorage.setItem('role', 'viewer');
+    const BOB = { id: 'u2', username: 'bob', email: 'bob@example.com', first_name: 'Bob', last_name: 'Ray' };
+    const SOLVED = { key: 'solved', label: 'Solved', color: '#1f9d57' };
+    serve([
+      catalogFamily('F1', ['S1'], ['p1'], { status: SOLVED, assigned_to: ANN, reviewed_by: BOB }),
+      catalogFamily('F2', ['S2'], [], {
+        status: { key: 'in_review', label: 'In review', color: '#5b6b79' },
+        assigned_to: BOB,
+      }),
+      catalogFamily('F3', ['S3'], ['p1'], { status: SOLVED, assigned_to: BOB, created_at: '2026-02-01T00:00:00Z' }),
+    ]);
+    renderDashboard();
+    await screen.findByRole('button', { name: /project one/i });
+
+    // Each filter offers what is set on a family, and every family to begin with.
+    const status = screen.getByRole('combobox', { name: /^status/i });
+    const assignedTo = screen.getByRole('combobox', { name: /^assigned to/i });
+    const reviewedBy = screen.getByRole('combobox', { name: /^reviewed by/i });
+    await within(status).findByRole('option', { name: 'Solved' });
+    expect(within(status).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All statuses',
+      'Solved',
+      'In review',
+    ]);
+    expect(within(assignedTo).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Anyone',
+      'Ann Lee',
+      'Bob Ray',
+    ]);
+    expect(within(reviewedBy).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Anyone',
+      'Bob Ray',
+    ]);
+
+    // A status: its families, every project's together, last added first.
+    fireEvent.change(status, { target: { value: 'solved' } });
+    const matches = await screen.findByRole('region', { name: 'Matching families' });
+    await within(matches).findByRole('link', { name: 'F3' });
+    expect(within(matches).getAllByRole('link').map((link) => link.textContent)).toEqual(['F3', 'F1']);
+    expect(within(matches).getByRole('link', { name: 'F1' }).closest('tr')).toHaveTextContent('Project One');
+    expect(screen.queryByRole('button', { name: /project one/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('unassigned-families')).not.toBeInTheDocument();
+    expect(screen.getByText(/families 2/i)).toBeInTheDocument();
+
+    // And an assignee: the families both hold for.
+    fireEvent.change(assignedTo, { target: { value: 'u2' } });
+    await waitFor(() =>
+      expect(within(matches).getAllByRole('link').map((link) => link.textContent)).toEqual(['F3']),
+    );
+    expect(get).toHaveBeenCalledWith(
+      '/families?page=1&page_size=50&status=solved&assigned_to=u2&sort=created_at&descending=true',
+    );
+
+    // A reviewer as well: none holds for all three.
+    fireEvent.change(reviewedBy, { target: { value: 'u2' } });
+    expect(await screen.findByText('No families match the current search and filters.')).toBeInTheDocument();
+
+    // Every filter back to all: the projects again.
+    fireEvent.change(status, { target: { value: '' } });
+    fireEvent.change(assignedTo, { target: { value: '' } });
+    fireEvent.change(reviewedBy, { target: { value: '' } });
+    expect(await screen.findByRole('button', { name: /project one/i })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Matching families' })).not.toBeInTheDocument();
   });
 
   it('lists the families in no project apart, and never asks for every family at once', async () => {

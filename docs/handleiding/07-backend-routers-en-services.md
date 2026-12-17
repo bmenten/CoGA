@@ -97,7 +97,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `health.py` | `/health`, `/health/ready`, `/version` | Beschikbaarheid en versie; zonder login |
 | `auth.py` | `/auth` | Login, token, registratie, profiel, gebruikersbeheer (hoofdstuk 5) |
 | `ped.py` | `/ped` | Stamboom uploaden of met de hand invoeren |
-| `families.py` | `/families` | De familiecatalogus (`GET /families`: een pagina families, gezocht en gesorteerd in SQL), familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (`/families/{id}/assignable-users`) |
+| `families.py` | `/families` | De familiecatalogus (`GET /families`: een pagina families, gezocht, gefilterd op status, toegewezen aan en nagekeken door, en gesorteerd in SQL), familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (`/families/{id}/assignable-users`) |
 | `families_small_variants.py` | `/families` (deel) | Small variants: pagina's, export, compound-het, presets, tags, review en ACMG, en de statistieken van de variantsamenvatting (hoofdstuk 8) |
 | `families_structural_variants.py` | `/families` (deel) | Structurele varianten van een familie |
 | `families_nipt.py` | `/families` (deel) | Monogene NIPT: samenvatting met de kwaliteitscontroles, varianten met de overervingsweergaven, dekking (ook per capture-target), van één zwangerschap tegelijk (`analysis`) (hoofdstuk 8) |
@@ -126,7 +126,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `admin.py` | `/admin` | Alle beheerfuncties, elk achter `get_current_admin_user`; de varianttags, het overzicht van de presetfilters en de grenzen voor sequencing-QC achter `get_current_superuser` (hoofdstuk 15) |
 | `raw_file_downloads.py` | `/admin/data/files` | Het downloaden van een bronbestand door een beheerder: een eenmalige, kortlevende link die de browser zelf downloadt, zonder het bestand in het geheugen van de pagina te houden (hoofdstuk 2) |
 | `ui_events.py` | `/ui-events` | UI-telemetrie (hoofdstuk 15) |
-| `lookups.py` | `/family-statuses` | De statuslijst voor de keuzelijst op de familiepagina |
+| `lookups.py` | `/family-statuses`, `/family-catalog/filters` | De statuslijst voor de keuzelijst op de familiepagina; wat de filters van de familiecatalogus aanbieden |
 
 ## De servicegroepen
 

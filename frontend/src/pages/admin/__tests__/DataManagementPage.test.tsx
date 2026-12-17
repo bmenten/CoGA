@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import DataManagementPage from '../DataManagementPage';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
-import { answerFamilyCatalog, catalogFamily, catalogProject } from '../../../test/familyCatalog';
+import {
+  answerFamilyCatalog,
+  answerFamilyCatalogFilters,
+  catalogFamily,
+  catalogProject,
+} from '../../../test/familyCatalog';
 
 // The embedded Family Workspace is exercised by its own test suite; stub it here
 // so this page test does not depend on the full family-detail query graph.
@@ -137,8 +142,9 @@ const mockResponses = (detail: object = familyDetail) => {
     if (url === '/projects/summaries') {
       return Promise.resolve({ data: [{ id: 'P1', name: 'Proj1' }, { id: 'P2', name: 'Proj2' }] });
     }
-    const catalogPage = answerFamilyCatalog(url, [catalogFamily('F1', ['S1', 'S2'], ['P1'])]);
-    if (catalogPage) return Promise.resolve({ data: catalogPage });
+    const families = [catalogFamily('F1', ['S1', 'S2'], ['P1'])];
+    const catalog = answerFamilyCatalog(url, families) ?? answerFamilyCatalogFilters(url, families);
+    if (catalog) return Promise.resolve({ data: catalog });
     if (url === '/admin/data/families/F1') {
       return Promise.resolve({ data: detail });
     }

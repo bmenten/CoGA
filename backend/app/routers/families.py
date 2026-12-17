@@ -74,6 +74,11 @@ async def list_families(
     search: str = Query("", max_length=200, description="Part of a family ID, a sample ID or a project name."),
     project_id: Optional[str] = Query(None, description="Only the families of this project."),
     unassigned: bool = Query(False, description="Only the families linked to no project."),
+    status: Optional[str] = Query(
+        None, min_length=1, max_length=200, description="Only the families with this status key."
+    ),
+    assigned_to: Optional[str] = Query(None, description="Only the families assigned to this user."),
+    reviewed_by: Optional[str] = Query(None, description="Only the families this user reviewed."),
     sort: FamilyCatalogSort = "family_id",
     descending: bool = False,
     session: AsyncSession = Depends(get_postgres_session),
@@ -87,6 +92,9 @@ async def list_families(
         search=search,
         project_id=None if project_id is None else require_uuid(project_id, "Project not found", status_code=404),
         unassigned=unassigned,
+        status=status,
+        assigned_to=None if assigned_to is None else require_uuid(assigned_to, "Invalid user id"),
+        reviewed_by=None if reviewed_by is None else require_uuid(reviewed_by, "Invalid user id"),
         sort=sort,
         descending=descending,
     )

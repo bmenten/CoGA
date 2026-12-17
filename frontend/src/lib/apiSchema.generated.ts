@@ -1081,8 +1081,19 @@ export interface FamilyAncestryOut {
 }
 
 /**
- * One page of the families the caller can see that match the catalogue's search and scope,
- * with the totals of every match.
+ * What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each status,
+ * assignee and reviewer set on at least one family the caller can see, so every choice lists a
+ * family. Statuses in their catalogue order, people by name.
+ */
+export interface FamilyCatalogFiltersOut {
+  statuses: FamilyStatusRef[];
+  assigned_to: UserRefOut[];
+  reviewed_by: UserRefOut[];
+}
+
+/**
+ * One page of the families the caller can see that match the catalogue's search, scope and
+ * filters, with the totals of every match.
  */
 export interface FamilyCatalogPageOut {
   total: number;
