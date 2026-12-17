@@ -648,8 +648,8 @@ def _folder_warnings(unlisted: list[str], without_checksum: list[str], proposed:
 async def family_state(session: AsyncSession, family_id: str | None) -> str | None:
     """A digest of what a delivery's check reads of the family ``family_id`` in CoGA: its members
     (sample, sex, role, clinical and carrier values, whether active), its samples, its links
-    between members, its region of interest and pedigree, and its package records (one per
-    analysis). The SHA-256 of their JSON, which Postgres writes with its keys in one order and each
+    between members, its indications (each with its region of interest, inheritance model and
+    members' statuses), its pedigree, and its package records (one per analysis). The SHA-256 of their JSON, which Postgres writes with its keys in one order and each
     list sorted; None when CoGA holds no such family."""
     if not family_id:
         return None
@@ -658,10 +658,27 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
             text(
                 """
                 SELECT jsonb_build_object(
-                    'family', jsonb_build_array(
-                        f.pedigree, f.roi_query, f.roi_label, f.roi_source, f.roi_assembly_id::text,
-                        f.roi_chr, f.roi_start, f.roi_end, f.metadata -> 'package_imports'
-                    ),
+                    'family', jsonb_build_array(f.pedigree, f.metadata -> 'package_imports'),
+                    'indications', COALESCE((
+                        SELECT jsonb_agg(
+                            jsonb_build_array(
+                                i.position, i.label, i.roi_query, i.roi_label, i.roi_source, i.roi_assembly_id::text,
+                                i.roi_chr, i.roi_start, i.roi_end, i.inheritance_model,
+                                COALESCE((
+                                    SELECT jsonb_agg(
+                                        jsonb_build_array(ms.sample_id, im.clinical_status, im.carrier_status,
+                                                          im.carrier_type, im.carrier_evidence, im.pgt_role)
+                                        ORDER BY ms.sample_id
+                                    )
+                                    FROM family_indication_members im JOIN samples ms ON ms.id = im.sample_id
+                                    WHERE im.indication_id = i.id
+                                ), '[]'::jsonb)
+                            )
+                            ORDER BY i.position
+                        )
+                        FROM family_indications i
+                        WHERE i.family_id = f.id
+                    ), '[]'::jsonb),
                     'members', COALESCE((
                         SELECT jsonb_agg(
                             jsonb_build_array(s.sample_id, fm.role, fm.clinical_status, fm.carrier_status,

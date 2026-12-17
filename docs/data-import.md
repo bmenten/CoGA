@@ -2040,22 +2040,26 @@ datasets:
         maf_bigwig: cnv/HG002/HG002.HG002.maf.bw
 ```
 
-`roi` is the family's region of interest: a gene (its symbol, an Ensembl gene or transcript ID,
-or a RefSeq accession) or a region such as `chr7:117480025-117668665`. The import looks a gene up
-in the assembly of the import's project, or else of the existing family, on its chromosome before
-a copy on an ALT contig, as the family page does. The PGT embryo calls and the NIPT coverage
-check read this region, so after an import whose manifest names one, the family has that region
-or none:
+`roi` is the region of interest of the family's indication: a gene (its symbol, an Ensembl gene
+or transcript ID, or a RefSeq accession) or a region such as `chr7:117480025-117668665`. The import
+looks a gene up in the assembly of the import's project, or else of the existing family, on its
+chromosome before a copy on an ALT contig, as the family page does. A manifest that names an `roi`
+or `metadata.pgt` makes its indication the family's (`family_indications`): that region, the
+inheritance model of `metadata.pgt`, and each member of the package's PED with the statuses the
+import left it and its role as the affected parent or the index (`family_indication_members`). The
+PGT embryo calls and the NIPT coverage check read the indication's region, so after such an import
+the family has the region the manifest names or none:
 
-- An `roi` the import does not find clears the family's region of interest. The import warns
-  (`manifest_roi_unresolved`) and names the region it cleared. No embryo is called until the
-  region is set again, on the family page or in a corrected package (**Correct…**).
+- An `roi` the import does not find, or a manifest with `metadata.pgt` and no `roi`, leaves the
+  indication without a region. The import warns (`manifest_roi_unresolved`) and names the region it
+  cleared. No embryo is called until the region is set again, on the family page or in a corrected
+  package (**Correct…**).
 - The dry run and the delivery's check look the region up the same way and give the same warning
   ahead of the import. With no project and no existing family to look it up in, they say it was
   not checked (`manifest_roi_not_checked`).
-- A manifest without `roi` leaves the family's region as it is.
-- A family that holds another analysis keeps the region it has, as it keeps a member's known
-  values: a package of one of its analyses gives a region only to a family without one, and one
+- A manifest with neither `roi` nor `metadata.pgt` leaves the family's indication as it is.
+- A family that holds another analysis and an indication with a region keeps that indication, as it
+  keeps a member's known values: a package of one of its analyses gives a region only to a family without one, and one
   that does not resolve clears nothing (the dry run's and the delivery's warning
   `manifest_roi_unresolved` then says the family keeps its region). A package whose `roi` resolves to another locus than the
   family's is refused before anything is written (`package_roi_conflict`), in the delivery's
@@ -2088,8 +2092,8 @@ reads to find the risk haplotype:
 - Validation lists each status it derives as a warning, and says when an index gets none. A
   derived carrier status names the model in the member's `carrier_evidence`.
 - The index must be a member, and not the affected parent.
-- The family keeps the model, the carriers, the affected parents and the indexes under its own
-  `metadata.pgt`.
+- The family's indication keeps the model, and each member's statuses and its role as the affected
+  parent or the index; the embryo calls read these, not the members' own statuses.
 
 Under AR both parents of an affected child are obligate carriers. Where the index is the
 embryos' parents' child and affected (derived or recorded), the parent the run did not trace is
@@ -2264,7 +2268,7 @@ owner's decisions of 2026-11-20 and 2026-11-21):
   every request, so a member shown or hidden is named or left out at once.
 - **A review is the analysis's** it was made in; a sign-out freezes and checks its own analysis's
   data, reviews and evidence ([clinical-traceability.md](clinical-traceability.md)).
-- **The family's region of interest is kept**: a package of another analysis gives one only to a
+- **The family's indication is kept**: a package of another analysis gives a region only to a
   family without one, and is refused when it names another (`package_roi_conflict`). A member it
   adds whose sample ID another family holds is refused before the family is marked.
 - **A person sampled twice is one person.** *Expanded carrier screening* reads a partner on each of
@@ -3016,7 +3020,8 @@ the same way:
 - `POST /ped/manual`: an analyst of the project, or an admin, creates a family from typed-in
   members; a reader of the project is refused (403).
 - `POST /ped/upload`: admins upload a PED file, with an optional region of interest, inheritance
-  model and carrier lists. Roles are read as in a package's PED: a member another member names as
+  model and carrier lists. With any of these the family gets an indication: that region and model,
+  each member with the status the PED and the carrier lists give it. Roles are read as in a package's PED: a member another member names as
   its father or mother takes that role; the first affected member no member names as a parent is
   the proband, wherever the parents' rows stand (with none affected, the first member not named
   as a parent); every other member is a sibling.

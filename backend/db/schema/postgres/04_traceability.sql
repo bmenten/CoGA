@@ -836,6 +836,14 @@ CREATE TRIGGER family_members_record_change_insert AFTER INSERT ON family_member
 CREATE TRIGGER family_members_record_change_update_new AFTER UPDATE ON family_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_members_record_change_update_old AFTER UPDATE ON family_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_members_record_change_delete AFTER DELETE ON family_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indications_record_change_insert AFTER INSERT ON family_indications REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indications_record_change_update_new AFTER UPDATE ON family_indications REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indications_record_change_update_old AFTER UPDATE ON family_indications REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indications_record_change_delete AFTER DELETE ON family_indications REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indication_members_record_change_insert AFTER INSERT ON family_indication_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indication_members_record_change_update_new AFTER UPDATE ON family_indication_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indication_members_record_change_update_old AFTER UPDATE ON family_indication_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_indication_members_record_change_delete AFTER DELETE ON family_indication_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER samples_record_change_insert AFTER INSERT ON samples REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER samples_record_change_update_new AFTER UPDATE ON samples REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER samples_record_change_update_old AFTER UPDATE ON samples REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

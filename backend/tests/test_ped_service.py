@@ -220,7 +220,8 @@ async def test_create_family_inserts_samples_one_by_one_for_returning_ids() -> N
     ]
     family_insert = next(params for sql, params in session.calls if "INSERT INTO families" in sql)
     assert family_insert["metadata_json"] == "{}"
-    assert family_insert["roi_query"] is None
+    # Without an indication none is written.
+    assert not any("family_indications" in sql for sql, _params in session.calls)
 
     family_member_insert = next(
         params for sql, params in session.calls if "INSERT INTO family_members" in sql
@@ -349,13 +350,24 @@ async def test_a_ped_upload_records_the_inheritance_model_and_each_carrier(monke
     [replaced, created] = written
     assert replaced == {"replaced": ["FAM1"]}
     family = created["created"]
-    assert family["family_metadata"] == {
-        "pgt": {
-            "inheritance_model": "mitochondrial",
-            "obligate_carriers": ["FATHER1", "MOTHER1"],
-            "proven_carriers": ["MOTHER1"],
-        }
+    # The upload's model and carriers are the family's indication, which takes each member's
+    # statuses from the PED; the family's metadata holds none of them.
+    indication = family["indication"]
+    assert (indication.label, indication.roi_query, indication.roi, indication.inheritance_model) == (
+        "Indication",
+        None,
+        None,
+        "mitochondrial",
+    )
+    assert {
+        member.sample_id: (member.clinical_status, member.carrier_status, member.carrier_type)
+        for member in indication.members
+    } == {
+        "FATHER1": ("unaffected", "carrier", "obligate"),
+        "MOTHER1": ("unaffected", "carrier", "proven"),
+        "CHILD1": ("affected", "unknown", None),
     }
+    assert "family_metadata" not in family
     by_id = {member["sample_id"]: member for member in family["members"]}
     # A proven carrier is recorded as proven, though also listed as obligate.
     assert (by_id["MOTHER1"]["carrier_status"], by_id["MOTHER1"]["carrier_type"]) == ("carrier", "proven")

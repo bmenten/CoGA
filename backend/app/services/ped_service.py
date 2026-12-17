@@ -13,6 +13,8 @@ from ..schemas import ManualPedFamilyCreate, ManualPedMemberCreate, PedFamilyRes
 from .clickhouse_family_cleanup import delete_family_clickhouse_data
 from .clinical_audit_service import audit_actor
 from .family_identifiers import visible
+from .family_indication_editor import resolve_indication_roi
+from .family_indications import Indication, IndicationMember, indication_label, write_family_indications
 from .family_structure_audit import (
     FAMILY_CREATED,
     PEDIGREE_REPLACED,
@@ -696,41 +698,19 @@ async def _create_family(
     members: list[dict[str, Any]],
     project_id: str | None,
     family_metadata: dict[str, Any] | None = None,
-    roi: dict[str, Any] | None = None,
+    indication: Indication | None = None,
     relationships: list[dict[str, Any]] | None = None,
     created_by: str | None = None,
     actor: str | None = None,
 ) -> dict[str, Any]:
-    """Create a family with its members and relationships, store its pedigree as its first
-    structure version and record it on the family's clinical audit trail as made by
-    ``actor`` (the user ``created_by``). No commit: the caller owns the transaction."""
+    """Create a family with its members, relationships and ``indication`` (its first), store its
+    pedigree as its first structure version and record it on the family's clinical audit trail
+    as made by ``actor`` (the user ``created_by``). No commit: the caller owns the transaction."""
     created = await session.execute(
         text(
             """
-            INSERT INTO families (
-                family_id,
-                pedigree,
-                metadata,
-                roi_query,
-                roi_label,
-                roi_source,
-                roi_assembly_id,
-                roi_chr,
-                roi_start,
-                roi_end
-            )
-            VALUES (
-                :family_id,
-                :pedigree,
-                CAST(:metadata_json AS jsonb),
-                :roi_query,
-                :roi_label,
-                :roi_source,
-                CAST(:roi_assembly_id AS uuid),
-                :roi_chr,
-                :roi_start,
-                :roi_end
-            )
+            INSERT INTO families (family_id, pedigree, metadata)
+            VALUES (:family_id, :pedigree, CAST(:metadata_json AS jsonb))
             RETURNING id::text AS family_uuid, family_id
             """
         ),
@@ -738,13 +718,6 @@ async def _create_family(
             "family_id": family_id,
             "pedigree": pedigree,
             "metadata_json": json.dumps(family_metadata or {}),
-            "roi_query": roi.get("query") if roi else None,
-            "roi_label": roi.get("label") if roi else None,
-            "roi_source": roi.get("source") if roi else None,
-            "roi_assembly_id": roi.get("assembly_id") if roi else None,
-            "roi_chr": roi.get("chr") if roi else None,
-            "roi_start": roi.get("start") if roi else None,
-            "roi_end": roi.get("end") if roi else None,
         },
     )
     family_row = dict(created.mappings().one())
@@ -869,6 +842,8 @@ async def _create_family(
             ),
             {"family_uuid": family_row["family_uuid"], "project_id": project_id},
         )
+    if indication is not None:
+        await write_family_indications(session, family_row["family_uuid"], [indication])
     await _record_family_structure_version(
         session,
         family_uuid=family_row["family_uuid"],
@@ -946,8 +921,9 @@ async def _upload_ped_data(
             status_code=400,
             detail=f"Carrier sample IDs are not present in the PED: {', '.join(map(visible, unknown_carrier_ids))}",
         )
+    roi_query = (roi_query or "").strip() or None
     roi_payload: dict[str, Any] | None = None
-    if roi_query and roi_query.strip():
+    if roi_query:
         if resolved_project_id is None:
             raise HTTPException(status_code=400, detail="Project assignment is required when setting an ROI")
         project_result = await session.execute(
@@ -963,20 +939,10 @@ async def _upload_ped_data(
         assembly_id = project_result.scalar_one_or_none()
         if assembly_id is None:
             raise HTTPException(status_code=404, detail="Project assembly not found")
-        from .family_service import _build_family_roi_payload
-
-        roi_payload = await _build_family_roi_payload(
-            session,
-            assembly_id=str(assembly_id),
-            query=roi_query,
-        )
-    family_metadata: dict[str, Any] = {}
-    if inheritance or obligate_carrier_ids or proven_carrier_ids:
-        family_metadata["pgt"] = {
-            "inheritance_model": inheritance,
-            "obligate_carriers": sorted(obligate_carrier_ids),
-            "proven_carriers": sorted(proven_carrier_ids),
-        }
+        roi_payload = await resolve_indication_roi(session, assembly_id=str(assembly_id), query=roi_query)
+    # The upload's region, model and carriers are the family's indication, which takes each
+    # member's statuses from the PED (the owner's decision of 2026-12-17).
+    names_indication = bool(roi_query or inheritance or obligate_carrier_ids or proven_carrier_ids)
 
     inserted: list[dict[str, Any]] = []
     for family_id, members in families.items():
@@ -1032,8 +998,25 @@ async def _upload_ped_data(
                 ),
                 members=family_members,
                 project_id=resolved_project_id,
-                family_metadata=family_metadata,
-                roi=roi_payload,
+                indication=(
+                    Indication(
+                        label=indication_label(roi_query, roi_payload),
+                        roi_query=roi_query,
+                        roi=roi_payload,
+                        inheritance_model=inheritance,
+                        members=tuple(
+                            IndicationMember(
+                                sample_id=member["sample_id"],
+                                clinical_status=member["clinical_status"],
+                                carrier_status=member["carrier_status"],
+                                carrier_type=member["carrier_type"],
+                            )
+                            for member in family_members
+                        ),
+                    )
+                    if names_indication
+                    else None
+                ),
                 created_by=user.id,
                 actor=audit_actor(user),
             )

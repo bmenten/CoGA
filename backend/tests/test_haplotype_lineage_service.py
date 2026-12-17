@@ -1077,7 +1077,7 @@ def test_a_child_of_both_linked_parents_gets_a_lane_from_each():
     assert sum(block["end"] - block["start"] for block in relative if {block["hap1_lineage"], block["hap2_lineage"]} == {PATERNAL, MATERNAL}) > 0.9 * _CHROM_LENGTH
 
 
-def _relative_context(roi=None) -> FamilyMetadataContext:
+def _relative_context(roi: tuple[str, int, int] | None = None) -> FamilyMetadataContext:
     """The family of ``_RELATIVE_MEMBERS`` as the views read it (sample UUIDs ``<name>-uuid``)."""
     names = [member["sample_id"] for member in _RELATIVE_MEMBERS]
     return FamilyMetadataContext(
@@ -1091,7 +1091,7 @@ def _relative_context(roi=None) -> FamilyMetadataContext:
         assembly_id="assembly-uuid",
         assembly_name="GRCh38",
         relationship_rows=_RELATIVE_RELATIONSHIPS,
-        roi=roi,
+        indication_loci=(roi,) if roi is not None else (),
     )
 
 

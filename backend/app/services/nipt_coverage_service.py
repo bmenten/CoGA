@@ -33,7 +33,7 @@ from .nipt_coverage import (
 )
 from .nipt_loading import _load_target_rows, _resolve_family_trio_context, _resolve_trio_and_context
 from .nipt_target_coverage import CRITICAL_MEAN_DEPTH, summarize_target_coverage
-from .nipt_views import NiptCoverageResult, NiptGeneTargets, nipt_analysis_key, roi_target_region
+from .nipt_views import NiptCoverageResult, NiptGeneTargets, indication_target_regions, nipt_analysis_key
 from .panel_use_audit import record_family_panel_use
 from .variant_query_common import _split_gene_terms
 
@@ -84,7 +84,8 @@ async def _resolve_nipt_target_regions(
     gene: str | None,
     panel_id: str | None,
 ) -> list[TargetRegion]:
-    """Target = a gene query, a panel, or (fallback) the family ROI.
+    """Target = a gene query, a panel, or (fallback) the regions of interest of the family's
+    indications.
 
     Gene-derived regions (from a gene query or a panel's genes) are labelled by
     their gene symbol; a panel's explicit regions are labelled by coordinates.
@@ -101,12 +102,7 @@ async def _resolve_nipt_target_regions(
                 session, terms=gene_terms, assembly_id=context.assembly_id
             )
         )
-    if not regions and family.roi is not None:
-        roi = family.roi
-        regions.append(
-            roi_target_region(query=roi.query, label=roi.label, chrom=roi.chr, start=roi.start, end=roi.end)
-        )
-    return regions
+    return regions or indication_target_regions(family.indications)
 
 
 async def _panel_genes_and_regions(

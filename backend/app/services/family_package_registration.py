@@ -63,7 +63,7 @@ from .family_package_provenance import (
     shared_with_another_analysis,
 )
 from .family_package_roi import (
-    _apply_manifest_roi,
+    _apply_manifest_indication,
     _keeps_family_roi,
     roi_conflict_message,
 )
@@ -300,7 +300,7 @@ async def _ensure_family_from_ped(
             user=user,
             import_mode="new_family" if created else conflict_mode,
         )
-        roi_issue = await _apply_manifest_roi(
+        roi_issue = await _apply_manifest_indication(
             session,
             bundle=bundle,
             context=context,

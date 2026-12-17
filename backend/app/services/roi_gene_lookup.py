@@ -1,10 +1,11 @@
-"""A family's region of interest, read one way wherever it is set.
+"""An indication's region of interest, read one way wherever it is set.
 
-The family page (``family_service._build_family_roi_payload``), the Family Builder and PED
-upload (``ped_service``) and a package import's manifest (``family_package_roi``)
-each resolve a region of interest with :func:`resolve_roi`: a ``chrom:start-end`` region as
-written, else a gene of the family's assembly. So they resolve it to the same region: the PGT
-calls and the NIPT coverage check read the family's region of interest, whichever of them set it.
+The indication editor on the family page and the Family Builder and PED upload
+(``family_indication_editor.resolve_indication_roi``) and a package import's manifest
+(``family_package_roi``) each resolve a region of interest with :func:`resolve_roi`: a
+``chrom:start-end`` region as written, else a gene of the family's assembly. So they resolve it
+to the same region: the PGT calls and the NIPT coverage check read the region of the family's
+indication, whichever of them set it.
 """
 
 from __future__ import annotations

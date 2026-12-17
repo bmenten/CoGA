@@ -16,10 +16,14 @@ Nothing on the track is typed in. The founder colours, the relatives' colours, t
 and each embryo's call are **computed** from the phased genotypes and the pedigree. Your inputs are:
 
 - the **pedigree**: roles, parentage and sex;
-- the **affected and carrier status** of the members;
-- the **inheritance model**. If none is set, CoGA assumes recessive when any member is marked as a
-  carrier, and dominant otherwise;
-- the **region of interest (ROI)**: the disease locus. The embryo calls on the family page and the
+- the family's **indication**, which an administrator sets on the family page (an import or a PED
+  upload sets it too):
+  - the **affected and carrier status** of the members for the indication's disorder, which can
+    differ from the statuses in the *Family members* table: a member the indication does not list is
+    unknown for it;
+  - the **inheritance model**. If none is set, CoGA assumes recessive when any member is marked as a
+    carrier, and dominant otherwise;
+- the **region of interest (ROI)** of the indication: the disease locus. The embryo calls on the family page and the
   risk lane on the genome overview need an ROI; without one they read "not assessed". In the chromosome
   view, when the ROI is not on the chromosome shown, the risk lane is worked out over the region in
   view instead: set the ROI to read it at the locus.

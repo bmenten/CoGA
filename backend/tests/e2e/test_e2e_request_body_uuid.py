@@ -168,7 +168,7 @@ def _sweep_bodies(run: str, records: dict[str, str]) -> dict[tuple[str, str], di
             "family_id": f"E2EBODYP{run}",
             "members": [{"sample_id": f"E2EBODYP{run}M", "sex": "female"}],
         },
-        ("PUT", "/api/families/{family_id}/roi"): {},
+        ("PUT", "/api/families/{family_id}/indications"): {},
         ("PUT", "/api/families/{family_id}/ancestry/choices/{sample_id}"): {"mode": "callset", "callset": "clair3"},
         ("POST", "/api/projects"): {
             "name": f"e2e-body-uuid-{run}-probe",

@@ -1,7 +1,8 @@
 """The PGT analysis's embryo results at the region of interest, read from the stored data.
 
-``family_pgt_analysis`` reads what the embryo calls rest on: the family's ROI and inheritance
-model, its members' roles, sexes and statuses, the haplotype blocks over the ROI and 1 Mb on
+``family_pgt_analysis`` reads what the embryo calls rest on: the family's indication (its ROI,
+its inheritance model and its members' statuses for its disorder, ``family_indications``), the
+members' roles and sexes, the haplotype blocks over the ROI and 1 Mb on
 each side as ``GET /families/{family_id}/haplotypes`` serves them (lineage-tagged, each block
 marked one-copy in males or not), and the parents' phase corrections. It calls each embryo
 with ``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
@@ -23,10 +24,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Mapping, Sequence
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import (
+    FamilyIndicationMemberOut,
+    FamilyIndicationOut,
     PgtAnalysisOut,
     PgtDiseaseHaplotypeOut,
     PgtEmbryoOut,
@@ -45,6 +47,7 @@ from ..schemas import (
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
+from .family_indications import read_family_indications
 from .family_metadata_context import FamilyMetadataContext
 from .hash_chain import canonical_hash, canonical_json
 from .pgt_embryo_calls import (
@@ -74,15 +77,6 @@ RULES = PgtRulesOut(
 # A block as the calls read it: what the digest of the blocks read covers.
 _BLOCK_FIELDS = ("chr", "start", "end", "hap1", "hap2", "ps", "hap1_lineage", "hap2_lineage", "hemizygous_in_males")
 
-_FAMILY_SQL = text(
-    """
-    SELECT roi_query, roi_label, roi_source, roi_chr, roi_start, roi_end,
-           metadata -> 'pgt' AS pgt
-    FROM families
-    WHERE id = CAST(:family_uuid AS uuid)
-    """
-)
-
 def is_pgt_family(context: FamilyMetadataContext) -> bool:
     """A family with an embryo among its members: the family page calls its embryos."""
     return any(is_embryo(row) for row in context.sample_rows)
@@ -100,27 +94,33 @@ async def embryo_has_haplotype_blocks(session: AsyncSession, context: FamilyMeta
     return any(str(row["sample"]) in embryos for row in await haplotype_source_rows(session, context))
 
 
-def _recorded_inheritance_model(pgt: Any) -> str | None:
-    if not isinstance(pgt, Mapping):
+def _region_of_interest(indication: FamilyIndicationOut | None) -> PgtRegionOfInterestOut | None:
+    """The indication's ROI as the family page has it: set when its query resolved to a locus."""
+    roi = indication.roi if indication is not None else None
+    if roi is None:
         return None
-    return text_or_none(pgt.get("inheritance_model"))
-
-
-def _region_of_interest(row: Mapping[str, Any] | None) -> PgtRegionOfInterestOut | None:
-    """The ROI as the family page has it: set when it has a query and a locus."""
-    if not row or not text_or_none(row.get("roi_query")):
-        return None
-    if row.get("roi_chr") is None or row.get("roi_start") is None or row.get("roi_end") is None:
-        return None
-    query = str(row["roi_query"])
     return PgtRegionOfInterestOut(
-        query=query,
-        label=text_or_none(row.get("roi_label")) or query,
-        source=text_or_none(row.get("roi_source")),
-        chrom=str(row["roi_chr"]),
-        start=int(row["roi_start"]),
-        end=int(row["roi_end"]),
+        query=roi.query, label=roi.label, source=roi.source, chrom=roi.chr, start=roi.start, end=roi.end
     )
+
+
+# What an indication says of a member, in place of the member's own statuses.
+_INDICATION_STATUS_FIELDS = {"clinical_status", "carrier_status", "carrier_type", "carrier_evidence"}
+
+
+def _with_indication_statuses(
+    rows: Sequence[Mapping[str, Any]], indication: FamilyIndicationOut | None
+) -> list[dict[str, Any]]:
+    """The family's members with their statuses for the indication's disorder in place of their
+    own: a member the indication does not list is unknown, and the members' own statuses
+    (``family_members``) are never read."""
+    listed = {member.sample_id: member for member in (indication.members if indication is not None else [])}
+    members: list[dict[str, Any]] = []
+    for row in rows:
+        sample_id = str(row.get("sample_id"))
+        statuses = listed.get(sample_id) or FamilyIndicationMemberOut(sample_id=sample_id)
+        members.append({**row, **statuses.model_dump(include=_INDICATION_STATUS_FIELDS)})
+    return members
 
 
 def _member(row: Mapping[str, Any]) -> PgtMemberOut:
@@ -272,12 +272,12 @@ async def _embryo_qc(
 
 async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
     """The disease haplotype at the family's ROI and each embryo's call against it."""
-    found = (await session.execute(_FAMILY_SQL, {"family_uuid": context.family_uuid})).mappings().first()
-    family: dict[str, Any] | None = dict(found) if found is not None else None
-    rows = list(context.sample_rows)
-    recorded = _recorded_inheritance_model(family.get("pgt") if family else None)
+    indications = await read_family_indications(session, context.family_uuid)
+    indication = indications[0] if indications else None
+    rows = _with_indication_statuses(context.sample_rows, indication)
+    recorded = indication.inheritance_model if indication is not None else None
     applied = resolve_inheritance_model(recorded, rows)
-    roi = _region_of_interest(family)
+    roi = _region_of_interest(indication)
     embryo_rows = sorted((row for row in rows if is_embryo(row)), key=lambda row: str(row.get("sample_id")))
     source_rows = await haplotype_source_rows(session, context)
     analysis = PgtAnalysisOut(

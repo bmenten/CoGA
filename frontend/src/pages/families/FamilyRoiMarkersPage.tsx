@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { firstIndication } from '../../lib/familyIndication';
 import { useParams, useSearchParams, Link } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -163,7 +164,8 @@ const FamilyRoiMarkersPage: React.FC = () => {
     retry: retryReference,
   } = useFamilyReference(family?.projects, projectId ?? undefined);
 
-  const roi = family?.roi ?? null;
+  const indication = firstIndication(family);
+  const roi = indication?.roi ?? null;
   // The user-adjustable view window. `null` means "follow the ROI default" (ROI ± flank);
   // zoom/pan write an explicit span here, and Reset clears it back to the default.
   const [viewport, setViewport] = useState<{ start: number; end: number } | null>(null);
@@ -373,8 +375,7 @@ const FamilyRoiMarkersPage: React.FC = () => {
   }
 
   const backLink = routePath`/families/${familyId}${raw(projectId ? `?project_id=${encodeURIComponent(projectId)}` : '')}`;
-  const inheritanceModel = (family?.metadata?.pgt as { inheritance_model?: string } | undefined)
-    ?.inheritance_model;
+  const inheritanceModel = indication?.inheritance_model;
   const inRoi = (pos: number) => pos >= roi.start && pos <= roi.end;
   // The ROI's chromosome as the viewer names it (`chr1`, `chrX`), however the family
   // record stores it. The requests above send the stored name.

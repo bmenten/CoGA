@@ -7,6 +7,7 @@ import FamilyDetailPage from '../FamilyDetailPage';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import api from '../../../lib/api';
+import { indicationsAt } from '../../../test/familyIndication';
 
 /**
  * The dashboard's variant links/buttons load behind a separate
@@ -68,7 +69,7 @@ vi.mock('../../../lib/api', () => ({
               last_name: 'Lee',
             },
             reviewed_by: null,
-            roi: {
+            indications: indicationsAt({
               query: 'GENE1',
               label: 'GENE1',
               source: 'gene',
@@ -76,7 +77,7 @@ vi.mock('../../../lib/api', () => ({
               chr: '17',
               start: 43044295,
               end: 43125482,
-            },
+            }),
           },
         });
       }
@@ -292,6 +293,7 @@ describe('FamilyDetailPage', () => {
         family_id: 'F1',
         members: [{ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' }],
         projects: ['p1'],
+        indications: [],
         metadata: {},
         status: { key: 'solved', label: 'Solved', color: '#1f9d57' },
         assigned_to: { id: 'u1', username: 'ann', email: 'ann@example.com', first_name: 'Ann', last_name: 'Lee' },
@@ -338,7 +340,7 @@ describe('FamilyDetailPage', () => {
   it('keeps an assignee who is no longer eligible, marked, until it is changed', async () => {
     // Ann was assigned before she became a reader: the family's list no longer holds her.
     mockApiState.assignableUsers = [BOB];
-    vi.mocked(api.put).mockResolvedValue({ data: { id: 'fam1', family_id: 'F1', members: [], projects: ['p1'] } });
+    vi.mocked(api.put).mockResolvedValue({ data: { id: 'fam1', family_id: 'F1', members: [], projects: ['p1'], indications: [] } });
     renderFamily();
 
     const assigned = await screen.findByRole('combobox', { name: 'Assigned to' });
@@ -376,7 +378,7 @@ describe('FamilyDetailPage', () => {
     await waitFor(() => expect(assigned).toHaveValue('u1'));
   });
 
-  it('lets admins edit the ROI from the family dashboard without structure edit controls', async () => {
+  it('lets admins edit the indication from the family dashboard without structure edit controls', async () => {
     localStorage.setItem('role', 'admin');
     renderPage();
 
@@ -391,9 +393,9 @@ describe('FamilyDetailPage', () => {
     expect(
       screen.getByRole('link', { name: /small variants/i })
     ).toHaveAttribute('href', '/families/F1/small-variants?project_id=p1');
-    // ROI is editable from the family dashboard for admins.
-    expect(screen.getByPlaceholderText(/Gene or locus/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^save$/i })).toBeInTheDocument();
+    // The indication is editable from the family dashboard for admins.
+    expect(screen.getByRole('button', { name: 'Edit indication' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
     // The members are read until an administrator turns the table into the editor.
     expect(screen.queryByLabelText('Carrier status for S1')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit members' })).toBeInTheDocument();
@@ -735,17 +737,18 @@ describe('FamilyDetailPage', () => {
     }
   });
 
-  it('states the region on the title line and hides ROI markers off a PGT case', async () => {
+  it('states the indication and its region on the title line and hides ROI markers off a PGT case', async () => {
     localStorage.setItem('role', 'viewer');
     renderPage();
 
     await waitFor(() => expect(screen.getByText(/Family F1/i)).toBeInTheDocument());
 
     // With a region set the card says so beside its own heading rather than below it.
-    const heading = await screen.findByText('Region of interest');
+    const heading = await screen.findByText('Indication');
     const headline = heading.closest('.family-roi-headline') as HTMLElement;
     expect(headline).not.toBeNull();
-    expect(within(headline).getByRole('link', { name: /GENE1/ })).toBeInTheDocument();
+    expect(within(headline).getByText('GENE1')).toBeInTheDocument();
+    expect(within(headline).getByRole('link', { name: 'chr17:43,044,295-43,125,482' })).toBeInTheDocument();
 
     // This family has no embryo, so there are no phased markers to review.
     expect(screen.queryByRole('link', { name: /review roi markers/i })).not.toBeInTheDocument();
@@ -1330,7 +1333,7 @@ describe('FamilyDetailPage', () => {
         pedigree: null,
         projects: ['p1'],
         metadata: {},
-        roi: null,
+        indications: [],
       },
       warnings: [],
     },
@@ -1752,7 +1755,7 @@ describe('FamilyDetailPage', () => {
           pedigree: null,
           projects: ['p1'],
           metadata: {},
-          roi: null,
+          indications: [],
         },
         warnings: ['Relationship-dependent analyses should be rerun before clinical review.'],
       },
@@ -1830,7 +1833,7 @@ describe('FamilyDetailPage', () => {
       },
     ];
     vi.mocked(api.put).mockResolvedValueOnce({
-      data: { family: { id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], metadata: {} } },
+      data: { family: { id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], indications: [], metadata: {} } },
     });
     await renderMembersEditor();
 
@@ -1872,7 +1875,7 @@ describe('FamilyDetailPage', () => {
       },
     ];
     vi.mocked(api.put).mockResolvedValueOnce({
-      data: { family: { id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], metadata: {} } },
+      data: { family: { id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], indications: [], metadata: {} } },
     });
     renderPage();
 
@@ -1900,7 +1903,7 @@ describe('FamilyDetailPage', () => {
     ));
   });
 
-  it('clears ROI status banner when switching to another family', async () => {
+  it('saves the indication its editor holds in one request, and leaves its note with the family', async () => {
     localStorage.setItem('role', 'admin');
     vi.mocked(api.put).mockResolvedValueOnce({
       data: {
@@ -1909,7 +1912,10 @@ describe('FamilyDetailPage', () => {
         members: mockApiState.members,
         projects: ['p1'],
         metadata: {},
-        roi: { query: 'BRCA2', label: 'BRCA2', source: 'gene', assembly_id: 'asm1', chr: '13', start: 1, end: 2 },
+        indications: indicationsAt(
+          { query: 'BRCA2', label: 'BRCA2', source: 'gene', assembly_id: 'asm1', chr: '13', start: 1, end: 2 },
+          'AR',
+        ),
       },
     });
     const queryClient = createTestQueryClient();
@@ -1920,10 +1926,36 @@ describe('FamilyDetailPage', () => {
       queryClient,
     );
 
-    const input = await screen.findByLabelText('Region of interest gene or locus');
-    fireEvent.change(input, { target: { value: 'BRCA2' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit indication' }));
+    fireEvent.change(screen.getByLabelText('Region of interest gene or locus'), { target: { value: ' BRCA2 ' } });
+    fireEvent.change(screen.getByLabelText('Inheritance model'), { target: { value: 'AR' } });
+    // A carrier type only once the member is a carrier.
+    expect(screen.getByLabelText('S1 carrier type')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('S1 carrier status'), { target: { value: 'carrier' } });
+    fireEvent.change(screen.getByLabelText('S1 carrier type'), { target: { value: 'proven' } });
+    fireEvent.change(screen.getByLabelText('S1 PGT role'), { target: { value: 'affected_parent' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(/Family ROI saved for BRCA2/)).toBeInTheDocument();
+
+    expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
+    expect(api.put).toHaveBeenCalledWith('/families/F1/indications', {
+      project_id: 'p1',
+      indications: [
+        {
+          label: 'GENE1',
+          roi_query: 'BRCA2',
+          inheritance_model: 'AR',
+          members: [
+            {
+              sample_id: 'S1',
+              clinical_status: 'unknown',
+              carrier_status: 'carrier',
+              carrier_type: 'proven',
+              pgt_role: 'affected_parent',
+            },
+          ],
+        },
+      ],
+    });
 
     rerender(
       <QueryClientProvider client={queryClient}>
@@ -1933,8 +1965,6 @@ describe('FamilyDetailPage', () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() =>
-      expect(screen.queryByText(/Family ROI saved for BRCA2/)).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByText('Indication saved.')).not.toBeInTheDocument());
   });
 });

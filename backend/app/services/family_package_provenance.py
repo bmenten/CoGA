@@ -52,7 +52,7 @@ from .vcf_header_provenance import reference_name
 
 from .family_package_common import MANIFEST_KEPT_IN_COGA, FamilyPackageBundle, ImportRefused, _display_path, _resolve_package_path
 from .family_package_manifest import _manifest_relationships, _normalize_manifest_samples, _ped_members_for_import
-from .family_package_pgt_metadata import _manifest_carrier_types, _manifest_member_status_overrides, _manifest_pgt_metadata
+from .family_package_pgt_metadata import _manifest_carrier_types, _manifest_member_status_overrides
 from .family_package_members import (
     MEMBER_STATUS_FIELDS,
     OtherAnalyses,
@@ -263,7 +263,6 @@ async def _register_package_provenance(
     # written back whole from a copy read here first: that copy would put back what another
     # writer changed in between, such as the import-state keys an import of the family records
     # (`import_unfinished`, `import_incomplete`).
-    pgt_metadata = _manifest_pgt_metadata(bundle.manifest)
     # The record of the package's analysis (``family_package_records``), keyed by the analysis's
     # key: an import replaces its own analysis's record and keeps the others' (the NIPTs of each
     # pregnancy, short-read and then long-read WGS, each from a package of its own).
@@ -348,7 +347,6 @@ async def _register_package_provenance(
     # below: a family may hold several, each imported from a package of its own. A package that
     # names no analysis type adds none.
     analysis = record_key if (bundle.manifest.analysis_type or "").strip() else None
-    # The manifest's PGT context is merged into the family's, key by key.
     await session.execute(
         text(
             """
@@ -394,17 +392,6 @@ async def _register_package_provenance(
                                 ) AS held(value)
                             )
                         )
-                    END
-                    || CASE
-                        WHEN CAST(:pgt AS jsonb) IS NULL THEN '{}'::jsonb
-                        ELSE jsonb_build_object(
-                            'pgt',
-                            CASE
-                                WHEN jsonb_typeof(metadata -> 'pgt') = 'object'
-                                    THEN metadata -> 'pgt'
-                                ELSE '{}'::jsonb
-                            END || CAST(:pgt AS jsonb)
-                        )
                     END,
                 -- The package's PED text, unless the family holds another analysis: the package
                 -- then lists its own analysis's members only, and the family's text, written from
@@ -415,7 +402,6 @@ async def _register_package_provenance(
         ),
         {
             "family_uuid": family_uuid,
-            "pgt": json.dumps(pgt_metadata) if pgt_metadata else None,
             "record_key": record_key,
             "record": json.dumps(record),
             "analysis": analysis,

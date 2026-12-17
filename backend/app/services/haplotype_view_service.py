@@ -305,10 +305,10 @@ def _lineage_hash(context: FamilyMetadataContext, *, blocks: str | None = None) 
             (str(row.get("sample_id") or ""), normalize_sex(row.get("sex"))) for row in context.sample_rows
         ),
     }
-    if context.roi is not None and any(
+    if context.indication_loci and any(
         str(row.get("relationship_type")) == "relative" for row in context.relationship_rows
     ):
-        fingerprint["roi"] = list(context.roi)
+        fingerprint["roi"] = [list(locus) for locus in context.indication_loci]
     if blocks is not None:
         fingerprint["blocks"] = blocks
     if context.phase_corrections:
@@ -376,10 +376,13 @@ async def _compute_genomewide_lineage(
         if not any(chrom_segments.values()):
             continue
         genotype_rows = await genotypes(chrom)
-        locus = (
-            (context.roi[1], context.roi[2])
-            if context.roi is not None and normalize_chromosome(context.roi[0]) == chrom
-            else None
+        locus = next(
+            (
+                (start, end)
+                for roi_chrom, start, end in context.indication_loci
+                if normalize_chromosome(roi_chrom) == chrom
+            ),
+            None,
         )
         annotated = await asyncio.to_thread(
             annotate_lineage,

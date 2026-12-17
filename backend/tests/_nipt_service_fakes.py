@@ -26,7 +26,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
+from backend.app.schemas import FamilyIndicationOut, FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services import nipt_coverage_service, nipt_list_annotation, nipt_loading, nipt_service
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
@@ -134,7 +134,8 @@ def wire_data_version(monkeypatch: pytest.MonkeyPatch, version: str | None = Non
 def nipt_family(
     *, family_id: str, father: str, plasma: str, roi: FamilyRegionOfInterestOut | None = None
 ) -> FamilyOut:
-    """A monogenic NIPT family: the father and the mother's plasma (tagged as the cfDNA)."""
+    """A monogenic NIPT family: the father and the mother's plasma (tagged as the cfDNA), with
+    an indication at ``roi`` when one is given."""
     return FamilyOut(
         id="family-uuid",
         family_id=family_id,
@@ -144,7 +145,7 @@ def nipt_family(
             FamilyMemberOut(sample_id=plasma, role="mother", affected=False, sample_metadata={"assays": ["nipt_cfdna"]}),
         ],
         metadata={"analyses": ["monogenic_nipt"]},
-        roi=roi,
+        indications=[FamilyIndicationOut(position=1, label=roi.label, roi_query=roi.query, roi=roi)] if roi else [],
     )
 
 

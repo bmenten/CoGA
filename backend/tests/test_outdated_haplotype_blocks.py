@@ -24,7 +24,7 @@ from backend.app.schemas import HaplotypeResponse
 from backend.app.services import bed_service, haplotype_block_storage, haplotype_view_service, pgt_analysis, variant_upload_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.haplotype_block_builder import HaplotypeBlockBuilder, haplotype_block_basis
-from backend.tests._pgt_session_fakes import AnsweringSession
+from backend.tests._pgt_session_fakes import AnsweringSession, indication_answers
 
 _MEMBERS = [
     {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
@@ -218,10 +218,12 @@ def test_no_embryo_is_called_from_outdated_blocks(monkeypatch: pytest.MonkeyPatc
     built = haplotype_block_basis(_context(), _CALLSET)
     session = AnsweringSession(
         {
-            "FROM families": [
+            **indication_answers(
                 {"roi_query": "GENE1", "roi_label": "GENE1", "roi_source": "gene", "roi_chr": "7",
-                 "roi_start": 30_500_000, "roi_end": 30_600_000, "pgt": {"inheritance_model": "AD"}}
-            ],
+                 "roi_start": 30_500_000, "roi_end": 30_600_000},
+                model="AD",
+                members=_context(_with("E2", sex="female")).sample_rows,
+            ),
             "FROM sample_interval_track_sources": _sources(built),
         }
     )

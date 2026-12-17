@@ -17,7 +17,6 @@ from ..schemas import (
     FamilyMemberOut,
     FamilyOut,
     FamilyPackageSourceChangeOut,
-    FamilyRegionOfInterestOut,
     FamilyRelationshipOut,
     FamilyStatusRef,
     FamilyStructureVersionOut,
@@ -35,6 +34,7 @@ from .access_control import (
     visible_metadata_project_ids,
 )
 from .clinical_status import is_affected
+from .family_indications import read_family_indications
 from .family_package_records import family_package_records
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .pedigree_text import PedMember, pedigree_text
@@ -144,7 +144,6 @@ __all__ = [
     "list_user_accounts",
     "organisation_sign_in_name",
     "update_family_project_assignments",
-    "update_family_roi_record",
     "update_project_record",
     "update_user_account",
     "user_ref_from_mapping",
@@ -262,22 +261,6 @@ def _family_out_from_mapping(
     read_only: bool = False,
     can_sign_out: bool = False,
 ) -> FamilyOut:
-    roi = None
-    if family_mapping.get("roi_query"):
-        roi = FamilyRegionOfInterestOut.model_validate({
-            "query": family_mapping["roi_query"],
-            "label": family_mapping.get("roi_label") or family_mapping["roi_query"],
-            "source": family_mapping["roi_source"],
-            "assembly_id": (
-                str(family_mapping["roi_assembly_id"])
-                if family_mapping.get("roi_assembly_id") is not None
-                else None
-            ),
-            "chr": family_mapping["roi_chr"],
-            "start": family_mapping["roi_start"],
-            "end": family_mapping["roi_end"],
-        })
-
     return FamilyOut(
         id=ApiId(str(family_mapping["id"])),
         family_id=family_mapping["family_id"],
@@ -288,7 +271,6 @@ def _family_out_from_mapping(
         pedigree=_structure_pedigree_text(
             family_mapping["family_id"], members, relationships or [], family_mapping.get("pedigree")
         ),
-        roi=roi,
         projects=[ApiId(project_id) for project_id in project_ids],
         status=family_status_ref_from_mapping(family_mapping),
         assigned_to=user_ref_from_mapping(family_mapping, "assigned_to_"),
@@ -314,13 +296,16 @@ async def _fetch_family_rows(
             f.id::text AS id,
             f.family_id,
             f.pedigree,
-            f.roi_query,
-            f.roi_label,
-            f.roi_source,
-            f.roi_assembly_id::text AS roi_assembly_id,
-            f.roi_chr,
-            f.roi_start,
-            f.roi_end,
+            -- Each indication's resolved region of interest, in order: what the haplotype view
+            -- colours a relative of unknown degree at (FamilyMetadataContext.indication_loci).
+            COALESCE(
+                (
+                    SELECT json_agg(json_build_array(i.roi_chr, i.roi_start, i.roi_end) ORDER BY i.position)
+                    FROM family_indications i
+                    WHERE i.family_id = f.id AND i.roi_chr IS NOT NULL
+                ),
+                '[]'::json
+            ) AS indication_loci,
             f.created_at,
             f.metadata,
             fs.key AS status_key,
@@ -529,6 +514,7 @@ async def get_family_record(
         visible_metadata_project_ids(family_row.get("project_ids"), user),
         user,
     )
+    family_out.indications = await read_family_indications(session, str(family_row["id"]))
     await _attach_sequencing_qc_verdicts(session, family_uuid=str(family_row["id"]), family=family_out)
     await _attach_package_source_changes(session, family_uuid=str(family_row["id"]), family=family_out)
     return family_out
@@ -720,48 +706,3 @@ async def get_accessible_sample_mapping(
     # As for a family: a reader's change to the sample is refused at its checkpoint.
     require_change_access(mapping.get("family_project_ids"), user)
     return mapping
-
-
-async def update_family_roi_record(
-    session: AsyncSession,
-    *,
-    family_identifier: str,
-    roi: dict[str, Any] | None,
-) -> None:
-    family_rows = await _fetch_family_rows(session, family_identifiers=[family_identifier])
-    if not family_rows:
-        raise HTTPException(status_code=404, detail="Family not found")
-    family_row = family_rows[0]
-
-    roi_assembly_id = None
-    if roi and roi.get("assembly_id") is not None:
-        roi_assembly_id = require_uuid(str(roi["assembly_id"]), "ROI assembly is invalid")
-        await get_assembly_mapping(session, roi_assembly_id)
-
-    await session.execute(
-        text(
-            """
-            UPDATE families
-            SET
-                roi_query = :roi_query,
-                roi_label = :roi_label,
-                roi_source = :roi_source,
-                roi_assembly_id = CAST(:roi_assembly_id AS uuid),
-                roi_chr = :roi_chr,
-                roi_start = :roi_start,
-                roi_end = :roi_end
-            WHERE id = CAST(:family_id AS uuid)
-            """
-        ),
-        {
-            "family_id": family_row["id"],
-            "roi_query": roi.get("query") if roi else None,
-            "roi_label": roi.get("label") if roi else None,
-            "roi_source": roi.get("source") if roi else None,
-            "roi_assembly_id": roi_assembly_id,
-            "roi_chr": roi.get("chr") if roi else None,
-            "roi_start": roi.get("start") if roi else None,
-            "roi_end": roi.get("end") if roi else None,
-        },
-    )
-    await session.commit()

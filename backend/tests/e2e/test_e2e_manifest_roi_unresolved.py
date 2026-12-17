@@ -1,17 +1,17 @@
-"""A manifest's region of interest the import does not find clears the family's, and says so (E2E).
+"""A manifest's region of interest the import does not find clears the indication's, and says so (E2E).
 
-The PGT embryo calls read the family's region of interest. An import that kept the family's
+The PGT embryo calls read the region of the family's indication. An import that kept the family's
 earlier region, without a word, when it could not find the one its manifest names would call the
 embryos of the package at a region the package does not name. Over the synthetic PGT family
 of ``_pgt_package.py`` (an affected father, the mother, their affected child as the index and two
 embryos, a phased GLIMPSE2 family VCF on chr1, AD, an ROI on chr1), imported from a package and
 read through the API, this:
 
-* imports the package: the family's ROI is the manifest's, and the embryos are called;
+* imports the package: the indication's ROI is the manifest's, and the embryos are called;
 * points the manifest's ``roi`` at a gene the assembly does not have, and runs a dry run: it
-  warns ``manifest_roi_unresolved`` and writes nothing, the family's ROI and calls as they were;
-* imports the package again (``update``): the family's ROI is cleared, the import's result warns
-  and names the region it cleared, and no embryo is called.
+  warns ``manifest_roi_unresolved`` and writes nothing, the indication's ROI and calls as they were;
+* imports the package again (``update``): the indication's ROI is cleared, the import's result
+  warns and names the region it cleared, and no embryo is called.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
 """
@@ -134,19 +134,19 @@ def test_the_dry_run_warns_ahead_and_changes_nothing(unresolved) -> None:
     [warning] = _roi_warnings(dry_run["warnings"])
     assert warning["code"] == "manifest_roi_unresolved"
     assert f"({UNKNOWN_GENE}) was not found" in warning["message"]
-    assert "The import leaves the family without a region of interest" in warning["message"]
+    assert "The import gives the family's indication no region of interest" in warning["message"]
     # A check writes nothing: the family's region and its calls are as they were.
     assert _ok(unresolved, "after_checks") == _ok(unresolved, "imported")
 
 
-def test_the_import_clears_the_familys_roi_and_names_it(unresolved) -> None:
+def test_the_import_clears_the_indications_roi_and_names_it(unresolved) -> None:
     again = unresolved["again"]
 
     assert again["completed"] is True and again["error"] is None, again
     [warning] = _roi_warnings(again["warnings"])
     assert warning["code"] == "manifest_roi_unresolved"
     assert warning["message"].startswith(f"The manifest's region of interest ({UNKNOWN_GENE}) was not found")
-    assert f"The family's region of interest ({ROI}, 1:1004500-1010500) was cleared" in warning["message"]
+    assert f"The region of interest of the family's indication ({ROI}, 1:1004500-1010500) was cleared" in warning["message"]
     assert "The manifest's region of interest was not found: see the warnings." in again["logs"]
 
 
@@ -156,4 +156,5 @@ def test_no_embryo_is_called_at_the_cleared_roi(unresolved) -> None:
 
     assert analysis["region_of_interest"] is None
     assert set(_calls(analysis).values()) == {None}
-    assert family.get("roi") is None
+    [indication] = family["indications"]
+    assert (indication["roi_query"], indication["roi"]) == (UNKNOWN_GENE, None)

@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import (
+    FamilyIndicationOut,
+    FamilyRegionOfInterestOut,
     HaplotypeResponse,
     PhasedMarker,
     PhasedMarkerResponse,
@@ -25,7 +27,7 @@ from backend.app.schemas import (
 )
 from backend.app.services import pgt_analysis, phased_marker_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
-from backend.tests._pgt_session_fakes import AnsweringSession
+from backend.tests._pgt_session_fakes import AnsweringSession, indication_answers
 
 
 MEMBERS = [
@@ -147,11 +149,13 @@ def _patch_reads(monkeypatch, *, haplotypes: HaplotypeResponse | None = None, ma
     return asked
 
 
-def _session(roi: dict[str, Any] | None = ROI, pgt: Any = None) -> AnsweringSession:
-    family = {**(roi or {"roi_query": None, "roi_label": None, "roi_source": None, "roi_chr": None,
-                         "roi_start": None, "roi_end": None}),
-              "pgt": {"inheritance_model": "AD"} if pgt is None else pgt}
-    return AnsweringSession({"FROM families": [family], "FROM sample_interval_track_sources": SOURCES})
+def _session(
+    roi: dict[str, Any] | None = ROI, model: str | None = "AD", members: list[dict[str, Any]] = MEMBERS
+) -> AnsweringSession:
+    """The family's indication: its ``roi``, its ``model`` and its ``members``' statuses."""
+    return AnsweringSession(
+        {**indication_answers(roi, model=model, members=members), "FROM sample_interval_track_sources": SOURCES}
+    )
 
 
 def test_each_embryo_is_called_at_the_roi_from_the_blocks_the_haplotype_view_reads(monkeypatch) -> None:
@@ -401,27 +405,43 @@ def test_missing_qc_for_one_embryo_fails_closed_for_that_embryo_only(monkeypatch
 
 
 @pytest.mark.parametrize(
-    ("pgt", "recorded", "applied"),
-    [
-        ({"inheritance_model": "XLR"}, "XLR", "XLR"),
-        ({"inheritance_model": "AR"}, "AR", "AR"),
-        ({}, None, "AD"),
-        (["AD"], None, "AD"),
-        ({"inheritance_model": "  "}, None, "AD"),
-    ],
+    ("model", "recorded", "applied"),
+    [("XLR", "XLR", "XLR"), ("AR", "AR", "AR"), (None, None, "AD")],
 )
-def test_the_model_is_the_one_recorded_or_the_one_assumed(monkeypatch, pgt, recorded, applied) -> None:
+def test_the_model_is_the_indications_or_the_one_assumed(monkeypatch, model, recorded, applied) -> None:
     _patch_reads(monkeypatch)
-    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(pgt=pgt), _context()))
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(model=model), _context()))
     assert (out.inheritance_model.recorded, out.inheritance_model.applied) == (recorded, applied)
 
 
-def test_an_roi_without_a_locus_is_no_roi() -> None:
+def test_an_indication_whose_roi_did_not_resolve_has_no_roi() -> None:
+    def indication(roi: dict[str, Any] | None) -> FamilyIndicationOut:
+        return FamilyIndicationOut(
+            position=1,
+            label="GENE1",
+            roi_query="GENE1",
+            roi=(
+                FamilyRegionOfInterestOut(query="GENE1", label="GENE1", source="gene", **roi)
+                if roi is not None
+                else None
+            ),
+        )
+
     assert pgt_analysis._region_of_interest(None) is None
-    assert pgt_analysis._region_of_interest({**ROI, "roi_query": " "}) is None
-    assert pgt_analysis._region_of_interest({**ROI, "roi_start": None}) is None
-    labelled = pgt_analysis._region_of_interest({**ROI, "roi_label": None, "roi_source": None})
-    assert labelled is not None and (labelled.label, labelled.source) == ("GENE1", None)
+    assert pgt_analysis._region_of_interest(indication(None)) is None
+    resolved = pgt_analysis._region_of_interest(indication({"chr": "7", "start": 30_500_000, "end": 30_600_000}))
+    assert resolved is not None and (resolved.label, resolved.chrom, resolved.start) == ("GENE1", "7", 30_500_000)
+
+
+def test_the_calls_read_the_indications_statuses_never_the_members_own(monkeypatch) -> None:
+    """The members' own statuses (family_members) are their general ones: the calls read the
+    indication's, and a member it does not list is unknown for its disorder."""
+    _patch_reads(monkeypatch)
+    listed = [member for member in MEMBERS if member["sample_id"] != "INDEX"]
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(members=listed), _context()))
+    by_sample = {member.sample: member for member in out.members}
+    assert by_sample["INDEX"].clinical_status == "unknown"
+    assert by_sample["INDEX"].affected is False
 
 
 def test_a_family_is_a_pgt_family_when_a_member_is_an_embryo() -> None:
@@ -517,7 +537,7 @@ def test_at_an_x_linked_roi_a_man_one_x_raises_no_qc_warning(monkeypatch, writte
     monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", _fetch)
     monkeypatch.setattr(phased_marker_service, "_parent_block_shade_maps", _shade_maps)
     monkeypatch.setattr(pgt_analysis, "blocks_outdated", lambda context, rows: False)
-    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(X_ROI, {"inheritance_model": "XLR"}), _x_context()))
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(X_ROI, "XLR", X_MEMBERS), _x_context()))
 
     daughter, son = out.embryos
     assert (son.sample, son.call, daughter.sample, daughter.call) == (

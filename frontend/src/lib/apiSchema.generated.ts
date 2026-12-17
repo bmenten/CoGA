@@ -1211,6 +1211,64 @@ export interface FamilyImportValidationIssue {
   path: string | null;
 }
 
+/**
+ * A member's statuses for one indication's disorder, and its role in that indication's PGT
+ * analysis: the affected parent, or an index.
+ */
+export interface FamilyIndicationMemberOut {
+  sample_id: string;
+  clinical_status: "unknown" | "unaffected" | "affected";
+  carrier_status: "unknown" | "not_carrier" | "carrier";
+  carrier_type: "obligate" | "proven" | "reported" | "inferred" | null;
+  carrier_evidence: Record<string, unknown>;
+  pgt_role: "affected_parent" | "index" | null;
+}
+
+/** A member's statuses for an indication, as the indication editor saves them. */
+export interface FamilyIndicationMemberUpdate {
+  sample_id: string;
+  clinical_status?: "unknown" | "unaffected" | "affected";
+  carrier_status?: "unknown" | "not_carrier" | "carrier";
+  carrier_type?: "obligate" | "proven" | "reported" | "inferred" | null;
+  pgt_role?: "affected_parent" | "index" | null;
+}
+
+/**
+ * What the family is analysed for (``family_indications``): its label, its region of
+ * interest (``roi_query`` as given; ``roi`` the locus it resolved to on the family's assembly,
+ * None while it does not resolve), its inheritance model, and each member's statuses for its
+ * disorder (a member it does not list is unknown).
+ */
+export interface FamilyIndicationOut {
+  position: number;
+  label: string;
+  roi_query: string | null;
+  roi: FamilyRegionOfInterestOut | null;
+  inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
+  members: FamilyIndicationMemberOut[];
+}
+
+/**
+ * An indication as the indication editor saves it: its region of interest is looked up on
+ * the family's assembly (a gene or a region such as chr7:117480025-117668665).
+ */
+export interface FamilyIndicationUpdate {
+  label: string;
+  roi_query?: string | null;
+  inheritance_model?: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
+  members?: FamilyIndicationMemberUpdate[];
+}
+
+/**
+ * The family's whole list of indications, saved in one transaction (an empty list removes
+ * them). ``project_id``: the project whose assembly the regions are looked up on, when the
+ * family is in several.
+ */
+export interface FamilyIndicationsUpdate {
+  indications?: FamilyIndicationUpdate[];
+  project_id?: string | null;
+}
+
 export interface FamilyInventoryDetailOut {
   family_id: string;
   metadata: Record<string, unknown>;
@@ -1326,7 +1384,7 @@ export interface FamilyOut {
   relationships: FamilyRelationshipOut[];
   structure_version: FamilyStructureVersionOut | null;
   pedigree: string | null;
-  roi: FamilyRegionOfInterestOut | null;
+  indications: FamilyIndicationOut[];
   projects: string[];
   status: FamilyStatusRef | null;
   assigned_to: UserRefOut | null;
@@ -1466,11 +1524,6 @@ export interface FamilyRegionOfInterestOut {
   chr: string;
   start: number;
   end: number;
-}
-
-export interface FamilyRegionOfInterestUpdate {
-  query?: string | null;
-  project_id?: string | null;
 }
 
 /**
@@ -3955,7 +4008,7 @@ export interface PgtQcThresholdsOut {
   min_discordance_markers: number;
 }
 
-/** The family's region of interest, as set on the family page: the embryos are called there. */
+/** The indication's region of interest, as set on the family page: the embryos are called there. */
 export interface PgtRegionOfInterestOut {
   query: string;
   label: string;

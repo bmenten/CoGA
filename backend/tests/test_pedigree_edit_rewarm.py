@@ -112,30 +112,35 @@ def test_a_structure_save_that_fails_schedules_nothing(admin_client) -> None:
     assert scheduled == []
 
 
-def test_an_roi_change_refreshes_the_lineage(admin_client) -> None:
-    # A relative of unknown degree is coloured where it shares a haplotype around the ROI.
+def test_an_indication_change_refreshes_the_lineage(admin_client) -> None:
+    # A relative of unknown degree is coloured where it shares a haplotype around an
+    # indication's ROI.
     client, monkeypatch, scheduled = admin_client
 
-    async def fake_roi(session, *, family_id, update, user):
+    async def fake_save(session, *, family_id, update, user):
         return _family()
 
-    monkeypatch.setattr(families_router, "update_family_roi_for_admin", fake_roi)
+    monkeypatch.setattr(families_router, "update_family_indications_for_admin", fake_save)
 
-    response = client.put("/api/families/FAM1/roi", json={"query": "CFTR"})
+    response = client.put(
+        "/api/families/FAM1/indications", json={"indications": [{"label": "CFTR", "roi_query": "CFTR"}]}
+    )
 
     assert response.status_code == 200
     assert scheduled == [("lineage", "FAM1", "admin-1")]
 
 
-def test_an_roi_change_that_fails_schedules_nothing(admin_client) -> None:
+def test_an_indication_change_that_fails_schedules_nothing(admin_client) -> None:
     client, monkeypatch, scheduled = admin_client
 
     async def refused(session, *, family_id, update, user):
         raise HTTPException(status_code=404, detail="Region not found")
 
-    monkeypatch.setattr(families_router, "update_family_roi_for_admin", refused)
+    monkeypatch.setattr(families_router, "update_family_indications_for_admin", refused)
 
-    response = client.put("/api/families/FAM1/roi", json={"query": "NOTAGENE"})
+    response = client.put(
+        "/api/families/FAM1/indications", json={"indications": [{"label": "X", "roi_query": "NOTAGENE"}]}
+    )
 
     assert response.status_code == 404
     assert scheduled == []

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import ChromosomeViewPage from '../ChromosomeViewPage';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { indicationsAt } from '../../../test/familyIndication';
+import type { ApiFamilyIndication } from '../../../lib/apiTypes';
 
 const sidebarSpy = vi.fn();
 const workspaceSpy = vi.fn();
@@ -103,14 +105,14 @@ const failure = () => Promise.reject(Object.assign(new Error('HTTP 500'), { resp
  */
 const serve = ({
   members,
-  roi = null,
+  indications = [],
   chromosome = { chr: '1', size: 1000 },
   samples = {},
   lengthReply = () => Promise.resolve({ data: chromosome }),
   availabilityReply = () => Promise.resolve({ data: { samples } }),
 }: {
   members: Array<typeof PROBAND>;
-  roi?: Record<string, unknown> | null;
+  indications?: ApiFamilyIndication[];
   chromosome?: { chr: string; size: number };
   samples?: Record<string, ReturnType<typeof tracks>>;
   lengthReply?: () => Promise<unknown>;
@@ -118,7 +120,7 @@ const serve = ({
 }) => {
   (api.get as unknown as Mock).mockImplementation((url: string) => {
     if (url === '/families/F1') {
-      return Promise.resolve({ data: { family_id: 'F1', members, projects: ['p1'], roi } });
+      return Promise.resolve({ data: { family_id: 'F1', members, projects: ['p1'], indications } });
     }
     if (url === `/chromosomes/GRCh38/${chromosome.chr}`) return lengthReply();
     if (url.startsWith('/families/F1/track-availability?')) return availabilityReply();
@@ -152,7 +154,7 @@ describe('ChromosomeViewPage', () => {
   it('sorts members proband-first, keeps query region, and forwards ROI plus sample filters', async () => {
     serve({
       members: [MOTHER, PROBAND, FATHER],
-      roi: {
+      indications: indicationsAt({
         query: 'BRCA1',
         label: 'BRCA1',
         source: 'gene',
@@ -160,7 +162,7 @@ describe('ChromosomeViewPage', () => {
         chr: '1',
         start: 140,
         end: 180,
-      },
+      }),
       samples: { PROBAND: EVERY_TRACK, MOTHER: tracks(), FATHER: tracks('coverage', 'variants') },
     });
 
@@ -208,7 +210,7 @@ describe('ChromosomeViewPage', () => {
     };
     (api.get as unknown as Mock).mockImplementation((url: string) =>
       url === '/families/F1'
-        ? Promise.resolve({ data: { family_id: 'F1', members: [], projects: ['p1'], roi: null } })
+        ? Promise.resolve({ data: { family_id: 'F1', members: [], projects: ['p1'], indications: [] } })
         : Promise.resolve({ data: {} }),
     );
 

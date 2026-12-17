@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .auth import (
     UserRefOut,
@@ -25,6 +25,12 @@ from ..services.sample_tissue import Tissue
 MemberRole = Literal["proband", "father", "mother", "sibling", "embryo", "fetus", "relative"]
 MemberSex = Literal["male", "female", "und"]
 ClinicalStatus = Literal["unknown", "unaffected", "affected"]
+CarrierStatus = Literal["unknown", "not_carrier", "carrier"]
+CarrierType = Literal["obligate", "proven", "reported", "inferred"]
+# An indication's inheritance model: the values the family_indications CHECK constraint admits.
+InheritanceModel = Literal["AD", "AR", "XLD", "XLR", "mitochondrial"]
+# A member's role in an indication's PGT analysis.
+PgtRole = Literal["affected_parent", "index"]
 
 
 class FamilyMemberOut(BaseModel):
@@ -37,8 +43,8 @@ class FamilyMemberOut(BaseModel):
     # The tissue the sample's DNA was taken from, when one is recorded.
     tissue: Optional[Tissue] = None
     clinical_status: ClinicalStatus = "unknown"
-    carrier_status: Literal["unknown", "not_carrier", "carrier"] = "unknown"
-    carrier_type: Optional[Literal["obligate", "proven", "reported", "inferred"]] = None
+    carrier_status: CarrierStatus = "unknown"
+    carrier_type: Optional[CarrierType] = None
     carrier_evidence: Dict[str, Any] = Field(default_factory=dict)
     active: bool = True
     sample_metadata: Dict[str, Any] = Field(default_factory=dict)
@@ -84,8 +90,65 @@ class FamilyRegionOfInterestOut(BaseModel):
     end: int
 
 
-class FamilyRegionOfInterestUpdate(BaseModel):
-    query: Optional[str] = None
+class FamilyIndicationMemberOut(BaseModel):
+    """A member's statuses for one indication's disorder, and its role in that indication's PGT
+    analysis: the affected parent, or an index."""
+
+    sample_id: str
+    clinical_status: ClinicalStatus = "unknown"
+    carrier_status: CarrierStatus = "unknown"
+    carrier_type: Optional[CarrierType] = None
+    carrier_evidence: Dict[str, Any] = Field(default_factory=dict)
+    pgt_role: Optional[PgtRole] = None
+
+
+class FamilyIndicationOut(BaseModel):
+    """What the family is analysed for (``family_indications``): its label, its region of
+    interest (``roi_query`` as given; ``roi`` the locus it resolved to on the family's assembly,
+    None while it does not resolve), its inheritance model, and each member's statuses for its
+    disorder (a member it does not list is unknown)."""
+
+    position: int
+    label: str
+    roi_query: Optional[str] = None
+    roi: Optional[FamilyRegionOfInterestOut] = None
+    inheritance_model: Optional[InheritanceModel] = None
+    members: List[FamilyIndicationMemberOut] = Field(default_factory=list)
+
+
+class FamilyIndicationMemberUpdate(BaseModel):
+    """A member's statuses for an indication, as the indication editor saves them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: str = Field(min_length=1)
+    clinical_status: ClinicalStatus = "unknown"
+    carrier_status: CarrierStatus = "unknown"
+    carrier_type: Optional[CarrierType] = None
+    pgt_role: Optional[PgtRole] = None
+
+
+class FamilyIndicationUpdate(BaseModel):
+    """An indication as the indication editor saves it: its region of interest is looked up on
+    the family's assembly (a gene or a region such as chr7:117480025-117668665)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Not blank: the editor saves it trimmed.
+    label: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    roi_query: Optional[str] = Field(default=None, max_length=200)
+    inheritance_model: Optional[InheritanceModel] = None
+    members: List[FamilyIndicationMemberUpdate] = Field(default_factory=list)
+
+
+class FamilyIndicationsUpdate(BaseModel):
+    """The family's whole list of indications, saved in one transaction (an empty list removes
+    them). ``project_id``: the project whose assembly the regions are looked up on, when the
+    family is in several."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    indications: List[FamilyIndicationUpdate] = Field(default_factory=list)
     project_id: Optional[str] = None
 
 
@@ -157,7 +220,8 @@ class FamilyOut(ApiDocumentModel):
     relationships: List[FamilyRelationshipOut] = Field(default_factory=list)
     structure_version: Optional[FamilyStructureVersionOut] = None
     pedigree: Optional[str] = None
-    roi: Optional[FamilyRegionOfInterestOut] = None
+    # What the family is analysed for, in order; each with its region of interest.
+    indications: List[FamilyIndicationOut] = Field(default_factory=list)
     projects: List[ApiId] = Field(default_factory=list)
     status: Optional[FamilyStatusRef] = None
     assigned_to: Optional[UserRefOut] = None

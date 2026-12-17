@@ -114,7 +114,7 @@ Bij een import in een *bestaande* familie vergelijkt CoGA de leden van het pakke
 - **Waarden.** Een lid dat de familie heeft, houdt elke waarde die ze kent: geslacht, ouders, rol, klinische status, dragerschap met type en bewijs, en verbanden. Het pakket vult een waarde in die de familie niet kent, en de controle van de levering waarschuwt ervoor (`package_fills_member_values`). Het voegt de leden en verbanden toe die de familie mist, maar nooit een tweede vader of moeder van een kind.
 - **Een andere waarde.** Geeft het pakket een lid van de familie een gekende waarde die verschilt van haar gekende waarde, dan weigert de import, met `update` en met `overwrite`, vóór er iets van de familie geschreven is. De melding noemt het lid en beide waarden, bv. *PLASMA1's clinical status is affected in the package, unaffected in CoGA*. De levering vraagt aandacht (`package_member_values_conflict`), en geen keuze keurt ze goed: corrigeer het pakket (**Correct…**), of het lid in de ledeneditor (een nieuwe structuurversie op het audittrail).
 - **De PED-tekst.** De PED-tekst van de familie blijft de hare: het pakket noemt alleen de leden van zijn eigen analyse.
-- **De regio van interesse.** De familie houdt haar regio: het pakket geeft er alleen een aan een familie zonder regio, en een `roi` die niet gevonden wordt, wist niets. Wijst de `roi` van het pakket een andere locus aan, dan weigert de import vóór er iets geschreven is (`package_roi_conflict`), en geen keuze keurt ze goed: corrigeer de `roi` van het pakket, of wijzig eerst de regio op de familiepagina.
+- **De regio van interesse.** De familie houdt haar indicatie en de regio ervan: het pakket geeft er alleen een aan een familie zonder regio, en een `roi` die niet gevonden wordt, wist niets. Wijst de `roi` van het pakket een andere locus aan, dan weigert de import vóór er iets geschreven is (`package_roi_conflict`), en geen keuze keurt ze goed: corrigeer de `roi` van het pakket, of wijzig eerst de regio op de familiepagina.
 
 Een pakket dat een waarde open laat (fenotype `0` of `-9`, geen dragerkolom, ouder `0`), verandert niets aan het lid: een long-read-pakket zonder fenotypes laat de aangetaste proband van de short-read-analyse aangetast.
 
@@ -159,7 +159,7 @@ De ouder die de pipeline volgde, wordt de aangetaste ouder (`metadata.pgt.affect
 | AR | bewezen drager | aangetast |
 | XLR | een vader aangetast, een moeder bewezen drager | een man aangetast, een vrouw bewezen draagster |
 
-De validatie toont elke afgeleide status. Een status die voor het lid onder `family.members` (of voor de toegevoegde index onder `family.add_members`) staat, gaat voor. Bij AR zijn beide ouders van een aangetast kind obligaat drager. Is de index het aangetaste kind van het koppel, dan krijgt ook de ouder die de run niet volgde de status bewezen drager (beslissing van de eigenaar, 2026-10-30); een vastgelegde status gaat voor.
+De validatie toont elke afgeleide status. Een status die voor het lid onder `family.members` (of voor de toegevoegde index onder `family.add_members`) staat, gaat voor. Bij AR zijn beide ouders van een aangetast kind obligaat drager. Is de index het aangetaste kind van het koppel, dan krijgt ook de ouder die de run niet volgde de status bewezen drager (beslissing van de eigenaar, 2026-10-30); een vastgelegde status gaat voor. De import schrijft de regio, het model en deze statussen in de indicatie van de familie (`family_indications`), die de embryo-calls lezen.
 
 Verder leest CoGA uit de run:
 

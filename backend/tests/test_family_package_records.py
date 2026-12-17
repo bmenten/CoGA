@@ -819,7 +819,7 @@ def test_each_analysiss_qc_of_a_member_is_judged_by_its_own_cut_offs(monkeypatch
     assert verdicts == {"long_read_wgs": "pass", "short_read_wgs": "warn"}
 
 
-def test_a_package_of_another_analysis_keeps_the_family_s_region_of_interest(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_package_of_another_analysis_keeps_the_family_s_indication(monkeypatch: pytest.MonkeyPatch) -> None:
     # A monogenic NIPT gave the family its region (a gene locus); a conventional NIPT package of
     # the same pregnancy that names another is refused, one naming the same or none is not, and a
     # family that holds no other analysis takes the package's (as a member's known values,
@@ -883,9 +883,9 @@ def test_a_package_of_another_analysis_keeps_the_family_s_region_of_interest(mon
         assert issue is not None
         return issue.message
 
-    assert "leaves the family without a region of interest" in warning("NOT_A_GENE")
+    assert "gives the family's indication no region of interest" in warning("NOT_A_GENE")
     state["others"] = family_package_members.OtherAnalyses(analyses=("monogenic_nipt",))
-    assert "keeps its region of interest" in warning("NOT_A_GENE")
+    assert "keeps its indication and its region of interest" in warning("NOT_A_GENE")
 
 
 @pytest.mark.asyncio

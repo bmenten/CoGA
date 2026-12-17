@@ -148,7 +148,9 @@ def _embryos(analysis: dict) -> dict[str, dict]:
 def test_the_family_page_reads_each_embryo_call_from_the_stored_blocks(pgt) -> None:
     names = pgt["names"]
     family = _ok(pgt, "family")
-    assert (family["roi"]["chr"], family["roi"]["start"], family["roi"]["end"]) == ("1", 1_004_500, 1_010_500)
+    [indication] = family["indications"]
+    assert (indication["roi"]["chr"], indication["roi"]["start"], indication["roi"]["end"]) == ("1", 1_004_500, 1_010_500)
+    assert indication["inheritance_model"] == "AD"
     analysis = _ok(pgt, "analysis")
 
     assert analysis["region_of_interest"]["chrom"] == "1"
