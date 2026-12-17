@@ -21,7 +21,8 @@ from .hpo_service import (
 )
 
 from .family_package_common import CORE_DATASETS, IDENTIFIER_ISSUE_CODES, MANIFEST_KEPT_IN_COGA, FamilyPackageBundle, ManifestDataset, PackageManifest, ParsedPed, SUPPORTED_DATASETS, _issue, family_id_issue, manifest_text_problem, manifest_text_sha256
-from .family_package_manifest import _manifest_added_member_entries, _manifest_added_ped_rows, _manifest_derived_statuses, _manifest_pgt_metadata, _manifest_relationship_issues, _manifest_roi_value, _normalize_manifest_samples, _parse_ped_text_strict
+from .family_package_manifest import _manifest_added_member_entries, _manifest_added_ped_rows, _manifest_relationship_issues, _manifest_roi_value, _normalize_manifest_samples, _parse_ped_text_strict
+from .family_package_pgt_metadata import _manifest_derived_statuses, _manifest_pgt_metadata
 from .family_package_fingerprint import PackageFingerprint, PackageFolderTooLarge, package_fingerprint
 from .family_package_pgt import pgt_roi_phasing_issue
 from .family_package_source import _ensure_authorized_package_path, manifest_parse_problem, package_folder_link_issues, package_folder_path, parse_manifest_text

@@ -51,7 +51,8 @@ from . import ped_service
 from .vcf_header_provenance import reference_name
 
 from .family_package_common import MANIFEST_KEPT_IN_COGA, FamilyPackageBundle, ImportRefused, _display_path, _resolve_package_path
-from .family_package_manifest import _manifest_carrier_types, _manifest_member_status_overrides, _manifest_pgt_metadata, _manifest_relationships, _normalize_manifest_samples, _ped_members_for_import
+from .family_package_manifest import _manifest_relationships, _normalize_manifest_samples, _ped_members_for_import
+from .family_package_pgt_metadata import _manifest_carrier_types, _manifest_member_status_overrides, _manifest_pgt_metadata
 from .family_package_members import (
     MEMBER_STATUS_FIELDS,
     OtherAnalyses,
