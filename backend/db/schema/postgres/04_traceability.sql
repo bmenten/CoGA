@@ -213,7 +213,7 @@ CREATE TRIGGER ui_events_immutable
 -- may run it (the retention tests make past months with it).
 CREATE FUNCTION event_log_partition(parent text, month date) RETURNS void
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
     first_day date := date_trunc('month', month)::date;
@@ -246,10 +246,15 @@ $$;
 -- the retention command at every run. So the month's partition is made a month ahead, and an
 -- insert finds it also after downtime. Its months are fixed by the clock: coga_app cannot make
 -- any other.
+--
+-- Both functions end their search_path with pg_temp. A path that does not name pg_temp is
+-- searched after the session's temporary schema for table and type names, so a temporary type
+-- of the caller's named date or text would take the place of the one the body means and run the
+-- caller's code as the owner. coga_app may make no temporary object either (05_grants.sql).
 CREATE FUNCTION ensure_event_log_partitions() RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
     this_month date := date_trunc('month', now() AT TIME ZONE 'UTC')::date;

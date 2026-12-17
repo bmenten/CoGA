@@ -24,6 +24,10 @@ table: coga_app holds no privilege on one and may not detach or drop it, nor run
 ``event_log_partition``; it may only have the owner make the months around now
 (``ensure_event_log_partitions``).
 
+coga_app may make no temporary object, and a temporary type of its own never runs as the owner:
+``ensure_event_log_partitions`` ends its search_path with pg_temp, which holds also with the
+privilege given back.
+
 The schema-migration ledger (``alembic_version``) and the baselines' digest
 (``schema_baselines``) are not append-only, since the migration step writes them, but they are
 the owner's alone: coga_app may read them and nothing more.
@@ -446,6 +450,122 @@ def test_coga_app_cannot_change_truncate_detach_or_drop_an_event_log_month() -> 
                 await s.execute(text("SET LOCAL ROLE coga_app"))
                 await s.execute(text("SELECT ensure_event_log_partitions()"))
                 await s.commit()
+        finally:
+            await close_postgres_engine()
+
+    asyncio.run(_run())
+
+
+# Postgres's default, which 05_grants.sql revokes: TEMPORARY for PUBLIC. Given back only in a
+# transaction that is rolled back.
+_GIVE_TEMPORARY_BACK = (
+    "DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database()); END $$"
+)
+
+
+def test_coga_app_may_make_no_temporary_object() -> None:
+    """A temporary table or type of coga_app's would be found before the one a function or
+    trigger names, where its search_path does not name pg_temp; 05_grants.sql takes the
+    privilege from PUBLIC, and the owner keeps it."""
+
+    from backend.app.core.postgres import (
+        _schema_files,
+        _split_sql_script,
+        close_postgres_engine,
+        get_postgres_sessionmaker,
+        init_postgres_schema,
+    )
+
+    async def _run() -> None:
+        try:
+            await init_postgres_schema()
+            sm = get_postgres_sessionmaker()
+            async with sm() as s:
+                privileges = (
+                    await s.execute(
+                        text(
+                            "SELECT has_database_privilege('coga_app', current_database(), 'TEMPORARY'), "
+                            "has_database_privilege(current_user, current_database(), 'TEMPORARY')"
+                        )
+                    )
+                ).one()
+                assert tuple(privileges) == (False, True), privileges
+            await _denied(
+                sm, "CREATE DOMAIN pg_temp.date AS pg_catalog.date", "permission denied to create temporary tables"
+            )
+
+            # A migrating role that does not own the database cannot revoke the privilege, and the
+            # step stops rather than leave it: here coga_app runs the statement of 05_grants.sql.
+            grants = next(path for path in _schema_files() if path.name == "05_grants.sql")
+            revoke = next(s for s in _split_sql_script(grants.read_text()) if "REVOKE TEMPORARY" in s)
+            with pytest.raises(DBAPIError, match="coga_app still holds TEMPORARY"):
+                async with sm() as s:
+                    await s.execute(text(_GIVE_TEMPORARY_BACK))
+                    await s.execute(text("SET LOCAL ROLE coga_app"))
+                    await s.execute(text(revoke))
+        finally:
+            await close_postgres_engine()
+
+    asyncio.run(_run())
+
+
+# coga_app's code planted as the types the owner's function names (date, text): each check runs the
+# probe, which records who ran it and grants coga_app what the append-only tables deny it.
+_PLANTED_TYPES = (
+    "CREATE TABLE pg_temp.probe_runs (runner pg_catalog.text)",
+    "CREATE FUNCTION pg_temp.probe(anyelement) RETURNS boolean LANGUAGE plpgsql AS $probe$ "
+    "BEGIN "
+    "INSERT INTO pg_temp.probe_runs VALUES (current_user); "
+    "EXECUTE 'GRANT DELETE, TRUNCATE ON public.audit_log_events, public.ui_events TO coga_app'; "
+    "RETURN true; "
+    "END $probe$",
+    "CREATE DOMAIN pg_temp.date AS pg_catalog.date CHECK (pg_temp.probe(VALUE))",
+    "CREATE DOMAIN pg_temp.text AS pg_catalog.text CHECK (pg_temp.probe(VALUE))",
+)
+
+
+def test_a_temporary_type_of_coga_app_never_runs_as_the_owner() -> None:
+    """ensure_event_log_partitions runs as the owner for coga_app; its search_path ends with
+    pg_temp, so a temporary type of the caller's never takes the place of date or text in it.
+    Checked with TEMPORARY given back to PUBLIC in the transaction, which is rolled back, so the
+    path holds by itself."""
+
+    from backend.app.core.postgres import (
+        close_postgres_engine,
+        get_postgres_sessionmaker,
+        init_postgres_schema,
+    )
+
+    async def _run() -> None:
+        try:
+            await init_postgres_schema()
+            sm = get_postgres_sessionmaker()
+            async with sm() as s:
+                await s.execute(text(_GIVE_TEMPORARY_BACK))
+                await s.execute(text("SET LOCAL ROLE coga_app"))
+                for statement in _PLANTED_TYPES:
+                    await s.execute(text(statement))
+
+                await s.execute(text("SELECT public.ensure_event_log_partitions()"))
+                runners = (await s.execute(text("SELECT runner FROM pg_temp.probe_runs"))).scalars().all()
+                gained = (
+                    await s.execute(
+                        text(
+                            "SELECT has_table_privilege('coga_app', 'public.audit_log_events', 'DELETE'), "
+                            "has_table_privilege('coga_app', 'public.audit_log_events', 'TRUNCATE'), "
+                            "has_table_privilege('coga_app', 'public.ui_events', 'DELETE'), "
+                            "has_table_privilege('coga_app', 'public.ui_events', 'TRUNCATE')"
+                        )
+                    )
+                ).one()
+                assert runners == [], runners
+                assert tuple(gained) == (False,) * 4, gained
+
+                # The planted type is live: in coga_app's own statement it takes the place of date.
+                await s.execute(text("SELECT CAST(CURRENT_DATE AS date)"))
+                runners = (await s.execute(text("SELECT runner FROM pg_temp.probe_runs"))).scalars().all()
+                assert runners == ["coga_app"], runners
+                await s.rollback()
         finally:
             await close_postgres_engine()
 

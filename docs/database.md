@@ -1146,7 +1146,10 @@ table's indexes, foreign key and append-only trigger.
   table), and the retention command at every run. So a month's partition is made a month ahead,
   and an insert finds it also after downtime or with the app running as `coga_app`. The months
   are fixed by the clock: `coga_app` may run that function and nothing else of it.
-  `event_log_partition(table, month)`, which makes one given month, is the owner's alone.
+  `event_log_partition(table, month)`, which makes one given month, is the owner's alone. Both
+  set `search_path = pg_catalog, public, pg_temp`: a path that does not name `pg_temp` is
+  searched after the caller's temporary schema for table and type names, so a temporary type of
+  the caller's named `date` or `text` would run its code as the owner.
 - **Who may change a partition.** A partition is reached only through its table: `coga_app`
   holds no privilege on one (`event_log_partition` revokes them as it makes it), and may not
   truncate, detach or drop it, which need the owner. The `ON DELETE SET NULL` unlink still
@@ -1262,6 +1265,14 @@ Creates the restricted role `coga_app` and grants it normal access to every tabl
 UPDATE, DELETE and TRUNCATE on the eight append-only tables, the three append-only ancestry
 PCA tables and the two gene penetrance list tables, and anything but SELECT on the ledger `alembic_version` and on `schema_baselines`. How and when the
 application switches to it is in [db-runtime-role-runbook.md](db-runtime-role-runbook.md).
+
+It also revokes `TEMPORARY` on the database from `PUBLIC`, so `coga_app` may make no temporary
+table, type or function; the owner keeps it, and the application makes none. Where a
+`search_path` does not name `pg_temp`, the session's temporary schema is searched first for
+table and type names: a temporary table named `family_record_changes` would take the rows of the
+triggers that run as `coga_app`, and a temporary type the place of one a function names. The
+statement names the database the baselines are applied to, and the migration stops if the role
+that runs it cannot revoke the privilege (one that does not own the database).
 
 ## Schema Migrations
 

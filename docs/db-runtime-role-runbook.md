@@ -1,10 +1,12 @@
 # Runbook — flip the application to the restricted DB role (`coga_app`)
 
 Schema `05_grants.sql` creates a **restricted runtime role `coga_app`** and revokes
-`UPDATE`/`DELETE`/`TRUNCATE` on the eleven append-only tables: `audit_log_events`,
+`UPDATE`/`DELETE`/`TRUNCATE` on the thirteen append-only tables: `audit_log_events`,
 `clinical_audit_events`, `report_signouts`, `integrity_anchors`, `qc_threshold_changes`,
 `family_structure_versions`, `ui_events`, `ancestry_reference_panels`, `ancestry_results`,
-`ancestry_sample_choices` and `import_delivery_revisions` (the corrections of a delivered package). It ships in **fallback
+`ancestry_sample_choices`, `import_delivery_revisions` (the corrections of a delivered package),
+`gene_penetrance_lists` and `gene_penetrance_genes`. It also revokes `TEMPORARY` on the database
+from `PUBLIC`, so `coga_app` may make no temporary table or type. It ships in **fallback
 mode**: the role exists (`NOLOGIN`), but the application connects as the table **owner**, so
 nothing changes at runtime.
 
@@ -153,12 +155,15 @@ unused.
   UPDATE clinical_audit_events SET summary = summary;          -- ERROR: permission denied
   DELETE FROM report_signouts;                                  -- ERROR: permission denied
   ALTER TABLE audit_log_events DISABLE TRIGGER USER;            -- ERROR: must be owner
+  CREATE TEMP TABLE probe (x int);                              -- ERROR: permission denied to create temporary tables
   ```
 - The automated proof is two integration tests in the CI `smoke` job:
   - `backend/tests/integration/test_app_role_privileges.py` asserts the allow/deny outcomes
     above on every append-only table, plus the `ON DELETE SET NULL` cascade (via `SET ROLE
     coga_app`). It reads the tables with a `*_block_mutation` trigger from the catalogue, and
-    fails if one is missing from the test or still grants `coga_app` `UPDATE`/`DELETE`.
+    fails if one is missing from the test or still grants `coga_app` `UPDATE`/`DELETE`. It also
+    asserts that `coga_app` may make no temporary object, and that a temporary type of its own
+    never runs in `ensure_event_log_partitions`, the function that runs as the owner for it.
   - `backend/tests/integration/test_app_boots_as_restricted_role.py` runs the migration
     out-of-band as the owner, then **boots the whole app as `coga_app`** with startup
     migrations disabled. This proves that the deployed flip serves without owner-only DDL, and
