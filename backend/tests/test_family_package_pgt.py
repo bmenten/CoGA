@@ -53,10 +53,19 @@ from backend.app.services import (
 )
 from backend.app.services import metadata_service, qc_threshold_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services.family_package_common import FamilyPackageBundle, ManifestDataset, PackageManifest, ParsedPed
+from backend.app.services.family_package_common import (
+    FamilyPackageBundle,
+    ManifestDataset,
+    ManifestIndication,
+    ManifestIndicationStatuses,
+    PackageManifest,
+    ParsedPed,
+)
 from backend.app.services.family_package_dataset_job import DatasetImportJob
+from backend.app.services.family_indications import IndicationMember
 from backend.app.services.family_package_manifest import (
     _manifest_added_ped_rows,
+    _manifest_member_overrides,
     _manifest_relationship_issues,
     _manifest_relationships,
     _parse_ped_text_strict,
@@ -64,11 +73,8 @@ from backend.app.services.family_package_manifest import (
     ped_member_entries,
     ped_relatives,
 )
-from backend.app.services.family_package_pgt_metadata import (
-    _manifest_derived_statuses,
-    _manifest_member_status_overrides,
-    _manifest_pgt_metadata,
-)
+from backend.app.services.family_package_pgt_metadata import _manifest_indication_statuses
+from backend.app.services.family_package_roi import _indication_members
 from backend.app.services.family_package_qc import (
     parse_ado_adi_text,
     parse_haplotype_origin_text,
@@ -306,10 +312,10 @@ def test_discovery_reads_the_copgtm_layout(tmp_path: Path) -> None:
     assert result.ped_path == f"{FAMILY}.ped"
     assert result.sample_ids == [FATHER, MOTHER, *EMBRYOS, INDEX]
     manifest = yaml.safe_load(result.manifest_yaml)
-    assert manifest["roi"] == "chr7:1000-2000"
-    # The parent the run traced and its index; the run does not say under which
-    # inheritance model, which decides their statuses.
-    assert manifest["metadata"] == {"pgt": {"affected_parents": [MOTHER], "indexes": [INDEX]}}
+    # Indication 1: the run's region, the parent it traced and its index; the run does not say
+    # under which inheritance model, which decides their statuses.
+    assert manifest["indications"] == [{"roi": "chr7:1000-2000", "affected_parents": [MOTHER], "indexes": [INDEX]}]
+    assert "metadata" not in manifest
     assert manifest["family"] == {
         "add_members": [*PED_MEMBERS, {"sample_id": INDEX, "sex": "female", "role": "relative"}],
         # The PED's related_to column: a relative of unknown degree on the mother's side.
@@ -372,7 +378,7 @@ def test_a_pgt_package_names_its_newest_run_records_as_its_region_comes_from_the
 
     manifest = yaml.safe_load(_discover(root).manifest_yaml)
 
-    assert manifest["roi"] == "chr7:1000-2000"
+    assert manifest["indications"][0]["roi"] == "chr7:1000-2000"
     assert manifest["datasets"]["pipeline_info"]["params"] == "pipeline_info/params_2026-01-02_10-00-00.json"
     assert (
         manifest["datasets"]["pipeline_info"]["execution_report"]
@@ -405,7 +411,7 @@ def test_discovery_says_how_it_reads_the_index(tmp_path: Path) -> None:
     index_warning = warnings["pgt_index"]
     assert index_warning.sample_id == INDEX
     assert f"Index {INDEX} is a relative linked through {MOTHER} by an unknown degree (related_to)" in index_warning.message
-    assert "recorded under metadata.pgt.indexes" in index_warning.message
+    assert "recorded as an index of indication 1" in index_warning.message
     affected = warnings["pgt_affected_parent"]
     assert affected.sample_id == MOTHER
     assert "pipeline_info/params_2026-01-02_10-00-00.json" in affected.message
@@ -423,7 +429,7 @@ def test_discovery_reads_the_couples_child_as_the_proband_and_the_index(tmp_path
             {"sample_id": INDEX, "sex": "female", "father": FATHER, "mother": MOTHER, "role": "proband"},
         ],
     }
-    assert manifest["metadata"]["pgt"]["indexes"] == [INDEX]
+    assert manifest["indications"][0]["indexes"] == [INDEX]
     index_warning = next(warning for warning in result.warnings if warning.code == "pgt_index")
     assert f"Index {INDEX} is the couple's child, as proband" in index_warning.message
 
@@ -435,7 +441,7 @@ def test_discovery_reads_the_couples_child_as_the_proband_and_the_index(tmp_path
     members = {
         member["sample_id"]: member
         for member in _ped_members_for_import(
-            bundle.ped, member_overrides=_manifest_member_status_overrides(bundle.manifest, bundle.ped)
+            bundle.ped, member_overrides=_manifest_member_overrides(bundle.manifest)
         )
     }
     assert (members[INDEX]["role"], members[INDEX]["father_id"], members[INDEX]["mother_id"]) == (
@@ -472,9 +478,9 @@ def test_the_roles_and_statuses_the_ped_gives_are_the_drafts(tmp_path: Path) -> 
         ],
         "members": {FATHER: {"carrier_status": "carrier"}, MOTHER: {"carrier_status": "carrier"}},
     }
-    assert manifest["metadata"]["pgt"] == {"affected_parents": [MOTHER], "indexes": [INDEX]}
+    assert manifest["indications"] == [{"roi": "chr7:1000-2000", "affected_parents": [MOTHER], "indexes": [INDEX]}]
     # Under AR the recorded statuses are what the model asks: nothing is derived, nothing conflicts.
-    manifest["metadata"]["pgt"]["inheritance_model"] = "AR"
+    manifest["indications"][0]["inheritance_model"] = "AR"
     validation, _bundle = _validated(root, manifest)
     assert validation.valid is True, validation.errors
     assert [warning.code for warning in validation.warnings if warning.code.startswith("pgt_")] == []
@@ -497,7 +503,7 @@ def test_the_couples_child_of_unknown_sex_named_proband_is_the_index_not_an_embr
     manifest = yaml.safe_load(result.manifest_yaml)
     index = next(entry for entry in manifest["family"]["add_members"] if entry["sample_id"] == INDEX)
     assert index["role"] == "proband"
-    assert manifest["metadata"]["pgt"]["indexes"] == [INDEX]
+    assert manifest["indications"][0]["indexes"] == [INDEX]
     assert any(warning.code == "pgt_index" and warning.sample_id == INDEX for warning in result.warnings)
     ped, errors = _parse_ped_text_strict((root / f"{FAMILY}.ped").read_text(encoding="utf-8"))
     assert ped is not None and errors == []
@@ -515,7 +521,7 @@ def test_an_index_under_other_parents_in_the_ped_is_a_relative_linked_through_th
     index = next(entry for entry in manifest["family"]["add_members"] if entry["sample_id"] == INDEX)
     assert (index["role"], index["father"], index["mother"]) == ("relative", *GRANDPARENTS)
     assert "relationships" not in manifest["family"]
-    assert manifest["metadata"]["pgt"]["indexes"] == [INDEX]
+    assert manifest["indications"][0]["indexes"] == [INDEX]
     assert "pgt_index_unlinked" not in {warning.code for warning in result.warnings}
 
 
@@ -680,7 +686,7 @@ def test_the_discovered_manifest_validates_with_the_index_as_a_member(tmp_path: 
 
     assert validation.valid is True, validation.errors
     assert validation.sample_ids == [FATHER, MOTHER, *EMBRYOS, INDEX]
-    assert validation.metadata["roi"] == "chr7:1000-2000"
+    assert bundle is not None and bundle.manifest.indications[0].roi == "chr7:1000-2000"
     statuses = {summary.dataset_type: summary.status for summary in validation.datasets}
     for dataset_type in ("qdnaseq", "apcad", "haplotypes", "qc", "alignments", "pipeline_info"):
         assert statuses[dataset_type] == "valid", dataset_type
@@ -688,7 +694,7 @@ def test_the_discovered_manifest_validates_with_the_index_as_a_member(tmp_path: 
     members = {
         member["sample_id"]: member
         for member in _ped_members_for_import(
-            bundle.ped, member_overrides=_manifest_member_status_overrides(bundle.manifest, bundle.ped)
+            bundle.ped, member_overrides=_manifest_member_overrides(bundle.manifest)
         )
     }
     assert {sample_id: member["role"] for sample_id, member in members.items()} == {
@@ -723,7 +729,7 @@ def test_a_phased_vcf_sample_the_family_lacks_fails_validation_before_anything_i
         member for member in manifest["family"]["add_members"] if member["sample_id"] != INDEX
     ]
     del manifest["family"]["relationships"]
-    del manifest["metadata"]["pgt"]["indexes"]
+    del manifest["indications"][0]["indexes"]
     del manifest["samples"][INDEX]
     for dataset in manifest["datasets"].values():
         dataset.get("per_sample", {}).pop(INDEX, None)
@@ -870,11 +876,31 @@ def _couple_ped(mother_phenotype: str = "-9", mother_columns: str = "") -> Parse
     return ped
 
 
-def _pgt_manifest(pgt: dict[str, Any], family: dict[str, Any] | None = None) -> PackageManifest:
-    payload: dict[str, Any] = {"metadata": {"pgt": pgt}}
+def _pgt_manifest(indication: dict[str, Any], family: dict[str, Any] | None = None) -> PackageManifest:
+    """A manifest naming ``indication`` as its one indication."""
+    payload: dict[str, Any] = {"indications": [indication]}
     if family is not None:
         payload["family"] = family
     return PackageManifest.model_validate(payload)
+
+
+def _first_indication_statuses(
+    manifest: PackageManifest, ped: ParsedPed
+) -> tuple[dict[str, dict[str, Any]], list[Any], list[Any]]:
+    """The statuses indication 1 derives, with the errors and warnings of the manifest's
+    indications."""
+    derived, errors, warnings = _manifest_indication_statuses(manifest, ped)
+    return derived[0], errors, warnings
+
+
+def _listed_in_indication(manifest: PackageManifest, ped: ParsedPed) -> dict[str, IndicationMember]:
+    """The members as the import lists them in indication 1, over members with no statuses of
+    their own."""
+    derived, _errors, _warnings = _manifest_indication_statuses(manifest, ped)
+    listed = _indication_members(
+        manifest.indications[0], base={sample_id: {} for sample_id in ped.sample_ids}, derived=derived[0]
+    )
+    return {member.sample_id: member for member in listed}
 
 
 @pytest.mark.parametrize(
@@ -892,41 +918,47 @@ def test_the_affected_parent_gets_the_status_the_inheritance_model_asks(
 ) -> None:
     manifest = _pgt_manifest({"inheritance_model": inheritance_model, "affected_parents": [parent]})
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, _couple_ped())
+    derived, errors, warnings = _first_indication_statuses(manifest, _couple_ped())
 
     assert errors == []
     assert [(warning.code, warning.sample_id) for warning in warnings] == [("pgt_affected_parent_status", parent)]
     expected = dict(status)
     if "carrier_status" in status:
         expected["carrier_evidence"] = {
-            "derived_from": "metadata.pgt.affected_parents",
+            "derived_from": "indications[0].affected_parents",
             "inheritance_model": inheritance_model,
         }
     assert derived == {parent: expected}
-    # The import writes it, and leaves the other parent as the PED has it.
+    # The import writes it into the indication, with the parent's role, and leaves the other parent
+    # as the PED has it; the members' own statuses stay as the PED has them.
+    listed = _listed_in_indication(manifest, _couple_ped())
+    assert {key: getattr(listed[parent], key) for key in expected} == expected
+    assert listed[parent].pgt_role == "affected_parent"
+    other = FATHER if parent == MOTHER else MOTHER
+    assert (listed[other].clinical_status, listed[other].carrier_status, listed[other].pgt_role) == (
+        "unknown",
+        "unknown",
+        None,
+    )
     members = {
         member["sample_id"]: member
-        for member in _ped_members_for_import(
-            _couple_ped(), member_overrides=_manifest_member_status_overrides(manifest, _couple_ped())
-        )
+        for member in _ped_members_for_import(_couple_ped(), member_overrides=_manifest_member_overrides(manifest))
     }
-    assert {key: members[parent][key] for key in expected} == expected
-    other = FATHER if parent == MOTHER else MOTHER
-    assert (members[other]["clinical_status"], members[other]["carrier_status"]) == ("unknown", "unknown")
+    assert (members[parent]["clinical_status"], members[parent]["carrier_status"]) == ("unknown", "unknown")
 
 
 def test_without_an_inheritance_model_the_affected_parent_keeps_its_status() -> None:
-    derived, errors, warnings = _manifest_derived_statuses(
+    derived, errors, warnings = _first_indication_statuses(
         _pgt_manifest({"affected_parents": [MOTHER]}), _couple_ped()
     )
 
     assert (derived, errors) == ({}, [])
     assert [warning.code for warning in warnings] == ["pgt_affected_parent_needs_model"]
-    assert "metadata.pgt.inheritance_model" in warnings[0].message
+    assert "indications[0].inheritance_model" in warnings[0].message
 
 
 def test_mitochondrial_inheritance_gives_the_affected_parent_no_status() -> None:
-    derived, errors, warnings = _manifest_derived_statuses(
+    derived, errors, warnings = _first_indication_statuses(
         _pgt_manifest({"inheritance_model": "mitochondrial", "affected_parents": [MOTHER]}), _couple_ped()
     )
 
@@ -941,7 +973,8 @@ def test_mitochondrial_inheritance_gives_the_affected_parent_no_status() -> None
         ("AD", {}, None, "1", True),
         ("AD", {}, {"members": {MOTHER: {"clinical_status": "affected"}}}, "-9", False),
         ("AR", {}, {"members": {MOTHER: {"carrier_status": "not_carrier"}}}, "-9", True),
-        ("AR", {"obligate_carriers": [MOTHER]}, None, "-9", False),
+        ("AR", {"members": {MOTHER: {"carrier_status": "carrier", "carrier_type": "obligate"}}}, None, "-9", False),
+        ("AD", {"members": {MOTHER: {"clinical_status": "unaffected"}}}, None, "-9", True),
     ],
 )
 def test_a_recorded_status_wins_over_the_derived_one(
@@ -955,7 +988,7 @@ def test_a_recorded_status_wins_over_the_derived_one(
         {"inheritance_model": inheritance_model, "affected_parents": [MOTHER], **pgt_extra}, family
     )
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, _couple_ped(mother_phenotype))
+    derived, errors, warnings = _first_indication_statuses(manifest, _couple_ped(mother_phenotype))
 
     assert (derived, errors) == ({}, [])
     assert [warning.code for warning in warnings] == (["pgt_affected_parent_status_conflict"] if conflict else [])
@@ -964,7 +997,7 @@ def test_a_recorded_status_wins_over_the_derived_one(
 def test_a_ped_that_says_not_a_carrier_wins_over_the_derived_carrier_status() -> None:
     manifest = _pgt_manifest({"inheritance_model": "AR", "affected_parents": [MOTHER]})
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, _couple_ped(mother_columns="carrier=0"))
+    derived, errors, warnings = _first_indication_statuses(manifest, _couple_ped(mother_columns="carrier=0"))
 
     assert (derived, errors) == ({}, [])
     assert [warning.code for warning in warnings] == ["pgt_affected_parent_status_conflict"]
@@ -976,7 +1009,7 @@ def test_a_ped_that_says_not_a_carrier_wins_over_the_derived_carrier_status() ->
     [("NOBODY", "manifest_affected_parent_unknown"), ("EMB1", "manifest_affected_parent_not_parent")],
 )
 def test_the_affected_parent_must_be_a_parent_in_the_family(parent: str, code: str) -> None:
-    derived, errors, warnings = _manifest_derived_statuses(
+    derived, errors, warnings = _first_indication_statuses(
         _pgt_manifest({"inheritance_model": "AD", "affected_parents": [parent]}), _couple_ped()
     )
 
@@ -984,10 +1017,58 @@ def test_the_affected_parent_must_be_a_parent_in_the_family(parent: str, code: s
     assert [(error.code, error.sample_id) for error in errors] == [(code, parent)]
 
 
-def test_the_pipelines_name_for_the_affected_parent_is_read_and_kept_on_the_family() -> None:
-    manifest = _pgt_manifest({"inheritance_model": "AR", "affected_parent": MOTHER})
+@pytest.mark.parametrize(
+    "indication",
+    [{"affected_parent": MOTHER}, {"inheritance_model": "ar"}, {"members": {MOTHER: {"phenotype": "2"}}}],
+)
+def test_an_indication_holds_only_the_fields_and_values_of_the_format(indication: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        _pgt_manifest(indication)
 
-    assert _manifest_pgt_metadata(manifest) == {"inheritance_model": "AR", "affected_parents": [MOTHER]}
+
+def test_an_indication_member_takes_what_it_states_then_what_is_derived() -> None:
+    # Over the member's own statuses (indication 1's base), the indication's stated statuses win,
+    # the carrier group whole; the statuses its model derives fill only what is still unknown.
+    indication = ManifestIndication(
+        inheritance_model="AR",
+        affected_parents=[FATHER],
+        indexes=[INDEX],
+        members={
+            MOTHER: ManifestIndicationStatuses(carrier_type="obligate"),
+            INDEX: ManifestIndicationStatuses(clinical_status="unaffected"),
+        },
+    )
+    evidence = {"derived_from": "indications[0].affected_parents", "inheritance_model": "AR"}
+    base = {
+        FATHER: {"clinical_status": "unaffected"},
+        MOTHER: {"carrier_status": "carrier", "carrier_type": "reported", "carrier_evidence": {"source": "manifest"}},
+        INDEX: {},
+        "EMB1": {},
+    }
+    derived = {
+        FATHER: {"carrier_status": "carrier", "carrier_type": "proven", "carrier_evidence": evidence},
+        MOTHER: {"carrier_status": "carrier", "carrier_type": "proven", "carrier_evidence": evidence},
+        INDEX: {"clinical_status": "affected"},
+    }
+
+    listed = {member.sample_id: member for member in _indication_members(indication, base=base, derived=derived)}
+
+    assert listed[FATHER] == IndicationMember(FATHER, "unaffected", "carrier", "proven", evidence, "affected_parent")
+    assert listed[MOTHER] == IndicationMember(MOTHER, "unknown", "carrier", "obligate", {}, None)
+    assert listed[INDEX] == IndicationMember(INDEX, "unaffected", "unknown", None, {}, "index")
+    assert listed["EMB1"] == IndicationMember("EMB1")
+
+
+def test_a_manifest_naming_more_indications_than_a_family_has_is_refused(tmp_path: Path) -> None:
+    root = _write_copgtm_package(tmp_path / FAMILY)
+    manifest = yaml.safe_load(_discover(root).manifest_yaml)
+    manifest["indications"].append({"roi": "chr1:1000-2000"})
+
+    validation, _bundle = _validated(root, manifest)
+
+    assert validation.valid is False
+    [refused] = [error for error in validation.errors if error.code == "manifest_indications_too_many"]
+    assert refused.message == "The manifest names 2 indications; a family has at most 1."
 
 
 def test_a_discovered_manifest_with_the_model_set_shows_the_derived_status_before_the_import(
@@ -995,7 +1076,7 @@ def test_a_discovered_manifest_with_the_model_set_shows_the_derived_status_befor
 ) -> None:
     root = _write_copgtm_package(tmp_path / FAMILY)
     manifest = yaml.safe_load(_discover(root).manifest_yaml)
-    manifest["metadata"]["pgt"]["inheritance_model"] = "AD"
+    manifest["indications"][0]["inheritance_model"] = "AD"
 
     validation, bundle = _validated(root, manifest)
 
@@ -1006,16 +1087,18 @@ def test_a_discovered_manifest_with_the_model_set_shows_the_derived_status_befor
     # The index is derived as well, and the import records both.
     index_status = [warning for warning in validation.warnings if warning.code.startswith("pgt_index_")]
     assert [(warning.code, warning.sample_id) for warning in index_status] == [("pgt_index_status", INDEX)]
-    assert f"{INDEX} is recorded as affected: the index under AD inheritance" in index_status[0].message
+    assert f"{INDEX} is recorded as affected for indication 1: the index under AD inheritance" in index_status[0].message
     assert "If the index is an unaffected relative, record its status" in index_status[0].message
     assert bundle is not None
+    listed = _listed_in_indication(bundle.manifest, bundle.ped)
+    assert (listed[MOTHER].clinical_status, listed[INDEX].clinical_status) == ("affected", "affected")
     members = {
         member["sample_id"]: member
         for member in _ped_members_for_import(
-            bundle.ped, member_overrides=_manifest_member_status_overrides(bundle.manifest, bundle.ped)
+            bundle.ped, member_overrides=_manifest_member_overrides(bundle.manifest)
         )
     }
-    assert (members[MOTHER]["clinical_status"], members[INDEX]["clinical_status"]) == ("affected", "affected")
+    assert (members[MOTHER]["clinical_status"], members[INDEX]["clinical_status"]) == ("unknown", "unknown")
 
 
 def _index_ped(index_sex: str = "2", index_phenotype: str = "-9") -> ParsedPed:
@@ -1046,20 +1129,17 @@ def test_the_index_gets_the_status_the_inheritance_model_asks(
     manifest = _pgt_manifest({"inheritance_model": inheritance_model, "indexes": [INDEX]})
     ped = _index_ped(index_sex)
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, ped)
+    derived, errors, warnings = _first_indication_statuses(manifest, ped)
 
     assert errors == []
     assert [(warning.code, warning.sample_id) for warning in warnings] == [("pgt_index_status", INDEX)]
     expected = dict(status)
     if "carrier_status" in status:
-        expected["carrier_evidence"] = {"derived_from": "metadata.pgt.indexes", "inheritance_model": inheritance_model}
+        expected["carrier_evidence"] = {"derived_from": "indications[0].indexes", "inheritance_model": inheritance_model}
     assert derived == {INDEX: expected}
-    members = {
-        member["sample_id"]: member
-        for member in _ped_members_for_import(ped, member_overrides=_manifest_member_status_overrides(manifest, ped))
-    }
-    assert {key: members[INDEX][key] for key in expected} == expected
-    assert _manifest_pgt_metadata(manifest)["indexes"] == [INDEX]
+    listed = _listed_in_indication(manifest, ped)
+    assert {key: getattr(listed[INDEX], key) for key in expected} == expected
+    assert listed[INDEX].pgt_role == "index"
 
 
 def _sibling_index_ped(*, index_phenotype: str = "-9", father_columns: str = "") -> ParsedPed:
@@ -1078,7 +1158,7 @@ EMBRYO_ROLES = {"members": {"EMB1": {"role": "embryo"}}}
 CARRIER_OF_AN_AFFECTED_INDEX = {
     "carrier_status": "carrier",
     "carrier_type": "proven",
-    "carrier_evidence": {"derived_from": "metadata.pgt.indexes", "inheritance_model": "AR"},
+    "carrier_evidence": {"derived_from": "indications[0].indexes", "inheritance_model": "AR"},
 }
 
 
@@ -1090,27 +1170,28 @@ def test_under_ar_both_parents_of_the_affected_index_are_carriers() -> None:
     )
     ped = _sibling_index_ped()
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, ped)
+    derived, errors, warnings = _first_indication_statuses(manifest, ped)
 
     assert errors == []
     assert derived[FATHER] == CARRIER_OF_AN_AFFECTED_INDEX
-    assert derived[MOTHER]["carrier_evidence"]["derived_from"] == "metadata.pgt.affected_parents"
+    assert derived[MOTHER]["carrier_evidence"]["derived_from"] == "indications[0].affected_parents"
     assert [(warning.code, warning.sample_id) for warning in warnings] == [
         ("pgt_affected_parent_status", MOTHER),
         ("pgt_index_status", INDEX),
         ("pgt_index_parent_status", FATHER),
     ]
     assert warnings[-1].message == (
-        f"{FATHER} is recorded as a proven carrier: the parent of the affected index {INDEX}, an obligate "
-        "carrier, under AR inheritance."
+        f"{FATHER} is recorded as a proven carrier for indication 1: the parent of the affected index "
+        f"{INDEX}, an obligate carrier, under AR inheritance."
     )
-    members = {
-        member["sample_id"]: member
-        for member in _ped_members_for_import(ped, member_overrides=_manifest_member_status_overrides(manifest, ped))
-    }
-    assert (members[FATHER]["carrier_status"], members[FATHER]["carrier_type"]) == ("carrier", "proven")
+    listed = _listed_in_indication(manifest, ped)
+    assert (listed[FATHER].carrier_status, listed[FATHER].carrier_type, listed[FATHER].pgt_role) == (
+        "carrier",
+        "proven",
+        None,
+    )
     # Without a traced parent, both.
-    derived, _errors, _warnings = _manifest_derived_statuses(
+    derived, _errors, _warnings = _first_indication_statuses(
         _pgt_manifest({"inheritance_model": "AR", "indexes": [INDEX]}, EMBRYO_ROLES), ped
     )
     assert (derived[FATHER], derived[MOTHER]) == (CARRIER_OF_AN_AFFECTED_INDEX, CARRIER_OF_AN_AFFECTED_INDEX)
@@ -1136,7 +1217,7 @@ def test_the_other_parent_gets_no_status_where_the_index_does_not_make_it_a_carr
         "relative": lambda: _index_ped(),
     }[ped]()
 
-    derived, errors, warnings = _manifest_derived_statuses(_pgt_manifest(pgt, family), parsed)
+    derived, errors, warnings = _first_indication_statuses(_pgt_manifest(pgt, family), parsed)
 
     assert errors == []
     assert FATHER not in derived
@@ -1148,7 +1229,7 @@ def test_a_status_recorded_for_the_other_parent_wins_over_the_obligate_carrier()
         {"inheritance_model": "AR", "affected_parents": [MOTHER], "indexes": [INDEX]}, EMBRYO_ROLES
     )
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, _sibling_index_ped(father_columns="carrier=0"))
+    derived, errors, warnings = _first_indication_statuses(manifest, _sibling_index_ped(father_columns="carrier=0"))
 
     assert errors == [] and FATHER not in derived
     conflict = next(warning for warning in warnings if warning.code == "pgt_index_parent_status_conflict")
@@ -1160,13 +1241,13 @@ def test_a_status_recorded_for_the_other_parent_wins_over_the_obligate_carrier()
     [
         ({"inheritance_model": "XLR"}, "0", "pgt_index_no_status", "its sex is not recorded"),
         ({"inheritance_model": "mitochondrial"}, "2", "pgt_index_no_status", "mitochondrial inheritance gives none"),
-        ({}, "2", "pgt_index_needs_model", "metadata.pgt.inheritance_model is not set"),
+        ({}, "2", "pgt_index_needs_model", "indications[0].inheritance_model is not set"),
     ],
 )
 def test_the_index_gets_no_status_where_the_model_does_not_give_one(
     pgt: dict[str, Any], index_sex: str, code: str, phrase: str
 ) -> None:
-    derived, errors, warnings = _manifest_derived_statuses(
+    derived, errors, warnings = _first_indication_statuses(
         _pgt_manifest({**pgt, "indexes": [INDEX]}), _index_ped(index_sex)
     )
 
@@ -1190,7 +1271,7 @@ def test_a_status_recorded_for_the_index_wins_over_the_derived_one(
 ) -> None:
     manifest = _pgt_manifest({"inheritance_model": inheritance_model, "indexes": [INDEX]}, family)
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, _index_ped("2", index_phenotype))
+    derived, errors, warnings = _first_indication_statuses(manifest, _index_ped("2", index_phenotype))
 
     assert (derived, errors) == ({}, [])
     assert [warning.code for warning in warnings] == (["pgt_index_status_conflict"] if conflict else [])
@@ -1210,11 +1291,11 @@ def test_a_status_given_where_the_index_is_added_wins_over_the_derived_one() -> 
     with_index, errors = _parse_ped_text_strict("\n".join([ped.text, *rows]))
     assert with_index is not None and errors == []
 
-    derived, errors, warnings = _manifest_derived_statuses(manifest, with_index)
+    derived, errors, warnings = _first_indication_statuses(manifest, with_index)
 
     assert (derived, errors) == ({}, [])
     assert [warning.code for warning in warnings] == ["pgt_index_status_conflict"]
-    assert f"{INDEX} is recorded as unaffected, though the index is affected under AD" in warnings[0].message
+    assert f"{INDEX} is recorded as unaffected for indication 1, though the index is affected under AD" in warnings[0].message
 
 
 @pytest.mark.parametrize(
@@ -1227,7 +1308,7 @@ def test_a_status_given_where_the_index_is_added_wins_over_the_derived_one() -> 
 def test_the_index_must_be_a_member_other_than_the_affected_parent(
     indexes: list[str], affected_parents: list[str], code: str, sample_id: str
 ) -> None:
-    _derived, errors, _warnings = _manifest_derived_statuses(
+    _derived, errors, _warnings = _first_indication_statuses(
         _pgt_manifest({"inheritance_model": "AD", "indexes": indexes, "affected_parents": affected_parents}),
         _index_ped(),
     )

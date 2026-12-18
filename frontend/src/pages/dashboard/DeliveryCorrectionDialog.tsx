@@ -253,7 +253,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
               </label>
             ) : null}
             <label className="field-label">
-              Region of interest
+              Region of interest (indication 1)
               <input
                 value={current.roi}
                 placeholder="A gene or chr7:1000-2000"
@@ -265,7 +265,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
               />
             </label>
             <div className="field-label">
-              Inheritance model (PGT)
+              Inheritance model (indication 1)
               <Select
                 label="Inheritance model"
                 value={current.inheritance_model}
@@ -303,7 +303,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                   <th>Carrier</th>
                   <th>HPO present</th>
                   <th>HPO absent</th>
-                  <th>PGT</th>
+                  <th>Indication 1</th>
                   <th>
                     <span className="sr-only">Remove</span>
                   </th>

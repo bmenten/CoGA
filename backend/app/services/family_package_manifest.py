@@ -590,12 +590,10 @@ def _ped_embryo_sample_ids(ped: ParsedPed) -> set[str]:
 def _ped_members_for_import(
     ped: ParsedPed,
     *,
-    carrier_types: dict[str, str] | None = None,
     member_overrides: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     fathers = {member.pid for member in ped.members if member.pid not in {"", "0"}}
     mothers = {member.mid for member in ped.members if member.mid not in {"", "0"}}
-    carrier_types = carrier_types or {}
     member_overrides = member_overrides or {}
     family_members: list[dict[str, Any]] = []
     assigned_proband = False
@@ -615,8 +613,8 @@ def _ped_members_for_import(
             role = "proband"
         if role == "proband":
             assigned_proband = True
-        carrier_type = carrier_types.get(member.iid) or _ped_carrier_type(member)
-        carrier_status = "carrier" if member.iid in carrier_types or _ped_is_carrier(member) else "unknown"
+        carrier_type = _ped_carrier_type(member)
+        carrier_status = "carrier" if _ped_is_carrier(member) else "unknown"
         override = member_overrides.get(member.iid, {})
         clinical_status = override.get("clinical_status") or member.clinical_status
         carrier_type = override.get("carrier_type") or carrier_type
@@ -646,16 +644,3 @@ def _ped_members_for_import(
         )
     return family_members
 
-
-def _manifest_roi_value(manifest: PackageManifest) -> str | None:
-    raw_roi = manifest.roi if manifest.roi is not None else manifest.metadata.get("roi")
-    if raw_roi is None:
-        return None
-    if isinstance(raw_roi, str):
-        return raw_roi.strip() or None
-    if isinstance(raw_roi, dict):
-        for key in ("query", "gene", "region", "label"):
-            value = raw_roi.get(key)
-            if value is not None and str(value).strip():
-                return str(value).strip()
-    return None

@@ -21,8 +21,9 @@ from .hpo_service import (
 )
 
 from .family_package_common import CORE_DATASETS, IDENTIFIER_ISSUE_CODES, MANIFEST_KEPT_IN_COGA, FamilyPackageBundle, ManifestDataset, PackageManifest, ParsedPed, SUPPORTED_DATASETS, _issue, family_id_issue, manifest_text_problem, manifest_text_sha256
-from .family_package_manifest import _manifest_added_member_entries, _manifest_added_ped_rows, _manifest_relationship_issues, _manifest_roi_value, _normalize_manifest_samples, _parse_ped_text_strict
-from .family_package_pgt_metadata import _manifest_derived_statuses, _manifest_pgt_metadata
+from .family_package_manifest import _manifest_added_member_entries, _manifest_added_ped_rows, _manifest_relationship_issues, _normalize_manifest_samples, _parse_ped_text_strict
+from .family_indications import MAX_INDICATIONS
+from .family_package_pgt_metadata import _manifest_indication_statuses
 from .family_package_fingerprint import PackageFingerprint, PackageFolderTooLarge, package_fingerprint
 from .family_package_pgt import pgt_roi_phasing_issue
 from .family_package_source import _ensure_authorized_package_path, manifest_parse_problem, package_folder_link_issues, package_folder_path, parse_manifest_text
@@ -414,12 +415,14 @@ def _validate_and_load_package(
         "manifest_source": manifest_source,
         "manifest_sha256": manifest_sha256,
     }
-    roi_query = _manifest_roi_value(manifest)
-    if roi_query:
-        metadata["roi"] = roi_query
-    pgt_metadata = _manifest_pgt_metadata(manifest)
-    if pgt_metadata:
-        metadata["pgt"] = pgt_metadata
+    if len(manifest.indications) > MAX_INDICATIONS:
+        errors.append(
+            _issue(
+                "manifest_indications_too_many",
+                f"The manifest names {len(manifest.indications)} indications; a family has at most "
+                f"{MAX_INDICATIONS}.",
+            )
+        )
     if "schema_version" not in manifest_payload:
         warnings.append(
             _issue(
@@ -489,7 +492,7 @@ def _validate_and_load_package(
 
     if ped is not None:
         errors.extend(_manifest_relationship_issues(manifest, set(ped.sample_ids), ped))
-        _derived_statuses, status_errors, status_warnings = _manifest_derived_statuses(manifest, ped)
+        _derived_statuses, status_errors, status_warnings = _manifest_indication_statuses(manifest, ped)
         errors.extend(status_errors)
         warnings.extend(status_warnings)
 
@@ -541,12 +544,14 @@ def _validate_and_load_package(
                 )
             )
         haplotypes = manifest.datasets.get("haplotypes")
-        if roi_query and haplotypes is not None and haplotypes.enabled:
-            roi_issue = pgt_roi_phasing_issue(
-                root, roi=roi_query, family_vcf=haplotypes.family_vcf, index=haplotypes.index
-            )
-            if roi_issue is not None:
-                warnings.append(roi_issue)
+        if haplotypes is not None and haplotypes.enabled:
+            # Each indication's region: the embryos are called at each.
+            for indication in manifest.indications:
+                roi_issue = pgt_roi_phasing_issue(
+                    root, roi=indication.roi, family_vcf=haplotypes.family_vcf, index=haplotypes.index
+                )
+                if roi_issue is not None:
+                    warnings.append(roi_issue)
         phenotype_summary = _validate_manifest_hpo_annotations(
             manifest=manifest,
             family_id=family_id,

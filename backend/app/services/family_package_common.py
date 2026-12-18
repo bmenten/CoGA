@@ -26,6 +26,7 @@ from ..schemas import (
     FamilyImportValidationIssue,
     FamilyPackageValidationOut,
 )
+from ..schemas.families import CarrierStatus, CarrierType, ClinicalStatus, InheritanceModel
 from .bounded_download import require_bgzf_path_end
 from .family_analysis_types import pregnancy_of
 from .family_identifiers import CONTROL_CHARACTERS, IDENTIFIER_RULE, identifier_problem, visible
@@ -168,6 +169,33 @@ class ManifestDataset(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
 
+class ManifestIndicationStatuses(BaseModel):
+    """A member's statuses for one indication's disorder, as the manifest states them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    clinical_status: ClinicalStatus | None = None
+    carrier_status: CarrierStatus | None = None
+    carrier_type: CarrierType | None = None
+
+
+class ManifestIndication(BaseModel):
+    """One indication the manifest names, the package file's (``coga_package.PackageIndication``):
+    its label, its region of interest (a gene or a region), its inheritance model, the parent(s)
+    whose condition the PGT tests for, the relative(s) the risk haplotype is read from, and the
+    statuses each member has for its disorder. The import makes the manifest's indications the
+    family's (``family_package_roi._apply_manifest_indications``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str | None = None
+    roi: str | None = None
+    inheritance_model: InheritanceModel | None = None
+    affected_parents: list[str] = Field(default_factory=list)
+    indexes: list[str] = Field(default_factory=list)
+    members: dict[str, ManifestIndicationStatuses] = Field(default_factory=dict)
+
+
 class PackageManifest(BaseModel):
     schema_version: int = 1
     family_id: str | None = None
@@ -181,7 +209,8 @@ class PackageManifest(BaseModel):
     # (coga_package.CogaPackage.pregnancy_id): required for a NIPT, refused for any other analysis
     # (family_package_validation).
     pregnancy_id: str | None = None
-    roi: str | dict[str, Any] | None = None
+    # What the family is analysed for, in order: the first is indication 1.
+    indications: list[ManifestIndication] = Field(default_factory=list)
     # The reference genome the pipeline aligned to (its FASTA's name), as the package file gives
     # it: the import records it as the Reference assembly of the family's annotation manifest.
     reference: str | None = None

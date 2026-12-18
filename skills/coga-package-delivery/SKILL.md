@@ -41,7 +41,7 @@ CoGA never modifies a pipeline's package folder (it may be mounted read-only). C
 | `assembly` | `complete` | Reference assembly matching the project's build (e.g. `"GRCh38"`; `"GRCh38.p14"` / `"hg38"` match GRCh38) |
 | `analysis_type` | `complete` | One of: `long_read_wgs`, `long_read_adaptive_sampling`, `short_read_wgs`, `pgt`, `expanded_carrier_screening`, `monogenic_nipt`, `conventional_nipt` |
 | `pregnancy_id` | NIPT `complete` | **Required** for `monogenic_nipt` and `conventional_nipt`; **forbidden** for all other `analysis_type` values. Printable, no whitespace, no `/` or `\`, not `.` or `..`, ≤ 64 chars (e.g. `"ZW2026-001"`). |
-| `family` | `complete` | `{ "family_id": "...", "roi": "CFTR" \| "chr7:1000-2000", "pgt": { ... } }` (`roi` and `pgt` optional) |
+| `family` | `complete` | `{ "family_id": "...", "indications": [ { ... } ] }`: what the family is analysed for, at most one indication (`indications` optional) |
 | `members` | optional* | Pedigree list (replaces PED; if omitted in a minimal file, CoGA proposes members from a PED/folder and warns `package_members_proposed`). |
 | `couples` | optional | `[{ "partners": ["FATHER1", "MOTHER"], "context": "reproductive" \| "carrier screening" }]` |
 | `datasets` | optional* | Dataset map (if omitted in a minimal file, CoGA proposes datasets from folder layout and warns `package_datasets_proposed`). |
@@ -75,7 +75,7 @@ Every member—including a fetus without sequencing data—must be listed when `
   - A maternal plasma sample and a `fetus` belong to one pregnancy only; reusing them under another `pregnancy_id` is refused. The father's `sample_id` may be reused across pregnancies.
   - List two `fetus` members for a twin/multiple pregnancy.
 - **PGT-M (`pgt`):**
-  - Provide `family.pgt`: `{ "inheritance_model": "AD" | "AR" | "XLD" | "XLR" | "mitochondrial", "affected_parents": [...], "indexes": [...] }` and `family.roi` (gene symbol or `chrN:start-end`).
+  - Provide one indication in `family.indications`: `{ "label": "...", "roi": "CFTR" | "chrN:start-end", "inheritance_model": "AD" | "AR" | "XLD" | "XLR" | "mitochondrial", "affected_parents": [...], "indexes": [...], "members": { "<sample_id>": { "clinical_status": ..., "carrier_status": ..., "carrier_type": ... } } }` (every field optional). The statuses the import derives from the model go into the indication only; the members' own statuses stay as `members` gives them.
   - Include pedigree-derived datasets (e.g. `apcad`, `pcf`, `haplotypes`) in `pipeline_used_pedigree`.
 
 ### Supported `datasets` Keys

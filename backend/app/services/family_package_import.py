@@ -56,7 +56,6 @@ from .family_package_jobs import (
     claim_next_family_import_job,
     running_family_import_job_ids,
 )
-from .family_package_manifest import _manifest_roi_value
 from .family_package_marks import (
     _end_import_failed_before_datasets,
     _mark_family_import_unfinished,
@@ -70,7 +69,7 @@ from .family_package_registration import (
     _merge_validation_metadata,
     _normalized_conflict_mode,
 )
-from .family_package_roi import manifest_roi_issue
+from .family_package_roi import manifest_roi_issues
 from .family_package_source import package_folder_path
 from .family_project_variants import copy_variants_to_linked_projects
 from .family_variant_write_lock import (
@@ -232,18 +231,17 @@ async def execute_family_package_import(
                     }
                 )
     if dry_run and session is not None and hasattr(session, "execute") and bundle is not None:
-        # The import looks the manifest's region of interest up when it registers the family,
-        # and leaves the family without one if it is not found (a family that holds another
+        # The import looks each indication's region of interest up when it registers the family,
+        # and leaves the indication without one if it is not found (a family that holds another
         # analysis keeps its own): the dry run says so.
-        roi_issue = await manifest_roi_issue(
+        roi_issues = await manifest_roi_issues(
             session,
-            roi_query=_manifest_roi_value(bundle.manifest),
+            bundle=bundle,
             project_id=project_id,
             family_id=_package_family_id(validation, bundle),
-            bundle=bundle,
         )
-        if roi_issue is not None:
-            validation = validation.model_copy(update={"warnings": [*validation.warnings, roi_issue]})
+        if roi_issues:
+            validation = validation.model_copy(update={"warnings": [*validation.warnings, *roi_issues]})
     datasets = [summary.model_copy() for summary in validation.datasets]
     if progress is not None:
         await progress(validation, datasets, logs, validation.family_id)
@@ -328,12 +326,12 @@ async def execute_family_package_import(
             f"Family {family_context.family_id} is registered with {len(sample_contexts)} sample(s)."
         )
         if registration_warnings:
-            # A region of interest the manifest names and the import did not find: in
-            # the import's result, with the package's warnings.
+            # A region of interest an indication of the manifest names and the import did not
+            # find: in the import's result, with the package's warnings.
             validation = validation.model_copy(
                 update={"warnings": [*validation.warnings, *registration_warnings]}
             )
-            logs.append("The manifest's region of interest was not found: see the warnings.")
+            logs.append("The region of interest of an indication was not found: see the warnings.")
         if progress is not None:
             await progress(validation, datasets, logs, family_context.family_id)
 

@@ -400,9 +400,11 @@ the risk haplotype: link it with **Correct…** before you approve the delivery,
 family's **Family members** table (**Edit members**, an administrator's; on the family page or in
 **Admin → Family & sample data**).
 
-The parent the pipeline traced is recorded as the affected parent (`metadata.pgt.affected_parents`), and
-its index as the index (`metadata.pgt.indexes`). Set the inheritance model
-(`metadata.pgt.inheritance_model`) and both get the status it asks:
+The package names what the family is analysed for as its indication (`family.indications`): the
+region of interest, the inheritance model, the affected parent and the index. The parent the pipeline
+traced is recorded as the indication's affected parent (`affected_parents`), and its index as the index
+(`indexes`). Set the indication's inheritance model (`inheritance_model`) and both get, for the
+indication, the status it asks:
 
 - the parent: affected under AD or XLD, or as a father under XLR; a proven carrier under AR, or as a
   mother under XLR;
@@ -411,9 +413,10 @@ its index as the index (`metadata.pgt.indexes`). Set the inheritance model
 
 Under AR, when the index is the couple's affected child, the other parent is recorded as a proven
 carrier too: both parents of an affected child are obligate carriers. Validation lists each status it
-derived. A status you record for the member under `family.members` (or, for the added index, under
-`family.add_members`) wins. The import writes the region, the model and these statuses into the
-family's indication, which the embryo calls read.
+derived. A status the indication records for the member (its `members`), or the member's own status
+in the package, wins. The import writes the region, the model and these statuses into the family's
+indication, which the embryo calls read; the members' own statuses, which the pedigree shows, stay as
+the package gives them.
 
 The rest of a PGT package:
 
@@ -544,7 +547,7 @@ with the delivery.
   it again after the list showed it and its warnings changed, the approval is refused: look at
   them again.
 - **Correct…** completes or corrects what the package says, before you approve it: the project,
-  the analysis, a NIPT's pregnancy, the region of interest, the PGT inheritance model, affected parent and index, each
+  the analysis, a NIPT's pregnancy, the indication's region of interest, inheritance model, affected parent and index, each
   member's sex, parents, **Related to**, role, clinical status, carrier status and HPO terms, and
   which datasets are in the import. Give a reason and save: the pipeline's file stays as it was, the correction is
   kept beside it on the audit trail, and the delivery is checked again at once. The list then says
@@ -834,14 +837,14 @@ Paraphase results are replaced.
   cannot be read is an error naming the embryo and the file (`dataset_table_unreadable`). A phased
   family VCF without a `#CHROM` line naming its samples is an error too
   (`dataset_vcf_no_sample_columns`): no member's genotypes can be read from it.
-- A manifest's `roi` (a gene, or a region such as `chr7:117480025-117668665`) is looked up in the
+- An indication's `roi` (a gene, or a region such as `chr7:117480025-117668665`) is looked up in the
   assembly of the import's project, or of the existing family. One the import does not find leaves the
-  family's indication without a region, so no embryo is called at a region the package does not name. The import
+  indication without a region, so no embryo is called at a region the package does not name. The import
   warns (`manifest_roi_unresolved`) and names the region it cleared: set it on the family page. The dry
   run gives the same warning ahead; with no project and no existing family to look it up in, it says
   the region was not checked (`manifest_roi_not_checked`). A family that holds another analysis keeps
-  its region: a package gives one only to a family without one, and one naming another locus is
-  refused before anything is written (`package_roi_conflict`).
+  its indications: a package gives them only to a family without a region, and one naming another
+  locus is refused before anything is written (`package_roi_conflict`).
 - A dataset type CoGA does not know is an error. A missing small-variant or structural-variant dataset is
   a warning; other missing datasets are simply absent.
 - A data file with nothing after its header, that the import would refuse for holding no record, is a

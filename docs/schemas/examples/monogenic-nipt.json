@@ -13,7 +13,11 @@
   "pregnancy_id": "ZW2026-001",
   "family": {
     "family_id": "NIPTFAM1",
-    "roi": "CFTR"
+    "indications": [
+      {
+        "roi": "CFTR"
+      }
+    ]
   },
   "members": [
     {

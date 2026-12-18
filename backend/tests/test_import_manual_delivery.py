@@ -121,7 +121,7 @@ async def test_a_folder_added_by_hand_gets_the_package_coga_makes_and_is_recorde
     assert "'manual'" in insert_sql
     assert (insert["folder"], insert["name"], insert["family_id"], insert["state"]) == (str(folder), "FAM001", "FAM001", "ready")
     assert insert["root"] == str(folder.parent) and len(insert["fingerprint"]) == 64
-    assert json.loads(insert["package"])["family"] == {"family_id": "FAM001"}
+    assert json.loads(insert["package"])["family"] == {"family_id": "FAM001", "indications": []}
     event = checked[2]["record"]
     assert (event["action"], event["user"], event["after"]["origin"]) == ("import_delivery_added", _USER, "manual")
     assert session.commits == 1

@@ -26,8 +26,8 @@ Which fields may change:
   (``package_pedigree_changed``, ``import_watcher_assess._pedigree_change_issue``).
 - **The laboratory's**: the ``project``, the ``analysis_type``, the ``pregnancy_id``, a member's ``role``,
   ``clinical_status``, carrier fields, ``hpo``, ``related_to``, ``same_individual_as``, ``assay``,
-  ``assay_panel`` and ``tissue``, the family's ``roi`` and ``pgt``, and each dataset's entry (in or out of the
-  import, its options, another file the package lists).
+  ``assay_panel`` and ``tissue``, the family's ``indications`` (the whole list, one change), and
+  each dataset's entry (in or out of the import, its options, another file the package lists).
 
 A correction is a list of changes, or the whole package as the person edited it
 (``package_changes``: the changes are what differs, field by field, and the same rules hold).
@@ -95,9 +95,8 @@ LABORATORY_MEMBER_FIELDS = frozenset(
     }
 )
 PIPELINE_MEMBER_FIELDS = frozenset({"sex", "father", "mother"})
-_PGT_FIELDS = frozenset({"inheritance_model", "affected_parents", "indexes"})
 # Fields that are lists: set to nothing, they are empty.
-_LIST_FIELDS = frozenset({"related_to", "same_individual_as", "affected_parents", "indexes", "couples"})
+_LIST_FIELDS = frozenset({"related_to", "same_individual_as", "indications", "couples"})
 
 DELIVERY_REVISED = (
     "The delivery was corrected since you looked at it: look at it again, and correct or approve "
@@ -146,9 +145,7 @@ def change_kind(path: list[str]) -> ChangeKind:
     """The kind of the field ``path`` names (see the module's docstring); a field that is fixed,
     or that the format does not have, is refused (400)."""
     where = ".".join(path)
-    if path in (["project"], ["analysis_type"], ["pregnancy_id"]) or path in (["family", "roi"], ["family", "pgt"]):
-        return "laboratory"
-    if len(path) == 3 and path[:2] == ["family", "pgt"] and path[2] in _PGT_FIELDS:
+    if path in (["project"], ["analysis_type"], ["pregnancy_id"], ["family", "indications"]):
         return "laboratory"
     if len(path) == 2 and path[0] == "datasets":
         return "laboratory"
@@ -234,13 +231,7 @@ def _container(document: dict[str, Any], path: list[str]) -> tuple[dict[str, Any
     if path[0] == "members":
         return _member(document, path[1]), path[2]
     if path[0] == "family":
-        family = document.setdefault("family", {})
-        if len(path) == 3:
-            pgt = family.get("pgt")
-            if not isinstance(pgt, dict):
-                pgt = family["pgt"] = {}
-            return pgt, path[2]
-        return family, path[1]
+        return document.setdefault("family", {}), path[1]
     if path[0] == "datasets":
         datasets = document.get("datasets")
         if not isinstance(datasets, dict):
@@ -276,7 +267,7 @@ def apply_changes(
         after = change.value
         if after is None and name in _LIST_FIELDS:
             after = []
-        if before == after or (before in (None, []) and after in (None, [])):
+        if not _differs(before, after):
             continue
         if after is None:
             holder.pop(name, None)
@@ -285,14 +276,24 @@ def apply_changes(
         made.append(ImportDeliveryRevisionChange(path=path, kind=kind, before=before, after=after))
     if not made:
         raise HTTPException(status_code=400, detail="The correction changes nothing in the package.")
-    family = revised.get("family")
-    if isinstance(family, dict) and family.get("pgt") == {}:
-        family.pop("pgt")
     return revised, made
 
 
+def _as_read(value: Any) -> Any:
+    """``value`` without the fields it leaves unset, at any depth: a field that is null, an empty
+    list or an empty object is left out, as the format reads it (an indication's ``indexes: []``)."""
+    if isinstance(value, dict):
+        return {key: kept for key, item in value.items() if (kept := _as_read(item)) not in (None, [], {})}
+    if isinstance(value, list):
+        return [_as_read(item) for item in value]
+    return value
+
+
 def _differs(before: Any, after: Any) -> bool:
-    return not (before == after or (before in (None, []) and after in (None, [])))
+    """Whether two values of a field differ as the format reads them (``_as_read``); an unset list and
+    an empty one are the same."""
+    before, after = _as_read(before), _as_read(after)
+    return before != after and not (before in (None, []) and after in (None, []))
 
 
 def _member_changes(before: Any, after: Any) -> list[ImportDeliveryChange]:
@@ -318,7 +319,7 @@ def _member_changes(before: Any, after: Any) -> list[ImportDeliveryChange]:
 def package_changes(before: dict[str, Any], after: Any) -> list[ImportDeliveryChange]:
     """The changes that make the package ``before`` into the package ``after`` (the whole package
     as a person edited it), field by field as a correction names them: a member added or removed, a
-    member's field, a family field or PGT field, a dataset, or a top-level field. A fixed field
+    member's field, a family field (the indications whole), a dataset, or a top-level field. A fixed field
     that differs is among them, and is refused when the changes are made. ``after`` must follow the
     format (400), and is compared as CoGA keeps a package."""
     if not isinstance(after, dict):
@@ -336,14 +337,7 @@ def package_changes(before: dict[str, Any], after: Any) -> list[ImportDeliveryCh
         elif key in ("family", "datasets") and isinstance(old, dict) and isinstance(new, dict):
             for name in sorted(set(old) | set(new)):
                 old_value, new_value = old.get(name), new.get(name)
-                if key == "family" and name == "pgt" and isinstance(old_value or {}, dict) and isinstance(new_value or {}, dict):
-                    old_pgt, new_pgt = old_value or {}, new_value or {}
-                    changes.extend(
-                        ImportDeliveryChange(path=["family", "pgt", field_name], value=new_pgt.get(field_name))
-                        for field_name in sorted(set(old_pgt) | set(new_pgt))
-                        if _differs(old_pgt.get(field_name), new_pgt.get(field_name))
-                    )
-                elif _differs(old_value, new_value):
+                if _differs(old_value, new_value):
                     changes.append(ImportDeliveryChange(path=[key, name], value=new_value))
         elif _differs(old, new):
             changes.append(ImportDeliveryChange(path=[key], value=new))

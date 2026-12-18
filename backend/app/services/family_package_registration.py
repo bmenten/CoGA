@@ -63,7 +63,7 @@ from .family_package_provenance import (
     shared_with_another_analysis,
 )
 from .family_package_roi import (
-    _apply_manifest_indication,
+    _apply_manifest_indications,
     _keeps_family_roi,
     roi_conflict_message,
 )
@@ -300,7 +300,7 @@ async def _ensure_family_from_ped(
             user=user,
             import_mode="new_family" if created else conflict_mode,
         )
-        roi_issue = await _apply_manifest_indication(
+        roi_issues = await _apply_manifest_indications(
             session,
             bundle=bundle,
             context=context,
@@ -325,8 +325,8 @@ async def _ensure_family_from_ped(
             except Exception:  # noqa: BLE001 - best-effort rollback of the new project link
                 logger.warning("Failed to roll back new family_projects link after registration error")
         raise
-    if roi_issue is not None and warnings is not None:
-        warnings.append(roi_issue)
+    if warnings is not None:
+        warnings.extend(roi_issues)
     return context, created
 
 

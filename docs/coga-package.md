@@ -89,7 +89,7 @@ member's status unset without a word. Information of your own goes under `extra`
 | `assembly` | complete | the reference assembly (`GRCh38`); must be the project's, compared by build (`GRCh38.p14` and `hg38` are a GRCh38 project's) | pipeline |
 | `analysis_type` | complete | `long_read_wgs` (LR-WGS), `long_read_adaptive_sampling` (LR-AS, long-read adaptive sampling), `short_read_wgs` (SR-WGS, short-read Illumina WGS), `pgt` (PGT), `expanded_carrier_screening` (expanded carrier screening), `monogenic_nipt` (mNIPT) or `conventional_nipt` (cNIPT, conventional NIPT) | samplesheet |
 | `pregnancy_id` | a complete `monogenic_nipt` or `conventional_nipt` | the pregnancy the NIPT is of: the laboratory's ID, printable, no spaces, no `/` or `\`, not `.` or `..`, at most 64 characters. A package of any other analysis names none (below) | samplesheet |
-| `family` | complete | `family_id`; `roi`, the region of interest (a gene or `chr7:1000-2000`); for PGT `pgt` (below) | samplesheet |
+| `family` | complete | `family_id`; `indications`, what the family is analysed for (below) | samplesheet |
 | `members` | no | every member of the family, the pedigree (below) | pipeline and laboratory |
 | `couples` | no | each couple: `partners` (two members) and `context` (`reproductive`, `carrier screening`) | pipeline |
 | `datasets` | no | what the import reads (below) | pipeline |
@@ -152,10 +152,24 @@ type and that pregnancy (`monogenic_nipt:ZW1`). A package without one is refused
   fetal result may be present in one fetus or in more than one, which does not apply to a
   monozygotic twin. CoGA is not told the zygosity.
 
-For PGT-M, `family.pgt` gives the `inheritance_model` (`AD`, `AR`, `XLD`, `XLR` or
-`mitochondrial`), the `affected_parents` (whose condition the test is for) and the `indexes` (the
-relatives the risk haplotype is read from). The import derives their statuses from the model
-([data-import.md](data-import.md#the-manifest)).
+### Indications
+
+`family.indications` lists what the family is analysed for, in order: the first is indication 1.
+A family has at most one indication. Each gives, all optional:
+
+- `label`: its name on the family page; without one, its region's;
+- `roi`: its region of interest, a gene (its symbol or Ensembl gene ID) or a region such as
+  `chr7:1000-2000`;
+- `inheritance_model`: `AD`, `AR`, `XLD`, `XLR` or `mitochondrial`;
+- `affected_parents`: the parents whose condition the test is for, and `indexes`: the relatives
+  the risk haplotype is read from (PGT);
+- `members`: a member's `clinical_status`, `carrier_status` and `carrier_type` for the
+  indication.
+
+The import makes them the family's indications. Indication 1 starts from the members' own
+statuses; each takes the statuses it states, and fills what is still unknown with those its model
+derives for its affected parents and indexes, for that indication alone: the members' own statuses
+stay as the package gives them ([data-import.md](data-import.md#the-manifest)).
 
 ### Datasets
 
@@ -196,8 +210,8 @@ Reading the file ([coga_package.py](../backend/app/services/coga_package.py)):
   `..`, no leading `~`);
 - a complete file says where the package belongs and lists its files, each once, each with its
   size, and not `coga-package.json` itself;
-- every member the file names (a parent, a partner, a relative, an affected parent, an index, a
-  dataset's per-sample entry) is one of its `members`, listed once; a parent is another member,
+- every member the file names (a parent, a partner, a relative, an indication's affected parent,
+  index or member, a dataset's per-sample entry) is one of its `members`, listed once; a parent is another member,
   of the parent's sex where it is known;
 - a member's `same_individual_as` names each sample once (`package_same_individual_twice`) and
   not the member itself; a member of this file it names is not also its parent, child or
@@ -247,7 +261,7 @@ The pipeline's file is never changed: CoGA keeps its bytes and their SHA-256.
 | --- | --- | --- |
 | Fixed: the pipeline's | `schema`, `pipeline`, `assembly`, `family.family_id`, every `sample_id`, `files`, `qc` | Not changed. A wrong value is a refused delivery and a new run or copy. |
 | Used by the pipeline | `sex`, `father`, `mother`, `couples` | Changed with a reason; refused while a dataset in `pipeline_used_pedigree` is in the import. Leave it out, or run the pipeline again. |
-| The laboratory's | `project` (of the same assembly), `analysis_type`, `pregnancy_id`, `role`, `clinical_status`, the carrier fields, `tissue`, `hpo`, `related_to`, `same_individual_as`, `family.roi`, `family.pgt`, a dataset in or out of the import and its options (`vcf_sample`, `source_format`, `exclude_filters`, a coverage `content`, another listed file) | Changed with a reason. |
+| The laboratory's | `project` (of the same assembly), `analysis_type`, `pregnancy_id`, `role`, `clinical_status`, the carrier fields, `tissue`, `hpo`, `related_to`, `same_individual_as`, `family.indications` (the whole list, one change), a dataset in or out of the import and its options (`vcf_sample`, `source_format`, `exclude_filters`, a coverage `content`, another listed file) | Changed with a reason. |
 | A member added or removed | a whole member of `members` | Added with a reason when the package's files name the sample and no member is (a column of the phased family VCF: an affected relative read for segregation, a PGT index): the sample ID is the files', never typed. A member added in CoGA is removed again; a member the package delivered is not. A member added with parents, or removed, is a change of the pedigree the pipeline used (above). |
 
 A folder added by hand has no pipeline: CoGA made its package from the folder, so any member is
@@ -285,8 +299,8 @@ All synthetic, with checksums of nothing real:
 - [minimum.json](schemas/examples/minimum.json): a long-read trio with only what a complete file
   needs; CoGA proposes the rest.
 - [pgt-m.json](schemas/examples/pgt-m.json): an nf-cmgg/copgtm run: a couple, two embryos and an
-  index related to the mother, with the PGT model and the datasets the pipeline computed with the
-  pedigree.
+  index related to the mother, with its indication (the region, the model, the affected parent, the
+  index and a parent's carrier status) and the datasets the pipeline computed with the pedigree.
 - [monogenic-nipt.json](schemas/examples/monogenic-nipt.json): a monogenic NIPT pair: the maternal
   plasma, the father and the fetus, with each parent's callset and coverage table.
 - [conventional-nipt.json](schemas/examples/conventional-nipt.json): a conventional NIPT: the

@@ -18,7 +18,6 @@ from backend.app.services import family_package_import as package_import
 from backend.app.core.config import settings
 from backend.app.services import family_package_validation
 from backend.app.services import family_package_manifest
-from backend.app.services import family_package_pgt_metadata
 from backend.app.services import family_package_discovery
 from backend.app.services import family_package_apcad
 from backend.app.services import family_package_track_readers
@@ -406,47 +405,6 @@ def test_ped_numeric_status_uses_gatk_mapping_with_separate_carrier_flags() -> N
     assert members[2]["metadata"]["carrier_type"] == "obligate"
 
 
-def test_manifest_pgt_metadata_marks_carriers_without_changing_ped_phenotype() -> None:
-    ped, errors = family_package_manifest._parse_ped_text_strict(
-        "FAM001 FATHER 0 0 1 1\n"
-        "FAM001 MOTHER 0 0 2 1\n"
-        "FAM001 CHILD FATHER MOTHER 1 2\n"
-    )
-    manifest = family_package_common.PackageManifest.model_validate(
-        {
-            "schema_version": 1,
-            "family_id": "FAM001",
-            "ped": "family.ped",
-            "metadata": {
-                "pgt": {
-                    "inheritance_model": "ar",
-                    "obligate_carriers": "FATHER",
-                    "proven_carriers": ["MOTHER"],
-                }
-            },
-        }
-    )
-
-    assert errors == []
-    assert ped is not None
-    assert family_package_pgt_metadata._manifest_pgt_metadata(manifest) == {
-        "inheritance_model": "AR",
-        "obligate_carriers": ["FATHER"],
-        "proven_carriers": ["MOTHER"],
-    }
-    members = family_package_manifest._ped_members_for_import(
-        ped,
-        carrier_types=family_package_pgt_metadata._manifest_carrier_types(manifest),
-    )
-
-    by_sample = {member["sample_id"]: member for member in members}
-    assert by_sample["FATHER"]["clinical_status"] == "unaffected"
-    assert by_sample["FATHER"]["metadata"]["carrier_status"] is True
-    assert by_sample["FATHER"]["metadata"]["carrier_type"] == "obligate"
-    assert by_sample["MOTHER"]["metadata"]["carrier_type"] == "proven"
-    assert by_sample["CHILD"]["clinical_status"] == "affected"
-
-
 def test_pgt_manifest_validates_glimpse2_apcad_and_qdnaseq_files(tmp_path: Path) -> None:
     package_root = tmp_path / "FAM001"
     package_root.mkdir()
@@ -474,12 +432,12 @@ def test_pgt_manifest_validates_glimpse2_apcad_and_qdnaseq_files(tmp_path: Path)
         "schema_version: 1\n"
         "family_id: FAM001\n"
         "ped: family.ped\n"
-        "roi: CFTR\n"
-        "metadata:\n"
-        "  pgt:\n"
+        "indications:\n"
+        "  - roi: CFTR\n"
         "    inheritance_model: AR\n"
-        "    obligate_carriers: [FATHER]\n"
-        "    proven_carriers: MOTHER\n"
+        "    members:\n"
+        "      FATHER: {carrier_status: carrier, carrier_type: obligate}\n"
+        "      MOTHER: {carrier_type: proven}\n"
         "datasets:\n"
         "  haplotypes:\n"
         "    enabled: true\n"
@@ -499,13 +457,7 @@ def test_pgt_manifest_validates_glimpse2_apcad_and_qdnaseq_files(tmp_path: Path)
 
     result = validated(package_root)
 
-    assert result.valid is True
-    assert result.metadata["roi"] == "CFTR"
-    assert result.metadata["pgt"] == {
-        "inheritance_model": "AR",
-        "obligate_carriers": ["FATHER"],
-        "proven_carriers": ["MOTHER"],
-    }
+    assert result.valid is True, result.errors
     haplotypes = next(summary for summary in result.datasets if summary.dataset_type == "haplotypes")
     assert haplotypes.status == "valid"
     assert haplotypes.files == ["GLIMPSE2/FAM001.vcf.gz"]

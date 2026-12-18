@@ -45,29 +45,12 @@
           "title": "Family Id",
           "type": "string"
         },
-        "roi": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Roi"
-        },
-        "pgt": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PackagePgt"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+        "indications": {
+          "items": {
+            "$ref": "#/$defs/PackageIndication"
+          },
+          "title": "Indications",
+          "type": "array"
         }
       },
       "required": [
@@ -148,6 +131,149 @@
       "title": "PackageHpo",
       "type": "object"
     },
+    "PackageIndication": {
+      "additionalProperties": false,
+      "description": "One indication: what the family is analysed for.",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "roi": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roi"
+        },
+        "inheritance_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "AD",
+                "AR",
+                "XLD",
+                "XLR",
+                "mitochondrial"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inheritance Model"
+        },
+        "affected_parents": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^(?!\\.\\.?$)[^\\s/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$",
+            "type": "string"
+          },
+          "title": "Affected Parents",
+          "type": "array"
+        },
+        "indexes": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^(?!\\.\\.?$)[^\\s/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$",
+            "type": "string"
+          },
+          "title": "Indexes",
+          "type": "array"
+        },
+        "members": {
+          "patternProperties": {
+            "^(?!\\.\\.?$)[^\\s/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$": {
+              "$ref": "#/$defs/PackageIndicationStatuses"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Members",
+          "type": "object"
+        }
+      },
+      "title": "PackageIndication",
+      "type": "object"
+    },
+    "PackageIndicationStatuses": {
+      "additionalProperties": false,
+      "description": "A member's statuses for one indication's disorder.",
+      "properties": {
+        "clinical_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "unknown",
+                "unaffected",
+                "affected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clinical Status"
+        },
+        "carrier_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "unknown",
+                "not_carrier",
+                "carrier"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Carrier Status"
+        },
+        "carrier_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "obligate",
+                "proven",
+                "reported",
+                "inferred"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Carrier Type"
+        }
+      },
+      "title": "PackageIndicationStatuses",
+      "type": "object"
+    },
     "PackageMember": {
       "additionalProperties": false,
       "description": "One member of the family: the only place the package describes them. ``father`` and\n``mother`` are members; a member without data (a fetus) is listed too.",
@@ -220,9 +346,9 @@
           "anyOf": [
             {
               "enum": [
-                "affected",
+                "unknown",
                 "unaffected",
-                "unknown"
+                "affected"
               ],
               "type": "string"
             },
@@ -237,9 +363,9 @@
           "anyOf": [
             {
               "enum": [
-                "carrier",
+                "unknown",
                 "not_carrier",
-                "unknown"
+                "carrier"
               ],
               "type": "string"
             },
@@ -360,51 +486,6 @@
         "sex"
       ],
       "title": "PackageMember",
-      "type": "object"
-    },
-    "PackagePgt": {
-      "additionalProperties": false,
-      "description": "What a PGT-M analysis needs beyond the pedigree.",
-      "properties": {
-        "inheritance_model": {
-          "anyOf": [
-            {
-              "enum": [
-                "AD",
-                "AR",
-                "XLD",
-                "XLR",
-                "mitochondrial"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Inheritance Model"
-        },
-        "affected_parents": {
-          "items": {
-            "minLength": 1,
-            "pattern": "^(?!\\.\\.?$)[^\\s/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$",
-            "type": "string"
-          },
-          "title": "Affected Parents",
-          "type": "array"
-        },
-        "indexes": {
-          "items": {
-            "minLength": 1,
-            "pattern": "^(?!\\.\\.?$)[^\\s/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$",
-            "type": "string"
-          },
-          "title": "Indexes",
-          "type": "array"
-        }
-      },
-      "title": "PackagePgt",
       "type": "object"
     },
     "PackagePipeline": {

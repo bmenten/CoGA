@@ -152,7 +152,7 @@ describe('IntakeCorrectionsNotice', () => {
   it('names the analysis of each corrected delivery, for a family imported for two', () => {
     // A monogenic and a conventional NIPT of one pregnancy, each from a delivery of its own.
     const corrected = (reason: string) => ({
-      delivery: { corrections: [{ revision: 1, reason, changes: [{ path: 'family.roi', after: 'CFTR' }] }] },
+      delivery: { corrections: [{ revision: 1, reason, changes: [{ path: 'family.indications', after: [{ roi: 'CFTR' }] }] }] },
     });
     render(
       <IntakeCorrectionsNotice
@@ -180,7 +180,7 @@ describe('IntakeCorrectionsNotice', () => {
               corrections: [
                 {
                   revision: 1,
-                  changes: [{ path: 'family.roi', after: 'CFTR' }],
+                  changes: [{ path: 'family.indications', after: [{ roi: 'CFTR' }] }],
                 },
               ],
             },
@@ -191,7 +191,7 @@ describe('IntakeCorrectionsNotice', () => {
     expect(
       screen.getByText('Corrected at intake.').closest('details')
     ).toHaveTextContent(
-      '(1 correction).Revision 1: no reason recordedfamily.roi: not set → CFTR'
+      '(1 correction).Revision 1: no reason recordedfamily.indications: not set → [{"roi":"CFTR"}]'
     );
   });
 });

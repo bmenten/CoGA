@@ -13,13 +13,14 @@ approved import reads.
   folders), the datasets from its layout. ``proposed_sections`` names what was taken from the
   draft, so that a person checks it before approving. A manifest is made of the package so
   completed, never of the draft.
-- What the file gives always wins over the draft: the family ID, the analysis, the region of
-  interest and the PGT details.
+- What the file gives always wins over the draft: the family ID, the analysis and the
+  indications. A file that names no indication takes the draft's (from a PGT run's parameters:
+  its region of interest and the parent it traced, with the PED's indexes).
 - The reference genome the run used (``reference``, its FASTA's name) becomes the manifest's
   ``reference``, which the import records in the family's annotation manifest.
 - ``proposed_package`` writes the draft into the package itself: the members (as the import reads
   Discover's draft: from the PED, with Discover's roles and carrier fields), the couples and
-  relatives, assays, HPO terms, the PGT details and the datasets. The package then says
+  relatives, assays, HPO terms, the indications and the datasets. The package then says
   everything, so a person can correct what was proposed as they correct what the pipeline gave.
 """
 
@@ -112,18 +113,10 @@ def package_manifest(package: CogaPackage) -> dict[str, Any]:
         manifest["pregnancy_id"] = package.pregnancy_id
     if package.reference is not None:
         manifest["reference"] = package.reference
-    if family.roi is not None:
-        manifest["roi"] = family.roi
-    pgt = family.pgt
-    if pgt is not None:
-        given: dict[str, Any] = {}
-        if pgt.inheritance_model is not None:
-            given["inheritance_model"] = pgt.inheritance_model
-        if pgt.affected_parents:
-            given["affected_parents"] = list(pgt.affected_parents)
-        if pgt.indexes:
-            given["indexes"] = list(pgt.indexes)
-        manifest["metadata"] = {"pgt": given}
+    if family.indications:
+        manifest["indications"] = [
+            indication.model_dump(exclude_none=True, exclude_defaults=True) for indication in family.indications
+        ]
     manifest.update(_member_sections(package, members))
     manifest["datasets"] = {name: dict(entry) for name, entry in datasets.items()}
     return manifest
@@ -162,24 +155,16 @@ def _drafted_member(member: dict[str, Any], draft: dict[str, Any]) -> dict[str, 
 def proposed_package(package: CogaPackage, draft: dict[str, Any], members: list[dict[str, Any]]) -> CogaPackage:
     """The package ``package`` with what it leaves out (``proposed_sections``) taken from
     Discover's draft ``draft`` of its folder, written into it. ``members`` are the draft's members
-    as the import reads them (``_ped_members_for_import`` over the draft's PED, with its explicit
-    ``family.members``, not the statuses the import derives from the PGT model, which it derives
-    again). What the file gives is kept as it is."""
+    as the import reads them (``_ped_members_for_import`` over the draft's PED, with its
+    ``family.members``). What the file gives is kept as it is."""
     document = package_document(package)
     proposed = proposed_sections(package)
     if document.get("analysis_type") is None and isinstance(draft.get("analysis_type"), str):
         # Discover names the analysis where the folder shows it (a monogenic NIPT pair).
         document["analysis_type"] = draft["analysis_type"]
     family = document.setdefault("family", {})
-    if family.get("roi") is None and draft.get("roi") is not None and isinstance(draft.get("roi"), str):
-        family["roi"] = draft["roi"]
-    metadata = dict_or_empty(draft.get("metadata"))
-    drafted_pgt = dict_or_empty(metadata.get("pgt"))
-    if drafted_pgt:
-        pgt = family.setdefault("pgt", {})
-        for name in ("inheritance_model", "affected_parents", "indexes"):
-            if pgt.get(name) in (None, []) and drafted_pgt.get(name):
-                pgt[name] = drafted_pgt[name]
+    if not family.get("indications") and draft.get("indications"):
+        family["indications"] = draft["indications"]
     if "members" in proposed:
         entries = [_drafted_member(member, draft) for member in members]
         drafted_family = dict_or_empty(draft.get("family"))

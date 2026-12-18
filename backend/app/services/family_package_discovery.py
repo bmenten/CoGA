@@ -354,8 +354,7 @@ _MANIFEST_KEY_ORDER = (
     "schema_version",
     "family_id",
     "ped",
-    "metadata",
-    "roi",
+    "indications",
     "family",
     "phenotypes",
     "individuals",
@@ -652,22 +651,23 @@ def discover_family_package_manifest(request: FamilyPackageManifestBuildRequest)
                     )
                 )
     # A PGT family's indexes, from its PED (one with embryos; a NIPT pair's fetus is none): with
-    # the inheritance model set, the import derives their status as it does the affected parent's.
+    # the inheritance model set, the import derives their status for the indication as it does
+    # the affected parent's.
     index_roles: dict[str, str] = {}
     indexes: list[str] = []
     if parsed_ped is not None and nipt_files is None:
         index_roles, indexes, index_warnings = pgt_ped_indexes(parsed_ped)
         warnings.extend(index_warnings)
-    if traced_parent or indexes:
-        metadata_block = manifest_payload.setdefault("metadata", {})
-        pgt_block: dict[str, Any] = {}
+    # The run's region and the parent it traced make indication 1: a run knows one region.
+    if roi or traced_parent or indexes:
+        indication: dict[str, Any] = {}
+        if roi:
+            indication["roi"] = roi
         if traced_parent:
-            pgt_block["affected_parents"] = [traced_parent]
+            indication["affected_parents"] = [traced_parent]
         if indexes:
-            pgt_block["indexes"] = indexes
-        metadata_block["pgt"] = pgt_block
-    if roi:
-        manifest_payload["roi"] = roi
+            indication["indexes"] = indexes
+        manifest_payload["indications"] = [indication]
     if parsed_ped is not None:
         # The PED's members as the draft names them (the import reads no PED), an index without a
         # role in the PED with the one its place in the pedigree gives it; the carriers its rows

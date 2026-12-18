@@ -36,9 +36,10 @@ logger = logging.getLogger(__name__)
 
 
 _INDEX_STATUS_NOTE = (
-    "It is recorded under metadata.pgt.indexes: with metadata.pgt.inheritance_model set, the "
-    "import records it as affected (under XLR, a female index as a proven carrier), as the "
-    "risk haplotype is found from it; a clinical status in the PED's sixth column wins."
+    "It is recorded as an index of indication 1 (indexes): with the indication's "
+    "inheritance_model set, the import records it as affected for the indication (under XLR, a "
+    "female index as a proven carrier), as the risk haplotype is found from it; a clinical "
+    "status in the PED's sixth column wins."
 )
 
 
@@ -62,7 +63,7 @@ def _known(parent_id: str) -> bool:
 
 def pgt_ped_indexes(ped: ParsedPed) -> tuple[dict[str, str], list[str], list[FamilyImportValidationIssue]]:
     """A PGT family's indexes as its PED holds them: the role each index the PED gives none
-    gets, the indexes (for ``metadata.pgt.indexes``), and a warning per index.
+    gets, the indexes (for indication 1's ``indexes``), and a warning per index.
 
     The embryos are the members the PED marks as embryos (``role=embryo``, or a child of a
     couple of unknown sex); the couple are their parents. Every other member who is no one's
@@ -144,10 +145,9 @@ def _latest_params(root: Path) -> tuple[str, dict[str, Any]] | None:
 def pgt_run_context(
     root: Path, *, sample_ids: list[str], parent_ids: set[str]
 ) -> tuple[str | None, str | None, list[FamilyImportValidationIssue]]:
-    """The region the run analysed (its ``roi`` parameter, for the manifest's ``roi``),
-    the parent whose haplotype it traced (``affected_parent``, for the manifest's
-    ``metadata.pgt.affected_parents``) when that is a parent in the PED, and a warning
-    about that parent.
+    """The region the run analysed (its ``roi`` parameter, for indication 1's ``roi``), the
+    parent whose haplotype it traced (``affected_parent``, for indication 1's
+    ``affected_parents``) when that is a parent in the PED, and a warning about that parent.
 
     The run does not record the inheritance model, which decides whether the affected
     parent is recorded as affected or as a carrier; the warning asks for it.
@@ -167,10 +167,10 @@ def pgt_run_context(
             traced_parent = parent
             message = (
                 f"The pipeline traced the disease haplotype of {parent} (affected_parent in "
-                f"{relative_path}), recorded under metadata.pgt.affected_parents. With "
-                "metadata.pgt.inheritance_model set (AD, AR, XLD or XLR), the import records "
-                f"{parent} as affected or as a proven carrier, as the model asks; a status "
-                "under family.members wins."
+                f"{relative_path}), recorded as the affected parent of indication 1 "
+                "(affected_parents). With the indication's inheritance_model set (AD, AR, XLD or "
+                f"XLR), the import records {parent} as affected or as a proven carrier for the "
+                "indication, as the model asks; a status recorded for the member wins."
             )
         elif parent in sample_ids:
             message = (

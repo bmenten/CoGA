@@ -901,8 +901,7 @@ async def test_a_package_imports_status_refresh_is_checked_for_a_pedigree_change
     )
     monkeypatch.setattr(family_package_provenance, "_normalize_manifest_samples", lambda samples: {})
     monkeypatch.setattr(family_package_provenance, "_sample_provenance", lambda bundle: {})
-    monkeypatch.setattr(family_package_provenance, "_manifest_carrier_types", lambda manifest: {})
-    monkeypatch.setattr(family_package_provenance, "_manifest_member_status_overrides", lambda manifest, ped: {})
+    monkeypatch.setattr(family_package_provenance, "_manifest_member_overrides", lambda manifest: {})
     monkeypatch.setattr(family_package_provenance, "_dataset_provenance", lambda validation: [])
 
     await family_package_provenance._register_package_provenance(
