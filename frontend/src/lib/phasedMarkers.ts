@@ -1,5 +1,7 @@
 // Helpers shared by the phased-marker views: the haplotype tracks and the ROI marker table.
 
+import type { PhasedMarkerSample } from './apiSchema.generated';
+
 /** A haplotype lane value of '.': the block is deleted on that lane. */
 export const isDeletedHaplotype = (value: string): boolean => value === '.';
 
@@ -75,3 +77,18 @@ export const rowAlleles = (gt: string, oneCopyMan: boolean, role: string | null 
 };
 /** Shown on the homolog without an allele: not '·', which is a missing allele. */
 export const NO_ALLELE = '–';
+
+/**
+ * The informative sites among the phased markers, in position order: where a child's inherited
+ * homolog is read, or a parent (a `reference` member, whose markers are its own alleles) is
+ * heterozygous. A site where every parent is homozygous tells nothing of the haplotypes.
+ */
+export const informativeSitePositions = (samples: readonly PhasedMarkerSample[]): number[] => {
+  const positions = new Set<number>();
+  samples.forEach((entry) =>
+    entry.markers.forEach((marker) => {
+      if (!entry.reference || marker.hap1 !== marker.hap2) positions.add(marker.pos);
+    }),
+  );
+  return [...positions].sort((a, b) => a - b);
+};

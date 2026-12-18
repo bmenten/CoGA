@@ -39,6 +39,7 @@ import {
   NO_ALLELE,
   alleleBase,
   inRanges,
+  informativeSitePositions,
   isDeletedHaplotype,
   nucleotideColor,
   rowAlleles,
@@ -261,21 +262,14 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
         : [],
     [showMarkers, phasedData?.samples, sampleId],
   );
-  // Positions the hover tooltip can anchor on: the UNION of every member's marker
-  // positions (equivalently, the sites positions — the server emits one site
-  // per position that produced a marker for >=1 member). This makes a RELATIVE's
-  // own track hoverable even though it carries no markers of its own: the nearest
-  // site still resolves and the all-member genotype table is shown. Members that do
-  // have markers are unaffected (their positions are all present in this union).
-  const sortedSitePositions = useMemo(() => {
-    if (!showMarkers || !phasedData) return [] as number[];
-    const positions = new Set<number>();
-    (phasedData.sites ?? []).forEach((site) => positions.add(site.pos));
-    (phasedData.samples ?? []).forEach((entry) =>
-      entry.markers.forEach((marker) => positions.add(marker.pos)),
-    );
-    return [...positions].sort((a, b) => a - b);
-  }, [showMarkers, phasedData]);
+  // Positions the hover tooltip can anchor on: the family's informative sites, read from
+  // every member's markers, so a RELATIVE's own track, which carries no markers of its own,
+  // is hoverable too: the nearest site still resolves and the all-member genotype table is
+  // shown. A site where every parent is homozygous is not one.
+  const sortedSitePositions = useMemo(
+    () => (showMarkers && phasedData ? informativeSitePositions(phasedData.samples) : []),
+    [showMarkers, phasedData],
+  );
 
   // Raw phased genotypes per site (all members), for the hover tooltip. `gts` in
   // each site is aligned to the phased-marker `samples` order.
