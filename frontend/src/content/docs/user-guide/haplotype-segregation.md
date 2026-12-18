@@ -50,6 +50,10 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   is not called: it reads *Uninformative*, and its haplotype tracks show no risk state. The tooltip gives
   the share of markers off one homolog. Read its copy-number and APCAD tracks. The threshold (more than
   10%, over at least 20 markers, on a parent's side the call reads) is provisional too.
+- **⚠ markers off block** — the embryo's markers within 250 kb of the ROI disagree with its haplotype
+  block there, so the block may name the wrong homolog at the ROI. The embryo is not called: it reads
+  *Uninformative*, and its haplotype tracks show no risk state. The tooltip gives the share of markers
+  off the block. Read its phased markers at the ROI. The threshold is the same, and provisional too.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so the call was not checked against the
   thresholds; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold

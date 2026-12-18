@@ -60,6 +60,10 @@ const TRI_QC = {
   maternal_markers_right: 40,
   paternal_discordance: 0.01,
   maternal_discordance: 0.475,
+  paternal_block_markers: 0,
+  maternal_block_markers: 0,
+  paternal_block_discordance: 0,
+  maternal_block_discordance: 0,
 };
 
 const renderIndications = (members: ApiFamilyMember[], indications: ApiFamilyIndication[], assemblyId = 'asm1') => {
@@ -99,9 +103,9 @@ describe('useViewerIndications', () => {
     // The third's region is on another assembly than the one shown.
     expect(result.current.map((item) => item.region?.label ?? null)).toEqual(['GENE1', 'GENE2', null]);
 
-    await waitFor(() => expect(result.current[1].mixedHomologs.has('EMB1')).toBe(true));
-    expect(result.current[0].mixedHomologs.size).toBe(0);
-    expect(result.current[2].mixedHomologs.size).toBe(0);
+    await waitFor(() => expect(result.current[1].uncalled.has('EMB1')).toBe(true));
+    expect(result.current[0].uncalled.size).toBe(0);
+    expect(result.current[2].uncalled.size).toBe(0);
     expect(apiMock.get).toHaveBeenCalledWith('/families/F1/pgt-analysis');
   });
 

@@ -320,6 +320,45 @@ def test_markers_mixing_both_homologs_of_a_parent_the_call_does_not_read_leave_t
     assert risk_out.qc.maternal_discordance == pytest.approx(19 / 40)
 
 
+def test_markers_near_the_roi_off_the_block_the_call_reads_leave_the_embryo_uncalled(monkeypatch) -> None:
+    # E_RISK's blocks read the father's homolog 1 across the ROI; its markers within 250 kb of
+    # the ROI name his homolog 0, one homolog throughout (so they do not mix both). Markers
+    # further out are not compared with the block.
+    markers = _markers()
+    risk = markers.samples[1]
+    risk.markers = [PhasedMarker(pos=30_260_000 + index * 10_000, hap1=0, hap2=None) for index in range(55)] + [
+        PhasedMarker(pos=29_600_000, hap1=1, hap2=None)
+    ]
+    _patch_reads(monkeypatch, markers=markers)
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    risk_out = _only(out).embryos[1]
+
+    assert risk_out.sample == "E_RISK"
+    assert (risk_out.call, risk_out.markers_off_block, risk_out.mixed_homologs) == (
+        "uninformative",
+        ["paternal"],
+        [],
+    )
+    assert (risk_out.qc.paternal_block_markers, risk_out.qc.paternal_block_discordance) == (55, 1.0)
+    assert risk_out.qc.maternal_block_markers == 0
+    # What the blocks read is still served, for the analyst to see.
+    assert ("paternal", "1") in [(h.origin, h.homolog) for h in risk_out.inherited]
+
+
+def test_markers_off_the_block_on_a_side_the_call_does_not_read_leave_the_call(monkeypatch) -> None:
+    markers = _markers()
+    risk = markers.samples[1]
+    risk.markers = [PhasedMarker(pos=30_260_000 + index * 10_000, hap1=1, hap2=1) for index in range(55)]
+    _patch_reads(monkeypatch, markers=markers)
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    risk_out = _only(out).embryos[1]
+
+    # Its block reads the mother's homolog 1 left of 30.55 Mb and 0 from there; the dominant
+    # paternal call does not read her side.
+    assert risk_out.qc.maternal_block_discordance > 0.10
+    assert (risk_out.call, risk_out.markers_off_block) == ("affected_or_at_risk", [])
+
+
 def test_an_embryo_whose_qc_meets_every_threshold_passes(monkeypatch) -> None:
     markers = _markers()
     risk = markers.samples[1]

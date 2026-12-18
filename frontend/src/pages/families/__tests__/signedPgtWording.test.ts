@@ -9,7 +9,7 @@ import {
   describeEmbryoCall,
   describeEmbryoQc,
   describeInherited,
-  describeMixedHomologsRule,
+  describeQcGateRules,
   describeNoCall,
   describePgtInputs,
   describePgtMembers,
@@ -41,7 +41,7 @@ describe('the PGT embryo results as worded', () => {
     expect(describeInherited(e3.inherited)).toBe('M2 and P1 (29,000,000–32,000,000)');
     expect(describeInherited([])).toBeNull();
     expect(describeEmbryoQc(e1.qc!)).toBe(
-      '40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal',
+      '40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal; markers near the ROI off the block 0% of 9 paternal, 0% of 7 maternal',
     );
     expect(describeNoCall(e1, indication, analysis)).toBeNull();
     expect(describeNoCall(e2, indication, analysis)).toBe(
@@ -100,8 +100,28 @@ describe('the PGT embryo results as worded', () => {
     expect(describeNoCall(e1, mixed, withMixed)).toBe(
       "This embryo's markers at the ROI mix both of the father's homologs (30% of 22 markers off one homolog, or two either side of one crossover; above 10%): it may carry both, as in a trisomy of this chromosome, which its haplotype blocks cannot show, so no call is made. Read its copy-number and APCAD tracks.",
     );
-    expect(describeMixedHomologsRule(withMixed.rules.qc_thresholds)).toBe(
-      "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.",
+    expect(describeQcGateRules(withMixed.rules)).toBe(
+      "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. " +
+        'Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI.',
+    );
+  });
+
+  it('says an embryo was not called where its markers near the ROI were off its block', () => {
+    const [first, ...rest] = indication.embryos;
+    const [off, withOff] = withIndication({
+      embryos: [
+        {
+          ...first,
+          call: 'uninformative',
+          markers_off_block: ['maternal'],
+          qc: first.qc && { ...first.qc, maternal_block_markers: 88, maternal_block_discordance: 0.955 },
+        },
+        ...rest,
+      ],
+    });
+    const [e1] = off.embryos;
+    expect(describeNoCall(e1, off, withOff)).toBe(
+      "This embryo's markers near the ROI disagree with its haplotype block on the mother's side (95.5% of 88 markers off the block; above 10%): the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.",
     );
   });
 

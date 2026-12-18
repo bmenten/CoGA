@@ -3912,6 +3912,7 @@ export interface PgtEmbryoOut {
   qc: PgtEmbryoQcOut | null;
   qc_verdict: PgtEmbryoQcVerdictOut | null;
   mixed_homologs: ("paternal" | "maternal")[];
+  markers_off_block: ("paternal" | "maternal")[];
 }
 
 /**
@@ -3941,6 +3942,10 @@ export interface PgtEmbryoQcOut {
   maternal_markers_right: number;
   paternal_discordance: number;
   maternal_discordance: number;
+  paternal_block_markers: number;
+  maternal_block_markers: number;
+  paternal_block_discordance: number;
+  maternal_block_discordance: number;
 }
 
 /**

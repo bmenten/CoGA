@@ -1,7 +1,7 @@
-// The embryos the PGT analysis leaves uncalled at an indication because their markers at its ROI
-// mix both of a parent's homologs (a possible trisomy): the genome views read no risk state from
-// their haplotype blocks there, with the family page's warning, so the tracks and the family page
-// give the same call.
+// The embryos the PGT analysis leaves uncalled at an indication because a QC gate at its ROI holds
+// them back (their markers mix both of a parent's homologs, a possible trisomy, or name another
+// homolog than their block): the genome views read no risk state from their haplotype blocks
+// there, with the family page's warnings, so the tracks and the family page give the same call.
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -9,18 +9,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestQueryClient } from '../../test/createTestQueryClient';
 import { pgtAnalysis, pgtEmbryo, pgtIndication } from '../../test/pgtAnalysis';
-import { mixedHomologsWarning } from '../embryoSegregation';
+import { markersOffBlockWarning, mixedHomologsWarning } from '../embryoSegregation';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../api', () => ({ default: apiMock }));
 
-import { useMixedHomologEmbryos } from '../useMixedHomologEmbryos';
+import { useUncalledEmbryos } from '../useUncalledEmbryos';
 
-const renderMixed = (familyId: string, enabled = true, client = createTestQueryClient()) => {
+const renderUncalled = (familyId: string, enabled = true, client = createTestQueryClient()) => {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useMixedHomologEmbryos(familyId, enabled), { wrapper });
+  return renderHook(() => useUncalledEmbryos(familyId, enabled), { wrapper });
 };
 
 // Lets a query's answer, or its failure, reach the hook.
@@ -38,9 +38,13 @@ const TRI_QC = {
   maternal_markers_right: 40,
   paternal_discordance: 0.01,
   maternal_discordance: 0.475,
+  paternal_block_markers: 0,
+  maternal_block_markers: 0,
+  paternal_block_discordance: 0,
+  maternal_block_discordance: 0,
 };
 
-describe('useMixedHomologEmbryos', () => {
+describe('useUncalledEmbryos', () => {
   beforeEach(() => {
     apiMock.get.mockReset();
   });
@@ -53,7 +57,7 @@ describe('useMixedHomologEmbryos', () => {
       ]),
     });
 
-    const { result } = renderMixed('F/1');
+    const { result } = renderUncalled('F/1');
 
     await waitFor(() => expect(result.current.get(1)?.size).toBe(1));
     expect(result.current.get(1)?.get('EMB2')).toBe(
@@ -64,13 +68,38 @@ describe('useMixedHomologEmbryos', () => {
     expect(apiMock.get).toHaveBeenCalledWith('/families/F%2F1/pgt-analysis');
   });
 
+  it('names an embryo whose markers near the ROI are off its block, and gives both warnings where both gates hold it', async () => {
+    const offBlockQc = { ...TRI_QC, maternal_discordance: 0.02, maternal_block_markers: 88, maternal_block_discordance: 0.955 };
+    apiMock.get.mockResolvedValue({
+      data: pgtAnalysis([
+        pgtEmbryo({ sample: 'EMB1', call: 'uninformative', qc: offBlockQc, markers_off_block: ['maternal'] }),
+        pgtEmbryo({
+          sample: 'EMB2',
+          call: 'uninformative',
+          qc: { ...offBlockQc, maternal_discordance: 0.475 },
+          mixed_homologs: ['maternal'],
+          markers_off_block: ['maternal'],
+        }),
+      ]),
+    });
+
+    const { result } = renderUncalled('F1');
+
+    await waitFor(() => expect(result.current.get(1)?.size).toBe(2));
+    const offBlock = markersOffBlockWarning([{ side: 'maternal', discordance: 0.955, markers: 88 }], 0.1);
+    expect(result.current.get(1)?.get('EMB1')).toBe(offBlock);
+    expect(result.current.get(1)?.get('EMB2')).toBe(
+      `${mixedHomologsWarning([{ side: 'maternal', discordance: 0.475, markers: 80 }], 0.1)} ${offBlock}`,
+    );
+  });
+
   it("reads the analysis again when the family's PGT analysis is marked stale by an edit", async () => {
     apiMock.get.mockResolvedValueOnce({
       data: pgtAnalysis([pgtEmbryo({ sample: 'EMB2', call: 'uninformative', qc: TRI_QC, mixed_homologs: ['maternal'] })]),
     });
     // As the app's client: an answer stays fresh, so only the invalidation asks again.
     const client = createTestQueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
-    const { result } = renderMixed('F1', true, client);
+    const { result } = renderUncalled('F1', true, client);
     await waitFor(() => expect(result.current.get(1)?.size).toBe(1));
 
     // The members, the pedigree or an indication changed: the family page invalidates this key.
@@ -97,7 +126,7 @@ describe('useMixedHomologEmbryos', () => {
       }),
     });
 
-    const { result } = renderMixed('F1');
+    const { result } = renderUncalled('F1');
 
     await waitFor(() => expect(result.current.get(2)?.size).toBe(1));
     expect(result.current.get(1)?.size).toBe(0);
@@ -105,8 +134,8 @@ describe('useMixedHomologEmbryos', () => {
   });
 
   it('asks for nothing while disabled or without a family, and names no embryo', async () => {
-    const disabled = renderMixed('F1', false);
-    const noFamily = renderMixed('', true);
+    const disabled = renderUncalled('F1', false);
+    const noFamily = renderUncalled('', true);
 
     await settled();
     expect(apiMock.get).not.toHaveBeenCalled();
@@ -116,14 +145,14 @@ describe('useMixedHomologEmbryos', () => {
 
   it('names no embryo while the analysis fails or holds no embryos', async () => {
     apiMock.get.mockRejectedValueOnce(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
-    const failed = renderMixed('F1');
+    const failed = renderUncalled('F1');
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(1));
     await settled();
     expect(failed.result.current.size).toBe(0);
 
     // A family without an indication: the analysis holds no calls to read.
     apiMock.get.mockResolvedValueOnce({ data: { ...pgtAnalysis([]), indications: [] } });
-    const empty = renderMixed('F2');
+    const empty = renderUncalled('F2');
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(2));
     await settled();
     expect(empty.result.current.size).toBe(0);

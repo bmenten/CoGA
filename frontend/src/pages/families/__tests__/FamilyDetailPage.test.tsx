@@ -794,6 +794,7 @@ describe('FamilyDetailPage', () => {
       qc: null,
       qc_verdict: null,
       mixed_homologs: [],
+      markers_off_block: [],
       ...embryo,
     }));
     return {
@@ -870,6 +871,7 @@ describe('FamilyDetailPage', () => {
           sample: 'E1',
           call: 'uninformative',
           mixed_homologs: ['paternal'],
+          markers_off_block: [],
           qc: {
             informative_sites: 300,
             mendel_errors: 0,
@@ -882,6 +884,10 @@ describe('FamilyDetailPage', () => {
             maternal_markers_right: 55,
             paternal_discordance: 0.3,
             maternal_discordance: 0.01,
+            paternal_block_markers: 0,
+            maternal_block_markers: 0,
+            paternal_block_discordance: 0,
+            maternal_block_discordance: 0,
           },
           qc_verdict: { status: 'pass', sides: ['paternal'], findings: [] },
         },
@@ -894,6 +900,52 @@ describe('FamilyDetailPage', () => {
         within(e1).getByRole('button', { name: /mix both of the father's homologs \(30% of 120 markers .*above 10%\)/ }),
       ).toHaveTextContent('⚠ both homologs');
       // The reason is the markers, not an unresolved haplotype: no second, wrong reason.
+      expect(within(e1).queryByText('⚠ uninformative')).not.toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it('leaves an embryo uncalled where its markers near the ROI are off its block, and says why', async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([
+        {
+          sample: 'E1',
+          call: 'uninformative',
+          markers_off_block: ['paternal'],
+          qc: {
+            informative_sites: 300,
+            mendel_errors: 0,
+            mendel_rate: 0,
+            paternal_markers: 120,
+            maternal_markers: 110,
+            paternal_markers_left: 60,
+            paternal_markers_right: 60,
+            maternal_markers_left: 55,
+            maternal_markers_right: 55,
+            paternal_discordance: 0.02,
+            maternal_discordance: 0.01,
+            paternal_block_markers: 50,
+            maternal_block_markers: 45,
+            paternal_block_discordance: 0.9,
+            maternal_block_discordance: 0,
+          },
+          qc_verdict: { status: 'pass', sides: ['paternal'], findings: [] },
+        },
+      ]),
+    );
+    try {
+      const e1 = await callAt('E1');
+      expect(await within(e1).findByText('Uninformative')).toHaveClass('segregation-badge--uninformative');
+      expect(
+        within(e1).getByRole('button', { name: /disagree with its haplotype block on the father's side \(90% of 50 markers off the block; above 10%\)/ }),
+      ).toHaveTextContent('⚠ markers off block');
+      expect(within(e1).queryByText('⚠ both homologs')).not.toBeInTheDocument();
       expect(within(e1).queryByText('⚠ uninformative')).not.toBeInTheDocument();
     } finally {
       restore();

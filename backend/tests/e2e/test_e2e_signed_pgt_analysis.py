@@ -263,16 +263,17 @@ def test_each_embryo_call_carries_its_qc_verdict_and_the_record_freezes_it(pgt) 
                 {"measure": "paternal_markers", "value": 4, "threshold": 6, "flank": "right"},
             ],
         }, embryo
-        # Seven markers on the father's side, under the 20 the mixed-homolog gate judges.
+        # Seven markers on the father's side, under the 20 the mixed-homolog and block gates judge.
         assert (embryo["mixed_homologs"], embryo["qc"]["paternal_discordance"]) == ([], 0.0), embryo
+        assert embryo["markers_off_block"] == [], embryo
     # The signed record freezes the verdicts and the thresholds with the embryos' results.
     held = _ok(pgt, "detail")["snapshot"]["pgt_analysis"]
     assert [embryo["qc_verdict"] for embryo in _at(held)["embryos"]] == [
         embryo["qc_verdict"] for embryo in _at(analysis)["embryos"]
     ]
     assert held["rules"]["qc_thresholds"] == analysis["rules"]["qc_thresholds"]
-    assert [embryo["mixed_homologs"] for embryo in _at(held)["embryos"]] == [
-        embryo["mixed_homologs"] for embryo in _at(analysis)["embryos"]
+    assert [(embryo["mixed_homologs"], embryo["markers_off_block"]) for embryo in _at(held)["embryos"]] == [
+        (embryo["mixed_homologs"], embryo["markers_off_block"]) for embryo in _at(analysis)["embryos"]
     ]
 
 

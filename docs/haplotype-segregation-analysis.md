@@ -90,6 +90,32 @@ Both decisions need the precompute: the parent-or-child one the whole genome
 and read again when they change). A window takes the relative's colours from the current precompute,
 grey while there is none.
 
+### How a child's blocks are read
+
+With both parents in the callset, a child's blocks follow, on each parental side, which of that
+parent's homologs it inherited (`haplotype_block_builder.py`). At each site where it can be read,
+the child's genotype names one; genotyping and imputation noise makes some sites name the other. So
+the homolog is not read site by site: the reading is the one sequence of homologs that disagrees
+with the fewest sites, each switch between them (a crossover, or a switch in the parent's phase)
+counted as `SWITCH_PENALTY` disagreeing sites (`haplotype_segmentation.py`, a two-state least-cost
+path). A switch lies at the first site read on the other homolog. A stray site, or a short run of
+them, neither moves a switch nor stops one being read.
+
+| Constant | Value | Role |
+| --- | --- | --- |
+| `SWITCH_PENALTY` | 100 | the disagreeing sites a switch counts as |
+
+The penalty was calibrated on two PGT families' embryos (five each) against the per-site reading
+of the laboratory's PGT pipeline, over every autosome, in the 250 kb bins where at least 10 of its
+sites read one homolog by 80% or more. Over both families, a penalty of 100 to 200 read the fewest
+of those bins on the other homolog (0.84 to 0.89%); 20 read 1.4% and 500 read 1.5%. Of 100 to 200,
+100 reads the family whose embryos are clean best (0.50%). Switching only after a run of 50 agreeing
+sites over 500 kb, which one stray site restarts, read 6.2% on the other homolog: stray sites after
+a real switch delayed it by up to megabases, which left one embryo's block on the wrong homolog at
+its ROI.
+
+### How a parent's phase switch is read
+
 A parent's phase switch (`haplotype_phase_correction.py`) is read from the couple's children
 (`couple_children`: the pedigree's core children), one chromosome at a time. The constants are in
 `haplotype_phase_correction.py`, except `PHASE_SWITCH_MIN_CHILD_MARKERS`, which is in
@@ -97,9 +123,9 @@ A parent's phase switch (`haplotype_phase_correction.py`) is read from the coupl
 
 | Constant | Value | Role |
 | --- | --- | --- |
-| `PHASE_SWITCH_MIN_CHILD_MARKERS` | 100 | sites with a known inherited homolog a child needs on that parent's side to count |
+| `PHASE_SWITCH_MIN_CHILD_MARKERS` | 101 (`SWITCH_PENALTY` + 1) | sites with a known inherited homolog a child needs on that parent's side to count (with fewer it can show no switch) |
 | `required_switching_children` | all of 3; all but one of 4 or more | children that must switch together (none read with fewer than 3) |
-| `PHASE_SWITCH_CLUSTER_SPAN` | 2 Mb | how far apart their switches may lie (each child's switch is placed where its own run of agreeing sites begins, which noise delays; up to 1.8 Mb in an example family) |
+| `PHASE_SWITCH_CLUSTER_SPAN` | 2 Mb | how far apart their switches may lie (each child's switch lies at its own first site read on the other homolog, which noise moves; in two example families the clusters spread a median of 41 and 319 kb, and up to 1.3 and 1.6 Mb) |
 | `PHASE_SWITCH_MAX_CHANCE_CLUSTERS` | 0.05 | clusters of that size and spread expected by chance from the children's switches, each counted at its own rate; at or above, no correction |
 
 The correction sits at the cluster's earliest switch and flips every child's transmissions from
@@ -109,7 +135,7 @@ corrections its first part found, so the blocks and the views swap the same site
 phase may have switched up to 2 Mb before the correction (`PHASE_SWITCH_UNCERTAINTY` in
 `backend/app/services/pgt_embryo_calls.py`), so the embryo warning covers that stretch too.
 
-Elsewhere:
+### Other constants
 
 - The embryo recombination warning uses a 250 kb flank around the ROI (`ROI_RECOMBINATION_FLANK`,
   `backend/app/services/pgt_embryo_calls.py`).
@@ -121,8 +147,10 @@ Elsewhere:
   of 5 Mb or less (`PHASED_MARKER_MAX_SPAN`, `frontend/src/lib/trackSampling.ts`), which holds the
   ROI with 1 Mb on each side; over a whole chromosome the ticks would hide the blocks.
 
+### Phasing QC at the ROI
+
 An embryo call's phasing QC at the ROI is checked in one place
-(`backend/app/services/pgt_embryo_qc.py`) against three warning thresholds and one gate. It is
+(`backend/app/services/pgt_embryo_qc.py`) against three warning thresholds and two gates. It is
 counted over the window the call reads: the ROI and `ROI_WINDOW_FLANK` (1 Mb) on each side. Each
 parent's markers left and right of the ROI are counted apart (the owner's decision of 2026-10-30: a
 PGT pipeline run gives the variant itself as its ROI, in which no marker lies). A call that misses
@@ -135,7 +163,8 @@ in-app reference lists them for the lab (*Phasing QC at the ROI*):
 | `MIN_INFORMATIVE_SITES` | 50 | sites in the window where both parents and the embryo are genotyped (a son on chrX outside the PARs: his mother and he); fewer is a warning (1 / `MAX_MENDEL_RATE`: with fewer, one Mendelian error is above the maximum rate) |
 | `MAX_MENDEL_RATE` | 0.02 | a Mendelian error rate in the window above it is a warning (the Sample QC's warning rate, and the haplotype track's) |
 | `MIN_MARKERS_PER_FLANK` | 6 | sites where the homolog inherited from a parent is read, on each flank of the ROI (left, below its start; right, above its end; the ROI's own sites on neither), on each side the call reads (`pgt_embryo_calls.call_sides`); fewer on either flank is a warning (ESHRE PGT Consortium 2020: six informative SNPs on each side of the locus for markers-only testing) |
-| `MAX_MARKER_DISCORDANCE` | 0.10 | the share of a side's markers in the window off the best reading of them as one homolog, or two with one crossover between (`marker_discordance`); above it, over at least `MIN_DISCORDANCE_MARKERS` (20) markers on a side the call reads, the markers mix both of that parent's homologs and the embryo is **not called** (`mixed_homolog_sides`; `PgtEmbryoOut.mixed_homologs`): the one gate, the owner's decision of 2026-10-30, since an embryo that carries both of a parent's homologs (a trisomy) gets blocks of one of them |
+| `MAX_MARKER_DISCORDANCE` | 0.10 | the share of a side's markers in the window off the best reading of them as one homolog, or two with one crossover between (`marker_discordance`); above it, over at least `MIN_DISCORDANCE_MARKERS` (20) markers on a side the call reads, the markers mix both of that parent's homologs and the embryo is **not called** (`mixed_homolog_sides`; `PgtEmbryoOut.mixed_homologs`): the first gate, the owner's decision of 2026-10-30, since an embryo that carries both of a parent's homologs (a trisomy) gets blocks of one of them |
+| `MAX_MARKER_DISCORDANCE`, near the ROI | 0.10 | the share of a side's markers within `ROI_RECOMBINATION_FLANK` (250 kb) of the ROI off the homolog the embryo's block over each names (`block_discordance`, so a crossover the blocks show there does not count); above it, over at least `MIN_DISCORDANCE_MARKERS` (20) markers on a side the call reads, the block may name the wrong homolog at the ROI and the embryo is **not called** (`off_block_sides`; `PgtEmbryoOut.markers_off_block`): the second gate, the owner's decision of 2026-12-18 |
 
 `embryo_qc_verdict` makes the verdict: `pass`; `warning`, with each measure outside its threshold
 (and, for a parent's markers, the `flank`); or `not_counted` when no QC was counted. `pgt_analysis`

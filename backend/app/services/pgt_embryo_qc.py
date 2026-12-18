@@ -4,7 +4,7 @@ place, and the verdict (REQ-PGT-005; TF-01 §3.3).
 The owner decided on 2026-10-20 that an embryo call gets a clear warning when its phasing QC at
 the ROI falls below a threshold: the call stays shown, and the analyst decides. So this is a
 warning, never a gate: no call is withheld or changed, and no sign-out is refused on it,
-but for the one gate below.
+but for the two gates below.
 ``pgt_analysis`` gives each called embryo the verdict made here, the family page shows it
 beside the call, and a sign-out freezes it, with the thresholds in force
 (``pgt_analysis.RULES``), into the signed record.
@@ -33,8 +33,8 @@ apart from its rate:
   call does not read (the other parent's in a dominant family, a donor's) is not checked, so
   it cannot raise a warning about evidence the call does not use.
 
-One measure is a gate, not a warning: the markers of a side that mix both of that parent's
-homologs (``mixed_homolog_sides``, the owner's decision of 2026-10-30). An embryo's haplotype
+Two measures are gates, not warnings. The first: the markers of a side that mix both of that
+parent's homologs (``mixed_homolog_sides``, the owner's decision of 2026-10-30). An embryo's haplotype
 blocks show one homolog of each parent wherever it is; an embryo that carries both of one
 parent's homologs at the ROI, as in a trisomy of that chromosome from a meiosis I error, gets
 blocks just as clean, of one of them, and a call that it does not carry the other, which it
@@ -49,6 +49,18 @@ and APCAD tracks, as for any aneuploidy (REQ-PGT-008). It is a safety net under 
 not an aneuploidy detector: an isodisomic trisomy (two copies of one homolog) leaves the markers
 in agreement, and a trisomy away from the ROI is not looked at.
 
+The second: the markers of a side near the ROI that disagree with the embryo's block there
+(``off_block_sides``, the owner's decision of 2026-12-18). The blocks are read from all of a
+child's sites on a chromosome (``haplotype_segmentation``); where they name a homolog at the ROI
+that the markers there do not, the call would read the wrong one. Within
+``pgt_embryo_calls.ROI_RECOMBINATION_FLANK`` (250 kb) of the ROI, each of a side's markers is
+compared with the embryo's block over it (``block_discordance``), so a crossover the blocks show
+there does not raise it; above ``MAX_MARKER_DISCORDANCE`` of them off the block, over at least
+``MIN_DISCORDANCE_MARKERS``, on a side the call reads, the embryo is not called. It catches a
+block whose switch is misplaced, or a short stretch read through (a pair of a parent's phase
+switches close together, which the penalty of a switch smooths over), and markers too noisy to
+name one homolog.
+
 PROVISIONAL VALUES. The thresholds below are proposed by the developers, with the reasoning
 given beside each; the laboratory director and QA are to confirm or change them before
 clinical use, and the TF-10 validation (§3.2, sparse informative markers) is to test them.
@@ -61,7 +73,8 @@ Pure: no I/O.
 
 from __future__ import annotations
 
-from typing import Sequence
+import bisect
+from typing import Any, Mapping, Sequence
 
 from ..schemas import (
     PgtEmbryoQcFindingOut,
@@ -98,7 +111,9 @@ MIN_INFORMATIVE_SITES = 50
 MIN_MARKERS_PER_FLANK = 6
 
 # The discordance of a side's markers above which the embryo is taken to carry both of that
-# parent's homologs, and not called. Measured over 2 Mb windows on every autosome of a real PGT
+# parent's homologs, and not called; and the share of a side's markers near the ROI off the
+# embryo's block above which the block is taken to be read wrong there, and not called (the
+# owner's decision of 2026-12-18: the same 10%, over as many markers). Measured over 2 Mb windows on every autosome of a real PGT
 # family's embryos (not in the repository): an embryo with one homolog of a parent stayed well
 # under 10% wherever it had markers, a crossover in the window included, imputation runs and
 # all; a chromosome that carried both of the mother's homologs (a meiotic trisomy) read above
@@ -191,6 +206,44 @@ def marker_discordance(homologs: Sequence[int]) -> float:
     return best / total
 
 
+def block_discordance(
+    markers: Sequence[tuple[int, int]], blocks: Sequence[Mapping[str, Any]], lane: str
+) -> tuple[int, float]:
+    """Of a side's markers near the ROI, as (position, homolog), the ones an embryo's block
+    over them names a homolog for on ``lane`` (``hap1`` for the father's side, ``hap2`` for the
+    mother's), and the share of those that name another: 0 where the block names the homolog
+    its markers there name, near 1 where it names the other one. At the edge between two
+    blocks the one that starts there is read. (0, 0.0) without any."""
+    ordered = sorted(blocks, key=lambda block: int(block["start"]))
+    starts = [int(block["start"]) for block in ordered]
+    compared = off = 0
+    for pos, homolog in markers:
+        index = bisect.bisect_right(starts, pos) - 1
+        if index < 0 or pos > int(ordered[index]["end"]):
+            continue
+        value = str(ordered[index].get(lane) or "")
+        if not value.isdigit():
+            continue
+        compared += 1
+        off += int(value) != homolog
+    return compared, off / compared if compared else 0.0
+
+
+def _sides_above(
+    measured: Mapping[Origin, tuple[int, float]], sides: Sequence[Origin], limits: PgtQcThresholdsOut
+) -> list[Origin]:
+    """The sides of ``sides`` whose discordance is above ``max_marker_discordance`` over at
+    least ``min_discordance_markers`` markers (``measured``: each side's markers and
+    discordance)."""
+    return [
+        side
+        for side in _SIDES
+        if side in sides
+        and measured[side][0] >= limits.min_discordance_markers
+        and measured[side][1] > limits.max_marker_discordance
+    ]
+
+
 def mixed_homolog_sides(
     qc: PgtEmbryoQcOut | None,
     sides: Sequence[Origin],
@@ -199,17 +252,27 @@ def mixed_homolog_sides(
     """The parental sides the call reads whose markers at the ROI mix both of that parent's
     homologs: a discordance above ``max_marker_discordance`` over at least
     ``min_discordance_markers`` markers. Without a QC none is judged."""
-    limits = thresholds or QC_THRESHOLDS
     if qc is None:
         return []
     measured: dict[Origin, tuple[int, float]] = {
         "paternal": (qc.paternal_markers, qc.paternal_discordance),
         "maternal": (qc.maternal_markers, qc.maternal_discordance),
     }
-    return [
-        side
-        for side in _SIDES
-        if side in sides
-        and measured[side][0] >= limits.min_discordance_markers
-        and measured[side][1] > limits.max_marker_discordance
-    ]
+    return _sides_above(measured, sides, thresholds or QC_THRESHOLDS)
+
+
+def off_block_sides(
+    qc: PgtEmbryoQcOut | None,
+    sides: Sequence[Origin],
+    thresholds: PgtQcThresholdsOut | None = None,
+) -> list[Origin]:
+    """The parental sides the call reads whose markers near the ROI disagree with the
+    embryo's block there: a block discordance above ``max_marker_discordance`` over at least
+    ``min_discordance_markers`` markers. Without a QC none is judged."""
+    if qc is None:
+        return []
+    measured: dict[Origin, tuple[int, float]] = {
+        "paternal": (qc.paternal_block_markers, qc.paternal_block_discordance),
+        "maternal": (qc.maternal_block_markers, qc.maternal_block_discordance),
+    }
+    return _sides_above(measured, sides, thresholds or QC_THRESHOLDS)

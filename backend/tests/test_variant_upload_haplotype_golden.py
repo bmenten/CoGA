@@ -4,10 +4,10 @@ These seeded families must give exactly the recorded blocks. With segregation ha
 children's blocks of a chromosome come after its parents' blocks: they are built once the
 chromosome is read, to undo a parent's phase switches, of which these families have none
 (the switch-error family's switches are each child's own). They are a quartet with
-segregation haplotypes, the same at the unit-test switch thresholds, a family without both
-parents (per-sample phase-set blocks), and a quartet with chromosome sizes known. On chrX
-the recorded father has one X outside the PARs (GRCh38: from 2,781,480, and before 10,001),
-and each block lies in one stretch of chrX (test_haplotype_block_builder_chrx.py).
+segregation haplotypes, the same with no switch penalty (each site's own homolog), a family
+without both parents (per-sample phase-set blocks), and a quartet with chromosome sizes known.
+On chrX the recorded father has one X outside the PARs (GRCh38: from 2,781,480, and before
+10,001), and each block lies in one stretch of chrX (test_haplotype_block_builder_chrx.py).
 Regenerate the fixture only for an intended change to the blocks:
 
     COGA_REGENERATE_GOLDEN=1 python -m pytest backend/tests/test_variant_upload_haplotype_golden.py
@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 from fastapi import UploadFile
 
-from backend.app.services import haplotype_block_builder, haplotype_block_storage, variant_upload_service
+from backend.app.services import haplotype_block_storage, haplotype_segmentation, variant_upload_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 
 GOLDEN = Path(__file__).parent / "fixtures" / "haplotype_blocks_golden.json"
@@ -164,7 +164,7 @@ async def _blocks(
     *,
     seed: int,
     with_father: bool,
-    unit_thresholds: bool,
+    no_switch_penalty: bool,
     chromosome_sizes: dict[str, int],
     spacing: int = SITE_SPACING,
     switch_errors: bool = False,
@@ -205,9 +205,8 @@ async def _blocks(
     )
     # The family's write lock is Postgres's; test_family_variant_writes_serialized has it.
     monkeypatch.setattr(variant_upload_service, "lock_family_variant_writes", nothing)
-    if unit_thresholds:
-        monkeypatch.setattr(haplotype_block_builder, "SEGREGATION_HAPLOTYPE_SWITCH_MIN_MARKERS", 1)
-        monkeypatch.setattr(haplotype_block_builder, "SEGREGATION_HAPLOTYPE_SWITCH_MIN_SPAN", 0)
+    if no_switch_penalty:
+        monkeypatch.setattr(haplotype_segmentation, "SWITCH_PENALTY", 0)
 
     members = _members(with_father)
     context, sample_contexts = _contexts(members)
@@ -247,16 +246,16 @@ def _dump(observed: dict[str, Any]) -> str:
 
 
 SCENARIOS = {
-    "quartet_segregation": dict(seed=528, with_father=True, unit_thresholds=False, chromosome_sizes={}),
-    "quartet_segregation_unit_thresholds": dict(
-        seed=529, with_father=True, unit_thresholds=True, chromosome_sizes={}
+    "quartet_segregation": dict(seed=528, with_father=True, no_switch_penalty=False, chromosome_sizes={}),
+    "quartet_segregation_no_switch_penalty": dict(
+        seed=529, with_father=True, no_switch_penalty=True, chromosome_sizes={}
     ),
-    "no_father_phase_set_blocks": dict(seed=530, with_father=False, unit_thresholds=False, chromosome_sizes={}),
+    "no_father_phase_set_blocks": dict(seed=530, with_father=False, no_switch_penalty=False, chromosome_sizes={}),
     # Sparse sites: 500 kb is ~42 sites, so the 50-marker rule decides which bursts switch.
     "sparse_quartet_switch_errors": dict(
         seed=532,
         with_father=True,
-        unit_thresholds=False,
+        no_switch_penalty=False,
         chromosome_sizes={},
         spacing=12_000,
         switch_errors=True,
@@ -264,7 +263,7 @@ SCENARIOS = {
     "quartet_with_chromosome_sizes": dict(
         seed=531,
         with_father=True,
-        unit_thresholds=False,
+        no_switch_penalty=False,
         chromosome_sizes={"1": 248_956_422, "2": 242_193_529, "X": 156_040_895},
     ),
 }

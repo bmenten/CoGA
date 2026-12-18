@@ -1,11 +1,11 @@
 """Haplotype blocks from phased (glimpse2) genotypes, built record by record.
 
 Two builders, as the loader chooses. With both parents in the callset, each child's
-blocks follow which parental homolog it inherited (segregation haplotypes), a switch
-committed only after repeated evidence; the parents' labels are then oriented by the
-affected child. Otherwise each sample's blocks follow its own phase sets. Pure logic:
-the loader in ``variant_upload_service`` feeds it records and stores what it returns.
-Split out of ``upload_family_small_variant_file``.
+blocks follow which parental homolog it inherited (segregation haplotypes), read on each
+side as the homologs that disagree with the fewest of its sites (``haplotype_segmentation``);
+the parents' labels are then oriented by the affected child. Otherwise each sample's blocks
+follow its own phase sets. Pure logic: the loader in ``variant_upload_service`` feeds it
+records and stores what it returns.
 
 With segregation haplotypes, a chromosome's transmissions are kept until the chromosome
 ends, so that a switch in a parent's phase, which every child of the couple shows at the
@@ -34,6 +34,7 @@ from __future__ import annotations
 import bisect
 import json
 from array import array
+from itertools import groupby
 from typing import Any, Collection, Iterable, Mapping, Sequence
 
 from .data_scope import is_autosome, normalize_chromosome
@@ -41,17 +42,15 @@ from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .haplotype_lineage_service import build_pedigree, identify_core
 from .haplotype_phase_correction import PhaseCorrection, find_phase_switches
+from .haplotype_segmentation import SWITCH_PENALTY, homolog_segments
 from .pgt_embryo_calls import normalize_sex
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
 
 
-# A child's inherited homolog switches only after this many consecutive markers over at
-# least this span agree, so a crossover splits the blocks but genotype noise does not.
-SEGREGATION_HAPLOTYPE_SWITCH_MIN_MARKERS = 50
-SEGREGATION_HAPLOTYPE_SWITCH_MIN_SPAN = 500_000
-# A child counts towards reading a parent's phase switch on a chromosome when it has at
-# least this many sites where the homolog it inherited from that parent is known.
-PHASE_SWITCH_MIN_CHILD_MARKERS = 2 * SEGREGATION_HAPLOTYPE_SWITCH_MIN_MARKERS
+# A child counts towards reading a parent's phase switch on a chromosome with at least this many
+# sites where the homolog it inherited from that parent is known: with fewer it can show no
+# switch (``haplotype_segmentation``).
+PHASE_SWITCH_MIN_CHILD_MARKERS = SWITCH_PENALTY + 1
 
 # The bytearray code of a site where no homolog was read on a side.
 _NO_HAPLOTYPE = 2
@@ -82,6 +81,18 @@ class _ChildTransmissions:
         self.positions.append(pos)
         self.paternal.append(_NO_HAPLOTYPE if paternal is None else int(paternal))
         self.maternal.append(_NO_HAPLOTYPE if maternal is None else int(maternal))
+
+
+def _read_homologs(
+    record: _ChildTransmissions, values: bytearray, run: Sequence[int], flips: Sequence[int]
+) -> tuple[list[int], list[int]]:
+    """The sites of ``run`` where a homolog was read on one side (``values``: the record's
+    ``paternal`` or ``maternal``), and the homolog read at each, swapped where an odd number
+    of the parent's corrections (``flips``, sorted) lie at or before the site, as
+    ``corrected_genotype_rows`` swaps the parent's alleles."""
+    sites = [index for index in run if values[index] != _NO_HAPLOTYPE]
+    homologs = [values[index] ^ (bisect.bisect_right(flips, record.positions[index]) % 2) for index in sites]
+    return sites, homologs
 
 
 def _haplotype_state_end(
@@ -149,72 +160,6 @@ def _empty_haplotype_state() -> dict[str, Any]:
         "last_pos": None,
         "end_limit": None,
     }
-
-
-def _empty_segregation_side_state() -> dict[str, Any]:
-    return {
-        "chr": None,
-        "hap": None,
-        "pending_hap": None,
-        "pending_start": None,
-        "pending_last": None,
-        "pending_count": 0,
-    }
-
-
-def _clear_segregation_pending(state: dict[str, Any]) -> None:
-    state["pending_hap"] = None
-    state["pending_start"] = None
-    state["pending_last"] = None
-    state["pending_count"] = 0
-
-
-def _observe_segregation_haplotype(
-    state: dict[str, Any],
-    *,
-    chrom: str,
-    start: int,
-    hap: str | None,
-) -> tuple[int, str] | None:
-    if hap not in {"0", "1"}:
-        return None
-    if state["chr"] != chrom:
-        state["chr"] = chrom
-        state["hap"] = hap
-        _clear_segregation_pending(state)
-        return start, hap
-    if state["hap"] is None:
-        state["hap"] = hap
-        _clear_segregation_pending(state)
-        return start, hap
-    if hap == state["hap"]:
-        _clear_segregation_pending(state)
-        return None
-    if state["pending_hap"] == hap:
-        state["pending_count"] = int(state["pending_count"]) + 1
-        state["pending_last"] = start
-    else:
-        state["pending_hap"] = hap
-        state["pending_start"] = start
-        state["pending_last"] = start
-        state["pending_count"] = 1
-
-    pending_start = int(state["pending_start"] or start)
-    pending_last = int(state["pending_last"] or start)
-    if (
-        int(state["pending_count"]) >= SEGREGATION_HAPLOTYPE_SWITCH_MIN_MARKERS
-        and pending_last - pending_start >= SEGREGATION_HAPLOTYPE_SWITCH_MIN_SPAN
-    ):
-        state["hap"] = hap
-        _clear_segregation_pending(state)
-        return pending_start, hap
-    return None
-
-
-def _confirmed_segregation_haplotype(state: dict[str, Any], chrom: str) -> str:
-    if state["chr"] == chrom and state["hap"] in {"0", "1"}:
-        return str(state["hap"])
-    return "?"
 
 
 def _haplotype_state_matches_block(
@@ -596,7 +541,6 @@ class HaplotypeBlockBuilder:
             "mother": {"0": 0, "1": 0},
         }
         self.rows: list[dict[str, Any]] = []
-        self.side_states: dict[str, dict[str, dict[str, Any]]] = {}
         # Segregation haplotypes: the current chromosome's transmissions per child, and
         # the parents' phase switches found so far.
         self.transmission_chrom: str | None = None
@@ -674,10 +618,6 @@ class HaplotypeBlockBuilder:
 
     def add_sample(self, name: str) -> None:
         self.states[name] = _empty_haplotype_state()
-        self.side_states[name] = {
-            "father": _empty_segregation_side_state(),
-            "mother": _empty_segregation_side_state(),
-        }
         self._read_couple()
 
     def observe(
@@ -813,20 +753,57 @@ class HaplotypeBlockBuilder:
 
     def _build_child_blocks(self) -> None:
         """The children's blocks of the chromosome whose transmissions are kept: the
-        parents' phase switches found and undone, then every child's transmissions fed
-        to its blocks in order."""
+        parents' phase switches found and undone, then each child's homologs read on each
+        side, a stretch of chrX at a time, and its blocks made from them."""
         chrom = self.transmission_chrom
         transmissions, self.transmissions = self.transmissions, {}
         if chrom is None or not transmissions:
             return
+        flips = self._phase_flips(chrom, transmissions)
+        father_flips, mother_flips = sorted(flips["father"]), sorted(flips["mother"])
+        for sample_name, record in transmissions.items():
+            for stretch, run in self._stretch_runs(chrom, record.positions):
+                if stretch is not None:
+                    self._close_block_outside(sample_name, chrom=chrom, stretch=stretch)
+                paternal_sites, paternal = _read_homologs(record, record.paternal, run, father_flips)
+                maternal_sites, maternal = _read_homologs(record, record.maternal, run, mother_flips)
+                if sample_name in self.affected_sample_names:
+                    for side, homologs in (("father", paternal), ("mother", maternal)):
+                        ones = sum(homologs)
+                        self.affected_parent_counts[side]["0"] += len(homologs) - ones
+                        self.affected_parent_counts[side]["1"] += ones
+                lanes: dict[int, dict[str, str]] = {}
+                if stretch is not None and self._father_one_x(sample_name, chrom, stretch):
+                    # Outside the PARs a daughter's paternal side is her father's one X: every
+                    # daughter receives the same one, so it is set, not read, and it does not
+                    # orient his labels.
+                    lanes[run[0]] = {"hap1": _FATHER_ONE_X}
+                for lane, sites, homologs in (("hap1", paternal_sites, paternal), ("hap2", maternal_sites, maternal)):
+                    for offset, homolog in homolog_segments(homologs):
+                        lanes.setdefault(sites[offset], {})[lane] = str(homolog)
+                self._add_child_blocks(
+                    sample_name,
+                    chrom=chrom,
+                    record=record,
+                    lanes=lanes,
+                    last=run[-1],
+                    end_limit=stretch[1] if stretch is not None else None,
+                )
+
+    def _phase_flips(self, chrom: str, transmissions: dict[str, _ChildTransmissions]) -> dict[str, list[int]]:
+        """Where each parent's phase is swapped back on ``chrom``: found from the couple's
+        children on an autosome (and kept as the parent's phase corrections), none on chrX.
+        A chromosome an unsorted file splits keeps the swaps its first part found."""
         chrom_key = normalize_chromosome(chrom)
-        known_flips = self.phase_flips_by_chrom.get(chrom_key)
-        flips: dict[str, list[int]] = known_flips or {"father": [], "mother": []}
-        if known_flips is None and is_autosome(chrom):
+        known = self.phase_flips_by_chrom.get(chrom_key)
+        if known is not None:
+            return known
+        flips: dict[str, list[int]] = {"father": [], "mother": []}
+        if is_autosome(chrom):
             for side, parent in (("father", self.father_name), ("mother", self.mother_name)):
                 if parent is None:
                     continue
-                switches, extents = self._child_switches(chrom, transmissions, side)
+                switches, extents = self._child_switches(transmissions, side)
                 for switch in find_phase_switches(
                     switches, informative_children=len(switches), extents_by_child=extents
                 ):
@@ -835,7 +812,7 @@ class HaplotypeBlockBuilder:
                         PhaseCorrection(
                             parent=parent,
                             side=side,
-                            chrom=normalize_chromosome(chrom),
+                            chrom=chrom_key,
                             position=switch.position,
                             end=switch.end,
                             children_switching=switch.children_switching,
@@ -843,169 +820,88 @@ class HaplotypeBlockBuilder:
                         )
                     )
         self.phase_flips_by_chrom[chrom_key] = flips
-        father_flips, mother_flips = sorted(flips["father"]), sorted(flips["mother"])
-        # chrX of an assembly with known PAR bounds is read one stretch at a time.
-        on_x = self._stretch(chrom, 1) is not None
-        for sample_name, record in transmissions.items():
-            stretch: tuple[int, int] | None = None
-            for index, pos in enumerate(record.positions):
-                if on_x:
-                    site_stretch = self._stretch(chrom, pos)
-                    if site_stretch != stretch and site_stretch is not None:
-                        self._enter_stretch(sample_name, chrom=chrom, stretch=site_stretch)
-                        stretch = site_stretch
-                # Swapped where an odd number of the parent's corrections lie at or before
-                # the site, as corrected_genotype_rows swaps the parent's alleles.
-                father_flip = bisect.bisect_right(father_flips, pos) % 2
-                mother_flip = bisect.bisect_right(mother_flips, pos) % 2
-                paternal = record.paternal[index]
-                maternal = record.maternal[index]
-                self._observe_child_transmission(
-                    chrom=chrom,
-                    start=pos,
-                    sample_name=sample_name,
-                    paternal_hap=None if paternal == _NO_HAPLOTYPE else str(paternal ^ father_flip),
-                    maternal_hap=None if maternal == _NO_HAPLOTYPE else str(maternal ^ mother_flip),
-                    ps=record.phase_sets.get(index),
-                    end_limit=stretch[1] if stretch is not None else None,
-                )
+        return flips
 
-    def _enter_stretch(self, sample_name: str, *, chrom: str, stretch: tuple[int, int]) -> None:
-        """A child's transmissions reach another stretch of chrX: its open block ends with
-        its own stretch, and its homologs are read afresh, as on a new chromosome, so none
-        read in a PAR is carried over the X. Outside the PARs a daughter's paternal side is
-        her father's one X: every daughter receives the same one, so it is set, not read,
-        and it does not orient his labels."""
-        state = self.states[sample_name]
-        if (
-            state["chr"] == chrom
-            and state["start"] is not None
-            and self._stretch(chrom, int(state["start"])) == stretch
-        ):
-            return  # its block in this stretch goes on (an unsorted file split the chromosome)
-        self._close_block_outside(sample_name, chrom=chrom, stretch=stretch)
-        side_states = self.side_states[sample_name]
-        side_states["father"] = _empty_segregation_side_state()
-        side_states["mother"] = _empty_segregation_side_state()
-        if (
+    def _stretch_runs(
+        self, chrom: str, positions: Sequence[int]
+    ) -> list[tuple[tuple[int, int] | None, Sequence[int]]]:
+        """A child's sites on ``chrom`` (indices into ``positions``) by the stretch of chrX
+        that holds them, in order: one run, with no stretch, off chrX and on an assembly whose
+        PAR bounds are not known."""
+        indices = range(len(positions))
+        if self._stretch(chrom, 1) is None:
+            return [(None, indices)]
+        return [
+            (stretch, list(run))
+            for stretch, run in groupby(indices, key=lambda index: self._stretch(chrom, positions[index]))
+        ]
+
+    def _father_one_x(self, sample_name: str, chrom: str, stretch: tuple[int, int]) -> bool:
+        """Is ``sample_name`` a daughter of a father who has one X in this stretch of chrX?"""
+        return (
             sample_name in self.females
             and self.father_name in self.males
             and is_one_copy_x_site(self.assembly_name, chrom, stretch[0])
-        ):
-            side_states["father"]["chr"] = chrom
-            side_states["father"]["hap"] = _FATHER_ONE_X
+        )
 
     def _child_switches(
-        self, chrom: str, transmissions: dict[str, _ChildTransmissions], side: str
+        self, transmissions: dict[str, _ChildTransmissions], side: str
     ) -> tuple[dict[str, list[int]], dict[str, int]]:
-        """Where each of the couple's children with enough sites on ``side`` to show a
-        switch at all switches the homolog it inherited there, by the rule its blocks
-        follow, and the stretch its sites cover."""
+        """Where each of the couple's children switches the homolog it inherited on
+        ``side``, as its blocks read it, and the stretch its sites cover, for each child with
+        ``PHASE_SWITCH_MIN_CHILD_MARKERS`` sites on that side."""
         switches: dict[str, list[int]] = {}
         extents: dict[str, int] = {}
         for sample_name, record in transmissions.items():
             if self.couple_children and sample_name not in self.couple_children:
                 continue
-            haplotypes = record.paternal if side == "father" else record.maternal
-            state = _empty_segregation_side_state()
-            positions: list[int] = []
-            sites = 0
-            first_site = last_site = 0
-            for pos, haplotype in zip(record.positions, haplotypes):
-                if haplotype == _NO_HAPLOTYPE:
-                    continue
-                sites += 1
-                if sites == 1:
-                    first_site = pos
-                last_site = pos
-                change = _observe_segregation_haplotype(state, chrom=chrom, start=pos, hap=str(haplotype))
-                # The first change is the chromosome's first homolog, not a switch.
-                if change is not None and sites > 1:
-                    positions.append(change[0])
-            if sites >= PHASE_SWITCH_MIN_CHILD_MARKERS:
-                switches[sample_name] = positions
-                extents[sample_name] = last_site - first_site
+            values = record.paternal if side == "father" else record.maternal
+            sites, homologs = _read_homologs(record, values, range(len(record.positions)), ())
+            if len(sites) < PHASE_SWITCH_MIN_CHILD_MARKERS:
+                continue
+            # The first segment is the chromosome's first homolog, not a switch.
+            segments = homolog_segments(homologs)[1:]
+            switches[sample_name] = [record.positions[sites[offset]] for offset, _ in segments]
+            extents[sample_name] = record.positions[sites[-1]] - record.positions[sites[0]]
         return switches, extents
 
-    def _observe_child_transmission(
+    def _add_child_blocks(
         self,
+        sample_name: str,
         *,
         chrom: str,
-        start: int,
-        sample_name: str,
-        paternal_hap: str | None,
-        maternal_hap: str | None,
-        ps: int | None,
-        end_limit: int | None = None,
+        record: _ChildTransmissions,
+        lanes: dict[int, dict[str, str]],
+        last: int,
+        end_limit: int | None,
     ) -> None:
-        if paternal_hap is None and maternal_hap is None:
-            return
-        if sample_name in self.affected_sample_names:
-            if paternal_hap is not None:
-                self.affected_parent_counts["father"][paternal_hap] += 1
-            if maternal_hap is not None:
-                self.affected_parent_counts["mother"][maternal_hap] += 1
-        side_states = self.side_states[sample_name]
-        changes: dict[int, dict[str, str]] = {}
-        paternal_change = _observe_segregation_haplotype(
-            side_states["father"],
-            chrom=chrom,
-            start=start,
-            hap=paternal_hap,
-        )
-        maternal_change = _observe_segregation_haplotype(
-            side_states["mother"],
-            chrom=chrom,
-            start=start,
-            hap=maternal_hap,
-        )
-        if paternal_change is not None:
-            switch_start, confirmed_hap = paternal_change
-            changes.setdefault(switch_start, {})["hap1"] = confirmed_hap
-        if maternal_change is not None:
-            switch_start, confirmed_hap = maternal_change
-            changes.setdefault(switch_start, {})["hap2"] = confirmed_hap
-        for switch_start, change in sorted(changes.items()):
-            state = self.states[sample_name]
-            if state["chr"] == chrom and state["start"] is not None:
-                hap1 = str(state["hap1"])
-                hap2 = str(state["hap2"])
-            else:
-                hap1 = _confirmed_segregation_haplotype(side_states["father"], chrom)
-                hap2 = _confirmed_segregation_haplotype(side_states["mother"], chrom)
-            hap1 = change.get("hap1", hap1)
-            hap2 = change.get("hap2", hap2)
-            if (
-                state["chr"] == chrom
-                and state["start"] is not None
-                and switch_start <= int(state["start"])
-            ):
-                state["hap1"] = hap1
-                state["hap2"] = hap2
-                state["ps"] = ps
-                continue
+        """A child's blocks over one run of its sites: a block from each site where
+        ``lanes`` sets the homolog of a lane, up to the run's ``last`` site. A lane not yet
+        read keeps the homolog of the child's open block on the chromosome (an unsorted file
+        split it), else ``?``."""
+        state = self.states[sample_name]
+        open_block = state["chr"] == chrom and state["start"] is not None
+        haplotypes = {lane: str(state[lane]) if open_block else "?" for lane in ("hap1", "hap2")}
+        for index in sorted(lanes):
+            haplotypes.update(lanes[index])
             _update_haplotype_state(
                 states=self.states,
                 rows=self.rows,
                 sample_contexts=self.sample_contexts,
                 sample_name=sample_name,
                 chrom=chrom,
-                start=switch_start,
-                hap1=hap1,
-                hap2=hap2,
-                ps=ps,
+                start=record.positions[index],
+                hap1=haplotypes["hap1"],
+                hap2=haplotypes["hap2"],
+                ps=record.phase_sets.get(index),
                 chromosome_sizes=self.chromosome_sizes,
                 metadata_json=self.metadata_json,
                 split_on_haplotype_change=True,
                 end_limit=end_limit,
             )
         state = self.states[sample_name]
-        if (
-            state["chr"] == chrom
-            and state["start"] is not None
-            and start >= int(state["start"])
-        ):
-            state["last_pos"] = start
+        if state["chr"] == chrom and state["start"] is not None:
+            state["last_pos"] = max(int(state["last_pos"]), record.positions[last])
 
     def finish(self) -> list[dict[str, Any]]:
         if self.use_segregation:

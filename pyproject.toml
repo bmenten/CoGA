@@ -157,6 +157,7 @@ files = [
     "backend/app/services/haplotype_ibd_matching.py",
     "backend/app/services/haplotype_lineage_service.py",
     "backend/app/services/haplotype_pedigree.py",
+    "backend/app/services/haplotype_segmentation.py",
     "backend/app/services/haplotype_view_service.py",
     "backend/app/services/hash_chain.py",
     "backend/app/services/hpo_admin_service.py",

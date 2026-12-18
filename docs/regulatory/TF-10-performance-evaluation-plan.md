@@ -358,7 +358,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     their phasing QC at the ROI falls below its provisional thresholds over the ROI and 1 Mb on
     each side (informative sites, Mendelian error rate, markers on each flank of the ROI on
     each side the call reads); and that are not called where their markers at the ROI mix both
-    of a parent's homologs (a trisomy the blocks cannot show).
+    of a parent's homologs (a trisomy the blocks cannot show), or where their markers within
+    250 kb of the ROI disagree with their block there; read from blocks that follow the fewest
+    disagreeing sites, a switch counting as 100.
   - The risk-haplotype display: a parent's phase switches undone where the embryos switch
     together; a relative of unknown degree coloured along the genome when it is the linked
     member's parent or child, and otherwise at the ROI where both flanks name the haplotype it

@@ -30,8 +30,9 @@ export interface TrackIndication {
   /** The family's members with their statuses for its disorder (`membersForIndication`). */
   members: HaplotypeMemberLike[];
   /** The embryos its calls leave uncalled because their markers at its ROI mix both of a
-   * parent's homologs, with the family page's warning, by sample (`useMixedHomologEmbryos`). */
-  mixedHomologs: ReadonlyMap<string, string>;
+   * parent's homologs, or disagree with their block there, with the family page's warnings, by
+   * sample (`useUncalledEmbryos`). */
+  uncalled: ReadonlyMap<string, string>;
 }
 
 /** What a track reads at one indication whose ROI it draws: the disease haplotypes found there
@@ -41,7 +42,7 @@ export interface IndicationRisk {
   region: HaplotypeRiskRegion;
   model: DiseaseHaplotypeModel;
   state: HaplotypeRiskState;
-  mixedHomologsWarning: string | null;
+  uncalledWarning: string | null;
 }
 
 /**
@@ -53,7 +54,7 @@ export interface IndicationRisk {
  * The state is uninformative where the track has no blocks of the member, where the blocks are
  * outdated (they resolve no disease haplotype: the family page calls no embryo from them), and
  * where the indication's calls leave the embryo uncalled for markers mixing both of a parent's
- * homologs.
+ * homologs or off its block (`qcGateWarnings`).
  */
 export const readIndicationRisks = ({
   indications,
@@ -82,13 +83,13 @@ export const readIndicationRisks = ({
       inheritanceModel: indication.inheritanceModel,
       region,
     });
-    const mixedHomologsWarning = indication.mixedHomologs.get(member.sample_id) ?? null;
+    const uncalledWarning = indication.uncalled.get(member.sample_id) ?? null;
     const assessed = indication.members.find((listed) => listed.sample_id === member.sample_id) ?? member;
     const state =
-      hasSegments && !blocksOutdated && !mixedHomologsWarning
+      hasSegments && !blocksOutdated && !uncalledWarning
         ? interpretSampleHaplotypeRisk({ model, samples, member: assessed, region })
         : 'uninformative';
-    return [{ indication, region, model, state, mixedHomologsWarning }];
+    return [{ indication, region, model, state, uncalledWarning }];
   });
 };
 
@@ -123,10 +124,10 @@ const WORST_FIRST: readonly HaplotypeRiskState[] = [
 export const worstIndicationState = (risks: readonly IndicationRisk[]): HaplotypeRiskState | null =>
   WORST_FIRST.find((state) => risks.some((risk) => risk.state === state)) ?? null;
 
-/** The family page's warnings for the indications that leave the member uncalled for markers
- * mixing both of a parent's homologs: the track says them too. */
-export const mixedHomologsWarnings = (risks: readonly IndicationRisk[]): string[] =>
-  risks.flatMap((risk) => (risk.mixedHomologsWarning ? [risk.mixedHomologsWarning] : []));
+/** The family page's warnings for the indications whose QC gates leave the member uncalled:
+ * the track says them too. */
+export const uncalledWarnings = (risks: readonly IndicationRisk[]): string[] =>
+  risks.flatMap((risk) => (risk.uncalledWarning ? [risk.uncalledWarning] : []));
 
 /** The risk the track's accessible name gives: each indication's state at its ROI, named. */
 export const describeIndicationRisks = (risks: readonly IndicationRisk[]): string =>

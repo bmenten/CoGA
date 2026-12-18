@@ -1209,7 +1209,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
          
         at least 50 informative sites, a Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each parental side the call reads
         . A call that did not meet them carries a warning and stands as called. 
-        An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.
+        An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI.
       </p>
       <h4
         class="report-subheading"
@@ -1257,7 +1257,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           </strong>
           .
            Inherited at the ROI: M1 and P2 (29,000,000–32,000,000).
-           QC at the ROI: 40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal.
+           QC at the ROI: 40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal; markers near the ROI off the block 0% of 9 paternal, 0% of 7 maternal.
            ⚠ The phasing QC at the ROI did not meet its thresholds (markers checked on the father's side): 40 informative sites (fewer than 50); Mendelian error rate 2.5% (above 2%).
         </li>
         <li>
@@ -1286,7 +1286,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           </strong>
           .
            Inherited at the ROI: M2 and P1 (29,000,000–32,000,000).
-           QC at the ROI: 120 informative sites, Mendelian error rate 0.0% (0 of 120); informative markers 40 paternal (20 left, 20 right of the ROI), 35 maternal (17 left, 18 right of the ROI); markers off one homolog 0% paternal, 0% maternal.
+           QC at the ROI: 120 informative sites, Mendelian error rate 0.0% (0 of 120); informative markers 40 paternal (20 left, 20 right of the ROI), 35 maternal (17 left, 18 right of the ROI); markers off one homolog 0% paternal, 0% maternal; markers near the ROI off the block 0% of 16 paternal, 0% of 14 maternal.
            The phasing QC at the ROI met its thresholds (markers checked on the father's side).
         </li>
       </ul>

@@ -48,7 +48,7 @@ const trackIndications = (family: IndicationCase): TrackIndication[] =>
       inheritance_model: indication.inheritance_model as ApiFamilyIndication['inheritance_model'],
       members: indication.members,
     }),
-    mixedHomologs: new Map(),
+    uncalled: new Map(),
   }));
 
 const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
@@ -56,7 +56,7 @@ const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
   region: { chr: '1', start: 400, end: 600 },
   model: { mode: 'dominant', signatures: [], informative: false },
   state: 'uninformative',
-  mixedHomologsWarning: null,
+  uncalledWarning: null,
   ...overrides,
 });
 
@@ -115,7 +115,7 @@ describe('readIndicationRisks', () => {
     expect(read([{ ...first, region: null }, { ...second, inheritanceModel: 'mitochondrial' }])).toEqual([]);
     expect(read([first, second], false)).toEqual(['uninformative', 'uninformative']);
     expect(read([first, second], true, true)).toEqual(['uninformative', 'uninformative']);
-    expect(read([first, { ...second, mixedHomologs: new Map([['E1', 'mixed']]) }])).toEqual([
+    expect(read([first, { ...second, uncalled: new Map([['E1', 'mixed']]) }])).toEqual([
       'affected_or_at_risk',
       'uninformative',
     ]);

@@ -60,10 +60,19 @@ from .pgt_embryo_calls import (
     Region,
     call_embryos,
     is_embryo,
+    SegmentMap,
     normalize_inheritance,
     phase_corrections_near,
+    segment_map,
 )
-from .pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict, marker_discordance, mixed_homolog_sides
+from .pgt_embryo_qc import (
+    QC_THRESHOLDS,
+    block_discordance,
+    embryo_qc_verdict,
+    marker_discordance,
+    mixed_homolog_sides,
+    off_block_sides,
+)
 from .phased_marker_service import get_family_phased_markers_response
 from .same_individual import person_of, same_individual_pairs
 from .stored_values import text_or_none
@@ -210,11 +219,12 @@ def _embryo(
     truncated: bool = False,
 ) -> PgtEmbryoOut:
     assessment = call.assessment
-    # Markers that mix both of a parent's homologs at the ROI, or missing/truncated ROI marker
-    # QC where mixed homologs cannot be ruled out: fail closed so no embryo call is emitted
-    # without verified marker QC.
+    # Markers that mix both of a parent's homologs at the ROI, markers near the ROI off the
+    # block the call reads, or missing/truncated ROI marker QC where neither can be ruled out:
+    # fail closed so no embryo call is emitted without verified marker QC.
     mixed = mixed_homolog_sides(qc, call.sides, RULES.qc_thresholds)
-    abstain = bool(mixed) or qc is None or truncated
+    off_block = off_block_sides(qc, call.sides, RULES.qc_thresholds)
+    abstain = bool(mixed) or bool(off_block) or qc is None or truncated
     return PgtEmbryoOut(
         sample=call.sample,
         sex=text_or_none(row.get("sex")),
@@ -245,15 +255,17 @@ def _embryo(
         # Against the thresholds the analysis states in its rules.
         qc_verdict=embryo_qc_verdict(qc, call.sides, RULES.qc_thresholds),
         mixed_homologs=mixed,
+        markers_off_block=off_block,
     )
 
 
 async def _embryo_qc(
-    context: FamilyMetadataContext, roi: PgtRegionOfInterestOut, window: PgtWindowOut
+    context: FamilyMetadataContext, roi: PgtRegionOfInterestOut, window: PgtWindowOut, blocks: SegmentMap
 ) -> tuple[dict[str, PgtEmbryoQcOut], bool]:
     """Each child's phasing QC over the window the call reads (the ROI and its flanks), as the
-    ROI marker review reads it, with the markers left and right of the ROI apart and the
-    discordance of each side's markers, and whether the window held more sites than that read
+    ROI marker review reads it, with the markers left and right of the ROI apart, the
+    discordance of each side's markers, and that of its markers within the recombination flank
+    of the ROI against its ``blocks``; and whether the window held more sites than that read
     takes (then none is counted)."""
     markers = await get_family_phased_markers_response(
         context, chr=window.chrom, start=window.start, end=window.end
@@ -265,6 +277,18 @@ async def _embryo_qc(
         ordered = sorted(sample.markers, key=lambda marker: marker.pos)
         paternal = [marker.pos for marker in ordered if marker.hap1 is not None]
         maternal = [marker.pos for marker in ordered if marker.hap2 is not None]
+        near = [
+            marker
+            for marker in ordered
+            if roi.start - ROI_RECOMBINATION_FLANK <= marker.pos <= roi.end + ROI_RECOMBINATION_FLANK
+        ]
+        own_blocks = blocks.get(sample.sample, [])
+        paternal_block = block_discordance(
+            [(marker.pos, marker.hap1) for marker in near if marker.hap1 is not None], own_blocks, "hap1"
+        )
+        maternal_block = block_discordance(
+            [(marker.pos, marker.hap2) for marker in near if marker.hap2 is not None], own_blocks, "hap2"
+        )
         by_sample[sample.sample] = PgtEmbryoQcOut(
             informative_sites=sample.qc.informative_sites,
             mendel_errors=sample.qc.mendel_errors,
@@ -281,6 +305,10 @@ async def _embryo_qc(
             maternal_discordance=marker_discordance(
                 [marker.hap2 for marker in ordered if marker.hap2 is not None]
             ),
+            paternal_block_markers=paternal_block[0],
+            paternal_block_discordance=paternal_block[1],
+            maternal_block_markers=maternal_block[0],
+            maternal_block_discordance=maternal_block[1],
         )
     return by_sample, bool(markers.truncated)
 
@@ -360,7 +388,7 @@ async def _indication_analysis(
     model, calls = call_embryos(
         members=members_with_person, samples=samples, inheritance_model=indication.inheritance_model, region=region
     )
-    qc_by_sample, truncated = await _embryo_qc(context, roi, window)
+    qc_by_sample, truncated = await _embryo_qc(context, roi, window, segment_map(samples))
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
     analysis.disease_haplotypes = [

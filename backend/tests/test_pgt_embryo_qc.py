@@ -9,7 +9,10 @@ below and just above its value, the sides and flanks whose markers are checked, 
 content of the findings, and that a QC that was not counted is no pass. On 2026-10-30 the owner
 also decided that an embryo whose markers at the ROI mix both of a parent's homologs, as where it
 carries both (a trisomy), is not called: these tests pin how that discordance is measured (a
-crossover alone does not raise it) and when a side counts as mixed.
+crossover alone does not raise it) and when a side counts as mixed. On 2026-12-18 the owner
+decided that an embryo whose markers near the ROI disagree with its block there by more than 10%
+is not called either: these tests pin how that is measured (each marker against the block over
+it, so a crossover the blocks show does not raise it) and when a side counts as off its block.
 """
 
 from __future__ import annotations
@@ -260,3 +263,63 @@ def test_only_the_sides_the_call_reads_are_judged_for_mixing() -> None:
 
 def test_without_a_qc_no_side_is_judged_for_mixing() -> None:
     assert qc_check.mixed_homolog_sides(None, BOTH) == []
+
+
+def _blocks(*spans: tuple[int, int, str]) -> list[dict[str, object]]:
+    """An embryo's blocks: (start, end, homolog on hap1), with its hap2 unread."""
+    return [{"start": start, "end": end, "hap1": homolog, "hap2": "?"} for start, end, homolog in spans]
+
+
+def test_markers_that_name_the_blocks_homolog_are_on_their_block() -> None:
+    assert qc_check.block_discordance([(100, 1), (200, 1), (300, 1)], _blocks((0, 1_000, "1")), "hap1") == (3, 0.0)
+
+
+def test_markers_that_name_the_other_homolog_are_off_their_block() -> None:
+    markers = [(100, 0), (200, 0), (300, 1), (400, 0)]
+    assert qc_check.block_discordance(markers, _blocks((0, 1_000, "1")), "hap1") == (4, 0.75)
+
+
+def test_a_crossover_the_blocks_show_does_not_raise_the_block_discordance() -> None:
+    # Each marker is read against the block over it; at the edge, the block that starts there.
+    blocks = _blocks((0, 500, "1"), (500, 1_000, "0"))
+    assert qc_check.block_discordance([(100, 1), (499, 1), (500, 0), (900, 0)], blocks, "hap1") == (4, 0.0)
+
+
+def test_markers_no_block_names_a_homolog_for_are_not_compared() -> None:
+    # Outside every block, and on a lane the block has not read.
+    blocks = _blocks((100, 500, "1"))
+    assert qc_check.block_discordance([(50, 0), (600, 0), (200, 1)], blocks, "hap1") == (1, 0.0)
+    assert qc_check.block_discordance([(200, 0)], blocks, "hap2") == (0, 0.0)
+
+
+def _off_block(maternal: float, *, markers: int = 40, paternal: float = 0.0, sides=BOTH):
+    """A QC with ``markers`` near the ROI on each side and the block discordances given."""
+    qc = _qc().model_copy(
+        update={
+            "paternal_block_markers": markers,
+            "maternal_block_markers": markers,
+            "paternal_block_discordance": paternal,
+            "maternal_block_discordance": maternal,
+        }
+    )
+    return qc_check.off_block_sides(qc, sides)
+
+
+@pytest.mark.parametrize(
+    ("discordance", "off"),
+    [(0.0, []), (0.10, []), (0.11, ["maternal"]), (0.95, ["maternal"])],
+)
+def test_a_side_is_off_its_block_above_ten_percent(discordance: float, off: list[str]) -> None:
+    # At exactly the maximum the block is read as right.
+    assert _off_block(discordance) == off
+
+
+def test_a_side_with_too_few_markers_near_the_roi_is_not_judged_against_its_block() -> None:
+    assert _off_block(0.95, markers=19) == []
+    assert _off_block(0.95, markers=20) == ["maternal"]
+
+
+def test_only_the_sides_the_call_reads_are_judged_against_their_block() -> None:
+    assert _off_block(0.95, sides=("paternal",)) == []
+    assert _off_block(0.95, paternal=0.95) == ["paternal", "maternal"]
+    assert qc_check.off_block_sides(None, BOTH) == []

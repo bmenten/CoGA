@@ -11,6 +11,6 @@ export const trackIndication = (overrides: Partial<TrackIndication> = {}): Track
   inheritanceModel: 'AD',
   region: null,
   members: [],
-  mixedHomologs: new Map(),
+  uncalled: new Map(),
   ...overrides,
 });
