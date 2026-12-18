@@ -6,6 +6,7 @@ import {
   BLOCKS_OUTDATED_WARNING,
   combinedCallBasis,
   embryoClassificationsAt,
+  indicationNotCalledReason,
   mixedHomologsWarning,
   qcVerdictWarning,
   segregationStateLabel,
@@ -91,19 +92,22 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
 };
 
 /** An embryo the indication did not call, and why. */
-const NotCalled: React.FC<{ indication: PgtIndicationOut }> = ({ indication }) => (
-  <InfoTip
-    className="segregation-not-called"
-    staticChild
-    label={
-      indication.region_of_interest
-        ? 'Not called: no haplotype blocks were read at the region of interest.'
-        : 'Not called: the indication has no region of interest.'
-    }
-  >
-    not called
-  </InfoTip>
-);
+const NotCalled: React.FC<{ indication: PgtIndicationOut }> = ({ indication }) => {
+  const reason = indicationNotCalledReason(indication);
+  return (
+    <InfoTip
+      className="segregation-not-called"
+      staticChild
+      label={
+        reason
+          ? `Not called: the indication has ${reason}.`
+          : 'Not called: no haplotype blocks were read at the region of interest.'
+      }
+    >
+      not called
+    </InfoTip>
+  );
+};
 
 /** An embryo's calls at every indication read together, the worst winning, and whose call it is. */
 const CombinedCall: React.FC<{ combined: PgtCombinedCallOut; indications: PgtIndicationOut[] }> = ({
@@ -193,7 +197,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                 {indications.map((indication) => (
                   <th scope="col" key={indication.position}>
                     {indication.label}{' '}
-                    <span className="embryo-results-model">{indication.inheritance_model.applied}</span>
+                    <span className="embryo-results-model">{indication.inheritance_model}</span>
                   </th>
                 ))}
                 <th scope="col">Combined</th>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { qcNotCountedReason, sexUnknownWarning } from '../../lib/embryoSegregation';
+import { indicationNotCalledReason, qcNotCountedReason, sexUnknownWarning } from '../../lib/embryoSegregation';
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
@@ -12,7 +12,6 @@ import {
   describeInherited,
   describeMixedHomologsRule,
   describeNoCall,
-  describePgtInheritance,
   describePgtInputs,
   describePgtMembers,
   describeQcThresholds,
@@ -28,6 +27,7 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
   version,
 }) => {
   const roi = indication.region_of_interest;
+  const notCalled = indicationNotCalledReason(indication);
   const disease = describeDiseaseHaplotypes(indication);
   const phaseCorrections = describeSignedPhaseCorrections(indication);
   const members = describePgtMembers(indication.members);
@@ -36,11 +36,11 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
       <h4 className="report-subheading">
         Indication {indication.position}: {indication.label}
       </h4>
-      {roi ? (
+      {roi && !notCalled ? (
         <p className="report-paragraph">
           Each embryo’s call at the region of interest <strong>{roi.label}</strong> ({roi.chrom}:
           {roi.start.toLocaleString()}–{roi.end.toLocaleString()}), as the family page showed it when version {version}{' '}
-          was signed. Inheritance model: {describePgtInheritance(indication)}.{' '}
+          was signed. Inheritance model: {indication.inheritance_model}.{' '}
           {analysis.inputs.blocks_outdated
             ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
             : disease
@@ -49,7 +49,7 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
         </p>
       ) : (
         <p className="report-paragraph">
-          The indication had no region of interest when version {version} was signed, so no embryo was called at it.
+          The indication had {notCalled} when version {version} was signed, so no embryo was called at it.
         </p>
       )}
       {phaseCorrections ? (

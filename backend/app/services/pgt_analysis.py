@@ -36,7 +36,6 @@ from ..schemas import (
     PgtEmbryoOut,
     PgtEmbryoQcOut,
     PgtHaplotypeSourceOut,
-    PgtInheritanceModelOut,
     PgtInheritedHaplotypeOut,
     PgtInputsOut,
     PgtMemberOut,
@@ -63,7 +62,6 @@ from .pgt_embryo_calls import (
     is_embryo,
     normalize_inheritance,
     phase_corrections_near,
-    resolve_inheritance_model,
 )
 from .pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict, marker_discordance, mixed_homolog_sides
 from .phased_marker_service import get_family_phased_markers_response
@@ -307,20 +305,18 @@ async def _indication_analysis(
     """The disease haplotype at the indication's ROI and each embryo's call against it, from
     its members' statuses for its disorder."""
     rows = _with_indication_statuses(context.sample_rows, indication)
-    recorded = indication.inheritance_model
-    applied = resolve_inheritance_model(recorded, rows)
     roi = _region_of_interest(indication)
     analysis = PgtIndicationOut(
         position=indication.position,
         label=indication.label,
         region_of_interest=roi,
-        inheritance_model=PgtInheritanceModelOut(
-            recorded=recorded, applied=applied, mode=normalize_inheritance(applied)
-        ),
+        inheritance_model=indication.inheritance_model,
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
     )
-    if roi is None:
+    if roi is None or normalize_inheritance(indication.inheritance_model) == "unknown":
+        # No region, or no model the haplotypes trace (none recorded, or mitochondrial): no
+        # disease haplotype is looked for, and no embryo is called. No model is assumed.
         return analysis
     window = PgtWindowOut(chrom=roi.chrom, start=max(0, roi.start - ROI_WINDOW_FLANK), end=roi.end + ROI_WINDOW_FLANK)
     haplotypes = await get_family_haplotypes_response(
@@ -347,7 +343,9 @@ async def _indication_analysis(
         {**row, "person_id": person_by_sample.get(str(row.get("sample_id")), str(row.get("sample_id")))}
         for row in rows
     ]
-    model, calls = call_embryos(members=members_with_person, samples=samples, inheritance_model=recorded, region=region)
+    model, calls = call_embryos(
+        members=members_with_person, samples=samples, inheritance_model=indication.inheritance_model, region=region
+    )
     qc_by_sample, truncated = await _embryo_qc(context, roi, window)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative

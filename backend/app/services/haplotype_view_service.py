@@ -308,7 +308,9 @@ def _lineage_hash(context: FamilyMetadataContext, *, blocks: str | None = None) 
     if context.indication_loci and any(
         str(row.get("relationship_type")) == "relative" for row in context.relationship_rows
     ):
-        fingerprint["roi"] = [list(locus) for locus in context.indication_loci]
+        fingerprint["roi"] = [
+            [locus.chrom, locus.start, locus.end, sorted(locus.members)] for locus in context.indication_loci
+        ]
     if blocks is not None:
         fingerprint["blocks"] = blocks
     if context.phase_corrections:
@@ -318,6 +320,17 @@ def _lineage_hash(context: FamilyMetadataContext, *, blocks: str | None = None) 
         )
     payload = json.dumps(fingerprint, sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _relative_loci(context: FamilyMetadataContext, chrom: str) -> dict[str, tuple[tuple[int, int], ...]]:
+    """Each member's regions of interest on ``chrom``: those of the indications that record a
+    status for it. A relative of unknown degree is read there (``annotate_lineage``)."""
+    loci: dict[str, list[tuple[int, int]]] = {}
+    for locus in context.indication_loci:
+        if normalize_chromosome(locus.chrom) == chrom:
+            for name in locus.members:
+                loci.setdefault(name, []).append((locus.start, locus.end))
+    return {name: tuple(spans) for name, spans in loci.items()}
 
 
 async def _compute_genomewide_lineage(
@@ -376,14 +389,7 @@ async def _compute_genomewide_lineage(
         if not any(chrom_segments.values()):
             continue
         genotype_rows = await genotypes(chrom)
-        locus = next(
-            (
-                (start, end)
-                for roi_chrom, start, end in context.indication_loci
-                if normalize_chromosome(roi_chrom) == chrom
-            ),
-            None,
-        )
+        relative_loci = _relative_loci(context, chrom)
         annotated = await asyncio.to_thread(
             annotate_lineage,
             sample_rows=context.sample_rows,
@@ -393,7 +399,7 @@ async def _compute_genomewide_lineage(
             chrom=chrom,
             genotype_truncated=len(genotype_rows) >= LINEAGE_PRECOMPUTE_FETCH_LIMIT,
             parent_or_child=parent_or_child,
-            locus=locus,
+            relative_loci=relative_loci,
             assembly_name=context.assembly_name,
         )
         for name, segs in annotated.items():

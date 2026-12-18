@@ -16,7 +16,9 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas import FamilyIndicationMemberOut, FamilyIndicationOut
 from backend.app.services import pgt_embryo_calls as calls
+from backend.app.services.pgt_analysis import _with_indication_statuses
 from backend.app.services.pgt_embryo_calls import Region
 
 CASES_FILE = (
@@ -28,7 +30,9 @@ CASES_FILE = (
     / "fixtures"
     / "pgtEmbryoCallCases.json"
 )
-CASES: list[dict[str, Any]] = json.loads(CASES_FILE.read_text(encoding="utf-8"))["cases"]
+FIXTURE: dict[str, Any] = json.loads(CASES_FILE.read_text(encoding="utf-8"))
+CASES: list[dict[str, Any]] = FIXTURE["cases"]
+INDICATION_CASES: list[dict[str, Any]] = FIXTURE["indication_cases"]
 
 
 def _region(raw: dict[str, Any]) -> Region:
@@ -64,30 +68,75 @@ def _call_json(assessment: calls.Assessment) -> dict[str, Any]:
 def test_the_parity_cases_cover_every_model_and_every_call() -> None:
     assert len(CASES) >= 20
     modes = {case["model"]["mode"] for case in CASES}
-    assert modes == {"dominant", "recessive", "x_linked_dominant", "x_linked_recessive"}
+    assert modes == {"dominant", "recessive", "x_linked_dominant", "x_linked_recessive", "unknown"}
     states = {expected["state"] for case in CASES for expected in case["calls"].values()}
     assert states == {"affected_or_at_risk", "carrier", "unaffected_non_carrier", "uninformative"}
     assert any(expected["sex_dependent"] for case in CASES for expected in case["calls"].values())
     assert any(expected["roi_not_covered"] for case in CASES for expected in case["calls"].values())
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
-def test_the_backend_answers_each_parity_case_as_the_browser_does(case: dict[str, Any]) -> None:
-    region = _region(case["region"])
-    members = case["members"]
-    model = calls.infer_disease_haplotypes(
-        samples=case["samples"],
-        members=members,
-        inheritance_model=calls.resolve_inheritance_model(case["inheritance_model"], members),
-        region=region,
+def _model(samples: list[dict[str, Any]], members: list[dict[str, Any]], entry: dict[str, Any]) -> calls.DiseaseModel:
+    return calls.infer_disease_haplotypes(
+        samples=samples, members=members, inheritance_model=entry["inheritance_model"], region=_region(entry["region"])
     )
-    assert _model_json(model) == case["model"]
-    by_sample = {member["sample_id"]: member for member in [*members, *case.get("assessed_only", [])]}
-    for sample, expected in case["calls"].items():
+
+
+def _assert_answers(samples: list[dict[str, Any]], members: list[dict[str, Any]], entry: dict[str, Any]) -> None:
+    """The ``entry``'s model and calls (a case, or an indication of one) from these members."""
+    model = _model(samples, members, entry)
+    assert _model_json(model) == entry["model"]
+    by_sample = {member["sample_id"]: member for member in [*members, *entry.get("assessed_only", [])]}
+    for sample, expected in entry["calls"].items():
         assessment = calls.assess_member(
-            model=model, samples=case["samples"], member=by_sample[sample], region=region
+            model=model, samples=samples, member=by_sample[sample], region=_region(entry["region"])
         )
         assert _call_json(assessment) == expected, sample
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
+def test_the_backend_answers_each_parity_case_as_the_browser_does(case: dict[str, Any]) -> None:
+    _assert_answers(case["samples"], case["members"], case)
+
+
+def _indication_members(case: dict[str, Any], indication: dict[str, Any]) -> list[dict[str, Any]]:
+    """The case's members with the indication's statuses in place of their own, as the PGT
+    analysis reads them."""
+    return _with_indication_statuses(
+        case["members"],
+        FamilyIndicationOut(
+            position=indication["position"],
+            label=f"Indication {indication['position']}",
+            inheritance_model=indication["inheritance_model"],
+            members=[FamilyIndicationMemberOut(**member) for member in indication["members"]],
+        ),
+    )
+
+
+INDICATIONS = [(case, indication) for case in INDICATION_CASES for indication in case["indications"]]
+
+
+@pytest.mark.parametrize(
+    ("case", "indication"),
+    INDICATIONS,
+    ids=[f"{case['name']}: indication {indication['position']}" for case, indication in INDICATIONS],
+)
+def test_each_indication_is_answered_from_its_own_statuses_as_the_browser_does(
+    case: dict[str, Any], indication: dict[str, Any]
+) -> None:
+    _assert_answers(case["samples"], _indication_members(case, indication), indication)
+
+
+@pytest.mark.parametrize("case", INDICATION_CASES, ids=[case["name"] for case in INDICATION_CASES])
+def test_read_with_the_members_own_statuses_a_family_with_several_indications_is_answered_otherwise(
+    case: dict[str, Any],
+) -> None:
+    # What makes each case: one status per person for every disorder resolves another disease
+    # haplotype at one of its indications at least.
+    assert len(case["indications"]) >= 2
+    assert any(
+        _model_json(_model(case["samples"], case["members"], indication)) != indication["model"]
+        for indication in case["indications"]
+    )
 
 
 # --- The embryos, and what their calls rest on ----------------------------------------
@@ -211,12 +260,9 @@ def test_an_x_linked_embryo_of_unrecorded_sex_gets_both_calls() -> None:
     assert out["E_CLEAR"].assessment == calls.Assessment("unaffected_non_carrier")
 
 
-def test_the_model_a_family_records_is_used_and_else_assumed_from_its_carriers() -> None:
-    carriers = [{"sample_id": "M", "carrier_status": "carrier"}]
-    assert calls.resolve_inheritance_model("XLR", carriers) == "XLR"
-    assert calls.resolve_inheritance_model(None, carriers) == "AR"
-    assert calls.resolve_inheritance_model("  ", [{"sample_id": "M", "carrier_status": True}]) == "AR"
-    assert calls.resolve_inheritance_model("mitochondrial", [{"sample_id": "M"}]) == "AD"
+def test_the_model_is_read_as_recorded_and_none_is_assumed() -> None:
+    assert calls.normalize_inheritance("mitochondrial") == "unknown"
+    assert calls.normalize_inheritance("  ") == "unknown"
     assert calls.normalize_inheritance("autosomal-dominant") == "dominant"
     assert calls.normalize_inheritance("x linked") == "x_linked_recessive"
     assert calls.normalize_inheritance("XL_DOMINANT") == "x_linked_dominant"

@@ -28,10 +28,12 @@ const HOMOLOG_ENTRIES: LegendEntry[] = [
 
 const riskEntriesForModel = (inheritanceModel?: string | null): LegendEntry[] => {
   const mode = normalizeHaplotypeInheritance(inheritanceModel);
+  // Without a model the haplotypes trace, the tracks draw no risk (riskLocus).
+  if (mode === 'unknown') return [];
   if (mode === 'recessive') {
     return [{ label: 'Carrier', color: 'var(--color-haplotype-carrier)', risk: true, dashed: true }];
   }
-  // dominant / x-linked / unknown
+  // dominant / x-linked
   return [{ label: 'Affected', color: 'var(--color-haplotype-affected)', risk: true }];
 };
 

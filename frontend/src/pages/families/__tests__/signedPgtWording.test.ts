@@ -11,7 +11,6 @@ import {
   describeInherited,
   describeMixedHomologsRule,
   describeNoCall,
-  describePgtInheritance,
   describePgtInputs,
   describePgtMembers,
   describeQcThresholds,
@@ -36,7 +35,6 @@ describe('the PGT embryo results as worded', () => {
     const [e1, e2, e3] = indication.embryos;
 
     expect(describeDiseaseHaplotypes(indication)).toBe('P2 (dominant)');
-    expect(describePgtInheritance(indication)).toBe('not recorded; CoGA assumed AD');
     expect(describeEmbryoCall(e1)).toBe('Affected / at risk');
     expect(describeEmbryoCall({ ...e1, call: null })).toBe('Not assessed');
     expect(describeInherited(e1.inherited)).toBe('M1 and P2 (29,000,000–32,000,000)');
@@ -119,9 +117,6 @@ describe('the PGT embryo results as worded', () => {
       "This embryo's sex is not recorded, and the call depends on it: unaffected if male, carrier if female. Record the sex to resolve it.",
     );
     expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
-    expect(
-      describePgtInheritance({ ...unresolved, inheritance_model: { ...unresolved.inheritance_model, recorded: 'XLR', applied: 'XLR' } }),
-    ).toBe('XLR');
     expect(describePgtInputs({ ...analysis, inputs: { ...analysis.inputs, haplotype_sources: [] } })).toBe(
       'no recorded haplotype file',
     );

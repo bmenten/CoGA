@@ -26,7 +26,8 @@ the genome overview on every page load. So:
 **Staleness is guarded.** The precompute records a fingerprint of what decides the colours
 (`bed_service._lineage_hash`): the pedigree, each member's role and sex, the affected set, the
 parents' phase corrections, a digest of the stored haplotype blocks, and, for a family with a
-relative of unknown degree, the ROI. When any of these change, the stored colours are not served:
+relative of unknown degree, each indication's ROI with the members it records a status for. When any
+of these change, the stored colours are not served:
 the overview falls back to the role-coloured nuclear family with grey relatives until the
 background refresh has run. An edit can briefly grey the relatives, but never shows stale colours.
 
@@ -58,7 +59,9 @@ a third of a parent and child's sites. The whole-chromosome test read the index 
 parent or child on 22 of 22 autosomes, and the unrelated father on none.
 
 Such a relative is read at the ROI only, as PGT-M reads a distant reference: from the informative
-sites on both sides of the ROI (`relative_share_at_locus`).
+sites on both sides of the ROI (`relative_share_at_locus`), at the ROI of each indication that records
+a status for it (`haplotype_view_service._relative_loci`). Each reading claims a lane; a lane that two
+readings colour differently stays grey (`_merge_lane_claims`).
 
 - On each flank, the *pins* (sites where the member is heterozygous and the relative homozygous) say
   which of the member's haplotypes the relative carries there. Where it carries both, nearly no site
@@ -82,9 +85,9 @@ the loci where one was shared (never the other one) and none where none was. It 
 
 Both decisions need the precompute: the parent-or-child one the whole genome
 (`bed_service._compute_genomewide_lineage`, a first pass over every autosome,
-`relative_link_matches` and `parent_or_child_links`); the ROI one the family's ROI
-(`FamilyMetadataContext.roi`; in the lineage fingerprint for a family with such a link, and read
-again when the ROI changes). A window takes the relative's colours from the current precompute,
+`relative_link_matches` and `parent_or_child_links`); the ROI one each indication's ROI and the members it records
+(`FamilyMetadataContext.indication_loci`; in the lineage fingerprint for a family with such a link,
+and read again when they change). A window takes the relative's colours from the current precompute,
 grey while there is none.
 
 A parent's phase switch (`haplotype_phase_correction.py`) is read from the couple's children
@@ -184,7 +187,8 @@ both.
   the lineage tags as authoritative over the flat `role`; `call_sides` (the parental sides a call
   reads).
   `pgt_analysis.py` reads, for each of the family's indications, what its calls rest on (its ROI,
-  its inheritance model and the members' statuses it lists, the blocks as `/haplotypes` serves them,
+  its inheritance model, of which none is assumed: without one the haplotypes trace no embryo is
+  called; the members' statuses it lists, the blocks as `/haplotypes` serves them,
   the phase corrections) and each embryo's phasing QC at its ROI (`phased_marker_service`). It checks
   that QC against the thresholds (`pgt_embryo_qc.py`), reads each embryo's calls together, the worst
   winning (`combined_call`), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
@@ -192,7 +196,9 @@ both.
   `frontend/src/lib/useEmbryoSegregation.ts`; `embryoSegregation.ts` reads and words them), and a
   sign-out freezes the same object (`pgt_analysis` in `signed_record_sections.py`).
   The haplotype tracks draw the risk lane and each member's risk state in the browser, at the
-  family's first indication, in
+  family's first indication's ROI under its model and nowhere else: on another chromosome, or
+  without a model the haplotypes trace, they draw no risk haplotype and assess no risk state
+  (`riskLocus`). The rules are in
   `frontend/src/lib/haplotypeRisk.ts` (`inferDiseaseHaplotypes`, `assessSampleHaplotypeRisk`,
   `getHaplotypeLaneSignature`), by the same rules. Both sides prove them on the parity cases of
   `frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json` (`test_pgt_embryo_calls.py`,
@@ -268,9 +274,3 @@ both.
   haplotype blocks too (`clickhouse_interval_tracks.interval_track_rows_digest`, in
   `bed_service._lineage_hash`). A single-file re-upload rewrites the blocks, so a precompute made
   before it is not served.
-
-## Known issues
-
-- **Behaviour to know:** when the ROI is not on the chromosome shown (or there is none), the
-  chromosome view assesses the risk over the visible window (`defaultHaplotypeRiskRegion`); the
-  genome overview and the family page need the ROI.

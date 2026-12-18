@@ -162,7 +162,7 @@ def test_the_family_page_reads_each_embryo_call_from_the_stored_blocks(pgt) -> N
 
     assert (at["position"], at["label"]) == (1, indication["label"])
     assert at["region_of_interest"]["chrom"] == "1"
-    assert at["inheritance_model"] == {"recorded": "AD", "applied": "AD", "mode": "dominant"}
+    assert at["inheritance_model"] == "AD"
     # The affected father and the affected index share the father's homolog: the disease haplotype.
     assert at["disease_haplotype_resolved"] is True
     [disease] = at["disease_haplotypes"]

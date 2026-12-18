@@ -14,13 +14,13 @@ import { usePhasedMarkers } from '../../lib/usePhasedMarkers';
 import { BLOCKS_OUTDATED_WARNING, segregationStateLabel } from '../../lib/embryoSegregation';
 import { describePhaseCorrection, type HaplotypePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import {
-  defaultHaplotypeRiskRegion,
+  defaultDiseaseHaplotypeModel,
   diseaseHaplotypeKindForLane,
   getRenderableHaplotypeLanes,
   inferDiseaseHaplotypes,
   interpretSampleHaplotypeRisk,
   normalizeSex,
-  resolveHaplotypeInheritanceModel,
+  riskLocus,
   type DiseaseHaplotypeKind,
   type HaplotypeLane,
   type HaplotypeMemberLike,
@@ -145,7 +145,8 @@ interface Props {
   carrierStatus?: boolean | null;
   carrierType?: string | null;
   highlightRiskHaplotype?: boolean;
-  disorder?: 'dominant' | 'recessive';
+  /** The indication's inheritance model and region of interest: the risk is read there under
+   * that model, and nowhere without both (``riskLocus``). */
   inheritanceModel?: string | null;
   familyMembers?: HaplotypeMemberLike[];
   riskRegion?: HaplotypeRiskRegion | null;
@@ -191,7 +192,6 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   carrierStatus = false,
   carrierType,
   highlightRiskHaplotype,
-  disorder = 'dominant',
   inheritanceModel,
   familyMembers = EMPTY_MEMBERS,
   riskRegion,
@@ -246,7 +246,6 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   );
   const isLoading = haplotypeLoading && haplotypeData === null;
 
-  const effectiveInheritanceModel = inheritanceModel || (disorder === 'recessive' ? 'AR' : 'AD');
   const currentMember: HaplotypeMemberLike = useMemo(
     () => ({
       sample_id: sampleId,
@@ -262,10 +261,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     () => (familyMembers.length > 0 ? familyMembers : [currentMember]),
     [familyMembers, currentMember],
   );
-  const analysisRegion = useMemo(
-    () => riskRegion || defaultHaplotypeRiskRegion(chrom, regionStart, regionEnd),
-    [riskRegion, chrom, regionStart, regionEnd],
-  );
+  const riskAt = riskLocus(riskRegion, inheritanceModel);
   const riskEnabled =
     highlightRiskHaplotype ??
     membersForRisk.some((member) => member.affected || member.carrier_status === 'carrier');
@@ -274,20 +270,15 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   const blocksOutdated = haplotypeData?.blocks_outdated === true;
   const diseaseModel = useMemo(
     () =>
-      riskEnabled && !blocksOutdated
+      riskEnabled && riskAt && !blocksOutdated
         ? inferDiseaseHaplotypes({
             samples: haplotypeData?.samples || [],
             members: membersForRisk,
-            inheritanceModel: resolveHaplotypeInheritanceModel(effectiveInheritanceModel, membersForRisk),
-            region: analysisRegion,
+            inheritanceModel,
+            region: riskAt,
           })
-        : inferDiseaseHaplotypes({
-            samples: [],
-            members: [],
-            inheritanceModel: effectiveInheritanceModel,
-            region: analysisRegion,
-          }),
-    [analysisRegion, blocksOutdated, haplotypeData?.samples, effectiveInheritanceModel, membersForRisk, riskEnabled],
+        : defaultDiseaseHaplotypeModel(inheritanceModel),
+    [riskAt, blocksOutdated, haplotypeData?.samples, inheritanceModel, membersForRisk, riskEnabled],
   );
 
   const segments = useMemo(
@@ -568,15 +559,15 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   const hasSegments = segments.length > 0;
   const riskState = useMemo(
     () =>
-      hasSegments && !blocksOutdated && !(analysisRegion && mixedHomologsWarning)
+      hasSegments && riskAt && !blocksOutdated && !mixedHomologsWarning
         ? interpretSampleHaplotypeRisk({
             model: diseaseModel,
             samples: haplotypeData?.samples || [],
             member: currentMember,
-            region: analysisRegion,
+            region: riskAt,
           })
         : 'uninformative',
-    [hasSegments, blocksOutdated, mixedHomologsWarning, diseaseModel, haplotypeData?.samples, currentMember, analysisRegion],
+    [hasSegments, blocksOutdated, mixedHomologsWarning, diseaseModel, haplotypeData?.samples, currentMember, riskAt],
   );
 
   const handleMouseMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -716,19 +707,19 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
 
   // A failed load has no risk state — not "uninformative", which is a real outcome — and
   // a view with no width asks for nothing, so it assessed none.
-  const shownRiskState = haplotypeError ? 'unavailable' : !hasRegion ? 'not_assessed' : riskState;
+  const shownRiskState = haplotypeError ? 'unavailable' : !hasRegion || !riskAt ? 'not_assessed' : riskState;
 
   // The accessible name: whose haplotypes, where, and the risk state the track's border
-  // shows — assessed at the ROI when there is one. A load in flight claims no risk state
-  // and a failed one says so.
+  // shows — assessed at the ROI, under the indication's model, and not assessed without both.
+  // A load in flight claims no risk state and a failed one says so.
   const trackLabel = (() => {
     const subject = `Haplotypes of ${sampleId} on ${describeTrackRegion(chrom, regionStart, regionEnd)}`;
     if (haplotypeError) return `${subject}: failed to load; risk state: unavailable`;
     if (!hasRegion) return `${subject}: ${NO_REGION_IN_VIEW}; risk state: not assessed`;
     if (isLoading) return `${subject}: loading`;
-    const riskScope = riskRegion
-      ? ` at ${regionLabel(riskRegion.chr || chrom, riskRegion.start, riskRegion.end)}`
-      : '';
+    const risk = riskAt
+      ? `risk state at ${regionLabel(riskAt.chr || chrom, riskAt.start, riskAt.end)}: ${segregationStateLabel(riskState).toLowerCase()}`
+      : 'risk state: not assessed';
     const markerNote = !showMarkers
       ? ''
       : markersError
@@ -738,9 +729,9 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
           : '';
     return (
       `${subject}${hasSegments ? '' : ': no data'}` +
-      `; risk state${riskScope}: ${segregationStateLabel(riskState).toLowerCase()}${markerNote}` +
+      `; ${risk}${markerNote}` +
       (blocksOutdated ? `; ${BLOCKS_OUTDATED_WARNING}` : '') +
-      (analysisRegion && mixedHomologsWarning ? `; ${mixedHomologsWarning}` : '')
+      (riskAt && mixedHomologsWarning ? `; ${mixedHomologsWarning}` : '')
     );
   })();
 
@@ -770,7 +761,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
           Outdated blocks: no risk state
         </div>
       )}
-      {hasRegion && !isLoading && !haplotypeError && analysisRegion && mixedHomologsWarning && (
+      {hasRegion && !isLoading && !haplotypeError && riskAt && mixedHomologsWarning && (
         <div className="viz-marker-truncated viz-marker-error" role="note" title={mixedHomologsWarning}>
           Both homologs of a parent: no risk state
         </div>

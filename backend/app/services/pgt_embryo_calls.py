@@ -171,14 +171,6 @@ def is_affected_member(member: Member) -> bool:
     return is_affected(member.get("clinical_status"))
 
 
-def resolve_inheritance_model(inheritance_model: Any, members: Sequence[Member]) -> str:
-    """The model the calls use: the recorded one, or without one recessive when a member is
-    marked a carrier and dominant otherwise."""
-    if normalize_inheritance(inheritance_model) != "unknown":
-        return str(inheritance_model)
-    return "AR" if any(is_carrier_status(member.get("carrier_status")) for member in members) else "AD"
-
-
 def _is_known_non_carrier(member: Member) -> bool:
     status = member.get("carrier_status")
     return status == "not_carrier" or status is False
@@ -686,7 +678,7 @@ def call_embryos(
     model = infer_disease_haplotypes(
         samples=sample_list,
         members=members,
-        inheritance_model=resolve_inheritance_model(inheritance_model, members),
+        inheritance_model=inheritance_model,
         region=region,
     )
     segments = segment_map(sample_list)

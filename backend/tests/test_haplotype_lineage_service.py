@@ -12,7 +12,7 @@ import random
 import pytest
 
 from backend.app.services import bed_service, haplotype_lineage_service, haplotype_view_service
-from backend.app.services.family_metadata_context import FamilyMetadataContext
+from backend.app.services.family_metadata_context import FamilyMetadataContext, IndicationLocus
 from backend.app.services.haplotype_lineage_service import (
     GREY,
     MATERNAL,
@@ -962,7 +962,7 @@ def _annotate_relative(
         region_start=0,
         region_end=length,
         parent_or_child=parent_or_child,
-        locus=locus,
+        relative_loci={"R": (locus,)} if locus is not None else None,
     )
 
 
@@ -1077,7 +1077,7 @@ def test_a_child_of_both_linked_parents_gets_a_lane_from_each():
     assert sum(block["end"] - block["start"] for block in relative if {block["hap1_lineage"], block["hap2_lineage"]} == {PATERNAL, MATERNAL}) > 0.9 * _CHROM_LENGTH
 
 
-def _relative_context(roi: tuple[str, int, int] | None = None) -> FamilyMetadataContext:
+def _relative_context(roi: IndicationLocus | None = None) -> FamilyMetadataContext:
     """The family of ``_RELATIVE_MEMBERS`` as the views read it (sample UUIDs ``<name>-uuid``)."""
     names = [member["sample_id"] for member in _RELATIVE_MEMBERS]
     return FamilyMetadataContext(
@@ -1290,7 +1290,36 @@ def test_the_genome_wide_precompute_reads_a_distant_relative_at_the_roi(monkeypa
         blocks = asyncio.run(bed_service._compute_genomewide_lineage(_relative_context(roi), segments_by_name=segments))["R"]
         return _coloured_spans(blocks, "hap1") + _coloured_spans(blocks, "hap2")
 
-    # One chromosome cannot show a parent or child, so R is read at the ROI only.
-    assert relative(("chr1", *_ROI)) == [(_WINDOW[0], _WINDOW[1], "1")]
-    assert relative(("chr2", *_ROI)) == []
+    # One chromosome cannot show a parent or child, so R is read at the ROI only: that of an
+    # indication recording a status for it.
+    assert relative(IndicationLocus("chr1", *_ROI, frozenset({"R", "M"}))) == [(_WINDOW[0], _WINDOW[1], "1")]
+    assert relative(IndicationLocus("chr1", *_ROI, frozenset({"M"}))) == []
+    assert relative(IndicationLocus("chr2", *_ROI, frozenset({"R"}))) == []
     assert relative(None) == []
+
+
+def test_a_distant_relative_is_read_at_each_of_its_regions_of_interest_and_agreeing_reads_join():
+    # Two indications' regions on the chromosome whose windows overlap: where both read the
+    # mother's homolog 1 on the same lane of R, it is coloured across both windows.
+    rows = _locus_rows(3, shares=((20_000_000, 40_000_000, 1),))
+    second = (33_000_000, 33_100_000)
+    whole = {"chr": "1", "start": 0, "end": _LOCUS_LENGTH, "ps": None}
+
+    relative = annotate_lineage(
+        sample_rows=_RELATIVE_MEMBERS,
+        relationship_rows=_RELATIVE_RELATIONSHIPS,
+        segments_by_name={
+            "F": [{**whole, "hap1": "0", "hap2": "1"}],
+            "M": [{**whole, "hap1": "0", "hap2": "1"}],
+            "E1": [{**whole, "hap1": "0", "hap2": "0"}],
+            "R": [{**whole, "hap1": "1", "hap2": "0"}],
+        },
+        genotype_rows=rows,
+        chrom="1",
+        region_start=0,
+        region_end=_LOCUS_LENGTH,
+        relative_loci={"R": (_ROI, second)},
+    )["R"]
+
+    coloured = _coloured_spans(relative, "hap1") + _coloured_spans(relative, "hap2")
+    assert coloured == [(_WINDOW[0], second[1] + RELATIVE_LOCUS_FLANK, "1")]

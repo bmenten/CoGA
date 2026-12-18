@@ -4177,7 +4177,7 @@ _PGT_ANALYSIS = {
             "label": "GENE1",
             "region_of_interest": {"query": "GENE1", "label": "GENE1", "source": "gene", "chrom": "7", "start": 10, "end": 20},
             "window": {"chrom": "7", "start": 0, "end": 1_000_020},
-            "inheritance_model": {"recorded": "AD", "applied": "AD", "mode": "dominant"},
+            "inheritance_model": "AD",
             "members": [],
             "disease_haplotype_resolved": True,
             "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "dominant"}],

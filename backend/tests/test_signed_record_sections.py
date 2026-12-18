@@ -23,7 +23,6 @@ from backend.app.schemas import (
     PgtDiseaseHaplotypeOut,
     PgtEmbryoOut,
     PgtEmbryoQcOut,
-    PgtInheritanceModelOut,
     PgtInputsOut,
     PgtRegionOfInterestOut,
     PgtRulesOut,
@@ -316,7 +315,7 @@ def _analysis() -> PgtAnalysisOut:
                 region_of_interest=PgtRegionOfInterestOut(
                     query="GENE1", label="GENE1", source="gene", chrom="7", start=10, end=20
                 ),
-                inheritance_model=PgtInheritanceModelOut(recorded="AD", applied="AD", mode="dominant"),
+                inheritance_model="AD",
                 disease_haplotype_resolved=True,
                 disease_haplotypes=[PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant")],
                 embryos=[

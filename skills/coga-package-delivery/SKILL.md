@@ -75,7 +75,7 @@ Every member—including a fetus without sequencing data—must be listed when `
   - A maternal plasma sample and a `fetus` belong to one pregnancy only; reusing them under another `pregnancy_id` is refused. The father's `sample_id` may be reused across pregnancies.
   - List two `fetus` members for a twin/multiple pregnancy.
 - **PGT-M (`pgt`):**
-  - Provide one indication in `family.indications`: `{ "label": "...", "roi": "CFTR" | "chrN:start-end", "inheritance_model": "AD" | "AR" | "XLD" | "XLR" | "mitochondrial", "affected_parents": [...], "indexes": [...], "members": { "<sample_id>": { "clinical_status": ..., "carrier_status": ..., "carrier_type": ... } } }` (every field optional). The statuses the import derives from the model go into the indication only; the members' own statuses stay as `members` gives them.
+  - Provide one indication in `family.indications`: `{ "label": "...", "roi": "CFTR" | "chrN:start-end", "inheritance_model": "AD" | "AR" | "XLD" | "XLR" | "mitochondrial", "affected_parents": [...], "indexes": [...], "members": { "<sample_id>": { "clinical_status": ..., "carrier_status": ..., "carrier_type": ... } } }` (every field optional, except `inheritance_model` in a complete `pgt` package: without it the package is refused, `package_indication_model_missing`, as the embryo calls read it and CoGA assumes none). The statuses the import derives from the model go into the indication only; the members' own statuses stay as `members` gives them.
   - Include pedigree-derived datasets (e.g. `apcad`, `pcf`, `haplotypes`) in `pipeline_used_pedigree`.
 
 ### Supported `datasets` Keys

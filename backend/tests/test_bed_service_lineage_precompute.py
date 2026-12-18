@@ -6,7 +6,7 @@ write locks the precompute tries for before it reads the stored blocks."""
 import pytest
 
 from app.services import bed_service, haplotype_view_service
-from app.services.family_metadata_context import FamilyMetadataContext
+from app.services.family_metadata_context import FamilyMetadataContext, IndicationLocus
 
 
 def _ctx(**overrides) -> FamilyMetadataContext:
@@ -66,10 +66,11 @@ def test_lineage_hash_holds_each_members_sex():
 
 
 def test_lineage_hash_holds_the_rois_only_for_a_family_with_a_relative_of_unknown_degree():
-    # A relative of unknown degree is read at an indication's ROI, so moving the ROI makes its
-    # colours stale; a family without one keeps its fingerprint.
+    # A relative of unknown degree is read at the ROI of an indication that records a status
+    # for it, so moving the ROI or changing whom it records makes its colours stale; a family
+    # without one keeps its fingerprint.
     assert bed_service._lineage_hash(_ctx()) == bed_service._lineage_hash(
-        _ctx(indication_loci=(("chr7", 1_000, 2_000),))
+        _ctx(indication_loci=(IndicationLocus("chr7", 1_000, 2_000, frozenset({"KID"})),))
     )
     relative = {
         "relationship_type": "relative",
@@ -81,9 +82,14 @@ def test_lineage_hash_holds_the_rois_only_for_a_family_with_a_relative_of_unknow
     linked = _ctx().relationship_rows + [relative]
     hashes = {
         bed_service._lineage_hash(_ctx(relationship_rows=linked, indication_loci=loci))
-        for loci in ((), (("chr7", 1_000, 2_000),), (("chr7", 1_000, 3_000),))
+        for loci in (
+            (),
+            (IndicationLocus("chr7", 1_000, 2_000, frozenset({"KID"})),),
+            (IndicationLocus("chr7", 1_000, 3_000, frozenset({"KID"})),),
+            (IndicationLocus("chr7", 1_000, 2_000, frozenset()),),
+        )
     }
-    assert len(hashes) == 3
+    assert len(hashes) == 4
 
 
 def test_lineage_interval_rows_pack_lineage_into_origin():

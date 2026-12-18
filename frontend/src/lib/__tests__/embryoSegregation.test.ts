@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { PgtAnalysisOut, PgtEmbryoQcVerdictOut } from '../apiSchema.generated';
-import { pgtAnalysis as analysis, pgtEmbryo as embryo } from '../../test/pgtAnalysis';
+import { pgtAnalysis as analysis, pgtEmbryo as embryo, pgtIndication } from '../../test/pgtAnalysis';
 import {
   combinedCallBasis,
   describeQcFinding,
   describeQcSides,
   embryoClassificationsAt,
   formatQcRate,
+  indicationNotCalledReason,
   mixedHomologsWarning,
   qcVerdictWarning,
   segregationStateLabel,
@@ -117,6 +118,21 @@ describe('embryoClassificationsAt', () => {
       qcVerdict: warning,
       qcNotCountedReason: 'the ROI and its flanks hold more sites than the marker review reads',
     });
+  });
+});
+
+// No embryo is called at an indication without a region of interest and a model the haplotypes
+// trace; none is assumed (backend/app/services/pgt_analysis.py).
+describe('indicationNotCalledReason', () => {
+  const indication = pgtIndication([]);
+
+  it('names what the indication lacks for its embryos to be called', () => {
+    expect(indicationNotCalledReason(indication)).toBeNull();
+    expect(indicationNotCalledReason({ ...indication, region_of_interest: null })).toBe('no region of interest');
+    expect(indicationNotCalledReason({ ...indication, inheritance_model: null })).toBe('no inheritance model');
+    expect(indicationNotCalledReason({ ...indication, inheritance_model: 'mitochondrial' })).toBe(
+      'an inheritance model the haplotypes do not trace (mitochondrial)',
+    );
   });
 });
 

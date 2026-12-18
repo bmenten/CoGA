@@ -22,7 +22,6 @@ import VizLoadingOverlay from '../../components/visualizations/VizLoadingOverlay
 import QueryFailure from '../../components/QueryFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
 import type { CcnvTrackSummaryOut, FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
-import { resolveHaplotypeInheritanceModel } from '../../lib/haplotypeRisk';
 import { formatResolvedReferenceLabel } from '../../lib/reference';
 import { formatChromosomeLabel } from '../../lib/chromosomes';
 import type { GenomeTrackVisibility } from './GenomeOverviewSidebar';
@@ -296,9 +295,6 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
     'Reference not linked',
   );
   const suppressedChromClick = useRef<{ chrom: string; ts: number } | null>(null);
-  const hasCarrierSegregation = familyMembers.some((member) => member.carrier_status === 'carrier');
-  const resolvedHaplotypeInheritanceModel = resolveHaplotypeInheritanceModel(inheritanceModel, familyMembers);
-  const haplotypeDisorder = hasCarrierSegregation ? 'recessive' : 'dominant';
   const highlightRiskHaplotype = familyMembers.some(
     (member) => member.affected || member.carrier_status === 'carrier',
   );
@@ -525,7 +521,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                     width={trackWidth}
                     meta={
                       highlightRiskHaplotype ? (
-                        <HaplotypeLegend inheritanceModel={resolvedHaplotypeInheritanceModel} />
+                        <HaplotypeLegend inheritanceModel={inheritanceModel} />
                       ) : undefined
                     }
                     frameClassName="mb-2 h-[15px]"
@@ -550,8 +546,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                           carrierStatus={member.carrier_status === 'carrier'}
                           carrierType={member.carrier_type}
                           highlightRiskHaplotype={highlightRiskHaplotype}
-                          disorder={haplotypeDisorder}
-                          inheritanceModel={resolvedHaplotypeInheritanceModel}
+                          inheritanceModel={inheritanceModel}
                           familyMembers={familyMembers}
                           riskRegion={visibleRoi}
                           mixedHomologsWarning={mixedHomologEmbryos.get(member.sample_id) ?? null}

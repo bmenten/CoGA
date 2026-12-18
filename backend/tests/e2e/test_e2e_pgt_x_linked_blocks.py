@@ -214,7 +214,7 @@ def test_the_embryos_at_an_x_linked_roi_are_called_from_those_blocks(x_linked) -
     [analysis] = _ok(x_linked, "analysis")["indications"]
 
     assert analysis["region_of_interest"]["chrom"] == "X"
-    assert analysis["inheritance_model"]["mode"] == "x_linked_recessive"
+    assert analysis["inheritance_model"] == "XLR"
     assert analysis["disease_haplotype_resolved"] is True
     assert [(d["origin"], d["homolog"], d["kind"]) for d in analysis["disease_haplotypes"]] == [
         ("maternal", "1", "x-linked")

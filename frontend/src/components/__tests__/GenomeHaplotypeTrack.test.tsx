@@ -165,7 +165,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
 
     expect(
       await screen.findByRole('img', {
-        name: 'Haplotypes of CHILD across 2 chromosomes; risk state: not assessed, no region of interest',
+        name: 'Haplotypes of CHILD across 2 chromosomes; risk state: not assessed',
       }),
     ).toBeInTheDocument();
     // No risk haplotype is inferred over a stand-in region and drawn genome-wide.
@@ -174,6 +174,21 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
     expect(track_?.getAttribute('data-risk-state')).toBe('not_assessed');
     expect(track_?.className).not.toMatch(/haplotype-track--affected_or_at_risk|haplotype-track--carrier/);
   });
+
+  it.each([null, 'mitochondrial'])(
+    'without a model the haplotypes trace (%s) draws no risk haplotype at the ROI: none is assumed',
+    async (inheritanceModel) => {
+      const { container } = renderWithClient(
+        React.cloneElement(track({ chr: '1', start: 400, end: 600 }), { inheritanceModel }),
+      );
+
+      expect(
+        await screen.findByRole('img', { name: 'Haplotypes of CHILD across 2 chromosomes; risk state: not assessed' }),
+      ).toBeInTheDocument();
+      expect(overlayMock).not.toHaveBeenCalled();
+      expect(container.querySelector('[data-risk-state]')?.getAttribute('data-risk-state')).toBe('not_assessed');
+    },
+  );
 });
 
 // A failed request must say so, never read as "no haplotype data", and never feed
@@ -227,6 +242,7 @@ describe('GenomeHaplotypeTrack failures and its name', () => {
     renderWithClient(
       React.cloneElement(unaffectedChild([CHR1, CHR2], ['1', '2']), {
         riskRegion: { chr: '2', start: 100, end: 200 },
+        inheritanceModel: 'AD',
       }),
     );
     expect(
@@ -247,7 +263,7 @@ describe('GenomeHaplotypeTrack failures and its name', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(
       await screen.findByRole('img', {
-        name: 'Haplotypes of E1 on chr1: no data; risk state: not assessed, no region of interest',
+        name: 'Haplotypes of E1 on chr1: no data; risk state: not assessed',
       }),
     ).toBeInTheDocument();
   });
@@ -307,7 +323,7 @@ describe('GenomeHaplotypeTrack places a block however its chromosome is stored',
 
     expect(
       await screen.findByRole('img', {
-        name: 'Haplotypes of CHILD across 2 chromosomes; risk state: not assessed, no region of interest',
+        name: 'Haplotypes of CHILD across 2 chromosomes; risk state: not assessed',
       }),
     ).toBeInTheDocument();
     // Both of her lanes, over the whole of chrX.

@@ -17,6 +17,18 @@ from .metadata_service import get_accessible_family_mapping, get_accessible_samp
 from .access_control import CurrentUser, visible_metadata_project_ids
 
 
+@dataclass(frozen=True, slots=True)
+class IndicationLocus:
+    """An indication's resolved region of interest, and the members it records a clinical or a
+    carrier status for: a relative of unknown degree among them is read there
+    (``haplotype_lineage_service.annotate_lineage``)."""
+
+    chrom: str
+    start: int
+    end: int
+    members: frozenset[str]
+
+
 @dataclass(slots=True)
 class FamilyMetadataContext:
     family_uuid: str
@@ -31,9 +43,9 @@ class FamilyMetadataContext:
     relationship_rows: list[dict[str, Any]] = field(default_factory=list)
     # The parents' phase switches the haplotype blocks undid (haplotype_phase_correction).
     phase_corrections: list[dict[str, Any]] = field(default_factory=list)
-    # Each of the family's indications' resolved regions of interest as (chromosome, start, end),
-    # in order (family_indications).
-    indication_loci: tuple[tuple[str, int, int], ...] = ()
+    # Each of the family's indications whose region of interest resolved, in order
+    # (family_indications).
+    indication_loci: tuple[IndicationLocus, ...] = ()
     # Which of the family's analyses its variants are read and reviewed for (analysis_scope.py).
     scope: AnalysisScope = WHOLE_FAMILY_SCOPE
     # The family's ``families.metadata``: its analyses and their package records.
@@ -260,7 +272,8 @@ async def build_family_metadata_context(
             family_metadata.get(PHASE_CORRECTIONS_KEY) if isinstance(family_metadata, dict) else None
         ),
         indication_loci=tuple(
-            (str(chrom), int(start), int(end)) for chrom, start, end in family_row.get("indication_loci") or []
+            IndicationLocus(str(chrom), int(start), int(end), frozenset(str(name) for name in members))
+            for chrom, start, end, members in family_row.get("indication_loci") or []
         ),
         sample_uuid_to_name=sample_uuid_to_name,
         sample_name_to_uuid=sample_name_to_uuid,

@@ -177,8 +177,7 @@ def test_each_embryo_is_called_at_the_roi_from_the_blocks_the_haplotype_view_rea
     assert (at.position, at.label) == (1, "GENE1")
     assert at.region_of_interest is not None and at.region_of_interest.label == "GENE1"
     assert (at.window.chrom, at.window.start, at.window.end) == ("7", 29_500_000, 31_600_000)
-    assert (at.inheritance_model.recorded, at.inheritance_model.applied, at.inheritance_model.mode) == (
-        "AD", "AD", "dominant")
+    assert at.inheritance_model == "AD"
     # The affected father and index share paternal homolog 1: the dominant haplotype.
     assert at.disease_haplotype_resolved is True
     assert [(h.origin, h.homolog, h.kind) for h in at.disease_haplotypes] == [("paternal", "1", "dominant")]
@@ -432,15 +431,27 @@ def test_missing_qc_for_one_embryo_fails_closed_for_that_embryo_only(monkeypatch
     assert by_sample["E_RISK"].call == "affected_or_at_risk"
 
 
-@pytest.mark.parametrize(
-    ("model", "recorded", "applied"),
-    [("XLR", "XLR", "XLR"), ("AR", "AR", "AR"), (None, None, "AD")],
-)
-def test_the_model_is_the_indications_or_the_one_assumed(monkeypatch, model, recorded, applied) -> None:
+@pytest.mark.parametrize("model", ["XLR", "AR"])
+def test_the_calls_read_the_indications_model(monkeypatch, model) -> None:
     _patch_reads(monkeypatch)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(model=model), _context()))
+    assert _only(out).inheritance_model == model
+
+
+@pytest.mark.parametrize("model", [None, "mitochondrial"])
+def test_without_a_model_the_haplotypes_trace_no_model_is_assumed_and_no_embryo_is_called(
+    monkeypatch, model
+) -> None:
+    asked = _patch_reads(monkeypatch)
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(model=model), _context()))
     at = _only(out)
-    assert (at.inheritance_model.recorded, at.inheritance_model.applied) == (recorded, applied)
+
+    assert at.inheritance_model == model
+    assert at.region_of_interest is not None and at.window is None
+    assert asked == {}
+    assert [(embryo.sample, embryo.call) for embryo in at.embryos] == [("E_CLEAR", None), ("E_RISK", None)]
+    assert at.disease_haplotypes == [] and at.disease_haplotype_resolved is False
+    assert [(c.sample, c.call) for c in out.combined] == [("E_CLEAR", None), ("E_RISK", None)]
 
 
 def test_an_indication_whose_roi_did_not_resolve_has_no_roi() -> None:
