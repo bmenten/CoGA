@@ -1253,6 +1253,7 @@ export interface FamilyIndicationOut {
  * the family's assembly (a gene or a region such as chr7:117480025-117668665).
  */
 export interface FamilyIndicationUpdate {
+  position?: number | null;
   label: string;
   roi_query?: string | null;
   inheritance_model?: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;

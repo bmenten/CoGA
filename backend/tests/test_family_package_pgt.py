@@ -994,6 +994,24 @@ def test_a_recorded_status_wins_over_the_derived_one(
     assert [warning.code for warning in warnings] == (["pgt_affected_parent_status_conflict"] if conflict else [])
 
 
+def test_beside_another_indication_the_ped_status_is_not_recorded_for_it_and_the_model_derives() -> None:
+    # The PED's "not a carrier" is the mother's own status: with more than one indication none
+    # takes it (the owner's decision of 2026-12-18), so the AR model makes her a carrier for
+    # indication 1 and no conflict is warned.
+    manifest = PackageManifest.model_validate(
+        {"indications": [
+            {"inheritance_model": "AR", "affected_parents": [MOTHER]},
+            {"inheritance_model": "AD", "roi": "chr1:1000-2000"},
+        ]}
+    )
+
+    derived, errors, warnings = _first_indication_statuses(manifest, _couple_ped(mother_columns="carrier=0"))
+
+    assert errors == []
+    assert derived[MOTHER]["carrier_status"] == "carrier"
+    assert "pgt_affected_parent_status_conflict" not in [warning.code for warning in warnings]
+
+
 def test_a_ped_that_says_not_a_carrier_wins_over_the_derived_carrier_status() -> None:
     manifest = _pgt_manifest({"inheritance_model": "AR", "affected_parents": [MOTHER]})
 
@@ -1062,13 +1080,13 @@ def test_an_indication_member_takes_what_it_states_then_what_is_derived() -> Non
 def test_a_manifest_naming_more_indications_than_a_family_has_is_refused(tmp_path: Path) -> None:
     root = _write_copgtm_package(tmp_path / FAMILY)
     manifest = yaml.safe_load(_discover(root).manifest_yaml)
-    manifest["indications"].append({"roi": "chr1:1000-2000"})
+    manifest["indications"].extend({"roi": f"chr1:{n}000-{n}999"} for n in range(1, 6))
 
     validation, _bundle = _validated(root, manifest)
 
     assert validation.valid is False
     [refused] = [error for error in validation.errors if error.code == "manifest_indications_too_many"]
-    assert refused.message == "The manifest names 2 indications; a family has at most 1."
+    assert refused.message == "The manifest names 6 indications; a family has at most 5."
 
 
 def test_a_discovered_manifest_with_the_model_set_shows_the_derived_status_before_the_import(

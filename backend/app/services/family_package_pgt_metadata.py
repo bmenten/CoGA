@@ -9,8 +9,8 @@ explain it: the validation reports them, and the import writes them into the ind
 (``family_package_roi._apply_manifest_indications``), never into the family's members.
 
 What is recorded for a member, for an indication, is what the indication states for it, and for
-indication 1 also the member's own statuses (under ``family.members``, in ``family.add_members``
-or in the PED), which indication 1 takes (the owner's decision B9).
+a manifest's only indication also the member's own statuses (under ``family.members``, in
+``family.add_members`` or in the PED), which it takes (``takes_members_own_statuses``).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from typing import Any
 
 from ..schemas import FamilyImportValidationIssue
 from .clinical_status import is_affected
+from .family_indications import takes_members_own_statuses
 from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue
 from .family_package_manifest import (
     _manifest_member_overrides,
@@ -60,14 +61,15 @@ def _recorded_statuses(
     manifest: PackageManifest, member: PedMember, *, position: int, overrides: dict[str, dict[str, Any]]
 ) -> tuple[str | None, str | None]:
     """The clinical and the carrier status recorded for ``member`` for the indication at
-    ``position``: what the indication states for it, and for indication 1 also the member's own
-    (``overrides``, the manifest's ``family.members``, then the PED). None where none is."""
+    ``position``: what the indication states for it, and for the manifest's only indication also
+    the member's own (``overrides``, the manifest's ``family.members``, then the PED). None where
+    none is."""
     stated = manifest.indications[position].members.get(member.iid)
     clinical: str | None = stated.clinical_status if stated is not None else None
     carrier: str | None = (
         stated.carrier_status or ("carrier" if stated.carrier_type else None) if stated is not None else None
     )
-    if position == 0:
+    if takes_members_own_statuses(len(manifest.indications)):
         override = overrides.get(member.iid, {})
         clinical = clinical or override.get("clinical_status") or (
             member.clinical_status if member.clinical_status != "unknown" else None

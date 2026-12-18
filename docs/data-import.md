@@ -2041,14 +2041,16 @@ datasets:
 ```
 
 `indications` lists what the family is analysed for, in order: the first is indication 1. A family
-has at most one; validation refuses a manifest that names more (`manifest_indications_too_many`).
+has at most five; validation refuses a manifest that names more (`manifest_indications_too_many`).
 An indication's `roi` is its region of interest: a gene (its symbol, an Ensembl gene or transcript
 ID, or a RefSeq accession) or a region such as `chr7:117480025-117668665`. The import looks a gene
 up in the assembly of the import's project, or else of the existing family, on its chromosome
 before a copy on an ALT contig, as the family page does. A manifest that names indications makes
 them the family's (`family_indications`): each with its label (without one, its region's), its
 region and its inheritance model, and each member of the package's PED with its statuses for the
-indication and its role as the affected parent or the index (`family_indication_members`). The PGT
+indication and its role as the affected parent or the index (`family_indication_members`). A
+manifest's only indication starts from the members' own statuses; beside another, none does: each
+holds only what it states and what its model derives (the owner's decision of 2026-12-18). The PGT
 embryo calls and the NIPT coverage check read the indications' regions, so after such an import
 each indication has the region the manifest names or none:
 
@@ -3518,7 +3520,7 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `manifest_schema_version_unsupported` | `schema_version` is not 1. |
 | `dataset_vcf_index_missing` | A compressed VCF has no `.tbi`, `.csi` or `.idx`. |
 | `manifest_relationship_unknown_member` | A `family.relationships` entry names someone in neither the PED nor `family.add_members`. |
-| `manifest_indications_too_many` | The manifest names more indications than a family has (one). |
+| `manifest_indications_too_many` | The manifest names more indications than a family has (five). |
 | `manifest_indication_member_unknown` | An indication's `members` names someone in neither the PED nor `family.add_members`. |
 | `dataset_vcf_sample_unknown` | The phased family VCF has a sample column no member is, such as an affected relative or a PGT index the PED lacks: add it as a member with **Correct…** in Deliveries, or leave the haplotypes out of the import. |
 | `ped_file_missing` | The package folder holds no PED at its top (`<family>.ped`). A PGT folder whose only PED is the pipeline's `ped/combined.ped` needs the family's PED put at its top: the couple, the embryos (`role=embryo`) and the index ([PGT package](#4-package-layout-and-manifest)). |

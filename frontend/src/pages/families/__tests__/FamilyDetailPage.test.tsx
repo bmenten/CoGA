@@ -400,8 +400,9 @@ describe('FamilyDetailPage', () => {
       screen.getByRole('link', { name: /small variants/i })
     ).toHaveAttribute('href', '/families/F1/small-variants?project_id=p1');
     // The indication is editable from the family dashboard for admins.
-    expect(screen.getByRole('button', { name: 'Edit indication' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit indication 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove indication 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add indication' })).toBeInTheDocument();
     // The members are read until an administrator turns the table into the editor.
     expect(screen.queryByLabelText('Carrier status for S1')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit members' })).toBeInTheDocument();
@@ -2030,7 +2031,7 @@ describe('FamilyDetailPage', () => {
       queryClient,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit indication' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit indication 1' }));
     fireEvent.change(screen.getByLabelText('Region of interest gene or locus'), { target: { value: ' BRCA2 ' } });
     fireEvent.change(screen.getByLabelText('Inheritance model'), { target: { value: 'AR' } });
     // A carrier type only once the member is a carrier.
@@ -2045,6 +2046,7 @@ describe('FamilyDetailPage', () => {
       project_id: 'p1',
       indications: [
         {
+          position: 1,
           label: 'GENE1',
           roi_query: 'BRCA2',
           inheritance_model: 'AR',

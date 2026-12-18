@@ -17,7 +17,13 @@ from .family_metadata_context import (
     FamilyMetadataContext,
     _resolve_family_assembly,
 )
-from .family_indications import Indication, IndicationMember, indication_label, write_family_indications
+from .family_indications import (
+    Indication,
+    IndicationMember,
+    indication_label,
+    takes_members_own_statuses,
+    write_family_indications,
+)
 from .roi_gene_lookup import resolve_roi
 from .stored_values import dict_or_empty
 
@@ -229,8 +235,8 @@ async def _member_statuses(
     session: AsyncSession, *, family_uuid: str, bundle: FamilyPackageBundle
 ) -> dict[str, dict[str, Any]]:
     """The package's members' own statuses, as the import left them (``family_members``, written
-    before): every member an indication lists, and the statuses indication 1 takes (the owner's
-    decision B9)."""
+    before): every member an indication lists, and the statuses the manifest's only indication
+    takes (``takes_members_own_statuses``)."""
     rows = (
         await session.execute(
             text(
@@ -260,7 +266,7 @@ def _indication_members(
     indication: ManifestIndication, *, base: Mapping[str, Mapping[str, Any]], derived: Mapping[str, Mapping[str, Any]]
 ) -> tuple[IndicationMember, ...]:
     """The members of ``base`` as ``indication`` lists them: each with the statuses ``base``
-    gives it (the member's own for indication 1, none for another), the statuses the indication
+    gives it (the member's own for a manifest's only indication, none otherwise), the statuses the indication
     states for it over them, the statuses its model derives (``derived``) where it is still
     unknown, and the role the indication gives it, the affected parent or an index."""
     roles = {
@@ -336,9 +342,10 @@ async def _apply_manifest_indications(
 ) -> list[FamilyImportValidationIssue]:
     """Make the indications the manifest names the family's: each with its region of interest,
     its inheritance model, and each of the package's members with its statuses for it and its
-    role (``_indication_members``). Indication 1 takes the members' own statuses (the owner's
-    decision B9); the statuses an indication's model derives (``_manifest_indication_statuses``)
-    go into the indication only, never into the members' own.
+    role (``_indication_members``). The manifest's only indication takes the members' own
+    statuses, and none does beside another (``takes_members_own_statuses``); the statuses an
+    indication's model derives (``_manifest_indication_statuses``) go into the indication only,
+    never into the members' own.
     The indications are the manifest's whole: one whose region does not resolve, or that names
     none, has none, since the PGT calls and the NIPT coverage check read an indication's region
     and the one the family had need not be the one this package is for. The warnings returned
@@ -352,6 +359,7 @@ async def _apply_manifest_indications(
     held = await _family_roi_rows(session, context.family_id)
     own = await _member_statuses(session, family_uuid=context.family_uuid, bundle=bundle)
     derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
+    base = own if takes_members_own_statuses(len(bundle.manifest.indications)) else {sample_id: {} for sample_id in own}
     indications: list[Indication] = []
     issues: list[FamilyImportValidationIssue] = []
     for number, (indication, statuses) in enumerate(zip(bundle.manifest.indications, derived, strict=True), start=1):
@@ -367,11 +375,7 @@ async def _apply_manifest_indications(
                 roi_query=roi_query,
                 roi=roi,
                 inheritance_model=indication.inheritance_model,
-                members=_indication_members(
-                    indication,
-                    base=own if number == 1 else {sample_id: {} for sample_id in own},
-                    derived=statuses,
-                ),
+                members=_indication_members(indication, base=base, derived=statuses),
             )
         )
     await write_family_indications(session, context.family_uuid, indications)

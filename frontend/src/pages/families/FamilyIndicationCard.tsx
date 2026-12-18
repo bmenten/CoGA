@@ -4,33 +4,33 @@ import { useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
 import type { FamilyIndicationsUpdate } from '../../lib/apiSchema.generated';
-import type { ApiFamilyRecord } from '../../lib/apiTypes';
+import type { ApiFamilyIndication, ApiFamilyRecord } from '../../lib/apiTypes';
 import { getErrorMessage } from '../../lib/errorMessage';
 import {
-  INHERITANCE_MODELS,
-  firstIndication,
+  MAX_INDICATIONS,
   indicationDraft,
-  indicationUpdate,
+  indicationsWith,
+  indicationsWithout,
+  newIndicationDraft,
   type IndicationDraft,
-  type IndicationMemberStatuses,
 } from '../../lib/familyIndication';
 import { routePath } from '../../lib/routePath';
 import { familyQueryKey } from '../../lib/useFamilyRecord';
 import { formatRegion } from './familyDetailHelpers';
+import IndicationEditForm from './IndicationEditForm';
 
 type Status = { tone: 'success' | 'error'; message: string };
 
-const PGT_ROLE_LABELS: Record<NonNullable<IndicationMemberStatuses['pgt_role']>, string> = {
-  affected_parent: 'Affected parent',
-  index: 'Index',
-};
+export const NEW_INDICATION_NOTE =
+  'Every member starts unknown for this indication: set the statuses its disorder gives them. With more than one indication, none takes the members’ own statuses; indication 1’s may have come from the PED, so check them for its disorder too.';
 
 /**
- * What the family is analysed for: its indication (label, region of interest and inheritance
- * model), with the region as the link to the chromosome view and, in a PGT family, to the ROI
- * marker review. An administrator edits it: the region, the model and each member's statuses
- * for its disorder, which the embryo calls and the haplotype colours read
- * (`PUT /families/{id}/indications`).
+ * What the family is analysed for: its indications (label, region of interest and inheritance
+ * model, at most `MAX_INDICATIONS`), each region a link to the chromosome view and, in a PGT
+ * family, to the ROI marker review of that indication. An administrator edits them one at a time:
+ * the region, the model and each member's statuses for its disorder, which the embryo calls and
+ * the haplotype colours read. Each save sends the family's whole list
+ * (`PUT /families/{id}/indications`), each indication with the position it had.
  */
 export default function FamilyIndicationCard({
   family,
@@ -39,16 +39,15 @@ export default function FamilyIndicationCard({
   hasEmbryos,
   onSaved,
 }: {
-  family: ApiFamilyRecord;
+  family: Pick<ApiFamilyRecord, 'family_id' | 'members' | 'indications'>;
   projectId: string | undefined;
   canEdit: boolean;
   hasEmbryos: boolean;
-  /** Called after a save: the calls and colours read the indication's statuses. */
+  /** Called after a save: the calls and colours read the indications' statuses. */
   onSaved: () => Promise<unknown>;
 }) {
   const queryClient = useQueryClient();
-  const indication = firstIndication(family);
-  const roi = indication?.roi ?? null;
+  const { indications } = family;
   const [draft, setDraft] = useState<IndicationDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
@@ -71,226 +70,132 @@ export default function FamilyIndicationCard({
     }
   };
 
-  const setMember = (sampleId: string, change: Partial<IndicationMemberStatuses>) =>
-    setDraft((current) =>
-      current
-        ? { ...current, members: { ...current.members, [sampleId]: { ...current.members[sampleId], ...change } } }
-        : current,
+  const edit = (next: IndicationDraft) => {
+    setStatus(null);
+    setDraft(next);
+  };
+
+  /** One indication on its line: its label and model, its region and, for an administrator, its
+   * edit and removal. */
+  const indicationLine = (indication: ApiFamilyIndication) => {
+    const roi = indication.roi;
+    return (
+      <>
+        <span className="family-roi-link">
+          {indications.length > 1 ? `${indication.position}. ` : ''}
+          {indication.label}
+          {indication.inheritance_model && <span className="family-roi-region"> · {indication.inheritance_model}</span>}
+        </span>
+        {roi ? (
+          <Link
+            to={routePath`/families/${family.family_id}/chromosome/${roi.chr}?start=${Math.max(
+              0,
+              roi.start - 1_000_000,
+            )}&end=${roi.end + 1_000_000}${raw(projectQuery ? `&${projectQuery}` : '')}`}
+            className="family-roi-link"
+            title={`Open ${roi.label} in chromosome view`}
+          >
+            {formatRegion(roi)}
+          </Link>
+        ) : (
+          indication.roi_query && (
+            <span className="family-workspace-card-subtitle">
+              Region {indication.roi_query} not found on the assembly
+            </span>
+          )
+        )}
+        {/* Phased markers only exist for a PGT case, so the review link only appears where
+            there is something to review. */}
+        {roi && hasEmbryos && (
+          <Link
+            to={routePath`/families/${family.family_id}/roi-markers/${indication.position}${raw(projectQuery ? `?${projectQuery}` : '')}`}
+            className="family-roi-link family-roi-markers-link"
+            title="Review all phased markers across the ROI ± 1 Mb"
+          >
+            Review ROI markers →
+          </Link>
+        )}
+        {canEdit && !draft && (
+          <span className="inline-actions">
+            <button
+              type="button"
+              className="button-ghost"
+              aria-label={`Edit indication ${indication.position}`}
+              onClick={() => edit(indicationDraft(family.members, indication))}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              className="button-ghost"
+              aria-label={`Remove indication ${indication.position}`}
+              onClick={() =>
+                save(
+                  indicationsWithout(indications, indication.position, projectId),
+                  `Indication ${indication.position} removed.`,
+                )
+              }
+              disabled={busy}
+            >
+              Remove
+            </button>
+          </span>
+        )}
+      </>
     );
+  };
 
   return (
     <article className="surface-card-flat family-workspace-card family-workspace-card--roi">
-      <div className="family-workspace-card-head">
+      {/* One indication on the title's line, as a fact rather than a section; several each on a
+          line of its own. */}
+      <div className="family-workspace-card-head family-indication-list">
         <div className="family-roi-headline">
-          <h2 className="section-title">Indication</h2>
-          {indication ? (
-            <span className="family-roi-link">
-              {indication.label}
-              {indication.inheritance_model && (
-                <span className="family-roi-region"> · {indication.inheritance_model}</span>
-              )}
-            </span>
-          ) : (
+          <h2 className="section-title">{indications.length > 1 ? 'Indications' : 'Indication'}</h2>
+          {indications.length === 1 ? (
+            indicationLine(indications[0])
+          ) : indications.length === 0 ? (
             <span className="family-workspace-card-subtitle">No indication set</span>
-          )}
-          {roi ? (
-            <Link
-              to={routePath`/families/${family.family_id}/chromosome/${roi.chr}?start=${Math.max(
-                0,
-                roi.start - 1_000_000,
-              )}&end=${roi.end + 1_000_000}${raw(projectQuery ? `&${projectQuery}` : '')}`}
-              className="family-roi-link"
-              title={`Open ${roi.label} in chromosome view`}
-            >
-              {formatRegion(roi)}
-            </Link>
-          ) : (
-            indication?.roi_query && (
-              <span className="family-workspace-card-subtitle">
-                Region {indication.roi_query} not found on the assembly
-              </span>
-            )
-          )}
-          {/* Phased markers only exist for a PGT case, so the review link only appears where
-              there is something to review. */}
-          {indication && roi && hasEmbryos && (
-            <Link
-              to={routePath`/families/${family.family_id}/roi-markers/${indication.position}${raw(projectQuery ? `?${projectQuery}` : '')}`}
-              className="family-roi-link family-roi-markers-link"
-              title="Review all phased markers across the ROI ± 1 Mb"
-            >
-              Review ROI markers →
-            </Link>
-          )}
+          ) : null}
         </div>
+        {indications.length > 1 &&
+          indications.map((indication) => (
+            <div className="family-roi-headline" key={indication.position}>
+              {indicationLine(indication)}
+            </div>
+          ))}
       </div>
       {canEdit && (
         <div className="family-roi-admin">
           {draft ? (
             <>
-              <div className="family-roi-edit">
-                <input
-                  type="text"
-                  value={draft.label}
-                  onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-                  placeholder="Label (e.g. the disorder)"
-                  disabled={busy}
-                  aria-label="Indication label"
-                />
-                <input
-                  type="text"
-                  value={draft.roiQuery}
-                  onChange={(e) => setDraft({ ...draft, roiQuery: e.target.value })}
-                  placeholder="Gene or locus (e.g. BRCA1)"
-                  disabled={busy}
-                  aria-label="Region of interest gene or locus"
-                />
-                <select
-                  value={draft.inheritanceModel}
-                  onChange={(e) =>
-                    setDraft({ ...draft, inheritanceModel: e.target.value as IndicationDraft['inheritanceModel'] })
-                  }
-                  disabled={busy}
-                  aria-label="Inheritance model"
-                >
-                  <option value="">No inheritance model</option>
-                  {INHERITANCE_MODELS.map((model) => (
-                    <option key={model} value={model}>
-                      {model}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="data-table-shell data-table-shell--fit">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Member</th>
-                      <th>Clinical status</th>
-                      <th>Carrier status</th>
-                      <th>Carrier type</th>
-                      <th>PGT role</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {family.members.map(({ sample_id: sampleId, role }) => {
-                      const member = draft.members[sampleId];
-                      return (
-                        <tr key={sampleId}>
-                          <td>
-                            {sampleId} <span className="table-subtle">{role}</span>
-                          </td>
-                          <td>
-                            <select
-                              value={member.clinical_status}
-                              onChange={(e) =>
-                                setMember(sampleId, {
-                                  clinical_status: e.target.value as IndicationMemberStatuses['clinical_status'],
-                                })
-                              }
-                              disabled={busy}
-                              aria-label={`${sampleId} clinical status`}
-                            >
-                              <option value="unknown">Unknown</option>
-                              <option value="unaffected">Unaffected</option>
-                              <option value="affected">Affected</option>
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              value={member.carrier_status}
-                              onChange={(e) =>
-                                setMember(sampleId, {
-                                  carrier_status: e.target.value as IndicationMemberStatuses['carrier_status'],
-                                })
-                              }
-                              disabled={busy}
-                              aria-label={`${sampleId} carrier status`}
-                            >
-                              <option value="unknown">Unknown</option>
-                              <option value="not_carrier">Not a carrier</option>
-                              <option value="carrier">Carrier</option>
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              value={member.carrier_type ?? ''}
-                              onChange={(e) =>
-                                setMember(sampleId, {
-                                  carrier_type: (e.target.value || null) as IndicationMemberStatuses['carrier_type'],
-                                })
-                              }
-                              disabled={busy || member.carrier_status !== 'carrier'}
-                              aria-label={`${sampleId} carrier type`}
-                            >
-                              <option value="">—</option>
-                              <option value="obligate">Obligate</option>
-                              <option value="proven">Proven</option>
-                              <option value="reported">Reported</option>
-                              <option value="inferred">Inferred</option>
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              value={member.pgt_role ?? ''}
-                              onChange={(e) =>
-                                setMember(sampleId, {
-                                  pgt_role: (e.target.value || null) as IndicationMemberStatuses['pgt_role'],
-                                })
-                              }
-                              disabled={busy}
-                              aria-label={`${sampleId} PGT role`}
-                            >
-                              <option value="">—</option>
-                              {Object.entries(PGT_ROLE_LABELS).map(([value, label]) => (
-                                <option key={value} value={value}>
-                                  {label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <div className="family-roi-edit">
-                <button
-                  type="button"
-                  onClick={() => save(indicationUpdate(draft, projectId), 'Indication saved.')}
-                  disabled={busy}
-                >
-                  Save
-                </button>
-                <button type="button" className="button-ghost" onClick={() => setDraft(null)} disabled={busy}>
-                  Cancel
-                </button>
-              </div>
+              <h3 className="report-subheading">
+                {draft.position === null ? 'New indication' : `Edit indication ${draft.position}`}
+              </h3>
+              {draft.position === null && indications.length > 0 && (
+                <p className="status-note">{NEW_INDICATION_NOTE}</p>
+              )}
+              <IndicationEditForm
+                draft={draft}
+                members={family.members}
+                busy={busy}
+                onChange={setDraft}
+                onSave={() => save(indicationsWith(indications, draft, projectId), 'Indication saved.')}
+                onCancel={() => setDraft(null)}
+              />
             </>
           ) : (
-            <div className="family-roi-edit">
-              <button
-                type="button"
-                className="button-ghost"
-                onClick={() => {
-                  setStatus(null);
-                  setDraft(indicationDraft(family.members, indication));
-                }}
-              >
-                {indication ? 'Edit indication' : 'Add indication'}
-              </button>
-              {indication && (
+            indications.length < MAX_INDICATIONS && (
+              <div className="family-roi-edit">
                 <button
                   type="button"
                   className="button-ghost"
-                  onClick={() => save({ indications: [], project_id: projectId ?? null }, 'Indication removed.')}
-                  disabled={busy}
+                  onClick={() => edit(newIndicationDraft(family.members, indications.length))}
                 >
-                  Remove
+                  Add indication
                 </button>
-              )}
-            </div>
+              </div>
+            )
           )}
           {status && (
             <div className={`status-note ${status.tone === 'success' ? 'status-note--success' : 'status-note--error'}`}>
