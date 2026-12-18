@@ -10,7 +10,7 @@ import {
   describeEmbryoCall,
   describeEmbryoQc,
   describeInherited,
-  describeMixedHomologsRule,
+  describeQcGateRules,
   describeNoCall,
   describePgtInputs,
   describePgtMembers,
@@ -131,7 +131,7 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
             <p className="report-paragraph">
               Each embryo’s phasing QC at the ROI was checked against these thresholds:{' '}
               {describeQcThresholds(analysis.rules.qc_thresholds)}. A call that did not meet them carries a warning and
-              stands as called. {describeMixedHomologsRule(analysis.rules.qc_thresholds)}
+              stands as called. {describeQcGateRules(analysis.rules)}
             </p>
           ) : null}
           {analysis.indications.map((indication) => (

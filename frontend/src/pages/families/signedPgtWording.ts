@@ -17,6 +17,7 @@ import type {
   PgtMemberOut,
   PgtQcThresholdsOut,
   PgtRegionOfInterestOut,
+  PgtRulesOut,
 } from '../../lib/apiSchema.generated';
 import {
   BLOCKS_OUTDATED_WARNING,
@@ -24,7 +25,8 @@ import {
   describeQcFindings,
   describeQcSides,
   formatQcRate,
-  mixedHomologsWarning,
+  gatedSides,
+  qcGateWarnings,
   segregationStateLabel,
   sexUnknownWarning,
 } from '../../lib/embryoSegregation';
@@ -90,16 +92,12 @@ export const describeNoCall = (
 ): string | null => {
   if (embryo.call !== 'uninformative') return null;
   if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
-  if (embryo.mixed_homologs.length) {
-    return mixedHomologsWarning(
-      embryo.mixed_homologs.map((side) => ({
-        side,
-        discordance: embryo.qc ? (side === 'paternal' ? embryo.qc.paternal_discordance : embryo.qc.maternal_discordance) : null,
-        markers: embryo.qc ? (side === 'paternal' ? embryo.qc.paternal_markers : embryo.qc.maternal_markers) : null,
-      })),
-      analysis.rules.qc_thresholds.max_marker_discordance,
-    );
-  }
+  const gates = qcGateWarnings({
+    mixedHomologs: gatedSides(embryo, 'mixed_homologs'),
+    markersOffBlock: gatedSides(embryo, 'markers_off_block'),
+    maxMarkerDiscordance: analysis.rules.qc_thresholds.max_marker_discordance,
+  });
+  if (gates.length) return gates.join(' ');
   if (embryo.sex_dependent) {
     return sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female });
   }
@@ -117,7 +115,8 @@ const describeSideMarkers = (total: number, left: number, right: number, side: s
 
 /**
  * An embryo's phasing QC at the ROI: "40 informative sites, Mendelian error rate 2.5% (1 of 40);
- * informative markers 22 paternal (10 left, 12 right of the ROI), …".
+ * informative markers 22 paternal (10 left, 12 right of the ROI), …; markers off one homolog …;
+ * markers near the ROI off the block 0% of 12 paternal, …".
  */
 export const describeEmbryoQc = (qc: PgtEmbryoQcOut): string => {
   const sites = qc.informative_sites;
@@ -130,7 +129,11 @@ export const describeEmbryoQc = (qc: PgtEmbryoQcOut): string => {
     'paternal',
   )}, ${describeSideMarkers(qc.maternal_markers, qc.maternal_markers_left, qc.maternal_markers_right, 'maternal')}; markers off one homolog ${formatQcRate(
     qc.paternal_discordance,
-  )} paternal, ${formatQcRate(qc.maternal_discordance)} maternal`;
+  )} paternal, ${formatQcRate(qc.maternal_discordance)} maternal; markers near the ROI off the block ${formatQcRate(
+    qc.paternal_block_discordance,
+  )} of ${qc.paternal_block_markers.toLocaleString()} paternal, ${formatQcRate(
+    qc.maternal_block_discordance,
+  )} of ${qc.maternal_block_markers.toLocaleString()} maternal`;
 };
 
 /**
@@ -146,15 +149,20 @@ export const describeQcThresholds = (thresholds: PgtQcThresholdsOut): string =>
   ]);
 
 /**
- * The one QC measure that decides a call rather than warning beside it, as the record froze it:
+ * The two QC measures that decide a call rather than warn beside it, as the record froze them:
  * "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off
- * one homolog (or two either side of one crossover), over at least 20 of them, was not called:
- * it may carry both of that parent's homologs."
+ * one homolog (or two either side of one crossover), over at least 20 of them, was not called: …
+ * Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its
+ * haplotype block there, over at least 20 of them: …"
  */
-export const describeMixedHomologsRule = (thresholds: PgtQcThresholdsOut): string =>
-  `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${formatQcRate(
-    thresholds.max_marker_discordance,
-  )} off one homolog (or two either side of one crossover), over at least ${thresholds.min_discordance_markers.toLocaleString()} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.`;
+export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_flank: flank }: PgtRulesOut): string => {
+  const maximum = formatQcRate(thresholds.max_marker_discordance);
+  const markers = thresholds.min_discordance_markers.toLocaleString();
+  return (
+    `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${maximum} off one homolog (or two either side of one crossover), over at least ${markers} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. ` +
+    `Nor was one whose markers within ${(flank / 1000).toLocaleString()} kb of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI.`
+  );
+};
 
 /**
  * An embryo's QC verdict as signed: that its phasing QC at the ROI met the thresholds, did not

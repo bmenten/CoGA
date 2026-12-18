@@ -114,6 +114,14 @@ class PgtEmbryoQcOut(BaseModel):
     # parent, high where its markers mix both, as where it carries both (a trisomy).
     paternal_discordance: float = 0.0
     maternal_discordance: float = 0.0
+    # Each side's markers within ``rules.recombination_flank`` of the ROI that the embryo's block
+    # over them names a homolog for, and the share of those that name the other one
+    # (``pgt_embryo_qc.block_discordance``): near 0 where the block at the ROI is read as its
+    # markers there read it, high where it names a homolog they do not.
+    paternal_block_markers: int = 0
+    maternal_block_markers: int = 0
+    paternal_block_discordance: float = 0.0
+    maternal_block_discordance: float = 0.0
 
 
 class PgtEmbryoQcFindingOut(BaseModel):
@@ -165,6 +173,11 @@ class PgtEmbryoOut(BaseModel):
     # at least ``min_discordance_markers`` markers): the embryo may carry both, as in a
     # trisomy, which its blocks cannot show, so it is not called (``call`` uninformative).
     mixed_homologs: List[PgtParentSide] = Field(default_factory=list)
+    # The parental sides the call reads whose markers near the ROI disagree with the embryo's
+    # block there (``qc`` block discordance above ``rules.qc_thresholds.max_marker_discordance``,
+    # over at least ``min_discordance_markers`` markers): the block may name the wrong homolog at
+    # the ROI, so the embryo is not called (``call`` uninformative).
+    markers_off_block: List[PgtParentSide] = Field(default_factory=list)
 
 
 class PgtHaplotypeSourceOut(BaseModel):
@@ -199,7 +212,9 @@ class PgtQcThresholdsOut(BaseModel):
     # is a warning.
     min_markers_per_flank: int
     # A parental side the call reads whose markers' discordance is above this, over at least
-    # ``min_discordance_markers`` of them, mixes both homologs: the embryo is not called.
+    # ``min_discordance_markers`` of them, mixes both homologs; one whose markers near the ROI
+    # are off the embryo's block by more than this share, over as many, has its block read wrong
+    # there. Either way the embryo is not called.
     max_marker_discordance: float
     min_discordance_markers: int
 

@@ -14,8 +14,8 @@ from backend.app.services.clickhouse_variant_ids import build_small_variant_id
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services import (
     clickhouse_variant_storage,
-    haplotype_block_builder,
     haplotype_block_storage,
+    haplotype_segmentation,
     structural_variant_upload,
     variant_upload_files,
     variant_upload_service,
@@ -382,60 +382,6 @@ def test_an_sv_upload_names_a_format_of_its_own_or_holds_a_record() -> None:
     assert (empty.value.status_code, empty.value.detail) == (400, "No valid structural variant records found")
 
 
-def test_segregation_haplotype_switch_requires_repeated_evidence(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(haplotype_block_builder, "SEGREGATION_HAPLOTYPE_SWITCH_MIN_MARKERS", 2)
-    monkeypatch.setattr(haplotype_block_builder, "SEGREGATION_HAPLOTYPE_SWITCH_MIN_SPAN", 10)
-
-    state = haplotype_block_builder._empty_segregation_side_state()
-    assert (
-        haplotype_block_builder._observe_segregation_haplotype(
-            state,
-            chrom="1",
-            start=100,
-            hap="0",
-        )
-        == (100, "0")
-    )
-    assert (
-        haplotype_block_builder._observe_segregation_haplotype(
-            state,
-            chrom="1",
-            start=120,
-            hap="1",
-        )
-        is None
-    )
-    assert (
-        haplotype_block_builder._observe_segregation_haplotype(
-            state,
-            chrom="1",
-            start=130,
-            hap="0",
-        )
-        is None
-    )
-    assert (
-        haplotype_block_builder._observe_segregation_haplotype(
-            state,
-            chrom="1",
-            start=200,
-            hap="1",
-        )
-        is None
-    )
-    assert (
-        haplotype_block_builder._observe_segregation_haplotype(
-            state,
-            chrom="1",
-            start=215,
-            hap="1",
-        )
-        == (200, "1")
-    )
-
-
 @pytest.mark.asyncio
 async def test_glimpse2_upload_stores_haplotype_blocks_separate_from_snv_rows(
     monkeypatch: pytest.MonkeyPatch,
@@ -791,8 +737,8 @@ async def test_glimpse2_upload_derives_child_haplotype_blocks_from_parental_segr
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     inserted_haplotype_rows = []
-    monkeypatch.setattr(haplotype_block_builder, "SEGREGATION_HAPLOTYPE_SWITCH_MIN_MARKERS", 1)
-    monkeypatch.setattr(haplotype_block_builder, "SEGREGATION_HAPLOTYPE_SWITCH_MIN_SPAN", 0)
+    # Every site's own homolog: no switch penalty.
+    monkeypatch.setattr(haplotype_segmentation, "SWITCH_PENALTY", 0)
 
     async def fake_count_family_small_variants(*_args, **_kwargs):
         return 0

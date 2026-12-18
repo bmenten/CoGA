@@ -7,6 +7,7 @@ import {
   combinedCallBasis,
   embryoClassificationsAt,
   indicationNotCalledReason,
+  markersOffBlockWarning,
   mixedHomologsWarning,
   qcVerdictWarning,
   segregationStateLabel,
@@ -20,6 +21,8 @@ import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.g
 /** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
 const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embryoClass }) => {
   const qcWarning = qcVerdictWarning(embryoClass.qcVerdict, embryoClass.qcNotCountedReason);
+  // A QC gate left the embryo uncalled: its own chip says why, not the generic one.
+  const gated = embryoClass.mixedHomologs.length > 0 || embryoClass.markersOffBlock.length > 0;
   return (
     <>
       <InfoTip
@@ -36,6 +39,16 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           label={mixedHomologsWarning(embryoClass.mixedHomologs, embryoClass.maxMarkerDiscordance)}
         >
           ⚠ both homologs
+        </InfoTip>
+      )}
+      {/* The markers near the ROI name another homolog of a parent the call reads than the
+          embryo's block there: the block may be read wrong, so it is not called. */}
+      {embryoClass.markersOffBlock.length > 0 && (
+        <InfoTip
+          className="segregation-warning"
+          label={markersOffBlockWarning(embryoClass.markersOffBlock, embryoClass.maxMarkerDiscordance)}
+        >
+          ⚠ markers off block
         </InfoTip>
       )}
       {/* The phasing QC at the ROI does not meet its thresholds, or was not counted: a warning
@@ -70,10 +83,7 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           ⚠ sex unknown
         </InfoTip>
       )}
-      {embryoClass.uninformative &&
-        !embryoClass.recombinationNearRoi &&
-        !embryoClass.sexDependent &&
-        !embryoClass.mixedHomologs.length && (
+      {embryoClass.uninformative && !embryoClass.recombinationNearRoi && !embryoClass.sexDependent && !gated && (
           <InfoTip
             className="segregation-warning"
             label={

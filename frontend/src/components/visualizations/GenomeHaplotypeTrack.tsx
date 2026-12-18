@@ -14,7 +14,7 @@ import { getRenderableHaplotypeLanes, type HaplotypeMemberLike } from '../../lib
 import {
   describeIndicationRisks,
   indicationRiskKindForLane,
-  mixedHomologsWarnings,
+  uncalledWarnings,
   readIndicationRisks,
   worstIndicationState,
   type TrackIndication,
@@ -208,7 +208,7 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
   // without an indication read on the chromosomes drawn none was assessed. With several, the
   // border shows the worst, as the family page reads an embryo's calls together.
   const shownRiskState = isError ? 'unavailable' : (worstIndicationState(risks) ?? 'not_assessed');
-  const mixedWarnings = mixedHomologsWarnings(risks);
+  const uncalledNotes = uncalledWarnings(risks);
 
   // The accessible name: whose haplotypes, where, and each indication's risk state at its ROI.
   // A load in flight claims no risk state, and a failed one says so.
@@ -220,8 +220,8 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
     const shown = `${subject}${segments.length ? '' : ': no data'}`;
     if (!risks.length) return `${shown}; ${describeIndicationRisks(risks)}`;
     const outdatedNote = blocksOutdated ? `; ${BLOCKS_OUTDATED_WARNING}` : '';
-    const mixedNote = mixedWarnings.map((warning) => `; ${warning}`).join('');
-    return `${shown}; ${describeIndicationRisks(risks)}${outdatedNote}${mixedNote}`;
+    const uncalledNote = uncalledNotes.map((warning) => `; ${warning}`).join('');
+    return `${shown}; ${describeIndicationRisks(risks)}${outdatedNote}${uncalledNote}`;
   })();
 
   return (
@@ -241,9 +241,9 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
           Outdated blocks: no risk state
         </div>
       )}
-      {!isLoading && !isError && mixedWarnings.length > 0 && (
-        <div className="viz-marker-truncated viz-marker-error" role="note" title={mixedWarnings.join(' ')}>
-          Both homologs of a parent: no risk state
+      {!isLoading && !isError && uncalledNotes.length > 0 && (
+        <div className="viz-marker-truncated viz-marker-error" role="note" title={uncalledNotes.join(' ')}>
+          Not called at the ROI: no risk state
         </div>
       )}
     </div>

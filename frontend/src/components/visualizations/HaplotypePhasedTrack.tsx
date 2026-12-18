@@ -23,7 +23,7 @@ import {
 import {
   describeIndicationRisks,
   indicationRiskKindForLane,
-  mixedHomologsWarnings,
+  uncalledWarnings,
   readIndicationRisks,
   worstIndicationState,
   type TrackIndication,
@@ -671,7 +671,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     : hasRegion
       ? (worstIndicationState(risks) ?? 'not_assessed')
       : 'not_assessed';
-  const mixedWarnings = mixedHomologsWarnings(risks);
+  const uncalledNotes = uncalledWarnings(risks);
 
   // The accessible name: whose haplotypes, where, and each indication's risk state at its ROI.
   // A load in flight claims no risk state and a failed one says so.
@@ -692,7 +692,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
       `${subject}${hasSegments ? '' : ': no data'}` +
       `; ${risk}${markerNote}` +
       (blocksOutdated ? `; ${BLOCKS_OUTDATED_WARNING}` : '') +
-      mixedWarnings.map((warning) => `; ${warning}`).join('')
+      uncalledNotes.map((warning) => `; ${warning}`).join('')
     );
   })();
 
@@ -722,9 +722,9 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
           Outdated blocks: no risk state
         </div>
       )}
-      {hasRegion && !isLoading && !haplotypeError && mixedWarnings.length > 0 && (
-        <div className="viz-marker-truncated viz-marker-error" role="note" title={mixedWarnings.join(' ')}>
-          Both homologs of a parent: no risk state
+      {hasRegion && !isLoading && !haplotypeError && uncalledNotes.length > 0 && (
+        <div className="viz-marker-truncated viz-marker-error" role="note" title={uncalledNotes.join(' ')}>
+          Not called at the ROI: no risk state
         </div>
       )}
       {showMarkers && markersError && !haplotypeError && (

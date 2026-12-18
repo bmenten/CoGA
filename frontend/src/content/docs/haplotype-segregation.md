@@ -44,6 +44,15 @@ and each embryo's call are **computed** from the phased genotypes and the pedigr
 
 Use the dots to confirm that a breakpoint is real before you trust an embryo call.
 
+**How the blocks are read.** At each site where it can be read, an embryo's genotype names the homolog
+it inherited from a parent; genotyping and imputation noise makes some sites name the other one. So the
+blocks are not read site by site: each parent's side is read as the one run of homologs that disagrees
+with the fewest sites, a switch counting as 100 of them. A switch lies at the first site read on the
+other homolog, and a stray site, or a short run of them, neither moves a switch nor makes one. A short
+stretch on the other homolog (up to about 200 sites) stays inside the block around it; near the ROI the
+markers are checked against the block (see [Markers near the ROI off the
+block](#markers-near-the-roi-off-the-block)).
+
 ### Phase switches in a parent
 
 A switch error in a parent's statistical phasing swaps that parent's two haplotypes from one site on.
@@ -269,6 +278,9 @@ These warnings can sit next to the badge:
 - **⚠ both homologs** — the embryo's markers at the ROI mix both of a parent's homologs, so it is not
   called (see [Markers that mix both of a parent's homologs](#markers-that-mix-both-of-a-parents-homologs)).
   Its tooltip gives the share of markers off one homolog and the threshold.
+- **⚠ markers off block** — the embryo's markers near the ROI disagree with its block there, so it is
+  not called (see [Markers near the ROI off the block](#markers-near-the-roi-off-the-block)). Its
+  tooltip gives the share of markers off the block and the threshold.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI (the embryo is not recorded as a child of
   the couple, or the ROI and its flanks hold more sites than the marker review reads), so the call was
   not checked against the thresholds. That is not a pass.
@@ -364,8 +376,8 @@ So each side's markers over the ROI and 1 Mb on each side get a **discordance**:
 the best reading of the window as one homolog, or two with one crossover between (so a crossover alone
 does not raise it). Where it is **above 10%, over at least 20 markers, on a parent's side the call
 reads**, the embryo is not called: it reads *Uninformative* with **⚠ both homologs**, whatever its
-blocks say, and its haplotype tracks show no risk state. This is the one QC measure that changes a call
-rather than warning beside it (the owner's decision of 2026-10-30): a call made from one homolog when
+blocks say, and its haplotype tracks show no risk state. This is one of the two QC measures that change a
+call rather than warn beside it (the owner's decision of 2026-10-30): a call made from one homolog when
 the embryo carries both could be a false *Unaffected*. Read the embryo's copy-number and APCAD tracks,
 as for any aneuploidy. **Sign out report** freezes each side's discordance and the threshold.
 
@@ -380,6 +392,19 @@ The threshold is provisional, like the others. On a real PGT family's embryos, a
 homolog of a parent stayed well under 10% wherever it had markers, while a chromosome carrying both of
 the mother's homologs read above it nearly everywhere. The laboratory director and QA are to confirm
 it.
+
+### Markers near the ROI off the block
+
+The blocks are read from all of an embryo's sites along the chromosome. Where noise misplaces a switch,
+or a short stretch on the other homolog is read through, a block can name a homolog at the ROI that the
+markers there do not. So each side's markers within 250 kb of the ROI are compared with the block over
+each of them (a crossover the blocks show there does not count). Where **more than 10% of them, over at
+least 20 markers, on a parent's side the call reads**, are off the block, the embryo is not called: it
+reads *Uninformative* with **⚠ markers off block**, and its haplotype tracks show no risk state (the
+owner's decision of 2026-12-18). The call would otherwise read a homolog its own markers at the ROI do
+not bear out. Read its phased markers at the ROI; markers that disagree near the ROI often come from a
+noisy sample, so read its copy-number track too. **Sign out report** freezes each side's share and the
+number of markers. The threshold is provisional, like the others.
 
 ---
 

@@ -26,8 +26,9 @@ from .data_scope import normalize_chromosome
 
 # A child's switch belongs to a cluster when it lies within this span of the cluster's
 # first switch. The children's switches at one phase switch spread out, as each child's
-# switch is placed where its own run of agreeing sites begins, which noise delays: in an
-# example family the clusters spread up to 1.8 Mb.
+# switch lies at its own first site read on the other homolog (``haplotype_segmentation``),
+# which noise moves: in two example families the clusters spread a median of 41 and 319 kb,
+# and up to 1.3 and 1.6 Mb.
 PHASE_SWITCH_CLUSTER_SPAN = 2_000_000
 # A cluster is read as a phase switch only when fewer than this many clusters of its size
 # and spread are expected by chance from the children's other switches on the chromosome.

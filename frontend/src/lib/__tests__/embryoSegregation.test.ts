@@ -8,7 +8,9 @@ import {
   embryoClassificationsAt,
   formatQcRate,
   indicationNotCalledReason,
+  markersOffBlockWarning,
   mixedHomologsWarning,
+  qcGateWarnings,
   qcVerdictWarning,
   segregationStateLabel,
   sexUnknownWarning,
@@ -62,6 +64,7 @@ describe('embryoClassificationsAt', () => {
       qcNotCountedReason: 'the embryo is not recorded as a child of the couple',
       blocksOutdated: false,
       mixedHomologs: [],
+      markersOffBlock: [],
       maxMarkerDiscordance: 0.1,
     });
     expect(out.get('E_GAP')).toMatchObject({ state: 'uninformative', uninformative: true, roiNotCovered: true });
@@ -263,6 +266,10 @@ describe('markers mixing both homologs of a parent', () => {
     maternal_markers_right: 40,
     paternal_discordance: 0.01,
     maternal_discordance: 0.475,
+    paternal_block_markers: 0,
+    maternal_block_markers: 0,
+    paternal_block_discordance: 0,
+    maternal_block_discordance: 0,
   };
 
   it('reads the mixed sides with their discordance and the threshold the analysis states', () => {
@@ -303,5 +310,42 @@ describe('markers mixing both homologs of a parent', () => {
     ).toBe(
       "This embryo's markers at the ROI mix both of the father's and the mother's homologs (the father's 20% of 30 markers off one homolog, or two either side of one crossover): it may carry both, as in a trisomy of this chromosome, which its haplotype blocks cannot show, so no call is made. Read its copy-number and APCAD tracks.",
     );
+  });
+
+  it('reads the sides whose markers near the ROI are off the block, with their own measure', () => {
+    const offBlock = { ...qc, maternal_discordance: 0.02, maternal_block_markers: 88, maternal_block_discordance: 0.955 };
+    const off = classify(
+      analysis([embryo({ sample: 'E_OFF', call: 'uninformative', qc: offBlock, markers_off_block: ['maternal'] })]),
+    ).get('E_OFF')!;
+    expect(off.uninformative).toBe(true);
+    expect(off.mixedHomologs).toEqual([]);
+    expect(off.markersOffBlock).toEqual([{ side: 'maternal', discordance: 0.955, markers: 88 }]);
+    expect(qcGateWarnings(off)).toEqual([
+      "This embryo's markers near the ROI disagree with its haplotype block on the mother's side (95.5% of 88 markers off the block; above 10%): the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.",
+    ]);
+  });
+
+  it('says whose sides are off the block, and gives both gates where both hold an embryo', () => {
+    expect(
+      markersOffBlockWarning(
+        [
+          { side: 'paternal', discordance: 0.25, markers: 40 },
+          { side: 'maternal', discordance: null, markers: null },
+        ],
+        null,
+      ),
+    ).toBe(
+      "This embryo's markers near the ROI disagree with its haplotype block on the father's and the mother's sides (the father's 25% of 40 markers off the block): the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.",
+    );
+    const both = {
+      mixedHomologs: [{ side: 'maternal' as const, discordance: 0.475, markers: 80 }],
+      markersOffBlock: [{ side: 'maternal' as const, discordance: 0.955, markers: 88 }],
+      maxMarkerDiscordance: 0.1,
+    };
+    expect(qcGateWarnings(both)).toEqual([
+      mixedHomologsWarning(both.mixedHomologs, 0.1),
+      markersOffBlockWarning(both.markersOffBlock, 0.1),
+    ]);
+    expect(qcGateWarnings({ mixedHomologs: [], markersOffBlock: [], maxMarkerDiscordance: 0.1 })).toEqual([]);
   });
 });

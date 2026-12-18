@@ -156,6 +156,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/haplotype_ibd_matching.py": 94.0,
     "backend/app/services/haplotype_lineage_service.py": 91.0,  # (94.6, 2026-11-03)
     "backend/app/services/haplotype_pedigree.py": 95.0,
+    "backend/app/services/haplotype_segmentation.py": 97.0,  # (100.0)
     # (89.6 measured locally: haplotype block view assembly, phasing summary, and tracks)
     "backend/app/services/haplotype_view_service.py": 86.0,
     "backend/app/services/hash_chain.py": 97.0,  # (100.0, 2026-11-03)

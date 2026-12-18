@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
 import { membersForIndication } from '../../lib/familyIndication';
 import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
-import { useMixedHomologEmbryos } from '../../lib/useMixedHomologEmbryos';
+import { useUncalledEmbryos } from '../../lib/useUncalledEmbryos';
 import type { ViewerRoi } from './ViewerTrackBlock';
 import { roiOnAssembly } from './viewerShared';
 
@@ -17,11 +17,12 @@ export interface ViewerIndication extends TrackIndication {
 
 const NO_INDICATIONS: ApiFamilyRecord['indications'] = [];
 const NO_MEMBERS: ApiFamilyMember[] = [];
-const NO_MIXED_HOMOLOGS: ReadonlyMap<string, string> = new Map();
+const NO_UNCALLED: ReadonlyMap<string, string> = new Map();
 
 /**
  * The family's indications, in order, each with its members' statuses for its disorder and the
- * embryos its calls leave uncalled for markers mixing both of a parent's homologs.
+ * embryos its calls leave uncalled for markers mixing both of a parent's homologs or off their
+ * block.
  */
 export const useViewerIndications = (
   familyId: string,
@@ -30,7 +31,7 @@ export const useViewerIndications = (
 ): ViewerIndication[] => {
   const indications = family?.indications ?? NO_INDICATIONS;
   const members = family?.members ?? NO_MEMBERS;
-  const mixedHomologs = useMixedHomologEmbryos(
+  const uncalled = useUncalledEmbryos(
     familyId,
     indications.some((indication) => roiOnAssembly(indication.roi, assemblyId)) &&
       members.some((member) => String(member.role || '').toLowerCase() === 'embryo'),
@@ -43,9 +44,9 @@ export const useViewerIndications = (
         inheritanceModel: indication.inheritance_model ?? null,
         region: roiOnAssembly(indication.roi, assemblyId),
         members: membersForIndication(members, indication),
-        mixedHomologs: mixedHomologs.get(indication.position) ?? NO_MIXED_HOMOLOGS,
+        uncalled: uncalled.get(indication.position) ?? NO_UNCALLED,
       })),
-    [assemblyId, indications, members, mixedHomologs],
+    [assemblyId, indications, members, uncalled],
   );
 };
 

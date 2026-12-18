@@ -150,7 +150,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
   it("reads no risk state for an embryo whose markers mix both of a parent's homologs, and says why", async () => {
     const warning = "This embryo's markers at the ROI mix both of the father's homologs: no call is made.";
     const { container } = renderWithClient(
-      track({ chr: '1', start: 400, end: 600 }, { mixedHomologs: new Map([['CHILD', warning]]) }),
+      track({ chr: '1', start: 400, end: 600 }, { uncalled: new Map([['CHILD', warning]]) }),
     );
 
     expect(
@@ -160,7 +160,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
     ).toBeInTheDocument();
     // Read from the blocks alone, the child is affected / at risk.
     expect(container.querySelector('[data-risk-state]')?.getAttribute('data-risk-state')).toBe('uninformative');
-    expect(screen.getByRole('note')).toHaveTextContent('Both homologs of a parent: no risk state');
+    expect(screen.getByRole('note')).toHaveTextContent('Not called at the ROI: no risk state');
     expect(screen.getByRole('note')).toHaveAttribute('title', warning);
   });
 
@@ -233,7 +233,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
           label: 'Disorder B',
           region: { chr: '2', start: 400, end: 600 },
           members: TRIO,
-          mixedHomologs: new Map([['CHILD', warning]]),
+          uncalled: new Map([['CHILD', warning]]),
         }),
       ]),
     );

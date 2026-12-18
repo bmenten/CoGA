@@ -658,11 +658,15 @@ analysis at each of the family's indications, the object the family page reads i
     (recombinations);
   - per embryo, its phasing QC at the ROI, counted over the same window as the ROI marker review:
     informative sites, Mendelian errors and their rate, the sites read on each parent's side (in
-    all and on each ROI flank), and the share of each side's markers off one homolog, or two either
-    side of one crossover;
+    all and on each ROI flank), the share of each side's markers off one homolog, or two either
+    side of one crossover, and, of each side's markers within 250 kb of the ROI, the ones its
+    blocks name a homolog for and the share of those off its block;
   - the parental sides whose markers mix both of that parent's homologs (`mixed_homologs`): the
     embryo is then not called, since it may carry both, as in a trisomy, which its blocks cannot
     show;
+  - the parental sides whose markers within 250 kb of the ROI disagree with its block there
+    (`markers_off_block`): the embryo is then not called, since its block may name the wrong
+    homolog at the ROI;
   - that QC's verdict against the thresholds of `services/pgt_embryo_qc.py` (`qc_verdict`: `pass`;
     `warning`, naming each measure that does not meet its threshold, with its value and the
     threshold; or `not_counted` when no QC was counted, which is no pass), with the parental sides
@@ -1692,14 +1696,19 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   genome overview and the chromosome view show each member's risk state from the browser's
   implementation of the same rules, which the parity cases pin but do not prove equal on every
   input.
-- One QC measure gates an embryo call; the others only warn. The QC is counted over the ROI and
+- Two QC measures gate an embryo call; the others only warn. The QC is counted over the ROI and
   1 Mb on each side, each flank apart (left and right of the ROI); the ROI's own sites count on
   neither.
-  - **Gate.** An embryo whose markers there, on a parental side the call reads, mix both of that
-    parent's homologs (a discordance above 10 % over at least 20 markers, `mixed_homolog_sides` in
-    `services/pgt_embryo_qc.py`) is not called: it reads as uninformative, whatever its blocks say
-    (the owner's decision of 2026-10-30). This is a safety net, not an aneuploidy check: two copies
-    of one homolog leave the markers in agreement, and a trisomy away from the ROI is not looked at.
+  - **Gate: both homologs.** An embryo whose markers there, on a parental side the call reads, mix
+    both of that parent's homologs (a discordance above 10 % over at least 20 markers,
+    `mixed_homolog_sides` in `services/pgt_embryo_qc.py`) is not called: it reads as uninformative,
+    whatever its blocks say (the owner's decision of 2026-10-30). This is a safety net, not an
+    aneuploidy check: two copies of one homolog leave the markers in agreement, and a trisomy away
+    from the ROI is not looked at.
+  - **Gate: markers off the block.** An embryo whose markers within 250 kb of the ROI, on a
+    parental side the call reads, disagree with its block there (more than 10 % of at least 20
+    markers off it, `off_block_sides`) is not called either (the owner's decision of 2026-12-18):
+    its block may name the wrong homolog at the ROI.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of
     `services/pgt_embryo_qc.py` (at least 50 informative sites, a Mendelian error rate of at most
     2 %, at least 6 markers on each flank of the ROI on each parental side the call reads), or whose
