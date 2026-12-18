@@ -86,13 +86,14 @@ Ondertekenen gaat via **`POST /api/families/{id}/report/sign-out`**. De service 
 0. **Poort 0 — de referentie is gevalideerd.** Staat de assembly van de familie niet in `VALIDATED_ASSEMBLIES` (standaard alleen `GRCh38`), of is er geen, dan weigert de backend (`409`, `gate = "assembly_scope"`). Die weigering is niet te erkennen of te omzeilen. De pagina's tonen zo'n familie als *Not validated for clinical use*, en het rapport biedt geen ondertekenknop aan (`TF-06`, gevaar H12).
 1. **Poort 0b — er wordt niet naar de familie geschreven** (hieronder). Ook niet te erkennen.
 2. **Het snapshot samenstellen:** de familiecontext, het annotatiemanifest, de driftcontrole, de sample-QC, de sequencing-QC met de gebruikte grenzen, de importstatus, alle gerapporteerde reviews met hun bevroren bewijs, en wat de analyse bekeek (`signed_record_sections.py`; elke sectie in *Het bevroren snapshot*). Daarna worden de importjobs nog eens nagekeken (poort 0b).
-3. **Poort 1 — drift** (hieronder).
-4. **Poort 2 — sample-QC** (hieronder).
-5. **Poort 3 — onvolledige import** en **poort 3b — een pakketmap die na de import wijzigde** (hieronder).
-6. **Poort 4 — afwijkende repeat- of Paraphase-calls zonder review** (hieronder).
-7. **Versie en keten vastleggen** onder een slot per familie, zodat twee gelijktijdige ondertekeningen elkaar niet storen.
-8. **De hashes en de rapportcode berekenen** onder één slot voor alle ondertekeningen (`report-code`). Heeft een ander record die code al, dan wordt opnieuw ondertekend, een microseconde later; dat verandert de inhoudshash en dus de code. Dan wordt de nieuwe rij **toegevoegd** aan `report_signouts` als volgende versie.
-9. **Een klinisch auditevent schrijven** (`sign_out`), met de rapportcode, in dezelfde transactie.
+3. **Poort 0c — de PGT-indicaties** (hieronder). Niet te erkennen; de ondertekenaar bevestigt de indicaties.
+4. **Poort 1 — drift** (hieronder).
+5. **Poort 2 — sample-QC** (hieronder).
+6. **Poort 3 — onvolledige import** en **poort 3b — een pakketmap die na de import wijzigde** (hieronder).
+7. **Poort 4 — afwijkende repeat- of Paraphase-calls zonder review** (hieronder).
+8. **Versie en keten vastleggen** onder een slot per familie, zodat twee gelijktijdige ondertekeningen elkaar niet storen.
+9. **De hashes en de rapportcode berekenen** onder één slot voor alle ondertekeningen (`report-code`). Heeft een ander record die code al, dan wordt opnieuw ondertekend, een microseconde later; dat verandert de inhoudshash en dus de code. Dan wordt de nieuwe rij **toegevoegd** aan `report_signouts` als volgende versie.
+10. **Een klinisch auditevent schrijven** (`sign_out`), met de rapportcode, in dezelfde transactie.
 
 **Erkennen.** De bevindingen van poort 1, 2, 3, 3b en 4 erkent de ondertekenaar met een reden (zonder reden `422`). Erkenning en reden worden in het snapshot, en dus in de hash, bevroren en in het auditevent opgenomen.
 
@@ -141,6 +142,17 @@ Na het snapshot kijkt de ondertekening de importjobs opnieuw na. Een import die 
 De rapportpagina toont beide weigeringen als *Not signed out.*, zonder dialoog.
 
 **Waar in de code:** `_refuse_while_family_is_written` en `_refuse_if_import_started` in `report_signout_service.py`; `try_share_family_variant_writes` in `family_variant_write_lock.py`.
+
+### Poort 0c — de PGT-indicaties zijn volledig en bevestigd
+
+Alleen een record dat de PGT-embryocalls bevat (`pgt_analysis`), gaat langs deze poort; elk ander passeert ze zonder vraag (REQ-PGT-014; beslissingen van de eigenaar van 2026-12-17 en 2026-12-18).
+
+- `409` (`gate = "pgt_indications_incomplete"`), niet te erkennen, zolang de familie geen indicatie heeft, zolang een indicatie geen regio of interest heeft (geen ingesteld, of haar zoekterm niet gevonden op de assembly) of geen overervingsmodel dat de haplotypes volgen (geen vastgelegd, of mitochondriaal), of zolang de PGT-analyse niet kon worden opgebouwd. De melding noemt elke onvolledige indicatie; de ondertekenaar vult ze eerst aan op de familiepagina.
+- Anders `409` (`gate = "pgt_indications_confirmation"`) met elke indicatie zoals de embryocalls ze lezen (`indications`: de positie, de naam, de regio of interest, het overervingsmodel en de leden met hun statussen voor die aandoening) en `concerns_fingerprint`. De dialoog *Confirm the indications* somt ze op; *Confirm and sign out* stuurt de vingerafdruk terug (`indications_confirmation_fingerprint`), zoals een erkenning dat doet (*Wat een erkenning dekt*).
+
+CoGA kan niet weten of een indicatie van de aanvraag ontbreekt, of een status voor de verkeerde aandoening werd ingevuld: de ondertekenaar bevestigt dat dit precies de indicaties van de aanvraag zijn. Het record bevriest dat ze bevestigd werden (`indications_confirmed`) en het auditevent de vingerafdruk; de ondertekende weergave zegt het (`TF-06`, gevaar H5).
+
+**Waar in de code:** `confirm_pgt_indications` in `signout_indications.py`; `indication_lacks` in `pgt_analysis.py`; de dialoog in `frontend/src/pages/families/IndicationsConfirmationDialog.tsx`.
 
 ### Poort 1 — geen onverklaarde drift
 
@@ -268,15 +280,16 @@ De ondertekenaar reviewt de bevindingen, of erkent ze met een reden (`acknowledg
 
 ### Wat een erkenning dekt
 
-Een erkenning dekt precies de bevindingen die haar dialoog toonde. Elke `409` van poort 1, 2, 3, 3b en 4 geeft daarvoor `concerns_fingerprint` mee: een SHA-256 over de canonieke JSON (gesorteerde sleutels) van de poort en haar bevindingen zoals de `409` ze opsomt, elke lijst gesorteerd. De bevindingen per poort:
+Een erkenning dekt precies de bevindingen die haar dialoog toonde. Elke `409` van poort 1, 2, 3, 3b en 4, en de bevestiging van poort 0c, geeft daarvoor `concerns_fingerprint` mee: een SHA-256 over de canonieke JSON (gesorteerde sleutels) van de poort en haar bevindingen zoals de `409` ze opsomt, elke lijst gesorteerd. De bevindingen per poort:
 
 - drift: `drifted`, `structural_drifted` en `finding_drifted`;
 - sample-QC: de vijf groepen (`failed_checks`, `unverifiable_checks`, `nipt_failed_checks`, `cnipt_concerns`, `warning_checks`);
 - onvolledige import: `import_incomplete` en `import_unfinished`, elk zonder zijn `at` (de melding noemt het tijdstip; de jobs en de datasets zeggen welke mislukking het is);
 - een pakketmap die na de import wijzigde: `package_source_changes`, elke wijziging die de poort doet waarschuwen (één per analyse), zonder `detected_at` (dezelfde wijziging later opnieuw gevonden is dezelfde bevinding);
-- afwijkende calls zonder review: `unreviewed_findings`.
+- afwijkende calls zonder review: `unreviewed_findings`;
+- de PGT-indicaties: `indications`.
 
-Er zit geen tijdstip in, en niets dat verandert terwijl de bevindingen gelijk blijven: dezelfde bevindingen geven dezelfde vingerafdruk. De dialoog stuurt de vingerafdruk terug met de erkenning (`drift_concerns_fingerprint`, `qc_concerns_fingerprint`, `import_incomplete_concerns_fingerprint`, `package_source_change_concerns_fingerprint`, `unreviewed_findings_concerns_fingerprint`). De ondertekening leest de poort opnieuw en vergelijkt. Ze krijgt:
+Er zit geen tijdstip in, en niets dat verandert terwijl de bevindingen gelijk blijven: dezelfde bevindingen geven dezelfde vingerafdruk. De dialoog stuurt de vingerafdruk terug met de erkenning (`drift_concerns_fingerprint`, `qc_concerns_fingerprint`, `import_incomplete_concerns_fingerprint`, `package_source_change_concerns_fingerprint`, `unreviewed_findings_concerns_fingerprint`, en met de bevestiging `indications_confirmation_fingerprint`). De ondertekening leest de poort opnieuw en vergelijkt. Ze krijgt:
 
 - de vingerafdruk van de bevindingen van nu: de erkenning dekt ze;
 - een andere (een bevinding kwam erbij, verdween of veranderde nadat de dialoog ze toonde): opnieuw `409`, met de bevindingen zoals ze nu zijn, hun vingerafdruk en `concerns_changed: true`. Er wordt niets geschreven (geen ondertekende versie, geen auditevent). De dialoog toont de bevindingen opnieuw, zegt waarom (*Nothing was signed out: the concerns changed after this dialog listed them …*), maakt het veld voor de reden leeg en vraagt een nieuwe reden, die hij met de nieuwe vingerafdruk stuurt;
@@ -287,9 +300,9 @@ Zo wordt een bevinding die opdook nadat de dialoog ze toonde, nooit ongezien mee
 - Een poort zonder bevindingen vraagt geen vingerafdruk. Een erkenning van bevindingen die intussen verdwenen, erkent niets.
 - De poorten worden in volgorde gelezen. Een wijziging bij een eerdere poort wordt daar eerst geweigerd; de erkenningen die al gegeven waren, gaan mee naar de volgende poging.
 - Het auditevent van de ondertekening legt dezelfde vingerafdrukvelden vast, `null` voor een poort zonder bevindingen.
-- Het snapshot bevriest de bevindingen zelf (de driftsecties, `sample_qc`, de importstatus, `package_source_changes`, de lijst van poort 4), en het auditevent de groepen van de sample-QC. Zo is elke vingerafdruk uit het record na te rekenen. Het snapshot bevat zelf geen vingerafdruk: de bevindingen die het bevriest, zijn die waartegen de ondertekening de vingerafdruk controleerde.
+- Het snapshot bevriest de bevindingen zelf (de driftsecties, `sample_qc`, de importstatus, `package_source_changes`, de lijst van poort 4, de indicaties in `pgt_analysis`), en het auditevent de groepen van de sample-QC. Zo is elke vingerafdruk uit het record na te rekenen. Het snapshot bevat zelf geen vingerafdruk: de bevindingen die het bevriest, zijn die waartegen de ondertekening de vingerafdruk controleerde.
 
-**Waar in de code:** `concerns_fingerprint`, `_gate_refusal` en `_refuse_unless_shown` in `report_signout_service.py`; `ReportSignoutRequest` in `backend/app/schemas/traceability.py`; de dialogen in `frontend/src/pages/families/reportSignOut.tsx`.
+**Waar in de code:** `concerns_fingerprint`, `gate_refusal` en `refuse_unless_shown` in `signout_gates.py`; `ReportSignoutRequest` in `backend/app/schemas/traceability.py`; de dialogen in `frontend/src/pages/families/reportSignOut.tsx`.
 
 ## Het bevroren snapshot
 
@@ -326,6 +339,7 @@ Zo wordt een bevinding die opdook nadat de dialoog ze toonde, nooit ongezien mee
 | `unreviewed_findings` | De lijst van poort 4: elk repeatlocus en elke Paraphase-regio met een afwijkende call en geen review, met elk afwijkend lid en zijn status, en een sectie die niet gelezen kon worden (REQ-TRACE-016) |
 | `version`, `generated_at`, `signed_out_by` | De versie, het tijdstip en de ondertekenaar |
 | `acknowledged_drift`, `acknowledged_qc`, `acknowledged_import_incomplete`, `acknowledged_package_source_change`, `acknowledged_unreviewed_findings` | Of de ondertekenaar de bevindingen van poort 1, 2, 3, 3b en 4 erkende. Alleen `true` als die poort zonder erkenning zou weigeren |
+| `indications_confirmed` | Of de ondertekenaar de PGT-indicaties bevestigde (poort 0c); `false` voor een record zonder de PGT-embryocalls |
 | `drift_acknowledgement_reason`, `qc_acknowledgement_reason`, `import_incomplete_acknowledgement_reason`, `package_source_change_acknowledgement_reason`, `unreviewed_findings_acknowledgement_reason` | De reden van elke erkenning; leeg (`null`) zonder erkenning |
 
 De elf van `members` tot `package_intake` leest `signed_record_sections.py`, elk in een eigen savepoint (een deel van de transactie dat apart kan mislukken).

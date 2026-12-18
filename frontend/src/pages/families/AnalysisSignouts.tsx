@@ -27,7 +27,7 @@ const checkWords = (
   if (check.data.matches) return 'The family’s data still match it.';
   return (
     <>
-      <strong>⚠ Changed since sign-out:</strong> {describeReportSections(check.data.changed_sections)}.
+      <strong>⚠ Changed since sign-out:</strong> {describeReportSections(check.data)}.
     </>
   );
 };

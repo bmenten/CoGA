@@ -349,9 +349,11 @@ def test_a_worker_keeps_at_most_max_kept_checks_records_of_a_fingerprint_per_sec
 
     kept = check._KEPT_CHECKS._entries
     assert len(kept) == check.MAX_KEPT_CHECKS
-    fingerprints = next(iter(kept.values())).task.result()
-    assert set(fingerprints) == set(check.REPORT_CONTENT_SECTIONS) - {check.PACKAGE_SOURCE_SECTION}
-    assert all(value is None or len(value) == 64 for value in fingerprints.values())
+    prints = next(iter(kept.values())).task.result()
+    assert set(prints.sections) == set(check.REPORT_CONTENT_SECTIONS) - {check.PACKAGE_SOURCE_SECTION}
+    assert all(value is None or len(value) == 64 for value in prints.sections.values())
+    # A record without the PGT embryo calls keeps no indication's fingerprint.
+    assert prints.indications == {}
     # The first family's record was let go: its next check builds it again.
     builds = world.builds
     _check(signed, family_id="FAM0")

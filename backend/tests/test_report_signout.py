@@ -3055,6 +3055,7 @@ _SIGNED_SNAPSHOT = {
     "package_source_change_acknowledgement_reason": None,
     "acknowledged_unreviewed_findings": False,
     "unreviewed_findings_acknowledgement_reason": None,
+    "indications_confirmed": False,
 }
 _SIGNED_CONTENT_HASH = rss.canonical_hash(_SIGNED_SNAPSHOT)
 _SIGNED_ROW_HASH = rss.chain_row_hash(
@@ -4243,27 +4244,54 @@ def test_a_pgt_familys_sign_out_freezes_its_embryo_calls_into_the_hashed_record(
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
     captured = _capture_audit(monkeypatch)
     session = _Session()
-    out = asyncio.run(rss.sign_out_report(session, family_id="FAM1", user=_user()))
+    # The signer first confirms the indications the refusal lists (signout_indications).
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(rss.sign_out_report(session, family_id="FAM1", user=_user()))
+    assert refused.value.detail["gate"] == "pgt_indications_confirmation"
+    assert not [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
+    confirmation = refused.value.detail["concerns_fingerprint"]
+    out = asyncio.run(
+        rss.sign_out_report(
+            session, family_id="FAM1", user=_user(), indications_confirmation_fingerprint=confirmation
+        )
+    )
 
     [insert] = [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
     stored = json.loads(insert[1]["snapshot"])
     assert stored["pgt_analysis"] == _PGT_ANALYSIS
+    assert stored["indications_confirmed"] is True
     assert rss.canonical_hash(stored) == out["content_hash"]
     assert captured["after"]["not_captured"] == []
+    assert captured["after"]["indications_confirmation_fingerprint"] == confirmation
+    assert "PGT indications confirmed" in captured["summary"]
 
 
-def test_a_pgt_analysis_not_captured_at_sign_out_is_named_on_the_trail(monkeypatch) -> None:
+def test_a_family_without_the_pgt_embryo_calls_is_signed_out_with_no_confirmation(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     _no_sequencing_qc(monkeypatch)
-    unavailable = {"unavailable": "The PGT analysis's embryo results could not be read."}
-    _with_sections(monkeypatch, pgt_analysis=unavailable)
+    _with_sections(monkeypatch)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    session = _Session()
+    asyncio.run(rss.sign_out_report(session, family_id="FAM1", user=_user()))
 
-    gap = {"section": "pgt_analysis", "item": "PGT embryo results", "reason": unavailable["unavailable"]}
-    assert captured["after"]["not_captured"] == [gap]
-    assert out["not_captured"] == [gap]
-    assert "1 part(s) not captured" in captured["summary"]
+    [insert] = [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
+    assert json.loads(insert[1]["snapshot"])["indications_confirmed"] is False
+    assert captured["after"]["indications_confirmation_fingerprint"] is None
+
+
+def test_a_pgt_analysis_that_could_not_be_built_is_not_signed_out(monkeypatch) -> None:
+    # Its embryo calls, and the indications they were made for, cannot be frozen or confirmed.
+    _patch_common(monkeypatch, drifted_count=0)
+    _no_sequencing_qc(monkeypatch)
+    _with_sections(monkeypatch, pgt_analysis={"unavailable": "The PGT analysis's embryo results could not be read."})
+    session = _Session()
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(rss.sign_out_report(session, family_id="FAM1", user=_user()))
+
+    assert refused.value.status_code == 409
+    assert refused.value.detail["gate"] == "pgt_indications_incomplete"
+    assert "could not be built" in refused.value.detail["message"]
+    assert not [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
 
 
 def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monkeypatch) -> None:
@@ -4287,6 +4315,28 @@ def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monk
     )
     assert out["matches"] is False
     assert out["changed_sections"] == ["pgt_analysis"]
+    assert out["changed_indications"] == [1]
+
+
+def test_signout_check_names_the_indications_whose_embryo_calls_changed(monkeypatch) -> None:
+    # Two indications signed; after sign-out only the second's call changes, and a third is added.
+    _patch_check(monkeypatch, reviews=[_REVIEW])
+    second = copy.deepcopy(_PGT_ANALYSIS["indications"][0])
+    second.update(position=2, label="GENE2")
+    two = copy.deepcopy(_PGT_ANALYSIS)
+    two["indications"].append(second)
+    _with_sections(monkeypatch, pgt_analysis=two)
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
+
+    changed = copy.deepcopy(two)
+    changed["indications"][1]["embryos"][0]["call"] = "carrier"
+    changed["indications"].append({**copy.deepcopy(second), "position": 3, "label": "GENE3"})
+    _with_sections(monkeypatch, pgt_analysis=changed)
+    out = asyncio.run(
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+    )
+    assert out["changed_sections"] == ["pgt_analysis"]
+    assert out["changed_indications"] == [2, 3]
 
 
 def test_signout_check_reads_embryo_calls_the_family_gained_since_sign_out_as_a_change(monkeypatch) -> None:
@@ -4300,6 +4350,7 @@ def test_signout_check_reads_embryo_calls_the_family_gained_since_sign_out_as_a_
         check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert (out["matches"], out["changed_sections"]) == (False, ["pgt_analysis"])
+    assert out["changed_indications"] == [1]
     assert out["not_captured"] == []
 
 
@@ -4312,6 +4363,7 @@ def test_signout_check_does_not_name_the_pgt_section_for_a_family_without_embryo
     )
     assert signed["pgt_analysis"] is None
     assert out["matches"] is True and out["changed_sections"] == []
+    assert out["changed_indications"] == []
 
 
 def test_signout_check_says_when_a_family_lost_the_embryo_calls_its_record_holds(monkeypatch) -> None:

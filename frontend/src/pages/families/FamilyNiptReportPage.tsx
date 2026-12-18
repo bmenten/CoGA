@@ -472,7 +472,7 @@ const FamilyNiptReportPage: React.FC = () => {
             {signedState === 'checking' ? 'Checking the family’s current data against it… ' : null}
             {signedState === 'matches' ? 'The family’s current data still matches it. ' : null}
             {signedState === 'changed'
-              ? `Changed since sign-out: ${describeReportSections(signoutCheck?.changed_sections ?? [])}. `
+              ? `Changed since sign-out: ${describeReportSections(signoutCheck)}. `
               : null}
             {signedState === 'unverified'
               ? 'Whether the family’s current data still matches it could not be checked. '

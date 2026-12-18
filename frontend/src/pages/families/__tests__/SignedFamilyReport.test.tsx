@@ -314,6 +314,7 @@ const SNAPSHOT: ReportSnapshot = {
   package_source_change_acknowledgement_reason: 'CRAM re-aligned from the same reads.',
   acknowledged_unreviewed_findings: true,
   unreviewed_findings_acknowledgement_reason: 'Not relevant to the referral.',
+  indications_confirmed: false,
 };
 
 const SIGNED_ENTRY = {

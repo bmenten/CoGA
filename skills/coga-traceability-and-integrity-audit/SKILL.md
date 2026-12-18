@@ -18,7 +18,7 @@ CoGA's IVDR boundary is _annotated VCF → closed, frozen analysis in CoGA_. The
 | Resolve EPD report code | `GET /api/report-codes/{code}` | Maps a report code to its family, analysis, and signed version (answers `404` if unknown or outside caller's projects). |
 | List signed versions | `GET /api/families/{family_id}/report/sign-outs` | All frozen sign-out versions for the family (append-only). |
 | Read frozen snapshot | `GET /api/families/{family_id}/report/sign-outs/{version}` | The exact frozen, content-hashed `ReportSnapshot` JSON (software version, git commit, reference/annotation manifest, members with tissues, findings, QC, gates, acknowledgements). |
-| Check live data vs. signed record | `GET /api/families/{family_id}/report/sign-out-check` | Recomputes sections from current data and lists any section that changed since sign-out. |
+| Check live data vs. signed record | `GET /api/families/{family_id}/report/sign-out-check` | Recomputes sections from current data and lists any section that changed since sign-out (`changed_sections`), and for a PGT family the indications whose embryo calls changed (`changed_indications`). |
 | Evidence / classification drift | `GET /api/families/{family_id}/classification-drift` | Compares each reviewed variant's frozen evidence snapshot against current data/annotations. |
 | Clinical audit trail | `GET /api/families/{family_id}/clinical-audit` | Hash-chained chronological record of clinical reviews, classifications, tags, and sign-outs. |
 | Annotation & tool manifest | `GET /api/families/{family_id}/annotation-manifest` | Tool and database versions extracted from VCF headers and package records. |

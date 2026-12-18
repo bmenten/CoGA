@@ -268,6 +268,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: declarative sign-out blocking gates shared by sign-out and its check)
     "backend/app/services/signout_gate_messages.py": 96.0,
     "backend/app/services/signout_gates.py": 97.0,
+    # (100.0 measured locally: the PGT indications a sign-out refuses or has the signer confirm)
+    "backend/app/services/signout_indications.py": 97.0,
     "backend/app/services/signout_queries.py": 97.0,
     # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate)
     "backend/app/services/signout_reviews.py": 97.0,

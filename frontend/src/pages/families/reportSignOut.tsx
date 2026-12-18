@@ -32,6 +32,7 @@ import {
   describeUnreviewedFinding,
 } from './signedReportRecord';
 import { describeSignedDrift, describeSignedStructuralDrift } from './signedDriftWording';
+import IndicationsConfirmationDialog, { type ConfirmedIndication } from './IndicationsConfirmationDialog';
 
 /** What a page that signs a family out holds of the sign-out (`useReportSignOut`). */
 export interface ReportSignOut {
@@ -130,6 +131,8 @@ type SignOutVars = {
   acknowledgeUnreviewed?: boolean;
   unreviewedReason?: string;
   unreviewedFingerprint?: string;
+  /** The PGT indications confirmed: the fingerprint of those the confirmation listed. */
+  indicationsFingerprint?: string;
 };
 
 type ShownConcerns = {
@@ -139,7 +142,8 @@ type ShownConcerns = {
   message: string;
 };
 
-type ActiveSignOutGate =
+/** A gate the signer acknowledges with a reason, in `SignOutGateDialog`. */
+type AcknowledgedGate =
   | (ShownConcerns & {
       kind: 'evidence_drift';
       drifted: SnapshotClassificationDrift[];
@@ -168,6 +172,14 @@ type ActiveSignOutGate =
       findings: SnapshotUnreviewedFinding[];
     });
 
+/** The PGT indications the signer confirms, in `IndicationsConfirmationDialog`. */
+type IndicationsConfirmation = ShownConcerns & {
+  kind: 'pgt_indications_confirmation';
+  indications: ConfirmedIndication[];
+};
+
+type ActiveSignOutGate = AcknowledgedGate | IndicationsConfirmation;
+
 interface GateDialogCopy {
   label: string;
   heading: string;
@@ -176,7 +188,7 @@ interface GateDialogCopy {
   reasonLabel: string;
 }
 
-const GATE_DIALOG_COPY: Record<ActiveSignOutGate['kind'], GateDialogCopy> = {
+const GATE_DIALOG_COPY: Record<AcknowledgedGate['kind'], GateDialogCopy> = {
   evidence_drift: {
     label: 'Evidence drift acknowledgement required',
     heading: 'Evidence drift — acknowledgement required',
@@ -215,7 +227,7 @@ const GATE_DIALOG_COPY: Record<ActiveSignOutGate['kind'], GateDialogCopy> = {
   },
 };
 
-const acknowledgeGateVars = (gate: ActiveSignOutGate, reason: string): SignOutVars => {
+const acknowledgeGateVars = (gate: AcknowledgedGate, reason: string): SignOutVars => {
   switch (gate.kind) {
     case 'evidence_drift':
       return { ...gate.vars, acknowledgeDrift: true, driftReason: reason, driftFingerprint: gate.fingerprint };
@@ -255,6 +267,25 @@ const parseGateRefusal = (
       error:
         (detail as { message?: string }).message ||
         'This family is outside the validated assembly scope.',
+    };
+  }
+  if (gate === 'pgt_indications_incomplete') {
+    return {
+      error:
+        (detail as { message?: string }).message ||
+        'Not signed out: an indication of this PGT family is incomplete. Complete it on the family page first.',
+    };
+  }
+  if (gate === 'pgt_indications_confirmation') {
+    const confirmation = detail as { message?: string; indications?: ConfirmedIndication[] };
+    return {
+      active: {
+        kind: 'pgt_indications_confirmation',
+        message: confirmation.message || 'Confirm that these are exactly the indications of the request.',
+        indications: confirmation.indications ?? [],
+        ...shownConcerns(detail),
+        vars,
+      },
     };
   }
   if (gate === 'import_in_progress' || gate === 'variant_writes_in_progress') {
@@ -363,7 +394,7 @@ const parseGateRefusal = (
   };
 };
 
-const GateConcernsBody: React.FC<{ gate: ActiveSignOutGate }> = ({ gate }) => {
+const GateConcernsBody: React.FC<{ gate: AcknowledgedGate }> = ({ gate }) => {
   switch (gate.kind) {
     case 'evidence_drift':
       return gate.drifted.length || gate.structuralDrifted.length || gate.findingDrifted.length ? (
@@ -480,7 +511,7 @@ const GateConcernsBody: React.FC<{ gate: ActiveSignOutGate }> = ({ gate }) => {
 };
 
 const SignOutGateDialog: React.FC<{
-  gate: ActiveSignOutGate;
+  gate: AcknowledgedGate;
   reason: string;
   isPending: boolean;
   onReasonChange: (value: string) => void;
@@ -586,6 +617,7 @@ export const useReportSignOut = (
         acknowledge_unreviewed_findings: vars.acknowledgeUnreviewed ?? false,
         unreviewed_findings_acknowledgement_reason: vars.unreviewedReason,
         unreviewed_findings_concerns_fingerprint: vars.unreviewedFingerprint,
+        indications_confirmation_fingerprint: vars.indicationsFingerprint,
         analysis_type: targetAnalysisType ?? undefined,
       };
       return (await api.post(apiPath`/families/${targetFamilyId}/report/sign-out`, body)).data;
@@ -658,31 +690,43 @@ export const useReportSignOut = (
     });
   };
 
-  const submitGateAcknowledgement = async () => {
+  const submitGateAcknowledgement = async (gate: AcknowledgedGate) => {
     const reason = gateReason.trim();
-    if (!reason || !activeGate) {
+    if (!reason) {
       return;
     }
-    await attemptSignOut(acknowledgeGateVars(activeGate, reason));
+    await attemptSignOut(acknowledgeGateVars(gate, reason));
+  };
+
+  const closeGate = () => {
+    setActiveGate(null);
+    setGateReason('');
   };
 
   return {
     signOut: handleSignOut,
     isPending: signOut.isPending,
     error: signOutError,
-    dialogs: activeGate ? (
+    dialogs: !activeGate ? null : activeGate.kind === 'pgt_indications_confirmation' ? (
+      <IndicationsConfirmationDialog
+        indications={activeGate.indications}
+        message={activeGate.message}
+        changed={activeGate.changed}
+        canConfirm={Boolean(activeGate.fingerprint)}
+        isPending={signOut.isPending}
+        onClose={closeGate}
+        onConfirm={() => void attemptSignOut({ ...activeGate.vars, indicationsFingerprint: activeGate.fingerprint })}
+      />
+    ) : (
       <SignOutGateDialog
         key={activeGate.kind}
         gate={activeGate}
         reason={gateReason}
         isPending={signOut.isPending}
         onReasonChange={setGateReason}
-        onClose={() => {
-          setActiveGate(null);
-          setGateReason('');
-        }}
-        onSubmit={() => void submitGateAcknowledgement()}
+        onClose={closeGate}
+        onSubmit={() => void submitGateAcknowledgement(activeGate)}
       />
-    ) : null,
+    ),
   };
 };

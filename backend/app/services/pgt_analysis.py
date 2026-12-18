@@ -105,6 +105,20 @@ def _region_of_interest(indication: FamilyIndicationOut) -> PgtRegionOfInterestO
     )
 
 
+def indication_lacks(
+    region: PgtRegionOfInterestOut | None, inheritance_model: str | None
+) -> tuple[str, ...]:
+    """What an indication lacks for its embryos to be called: a region of interest (none set,
+    or its query not found on the assembly), and a model the haplotypes trace (none recorded, or
+    mitochondrial). No model is assumed. Empty: it lacks nothing."""
+    lacks: list[str] = []
+    if region is None:
+        lacks.append("region_of_interest")
+    if normalize_inheritance(inheritance_model) == "unknown":
+        lacks.append("inheritance_model")
+    return tuple(lacks)
+
+
 # What an indication says of a member, in place of the member's own statuses.
 _INDICATION_STATUS_FIELDS = {"clinical_status", "carrier_status", "carrier_type", "carrier_evidence"}
 
@@ -314,9 +328,9 @@ async def _indication_analysis(
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
     )
-    if roi is None or normalize_inheritance(indication.inheritance_model) == "unknown":
-        # No region, or no model the haplotypes trace (none recorded, or mitochondrial): no
-        # disease haplotype is looked for, and no embryo is called. No model is assumed.
+    if roi is None or indication_lacks(roi, indication.inheritance_model):
+        # No region, or no model the haplotypes trace: no disease haplotype is looked for, and
+        # no embryo is called. No model is assumed.
         return analysis
     window = PgtWindowOut(chrom=roi.chrom, start=max(0, roi.start - ROI_WINDOW_FLANK), end=roi.end + ROI_WINDOW_FLANK)
     haplotypes = await get_family_haplotypes_response(

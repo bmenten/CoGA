@@ -14,6 +14,7 @@ import {
   describeNoCall,
   describePgtInputs,
   describePgtMembers,
+  describeRoiSpan,
   describeQcThresholds,
   describeSignedPhaseCorrections,
   describeSignedQcVerdict,
@@ -38,8 +39,8 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
       </h4>
       {roi && !notCalled ? (
         <p className="report-paragraph">
-          Each embryo’s call at the region of interest <strong>{roi.label}</strong> ({roi.chrom}:
-          {roi.start.toLocaleString()}–{roi.end.toLocaleString()}), as the family page showed it when version {version}{' '}
+          Each embryo’s call at the region of interest <strong>{roi.label}</strong> ({describeRoiSpan(roi)}), as the
+          family page showed it when version {version}{' '}
           was signed. Inheritance model: {indication.inheritance_model}.{' '}
           {analysis.inputs.blocks_outdated
             ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
@@ -120,6 +121,12 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
               The family had no indication when version {version} was signed, so no embryo was called.
             </p>
           )}
+          {record.indicationsConfirmed ? (
+            <p className="report-paragraph">
+              The signer of version {version} confirmed these indications, with their regions, models and members’
+              statuses, as exactly those of the request.
+            </p>
+          ) : null}
           {analysis.indications.some((indication) => indication.embryos.some((embryo) => embryo.qc_verdict)) ? (
             <p className="report-paragraph">
               Each embryo’s phasing QC at the ROI was checked against these thresholds:{' '}

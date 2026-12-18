@@ -183,6 +183,9 @@ async def sign_out_family_report_endpoint(
             unreviewed_findings_concerns_fingerprint=(
                 payload.unreviewed_findings_concerns_fingerprint if payload else None
             ),
+            indications_confirmation_fingerprint=(
+                payload.indications_confirmation_fingerprint if payload else None
+            ),
             project_id=project_id,
             analysis_type=payload.analysis_type if payload else None,
         )

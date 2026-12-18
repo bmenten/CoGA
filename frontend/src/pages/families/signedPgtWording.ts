@@ -16,6 +16,7 @@ import type {
   PgtInheritedHaplotypeOut,
   PgtMemberOut,
   PgtQcThresholdsOut,
+  PgtRegionOfInterestOut,
 } from '../../lib/apiSchema.generated';
 import {
   BLOCKS_OUTDATED_WARNING,
@@ -201,6 +202,10 @@ export const describePgtInputs = (analysis: PgtAnalysisOut): string => {
         .join('; ')}`
     : 'no recorded haplotype file';
 };
+
+/** Where an indication's region of interest lies: "7:30,500,000–30,600,000". */
+export const describeRoiSpan = (roi: Pick<PgtRegionOfInterestOut, 'chrom' | 'start' | 'end'>): string =>
+  `${roi.chrom}:${roi.start.toLocaleString()}–${roi.end.toLocaleString()}`;
 
 /** The members' statuses the disease haplotype was inferred from: "FATHER (father, affected)". */
 export const describePgtMembers = (members: PgtMemberOut[]): string | null =>

@@ -1,0 +1,157 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useReportSignOut } from '../reportSignOut';
+import { createTestQueryClient } from '../../../test/createTestQueryClient';
+
+// The sign-out of a record that holds the PGT embryo calls (signout_indications.py): refused while
+// an indication is incomplete, and signed only once the signer confirmed the indications listed,
+// by the fingerprint of the refusal that listed them (the owner's decisions of 2026-12-17).
+
+const apiMock = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock('../../../lib/api', () => ({ default: apiMock }));
+
+const FINGERPRINT = 'c'.repeat(64);
+const INDICATIONS = [
+  {
+    position: 1,
+    label: 'Disorder A',
+    region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 1_000, end: 2_000 },
+    inheritance_model: 'AD',
+    members: [{ sample: 'MOTHER', role: 'mother', sex: 'female', affected: true, clinical_status: 'affected' }],
+  },
+  {
+    position: 2,
+    label: 'Disorder B',
+    region_of_interest: { query: 'GENE2', label: 'GENE2', source: 'gene', chrom: 'X', start: 5_000, end: 6_000 },
+    inheritance_model: 'XLR',
+    members: [],
+  },
+];
+const refusal = (detail: Record<string, unknown>) => ({ response: { status: 409, data: { detail } } });
+const CONFIRMATION_409 = refusal({
+  gate: 'pgt_indications_confirmation',
+  message: 'Sign-out freezes the PGT embryo calls at these indications. Confirm that they are exactly the indications of the request.',
+  indications: INDICATIONS,
+  concerns_fingerprint: FINGERPRINT,
+  concerns_changed: false,
+});
+
+const SignOutHarness: React.FC<{ onSigned: (version: number) => void }> = ({ onSigned }) => {
+  const signOut = useReportSignOut('FAM1', onSigned, { readOnly: false, canSignOut: true });
+  return (
+    <>
+      <button type="button" onClick={signOut.signOut}>
+        Sign out
+      </button>
+      {signOut.error ? <p role="alert">{signOut.error}</p> : null}
+      {signOut.dialogs}
+    </>
+  );
+};
+
+const renderSignOut = (onSigned = vi.fn()) => {
+  render(
+    <QueryClientProvider client={createTestQueryClient()}>
+      <SignOutHarness onSigned={onSigned} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+};
+
+const posted = (): Array<Record<string, unknown>> =>
+  apiMock.post.mock.calls.map(([, body]) => body as Record<string, unknown>);
+
+describe('the sign-out of a PGT family’s embryo calls', () => {
+  beforeEach(() => {
+    apiMock.post.mockReset();
+  });
+
+  it('lists the indications with their regions, models and statuses, and signs out once they are confirmed', async () => {
+    apiMock.post.mockRejectedValueOnce(CONFIRMATION_409).mockResolvedValueOnce({ data: { version: 1 } });
+    const onSigned = vi.fn();
+    renderSignOut(onSigned);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm the indications' });
+    const items = within(within(dialog).getByRole('list', { name: 'Indications' })).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Indication 1: Disorder A — region of interest GENE1 (7:1,000–2,000), inheritance model AD. Members and their statuses for it: MOTHER (mother, affected).',
+      'Indication 2: Disorder B — region of interest GENE2 (X:5,000–6,000), inheritance model XLR. It lists no member’s status.',
+    ]);
+    expect(posted()[0].indications_confirmation_fingerprint).toBeUndefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm and sign out' }));
+    await waitFor(() => expect(onSigned).toHaveBeenCalledWith(1));
+    expect(posted()[1]).toMatchObject({ indications_confirmation_fingerprint: FINGERPRINT });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the confirmation through a gate acknowledged after it', async () => {
+    apiMock.post
+      .mockRejectedValueOnce(CONFIRMATION_409)
+      .mockRejectedValueOnce(
+        refusal({
+          gate: 'evidence_drift',
+          message: 'Evidence drift.',
+          drifted: [],
+          structural_drifted: [],
+          finding_drifted: [],
+          concerns_fingerprint: 'd'.repeat(64),
+          concerns_changed: false,
+        }),
+      )
+      .mockResolvedValueOnce({ data: { version: 2 } });
+    renderSignOut();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm and sign out' }));
+    const drift = await screen.findByRole('dialog', { name: /Evidence drift acknowledgement required/ });
+    fireEvent.change(within(drift).getByRole('textbox'), { target: { value: 'Re-reviewed.' } });
+    fireEvent.click(within(drift).getByRole('button', { name: 'Sign out anyway' }));
+
+    await waitFor(() => expect(apiMock.post).toHaveBeenCalledTimes(3));
+    expect(posted()[2]).toMatchObject({
+      indications_confirmation_fingerprint: FINGERPRINT,
+      acknowledge_drift: true,
+      drift_concerns_fingerprint: 'd'.repeat(64),
+    });
+  });
+
+  it('lists the indications again as they are now when they changed after the dialog listed them', async () => {
+    const changedFingerprint = 'e'.repeat(64);
+    apiMock.post
+      .mockRejectedValueOnce(CONFIRMATION_409)
+      .mockRejectedValueOnce(
+        refusal({
+          gate: 'pgt_indications_confirmation',
+          message: 'Confirm them.',
+          indications: INDICATIONS.slice(0, 1),
+          concerns_fingerprint: changedFingerprint,
+          concerns_changed: true,
+        }),
+      )
+      .mockResolvedValueOnce({ data: { version: 1 } });
+    renderSignOut();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm and sign out' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/the indications changed after this dialog listed them/);
+    const dialog = screen.getByRole('dialog', { name: 'Confirm the indications' });
+    expect(within(within(dialog).getByRole('list', { name: 'Indications' })).getAllByRole('listitem')).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm and sign out' }));
+    await waitFor(() => expect(apiMock.post).toHaveBeenCalledTimes(3));
+    expect(posted()[2]).toMatchObject({ indications_confirmation_fingerprint: changedFingerprint });
+  });
+
+  it('says why an incomplete indication is not signed out, and offers no way past it', async () => {
+    const message =
+      'Not signed out: indication 2 (Disorder B) has no region of interest. Complete it on the family page first.';
+    apiMock.post.mockRejectedValueOnce(refusal({ gate: 'pgt_indications_incomplete', message }));
+    renderSignOut();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(apiMock.post).toHaveBeenCalledTimes(1);
+  });
+});

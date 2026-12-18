@@ -426,7 +426,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
             {checkState === 'changed' ? (
               <>
                 <strong>⚠ Changed since this version was signed:</strong>{' '}
-                {describeReportSections(check.data?.changed_sections ?? [])}. This page still shows version {version} as
+                {describeReportSections(check.data)}. This page still shows version {version} as
                 it was signed. Open the live report to review the changes, and sign out again to
                 issue a new version.
               </>

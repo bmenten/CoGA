@@ -78,6 +78,12 @@ import {
 // The evidence a small-variant classification freezes: the annotation identity,
 // ClinVar, and the primary transcript's frequencies and in-silico scores
 // (backend small_variant_review_acmg.build_evidence_snapshot).
+/** A sign-out check that names `sections` as changed, and `indications` of the PGT results. */
+const changed = (sections: string[], indications: number[] = []) => ({
+  changed_sections: sections,
+  changed_indications: indications,
+});
+
 const FROZEN_EVIDENCE = {
   annotation_version: 'v1',
   annotation_set_hash: 'h1',
@@ -299,6 +305,7 @@ const SNAPSHOT: ReportSnapshot = {
   package_source_change_acknowledgement_reason: null,
   acknowledged_unreviewed_findings: false,
   unreviewed_findings_acknowledgement_reason: null,
+  indications_confirmed: false,
 };
 
 describe('parseSignedReport', () => {
@@ -1306,7 +1313,7 @@ describe('what each coverage track held', () => {
         .coverageTracks,
     ).toEqual({ state: 'unavailable', reason: 'The coverage tracks could not be read.' });
     // The check names the section, when it changed since, in words.
-    expect(describeReportSections(['coverage_tracks', 'paraphase'])).toBe('coverage tracks and Paraphase results');
+    expect(describeReportSections(changed(['coverage_tracks', 'paraphase']))).toBe('coverage tracks and Paraphase results');
   });
 });
 
@@ -1341,7 +1348,7 @@ describe('the members the analysis read', () => {
         .members,
     ).toEqual({ state: 'unavailable', reason: 'The members the analysis read could not be read.' });
     // The check names the section, when it changed since, in words.
-    expect(describeReportSections(['members'])).toBe('members the analysis read');
+    expect(describeReportSections(changed(['members']))).toBe('members the analysis read');
   });
 });
 
@@ -1382,7 +1389,7 @@ describe('the delivered package and its corrections at intake', () => {
         package_intake: { unavailable: 'The delivered package and its corrections could not be read.' },
       }).packageIntake,
     ).toEqual({ state: 'unavailable', reason: 'The delivered package and its corrections could not be read.' });
-    expect(describeReportSections(['package_intake'])).toBe('delivered package and its corrections');
+    expect(describeReportSections(changed(['package_intake']))).toBe('delivered package and its corrections');
   });
 });
 
@@ -1404,8 +1411,14 @@ describe('the PGT embryo results', () => {
       ['E2', 'uninformative'],
       ['E3', 'unaffected_non_carrier'],
     ]);
-    // The sign-out check names a changed section in words.
-    expect(describeReportSections(['pgt_analysis'])).toBe('PGT embryo results');
+    // The sign-out check names a changed section in words, and the indications whose results changed.
+    expect(describeReportSections(changed(['pgt_analysis']))).toBe('PGT embryo results');
+    expect(describeReportSections(changed(['pgt_analysis', 'members'], [2]))).toBe(
+      'PGT embryo results (at indication 2) and members the analysis read',
+    );
+    expect(describeReportSections(changed(['pgt_analysis'], [1, 3]))).toBe(
+      'PGT embryo results (at indications 1 and 3)',
+    );
   });
 
   it('reads a record without the section as absent, and one that could not capture it as unavailable', () => {
@@ -1434,7 +1447,7 @@ describe('a NIPT family’s NIPT results', () => {
     expect(record.sampleQc.application).toBe('nipt');
     expect(record.nipt).toEqual({ state: 'recorded', value: SIGNED_NIPT });
     // The sign-out check names a changed section in words.
-    expect(describeReportSections(['nipt', 'sample_qc'])).toBe('NIPT results and sample-integrity QC');
+    expect(describeReportSections(changed(['nipt', 'sample_qc']))).toBe('NIPT results and sample-integrity QC');
   });
 
   it('reads a record without the section by whose it is', () => {
@@ -1515,7 +1528,7 @@ describe('a conventional NIPT family’s results', () => {
   });
 
   it('names the section when the sign-out check finds it changed', () => {
-    expect(describeReportSections(['cnipt'])).toBe('conventional NIPT results');
+    expect(describeReportSections(changed(['cnipt']))).toBe('conventional NIPT results');
   });
 });
 

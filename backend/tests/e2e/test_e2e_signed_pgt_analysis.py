@@ -14,8 +14,11 @@ chr1, the inheritance model AD and an ROI on chr1), through the API, this:
   sites, and three markers on the father's side left of the ROI and four right of it, below the
   provisional thresholds, so a warning beside a call that stands; and the thresholds in force
   with the analysis's rules;
-* signs the family out and reads the record back: it holds those calls as served, verifies,
-  and still matches right after it was signed, with nothing named as not captured;
+* is refused a sign-out until the signer confirmed the family's indication, listed with its
+  region, model and members' statuses (``signout_indications``);
+* signs the family out and reads the record back: it holds those calls as served and the
+  confirmation, verifies, and still matches right after it was signed, with nothing named as
+  not captured;
 * answers a user outside the family's projects with the 404 of an unknown family.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
@@ -98,6 +101,7 @@ async def _collect(root: Path, family_id: str) -> dict:
         family = f"/api/families/{family_id}"
         r["family"] = capture(await ac.get(family))
         r["analysis"] = capture(await ac.get(f"{family}/pgt-analysis"))
+        r["unconfirmed"] = capture(await ac.post(f"{family}/report/sign-out", json={}))
         r["signout"] = capture(await _harness.sign_out(ac, f"{family}/report/sign-out", SIGN_OUT_BODY))
         version = (r["signout"]["json"] or {}).get("version")
         r["detail"] = capture(await ac.get(f"{family}/report/sign-outs/{version}"))
@@ -214,6 +218,19 @@ def test_the_signed_record_holds_the_calls_the_family_page_shows(pgt) -> None:
     assert _ok(pgt, "chain")["verified"] is True
     check = _ok(pgt, "check")
     assert check["matches"] is True and check["changed_sections"] == [], check
+    assert check["changed_indications"] == []
+
+
+def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_record_says_so(pgt) -> None:
+    unconfirmed = pgt["responses"]["unconfirmed"]
+    assert unconfirmed["status"] == 409, unconfirmed["text"][:2000]
+    refusal = unconfirmed["json"]["detail"]
+    assert refusal["gate"] == "pgt_indications_confirmation"
+    [listed] = refusal["indications"]
+    at = _at(_ok(pgt, "analysis"))
+    assert listed == {key: at[key] for key in ("position", "label", "region_of_interest", "inheritance_model", "members")}
+    assert len(refusal["concerns_fingerprint"]) == 64 and refusal["concerns_changed"] is False
+    assert _ok(pgt, "detail")["snapshot"]["indications_confirmed"] is True
 
 
 def test_each_embryo_call_carries_its_qc_verdict_and_the_record_freezes_it(pgt) -> None:

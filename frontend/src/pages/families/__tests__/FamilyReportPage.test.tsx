@@ -1757,6 +1757,7 @@ describe('FamilyReportPage', () => {
     package_source_change_acknowledgement_reason: null,
     acknowledged_unreviewed_findings: false,
     unreviewed_findings_acknowledgement_reason: null,
+    indications_confirmed: false,
   } satisfies ReportSnapshot;
 
   /** The newest of each analysis's versions (`versions` newest first), as the server lists them. */
@@ -2725,13 +2726,23 @@ describe('FamilyReportPage', () => {
 
     it("shows a PGT family's embryo calls as the record froze them, and prints them", async () => {
       mockSignedCase({
-        snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, sample_qc: PGT_SAMPLE_QC, pgt_analysis: SIGNED_PGT_ANALYSIS },
+        snapshot: {
+          ...SIGNED_SNAPSHOT,
+          ...SIGNED_ANALYSIS,
+          sample_qc: PGT_SAMPLE_QC,
+          pgt_analysis: SIGNED_PGT_ANALYSIS,
+          indications_confirmed: true,
+        },
       });
       const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
       renderPage();
 
       const pgt = await pgtSection();
       expect(within(pgt).getByRole('heading', { name: 'Indication 1: GENE1' })).toBeInTheDocument();
+      // The signer confirmed the indications as the request's (signout_indications.py).
+      expect(pgt).toHaveTextContent(
+        'The signer of version 2 confirmed these indications, with their regions, models and members’ statuses, as exactly those of the request.',
+      );
       expect(pgt).toHaveTextContent(
         'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: AD. Disease haplotype at the ROI: P2 (dominant).',
       );

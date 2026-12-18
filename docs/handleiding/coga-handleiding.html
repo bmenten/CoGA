@@ -3935,6 +3935,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Poort 0 — de referentie is gevalideerd.</strong> Staat de assembly van de familie niet in <code>VALIDATED_ASSEMBLIES</code> (standaard alleen <code>GRCh38</code>), of is er geen, dan weigert de backend (<code>409</code>, <code>gate = "assembly_scope"</code>). Die weigering is niet te erkennen of te omzeilen. De pagina's tonen zo'n familie als <em>Not validated for clinical use</em>, en het rapport biedt geen ondertekenknop aan (<code>TF-06</code>, gevaar H12).</li>
 <li><strong>Poort 0b — er wordt niet naar de familie geschreven</strong> (hieronder). Ook niet te erkennen.</li>
 <li><strong>Het snapshot samenstellen:</strong> de familiecontext, het annotatiemanifest, de driftcontrole, de sample-QC, de sequencing-QC met de gebruikte grenzen, de importstatus, alle gerapporteerde reviews met hun bevroren bewijs, en wat de analyse bekeek (<code>signed_record_sections.py</code>; elke sectie in <em>Het bevroren snapshot</em>). Daarna worden de importjobs nog eens nagekeken (poort 0b).</li>
+<li><strong>Poort 0c — de PGT-indicaties</strong> (hieronder). Niet te erkennen; de ondertekenaar bevestigt de indicaties.</li>
 <li><strong>Poort 1 — drift</strong> (hieronder).</li>
 <li><strong>Poort 2 — sample-QC</strong> (hieronder).</li>
 <li><strong>Poort 3 — onvolledige import</strong> en <strong>poort 3b — een pakketmap die na de import wijzigde</strong> (hieronder).</li>
@@ -3984,6 +3985,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>Na het snapshot kijkt de ondertekening de importjobs opnieuw na. Een import die intussen werd opgepakt, zet zijn job op <code>running</code>, met de familie, vóór hij iets van die familie schrijft; die job weigert dan de ondertekening. Lukt dat vastleggen niet (een databankfout, of een andere worker nam de job over), dan stopt de import zonder iets van de familie te schrijven. De job eindigt dan op <code>failed</code> met de reden, zolang hij nog van deze worker is en bij te werken valt.</p>
 <p>De rapportpagina toont beide weigeringen als <em>Not signed out.</em>, zonder dialoog.</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>_refuse_while_family_is_written</code> en <code>_refuse_if_import_started</code> in <code>report_signout_service.py</code>; <code>try_share_family_variant_writes</code> in <code>family_variant_write_lock.py</code>.</p>
+<h3>Poort 0c — de PGT-indicaties zijn volledig en bevestigd</h3>
+<p>Alleen een record dat de PGT-embryocalls bevat (<code>pgt_analysis</code>), gaat langs deze poort; elk ander passeert ze zonder vraag (REQ-PGT-014; beslissingen van de eigenaar van 2026-12-17 en 2026-12-18).</p>
+<ul>
+<li><code>409</code> (<code>gate = "pgt_indications_incomplete"</code>), niet te erkennen, zolang de familie geen indicatie heeft, zolang een indicatie geen regio of interest heeft (geen ingesteld, of haar zoekterm niet gevonden op de assembly) of geen overervingsmodel dat de haplotypes volgen (geen vastgelegd, of mitochondriaal), of zolang de PGT-analyse niet kon worden opgebouwd. De melding noemt elke onvolledige indicatie; de ondertekenaar vult ze eerst aan op de familiepagina.</li>
+<li>Anders <code>409</code> (<code>gate = "pgt_indications_confirmation"</code>) met elke indicatie zoals de embryocalls ze lezen (<code>indications</code>: de positie, de naam, de regio of interest, het overervingsmodel en de leden met hun statussen voor die aandoening) en <code>concerns_fingerprint</code>. De dialoog <em>Confirm the indications</em> somt ze op; <em>Confirm and sign out</em> stuurt de vingerafdruk terug (<code>indications_confirmation_fingerprint</code>), zoals een erkenning dat doet (<em>Wat een erkenning dekt</em>).</li>
+</ul>
+<p>CoGA kan niet weten of een indicatie van de aanvraag ontbreekt, of een status voor de verkeerde aandoening werd ingevuld: de ondertekenaar bevestigt dat dit precies de indicaties van de aanvraag zijn. Het record bevriest dat ze bevestigd werden (<code>indications_confirmed</code>) en het auditevent de vingerafdruk; de ondertekende weergave zegt het (<code>TF-06</code>, gevaar H5).</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>confirm_pgt_indications</code> in <code>signout_indications.py</code>; <code>indication_lacks</code> in <code>pgt_analysis.py</code>; de dialoog in <code>frontend/src/pages/families/IndicationsConfirmationDialog.tsx</code>.</p>
 <h3>Poort 1 — geen onverklaarde drift</h3>
 <p>Drift betekent dat het bewijs achter een classificatie veranderde sinds ze gemaakt werd. De controle vergelijkt met de huidige data en noemt telkens wat verschoof (hoofdstuk 10):</p>
 <ul>
@@ -4083,15 +4092,16 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>De ondertekenaar reviewt de bevindingen, of erkent ze met een reden (<code>acknowledge_unreviewed_findings</code>). De lijst wordt bevroren in het record en het auditevent (REQ-TRACE-016; <code>TF-06</code>, gevaar H1). Het record bevat ook de reviews met een classificatie of <em>Report</em>, met hun bevroren calls en hun drift (<code>repeat_expansion_reviews</code>, <code>paraphase_reviews</code>, REQ-TRACE-017), naast alle calls van de secties <code>repeat_expansions</code> en <code>paraphase</code>: een review markeert een bevinding, ze neemt er geen weg.</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>sign_out_report</code> (<code>UNREVIEWED_GATE</code>) in <code>report_signout_service.py</code>; <code>finding_reviews_for_record</code> in <code>finding_review_pg.py</code>.</p>
 <h3>Wat een erkenning dekt</h3>
-<p>Een erkenning dekt precies de bevindingen die haar dialoog toonde. Elke <code>409</code> van poort 1, 2, 3, 3b en 4 geeft daarvoor <code>concerns_fingerprint</code> mee: een SHA-256 over de canonieke JSON (gesorteerde sleutels) van de poort en haar bevindingen zoals de <code>409</code> ze opsomt, elke lijst gesorteerd. De bevindingen per poort:</p>
+<p>Een erkenning dekt precies de bevindingen die haar dialoog toonde. Elke <code>409</code> van poort 1, 2, 3, 3b en 4, en de bevestiging van poort 0c, geeft daarvoor <code>concerns_fingerprint</code> mee: een SHA-256 over de canonieke JSON (gesorteerde sleutels) van de poort en haar bevindingen zoals de <code>409</code> ze opsomt, elke lijst gesorteerd. De bevindingen per poort:</p>
 <ul>
 <li>drift: <code>drifted</code>, <code>structural_drifted</code> en <code>finding_drifted</code>;</li>
 <li>sample-QC: de vijf groepen (<code>failed_checks</code>, <code>unverifiable_checks</code>, <code>nipt_failed_checks</code>, <code>cnipt_concerns</code>, <code>warning_checks</code>);</li>
 <li>onvolledige import: <code>import_incomplete</code> en <code>import_unfinished</code>, elk zonder zijn <code>at</code> (de melding noemt het tijdstip; de jobs en de datasets zeggen welke mislukking het is);</li>
 <li>een pakketmap die na de import wijzigde: <code>package_source_changes</code>, elke wijziging die de poort doet waarschuwen (één per analyse), zonder <code>detected_at</code> (dezelfde wijziging later opnieuw gevonden is dezelfde bevinding);</li>
-<li>afwijkende calls zonder review: <code>unreviewed_findings</code>.</li>
+<li>afwijkende calls zonder review: <code>unreviewed_findings</code>;</li>
+<li>de PGT-indicaties: <code>indications</code>.</li>
 </ul>
-<p>Er zit geen tijdstip in, en niets dat verandert terwijl de bevindingen gelijk blijven: dezelfde bevindingen geven dezelfde vingerafdruk. De dialoog stuurt de vingerafdruk terug met de erkenning (<code>drift_concerns_fingerprint</code>, <code>qc_concerns_fingerprint</code>, <code>import_incomplete_concerns_fingerprint</code>, <code>package_source_change_concerns_fingerprint</code>, <code>unreviewed_findings_concerns_fingerprint</code>). De ondertekening leest de poort opnieuw en vergelijkt. Ze krijgt:</p>
+<p>Er zit geen tijdstip in, en niets dat verandert terwijl de bevindingen gelijk blijven: dezelfde bevindingen geven dezelfde vingerafdruk. De dialoog stuurt de vingerafdruk terug met de erkenning (<code>drift_concerns_fingerprint</code>, <code>qc_concerns_fingerprint</code>, <code>import_incomplete_concerns_fingerprint</code>, <code>package_source_change_concerns_fingerprint</code>, <code>unreviewed_findings_concerns_fingerprint</code>, en met de bevestiging <code>indications_confirmation_fingerprint</code>). De ondertekening leest de poort opnieuw en vergelijkt. Ze krijgt:</p>
 <ul>
 <li>de vingerafdruk van de bevindingen van nu: de erkenning dekt ze;</li>
 <li>een andere (een bevinding kwam erbij, verdween of veranderde nadat de dialoog ze toonde): opnieuw <code>409</code>, met de bevindingen zoals ze nu zijn, hun vingerafdruk en <code>concerns_changed: true</code>. Er wordt niets geschreven (geen ondertekende versie, geen auditevent). De dialoog toont de bevindingen opnieuw, zegt waarom (<em>Nothing was signed out: the concerns changed after this dialog listed them …</em>), maakt het veld voor de reden leeg en vraagt een nieuwe reden, die hij met de nieuwe vingerafdruk stuurt;</li>
@@ -4102,9 +4112,9 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>Een poort zonder bevindingen vraagt geen vingerafdruk. Een erkenning van bevindingen die intussen verdwenen, erkent niets.</li>
 <li>De poorten worden in volgorde gelezen. Een wijziging bij een eerdere poort wordt daar eerst geweigerd; de erkenningen die al gegeven waren, gaan mee naar de volgende poging.</li>
 <li>Het auditevent van de ondertekening legt dezelfde vingerafdrukvelden vast, <code>null</code> voor een poort zonder bevindingen.</li>
-<li>Het snapshot bevriest de bevindingen zelf (de driftsecties, <code>sample_qc</code>, de importstatus, <code>package_source_changes</code>, de lijst van poort 4), en het auditevent de groepen van de sample-QC. Zo is elke vingerafdruk uit het record na te rekenen. Het snapshot bevat zelf geen vingerafdruk: de bevindingen die het bevriest, zijn die waartegen de ondertekening de vingerafdruk controleerde.</li>
+<li>Het snapshot bevriest de bevindingen zelf (de driftsecties, <code>sample_qc</code>, de importstatus, <code>package_source_changes</code>, de lijst van poort 4, de indicaties in <code>pgt_analysis</code>), en het auditevent de groepen van de sample-QC. Zo is elke vingerafdruk uit het record na te rekenen. Het snapshot bevat zelf geen vingerafdruk: de bevindingen die het bevriest, zijn die waartegen de ondertekening de vingerafdruk controleerde.</li>
 </ul>
-<p class="waar"><strong>Waar in de code:</strong> <code>concerns_fingerprint</code>, <code>_gate_refusal</code> en <code>_refuse_unless_shown</code> in <code>report_signout_service.py</code>; <code>ReportSignoutRequest</code> in <code>backend/app/schemas/traceability.py</code>; de dialogen in <code>frontend/src/pages/families/reportSignOut.tsx</code>.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>concerns_fingerprint</code>, <code>gate_refusal</code> en <code>refuse_unless_shown</code> in <code>signout_gates.py</code>; <code>ReportSignoutRequest</code> in <code>backend/app/schemas/traceability.py</code>; de dialogen in <code>frontend/src/pages/families/reportSignOut.tsx</code>.</p>
 <h2>Het bevroren snapshot</h2>
 <div class="scroll"><table>
 <thead>
@@ -4237,6 +4247,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>acknowledged_drift</code>, <code>acknowledged_qc</code>, <code>acknowledged_import_incomplete</code>, <code>acknowledged_package_source_change</code>, <code>acknowledged_unreviewed_findings</code></td>
 <td>Of de ondertekenaar de bevindingen van poort 1, 2, 3, 3b en 4 erkende. Alleen <code>true</code> als die poort zonder erkenning zou weigeren</td>
+</tr>
+<tr>
+<td><code>indications_confirmed</code></td>
+<td>Of de ondertekenaar de PGT-indicaties bevestigde (poort 0c); <code>false</code> voor een record zonder de PGT-embryocalls</td>
 </tr>
 <tr>
 <td><code>drift_acknowledgement_reason</code>, <code>qc_acknowledgement_reason</code>, <code>import_incomplete_acknowledgement_reason</code>, <code>package_source_change_acknowledgement_reason</code>, <code>unreviewed_findings_acknowledgement_reason</code></td>
@@ -9103,6 +9117,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Gate 0 — the reference is validated.</strong> If the family's assembly is not in <code>VALIDATED_ASSEMBLIES</code> (by default only <code>GRCh38</code>), or there is none, the backend refuses (<code>409</code>, <code>gate = "assembly_scope"</code>). That refusal cannot be acknowledged or bypassed. The pages show such a family as <em>Not validated for clinical use</em>, and the report offers no sign-out button (<code>TF-06</code>, hazard H12).</li>
 <li><strong>Gate 0b — the family is not being written to</strong> (below). This cannot be acknowledged either.</li>
 <li><strong>Building the snapshot:</strong> the family context, the annotation manifest, the drift check, the sample QC, the sequencing QC with the limits used, the import status, all reported reviews with their frozen evidence, and what the analysis looked at (<code>signed_record_sections.py</code>; each section in <em>The frozen snapshot</em>). Then the import jobs are checked once more (gate 0b).</li>
+<li><strong>Gate 0c — the PGT indications</strong> (below). It cannot be acknowledged; the signer confirms the indications.</li>
 <li><strong>Gate 1 — drift</strong> (below).</li>
 <li><strong>Gate 2 — sample QC</strong> (below).</li>
 <li><strong>Gate 3 — incomplete import</strong> and <strong>gate 3b — a package folder that changed after the import</strong> (below).</li>
@@ -9152,6 +9167,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>After the snapshot, the sign-out checks the import jobs again. An import that was picked up in the meantime sets its job to <code>running</code>, with the family, before it writes anything of that family; that job then refuses the sign-out. If recording this fails (a database error, or another worker took over the job), the import stops without writing anything of the family. The job then ends as <code>failed</code> with the reason, as long as it still belongs to this worker and can be updated.</p>
 <p>The report page shows both refusals as <em>Not signed out.</em>, without a dialog.</p>
 <p class="waar"><strong>Where in the code:</strong> <code>_refuse_while_family_is_written</code> and <code>_refuse_if_import_started</code> in <code>report_signout_service.py</code>; <code>try_share_family_variant_writes</code> in <code>family_variant_write_lock.py</code>.</p>
+<h3>Gate 0c — the PGT indications are complete and confirmed</h3>
+<p>Only a record that holds the PGT embryo calls (<code>pgt_analysis</code>) passes this gate; any other passes it unasked (REQ-PGT-014; the owner's decisions of 2026-12-17 and 2026-12-18).</p>
+<ul>
+<li><code>409</code> (<code>gate = "pgt_indications_incomplete"</code>), which cannot be acknowledged, while the family has no indication, while an indication has no region of interest (none set, or its query not found on the assembly) or no inheritance model the haplotypes trace (none recorded, or mitochondrial), or while the PGT analysis could not be built. The message names every incomplete indication; the signer completes it on the family page first.</li>
+<li>Otherwise <code>409</code> (<code>gate = "pgt_indications_confirmation"</code>) with every indication as the embryo calls read it (<code>indications</code>: the position, the name, the region of interest, the inheritance model and the members with their statuses for that disorder) and <code>concerns_fingerprint</code>. The dialog <em>Confirm the indications</em> lists them; <em>Confirm and sign out</em> sends the fingerprint back (<code>indications_confirmation_fingerprint</code>), as an acknowledgement does (<em>What an acknowledgement covers</em>).</li>
+</ul>
+<p>CoGA cannot know whether an indication of the request is missing, or whether a status was entered for the wrong disorder: the signer confirms that these are exactly the indications of the request. The record freezes that they were confirmed (<code>indications_confirmed</code>) and the audit event the fingerprint; the signed view says so (<code>TF-06</code>, hazard H5).</p>
+<p class="waar"><strong>Where in the code:</strong> <code>confirm_pgt_indications</code> in <code>signout_indications.py</code>; <code>indication_lacks</code> in <code>pgt_analysis.py</code>; the dialog in <code>frontend/src/pages/families/IndicationsConfirmationDialog.tsx</code>.</p>
 <h3>Gate 1 — no unexplained drift</h3>
 <p>Drift means that the evidence behind a classification changed since it was made. The check compares with the current data and names, each time, what shifted (chapter 10):</p>
 <ul>
@@ -9251,15 +9274,16 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>The signer reviews the findings, or acknowledges them with a reason (<code>acknowledge_unreviewed_findings</code>). The list is frozen in the record and the audit event (REQ-TRACE-016; <code>TF-06</code>, hazard H1). The record also contains the reviews with a classification or <em>Report</em>, with their frozen calls and their drift (<code>repeat_expansion_reviews</code>, <code>paraphase_reviews</code>, REQ-TRACE-017), next to all calls of the sections <code>repeat_expansions</code> and <code>paraphase</code>: a review marks a finding, it takes none away.</p>
 <p class="waar"><strong>Where in the code:</strong> <code>sign_out_report</code> (<code>UNREVIEWED_GATE</code>) in <code>report_signout_service.py</code>; <code>finding_reviews_for_record</code> in <code>finding_review_pg.py</code>.</p>
 <h3>What an acknowledgement covers</h3>
-<p>An acknowledgement covers exactly the findings its dialog showed. For that, every <code>409</code> of gates 1, 2, 3, 3b and 4 includes <code>concerns_fingerprint</code>: a SHA-256 over the canonical JSON (sorted keys) of the gate and its findings as the <code>409</code> lists them, each list sorted. The findings per gate:</p>
+<p>An acknowledgement covers exactly the findings its dialog showed. For that, every <code>409</code> of gates 1, 2, 3, 3b and 4, and the confirmation of gate 0c, includes <code>concerns_fingerprint</code>: a SHA-256 over the canonical JSON (sorted keys) of the gate and its findings as the <code>409</code> lists them, each list sorted. The findings per gate:</p>
 <ul>
 <li>drift: <code>drifted</code>, <code>structural_drifted</code> and <code>finding_drifted</code>;</li>
 <li>sample QC: the five groups (<code>failed_checks</code>, <code>unverifiable_checks</code>, <code>nipt_failed_checks</code>, <code>cnipt_concerns</code>, <code>warning_checks</code>);</li>
 <li>incomplete import: <code>import_incomplete</code> and <code>import_unfinished</code>, each without its <code>at</code> (the message names the time; the jobs and the datasets say which failure it is);</li>
 <li>a package folder that changed after the import: <code>package_source_changes</code>, each change that makes the gate warn (one per analysis), without <code>detected_at</code> (the same change found again later is the same finding);</li>
-<li>abnormal calls without a review: <code>unreviewed_findings</code>.</li>
+<li>abnormal calls without a review: <code>unreviewed_findings</code>;</li>
+<li>the PGT indications: <code>indications</code>.</li>
 </ul>
-<p>It holds no time, and nothing that changes while the findings stay the same: the same findings give the same fingerprint. The dialog sends the fingerprint back with the acknowledgement (<code>drift_concerns_fingerprint</code>, <code>qc_concerns_fingerprint</code>, <code>import_incomplete_concerns_fingerprint</code>, <code>package_source_change_concerns_fingerprint</code>, <code>unreviewed_findings_concerns_fingerprint</code>). The sign-out reads the gate again and compares. It receives:</p>
+<p>It holds no time, and nothing that changes while the findings stay the same: the same findings give the same fingerprint. The dialog sends the fingerprint back with the acknowledgement (<code>drift_concerns_fingerprint</code>, <code>qc_concerns_fingerprint</code>, <code>import_incomplete_concerns_fingerprint</code>, <code>package_source_change_concerns_fingerprint</code>, <code>unreviewed_findings_concerns_fingerprint</code>, and with the confirmation <code>indications_confirmation_fingerprint</code>). The sign-out reads the gate again and compares. It receives:</p>
 <ul>
 <li>the fingerprint of the current findings: the acknowledgement covers them;</li>
 <li>a different one (a finding was added, disappeared or changed after the dialog showed them): <code>409</code> again, with the findings as they are now, their fingerprint and <code>concerns_changed: true</code>. Nothing is written (no signed version, no audit event). The dialog shows the findings again, says why (<em>Nothing was signed out: the concerns changed after this dialog listed them …</em>), clears the field for the reason and asks for a new reason, which it sends with the new fingerprint;</li>
@@ -9270,9 +9294,9 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>A gate without findings asks for no fingerprint. An acknowledgement of findings that have since disappeared acknowledges nothing.</li>
 <li>The gates are read in order. A change at an earlier gate is refused there first; the acknowledgements already given are carried over to the next attempt.</li>
 <li>The sign-out's audit event records the same fingerprint fields, <code>null</code> for a gate without findings.</li>
-<li>The snapshot freezes the findings themselves (the drift sections, <code>sample_qc</code>, the import status, <code>package_source_changes</code>, the list of gate 4), and the audit event the groups of the sample QC. That way every fingerprint can be recomputed from the record. The snapshot itself contains no fingerprint: the findings it freezes are those against which the sign-out checked the fingerprint.</li>
+<li>The snapshot freezes the findings themselves (the drift sections, <code>sample_qc</code>, the import status, <code>package_source_changes</code>, the list of gate 4, the indications in <code>pgt_analysis</code>), and the audit event the groups of the sample QC. That way every fingerprint can be recomputed from the record. The snapshot itself contains no fingerprint: the findings it freezes are those against which the sign-out checked the fingerprint.</li>
 </ul>
-<p class="waar"><strong>Where in the code:</strong> <code>concerns_fingerprint</code>, <code>_gate_refusal</code> and <code>_refuse_unless_shown</code> in <code>report_signout_service.py</code>; <code>ReportSignoutRequest</code> in <code>backend/app/schemas/traceability.py</code>; the dialogs in <code>frontend/src/pages/families/reportSignOut.tsx</code>.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>concerns_fingerprint</code>, <code>gate_refusal</code> and <code>refuse_unless_shown</code> in <code>signout_gates.py</code>; <code>ReportSignoutRequest</code> in <code>backend/app/schemas/traceability.py</code>; the dialogs in <code>frontend/src/pages/families/reportSignOut.tsx</code>.</p>
 <h2>The frozen snapshot</h2>
 <div class="scroll"><table>
 <thead>
@@ -9405,6 +9429,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>acknowledged_drift</code>, <code>acknowledged_qc</code>, <code>acknowledged_import_incomplete</code>, <code>acknowledged_package_source_change</code>, <code>acknowledged_unreviewed_findings</code></td>
 <td>Whether the signer acknowledged the findings of gates 1, 2, 3, 3b and 4. Only <code>true</code> if that gate would refuse without an acknowledgement</td>
+</tr>
+<tr>
+<td><code>indications_confirmed</code></td>
+<td>Whether the signer confirmed the PGT indications (gate 0c); <code>false</code> for a record without the PGT embryo calls</td>
 </tr>
 <tr>
 <td><code>drift_acknowledgement_reason</code>, <code>qc_acknowledgement_reason</code>, <code>import_incomplete_acknowledgement_reason</code>, <code>package_source_change_acknowledgement_reason</code>, <code>unreviewed_findings_acknowledgement_reason</code></td>

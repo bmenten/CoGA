@@ -231,6 +231,7 @@ files = [
     "backend/app/services/signout_check.py",
     "backend/app/services/signout_gate_messages.py",
     "backend/app/services/signout_gates.py",
+    "backend/app/services/signout_indications.py",
     "backend/app/services/signout_queries.py",
     "backend/app/services/signout_reviews.py",
     "backend/app/services/signout_scope.py",

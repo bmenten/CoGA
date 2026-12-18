@@ -667,8 +667,9 @@ class ReportSnapshotBody(SnapshotModel):
 
 
 class ReportSnapshot(ReportSnapshotBody):
-    """The record as signed and hashed: the body, its version, who signed it and when, and
-    each gate's acknowledgement with its reason (``sign_out_report``)."""
+    """The record as signed and hashed: the body, its version, who signed it and when, each
+    gate's acknowledgement with its reason, and the confirmation of the PGT indications
+    (``sign_out_report``)."""
 
     version: int
     generated_at: str
@@ -683,3 +684,6 @@ class ReportSnapshot(ReportSnapshotBody):
     package_source_change_acknowledgement_reason: Optional[str]
     acknowledged_unreviewed_findings: bool
     unreviewed_findings_acknowledgement_reason: Optional[str]
+    # The signer confirmed the PGT indications the record's embryo calls were made for as exactly
+    # those of the request (``signout_indications``); false in a record without them.
+    indications_confirmed: bool

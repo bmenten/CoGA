@@ -78,24 +78,30 @@ version also holds what the analysis looked at:
   same sign-out; see the NIPT chapter).
 
 The EPD refers to the signed version by its **report code** (for example `7KQM2X-2-4PHT`). Sign-out
-stops for seven things:
+stops for eight things:
 
 1. **An assembly outside the validated scope** (*Not validated for clinical use*): the report cannot be
    signed out.
 2. **Data being written**: a data import of the family is queued or running, or an upload or a deletion
    of its variants is changing its data. Sign out once it has finished; there is no override.
-3. **Evidence drift** of a small variant, a structural variant or a CNV, including a reported variant
+3. **The PGT indications**, in a family whose record holds the PGT embryo calls. An indication without
+   a region of interest or without an inheritance model the haplotypes trace, or a family without an
+   indication, cannot be signed out: complete it on the family page first. Otherwise the dialog lists
+   each indication with its region, model and members' statuses, and you confirm that these are
+   exactly the indications of the request: CoGA cannot know whether one is missing. **Confirm and sign
+   out** goes on; the signed version records that you confirmed them.
+4. **Evidence drift** of a small variant, a structural variant or a CNV, including a reported variant
    never saved through **ACMG classify** or **ACMG (CNV)** (its evidence cannot be checked), and of a
    repeat or Paraphase review with a classification or the **Report** tag whose calls changed since.
    Re-review, or acknowledge with a reason. The dialog lists each classification and what moved.
-4. **Sample QC** that failed or could not confirm the pedigree or a sample's identity, and, for a NIPT
+5. **Sample QC** that failed or could not confirm the pedigree or a sample's identity, and, for a NIPT
    family, a failed NIPT quality check or, for a conventional NIPT, a plasma without a result, a result
    on provisional bounds or a record that holds no result: acknowledge with a reason. Before you write
    it, the dialog lists every concern under its own heading: failed checks, checks that could not run,
    failed NIPT quality checks, the conventional NIPT's concerns (no result, or provisional bounds), and
    warnings (which do not stop sign-out on their own). Each concern names the sample, pair or child it
    is about; your reason covers all of them.
-5. **An incomplete import** (*Import incomplete*): import what failed again, or acknowledge with a
+6. **An incomplete import** (*Import incomplete*): import what failed again, or acknowledge with a
    reason. Only what the analysis you sign out failed to import or did not finish, and what names no
    analysis, holds its sign-out.
    - After an import that stopped part-way, re-run it with **overwrite**: an update skips data that is
@@ -107,19 +113,20 @@ stops for seven things:
      warning names.
    - After an administrator's unfinished deletion of a sample, deleting the sample again also removes
      what the warning names of it.
-6. **A changed package folder** (*Package folder changed after import*, or *gone*): import the
+7. **A changed package folder** (*Package folder changed after import*, or *gone*): import the
    folder's new delivery with overwrite, or refuse it, or acknowledge with a reason. Signing out also
    checks the folder itself, so a change made just before counts too. The dialog lists the files that
    changed; the signed version keeps them with your reason. A gone folder confirmed as archived needs
    no reason: the signed version says the source files were archived.
-7. **Repeat and Paraphase calls without a review** (no tag, note or classification at the locus or
+8. **Repeat and Paraphase calls without a review** (no tag, note or classification at the locus or
    region): a repeat call reading *Pathogenic*, *Premutation*, *Review* or *Not assessed*, a count *Near
    a boundary*, or a Paraphase call reading *Pathogenic*, *Carrier* or *Review*. Review it, or
    acknowledge with a reason. A grey-zone call alone does not stop sign-out.
 
 Your acknowledgement covers exactly what its dialog lists. If the concerns change before you click
 **Sign out anyway**, nothing is signed out: the dialog shows the current concerns, says they changed,
-and asks for your reason again.
+and asks for your reason again. Your confirmation of the PGT indications likewise covers the
+indications its dialog lists: if one changes first, the dialog lists them again.
 
 A PGT embryo call whose phasing QC does not meet its thresholds (*⚠ phasing QC* on the family page)
 does not stop sign-out: the call stands, you decide on it, and the signed version records the warning.

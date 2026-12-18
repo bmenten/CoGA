@@ -440,7 +440,7 @@ a note is not checked.
 
 A sign-out is the analytical sign-off (*What sign-out is*, above).
 `POST /families/{family_id}/report/sign-out` signs out one analysis of the family (`analysis_type`;
-*One sign-out per analysis*, below): it runs seven gates (*The gates*, below), then freezes a
+*One sign-out per analysis*, below): it runs eight gates (*The gates*, below), then freezes a
 snapshot, which the clinical report in the EPD refers to by its report code (*The report code*).
 
 ### What a sign-out freezes
@@ -508,7 +508,7 @@ check, read it.
   each with its key, classification and label, tags, whether reported, note, who saved it last and
   when, the calls it froze, and whether they still are the family's (`drift`); those whose calls
   are not (`finding_review_drift`); and each repeat locus and Paraphase region with an abnormal call
-  and no review (`unreviewed_findings`, gate 7). The `repeat_expansions` and `paraphase` sections
+  and no review (`unreviewed_findings`, gate 8). The `repeat_expansions` and `paraphase` sections
   still freeze every call: a review marks a finding, it removes none.
 - **Drift and QC:** the drift state (`drift` for the small variants, `structural_drift` for the SVs
   and CNVs), the sample-integrity QC result, and the sequencing QC with the cut-offs it was judged
@@ -532,7 +532,7 @@ check, read it.
   - A record of one of a family's analyses holds only that analysis's marks and those of no
     analysis, and the entry of a failed overwrite whose restore did not finish, whichever
     analysis's import it was (*One sign-out per analysis*, below).
-- **Package folders** (`package_source_changes`, gate 6): a family holds one package record per
+- **Package folders** (`package_source_changes`, gate 7): a family holds one package record per
   analysis it was imported for (the monogenic and the conventional NIPT of each pregnancy each have
   their own), and CoGA serves each analysis's source files from the folder its record names. The
   list is empty when each such folder is as its analysis's reference delivery was imported, or the
@@ -864,7 +864,7 @@ cNIPT results (`cnipt`, above).
   `variant_descriptions`, like any reported CNV.
 - A plasma without a result, a result that rests on provisional bounds, and a conventional NIPT's
   record that froze no result (a section that could not be read, none, or one without a plasma of
-  the analysis) gate the sign-out under the Sample QC's acknowledgement (gate 4 below): signing out such a result is a choice the signer
+  the analysis) gate the sign-out under the Sample QC's acknowledgement (gate 5 below): signing out such a result is a choice the signer
   makes with a reason, which the record and the audit event keep.
 - The bounds are read at sign-out. A bound QA sets afterwards changes the section (the bound's value
   or its provisional mark), so the sign-out check names `cnipt` as changed.
@@ -919,12 +919,12 @@ A sign-out of analysis X freezes and checks:
 | `reported_variants`, `reported_structural_variants`, their evidence drift (`drift`, `structural_drift`) and their descriptions (`variant_descriptions`) | the variants X's reviews report: X's own review of each variant, else the shared one (*Reviews per analysis*); the drift checks the classifications of those reviews. Each small variant's description, genotypes and evidence now are read from X's own callsets (`analysis_scope.py`): a variant another analysis's callset holds too is described from X's |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
-| `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 7) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
+| `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 8) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
 | `sample_qc` | the QC of X's own application (the conventional NIPT runs no check), of X's members (not a member only another analysis's package lists), on genotypes from a callset of X's own: of several of one kind, the one with calls for the most of them |
 | `sequencing_qc` | the sequencing QC X's own import recorded, and that of a package that named no analysis, each judged against its analysis's cut-offs |
-| `package_intake`, `package_source_changes` (gate 6) | X's own package record, and that of a package that named no analysis |
-| `import_incomplete`, `import_unfinished` (gate 5) | the marks of X's imports and of no analysis: the flag's failures of X or of none, with the time, job and imported datasets of the latest of them, and the entries of X or of none; the entry of a failed overwrite whose restore did not finish (`whole_family`), whichever analysis's import it was, as the restore rewrote the whole family's rows |
+| `package_intake`, `package_source_changes` (gate 7) | X's own package record, and that of a package that named no analysis |
+| `import_incomplete`, `import_unfinished` (gate 6) | the marks of X's imports and of no analysis: the flag's failures of X or of none, with the time, job and imported datasets of the latest of them, and the entries of X or of none; the entry of a failed overwrite whose restore did not finish (`whole_family`), whichever analysis's import it was, as the restore rewrote the whole family's rows |
 | `modules` | X's annotation manifest (*Annotation manifest*, above) |
 | `gene_panels`, `reference_data` | whole (`reference_data` for the genes the record describes) |
 
@@ -1025,22 +1025,24 @@ The signed version still shows what was signed; signing out again records the ne
 
 ### The gates
 
-Seven gates run first, in this order. Each refuses the sign-out with 409. Gates 3 to 7 can be
-acknowledged: the request sets the gate's flag with a reason (a flag without its reason gets 422).
-Gates 3 to 7 read the snapshot of the analysis signed out, so each is that analysis's own (*One
-sign-out per analysis*).
+Eight gates run first, in this order. Each refuses the sign-out with 409. Gate 3 is passed by a
+confirmation, gates 4 to 8 by an acknowledgement: the request sets the gate's flag with a reason (a
+flag without its reason gets 422). Gates 3 to 8 read the snapshot of the analysis signed out, so each
+is that analysis's own (*One sign-out per analysis*).
 
 | # | Gate | Refusal | Acknowledgement |
 | --- | --- | --- | --- |
 | 1 | Assembly scope | `gate: "assembly_scope"` | none |
 | 2 | Data being written | two kinds (below) | none |
-| 3 | Evidence drift | `gate: "evidence_drift"` | `acknowledge_drift`, `drift_acknowledgement_reason` |
-| 4 | Sample-integrity QC | `gate: "sample_qc"` | `acknowledge_qc`, `qc_acknowledgement_reason` |
-| 5 | Incomplete import | `gate: "import_incomplete"` | `acknowledge_import_incomplete`, `import_incomplete_acknowledgement_reason` |
-| 6 | Package folder changed after its import | `gate: "package_source_change"` | `acknowledge_package_source_change`, `package_source_change_acknowledgement_reason` |
-| 7 | Findings without a review | `gate: "unreviewed_findings"` | `acknowledge_unreviewed_findings`, `unreviewed_findings_acknowledgement_reason` |
+| 3 | PGT indications | `gate: "pgt_indications_incomplete"`; `gate: "pgt_indications_confirmation"` | none; the confirmation, `indications_confirmation_fingerprint` |
+| 4 | Evidence drift | `gate: "evidence_drift"` | `acknowledge_drift`, `drift_acknowledgement_reason` |
+| 5 | Sample-integrity QC | `gate: "sample_qc"` | `acknowledge_qc`, `qc_acknowledgement_reason` |
+| 6 | Incomplete import | `gate: "import_incomplete"` | `acknowledge_import_incomplete`, `import_incomplete_acknowledgement_reason` |
+| 7 | Package folder changed after its import | `gate: "package_source_change"` | `acknowledge_package_source_change`, `package_source_change_acknowledgement_reason` |
+| 8 | Findings without a review | `gate: "unreviewed_findings"` | `acknowledge_unreviewed_findings`, `unreviewed_findings_acknowledgement_reason` |
 
-The acknowledgements and their reasons are part of the hashed snapshot and the audit event.
+The acknowledgements and their reasons, and whether the PGT indications were confirmed
+(`indications_confirmed`), are part of the hashed snapshot and the audit event.
 
 **1. Assembly scope.** A family whose assembly is not in `VALIDATED_ASSEMBLIES` (default GRCh38),
 or that has none. The family and report pages say such a family is not validated for clinical use,
@@ -1071,7 +1073,7 @@ A stopped or stalled import:
 - A running job writes its heartbeat every minute, stamped and judged by the database's clock. One
   whose heartbeat is ten minutes old is taken for stopped: the worker that claims it runs it again
   only if it had not begun writing the family (`validating`); one that was `running` it ends
-  `failed`, interrupted, keeping its log, and the family stays marked (gate 5).
+  `failed`, interrupted, keeping its log, and the family stays marked (gate 6).
 - An import that is alive but could not write its heartbeat stops where it is once its heartbeat
   reaches the database again and finds the job ended, leaving the family marked the same way.
   Between the claim and that stop its variant-write locks, not its job, refuse a sign-out
@@ -1080,7 +1082,25 @@ A stopped or stalled import:
   way, before a worker can take its job for stopped; one whose locks' connection is lost is stopped
   where it is, its job ended `failed` and the family left marked.
 
-**3. Evidence drift.** Any drifted, unknown, missing or unsnapshotted classification, of a small
+**3. PGT indications** (REQ-PGT-014; the owner's decisions of 2026-12-17 and 2026-12-18). Only a
+record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any other passes it
+unasked (`services/signout_indications.py`).
+
+- Refused, with no acknowledgement (`gate: "pgt_indications_incomplete"`, a `message` naming each
+  incomplete indication), while the family has no indication, while an indication has no region of
+  interest (none set, or its query not found on the assembly) or no model the haplotypes trace
+  (none recorded, or mitochondrial; `pgt_analysis.indication_lacks`), or while the PGT analysis
+  could not be built. The analysis is then not the one of the request.
+- Otherwise the signer confirms the indications as exactly those of the request: CoGA cannot know
+  whether one is missing. The 409 (`gate: "pgt_indications_confirmation"`) lists each indication
+  as the embryo calls read it (`position`, `label`, `region_of_interest`, `inheritance_model` and
+  `members` with their statuses for its disorder), with its `concerns_fingerprint`. The sign-out
+  dialog lists them, and its *Confirm and sign out* sends the fingerprint back as
+  `indications_confirmation_fingerprint`, as an acknowledgement does (*An acknowledgement covers
+  the concerns its dialog showed*, below). The record freezes `indications_confirmed`, and the
+  audit event the fingerprint.
+
+**4. Evidence drift.** Any drifted, unknown, missing or unsnapshotted classification, of a small
 variant or of an SV or CNV; a `noted` one is frozen with them and neither counted nor listed. One acknowledgement covers both; the message says how many are SVs or
 CNVs. The 409 lists each classification it counts, as the snapshot freezes it: small variants in
 `drifted`, SVs and CNVs in `structural_drifted` (without `classified_by` and `classified_at`, which
@@ -1090,7 +1110,7 @@ does. Repeat and Paraphase reviews whose frozen calls are no longer the family's
 are listed in `finding_drifted` (kind, key, classification, whether reported, status and what
 changed, without the review's time), and the message says how many.
 
-**4. Sample-integrity QC.** Refused for:
+**5. Sample-integrity QC.** Refused for:
 
 - a QC fail (a detected sample or pedigree swap);
 - a check that could not run for lack of data where it is what confirms the pedigree or a sample's
@@ -1140,7 +1160,7 @@ and leaves the concerns to the groups.
   `qc_unverifiable`, `nipt_failed_checks`, `cnipt_concerns`, `qc_warnings`): what the
   acknowledgement covered.
 
-**5. Incomplete import.** Refused, naming the failed datasets and the import job, while any of the
+**6. Incomplete import.** Refused, naming the failed datasets and the import job, while any of the
 marks below is set. Every mark gates in this one 409, under the one acknowledgement, and every
 family page shows *Import incomplete* while one is set.
 
@@ -1196,7 +1216,7 @@ family page shows *Import incomplete* while one is set.
   import of the same dataset for the same samples brings none of them again. The gate, its dialog,
   the family pages and the signed record name the analysis of each mark.
 
-**6. Package folder changed after its import** (REQ-TRACE-018; owner decisions of 2026-11-11). A
+**7. Package folder changed after its import** (REQ-TRACE-018; owner decisions of 2026-11-11). A
 family holds one package record per analysis it was imported for, and CoGA shows each analysis's
 read files (IGV), signal tracks and QC report from the package folder that analysis's record names.
 Each such folder must be as its analysis's *reference delivery* was imported: the delivery that
@@ -1225,7 +1245,7 @@ folder's new delivery is refused with a reason. A gone folder a superuser confir
 gone (`archived`) does not gate: the snapshot freezes it, and the family page says the source files
 are archived; a check that finds that folder back otherwise gates again.
 
-**7. Findings without a review** (REQ-TRACE-016). A repeat locus or Paraphase region with an
+**8. Findings without a review** (REQ-TRACE-016). A repeat locus or Paraphase region with an
 abnormal call and no review; a review with a classification, a tag or a note counts.
 
 - A repeat call is abnormal when its status is `pathogenic`, `premutation`, `review` or
@@ -1239,7 +1259,7 @@ sign-out dialog lists them before the reason.
 
 ### An acknowledgement covers the concerns its dialog showed
 
-Each 409 of gates 3 to 7 carries `concerns_fingerprint`: a SHA-256 over the canonical JSON (sorted
+Each 409 of gates 4 to 8 carries `concerns_fingerprint`: a SHA-256 over the canonical JSON (sorted
 keys) of the gate and its concerns as the 409 lists them, each list sorted (`concerns_fingerprint`
 in `report_signout_service.py`). It holds no time and nothing that changes while the concerns do
 not, so the same concerns give the same fingerprint. The dialog sends it back with the
@@ -1248,10 +1268,11 @@ acknowledgement.
 | Gate | Concerns | Sent back as |
 | --- | --- | --- |
 | Evidence drift | `drifted`, `structural_drifted`, `finding_drifted` | `drift_concerns_fingerprint` |
-| Sample QC | its five groups (gate 4) | `qc_concerns_fingerprint` |
+| Sample QC | its five groups (gate 5) | `qc_concerns_fingerprint` |
 | Incomplete import | `import_incomplete` and `import_unfinished`, each without its `at` (the message names the time; the jobs and datasets say which failure it is) | `import_incomplete_concerns_fingerprint` |
 | Package folder | `package_source_changes`: each change that gates (one per analysis), without `detected_at` (a change found again, as it was, is the same concern; a change the sign-out's own check found has none) | `package_source_change_concerns_fingerprint` |
 | Findings without a review | `unreviewed_findings` | `unreviewed_findings_concerns_fingerprint` |
+| PGT indications (gate 3) | `indications`, as listed | `indications_confirmation_fingerprint` |
 
 The sign-out reads the gate again and compares the fingerprint it was sent with:
 
@@ -1266,8 +1287,8 @@ The sign-out reads the gate again and compares the fingerprint it was sent with:
 A gate without a concern needs no fingerprint, and an acknowledgement of concerns that went
 meanwhile acknowledges nothing. The gates are read in order, so a change at an earlier gate is
 refused there first; the acknowledgements already given travel on to the next attempt. The
-sign-out's audit event records the fingerprint each acknowledgement carried (the five fields above;
-None for a gate without concerns). The snapshot freezes the concerns themselves (the drift
+sign-out's audit event records the fingerprint each acknowledgement and the confirmation carried
+(the six fields above; None for a gate without concerns). The snapshot freezes the concerns themselves (the drift
 sections, `sample_qc`, the import state, `package_source_changes`) and the audit event the Sample-QC
 groups, so each fingerprint can be recomputed from the record. The snapshot holds no fingerprint:
 the concerns it freezes are those the sign-out checked the fingerprint against.
@@ -1283,7 +1304,7 @@ names them.
 | --- | --- |
 | `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out |
 | `GET /families/{family_id}/report/sign-outs/{version}` | one signed version, with its `analysis_type`, `report_code`, `verified` (its content hash recomputed on read) and `not_captured` (what its record could not capture) |
-| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `not_captured` |
+| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `not_captured` |
 | `GET /report-codes/{code}` | the family and version of the signed record a report code names (*The report code*) |
 | `GET /projects/{project_id}/clinvar-reanalysis` | the project's signed analyses with a small variant CoGA's current ClinVar release classifies otherwise than the signed version saw (*ClinVar reclassifications since sign-out*) |
 
