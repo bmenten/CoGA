@@ -57,7 +57,7 @@ Authenticate to obtain a bearer token (`POST /api/auth/login`), and send `Author
    - **Field editability rules:**
      - **Fixed (refused):** `schema`, `pipeline`, `assembly`, `family.family_id`, `sample_id`, `files`, `qc`. Refuse the delivery and re-run the pipeline instead.
      - **Pipeline-pedigree-guarded:** `sex`, `father`, `mother`, `couples` (and adding/removing members with parents) are refused while any dataset listed in `pipeline_used_pedigree` remains enabled in the import.
-     - **Laboratory-correctable:** `project` (same assembly), `analysis_type`, `pregnancy_id`, `role`, `clinical_status`, carrier fields, `tissue`, `hpo`, `related_to`, `same_individual_as`, `family.roi`, `family.pgt`, dataset enable/disable and options (`vcf_sample`, `source_format`, `exclude_filters`, coverage `content`).
+     - **Laboratory-correctable:** `project` (same assembly), `analysis_type`, `pregnancy_id`, `role`, `clinical_status`, carrier fields, `tissue`, `hpo`, `related_to`, `same_individual_as`, `family.indications` (the whole list, one change: path `["family", "indications"]`), dataset enable/disable and options (`vcf_sample`, `source_format`, `exclude_filters`, coverage `content`).
 
 ### C. Dry-Run, Approve, Refuse, or Archive
 - **Approve (dry-run first, then real import):** `POST /api/family-imports/deliveries/{delivery_id}/approve`

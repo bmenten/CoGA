@@ -38,7 +38,7 @@ def _document(**fields: Any) -> dict[str, Any]:
         "project": "PGT",
         "assembly": "GRCh38",
         "analysis_type": "pgt",
-        "family": {"family_id": "FAM001", "pgt": {"inheritance_model": "AR"}},
+        "family": {"family_id": "FAM001", "indications": [{"inheritance_model": "AR"}]},
         "members": [
             {"sample_id": "FATHER1", "sex": "male", "role": "father"},
             {"sample_id": "MOTHER", "sex": "female", "role": "mother"},
@@ -65,10 +65,7 @@ def _changes(*items: tuple[list[str], Any]) -> list[ImportDeliveryChange]:
     [
         (["project"], "laboratory"),
         (["analysis_type"], "laboratory"),
-        (["family", "roi"], "laboratory"),
-        (["family", "pgt"], "laboratory"),
-        (["family", "pgt", "inheritance_model"], "laboratory"),
-        (["family", "pgt", "indexes"], "laboratory"),
+        (["family", "indications"], "laboratory"),
         (["datasets", "apcad"], "laboratory"),
         (["members", "EMB1", "clinical_status"], "laboratory"),
         (["members", "EMB1", "hpo"], "laboratory"),
@@ -89,6 +86,7 @@ def test_the_laboratorys_fields_and_those_the_pipeline_used_change(path: list[st
     [
         ["members", "EMB1", "sample_id"],
         ["family", "family_id"],
+        ["family", "indications", "0"],
         ["assembly"],
         ["files"],
         ["pipeline", "run_id"],
@@ -123,9 +121,8 @@ def test_a_correction_sets_removes_and_empties_and_says_what_it_changed() -> Non
         _changes(
             (["members", "EMB1", "clinical_status"], "affected"),
             (["members", "FATHER1", "role"], None),
-            (["family", "pgt", "inheritance_model"], None),
+            (["family", "indications"], [{"roi": "CFTR"}]),
             (["couples"], None),
-            (["family", "roi"], "CFTR"),
             (["datasets", "apcad"], {"enabled": False}),
         ),
     )
@@ -135,30 +132,34 @@ def test_a_correction_sets_removes_and_empties_and_says_what_it_changed() -> Non
     assert members["EMB1"]["clinical_status"] == "affected"
     assert "role" not in members["FATHER1"]
     assert revised["couples"] == []
-    assert revised["family"] == {"family_id": "FAM001", "roi": "CFTR"}  # an emptied pgt goes
+    assert revised["family"] == {"family_id": "FAM001", "indications": [{"roi": "CFTR"}]}
     assert revised["datasets"]["apcad"] == {"enabled": False}
     assert [(change.path, change.kind, change.before, change.after) for change in made] == [
         (["members", "EMB1", "clinical_status"], "laboratory", None, "affected"),
         (["members", "FATHER1", "role"], "laboratory", "father", None),
-        (["family", "pgt", "inheritance_model"], "laboratory", "AR", None),
+        (["family", "indications"], "laboratory", [{"inheritance_model": "AR"}], [{"roi": "CFTR"}]),
         (["couples"], "pipeline_used", [{"partners": ["FATHER1", "MOTHER"]}], []),
-        (["family", "roi"], "laboratory", None, "CFTR"),
         (["datasets", "apcad"], "laboratory", {"per_sample": {"EMB1": {"file": "apcad/EMB1.csv"}}}, {"enabled": False}),
     ]
     CogaPackage.model_validate(revised)
 
 
-def test_a_correction_of_a_family_without_pgt_or_datasets_makes_them() -> None:
+def test_a_correction_of_a_family_without_indications_or_datasets_makes_them() -> None:
     document = _document(datasets=None)
     document["family"] = {"family_id": "FAM001"}
     document.pop("datasets")
 
     revised, _made = revisions.apply_changes(
-        document, _changes((["family", "pgt", "indexes"], ["MOTHER"]), (["datasets", "qc"], {"report": "r.html"}))
+        document,
+        _changes((["family", "indications"], [{"indexes": ["MOTHER"]}]), (["datasets", "qc"], {"report": "r.html"})),
     )
 
-    assert revised["family"]["pgt"] == {"indexes": ["MOTHER"]}
+    assert revised["family"]["indications"] == [{"indexes": ["MOTHER"]}]
     assert revised["datasets"] == {"qc": {"report": "r.html"}}
+    # Emptied, the list is empty.
+    emptied, made = revisions.apply_changes(revised, _changes((["family", "indications"], None)))
+    assert emptied["family"]["indications"] == []
+    assert (made[0].before, made[0].after) == ([{"indexes": ["MOTHER"]}], [])
 
 
 @pytest.mark.parametrize(
@@ -207,18 +208,23 @@ def test_a_sample_the_files_name_is_added_as_a_member_with_its_fields_and_its_in
     revised, made = revisions.apply_changes(
         _document(),
         _changes(
-            (["family", "pgt", "indexes"], ["REL1"]),
+            (["family", "indications"], [{"inheritance_model": "AR", "indexes": ["REL1"]}]),
             (["members", "REL1"], {key: value for key, value in _RELATIVE.items() if key != "sample_id"}),
         ),
         _OFFERED,
     )
 
     assert revised["members"][-1] == _RELATIVE
-    assert revised["family"]["pgt"]["indexes"] == ["REL1"]
+    assert revised["family"]["indications"][0]["indexes"] == ["REL1"]
     # The member is added first, whatever the order of the changes.
     assert [(change.path, change.kind, change.before, change.after) for change in made] == [
         (["members", "REL1"], "laboratory", None, _RELATIVE),
-        (["family", "pgt", "indexes"], "laboratory", None, ["REL1"]),
+        (
+            ["family", "indications"],
+            "laboratory",
+            [{"inheritance_model": "AR"}],
+            [{"inheritance_model": "AR", "indexes": ["REL1"]}],
+        ),
     ]
     CogaPackage.model_validate(revised)
 
@@ -273,7 +279,7 @@ def test_an_edited_package_is_the_changes_that_differ_field_by_field() -> None:
     edited["members"] = [dict(member) for member in edited["members"]]
     edited["members"][2]["clinical_status"] = "affected"
     edited["members"].append(_RELATIVE)
-    edited["family"] = {"family_id": "FAM001", "roi": "CFTR", "pgt": {"inheritance_model": "AR", "indexes": ["REL1"]}}
+    edited["family"] = {"family_id": "FAM001", "indications": [{"roi": "CFTR", "inheritance_model": "AR", "indexes": ["REL1"]}]}
     edited["datasets"] = {"apcad": {"per_sample": {"EMB1": {"file": "apcad/EMB1.csv"}}, "enabled": False}}
     edited["couples"] = []
 
@@ -282,8 +288,10 @@ def test_an_edited_package_is_the_changes_that_differ_field_by_field() -> None:
     assert [(change.path, change.value) for change in changes] == [
         (["couples"], []),
         (["datasets", "apcad"], edited["datasets"]["apcad"]),
-        (["family", "pgt", "indexes"], ["REL1"]),
-        (["family", "roi"], "CFTR"),
+        (
+            ["family", "indications"],
+            [{"roi": "CFTR", "inheritance_model": "AR", "affected_parents": [], "indexes": ["REL1"], "members": {}}],
+        ),
         (["members", "EMB1", "clinical_status"], "affected"),
         (["members", "REL1"], _RELATIVE),
     ]

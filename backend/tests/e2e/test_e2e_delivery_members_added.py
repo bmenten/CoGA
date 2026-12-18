@@ -80,7 +80,10 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         family_id=family,
         full=False,
         analysis_type="pgt",
-        family={"family_id": family, "roi": ROI, "pgt": {"inheritance_model": "AD", "affected_parents": [father]}},
+        family={
+            "family_id": family,
+            "indications": [{"roi": ROI, "inheritance_model": "AD", "affected_parents": [father]}],
+        },
         members=[
             _member(father, "male", role="father", clinical_status="affected"),
             _member(mother, "female", role="mother", clinical_status="unaffected"),
@@ -120,7 +123,10 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             2,
             "The affected relative of the father, read for segregation.",
             (["members", index], {"sex": "female", "role": "relative", "clinical_status": "affected", "related_to": [father]}),
-            (["family", "pgt", "indexes"], [index]),
+            (
+                ["family", "indications"],
+                [{"roi": ROI, "inheritance_model": "AD", "affected_parents": [father], "indexes": [index]}],
+            ),
         )
         out["approved"] = capture(await client.post(f"{url}/approve", json=await acknowledged(delivery_id, revision=3)))
         job_id = out["approved"]["json"]["job"]["id"]

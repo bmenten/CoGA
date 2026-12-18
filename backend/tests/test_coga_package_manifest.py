@@ -75,10 +75,18 @@ def test_a_full_pgt_package_file_is_the_whole_manifest() -> None:
 
     assert proposed_sections(package) == []
     assert "ped" not in manifest
-    assert (manifest["family_id"], manifest["analysis_type"], manifest["roi"]) == ("FAM001", "pgt", "CFTR")
-    assert manifest["metadata"] == {
-        "pgt": {"inheritance_model": "AR", "affected_parents": ["MOTHER"], "indexes": ["INDEX1"]}
-    }
+    assert (manifest["family_id"], manifest["analysis_type"]) == ("FAM001", "pgt")
+    assert manifest["indications"] == [
+        {
+            "label": "CFTR",
+            "roi": "CFTR",
+            "inheritance_model": "AR",
+            "affected_parents": ["MOTHER"],
+            "indexes": ["INDEX1"],
+            "members": {"FATHER1": {"carrier_status": "carrier", "carrier_type": "proven"}},
+        }
+    ]
+    assert "metadata" not in manifest
     assert manifest["family"]["add_members"] == [
         {"sample_id": "FATHER1", "sex": "male", "role": "father"},
         {"sample_id": "MOTHER", "sex": "female", "role": "mother"},
@@ -125,7 +133,7 @@ def test_a_members_assay_carrier_fields_and_hpo_terms_land_where_a_manifest_keep
     assert manifest["family"]["relationships"] == {"couples": [{"partners": ["FATHER1", "CFDNA1"]}]}
     assert manifest["samples"] == {"CFDNA1": {"assay": "nipt_cfdna", "assay_panel": "PANEL1"}}
     assert manifest["individuals"] == {"PROBAND": {"hpo": {"present": ["HP:0001250"], "absent": ["HP:0004322"]}}}
-    assert manifest["datasets"] == {} and "roi" not in manifest and "metadata" not in manifest
+    assert manifest["datasets"] == {} and "indications" not in manifest and "metadata" not in manifest
 
 
 def test_a_manifest_is_made_of_a_complete_package_only() -> None:
@@ -138,10 +146,9 @@ def test_a_manifest_is_made_of_a_complete_package_only() -> None:
 
 
 def test_what_discover_proposes_is_written_into_the_package() -> None:
-    package = _package(family={"family_id": "FAM001", "pgt": {"indexes": ["INDEX1"]}})
+    package = _package(family={"family_id": "FAM001"})
     draft = {
-        "roi": "chr7:1000-2000",
-        "metadata": {"pgt": {"inheritance_model": "AR", "indexes": ["OTHER"], "affected_parents": ["MOTHER"]}},
+        "indications": [{"roi": "chr7:1000-2000", "affected_parents": ["MOTHER"], "indexes": ["INDEX1"]}],
         "samples": {"MOTHER": {"assay": "nipt_cfdna", "assay_panel": "PANEL1"}, "FATHER1": "not an object"},
         "individuals": {"PROBAND": {"hpo": {"present": ["HP:0001250"]}}},
         "family": {
@@ -162,11 +169,12 @@ def test_what_discover_proposes_is_written_into_the_package() -> None:
     completed = proposed_package(package, draft, members)
 
     document = completed.model_dump(mode="json", exclude_none=True)
+    # A file that names no indication takes the draft's.
     assert document["family"] == {
         "family_id": "FAM001",
-        "roi": "chr7:1000-2000",
-        # What the file gives (the index) wins; what it leaves out is the draft's.
-        "pgt": {"inheritance_model": "AR", "affected_parents": ["MOTHER"], "indexes": ["INDEX1"]},
+        "indications": [
+            {"roi": "chr7:1000-2000", "affected_parents": ["MOTHER"], "indexes": ["INDEX1"], "members": {}}
+        ],
     }
     assert document["members"] == [
         {"sample_id": "FATHER1", "sex": "male", "role": "father", "carrier_status": "carrier", "carrier_type": "obligate", "related_to": [], "same_individual_as": []},
@@ -186,6 +194,11 @@ def test_what_discover_proposes_is_written_into_the_package() -> None:
     ]
     assert document["couples"] == [{"partners": ["FATHER1", "MOTHER"], "context": "reproductive"}]
     assert document["datasets"] == {"snv": {"family_vcf": "a.vcf.gz"}}
+    # The indications a file names win whole over the draft's.
+    given = _package(family={"family_id": "FAM001", "indications": [{"inheritance_model": "AR", "indexes": ["INDEX1"]}]})
+    assert given.family is not None
+    completed_family = proposed_package(given, draft, members).family
+    assert completed_family is not None and completed_family.indications == given.family.indications
 
 
 def test_an_analysis_discover_names_is_taken_where_the_package_names_none() -> None:
@@ -199,7 +212,7 @@ def test_a_file_that_gives_its_members_and_datasets_keeps_them() -> None:
     package = _package(
         members=[{"sample_id": "PROBAND", "sex": "male"}], datasets={"snv": {"family_vcf": "b.vcf.gz"}}, couples=[]
     )
-    completed = proposed_package(package, {"roi": None, "datasets": {"snv": {"family_vcf": "a.vcf.gz"}}}, [])
+    completed = proposed_package(package, {"datasets": {"snv": {"family_vcf": "a.vcf.gz"}}}, [])
     assert completed.members == package.members and completed.datasets == package.datasets
 
 
@@ -369,7 +382,12 @@ async def test_the_watcher_imports_a_full_copgtm_package_with_the_files_members(
         "project": "PGT",
         "assembly": "GRCh38",
         "analysis_type": "pgt",
-        "family": {"family_id": FAMILY, "roi": "chr7:1000-2000", "pgt": {"inheritance_model": "AR", "affected_parents": [MOTHER], "indexes": [INDEX]}},
+        "family": {
+            "family_id": FAMILY,
+            "indications": [
+                {"roi": "chr7:1000-2000", "inheritance_model": "AR", "affected_parents": [MOTHER], "indexes": [INDEX]}
+            ],
+        },
         "members": members,
         "couples": [{"partners": [FATHER, MOTHER], "context": "reproductive"}],
         "datasets": datasets,
@@ -436,7 +454,7 @@ async def test_a_minimal_file_has_its_members_and_datasets_proposed(tmp_path: Pa
     index = next(member for member in package["members"] if member["sample_id"] == INDEX)
     assert index["related_to"] == [MOTHER]
     assert {"apcad", "qdnaseq", "alignments", "qc"} <= set(package["datasets"])
-    assert package["family"]["pgt"]["affected_parents"] == [MOTHER]
+    assert package["family"]["indications"][0]["affected_parents"] == [MOTHER]
     assert (assessment.package_check or {})["proposed"] == ["members", "datasets"]
     manifest = json.loads(assessment.manifest_text or "")
     assert "ped" not in manifest

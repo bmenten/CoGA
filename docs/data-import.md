@@ -1175,13 +1175,13 @@ file, as JSON so that every ID stays text:
   - Only a draft whose members themselves do not validate is refused (`discover_failed`), and the
     package then keeps no members: the delivery needs attention until a correction gives the
     members and datasets (a folder added by hand, edited as JSON).
-- What the file gives wins over Discover's draft: the family ID, the analysis, the region of
-  interest and the PGT details.
+- What the file gives wins over Discover's draft: the family ID, the analysis and the indications
+  (the region of interest and the PGT details).
 - What Discover proposes is written into the package the delivery keeps
   (`import_deliveries.package`): the members as the import reads Discover's draft (from the PED,
   with Discover's roles and carrier fields, never the statuses the import derives from the PGT
-  model, which it derives again), the couples and relatives, assays, HPO terms, the PGT details and
-  the datasets it found. A person then corrects what was proposed as they correct what the
+  model, which it derives again for the indication), the couples and relatives, assays, HPO terms,
+  the indication (its region and the PGT details) and the datasets it found. A person then corrects what was proposed as they correct what the
   pipeline gave ([below](#correcting-a-delivery)).
 - A PED in the folder that says otherwise than the file's members (a member it does not name, or
   another sex or parents) is warned of (`package_ped_differs`): the pipeline's own tools may have
@@ -1343,8 +1343,8 @@ SHA-256. The import reads the latest.
   person saw), `reason` (plain text, at most 2,000 characters) and either `changes`, each a `path`
   and a `value` (null removes a field; a list is emptied), or `package`, the whole package as
   edited, whose changes CoGA works out field by field under the same rules. A path is
-  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["family", "roi"]`, `["family", "pgt"]`
-  or one of its fields, `["members", <sample ID>]` (a member added, its fields as the value, or
+  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["family", "indications"]` (the whole
+  list), `["members", <sample ID>]` (a member added, its fields as the value, or
   removed with null), `["members", <sample ID>, <field>]`, `["couples"]` or
   `["datasets", <dataset>]`.
 
@@ -1789,12 +1789,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 
 **What else Discover takes from a PGT run.**
 
-- `roi`: the region of the newest `params_*.json`.
-- The parent the run traced (`affected_parent`), under `metadata.pgt.affected_parents`, and the
-  PED's indexes under `metadata.pgt.indexes`. The run does not record the inheritance model: set
-  `metadata.pgt.inheritance_model`, and the import records that parent and the index as affected
-  or as proven carriers, as the model asks (see the manifest below); a clinical status in the PED's
-  sixth column wins.
+- Indication 1 (`indications`): the region of the newest `params_*.json` (`roi`), the parent the
+  run traced (`affected_parent`) under `affected_parents`, and the PED's indexes under `indexes`.
+  The run does not record the inheritance model: set the indication's `inheritance_model`, and the
+  import records that parent and the index as affected or as proven carriers for the indication,
+  as the model asks (see the manifest below); a clinical status in the PED's sixth column wins.
 - Not imported: the embryo-only VCFs (`split_trio/extract_embryo/`), the pipeline's HTML plots and
   the `dashboard/` copies. The PCF segmentation is read from its table only: a run that only draws
   it in `apcad/EMBRYO1_pcf_apcad_plot.html` gets no PCF track, and Discover leaves the `pcf`
@@ -1980,16 +1979,16 @@ loop) and 3.13 (whose does not) refuse it alike.
 schema_version: 1          # must be 1
 family_id: FAM001          # defaults to the folder name
 analysis_type: monogenic_nipt   # optional
-roi: CFTR                  # optional region of interest
 reference: GRCh38_no_alt_analysis_set.fasta   # optional: the FASTA the pipeline aligned to
 
-metadata:
-  pgt:
+indications:               # optional: what the family is analysed for, at most one
+  - label: Cystic fibrosis # optional: its name; without one, its region's
+    roi: CFTR              # optional region of interest
     inheritance_model: AR  # AD, AR, XLD, XLR or mitochondrial
-    obligate_carriers: [FATHER]
-    proven_carriers: [MOTHER]
     affected_parents: [MOTHER]   # the parent(s) whose condition the PGT tests for
     indexes: [INDEX1]            # the relative(s) the risk haplotype is read from
+    members:                     # a member's statuses for this indication
+      FATHER: {carrier_status: carrier, carrier_type: proven}
 
 family:                    # optional: member states, extra members and relationships
   members:
@@ -2040,42 +2039,45 @@ datasets:
         maf_bigwig: cnv/HG002/HG002.HG002.maf.bw
 ```
 
-`roi` is the region of interest of the family's indication: a gene (its symbol, an Ensembl gene
-or transcript ID, or a RefSeq accession) or a region such as `chr7:117480025-117668665`. The import
-looks a gene up in the assembly of the import's project, or else of the existing family, on its
-chromosome before a copy on an ALT contig, as the family page does. A manifest that names an `roi`
-or `metadata.pgt` makes its indication the family's (`family_indications`): that region, the
-inheritance model of `metadata.pgt`, and each member of the package's PED with the statuses the
-import left it and its role as the affected parent or the index (`family_indication_members`). The
-PGT embryo calls and the NIPT coverage check read the indication's region, so after such an import
-the family has the region the manifest names or none:
+`indications` lists what the family is analysed for, in order: the first is indication 1. A family
+has at most one; validation refuses a manifest that names more (`manifest_indications_too_many`).
+An indication's `roi` is its region of interest: a gene (its symbol, an Ensembl gene or transcript
+ID, or a RefSeq accession) or a region such as `chr7:117480025-117668665`. The import looks a gene
+up in the assembly of the import's project, or else of the existing family, on its chromosome
+before a copy on an ALT contig, as the family page does. A manifest that names indications makes
+them the family's (`family_indications`): each with its label (without one, its region's), its
+region and its inheritance model, and each member of the package's PED with its statuses for the
+indication and its role as the affected parent or the index (`family_indication_members`). The PGT
+embryo calls and the NIPT coverage check read the indications' regions, so after such an import
+each indication has the region the manifest names or none:
 
-- An `roi` the import does not find, or a manifest with `metadata.pgt` and no `roi`, leaves the
-  indication without a region. The import warns (`manifest_roi_unresolved`) and names the region it
-  cleared. No embryo is called until the region is set again, on the family page or in a corrected
-  package (**Correct…**).
+- An `roi` the import does not find, or an indication without one, leaves the indication without a
+  region. The import warns (`manifest_roi_unresolved`) and names the region it cleared. No embryo
+  is called until the region is set again, on the family page or in a corrected package
+  (**Correct…**).
 - The dry run and the delivery's check look the region up the same way and give the same warning
   ahead of the import. With no project and no existing family to look it up in, they say it was
   not checked (`manifest_roi_not_checked`).
-- A manifest with neither `roi` nor `metadata.pgt` leaves the family's indication as it is.
-- A family that holds another analysis and an indication with a region keeps that indication, as it
-  keeps a member's known values: a package of one of its analyses gives a region only to a family without one, and one
-  that does not resolve clears nothing (the dry run's and the delivery's warning
-  `manifest_roi_unresolved` then says the family keeps its region). A package whose `roi` resolves to another locus than the
-  family's is refused before anything is written (`package_roi_conflict`), in the delivery's
-  check too, and no choice approves it: correct the package's `roi`, or change the region on the
-  family page first.
+- A manifest without indications leaves the family's as they are.
+- A family that holds another analysis and an indication with a region keeps its indications, as
+  it keeps a member's known values: a package of one of its analyses gives them only to a family
+  without a region, and a region that does not resolve clears nothing (the dry run's and the
+  delivery's warning `manifest_roi_unresolved` then says the family keeps its region). A package
+  whose indication's `roi` resolves to another locus than the region of the family's indication of
+  the same number is refused before anything is written (`package_roi_conflict`), in the
+  delivery's check too, and no choice approves it: correct the package's indication, or change the
+  region on the family page first.
 
 `reference` is the reference genome the pipeline aligned to, the package file's `reference`. The
 import records its FASTA's name (without a path before it) as the Reference assembly of the
 annotation manifest of the package's analysis, under the modality `package`, beside the
 `##reference` of its VCF headers ([annotation-provenance.md](annotation-provenance.md)).
 
-`metadata.pgt.affected_parents` names the parent whose condition the PGT tests for (the PGT
-pipeline's `affected_parent`, which Discover copies). `metadata.pgt.indexes` names the index, the
-relative whose haplotypes the risk haplotype is read from (for a folder's PED, Discover names
-every member but the couple and the embryos who is no one's parent). Each gets the status the inheritance model asks, which the haplotype analysis
-reads to find the risk haplotype:
+An indication's `affected_parents` names the parent whose condition the PGT tests for (the PGT
+pipeline's `affected_parent`, which Discover copies). Its `indexes` names the index, the relative
+whose haplotypes the risk haplotype is read from (for a folder's PED, Discover names every member
+but the couple and the embryos who is no one's parent). Each gets, for the indication, the status
+its inheritance model asks, which the haplotype analysis reads to find the risk haplotype:
 
 | Model | Affected parent | Index |
 | --- | --- | --- |
@@ -2084,21 +2086,23 @@ reads to find the risk haplotype:
 | XLR | mother: proven carrier; father: affected | male: affected; female: proven carrier; sex not recorded: none |
 | mitochondrial | none | none |
 
-- A status recorded for the parent or the index wins: under `family.members`, in the carrier
-  lists or in the PED, and for the index also a `clinical_status` given in `family.add_members`.
-  Where it contradicts the model, validation warns.
-- Without an inheritance model the parent keeps its status, and validation says the model is
+- A status recorded for the parent or the index wins: under the indication's `members`, and for
+  indication 1 also under `family.members` or in the PED (for the index also a `clinical_status`
+  given in `family.add_members`). Where it contradicts the model, validation warns.
+- Without an inheritance model the indication derives no status, and validation says the model is
   missing.
 - Validation lists each status it derives as a warning, and says when an index gets none. A
-  derived carrier status names the model in the member's `carrier_evidence`.
-- The index must be a member, and not the affected parent.
-- The family's indication keeps the model, and each member's statuses and its role as the affected
-  parent or the index; the embryo calls read these, not the members' own statuses.
+  derived carrier status names the model in the indication member's `carrier_evidence`.
+- The index must be a member, and not the affected parent. A member an indication's `members`
+  names must be a member of the family too.
+- The statuses an indication states or derives are the indication's alone: the members' own
+  statuses, which the pedigree and the members table show, stay as the package gives them.
+  Indication 1 starts from the members' own; the embryo calls read the indication's.
 
 Under AR both parents of an affected child are obligate carriers. Where the index is the
 embryos' parents' child and affected (derived or recorded), the parent the run did not trace is
 recorded as a proven carrier too (the owner's decision of 2026-10-30), its `carrier_evidence`
-naming `metadata.pgt.indexes`, and validation lists it (`pgt_index_parent_status`). A status
+naming the indication's `indexes`, and validation lists it (`pgt_index_parent_status`). A status
 recorded for that parent wins, as above. An index that is not the couple's child says nothing of
 the other parent.
 
@@ -2268,8 +2272,8 @@ owner's decisions of 2026-11-20 and 2026-11-21):
   every request, so a member shown or hidden is named or left out at once.
 - **A review is the analysis's** it was made in; a sign-out freezes and checks its own analysis's
   data, reviews and evidence ([clinical-traceability.md](clinical-traceability.md)).
-- **The family's indication is kept**: a package of another analysis gives a region only to a
-  family without one, and is refused when it names another (`package_roi_conflict`). A member it
+- **The family's indications are kept**: a package of another analysis gives them only to a
+  family without a region, and is refused when it names another (`package_roi_conflict`). A member it
   adds whose sample ID another family holds is refused before the family is marked.
 - **A person sampled twice is one person.** *Expanded carrier screening* reads a partner on each of
   their samples the analysis reads, a call of either counting (`_carrier_partners`). The Variant
@@ -3499,7 +3503,7 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `package_project_folder_differs` | The package lies in the folder of another project than its package file names. Correct the project in **Deliveries**, or move the package into the folder of its project. |
 | `package_members_differ_from_family` | The family exists, and the package changes or lacks one of its members (another sex, other parents). In a family that holds another analysis, only a member that only this analysis's package listed can be lacking. An update changes no member the family holds: correct the package (**Correct…**) to the family's members, or have an administrator approve it with overwrite, which makes the package's members the pedigree of its analysis and keeps the other analyses' members. |
 | `package_member_values_conflict` | The family holds another analysis, and the package gives a member the family holds a known value (sex, a parent, clinical or carrier status, carrier type or evidence) other than the family's known one; the message names the member and both values. No choice approves it: the family keeps every value it knows. Correct the package (**Correct…**), or the member in the family's members editor, then check the delivery again. |
-| `package_roi_conflict` | The family holds another analysis and a region of interest, and the package's `roi` resolves to another locus. No choice approves it: the family keeps its region. Correct the package's `roi` ([Correcting a delivery](#correcting-a-delivery)), or change the region on the family page first. |
+| `package_roi_conflict` | The family holds another analysis and a region of interest, and the `roi` of the package's indication resolves to another locus than the region of the family's indication of the same number. No choice approves it: the family keeps its region. Correct the package's indication ([Correcting a delivery](#correcting-a-delivery)), or change the region on the family page first. |
 | `package_same_individual_outside` | The package links a member to a sample as the same individual (`same_individual_as`), and that sample is neither in the package nor an active member of the family (its ID written as the family holds it, case included), or, for an overwrite, a member the overwrite makes inactive. Import the package that lists it first, or take the link out of the package ([Correcting a delivery](#correcting-a-delivery)) and link the samples in the family's members editor once both are in the family. |
 | `package_same_individual_not_made` (warning) | The package links two samples the family holds already as the same individual, and the family does not link them. An update does not make the link: link them in the family's members editor, or overwrite, which makes the package's links the family's. |
 | `package_adds_members` (warning) | The package adds members to a family that exists. Update and overwrite add them to the family's pedigree: check that they belong to it. |
@@ -3513,6 +3517,8 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `manifest_schema_version_unsupported` | `schema_version` is not 1. |
 | `dataset_vcf_index_missing` | A compressed VCF has no `.tbi`, `.csi` or `.idx`. |
 | `manifest_relationship_unknown_member` | A `family.relationships` entry names someone in neither the PED nor `family.add_members`. |
+| `manifest_indications_too_many` | The manifest names more indications than a family has (one). |
+| `manifest_indication_member_unknown` | An indication's `members` names someone in neither the PED nor `family.add_members`. |
 | `dataset_vcf_sample_unknown` | The phased family VCF has a sample column no member is, such as an affected relative or a PGT index the PED lacks: add it as a member with **Correct…** in Deliveries, or leave the haplotypes out of the import. |
 | `ped_file_missing` | The package folder holds no PED at its top (`<family>.ped`). A PGT folder whose only PED is the pipeline's `ped/combined.ped` needs the family's PED put at its top: the couple, the embryos (`role=embryo`) and the index ([PGT package](#4-package-layout-and-manifest)). |
 | `existing_family_or_samples` | The family or a sample exists; choose `update` or `overwrite`. |

@@ -37,7 +37,6 @@ from .family_package_manifest import (
     _parse_ped_text_strict,
     _ped_members_for_import,
 )
-from .family_package_pgt_metadata import _manifest_carrier_types
 from .family_package_members import (
     SAME_INDIVIDUAL_NOT_MADE,
     SAME_INDIVIDUAL_OUTSIDE,
@@ -61,7 +60,7 @@ from .family_package_provenance import (
     shared_with_another_analysis,
 )
 from .family_package_registration import _existing_package_entity_warnings
-from .family_package_roi import ROI_CONFLICT, manifest_roi_issue, roi_conflict_message
+from .family_package_roi import ROI_CONFLICT, manifest_roi_issues, roi_conflict_message
 from .import_watcher_common import (
     DeliveryAssessment,
     DeliveryIssue,
@@ -433,16 +432,11 @@ async def assess_content(
         # values in the members editor, the region on the family page, another analysis imported)
         # checks the delivery again (``_coga_side_changed``).
         assessment.validation["family_state"] = await family_state(session, validation.family_id)
-        if project_id is not None:
-            roi = await manifest_roi_issue(
-                session,
-                roi_query=validation.metadata.get("roi"),
-                project_id=project_id,
-                family_id=validation.family_id,
-                bundle=bundle,
+        if project_id is not None and bundle is not None:
+            roi_issues = await manifest_roi_issues(
+                session, bundle=bundle, project_id=project_id, family_id=validation.family_id
             )
-            if roi is not None:
-                warnings.append(_as_issue(roi))
+            warnings.extend(_as_issue(issue) for issue in roi_issues)
     assessment.issues, assessment.warnings = issues, warnings
     assessment.state = "needs_attention" if issues else "ready"
     return assessment
@@ -493,7 +487,6 @@ async def _proposal(
         return package, [], [*failed, *(_as_issue(issue) for issue in validation.errors)]
     members = _ped_members_for_import(
         bundle.ped,
-        carrier_types=_manifest_carrier_types(bundle.manifest),
         member_overrides=_manifest_member_overrides(bundle.manifest),
     )
     try:

@@ -26,6 +26,7 @@ from backend.app.services import family_package_registration as registration
 
 from backend.app.services import family_package_flags, family_package_manifest, family_package_members, family_package_roi
 from backend.app.services import family_structure_service as structure
+from backend.app.services.family_package_common import ManifestIndication
 from backend.app.services.family_package_records import (
     SOURCE_KINDS,
     PackageRecordShapeError,
@@ -831,7 +832,7 @@ def test_a_package_of_another_analysis_keeps_the_family_s_indication(monkeypatch
         return state["others"]
 
     async def family_roi(_session: Any, _family_id: str) -> Any:
-        return state["roi"]
+        return {1: state["roi"]} if state["roi"] is not None else {}
 
     async def assembly(_session: Any, *, project_id: Any, family_id: Any) -> str:
         return "assembly-uuid"
@@ -844,17 +845,17 @@ def test_a_package_of_another_analysis_keeps_the_family_s_indication(monkeypatch
         return {"query": query, "label": query, "chr": chrom, "start": start, "end": end}
 
     monkeypatch.setattr(family_package_roi, "other_analyses_of", others)
-    monkeypatch.setattr(family_package_roi, "_family_roi_row", family_roi)
+    monkeypatch.setattr(family_package_roi, "_family_roi_rows", family_roi)
     monkeypatch.setattr(family_package_roi, "_package_roi_assembly", assembly)
     monkeypatch.setattr(family_package_roi, "resolve_roi", resolve)
 
     def package(roi: str | None) -> Any:
         manifest = SimpleNamespace(
-            analysis_type="conventional_nipt", analysis_key="conventional_nipt:ZW1", family={"roi": roi} if roi else {}, roi=roi
+            analysis_type="conventional_nipt",
+            analysis_key="conventional_nipt:ZW1",
+            indications=[ManifestIndication(roi=roi)] if roi else [],
         )
         return SimpleNamespace(manifest=manifest)
-
-    monkeypatch.setattr(family_package_roi, "_manifest_roi_value", lambda manifest: manifest.roi)
 
     def conflict(roi: str | None) -> str | None:
         return asyncio.run(
@@ -877,15 +878,15 @@ def test_a_package_of_another_analysis_keeps_the_family_s_indication(monkeypatch
     # A region that does not resolve: the delivery's check says what the import does with it, the
     # family's region kept when it holds another analysis, else no region.
     def warning(roi: str) -> str:
-        issue = asyncio.run(
-            family_package_roi.manifest_roi_issue(None, roi_query=roi, project_id="p1", family_id="F1", bundle=package(roi))  # type: ignore[arg-type]
+        issues = asyncio.run(
+            family_package_roi.manifest_roi_issues(None, bundle=package(roi), project_id="p1", family_id="F1")  # type: ignore[arg-type]
         )
-        assert issue is not None
-        return issue.message
+        assert len(issues) == 1
+        return issues[0].message
 
-    assert "gives the family's indication no region of interest" in warning("NOT_A_GENE")
+    assert "gives the indication no region of interest" in warning("NOT_A_GENE")
     state["others"] = family_package_members.OtherAnalyses(analyses=("monogenic_nipt",))
-    assert "keeps its indication and its region of interest" in warning("NOT_A_GENE")
+    assert "keeps its indications and their regions of interest" in warning("NOT_A_GENE")
 
 
 @pytest.mark.asyncio

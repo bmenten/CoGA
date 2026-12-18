@@ -51,8 +51,7 @@ from . import ped_service
 from .vcf_header_provenance import reference_name
 
 from .family_package_common import MANIFEST_KEPT_IN_COGA, FamilyPackageBundle, ImportRefused, _display_path, _resolve_package_path
-from .family_package_manifest import _manifest_relationships, _normalize_manifest_samples, _ped_members_for_import
-from .family_package_pgt_metadata import _manifest_carrier_types, _manifest_member_status_overrides
+from .family_package_manifest import _manifest_member_overrides, _manifest_relationships, _normalize_manifest_samples, _ped_members_for_import
 from .family_package_members import (
     MEMBER_STATUS_FIELDS,
     OtherAnalyses,
@@ -643,13 +642,10 @@ def _package_family_id(validation: FamilyPackageValidationOut, bundle: FamilyPac
 
 
 def _package_members(bundle: FamilyPackageBundle) -> list[dict[str, Any]]:
-    """The package's members as the family's members: its pedigree with the carriers and
-    statuses its manifest names."""
-    return _ped_members_for_import(
-        bundle.ped,
-        carrier_types=_manifest_carrier_types(bundle.manifest),
-        member_overrides=_manifest_member_status_overrides(bundle.manifest, bundle.ped),
-    )
+    """The package's members as the family's members: its pedigree with the statuses its
+    manifest names under ``family.members``. The statuses an indication derives go into the
+    indication only (``family_package_roi._apply_manifest_indications``)."""
+    return _ped_members_for_import(bundle.ped, member_overrides=_manifest_member_overrides(bundle.manifest))
 
 
 def _package_relationships(bundle: FamilyPackageBundle, members: list[dict[str, Any]]) -> list[dict[str, Any]]:

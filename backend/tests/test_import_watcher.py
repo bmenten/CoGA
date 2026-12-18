@@ -1539,7 +1539,6 @@ def test_the_proposal_keeps_no_warning_validation_checks_again(monkeypatch: pyte
 
     monkeypatch.setattr(watcher_assess, "validated_package", validated)
     monkeypatch.setattr(watcher_assess, "_ped_members_for_import", lambda *_a, **_k: [])
-    monkeypatch.setattr(watcher_assess, "_manifest_carrier_types", lambda _manifest: {})
     monkeypatch.setattr(watcher_assess, "_manifest_member_overrides", lambda _manifest: {})
     monkeypatch.setattr(watcher_assess, "proposed_package", lambda package, _draft, _members: package)
     package = CogaPackage.model_validate(

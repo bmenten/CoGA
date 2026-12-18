@@ -59,7 +59,7 @@ def _minimal_valid_repo(tmp_path: Path) -> Path:
                             "tissue": {"anyOf": [{"enum": ["blood"]}]},
                         }
                     },
-                    "PackagePgt": {
+                    "PackageIndication": {
                         "properties": {"inheritance_model": {"enum": ["AD"]}},
                     },
                 },
@@ -112,7 +112,7 @@ def test_detects_package_schema_enum_drift(tmp_path: Path) -> None:
     schema_path = repo / "docs" / "schemas" / "coga-package-1.schema.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     schema["properties"]["analysis_type"]["anyOf"][0]["enum"].append("new_assay_mode")
-    schema["$defs"]["PackagePgt"]["properties"]["inheritance_model"]["enum"].append("AR")
+    schema["$defs"]["PackageIndication"]["properties"]["inheritance_model"]["enum"].append("AR")
     schema_path.write_text(json.dumps(schema), encoding="utf-8")
     # Prose containing "TARGET" must not satisfy short enum "AR".
     _write_skill(

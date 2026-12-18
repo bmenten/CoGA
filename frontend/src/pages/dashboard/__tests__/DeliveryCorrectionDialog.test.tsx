@@ -29,7 +29,7 @@ vi.mock('../../../lib/api', () => ({
 const pkg: PackageDocument = {
   project: 'PGT',
   analysis_type: 'pgt',
-  family: { family_id: 'FAM001', pgt: { inheritance_model: 'AR' } },
+  family: { family_id: 'FAM001', indications: [{ inheritance_model: 'AR' }] },
   members: [
     { sample_id: 'FATHER1', sex: 'male', role: 'father' },
     { sample_id: 'MOTHER', sex: 'female', role: 'mother' },
@@ -132,9 +132,10 @@ describe('changesBetween', () => {
 
     expect(changesBetween(pkg, form)).toEqual([
       { path: ['project'], value: 'PGT2' },
-      { path: ['family', 'roi'], value: 'CFTR' },
-      { path: ['family', 'pgt', 'inheritance_model'], value: null },
-      { path: ['family', 'pgt', 'affected_parents'], value: ['MOTHER'] },
+      {
+        path: ['family', 'indications'],
+        value: [{ roi: 'CFTR', affected_parents: ['MOTHER'] }],
+      },
       { path: ['members', 'FATHER1', 'role'], value: null },
       { path: ['members', 'EMB1', 'sex'], value: 'male' },
       { path: ['members', 'EMB1', 'clinical_status'], value: 'affected' },
@@ -175,18 +176,62 @@ describe('changesBetween', () => {
     ]);
   });
 
-  it('removes HPO terms all cleared, and a list emptied', () => {
+  it('removes HPO terms all cleared, and an indication left with nothing', () => {
     const withIndexes: PackageDocument = {
       ...pkg,
-      family: { family_id: 'FAM001', pgt: { indexes: ['MOTHER'] } },
+      family: { family_id: 'FAM001', indications: [{ indexes: ['MOTHER'] }] },
     };
     const form = toForm(withIndexes);
     form.members[2].hpo_present = '  ';
     form.indexes = [];
 
     expect(changesBetween(withIndexes, form)).toEqual([
-      { path: ['family', 'pgt', 'indexes'], value: null },
+      { path: ['family', 'indications'], value: null },
       { path: ['members', 'EMB1', 'hpo'], value: null },
+    ]);
+  });
+
+  it("edits indication 1 and keeps its label, its members' statuses and the other indications", () => {
+    const indications = [
+      {
+        label: 'Cystic fibrosis',
+        roi: 'CFTR',
+        inheritance_model: 'AR',
+        affected_parents: [],
+        indexes: ['MOTHER', 'FATHER1'],
+        members: { FATHER1: { carrier_status: 'carrier', carrier_type: 'proven' } },
+      },
+      { roi: 'HTT', inheritance_model: 'AD' },
+    ];
+    const withTwo: PackageDocument = {
+      ...pkg,
+      family: { family_id: 'FAM001', indications },
+    };
+    const form = toForm(withTwo);
+    expect([form.roi, form.inheritance_model, form.indexes]).toEqual([
+      'CFTR',
+      'AR',
+      ['MOTHER', 'FATHER1'],
+    ]);
+    // An unset list and lists in another order are no change.
+    form.indexes = ['FATHER1', 'MOTHER'];
+    expect(changesBetween(withTwo, form)).toEqual([]);
+
+    form.roi = ' chr7:1000-2000 ';
+    expect(changesBetween(withTwo, form)).toEqual([
+      {
+        path: ['family', 'indications'],
+        value: [
+          {
+            label: 'Cystic fibrosis',
+            roi: 'chr7:1000-2000',
+            inheritance_model: 'AR',
+            indexes: ['FATHER1', 'MOTHER'],
+            members: indications[0].members,
+          },
+          { roi: 'HTT', inheritance_model: 'AD' },
+        ],
+      },
     ]);
   });
 
@@ -413,7 +458,10 @@ describe('DeliveryCorrectionDialog', () => {
         '/family-imports/deliveries/id-FAM001/revisions',
         expect.objectContaining({
           changes: [
-            { path: ['family', 'pgt', 'affected_parents'], value: ['MOTHER'] },
+            {
+              path: ['family', 'indications'],
+              value: [{ inheritance_model: 'AR', affected_parents: ['MOTHER'] }],
+            },
           ],
         })
       )
@@ -475,7 +523,10 @@ describe('DeliveryCorrectionDialog', () => {
           revision: 1,
           reason: 'The affected uncle, read for segregation.',
           changes: [
-            { path: ['family', 'pgt', 'indexes'], value: ['REL1'] },
+            {
+              path: ['family', 'indications'],
+              value: [{ inheritance_model: 'AR', indexes: ['REL1'] }],
+            },
             {
               path: ['members', 'REL1'],
               value: {

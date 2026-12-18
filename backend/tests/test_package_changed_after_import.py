@@ -868,11 +868,10 @@ async def test_an_imports_record_keeps_its_mode_and_the_reference_delivery(
     for name, value in (
         ("_normalize_manifest_samples", {}),
         ("_sample_provenance", {}),
-        ("_manifest_carrier_types", {}),
         ("_dataset_provenance", []),
     ):
         monkeypatch.setattr(registration, name, lambda *_args, value=value: value)
-    monkeypatch.setattr(registration, "_manifest_member_status_overrides", lambda *_args: {})
+    monkeypatch.setattr(registration, "_manifest_member_overrides", lambda *_args: {})
     delivery = {"id": "d2", "package_fingerprint": _B}
     bundle = SimpleNamespace(
         manifest=SimpleNamespace(

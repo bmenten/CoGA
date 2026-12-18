@@ -8,7 +8,7 @@ embryos, a phased GLIMPSE2 family VCF on chr1, AD, an ROI on chr1), imported fro
 read through the API, this:
 
 * imports the package: the indication's ROI is the manifest's, and the embryos are called;
-* points the manifest's ``roi`` at a gene the assembly does not have, and runs a dry run: it
+* points the ``roi`` of the manifest's indication at a gene the assembly does not have, and runs a dry run: it
   warns ``manifest_roi_unresolved`` and writes nothing, the indication's ROI and calls as they were;
 * imports the package again (``update``): the indication's ROI is cleared, the import's result
   warns and names the region it cleared, and no embryo is called.
@@ -140,7 +140,7 @@ def test_the_dry_run_warns_ahead_and_changes_nothing(unresolved) -> None:
     [warning] = _roi_warnings(dry_run["warnings"])
     assert warning["code"] == "manifest_roi_unresolved"
     assert f"({UNKNOWN_GENE}) was not found" in warning["message"]
-    assert "The import gives the family's indication no region of interest" in warning["message"]
+    assert "The import gives the indication no region of interest" in warning["message"]
     # A check writes nothing: the family's region and its calls are as they were.
     assert _ok(unresolved, "after_checks") == _ok(unresolved, "imported")
 
@@ -151,9 +151,9 @@ def test_the_import_clears_the_indications_roi_and_names_it(unresolved) -> None:
     assert again["completed"] is True and again["error"] is None, again
     [warning] = _roi_warnings(again["warnings"])
     assert warning["code"] == "manifest_roi_unresolved"
-    assert warning["message"].startswith(f"The manifest's region of interest ({UNKNOWN_GENE}) was not found")
-    assert f"The region of interest of the family's indication ({ROI}, 1:1004500-1010500) was cleared" in warning["message"]
-    assert "The manifest's region of interest was not found: see the warnings." in again["logs"]
+    assert warning["message"].startswith(f"The region of interest of indication 1 ({UNKNOWN_GENE}) was not found")
+    assert f"The region of interest of the family's indication 1 ({ROI}, 1:1004500-1010500) was cleared" in warning["message"]
+    assert "The region of interest of an indication was not found: see the warnings." in again["logs"]
 
 
 def test_no_embryo_is_called_at_the_cleared_roi(unresolved) -> None:

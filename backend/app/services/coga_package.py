@@ -182,21 +182,34 @@ class PackagePipeline(_Strict):
     run_id: Text
 
 
-class PackagePgt(_Strict):
-    """What a PGT-M analysis needs beyond the pedigree."""
+class PackageIndicationStatuses(_Strict):
+    """A member's statuses for one indication's disorder."""
 
+    clinical_status: ClinicalStatus | None = None
+    carrier_status: CarrierStatus | None = None
+    carrier_type: CarrierType | None = None
+
+
+class PackageIndication(_Strict):
+    """One indication: what the family is analysed for."""
+
+    # Its name on the family page; by default the gene or region of its region of interest.
+    label: Text | None = None
+    # The region of interest: a gene (symbol, Ensembl or RefSeq ID) or a region (chr7:1000-2000).
+    roi: Text | None = None
     inheritance_model: InheritanceModel | None = None
     # The parent(s) whose condition the PGT tests for.
     affected_parents: list[Identifier] = Field(default_factory=list)
     # The relative(s) the risk haplotype is read from.
     indexes: list[Identifier] = Field(default_factory=list)
+    # Each member's statuses for this indication's disorder, where the package states them.
+    members: dict[Identifier, PackageIndicationStatuses] = Field(default_factory=dict)
 
 
 class PackageFamily(_Strict):
     family_id: Identifier
-    # The region of interest: a gene (symbol, Ensembl or RefSeq ID) or a region (chr7:1000-2000).
-    roi: Text | None = None
-    pgt: PackagePgt | None = None
+    # What the family is analysed for, in order: the first is indication 1.
+    indications: list[PackageIndication] = Field(default_factory=list)
 
 
 class PackageHpo(_Strict):
@@ -622,12 +635,16 @@ def _member_issues(package: CogaPackage, members: list[PackageMember]) -> list[P
             if partner not in known:
                 unknown(f"{here}.partners", partner)
 
-    pgt = package.family.pgt if package.family is not None else None
-    if pgt is not None:
-        for name in ("affected_parents", "indexes"):
-            for sample_id in getattr(pgt, name):
+    for position, indication in enumerate(package.family.indications if package.family is not None else []):
+        here = f"family.indications[{position}]"
+        for name, sample_ids in (
+            ("affected_parents", indication.affected_parents),
+            ("indexes", indication.indexes),
+            ("members", list(indication.members)),
+        ):
+            for sample_id in sample_ids:
                 if sample_id not in known:
-                    unknown(f"family.pgt.{name}", sample_id)
+                    unknown(f"{here}.{name}", sample_id)
 
     for name, entry in (package.datasets or {}).items():
         per_sample = entry.get("per_sample")

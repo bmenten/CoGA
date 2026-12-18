@@ -21,17 +21,16 @@ from .family_indications import Indication, IndicationMember, indication_label, 
 from .roi_gene_lookup import resolve_roi
 from .stored_values import dict_or_empty
 
-from .family_package_common import FamilyPackageBundle, _issue
-from .family_package_manifest import _manifest_roi_value
-from .family_package_pgt_metadata import _manifest_affected_parents, _manifest_indexes, _manifest_pgt_metadata
+from .family_package_common import FamilyPackageBundle, ManifestIndication, _issue
+from .family_package_pgt_metadata import _manifest_indication_statuses
 from .family_package_members import (
     _fetch_existing_family,
     other_analyses_of,
 )
 
 
-# A manifest's region of interest that does not resolve. The PGT calls and the NIPT
-# coverage check read the region of the family's indication, so an import whose manifest names
+# A region of interest of the manifest's indications that does not resolve. The PGT calls and the
+# NIPT coverage check read the region of the family's indication, so an import whose manifest names
 # one gives the family's indication that region or none, never a region the package does not
 # name. The warning is in the validation, the dry run and the import's result.
 MANIFEST_ROI_UNRESOLVED = "manifest_roi_unresolved"
@@ -45,10 +44,11 @@ MANIFEST_ROI_NOT_CHECKED = "manifest_roi_not_checked"
 _ROI_UNREAD = "so no embryo is called and the NIPT coverage check reads no region"
 
 
-def _roi_not_found(roi_query: str) -> str:
+def _roi_not_found(roi_query: str, number: int) -> str:
     return (
-        f"The manifest's region of interest ({visible(roi_query)}) was not found: no gene of the "
-        "assembly has that name, and it is not a region such as chr7:117480025-117668665."
+        f"The region of interest of indication {number} ({visible(roi_query)}) was not found: no "
+        "gene of the assembly has that name, and it is not a region such as "
+        "chr7:117480025-117668665."
     )
 
 
@@ -92,44 +92,60 @@ async def _package_roi_assembly(
     return assembly_id
 
 
-async def manifest_roi_issue(
+def _roi_queries(bundle: FamilyPackageBundle) -> list[tuple[int, str]]:
+    """The regions of interest the manifest's indications name, each with its indication's
+    number (1, 2, …, as the family's indications are numbered)."""
+    return [
+        (number, query)
+        for number, indication in enumerate(bundle.manifest.indications, start=1)
+        if (query := (indication.roi or "").strip())
+    ]
+
+
+async def manifest_roi_issues(
     session: AsyncSession,
     *,
-    roi_query: str | None,
+    bundle: FamilyPackageBundle,
     project_id: str | None,
     family_id: str | None,
-    bundle: FamilyPackageBundle | None = None,
-) -> FamilyImportValidationIssue | None:
-    """The warning of a validation or dry run whose manifest names a region of interest the
-    import will not resolve, looked up as the import looks it up (``_package_roi_assembly``):
-    the import gives the family's indication no region, or, of a family that holds another
-    analysis and a region (``_keeps_family_roi`` of ``bundle``), keeps the family's indication.
-    None when the manifest names none, or it resolves."""
-    roi_query = (roi_query or "").strip()
-    if not roi_query:
-        return None
+) -> list[FamilyImportValidationIssue]:
+    """The warnings of a validation or dry run whose manifest names a region of interest the
+    import will not resolve, one per such indication, looked up as the import looks it up
+    (``_package_roi_assembly``): the import gives that indication no region, or, of a family that
+    holds another analysis and a region (``_keeps_family_roi``), keeps the family's indications.
+    Empty when every region the manifest names resolves."""
+    queries = _roi_queries(bundle)
+    if not queries:
+        return []
     assembly_id = await _package_roi_assembly(session, project_id=project_id, family_id=family_id)
     if assembly_id is None:
-        return _issue(
-            MANIFEST_ROI_NOT_CHECKED,
-            f"The manifest's region of interest ({visible(roi_query)}) was not checked: it is "
-            "looked up in the assembly of the family's project, and none is chosen. Choose the "
-            "project the family is imported into.",
+        return [
+            _issue(
+                MANIFEST_ROI_NOT_CHECKED,
+                f"The region of interest of indication {number} ({visible(query)}) was not checked: it "
+                "is looked up in the assembly of the family's project, and none is chosen. Choose the "
+                "project the family is imported into.",
+            )
+            for number, query in queries
+        ]
+    unresolved = [
+        (number, query)
+        for number, query in queries
+        if await resolve_roi(session, assembly_id=assembly_id, query=query) is None
+    ]
+    if not unresolved:
+        return []
+    if family_id and await _keeps_family_roi(session, family_id=family_id, bundle=bundle):
+        outcome = (
+            "The family holds another analysis and keeps its indications and their regions of "
+            "interest: correct the package's indication."
         )
-    if await resolve_roi(session, assembly_id=assembly_id, query=roi_query) is not None:
-        return None
-    if bundle is not None and family_id and await _keeps_family_roi(session, family_id=family_id, bundle=bundle):
-        return _issue(
-            MANIFEST_ROI_UNRESOLVED,
-            f"{_roi_not_found(roi_query)} The family holds another analysis and keeps its indication "
-            "and its region of interest: correct the manifest's roi.",
+    else:
+        outcome = (
+            f"The import gives the indication no region of interest, {_ROI_UNREAD}: correct the "
+            "package's indication, or set the region on the family page after the import."
         )
-    return _issue(
-        MANIFEST_ROI_UNRESOLVED,
-        f"{_roi_not_found(roi_query)} The import gives the family's indication no region of interest, "
-        f"{_ROI_UNREAD}: correct the manifest's roi, or set the region on the family page after "
-        "the import.",
-    )
+    return [_issue(MANIFEST_ROI_UNRESOLVED, f"{_roi_not_found(query, number)} {outcome}") for number, query in unresolved]
 
 
 # The issue of a package that names another region of interest than the one a family holding
@@ -137,84 +153,84 @@ async def manifest_roi_issue(
 ROI_CONFLICT = "package_roi_conflict"
 
 
-async def _family_roi_row(session: AsyncSession, family_id: str) -> dict[str, Any] | None:
-    """The region of interest of the family's indication, None while it has none that resolved."""
-    row = (
+async def _family_roi_rows(session: AsyncSession, family_id: str) -> dict[int, dict[str, Any]]:
+    """The regions of interest of the family's indications, by the indication's number: those that
+    resolved."""
+    rows = (
         await session.execute(
             text(
                 """
-                SELECT i.roi_query, i.roi_label, i.roi_chr, i.roi_start, i.roi_end
+                SELECT i.position, i.roi_query, i.roi_label, i.roi_chr, i.roi_start, i.roi_end
                 FROM family_indications i
                 JOIN families f ON f.id = i.family_id
                 WHERE f.family_id = :family_id AND i.roi_chr IS NOT NULL
                 ORDER BY i.position
-                LIMIT 1
                 """
             ),
             {"family_id": family_id},
         )
-    ).mappings().first()
-    return dict(row) if row is not None else None
+    ).mappings().all()
+    return {int(row["position"]): dict(row) for row in rows}
 
 
 async def _keeps_family_roi(session: AsyncSession, *, family_id: str, bundle: FamilyPackageBundle) -> bool:
-    """Whether an import of ``bundle`` leaves the family's indication as it is: the family holds
-    another analysis and its indication has a region (``roi_conflict_message``)."""
-    if not _manifest_roi_value(bundle.manifest):
+    """Whether an import of ``bundle`` leaves the family's indications as they are: the family
+    holds another analysis and an indication with a region (``roi_conflict_message``)."""
+    if not bundle.manifest.indications:
         return False
     if not await other_analyses_of(session, family_id=family_id, analysis=bundle.manifest.analysis_key):
         return False
-    return await _family_roi_row(session, family_id) is not None
+    return bool(await _family_roi_rows(session, family_id))
 
 
 async def roi_conflict_message(
     session: AsyncSession, *, family_id: str | None, bundle: FamilyPackageBundle, project_id: str | None
 ) -> str | None:
     """Why a package cannot be imported into the family ``family_id`` that holds another
-    analysis: its manifest names a region of interest that resolves to another locus than the
-    one the family's indication holds. As a member's known values (the owner's decision of
-    2026-11-20), a family holding another analysis keeps the indication it has, and a package
-    only gives one to a family without one; a package that states another region is refused
-    before anything is written.
-    None when the family holds no other analysis, has no region, or the package names none, the
-    same one, or one that does not resolve (the import keeps the family's; a delivery's check and
-    a dry run say so, ``manifest_roi_issue``)."""
-    roi_query = _manifest_roi_value(bundle.manifest)
-    if not roi_query or not family_id or identifier_problem(family_id) is not None:
+    analysis: one of its indications names a region of interest that resolves to another locus
+    than the one the family's indication of that number holds. As a member's known values (the
+    owner's decision of 2026-11-20), a family holding another analysis keeps the indications it
+    has, and a package only gives them to a family without; a package that states another region
+    is refused before anything is written.
+    None when the family holds no other analysis or no region, or the package names none, the
+    same ones, or ones that do not resolve (the import keeps the family's; a delivery's check and
+    a dry run say so, ``manifest_roi_issues``)."""
+    queries = _roi_queries(bundle)
+    if not queries or not family_id or identifier_problem(family_id) is not None:
         return None
     if not await other_analyses_of(session, family_id=family_id, analysis=bundle.manifest.analysis_key):
         return None
-    held = await _family_roi_row(session, family_id)
-    if held is None:
+    held = await _family_roi_rows(session, family_id)
+    if not held:
         return None
     assembly_id = await _package_roi_assembly(session, project_id=project_id, family_id=family_id)
-    roi = await resolve_roi(session, assembly_id=assembly_id, query=roi_query)
-    if roi is None:
-        return None
-    if (normalize_chromosome(str(roi["chr"])), int(roi["start"]), int(roi["end"])) == (
-        normalize_chromosome(str(held["roi_chr"])),
-        int(held["roi_start"]),
-        int(held["roi_end"]),
-    ):
-        return None
-    return (
-        f"The package names the region of interest {visible(roi_query)} ({roi['chr']}:{roi['start']}-{roi['end']}), "
-        f"but family '{visible(family_id)}' holds another analysis and its region is {_roi_text(held)}. "
-        "A package of one of its analyses does not change the family's indication: correct the package's roi "
-        "(Correct…), or change the indication on the family page first."
-    )
+    for number, query in queries:
+        row = held.get(number)
+        if row is None:
+            continue
+        roi = await resolve_roi(session, assembly_id=assembly_id, query=query)
+        if roi is None or (normalize_chromosome(str(roi["chr"])), int(roi["start"]), int(roi["end"])) == (
+            normalize_chromosome(str(row["roi_chr"])),
+            int(row["roi_start"]),
+            int(row["roi_end"]),
+        ):
+            continue
+        return (
+            f"The package names the region of interest {visible(query)} ({roi['chr']}:{roi['start']}-{roi['end']}) "
+            f"for indication {number}, but family '{visible(family_id)}' holds another analysis and the region "
+            f"of its indication {number} is {_roi_text(row)}. A package of one of its analyses does not change "
+            "the family's indications: correct the package's indication (Correct…), or change the indication on "
+            "the family page first."
+        )
+    return None
 
 
-async def _indication_members(
+async def _member_statuses(
     session: AsyncSession, *, family_uuid: str, bundle: FamilyPackageBundle
-) -> tuple[IndicationMember, ...]:
-    """The package's members as its indication lists them: each with the statuses the import left
-    it (``family_members``, written before), and the role the manifest's PGT metadata gives it,
-    the affected parent or an index."""
-    roles = {
-        **{sample_id: "affected_parent" for sample_id in _manifest_affected_parents(bundle.manifest)},
-        **{sample_id: "index" for sample_id in _manifest_indexes(bundle.manifest)},
-    }
+) -> dict[str, dict[str, Any]]:
+    """The package's members' own statuses, as the import left them (``family_members``, written
+    before): every member an indication lists, and the statuses indication 1 takes (the owner's
+    decision B9)."""
     rows = (
         await session.execute(
             text(
@@ -229,81 +245,135 @@ async def _indication_members(
             {"family_uuid": family_uuid, "sample_ids": sorted({member.iid for member in bundle.ped.members})},
         )
     ).mappings().all()
-    return tuple(
-        IndicationMember(
-            sample_id=str(row["sample_id"]),
-            clinical_status=str(row["clinical_status"]),
-            carrier_status=str(row["carrier_status"]),
-            carrier_type=row["carrier_type"],
-            carrier_evidence=dict_or_empty(row["carrier_evidence"]),
-            pgt_role=roles.get(str(row["sample_id"])),
-        )
+    return {
+        str(row["sample_id"]): {
+            "clinical_status": str(row["clinical_status"]),
+            "carrier_status": str(row["carrier_status"]),
+            "carrier_type": row["carrier_type"],
+            "carrier_evidence": dict_or_empty(row["carrier_evidence"]),
+        }
         for row in rows
-    )
+    }
 
 
-async def _region_left_out(
-    session: AsyncSession, *, context: FamilyMetadataContext, roi_query: str | None
+def _indication_members(
+    indication: ManifestIndication, *, base: Mapping[str, Mapping[str, Any]], derived: Mapping[str, Mapping[str, Any]]
+) -> tuple[IndicationMember, ...]:
+    """The members of ``base`` as ``indication`` lists them: each with the statuses ``base``
+    gives it (the member's own for indication 1, none for another), the statuses the indication
+    states for it over them, the statuses its model derives (``derived``) where it is still
+    unknown, and the role the indication gives it, the affected parent or an index."""
+    roles = {
+        **{sample_id: "affected_parent" for sample_id in indication.affected_parents},
+        **{sample_id: "index" for sample_id in indication.indexes},
+    }
+    members: list[IndicationMember] = []
+    for sample_id, held in base.items():
+        statuses: dict[str, Any] = {"clinical_status": "unknown", "carrier_status": "unknown", **held}
+        stated = indication.members.get(sample_id)
+        if stated is not None and stated.clinical_status is not None:
+            statuses["clinical_status"] = stated.clinical_status
+        if stated is not None and (stated.carrier_status is not None or stated.carrier_type is not None):
+            statuses.update(
+                carrier_status="carrier" if stated.carrier_type else stated.carrier_status,
+                carrier_type=stated.carrier_type,
+                carrier_evidence={},
+            )
+        found = derived.get(sample_id, {})
+        if "clinical_status" in found and statuses["clinical_status"] == "unknown":
+            statuses["clinical_status"] = found["clinical_status"]
+        if "carrier_status" in found and statuses["carrier_status"] == "unknown":
+            statuses.update(
+                carrier_status=found["carrier_status"],
+                carrier_type=found.get("carrier_type"),
+                carrier_evidence=found.get("carrier_evidence", {}),
+            )
+        members.append(
+            IndicationMember(
+                sample_id=sample_id,
+                clinical_status=statuses["clinical_status"],
+                carrier_status=statuses["carrier_status"],
+                carrier_type=statuses.get("carrier_type"),
+                carrier_evidence=statuses.get("carrier_evidence") or {},
+                pgt_role=roles.get(sample_id),
+            )
+        )
+    return tuple(members)
+
+
+def _region_left_out(
+    context: FamilyMetadataContext, *, number: int, roi_query: str | None, earlier: Mapping[str, Any] | None
 ) -> FamilyImportValidationIssue | None:
-    """The warning of an import that leaves the family's indication without a region of interest:
-    the manifest's was not found or not looked up, or it names none while the family had one. It
-    names the region cleared. None when the manifest names none and the family had none."""
-    earlier = await _family_roi_row(session, context.family_id)
+    """The warning of an import that leaves the family's indication ``number`` without a region
+    of interest: the manifest's was not found or not looked up, or it names none while the
+    family's indication had one (``earlier``). It names the region cleared. None when the
+    manifest names none and the family's indication had none."""
     if not roi_query and earlier is None:
         return None
     if not roi_query:
-        reason = "The manifest names no region of interest."
+        reason = f"Indication {number} names no region of interest."
     elif context.assembly_id:
-        reason = _roi_not_found(roi_query)
+        reason = _roi_not_found(roi_query, number)
     else:
         reason = (
-            f"The manifest's region of interest ({visible(roi_query)}) was not looked up: "
+            f"The region of interest of indication {number} ({visible(roi_query)}) was not looked up: "
             "the family is in no project with an assembly."
         )
     outcome = (
-        f"The region of interest of the family's indication ({_roi_text(earlier)}) was cleared"
+        f"The region of interest of the family's indication {number} ({_roi_text(earlier)}) was cleared"
         if earlier is not None
-        else "The family's indication has no region of interest"
+        else f"The family's indication {number} has no region of interest"
     )
     return _issue(MANIFEST_ROI_UNRESOLVED, f"{reason} {outcome}, {_ROI_UNREAD}: set it on the family page.")
 
 
-async def _apply_manifest_indication(
+async def _apply_manifest_indications(
     session: AsyncSession,
     *,
     bundle: FamilyPackageBundle,
     context: FamilyMetadataContext,
     keep_family_roi: bool = False,
-) -> FamilyImportValidationIssue | None:
-    """Make the indication the manifest names the family's: its region of interest, the
-    inheritance model of its PGT metadata, and each of the package's members with the statuses
-    the import left it and its role (``_indication_members``). The indication is the manifest's
-    whole: one whose region does not resolve, or that names none, has none, since the PGT calls and
-    the NIPT coverage check read the indication's region and the one the family had need not be
-    the one this package is for. The warning returned then says so and names the region cleared
-    (``_region_left_out``); the import puts it in its result. A manifest that names no region and
-    no PGT metadata leaves the family's indications as they are, as does ``keep_family_roi``: the
-    family holds another analysis and a region (``_keeps_family_roi``), which it keeps whatever
-    the manifest names (``roi_conflict_message`` refused one that states another before the
-    import began)."""
-    roi_query = _manifest_roi_value(bundle.manifest)
-    pgt_metadata = _manifest_pgt_metadata(bundle.manifest)
-    if keep_family_roi or not (roi_query or pgt_metadata):
-        return None
-    roi = await resolve_roi(session, assembly_id=context.assembly_id, query=roi_query) if roi_query else None
-    issue = await _region_left_out(session, context=context, roi_query=roi_query) if roi is None else None
-    await write_family_indications(
-        session,
-        context.family_uuid,
-        [
+) -> list[FamilyImportValidationIssue]:
+    """Make the indications the manifest names the family's: each with its region of interest,
+    its inheritance model, and each of the package's members with its statuses for it and its
+    role (``_indication_members``). Indication 1 takes the members' own statuses (the owner's
+    decision B9); the statuses an indication's model derives (``_manifest_indication_statuses``)
+    go into the indication only, never into the members' own.
+    The indications are the manifest's whole: one whose region does not resolve, or that names
+    none, has none, since the PGT calls and the NIPT coverage check read an indication's region
+    and the one the family had need not be the one this package is for. The warnings returned
+    then say so and name each region cleared (``_region_left_out``); the import puts them in its
+    result. A manifest that names no indication leaves the family's indications as they are, as
+    does ``keep_family_roi``: the family holds another analysis and a region
+    (``_keeps_family_roi``), which it keeps whatever the manifest names (``roi_conflict_message``
+    refused one that states another before the import began)."""
+    if keep_family_roi or not bundle.manifest.indications:
+        return []
+    held = await _family_roi_rows(session, context.family_id)
+    own = await _member_statuses(session, family_uuid=context.family_uuid, bundle=bundle)
+    derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
+    indications: list[Indication] = []
+    issues: list[FamilyImportValidationIssue] = []
+    for number, (indication, statuses) in enumerate(zip(bundle.manifest.indications, derived, strict=True), start=1):
+        roi_query = (indication.roi or "").strip() or None
+        roi = await resolve_roi(session, assembly_id=context.assembly_id, query=roi_query) if roi_query else None
+        if roi is None and (
+            left_out := _region_left_out(context, number=number, roi_query=roi_query, earlier=held.get(number))
+        ):
+            issues.append(left_out)
+        indications.append(
             Indication(
-                label=indication_label(roi_query, roi),
-                roi_query=roi_query or None,
+                label=indication.label or indication_label(roi_query, roi),
+                roi_query=roi_query,
                 roi=roi,
-                inheritance_model=pgt_metadata.get("inheritance_model"),
-                members=await _indication_members(session, family_uuid=context.family_uuid, bundle=bundle),
+                inheritance_model=indication.inheritance_model,
+                members=_indication_members(
+                    indication,
+                    base=own if number == 1 else {sample_id: {} for sample_id in own},
+                    derived=statuses,
+                ),
             )
-        ],
-    )
+        )
+    await write_family_indications(session, context.family_uuid, indications)
     await session.commit()
-    return issue
+    return issues

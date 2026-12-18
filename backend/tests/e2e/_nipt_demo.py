@@ -105,7 +105,7 @@ def prepare_copy(
     if fetus_status is not None:
         members[ids["FETUS_NIPT"]]["clinical_status"] = fetus_status
     if roi is not None:
-        package["family"]["roi"] = roi
+        package["family"]["indications"] = [{"roi": roi}]
     if not declare_coverage:
         del package["datasets"]["coverage"]["per_sample"][ids["CFDNA_NIPT"]]["content"]
     if project is not None:

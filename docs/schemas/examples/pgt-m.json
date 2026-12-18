@@ -14,16 +14,25 @@
   "reference": "GRCh38_full_analysis_set_plus_decoy_hla.fa",
   "family": {
     "family_id": "FAM001",
-    "roi": "CFTR",
-    "pgt": {
-      "inheritance_model": "AR",
-      "affected_parents": [
-        "MOTHER"
-      ],
-      "indexes": [
-        "INDEX1"
-      ]
-    }
+    "indications": [
+      {
+        "label": "CFTR",
+        "roi": "CFTR",
+        "inheritance_model": "AR",
+        "affected_parents": [
+          "MOTHER"
+        ],
+        "indexes": [
+          "INDEX1"
+        ],
+        "members": {
+          "FATHER1": {
+            "carrier_status": "carrier",
+            "carrier_type": "proven"
+          }
+        }
+      }
+    ]
   },
   "members": [
     {

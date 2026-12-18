@@ -185,8 +185,8 @@ def _check_package_skill_matches_schema(root: Path) -> list[str]:
             _schema_enum_values(defs.get("PackageMember", {}).get("properties", {}).get("tissue", {})),
         ),
         (
-            "PackagePgt.inheritance_model",
-            _schema_enum_values(defs.get("PackagePgt", {}).get("properties", {}).get("inheritance_model", {})),
+            "PackageIndication.inheritance_model",
+            _schema_enum_values(defs.get("PackageIndication", {}).get("properties", {}).get("inheritance_model", {})),
         ),
     ]
 

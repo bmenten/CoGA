@@ -33,7 +33,7 @@ from backend.app.services.coga_package import (
 )
 from backend.app.services.family_package_common import SUPPORTED_DATASETS
 from backend.app.services.family_package_manifest import _PED_ROLE_VALUES
-from backend.app.services.family_package_pgt_metadata import _INHERITANCE_MODELS
+from backend.app.schemas.families import InheritanceModel as IndicationInheritanceModel
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_FILE = ROOT / "docs" / "schemas" / "coga-package-1.schema.json"
@@ -141,7 +141,7 @@ def test_the_json_schema_asks_a_complete_file_where_it_belongs_and_each_files_si
 def test_the_formats_value_lists_are_the_ones_the_import_reads() -> None:
     assert literal_values(DatasetName) == SUPPORTED_DATASETS
     assert set(literal_values(Role)) == _PED_ROLE_VALUES
-    assert set(literal_values(InheritanceModel)) == _INHERITANCE_MODELS
+    assert set(literal_values(InheritanceModel)) == set(literal_values(IndicationInheritanceModel))
 
 
 def _accepts(check: Any, value: str) -> bool:
@@ -316,7 +316,9 @@ def test_every_member_named_is_a_member_of_the_package() -> None:
         couples=[{"partners": ["FATHER1", "MOTHER2"]}, {"partners": ["MOTHER", "MOTHER"]}],
         datasets={"apcad": {"per_sample": {"EMB9": {"file": "apcad/EMB9.csv"}}}, "snv": {"family_vcf": "snv/f.vcf.gz"}},
     )
-    payload["family"]["pgt"] = {"affected_parents": ["MOTHER"], "indexes": ["INDEX1"]}
+    payload["family"]["indications"] = [
+        {"affected_parents": ["MOTHER"], "indexes": ["INDEX1"], "members": {"FATHER1": {}, "GRANDPA": {}}}
+    ]
     payload["members"][2]["father"] = "FATHER2"
     payload["members"][2]["related_to"] = ["EMB1", "GRANDMA"]
     payload["members"].append({"sample_id": "MOTHER", "sex": "female"})
@@ -327,7 +329,8 @@ def test_every_member_named_is_a_member_of_the_package() -> None:
         ("package_member_unknown", "members[2].related_to"),
         ("package_member_unknown", "couples[0].partners"),
         ("package_couple_invalid", "couples[1]"),
-        ("package_member_unknown", "family.pgt.indexes"),
+        ("package_member_unknown", "family.indications[0].indexes"),
+        ("package_member_unknown", "family.indications[0].members"),
         ("package_member_unknown", "datasets.apcad.per_sample"),
     ]
 
