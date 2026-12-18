@@ -27,17 +27,20 @@ def indication_answers(
     model: str | None = None,
     members: Iterable[Mapping[str, Any]] = (),
     roles: Mapping[str, str] | None = None,
+    position: int = 1,
 ) -> dict[str, list[dict[str, Any]]]:
-    """The answers of a family with one indication: its region (``roi_query``, ``roi_label``,
-    ``roi_source``, ``roi_chr``, ``roi_start``, ``roi_end``; None for none), its inheritance
-    ``model``, and ``members`` (rows with ``sample_id`` and their statuses, as a context's sample
-    rows) with each one's PGT role in ``roles``."""
+    """The answers of one indication of a family, at ``position``: its region (``roi_query``,
+    ``roi_label``, ``roi_source``, ``roi_chr``, ``roi_start``, ``roi_end``; None for none), its
+    inheritance ``model``, and ``members`` (rows with ``sample_id`` and their statuses, as a
+    context's sample rows) with each one's PGT role in ``roles``. Two indications' answers are
+    joined fragment by fragment."""
     region = dict(roi or {})
+    indication_id = f"indication-{position}"
     return {
         INDICATIONS_SQL: [
             {
-                "id": "indication-1",
-                "position": 1,
+                "id": indication_id,
+                "position": position,
                 "label": region.get("roi_label") or region.get("roi_query") or "Indication",
                 "roi_query": region.get("roi_query"),
                 "roi_label": region.get("roi_label"),
@@ -51,7 +54,7 @@ def indication_answers(
         ],
         INDICATION_MEMBERS_SQL: [
             {
-                "indication_id": "indication-1",
+                "indication_id": indication_id,
                 "sample_id": member["sample_id"],
                 "clinical_status": member.get("clinical_status") or "unknown",
                 "carrier_status": member.get("carrier_status") or "unknown",

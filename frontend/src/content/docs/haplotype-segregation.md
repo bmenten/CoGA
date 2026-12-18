@@ -24,7 +24,7 @@ and each embryo's call are **computed** from the phased genotypes and the pedigr
   - the **inheritance model**. If none is set, CoGA assumes recessive when any member is marked as a
     carrier, and dominant otherwise;
 - the **region of interest (ROI)** of the indication: the disease locus. The embryo calls on the family page and the
-  risk lane on the genome overview need an ROI; without one they read "not assessed". In the chromosome
+  risk lane on the genome overview need an ROI; without one the embryos are not called. In the chromosome
   view, when the ROI is not on the chromosome shown, the risk lane is worked out over the region in
   view instead: set the ROI to read it at the locus.
 
@@ -204,11 +204,14 @@ If this does not lead to exactly one haplotype (for recessive, one on each side)
 
 ## The embryo call (at the ROI)
 
-For each embryo, CoGA compares the haplotypes it carries at the ROI with the disease haplotype(s). The
-call appears as a badge in the **Family members** table on the family page. The server works out the
-calls from the stored haplotype blocks over the ROI and 1 Mb on each side. The tracks' risk lane and
-risk state follow the same rules. **Sign out report** freezes the same calls into the signed version,
-each with:
+For each embryo, CoGA compares the haplotypes it carries at each indication's ROI with that
+indication's disease haplotype(s). The calls appear in the **Embryo results** table on the family
+page: a row per embryo, a column per indication (its label and the model applied) with the embryo's
+call there as a badge, and **Combined**, the embryo's calls read together (see [The combined
+call](#the-combined-call)). The server works out each indication's calls from the stored haplotype
+blocks over its ROI and 1 Mb on each side, with that indication's model and statuses. The tracks' risk
+lane and risk state follow the same rules, at the family's first indication. **Sign out report**
+freezes the same calls into the signed version, each with:
 
 - the haplotypes it carries at the ROI;
 - its warnings;
@@ -273,8 +276,27 @@ These warnings can sit next to the badge:
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. Its
   tooltip gives the call for a son and for a daughter.
 
-If the embryo calls at the ROI cannot be loaded, the embryo shows *⚠ segregation not derived*: its call
-and its warnings are then unknown, not absent.
+An indication without an ROI, or one at which no haplotype blocks were read, calls no embryo: its
+cell reads *not called*, and the tooltip says why. A family without an indication calls none, and the
+card says so.
+
+If the embryo calls cannot be loaded, the **Embryo results** card says so and shows no table: the
+calls and their warnings are then unknown, not absent.
+
+### The combined call
+
+An embryo's calls at the family's indications are read together, and the worst wins:
+
+1. **Affected / at risk** at any indication;
+2. else **Uninformative**, or not called, at any indication;
+3. else **Carrier** at any indication;
+4. else **Unaffected** at every indication.
+
+Beside the combined badge CoGA names the indications whose call it is (for *Unaffected*, how many of
+the indications called it so: *2 of 2*). An embryo not called at any indication has no combined call.
+An embryo not called at one indication and unaffected at the others reads *Uninformative*: a call
+missing at one locus never reads as clear. The record freezes the combined calls with the calls they
+were read from.
 
 ### Phasing QC at the ROI
 

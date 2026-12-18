@@ -1,9 +1,9 @@
-import type { PgtAnalysisOut, PgtEmbryoOut } from '../lib/apiSchema.generated';
+import type { PgtAnalysisOut, PgtEmbryoOut, PgtIndicationOut } from '../lib/apiSchema.generated';
 
 /**
  * A PGT analysis as `GET /families/{id}/pgt-analysis` serves it, built from synthetic values.
- * The backend makes the embryo calls (backend/app/services/pgt_embryo_calls.py); the frontend
- * reads them as served.
+ * The backend makes the embryo calls (backend/app/services/pgt_embryo_calls.py) and reads them
+ * together (pgt_analysis.py); the frontend reads them as served.
  */
 
 /** One embryo's call: unaffected, female, nothing to warn about, unless overridden. */
@@ -21,8 +21,10 @@ export const pgtEmbryo = (overrides: Partial<PgtEmbryoOut>): PgtEmbryoOut => ({
   ...overrides,
 });
 
-/** A dominant analysis at a chr7 ROI whose disease haplotype is resolved (paternal 1). */
-export const pgtAnalysis = (embryos: PgtEmbryoOut[], overrides: Partial<PgtAnalysisOut> = {}): PgtAnalysisOut => ({
+/** Indication 1: dominant, at a chr7 ROI whose disease haplotype is resolved (paternal 1). */
+export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtIndicationOut> = {}): PgtIndicationOut => ({
+  position: 1,
+  label: 'GENE1',
   region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 30_500_000, end: 30_600_000 },
   window: { chrom: '7', start: 29_500_000, end: 31_600_000 },
   inheritance_model: { recorded: 'AD', applied: 'AD', mode: 'dominant' },
@@ -31,7 +33,29 @@ export const pgtAnalysis = (embryos: PgtEmbryoOut[], overrides: Partial<PgtAnaly
   disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
   phase_corrections: [],
   embryos,
-  inputs: { haplotype_sources: [], blocks_read: 0, blocks_digest: null, markers_truncated: false, blocks_outdated: false },
+  blocks_read: 0,
+  blocks_digest: null,
+  markers_truncated: false,
+  ...overrides,
+});
+
+/**
+ * An analysis of the one indication `pgtIndication(embryos, indication)`: each embryo's combined
+ * call is its call there.
+ */
+export const pgtAnalysis = (
+  embryos: PgtEmbryoOut[],
+  indication: Partial<PgtIndicationOut> = {},
+  overrides: Partial<PgtAnalysisOut> = {},
+): PgtAnalysisOut => ({
+  indications: [pgtIndication(embryos, indication)],
+  combined: embryos.map((embryo) => ({
+    sample: embryo.sample,
+    sex: embryo.sex ?? null,
+    call: embryo.call ?? null,
+    indications: embryo.call ? [1] : [],
+  })),
+  inputs: { haplotype_sources: [], blocks_outdated: false },
   rules: {
     window_flank: 1_000_000,
     recombination_flank: 250_000,

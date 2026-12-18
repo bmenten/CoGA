@@ -1,8 +1,11 @@
 import React from 'react';
-import { sexUnknownWarning } from '../../lib/embryoSegregation';
+import { qcNotCountedReason, sexUnknownWarning } from '../../lib/embryoSegregation';
+import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
 import {
+  describeBlocksRead,
+  describeCombinedCall,
   describeDiseaseHaplotypes,
   describeEmbryoCall,
   describeEmbryoQc,
@@ -17,9 +20,88 @@ import {
   describeSignedQcVerdict,
 } from './signedPgtWording';
 
+/** One indication's calls as the record froze them: its ROI, model and disease haplotype, each
+ * embryo's call there with what it rests on, the members' statuses it read and the blocks read. */
+const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtAnalysisOut; version: number }> = ({
+  indication,
+  analysis,
+  version,
+}) => {
+  const roi = indication.region_of_interest;
+  const disease = describeDiseaseHaplotypes(indication);
+  const phaseCorrections = describeSignedPhaseCorrections(indication);
+  const members = describePgtMembers(indication.members);
+  return (
+    <>
+      <h4 className="report-subheading">
+        Indication {indication.position}: {indication.label}
+      </h4>
+      {roi ? (
+        <p className="report-paragraph">
+          Each embryo’s call at the region of interest <strong>{roi.label}</strong> ({roi.chrom}:
+          {roi.start.toLocaleString()}–{roi.end.toLocaleString()}), as the family page showed it when version {version}{' '}
+          was signed. Inheritance model: {describePgtInheritance(indication)}.{' '}
+          {analysis.inputs.blocks_outdated
+            ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
+            : disease
+              ? `Disease haplotype at the ROI: ${disease}.`
+              : 'No disease haplotype could be resolved at the ROI, so no embryo could be called.'}
+        </p>
+      ) : (
+        <p className="report-paragraph">
+          The indication had no region of interest when version {version} was signed, so no embryo was called at it.
+        </p>
+      )}
+      {phaseCorrections ? (
+        <p className="report-paragraph" role="note">
+          {phaseCorrections}
+        </p>
+      ) : null}
+      {indication.embryos.length ? (
+        <ul className="report-signed-list">
+          {indication.embryos.map((embryo, index) => {
+            const inherited = describeInherited(embryo.inherited);
+            const warning = embryo.sex_dependent
+              ? sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female })
+              : describeNoCall(embryo, indication, analysis);
+            return (
+              <li key={`${embryo.sample}-${index}`}>
+                <strong>{embryo.sample}</strong>
+                {embryo.sex ? ` (${embryo.sex})` : ''}: <strong>{describeEmbryoCall(embryo)}</strong>.
+                {inherited ? ` Inherited at the ROI: ${inherited}.` : ''}
+                {warning ? ` ${warning}` : ''}
+                {embryo.recombinations.length
+                  ? ` ⚠ Recombination inside the ROI or within ${analysis.rules.recombination_flank.toLocaleString()} bp of it, at ${embryo.recombinations
+                      .map((at) => at.toLocaleString())
+                      .join(', ')}.`
+                  : ''}
+                {embryo.qc
+                  ? ` QC at the ROI: ${describeEmbryoQc(embryo.qc)}.`
+                  : embryo.call && !analysis.inputs.blocks_outdated
+                    ? ` QC at the ROI: not counted (${qcNotCountedReason(indication.markers_truncated)}).`
+                    : ''}
+                {embryo.qc_verdict ? ` ${describeSignedQcVerdict(embryo.qc_verdict)}` : ''}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="report-paragraph">The record lists no embryo.</p>
+      )}
+      {members ? (
+        <p className="report-paragraph">
+          The members’ roles and statuses for this indication, as its calls read them: {members}.
+        </p>
+      ) : null}
+      {roi ? <p className="report-paragraph">{describeBlocksRead(indication)}.</p> : null}
+    </>
+  );
+};
+
 /**
- * A PGT family's embryo calls at the ROI, as the record froze them: the calls the family page
- * showed, each with what it rests on. The record of any other family has no such section.
+ * A PGT family's embryo results, as the record froze them: each embryo's call at each of the
+ * family's indications, as the family page showed it, each with what it rests on, and its calls
+ * read together, the worst winning. The record of any other family has no such section.
  */
 export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = ({ record, version }) => {
   const section = record.pgtAnalysis;
@@ -31,83 +113,44 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
       section={section}
       version={version}
     >
-      {(analysis) => {
-        const roi = analysis.region_of_interest;
-        const disease = describeDiseaseHaplotypes(analysis);
-        const phaseCorrections = describeSignedPhaseCorrections(analysis);
-        const members = describePgtMembers(analysis.members);
-        return (
-          <>
-            {roi ? (
-              <p className="report-paragraph">
-                Each embryo’s call at the region of interest <strong>{roi.label}</strong> ({roi.chrom}:
-                {roi.start.toLocaleString()}–{roi.end.toLocaleString()}), as the family page showed it when version{' '}
-                {version} was signed. Inheritance model: {describePgtInheritance(analysis)}.{' '}
-                {analysis.inputs.blocks_outdated
-                  ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
-                  : disease
-                    ? `Disease haplotype at the ROI: ${disease}.`
-                    : 'No disease haplotype could be resolved at the ROI, so no embryo could be called.'}
-              </p>
-            ) : (
-              <p className="report-paragraph">
-                The family had no region of interest when version {version} was signed, so no embryo was called.
-              </p>
-            )}
-            {phaseCorrections ? (
-              <p className="report-paragraph" role="note">
-                {phaseCorrections}
-              </p>
-            ) : null}
-            {analysis.embryos.some((embryo) => embryo.qc_verdict) ? (
-              <p className="report-paragraph">
-                Each embryo’s phasing QC at the ROI was checked against these thresholds:{' '}
-                {describeQcThresholds(analysis.rules.qc_thresholds)}. A call that did not meet them carries a warning
-                and stands as called. {describeMixedHomologsRule(analysis.rules.qc_thresholds)}
-              </p>
-            ) : null}
-            {analysis.embryos.length ? (
-              <ul className="report-signed-list">
-                {analysis.embryos.map((embryo, index) => {
-                  const inherited = describeInherited(embryo.inherited);
-                  const warning = embryo.sex_dependent
-                    ? sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female })
-                    : describeNoCall(embryo, analysis);
-                  return (
-                    <li key={`${embryo.sample}-${index}`}>
-                      <strong>{embryo.sample}</strong>
-                      {embryo.sex ? ` (${embryo.sex})` : ''}: <strong>{describeEmbryoCall(embryo)}</strong>.
-                      {inherited ? ` Inherited at the ROI: ${inherited}.` : ''}
-                      {warning ? ` ${warning}` : ''}
-                      {embryo.recombinations.length
-                        ? ` ⚠ Recombination inside the ROI or within ${analysis.rules.recombination_flank.toLocaleString()} bp of it, at ${embryo.recombinations
-                            .map((at) => at.toLocaleString())
-                            .join(', ')}.`
-                        : ''}
-                      {embryo.qc
-                        ? ` QC at the ROI: ${describeEmbryoQc(embryo.qc)}.`
-                        : embryo.call && !analysis.inputs.blocks_outdated
-                          ? ` QC at the ROI: not counted (${
-                              analysis.inputs.markers_truncated
-                                ? 'the ROI and its flanks hold more sites than the marker review reads'
-                                : 'the embryo is not recorded as a child of the couple'
-                            }).`
-                          : ''}
-                      {embryo.qc_verdict ? ` ${describeSignedQcVerdict(embryo.qc_verdict)}` : ''}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="report-paragraph">The record lists no embryo.</p>
-            )}
-            {members ? (
-              <p className="report-paragraph">The members’ roles and statuses as the analysis read them: {members}.</p>
-            ) : null}
-            <p className="report-paragraph">Read from {describePgtInputs(analysis)}.</p>
-          </>
-        );
-      }}
+      {(analysis) => (
+        <>
+          {analysis.indications.length ? null : (
+            <p className="report-paragraph">
+              The family had no indication when version {version} was signed, so no embryo was called.
+            </p>
+          )}
+          {analysis.indications.some((indication) => indication.embryos.some((embryo) => embryo.qc_verdict)) ? (
+            <p className="report-paragraph">
+              Each embryo’s phasing QC at the ROI was checked against these thresholds:{' '}
+              {describeQcThresholds(analysis.rules.qc_thresholds)}. A call that did not meet them carries a warning and
+              stands as called. {describeMixedHomologsRule(analysis.rules.qc_thresholds)}
+            </p>
+          ) : null}
+          {analysis.indications.map((indication) => (
+            <IndicationResults key={indication.position} indication={indication} analysis={analysis} version={version} />
+          ))}
+          <h4 className="report-subheading">Combined</h4>
+          <p className="report-paragraph">
+            Each embryo’s calls at the indications read together, the worst winning: at risk at one, else uninformative or
+            not called at one, else a carrier at one, else unaffected at all.
+          </p>
+          {analysis.combined.length ? (
+            <ul className="report-signed-list">
+              {analysis.combined.map((combined) => (
+                <li key={combined.sample}>
+                  <strong>{combined.sample}</strong>
+                  {combined.sex ? ` (${combined.sex})` : ''}:{' '}
+                  <strong>{describeCombinedCall(combined, analysis.indications)}</strong>.
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="report-paragraph">The record lists no embryo.</p>
+          )}
+          <p className="report-paragraph">Read from {describePgtInputs(analysis)}.</p>
+        </>
+      )}
     </RecordSectionBlock>
   );
 };

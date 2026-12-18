@@ -5,11 +5,9 @@ import { useParams, Link, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import MonarchPhenotypeMatchPanel from './MonarchPhenotypeMatchPanel';
-import { phaseCorrectionsFromMetadata } from '../../lib/haplotypePhaseCorrections';
-import { useEmbryoSegregation } from '../../lib/useEmbryoSegregation';
 import FamilyMembersCard from './FamilyMembersCard';
 import FamilyIndicationCard from './FamilyIndicationCard';
-import { firstIndication, membersForIndication } from '../../lib/familyIndication';
+import EmbryoResultsCard from './EmbryoResultsCard';
 import type {
   ApiHpoAnnotation,
   ApiSmallVariantReviewSummary,
@@ -206,30 +204,6 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     ...(hasRepeatExpansions ? [{ key: 'repeat' as const, label: 'Repeat expansions', noun: 'repeat loci' }] : []),
     ...(hasParaphase ? [{ key: 'paraphase' as const, label: 'Paraphase', noun: 'Paraphase regions' }] : []),
   ];
-  // The embryo calls at the ROI (carrier/affected/unaffected), shown per embryo in the
-  // Family members table below: made by the backend from the haplotype analysis, the calls
-  // a sign-out of the family freezes.
-  const phaseCorrections = useMemo(
-    () => phaseCorrectionsFromMetadata(data?.metadata as Record<string, unknown> | undefined),
-    [data?.metadata],
-  );
-  const indication = firstIndication(data);
-  const indicationMembers = useMemo(
-    () => membersForIndication(data?.members ?? [], indication),
-    [data?.members, indication],
-  );
-  const {
-    byEmbryo: embryoSegregation,
-    isError: segregationFailed,
-    blocksOutdated: haplotypeBlocksOutdated,
-    retry: retrySegregation,
-  } = useEmbryoSegregation({
-    familyId: data?.family_id ?? '',
-    roi: indication?.roi ?? null,
-    members: indicationMembers,
-    inheritanceModel: indication?.inheritance_model,
-    phaseCorrections,
-  });
   // A PGT case: phased markers across the ROI only exist where embryos were analysed.
   const hasEmbryos = useMemo(
     () => (data?.members ?? []).some((m) => String(m.role || '').toLowerCase() === 'embryo'),
@@ -465,6 +439,10 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
         </div>
       </section>
 
+      {/* The embryo calls at each indication and read together, made by the backend from the
+          haplotype analysis: the calls a sign-out of the family freezes. */}
+      {hasEmbryos ? <EmbryoResultsCard key={data.family_id} family={data} /> : null}
+
       {/* Keyed by family: another family starts with no edit open. */}
       <FamilyMembersCard
         key={data.family_id}
@@ -474,10 +452,6 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
         canEditPhenotypes={!readOnly}
         hpoAnnotationsBySample={hpoAnnotationsBySample}
         hpoFailed={hpoFailed}
-        embryoSegregation={embryoSegregation}
-        segregationFailed={segregationFailed}
-        retrySegregation={retrySegregation}
-        haplotypeBlocksOutdated={haplotypeBlocksOutdated}
         onPedigreeChanged={invalidatePedigreeDependentQueries}
       />
 

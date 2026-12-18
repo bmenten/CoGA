@@ -24,10 +24,12 @@ from backend.app.schemas import (
     PgtEmbryoOut,
     PgtEmbryoQcOut,
     PgtInheritanceModelOut,
+    PgtInputsOut,
     PgtRegionOfInterestOut,
     PgtRulesOut,
     VariantPage,
 )
+from backend.app.schemas.pgt import PgtCombinedCallOut, PgtIndicationOut
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from backend.app.services import report_signout_service as rss
@@ -307,20 +309,30 @@ def _analysis() -> PgtAnalysisOut:
         maternal_markers_right=3,
     )
     return PgtAnalysisOut(
-        region_of_interest=PgtRegionOfInterestOut(query="GENE1", label="GENE1", source="gene", chrom="7", start=10, end=20),
-        inheritance_model=PgtInheritanceModelOut(recorded="AD", applied="AD", mode="dominant"),
-        disease_haplotype_resolved=True,
-        disease_haplotypes=[PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant")],
-        embryos=[
-            PgtEmbryoOut(
-                sample="E1",
-                sex="female",
-                call="affected_or_at_risk",
-                recombinations=[15],
-                qc=qc,
-                qc_verdict=embryo_qc_verdict(qc, ("paternal",)),
+        indications=[
+            PgtIndicationOut(
+                position=1,
+                label="GENE1",
+                region_of_interest=PgtRegionOfInterestOut(
+                    query="GENE1", label="GENE1", source="gene", chrom="7", start=10, end=20
+                ),
+                inheritance_model=PgtInheritanceModelOut(recorded="AD", applied="AD", mode="dominant"),
+                disease_haplotype_resolved=True,
+                disease_haplotypes=[PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant")],
+                embryos=[
+                    PgtEmbryoOut(
+                        sample="E1",
+                        sex="female",
+                        call="affected_or_at_risk",
+                        recombinations=[15],
+                        qc=qc,
+                        qc_verdict=embryo_qc_verdict(qc, ("paternal",)),
+                    )
+                ],
             )
         ],
+        combined=[PgtCombinedCallOut(sample="E1", sex="female", call="affected_or_at_risk", indications=[1])],
+        inputs=PgtInputsOut(),
         rules=PgtRulesOut(
             window_flank=1_000_000,
             recombination_flank=250_000,
@@ -361,7 +373,8 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
     assert asked == [context]
     # Each embryo's QC verdict is frozen with its results, and the thresholds it was made
     # against with the analysis's rules.
-    [embryo] = sections["pgt_analysis"]["embryos"]
+    [indication] = sections["pgt_analysis"]["indications"]
+    [embryo] = indication["embryos"]
     assert embryo["qc_verdict"] == {
         "status": "warning",
         "sides": ["paternal"],

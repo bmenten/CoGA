@@ -20,11 +20,13 @@ from backend.app.schemas import (
     FamilyIndicationOut,
     FamilyRegionOfInterestOut,
     HaplotypeResponse,
+    PgtAnalysisOut,
     PhasedMarker,
     PhasedMarkerResponse,
     PhasedMarkerSample,
     PhasedSampleQc,
 )
+from backend.app.schemas.pgt import PgtIndicationOut
 from backend.app.services import pgt_analysis, phased_marker_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._pgt_session_fakes import AnsweringSession, indication_answers
@@ -158,23 +160,31 @@ def _session(
     )
 
 
+def _only(out: PgtAnalysisOut) -> PgtIndicationOut:
+    """The analysis at the family's one indication."""
+    [indication] = out.indications
+    return indication
+
+
 def test_each_embryo_is_called_at_the_roi_from_the_blocks_the_haplotype_view_reads(monkeypatch) -> None:
     asked = _patch_reads(monkeypatch)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
 
     # The blocks and the QC are read over the same window: the ROI and 1 Mb on each side.
     assert asked["haplotypes"] == ("7", 29_500_000, 31_600_000)
     assert asked["markers"] == ("7", 29_500_000, 31_600_000)
-    assert out.region_of_interest is not None and out.region_of_interest.label == "GENE1"
-    assert (out.window.chrom, out.window.start, out.window.end) == ("7", 29_500_000, 31_600_000)
-    assert (out.inheritance_model.recorded, out.inheritance_model.applied, out.inheritance_model.mode) == (
+    assert (at.position, at.label) == (1, "GENE1")
+    assert at.region_of_interest is not None and at.region_of_interest.label == "GENE1"
+    assert (at.window.chrom, at.window.start, at.window.end) == ("7", 29_500_000, 31_600_000)
+    assert (at.inheritance_model.recorded, at.inheritance_model.applied, at.inheritance_model.mode) == (
         "AD", "AD", "dominant")
     # The affected father and index share paternal homolog 1: the dominant haplotype.
-    assert out.disease_haplotype_resolved is True
-    assert [(h.origin, h.homolog, h.kind) for h in out.disease_haplotypes] == [("paternal", "1", "dominant")]
+    assert at.disease_haplotype_resolved is True
+    assert [(h.origin, h.homolog, h.kind) for h in at.disease_haplotypes] == [("paternal", "1", "dominant")]
 
-    risk, clear = out.embryos[1], out.embryos[0]
-    assert [embryo.sample for embryo in out.embryos] == ["E_CLEAR", "E_RISK"]
+    risk, clear = at.embryos[1], at.embryos[0]
+    assert [embryo.sample for embryo in at.embryos] == ["E_CLEAR", "E_RISK"]
     assert (risk.call, risk.roi_not_covered, risk.sex_dependent) == ("affected_or_at_risk", False, None)
     assert (clear.call, clear.sex) == ("unaffected_non_carrier", "und")
     # What the call rests on: the homologs carried at the ROI and the crossover inside it.
@@ -197,18 +207,23 @@ def test_each_embryo_is_called_at_the_roi_from_the_blocks_the_haplotype_view_rea
     ) == (1, 1, 0, 0)
     assert clear.qc is not None and (clear.qc.paternal_markers, clear.qc.maternal_markers) == (0, 1)
     # The father's phase correction next to the ROI; the mother's far away is not named.
-    assert [(c.parent, c.position) for c in out.phase_corrections] == [("FATHER", 30_400_000)]
+    assert [(c.parent, c.position) for c in at.phase_corrections] == [("FATHER", 30_400_000)]
     # The members as the inference read them, and the inputs.
-    assert [member.sample for member in out.members] == ["E_CLEAR", "E_RISK", "FATHER", "INDEX", "MOTHER"]
-    assert out.members[2].affected is True and out.members[2].role == "father"
+    assert [member.sample for member in at.members] == ["E_CLEAR", "E_RISK", "FATHER", "INDEX", "MOTHER"]
+    assert at.members[2].affected is True and at.members[2].role == "father"
     assert [(s.sample, s.filename, s.blocks, s.loaded_at) for s in out.inputs.haplotype_sources] == [
         ("E_RISK", "family.vcf.gz", 30, "2026-10-01T09:00:00+00:00"),
         ("MOTHER", "family.vcf.gz", 12, "2026-10-01T09:00:00+00:00"),
     ]
-    assert out.inputs.blocks_read == 6 and len(out.inputs.blocks_digest or "") == 64
-    assert out.inputs.markers_truncated is False
+    assert at.blocks_read == 6 and len(at.blocks_digest or "") == 64
+    assert at.markers_truncated is False
     assert (out.rules.window_flank, out.rules.recombination_flank, out.rules.phase_switch_uncertainty) == (
         1_000_000, 250_000, 2_000_000)
+    # With one indication, each embryo's combined call is its call there.
+    assert [(c.sample, c.sex, c.call, c.indications) for c in out.combined] == [
+        ("E_CLEAR", "und", "unaffected_non_carrier", [1]),
+        ("E_RISK", "female", "affected_or_at_risk", [1]),
+    ]
 
 
 def _verdict(embryo) -> tuple[str, list[str], list[tuple[str, float, float, str | None]]]:
@@ -223,8 +238,9 @@ def _verdict(embryo) -> tuple[str, list[str], list[tuple[str, float, float, str 
 def test_each_embryo_gets_its_qc_verdict_checked_on_the_side_its_call_reads(monkeypatch) -> None:
     _patch_reads(monkeypatch)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
 
-    clear, risk = out.embryos
+    clear, risk = at.embryos
     # The dominant haplotype is the father's: his side is checked, the mother's is not.
     assert _verdict(risk) == (
         "warning",
@@ -276,8 +292,9 @@ def test_markers_mixing_both_homologs_of_the_parent_the_call_reads_leave_the_emb
     risk.markers = _interleaved(paternal=True, maternal=False)
     _patch_reads(monkeypatch, markers=markers)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
 
-    risk_out = out.embryos[1]
+    risk_out = at.embryos[1]
     assert risk_out.sample == "E_RISK"
     # Its blocks read the father's risk homolog, but its markers carry both of his homologs:
     # it may carry both, which the blocks cannot show, so no call is made.
@@ -296,8 +313,9 @@ def test_markers_mixing_both_homologs_of_a_parent_the_call_does_not_read_leave_t
     risk.markers = _interleaved(paternal=False, maternal=True)
     _patch_reads(monkeypatch, markers=markers)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
 
-    risk_out = out.embryos[1]
+    risk_out = at.embryos[1]
     # A dominant paternal haplotype: the mother's side is not read, so it does not gate the call.
     assert (risk_out.call, risk_out.mixed_homologs) == ("affected_or_at_risk", [])
     assert risk_out.qc.maternal_discordance == pytest.approx(19 / 40)
@@ -315,15 +333,17 @@ def test_an_embryo_whose_qc_meets_every_threshold_passes(monkeypatch) -> None:
     ]
     _patch_reads(monkeypatch, markers=markers)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
 
-    assert out.embryos[1].sample == "E_RISK"
-    assert _verdict(out.embryos[1]) == ("pass", ["paternal"], [])
+    assert at.embryos[1].sample == "E_RISK"
+    assert _verdict(at.embryos[1]) == ("pass", ["paternal"], [])
 
 
 def test_a_qc_not_counted_at_the_roi_reads_as_not_counted_never_as_a_pass(monkeypatch) -> None:
     _patch_reads(monkeypatch, markers=_markers(truncated=True))
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
-    assert [_verdict(embryo) for embryo in out.embryos] == [
+    at = _only(out)
+    assert [_verdict(embryo) for embryo in at.embryos] == [
         ("not_counted", ["paternal"], []),
         ("not_counted", ["paternal"], []),
     ]
@@ -332,7 +352,8 @@ def test_a_qc_not_counted_at_the_roi_reads_as_not_counted_never_as_a_pass(monkey
 def test_an_embryo_not_called_has_no_qc_verdict(monkeypatch) -> None:
     _patch_reads(monkeypatch)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(roi=None), _context()))
-    assert [embryo.qc_verdict for embryo in out.embryos] == [None, None]
+    at = _only(out)
+    assert [embryo.qc_verdict for embryo in at.embryos] == [None, None]
     # The thresholds are stated all the same: they are the analysis's rules.
     assert out.rules.qc_thresholds.min_informative_sites == 50
 
@@ -348,25 +369,29 @@ def test_the_analysis_does_not_depend_on_the_order_the_store_returns_blocks_in(m
 def test_the_digest_names_the_blocks_read(monkeypatch) -> None:
     _patch_reads(monkeypatch)
     before = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    before_at = _only(before)
     moved = _haplotypes()
     moved.samples[0].segments[0].hap2_lineage = "untransmitted"
     _patch_reads(monkeypatch, haplotypes=moved)
     after = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
-    assert after.inputs.blocks_digest != before.inputs.blocks_digest
+    after_at = _only(after)
+    assert after_at.blocks_digest != before_at.blocks_digest
 
 
 def test_without_an_roi_no_embryo_is_called_and_nothing_is_read(monkeypatch) -> None:
     asked = _patch_reads(monkeypatch)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(roi=None), _context()))
+    at = _only(out)
 
-    assert out.region_of_interest is None and out.window is None
+    assert at.region_of_interest is None and at.window is None
     assert asked == {}
-    assert [(embryo.sample, embryo.call, embryo.qc, embryo.inherited) for embryo in out.embryos] == [
+    assert [(embryo.sample, embryo.call, embryo.qc, embryo.inherited) for embryo in at.embryos] == [
         ("E_CLEAR", None, None, []),
         ("E_RISK", None, None, []),
     ]
-    assert out.disease_haplotypes == [] and out.disease_haplotype_resolved is False
-    assert out.inputs.blocks_digest is None and out.inputs.blocks_read == 0
+    assert at.disease_haplotypes == [] and at.disease_haplotype_resolved is False
+    assert at.blocks_digest is None and at.blocks_read == 0
+    assert [(c.sample, c.call, c.indications) for c in out.combined] == [("E_CLEAR", None, []), ("E_RISK", None, [])]
     # The inputs it would read are still named.
     assert [source.sample for source in out.inputs.haplotype_sources] == ["E_RISK", "MOTHER"]
 
@@ -374,22 +399,24 @@ def test_without_an_roi_no_embryo_is_called_and_nothing_is_read(monkeypatch) -> 
 def test_without_haplotypes_to_read_no_embryo_is_called(monkeypatch) -> None:
     asked = _patch_reads(monkeypatch, haplotypes=HaplotypeResponse(chr="7", samples=[]))
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context(assembly_name=None)))
+    at = _only(out)
 
-    assert out.window is not None
+    assert at.window is not None
     assert "markers" not in asked
-    assert all(embryo.call is None for embryo in out.embryos)
-    assert out.inputs.blocks_read == 0 and out.inputs.blocks_digest is None
+    assert all(embryo.call is None for embryo in at.embryos)
+    assert at.blocks_read == 0 and at.blocks_digest is None
 
 
 def test_an_roi_with_more_sites_than_the_marker_review_reads_counts_no_qc(monkeypatch) -> None:
     _patch_reads(monkeypatch, markers=_markers(truncated=True))
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
 
-    assert out.inputs.markers_truncated is True
-    assert all(embryo.qc is None for embryo in out.embryos)
+    assert at.markers_truncated is True
+    assert all(embryo.qc is None for embryo in at.embryos)
     # Fail-closed: without verified ROI marker QC, mixed homologs cannot be ruled out.
-    assert [embryo.call for embryo in out.embryos] == ["uninformative", "uninformative"]
-    assert all(embryo.sex_dependent is None for embryo in out.embryos)
+    assert [embryo.call for embryo in at.embryos] == ["uninformative", "uninformative"]
+    assert all(embryo.sex_dependent is None for embryo in at.embryos)
 
 
 def test_missing_qc_for_one_embryo_fails_closed_for_that_embryo_only(monkeypatch) -> None:
@@ -397,8 +424,9 @@ def test_missing_qc_for_one_embryo_fails_closed_for_that_embryo_only(monkeypatch
     markers.samples = [sample for sample in markers.samples if sample.sample != "E_CLEAR"]
     _patch_reads(monkeypatch, markers=markers)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
 
-    by_sample = {embryo.sample: embryo for embryo in out.embryos}
+    by_sample = {embryo.sample: embryo for embryo in at.embryos}
     assert by_sample["E_CLEAR"].qc is None
     assert by_sample["E_CLEAR"].call == "uninformative"
     assert by_sample["E_RISK"].call == "affected_or_at_risk"
@@ -411,7 +439,8 @@ def test_missing_qc_for_one_embryo_fails_closed_for_that_embryo_only(monkeypatch
 def test_the_model_is_the_indications_or_the_one_assumed(monkeypatch, model, recorded, applied) -> None:
     _patch_reads(monkeypatch)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(model=model), _context()))
-    assert (out.inheritance_model.recorded, out.inheritance_model.applied) == (recorded, applied)
+    at = _only(out)
+    assert (at.inheritance_model.recorded, at.inheritance_model.applied) == (recorded, applied)
 
 
 def test_an_indication_whose_roi_did_not_resolve_has_no_roi() -> None:
@@ -427,7 +456,6 @@ def test_an_indication_whose_roi_did_not_resolve_has_no_roi() -> None:
             ),
         )
 
-    assert pgt_analysis._region_of_interest(None) is None
     assert pgt_analysis._region_of_interest(indication(None)) is None
     resolved = pgt_analysis._region_of_interest(indication({"chr": "7", "start": 30_500_000, "end": 30_600_000}))
     assert resolved is not None and (resolved.label, resolved.chrom, resolved.start) == ("GENE1", "7", 30_500_000)
@@ -439,9 +467,85 @@ def test_the_calls_read_the_indications_statuses_never_the_members_own(monkeypat
     _patch_reads(monkeypatch)
     listed = [member for member in MEMBERS if member["sample_id"] != "INDEX"]
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(members=listed), _context()))
-    by_sample = {member.sample: member for member in out.members}
+    at = _only(out)
+    by_sample = {member.sample: member for member in at.members}
     assert by_sample["INDEX"].clinical_status == "unknown"
     assert by_sample["INDEX"].affected is False
+
+
+def test_a_family_without_an_indication_calls_no_embryo_and_reads_no_blocks(monkeypatch) -> None:
+    asked = _patch_reads(monkeypatch)
+    session = AnsweringSession({"FROM sample_interval_track_sources": SOURCES})
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(session, _context()))
+
+    assert out.indications == [] and asked == {}
+    assert [(c.sample, c.call, c.indications) for c in out.combined] == [("E_CLEAR", None, []), ("E_RISK", None, [])]
+    assert [source.sample for source in out.inputs.haplotype_sources] == ["E_RISK", "MOTHER"]
+
+
+def _two_indications(second_members: list[dict[str, Any]]) -> AnsweringSession:
+    """Indication 1 as ``_session``; indication 2 at the same ROI, its model AD, with
+    ``second_members``' statuses for its disorder."""
+    first = indication_answers(ROI, model="AD", members=MEMBERS)
+    second = indication_answers(ROI, model="AD", members=second_members, position=2)
+    return AnsweringSession(
+        {
+            **{fragment: first[fragment] + second[fragment] for fragment in first},
+            "FROM sample_interval_track_sources": SOURCES,
+        }
+    )
+
+
+def test_each_indication_reads_its_own_statuses_and_the_worst_call_wins(monkeypatch) -> None:
+    """The members' statuses for one disorder never reach another indication's calls: with no
+    affected member listed for indication 2, it resolves no disease haplotype, so its every
+    embryo is uninformative, while indication 1 calls them from its own statuses."""
+    _patch_reads(monkeypatch)
+    unknown = [{**member, "clinical_status": "unknown"} for member in MEMBERS]
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_two_indications(unknown), _context()))
+
+    first, second = out.indications
+    assert (first.position, second.position) == (1, 2)
+    assert [embryo.call for embryo in first.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
+    assert second.disease_haplotype_resolved is False
+    assert [embryo.call for embryo in second.embryos] == ["uninformative", "uninformative"]
+    assert {member.sample: member.affected for member in second.members}["FATHER"] is False
+    # E_CLEAR is unaffected at 1 but uninformative at 2; E_RISK is at risk at 1.
+    assert [(c.sample, c.call, c.indications) for c in out.combined] == [
+        ("E_CLEAR", "uninformative", [2]),
+        ("E_RISK", "affected_or_at_risk", [1]),
+    ]
+
+
+AT_RISK, CARRIER, UNAFFECTED, UNINFORMATIVE = (
+    "affected_or_at_risk",
+    "carrier",
+    "unaffected_non_carrier",
+    "uninformative",
+)
+
+
+@pytest.mark.parametrize(
+    ("calls", "combined"),
+    [
+        # The worst wins, whatever the order of the indications.
+        ({1: UNAFFECTED, 2: AT_RISK}, (AT_RISK, [2])),
+        ({1: AT_RISK, 2: UNINFORMATIVE}, (AT_RISK, [1])),
+        ({1: UNINFORMATIVE, 2: CARRIER}, (UNINFORMATIVE, [1])),
+        ({1: CARRIER, 2: UNAFFECTED}, (CARRIER, [1])),
+        ({1: CARRIER, 2: CARRIER, 3: UNAFFECTED}, (CARRIER, [1, 2])),
+        ({1: UNAFFECTED, 2: UNAFFECTED}, (UNAFFECTED, [1, 2])),
+        # An indication that did not call the embryo (no ROI) is never read as unaffected.
+        ({1: UNAFFECTED, 2: None}, (UNINFORMATIVE, [2])),
+        ({1: None, 2: UNINFORMATIVE}, (UNINFORMATIVE, [1, 2])),
+        ({1: CARRIER, 2: None}, (UNINFORMATIVE, [2])),
+        # No indication called it, or there is none: no combined call.
+        ({1: None, 2: None}, (None, [])),
+        ({}, (None, [])),
+    ],
+)
+def test_the_combined_call_is_the_worst_and_names_the_indications_whose_call_it_is(calls, combined) -> None:
+    assert pgt_analysis.combined_call(calls) == combined
 
 
 def test_a_family_is_a_pgt_family_when_a_member_is_an_embryo() -> None:
@@ -538,8 +642,9 @@ def test_at_an_x_linked_roi_a_man_one_x_raises_no_qc_warning(monkeypatch, writte
     monkeypatch.setattr(phased_marker_service, "_parent_block_shade_maps", _shade_maps)
     monkeypatch.setattr(pgt_analysis, "blocks_outdated", lambda context, rows: False)
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(X_ROI, "XLR", X_MEMBERS), _x_context()))
+    at = _only(out)
 
-    daughter, son = out.embryos
+    daughter, son = at.embryos
     assert (son.sample, son.call, daughter.sample, daughter.call) == (
         "E_SON", "affected_or_at_risk", "E_DAUGHTER", "unaffected_non_carrier")
     for embryo in (son, daughter):

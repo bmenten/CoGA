@@ -1,21 +1,25 @@
 // A PGT family's embryo results in a signed record (REQ-TRACE-007), worded for the signed view as
-// the family page and the haplotype track word them: the disease haplotypes, the members they were
-// inferred from and the inheritance model the calls used, the parents' phase corrections near the
-// ROI, each embryo's call, the homologs it carries, its phasing QC and verdict and why it was not
-// called, and what the calls were read from, as `pgt_analysis.py` froze them.
-// `signedReportRecord.ts` reads the section.
+// the family page and the haplotype track word them. At each indication: the disease haplotypes,
+// the members they were inferred from and the inheritance model the calls used, the parents' phase
+// corrections near the ROI, each embryo's call, the homologs it carries, its phasing QC and verdict
+// and why it was not called, and the blocks read; then each embryo's calls read together, and what
+// the calls were read from, as `pgt_analysis.py` froze them. `signedReportRecord.ts` reads the
+// section.
 
 import type {
   PgtAnalysisOut,
+  PgtCombinedCallOut,
   PgtEmbryoOut,
   PgtEmbryoQcOut,
   PgtEmbryoQcVerdictOut,
+  PgtIndicationOut,
   PgtInheritedHaplotypeOut,
   PgtMemberOut,
   PgtQcThresholdsOut,
 } from '../../lib/apiSchema.generated';
 import {
   BLOCKS_OUTDATED_WARNING,
+  combinedCallBasis,
   describeQcFindings,
   describeQcSides,
   formatQcRate,
@@ -39,32 +43,32 @@ const DISEASE_KIND_WORDS: Record<string, string> = {
   'x-linked': 'X-linked',
 };
 
-/** The disease haplotype(s) the calls were made against: "P2 (dominant)"; null: none resolved. */
-export const describeDiseaseHaplotypes = (analysis: PgtAnalysisOut): string | null =>
-  analysis.disease_haplotype_resolved && analysis.disease_haplotypes.length
+/** The disease haplotype(s) an indication's calls were made against: "P2 (dominant)"; null: none resolved. */
+export const describeDiseaseHaplotypes = (indication: PgtIndicationOut): string | null =>
+  indication.disease_haplotype_resolved && indication.disease_haplotypes.length
     ? joinWithAnd(
-        analysis.disease_haplotypes.map(
+        indication.disease_haplotypes.map(
           (haplotype) => `${homologLabel(haplotype)} (${DISEASE_KIND_WORDS[haplotype.kind] ?? haplotype.kind})`,
         ),
       )
     : null;
 
 /**
- * The warning of the parents' phase corrections near the ROI, as the record froze them, each in
- * the haplotype track's words (`describePhaseCorrection`). Null: none frozen.
+ * The warning of the parents' phase corrections near an indication's ROI, as the record froze
+ * them, each in the haplotype track's words (`describePhaseCorrection`). Null: none frozen.
  */
-export const describeSignedPhaseCorrections = (analysis: PgtAnalysisOut): string | null =>
-  analysis.phase_corrections.length
-    ? `⚠ ${analysis.phase_corrections
+export const describeSignedPhaseCorrections = (indication: PgtIndicationOut): string | null =>
+  indication.phase_corrections.length
+    ? `⚠ ${indication.phase_corrections
         .map(describePhaseCorrection)
         .join(
           ' ',
         )} This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.`
     : null;
 
-/** The model the calls used: "AD", or "not recorded; CoGA assumed AR". */
-export const describePgtInheritance = (analysis: PgtAnalysisOut): string =>
-  analysis.inheritance_model.recorded ?? `not recorded; CoGA assumed ${analysis.inheritance_model.applied}`;
+/** The model an indication's calls used: "AD", or "not recorded; CoGA assumed AR". */
+export const describePgtInheritance = (indication: PgtIndicationOut): string =>
+  indication.inheritance_model.recorded ?? `not recorded; CoGA assumed ${indication.inheritance_model.applied}`;
 
 /** The homologs an embryo carries at the ROI, block by block: "P2 and M1 (29,000,000–32,000,000)". */
 export const describeInherited = (inherited: PgtInheritedHaplotypeOut[]): string | null => {
@@ -81,8 +85,12 @@ export const describeInherited = (inherited: PgtInheritedHaplotypeOut[]): string
     .join('; ');
 };
 
-/** Why an embryo's call is uninformative, in the words of the family page's warning. */
-export const describeNoCall = (embryo: PgtEmbryoOut, analysis: PgtAnalysisOut): string | null => {
+/** Why an embryo's call at an indication is uninformative, in the words of the family page's warning. */
+export const describeNoCall = (
+  embryo: PgtEmbryoOut,
+  indication: PgtIndicationOut,
+  analysis: PgtAnalysisOut,
+): string | null => {
   if (embryo.call !== 'uninformative') return null;
   if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
   if (embryo.mixed_homologs.length) {
@@ -101,7 +109,7 @@ export const describeNoCall = (embryo: PgtEmbryoOut, analysis: PgtAnalysisOut): 
   if (embryo.roi_not_covered) {
     return 'This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.';
   }
-  return analysis.disease_haplotype_resolved
+  return indication.disease_haplotype_resolved
     ? 'No call could be made against the disease haplotypes resolved at the ROI.'
     : 'No disease haplotype could be resolved at the ROI (uninformative markers).';
 };
@@ -163,25 +171,39 @@ export const describeSignedQcVerdict = (verdict: PgtEmbryoQcVerdictOut): string 
 };
 
 /** An embryo's call as signed: its badge's words, or that it was not assessed. */
-export const describeEmbryoCall = (embryo: PgtEmbryoOut): string =>
+export const describeEmbryoCall = (embryo: Pick<PgtEmbryoOut, 'call'>): string =>
   embryo.call ? segregationStateLabel(embryo.call) : 'Not assessed';
 
-/** What the calls were read from: the haplotype files, the blocks read and their digest. */
+/**
+ * An embryo's calls read together as signed, and whose call it is: "Carrier (GENE2)",
+ * "Unaffected (2 of 2)", or that no indication called it.
+ */
+export const describeCombinedCall = (combined: PgtCombinedCallOut, indications: PgtIndicationOut[]): string =>
+  combined.call
+    ? `${segregationStateLabel(combined.call)} (${combinedCallBasis(combined, indications)})`
+    : 'Not assessed at any indication';
+
+/**
+ * The blocks an indication's calls read over its window, and their digest: "1,200 blocks read over
+ * the ROI and its flanks, digest 0123456789ab".
+ */
+export const describeBlocksRead = (indication: PgtIndicationOut): string =>
+  `${indication.blocks_read.toLocaleString()} block${indication.blocks_read === 1 ? '' : 's'} read over the ROI and its flanks${
+    indication.blocks_digest ? `, digest ${indication.blocks_digest.slice(0, 12)}` : ''
+  }`;
+
+/** What every indication's calls were read from: the haplotype files, with whose blocks each holds. */
 export const describePgtInputs = (analysis: PgtAnalysisOut): string => {
   const files = new Map<string, string[]>();
   analysis.inputs.haplotype_sources.forEach((source) => {
     const name = `${source.filename}${source.loaded_at ? `, loaded ${formatUtcMinute(source.loaded_at)}` : ''}`;
     files.set(name, [...(files.get(name) ?? []), source.sample]);
   });
-  const read = files.size
+  return files.size
     ? `the haplotype blocks of ${Array.from(files.entries())
         .map(([name, samples]) => `${name} (${joinWithAnd(samples)})`)
         .join('; ')}`
     : 'no recorded haplotype file';
-  const blocks = `${analysis.inputs.blocks_read.toLocaleString()} block${analysis.inputs.blocks_read === 1 ? '' : 's'} read${
-    analysis.inputs.blocks_digest ? `, digest ${analysis.inputs.blocks_digest.slice(0, 12)}` : ''
-  }`;
-  return `${read}; ${blocks}`;
 };
 
 /** The members' statuses the disease haplotype was inferred from: "FATHER (father, affected)". */

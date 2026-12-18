@@ -4171,46 +4171,50 @@ def test_nipt_results_not_captured_are_named_by_the_check_and_the_audit(monkeypa
 # A PGT family's embryo calls as signed_record_sections freezes them (pgt_analysis.py): only a
 # family with an embryo holds the section.
 _PGT_ANALYSIS = {
-    "region_of_interest": {"query": "GENE1", "label": "GENE1", "source": "gene", "chrom": "7", "start": 10, "end": 20},
-    "window": {"chrom": "7", "start": 0, "end": 1_000_020},
-    "inheritance_model": {"recorded": "AD", "applied": "AD", "mode": "dominant"},
-    "members": [],
-    "disease_haplotype_resolved": True,
-    "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "dominant"}],
-    "phase_corrections": [],
-    "embryos": [
+    "indications": [
         {
-            "sample": "E1",
-            "sex": "female",
-            "call": "affected_or_at_risk",
-            "roi_not_covered": False,
-            "sex_dependent": None,
-            "inherited": [{"origin": "paternal", "homolog": "1", "start": 0, "end": 30}],
-            "recombinations": [],
-            "qc": {
-                "informative_sites": 40,
-                "mendel_errors": 0,
-                "mendel_rate": 0.0,
-                "paternal_markers": 6,
-                "maternal_markers": 2,
-                "paternal_markers_left": 3,
-                "paternal_markers_right": 3,
-                "maternal_markers_left": 1,
-                "maternal_markers_right": 1,
-                "paternal_discordance": 0.0,
-                "maternal_discordance": 0.0,
-            },
-            "qc_verdict": None,
-            "mixed_homologs": [],
+            "position": 1,
+            "label": "GENE1",
+            "region_of_interest": {"query": "GENE1", "label": "GENE1", "source": "gene", "chrom": "7", "start": 10, "end": 20},
+            "window": {"chrom": "7", "start": 0, "end": 1_000_020},
+            "inheritance_model": {"recorded": "AD", "applied": "AD", "mode": "dominant"},
+            "members": [],
+            "disease_haplotype_resolved": True,
+            "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "dominant"}],
+            "phase_corrections": [],
+            "embryos": [
+                {
+                    "sample": "E1",
+                    "sex": "female",
+                    "call": "affected_or_at_risk",
+                    "roi_not_covered": False,
+                    "sex_dependent": None,
+                    "inherited": [{"origin": "paternal", "homolog": "1", "start": 0, "end": 30}],
+                    "recombinations": [],
+                    "qc": {
+                        "informative_sites": 40,
+                        "mendel_errors": 0,
+                        "mendel_rate": 0.0,
+                        "paternal_markers": 6,
+                        "maternal_markers": 2,
+                        "paternal_markers_left": 3,
+                        "paternal_markers_right": 3,
+                        "maternal_markers_left": 1,
+                        "maternal_markers_right": 1,
+                        "paternal_discordance": 0.0,
+                        "maternal_discordance": 0.0,
+                    },
+                    "qc_verdict": None,
+                    "mixed_homologs": [],
+                }
+            ],
+            "blocks_read": 4,
+            "blocks_digest": "d" * 64,
+            "markers_truncated": False,
         }
     ],
-    "inputs": {
-        "haplotype_sources": [],
-        "blocks_read": 4,
-        "blocks_digest": "d" * 64,
-        "blocks_outdated": False,
-        "markers_truncated": False,
-    },
+    "combined": [{"sample": "E1", "sex": "female", "call": "affected_or_at_risk", "indications": [1]}],
+    "inputs": {"haplotype_sources": [], "blocks_outdated": False},
     "rules": {
         "window_flank": 1_000_000,
         "recombination_flank": 250_000,
@@ -4273,7 +4277,8 @@ def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monk
 
     # After sign-out an embryo's call changes (a member's status edited, blocks re-imported).
     changed = copy.deepcopy(_PGT_ANALYSIS)
-    changed["embryos"][0]["call"] = "unaffected_non_carrier"
+    changed["indications"][0]["embryos"][0]["call"] = "unaffected_non_carrier"
+    changed["combined"][0]["call"] = "unaffected_non_carrier"
     _with_sections(monkeypatch, pgt_analysis=changed)
     current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert rss.canonical_hash(current) != rss.canonical_hash(signed)
@@ -4329,7 +4334,7 @@ def _with_qc_verdict(analysis: dict, **thresholds: float) -> dict:
 
     limits = PgtQcThresholdsOut(**{**pgt_embryo_qc.QC_THRESHOLDS.model_dump(), **thresholds})
     out = copy.deepcopy(analysis)
-    for embryo in out["embryos"]:
+    for embryo in out["indications"][0]["embryos"]:
         embryo["qc_verdict"] = pgt_embryo_qc.embryo_qc_verdict(
             PgtEmbryoQcOut(**embryo["qc"]), ("paternal",), limits
         ).model_dump(mode="json")
@@ -4350,7 +4355,10 @@ def test_signout_check_reads_a_changed_qc_verdict_or_threshold_as_a_change(monke
     # The laboratory lowers the marker threshold after sign-out: the verdict the record froze
     # is no longer the one CoGA gives, and the check says so.
     relaxed = _with_qc_verdict(_PGT_ANALYSIS, min_markers_per_flank=3)
-    assert relaxed["embryos"][0]["qc_verdict"] != signed_analysis["embryos"][0]["qc_verdict"]
+    assert (
+        relaxed["indications"][0]["embryos"][0]["qc_verdict"]
+        != signed_analysis["indications"][0]["embryos"][0]["qc_verdict"]
+    )
     assert relaxed["rules"]["qc_thresholds"]["min_markers_per_flank"] == 3
     _with_sections(monkeypatch, pgt_analysis=relaxed)
     out = asyncio.run(

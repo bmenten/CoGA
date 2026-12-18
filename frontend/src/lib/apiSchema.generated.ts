@@ -3866,18 +3866,28 @@ export interface PedUploadResult {
   families: PedFamilyResult[];
 }
 
-/** The PGT analysis at the family's ROI: the disease haplotype and each embryo's call. */
+/**
+ * The PGT analysis: each indication's calls, in their order, and each embryo's calls at them
+ * read together.
+ */
 export interface PgtAnalysisOut {
-  region_of_interest: PgtRegionOfInterestOut | null;
-  window: PgtWindowOut | null;
-  inheritance_model: PgtInheritanceModelOut;
-  members: PgtMemberOut[];
-  disease_haplotype_resolved: boolean;
-  disease_haplotypes: PgtDiseaseHaplotypeOut[];
-  phase_corrections: PgtPhaseCorrectionOut[];
-  embryos: PgtEmbryoOut[];
+  indications: PgtIndicationOut[];
+  combined: PgtCombinedCallOut[];
   inputs: PgtInputsOut;
   rules: PgtRulesOut;
+}
+
+/**
+ * An embryo's calls at every indication read together, the worst winning: at risk at one
+ * of them, else uninformative (or not called) at one, else a carrier at one, else unaffected
+ * at all (the owner's decision B1 of 2026-12-17). Never unaffected unless every indication is.
+ * It sums the calls up; whether to transfer stays the clinical report's decision.
+ */
+export interface PgtCombinedCallOut {
+  sample: string;
+  sex: string | null;
+  call: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
+  indications: number[];
 }
 
 /**
@@ -3952,6 +3962,27 @@ export interface PgtHaplotypeSourceOut {
   loaded_at: string | null;
 }
 
+/**
+ * The analysis at one of the family's indications (``family_indications``): the disease
+ * haplotype at its ROI and each embryo's call against it, read from its members' statuses for
+ * its disorder alone.
+ */
+export interface PgtIndicationOut {
+  position: number;
+  label: string;
+  region_of_interest: PgtRegionOfInterestOut | null;
+  window: PgtWindowOut | null;
+  inheritance_model: PgtInheritanceModelOut;
+  members: PgtMemberOut[];
+  disease_haplotype_resolved: boolean;
+  disease_haplotypes: PgtDiseaseHaplotypeOut[];
+  phase_corrections: PgtPhaseCorrectionOut[];
+  embryos: PgtEmbryoOut[];
+  blocks_read: number;
+  blocks_digest: string | null;
+  markers_truncated: boolean;
+}
+
 export interface PgtInheritanceModelOut {
   recorded: string | null;
   applied: string;
@@ -3966,12 +3997,10 @@ export interface PgtInheritedHaplotypeOut {
   end: number;
 }
 
+/** What every indication's calls were read from: each member's stored haplotype blocks. */
 export interface PgtInputsOut {
   haplotype_sources: PgtHaplotypeSourceOut[];
-  blocks_read: number;
-  blocks_digest: string | null;
   blocks_outdated: boolean;
-  markers_truncated: boolean;
 }
 
 /** A member as the disease-haplotype inference read it: its role, sex and statuses. */

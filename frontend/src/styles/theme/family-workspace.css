@@ -500,6 +500,30 @@ a.family-review-summary-chip:hover {
   gap: 0.25rem;
 }
 
+/* Embryo results: a row per embryo, a column per indication and the combined call, read as
+   compactly as the members table. */
+.embryo-results-table th,
+.embryo-results-table td {
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+  vertical-align: middle;
+  font-size: var(--fs-xs);
+  line-height: 1.25;
+}
+
+.embryo-results-model,
+.embryo-combined-basis {
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.embryo-combined-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 /* Edited, a member taken out on save reads dimmed and struck through, its controls disabled;
    its Restore button stays as it is. */
 .family-members-row--removed td:not(:last-child) {

@@ -114,8 +114,14 @@ def _roi_warnings(warnings: list[dict]) -> list[dict]:
     return [issue for issue in warnings if issue["code"].startswith("manifest_roi_")]
 
 
+def _at(analysis: dict) -> dict:
+    """The analysis at the family's one indication."""
+    [indication] = analysis["indications"]
+    return indication
+
+
 def _calls(analysis: dict) -> dict[str, str | None]:
-    return {embryo["sample"]: embryo["call"] for embryo in analysis["embryos"]}
+    return {embryo["sample"]: embryo["call"] for embryo in _at(analysis)["embryos"]}
 
 
 def test_the_import_gives_the_family_the_manifests_roi(unresolved) -> None:
@@ -123,7 +129,7 @@ def test_the_import_gives_the_family_the_manifests_roi(unresolved) -> None:
     analysis = _ok(unresolved, "imported")
 
     assert _roi_warnings(unresolved["first"]["warnings"]) == []
-    assert analysis["region_of_interest"]["query"] == ROI
+    assert _at(analysis)["region_of_interest"]["query"] == ROI
     assert _calls(analysis) == {names["E_RISK"]: "affected_or_at_risk", names["E_CLEAR"]: "unaffected_non_carrier"}
 
 
@@ -154,7 +160,8 @@ def test_no_embryo_is_called_at_the_cleared_roi(unresolved) -> None:
     analysis = _ok(unresolved, "after_import")
     family = _ok(unresolved, "family")
 
-    assert analysis["region_of_interest"] is None
+    assert _at(analysis)["region_of_interest"] is None
     assert set(_calls(analysis).values()) == {None}
+    assert {combined["call"] for combined in analysis["combined"]} == {None}
     [indication] = family["indications"]
     assert (indication["roi_query"], indication["roi"]) == (UNKNOWN_GENE, None)

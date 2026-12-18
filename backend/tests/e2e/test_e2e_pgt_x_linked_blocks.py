@@ -212,7 +212,7 @@ def test_the_stored_blocks_read_a_man_one_x_outside_the_pars(x_linked) -> None:
 
 def test_the_embryos_at_an_x_linked_roi_are_called_from_those_blocks(x_linked) -> None:
     names = x_linked["names"]
-    analysis = _ok(x_linked, "analysis")
+    [analysis] = _ok(x_linked, "analysis")["indications"]
 
     assert analysis["region_of_interest"]["chrom"] == "X"
     assert analysis["inheritance_model"]["mode"] == "x_linked_recessive"

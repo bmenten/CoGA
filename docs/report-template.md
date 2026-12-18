@@ -86,9 +86,10 @@ A signed version is rendered from its frozen record alone:
   annotation has it), c. and p., consequence, each sample's genotype; for an SV, the genes it
   overlaps in its card's order with their exons or intron, and the genes its annotation names),
   classification, criteria, frozen evidence, tags and note;
-- in a PGT family, the embryo calls at the region of interest (*PGT embryo results*, which the
-  live report does not show), each with its phasing QC and that QC's verdict against the
-  thresholds the record states;
+- in a PGT family, the embryo calls at each indication's region of interest (*PGT embryo
+  results*, which the live report does not show), each with its phasing QC and that QC's verdict
+  against the thresholds the record states, and each embryo's calls read together, the worst
+  winning;
 - the gene panels applied;
 - the repeat-expansion and Paraphase results. Each repeat count near a classification boundary is
   marked beside its call; a count QA's correction changed shows TRGT's own count beside it, and the

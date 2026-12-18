@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PgtEmbryoQcVerdictOut } from '../apiSchema.generated';
+import type { PgtAnalysisOut, PgtEmbryoQcVerdictOut } from '../apiSchema.generated';
 import { pgtAnalysis as analysis, pgtEmbryo as embryo } from '../../test/pgtAnalysis';
 import {
+  combinedCallBasis,
   describeQcFinding,
   describeQcSides,
-  embryoClassificationsFromAnalysis,
+  embryoClassificationsAt,
   formatQcRate,
   mixedHomologsWarning,
   qcVerdictWarning,
@@ -26,9 +27,12 @@ const correction = {
   children: 3,
 };
 
-describe('embryoClassificationsFromAnalysis', () => {
+/** The calls at the analysis's first indication. */
+const classify = (served: PgtAnalysisOut) => embryoClassificationsAt(served, served.indications[0]);
+
+describe('embryoClassificationsAt', () => {
   it('reads each called embryo with its warnings, as the backend made the call', () => {
-    const out = embryoClassificationsFromAnalysis(
+    const out = classify(
       analysis(
         [
           embryo({ sample: 'E_RISK', call: 'affected_or_at_risk', recombinations: [30_550_000] }),
@@ -66,17 +70,19 @@ describe('embryoClassificationsFromAnalysis', () => {
   });
 
   it('reads an embryo of an analysis without a disease haplotype as uninformative for that reason', () => {
-    const out = embryoClassificationsFromAnalysis(
+    const out = classify(
       analysis([embryo({ call: 'uninformative' })], { disease_haplotype_resolved: false, disease_haplotypes: [] }),
     );
     expect(out.get('E1')).toMatchObject({ uninformative: true, roiNotCovered: false });
   });
 
   it('reads every embryo as uninformative for outdated blocks, with the reason to give', () => {
-    const out = embryoClassificationsFromAnalysis(
-      analysis([embryo({ call: 'uninformative' }), embryo({ sample: 'E2', call: 'uninformative' })], {
-        inputs: { haplotype_sources: [], blocks_read: 4, blocks_digest: 'abc', markers_truncated: false, blocks_outdated: true },
-      }),
+    const out = classify(
+      analysis(
+        [embryo({ call: 'uninformative' }), embryo({ sample: 'E2', call: 'uninformative' })],
+        {},
+        { inputs: { haplotype_sources: [], blocks_outdated: true } },
+      ),
     );
     expect([...out.values()].map((call) => [call.sampleId, call.uninformative, call.blocksOutdated])).toEqual([
       ['E1', true, true],
@@ -86,12 +92,12 @@ describe('embryoClassificationsFromAnalysis', () => {
       "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.",
     );
     // Current blocks: no such reason.
-    expect(embryoClassificationsFromAnalysis(analysis([embryo({ call: 'carrier' })])).get('E1')?.blocksOutdated).toBe(false);
+    expect(classify(analysis([embryo({ call: 'carrier' })])).get('E1')?.blocksOutdated).toBe(false);
   });
 
   it('gives no badge to an embryo the analysis did not call', () => {
-    // No ROI, or no haplotypes read: the backend calls no embryo, and the page shows none.
-    expect(embryoClassificationsFromAnalysis(analysis([embryo({ call: null })])).size).toBe(0);
+    // No ROI, or no haplotypes read: the backend calls no embryo there, and the page shows none.
+    expect(classify(analysis([embryo({ call: null })])).size).toBe(0);
   });
 
   it("reads each embryo's phasing-QC verdict as served, and why a QC was not counted", () => {
@@ -100,9 +106,9 @@ describe('embryoClassificationsFromAnalysis', () => {
       sides: ['paternal'],
       findings: [{ measure: 'paternal_markers', value: 3, threshold: 6, flank: 'left' }],
     };
-    const out = embryoClassificationsFromAnalysis(
+    const out = classify(
       analysis([embryo({ sample: 'E_LOW', call: 'affected_or_at_risk', qc_verdict: warning })], {
-        inputs: { haplotype_sources: [], blocks_read: 0, blocks_digest: null, markers_truncated: true, blocks_outdated: false },
+        markers_truncated: true,
       }),
     );
     // The call itself is as served: the verdict sits beside it.
@@ -111,6 +117,28 @@ describe('embryoClassificationsFromAnalysis', () => {
       qcVerdict: warning,
       qcNotCountedReason: 'the ROI and its flanks hold more sites than the marker review reads',
     });
+  });
+});
+
+// Which indications an embryo's calls read together are of (backend/app/services/pgt_analysis.py
+// makes the combined call, the worst winning).
+describe('combinedCallBasis', () => {
+  const indications = [
+    { position: 1, label: 'GENE1' },
+    { position: 2, label: 'GENE2' },
+  ];
+
+  it('names the indications whose call it is, by label', () => {
+    expect(combinedCallBasis({ call: 'affected_or_at_risk', indications: [2] }, indications)).toBe('GENE2');
+    expect(combinedCallBasis({ call: 'carrier', indications: [1, 2] }, indications)).toBe('GENE1, GENE2');
+    expect(combinedCallBasis({ call: 'uninformative', indications: [1] }, indications)).toBe('GENE1');
+  });
+
+  it('says of an unaffected embryo that it is unaffected at every indication', () => {
+    expect(combinedCallBasis({ call: 'unaffected_non_carrier', indications: [1, 2] }, indications)).toBe('2 of 2');
+    expect(combinedCallBasis({ call: 'unaffected_non_carrier', indications: [1] }, indications.slice(0, 1))).toBe(
+      '1 of 1',
+    );
   });
 });
 
@@ -222,16 +250,16 @@ describe('markers mixing both homologs of a parent', () => {
   };
 
   it('reads the mixed sides with their discordance and the threshold the analysis states', () => {
-    const out = embryoClassificationsFromAnalysis(
+    const out = classify(
       analysis([embryo({ sample: 'E_TRI', call: 'uninformative', qc, mixed_homologs: ['maternal'] })]),
     );
     const tri = out.get('E_TRI')!;
     expect(tri.uninformative).toBe(true);
     expect(tri.mixedHomologs).toEqual([{ side: 'maternal', discordance: 0.475, markers: 80 }]);
     expect(tri.maxMarkerDiscordance).toBe(0.1);
-    expect(embryoClassificationsFromAnalysis(analysis([embryo({ sample: 'E1' })])).get('E1')!.mixedHomologs).toEqual([]);
+    expect(classify(analysis([embryo({ sample: 'E1' })])).get('E1')!.mixedHomologs).toEqual([]);
     // Without the embryo's QC it measures nothing it was not given.
-    const unmeasured = embryoClassificationsFromAnalysis(
+    const unmeasured = classify(
       analysis([embryo({ sample: 'E_TRI', call: 'uninformative', mixed_homologs: ['paternal'] })]),
     ).get('E_TRI')!;
     expect(unmeasured.mixedHomologs).toEqual([{ side: 'paternal', discordance: null, markers: null }]);

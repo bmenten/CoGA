@@ -10,6 +10,7 @@
 
 import type {
   PgtAnalysisOut,
+  PgtIndicationOut,
   ReportSnapshot,
   SnapshotClassificationDrift,
   SnapshotCoverageTracks,
@@ -466,9 +467,11 @@ export const SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION: SnapshotRepeatExpansions 
   ),
 };
 
-// A PGT family's embryo calls at the ROI, as its record freezes them
+// A PGT family's indication and its embryo calls at the ROI, as its record freezes them
 // (backend/app/services/pgt_analysis.py, the snapshot key pgt_analysis).
-export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
+export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
+  position: 1,
+  label: 'GENE1',
   region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 30500000, end: 30600000 },
   window: { chrom: '7', start: 29500000, end: 31600000 },
   inheritance_model: { recorded: null, applied: 'AD', mode: 'dominant' },
@@ -560,15 +563,25 @@ export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
       mixed_homologs: [],
     },
   ],
+  blocks_read: 6,
+  blocks_digest: 'abcdef0123456789',
+  markers_truncated: false,
+};
+
+// The analysis of that one indication: each embryo's combined call is its call there.
+export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
+  indications: [SIGNED_PGT_INDICATION],
+  combined: [
+    { sample: 'E1', sex: 'female', call: 'affected_or_at_risk', indications: [1] },
+    { sample: 'E2', sex: 'und', call: 'uninformative', indications: [1] },
+    { sample: 'E3', sex: 'female', call: 'unaffected_non_carrier', indications: [1] },
+  ],
   inputs: {
     haplotype_sources: [
       { sample: 'E1', source: 'glimpse2', filename: 'family.vcf.gz', blocks: 30, loaded_at: '2026-10-01T09:00:00+00:00' },
       { sample: 'FATHER', source: 'glimpse2', filename: 'family.vcf.gz', blocks: 12, loaded_at: '2026-10-01T09:00:00+00:00' },
     ],
-    blocks_read: 6,
-    blocks_digest: 'abcdef0123456789',
     blocks_outdated: false,
-    markers_truncated: false,
   },
   rules: {
     window_flank: 1000000,

@@ -183,13 +183,16 @@ both.
   the homologs it carries at the ROI and the recombinations near it); `lane_signature`, which treats
   the lineage tags as authoritative over the flat `role`; `call_sides` (the parental sides a call
   reads).
-  `pgt_analysis.py` reads what the calls rest on (the ROI, the inheritance model, the members, the
-  blocks as `/haplotypes` serves them, the phase corrections) and each embryo's phasing QC at the
-  ROI (`phased_marker_service`). It checks that QC against the thresholds (`pgt_embryo_qc.py`) and
-  serves the result at `GET /families/{family_id}/pgt-analysis`. The family page shows those calls
-  (`frontend/src/lib/useEmbryoSegregation.ts`; `embryoSegregation.ts` reads and words them), and a
+  `pgt_analysis.py` reads, for each of the family's indications, what its calls rest on (its ROI,
+  its inheritance model and the members' statuses it lists, the blocks as `/haplotypes` serves them,
+  the phase corrections) and each embryo's phasing QC at its ROI (`phased_marker_service`). It checks
+  that QC against the thresholds (`pgt_embryo_qc.py`), reads each embryo's calls together, the worst
+  winning (`combined_call`), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
+  family page shows those calls in its *Embryo results* table (`EmbryoResultsCard.tsx`, through
+  `frontend/src/lib/useEmbryoSegregation.ts`; `embryoSegregation.ts` reads and words them), and a
   sign-out freezes the same object (`pgt_analysis` in `signed_record_sections.py`).
-  The haplotype tracks draw the risk lane and each member's risk state in the browser, in
+  The haplotype tracks draw the risk lane and each member's risk state in the browser, at the
+  family's first indication, in
   `frontend/src/lib/haplotypeRisk.ts` (`inferDiseaseHaplotypes`, `assessSampleHaplotypeRisk`,
   `getHaplotypeLaneSignature`), by the same rules. Both sides prove them on the parity cases of
   `frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json` (`test_pgt_embryo_calls.py`,

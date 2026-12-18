@@ -189,6 +189,12 @@ vi.mock('../../../lib/api', () => ({
           },
         });
       }
+      if (url === '/families/F1/pgt-analysis') {
+        // A family with embryos and no indication: no embryo is called.
+        return Promise.resolve({
+          data: { indications: [], combined: [], inputs: { haplotype_sources: [], blocks_outdated: false } },
+        });
+      }
       if (url === '/projects/summaries') {
         return Promise.resolve({
           data: [{ id: 'p1', name: 'Oncology pilot', species_id: 'sp1', assembly_id: 'asm1' }],
@@ -770,20 +776,15 @@ describe('FamilyDetailPage', () => {
   });
 
   // The embryo calls the backend makes (GET /families/{id}/pgt-analysis), as a sign-out freezes
-  // them: the page shows each called embryo's badge and warnings as served. The rules behind the
-  // calls are tested in backend/tests/test_pgt_embryo_calls.py.
+  // them: the page shows each embryo's call at each indication, with its warnings, and its calls
+  // read together, as served. The rules behind the calls are tested in
+  // backend/tests/test_pgt_embryo_calls.py, the combined call in test_pgt_analysis.py.
   const pgtAnalysis = (
-    embryos: Record<string, unknown>[],
+    embryos: ({ sample: string; call: string | null } & Record<string, unknown>)[],
+    indication: Record<string, unknown> = {},
     overrides: Record<string, unknown> = {},
-  ): Record<string, unknown> => ({
-    region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '17', start: 43044295, end: 43125482 },
-    window: { chrom: '17', start: 42044295, end: 44125482 },
-    inheritance_model: { recorded: 'AD', applied: 'AD', mode: 'dominant' },
-    members: [],
-    disease_haplotype_resolved: true,
-    disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
-    phase_corrections: [],
-    embryos: embryos.map((embryo) => ({
+  ): Record<string, unknown> => {
+    const called = embryos.map((embryo) => ({
       sex: 'female',
       roi_not_covered: false,
       sex_dependent: null,
@@ -793,22 +794,48 @@ describe('FamilyDetailPage', () => {
       qc_verdict: null,
       mixed_homologs: [],
       ...embryo,
-    })),
-    inputs: { haplotype_sources: [], blocks_read: 0, blocks_digest: null, markers_truncated: false, blocks_outdated: false },
-    rules: {
-      window_flank: 1_000_000,
-      recombination_flank: 250_000,
-      phase_switch_uncertainty: 2_000_000,
-      qc_thresholds: {
-        min_informative_sites: 50,
-        max_mendel_rate: 0.02,
-        min_markers_per_flank: 6,
-        max_marker_discordance: 0.1,
-        min_discordance_markers: 20,
+    }));
+    return {
+      indications: [
+        {
+          position: 1,
+          label: 'GENE1',
+          region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '17', start: 43044295, end: 43125482 },
+          window: { chrom: '17', start: 42044295, end: 44125482 },
+          inheritance_model: { recorded: 'AD', applied: 'AD', mode: 'dominant' },
+          members: [],
+          disease_haplotype_resolved: true,
+          disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+          phase_corrections: [],
+          embryos: called,
+          blocks_read: 0,
+          blocks_digest: null,
+          markers_truncated: false,
+          ...indication,
+        },
+      ],
+      combined: called.map((embryo) => ({
+        sample: embryo.sample,
+        sex: embryo.sex,
+        call: embryo.call ?? null,
+        indications: embryo.call ? [1] : [],
+      })),
+      inputs: { haplotype_sources: [], blocks_outdated: false },
+      rules: {
+        window_flank: 1_000_000,
+        recombination_flank: 250_000,
+        phase_switch_uncertainty: 2_000_000,
+        qc_thresholds: {
+          min_informative_sites: 50,
+          max_mendel_rate: 0.02,
+          min_markers_per_flank: 6,
+          max_marker_discordance: 0.1,
+          min_discordance_markers: 20,
+        },
       },
-    },
-    ...overrides,
-  });
+      ...overrides,
+    };
+  };
 
   const renderWithAnalysis = (analysis: Record<string, unknown> | Error) => {
     const get = api.get as unknown as Mock;
@@ -824,8 +851,11 @@ describe('FamilyDetailPage', () => {
     return () => get.mockImplementation(working);
   };
 
-  const rowOf = async (sampleId: string) =>
-    (await screen.findByRole('button', { name: sampleId })).closest('tr') as HTMLElement;
+  // An embryo's row in the Embryo results table, and its cells: its call at indication 1, then
+  // its calls read together.
+  const embryoRow = async (sampleId: string) =>
+    (await screen.findByRole('rowheader', { name: sampleId })).closest('tr') as HTMLElement;
+  const callAt = async (sampleId: string) => within(await embryoRow(sampleId)).getAllByRole('cell')[0];
 
   it("leaves an embryo uncalled where its markers mix both of a parent's homologs, and says why", async () => {
     localStorage.setItem('role', 'viewer');
@@ -857,7 +887,7 @@ describe('FamilyDetailPage', () => {
       ]),
     );
     try {
-      const e1 = await rowOf('E1');
+      const e1 = await callAt('E1');
       expect(await within(e1).findByText('Uninformative')).toHaveClass('segregation-badge--uninformative');
       expect(
         within(e1).getByRole('button', { name: /mix both of the father's homologs \(30% of 120 markers .*above 10%\)/ }),
@@ -871,7 +901,7 @@ describe('FamilyDetailPage', () => {
 
   // The embryos' recombination and uninformative warnings come with the calls: a
   // failed request is not an embryo without warnings.
-  it('says the segregation could not be derived when the embryo calls at the ROI fail', async () => {
+  it('says the embryo calls could not be loaded, and shows none, when they fail', async () => {
     localStorage.setItem('role', 'viewer');
     mockApiState.members = [
       { sample_id: 'S1', role: 'mother', affected: false, sex: 'female' },
@@ -879,16 +909,17 @@ describe('FamilyDetailPage', () => {
     ];
     const restore = renderWithAnalysis(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
     try {
-      expect(await screen.findByText(/Could not load the embryo calls at the ROI — this is not an empty result/)).toHaveTextContent(
-        /segregation, and any recombination or uninformative warning, are not shown/,
+      expect(await screen.findByText(/Could not load the embryo calls — this is not an empty result/)).toHaveTextContent(
+        /calls, and any recombination or uninformative warning, are not shown/,
       );
-      expect(screen.getByText('⚠ segregation not derived')).toBeInTheDocument();
+      // No table of calls: no embryo reads as one without warnings.
+      expect(screen.queryByRole('rowheader', { name: 'E1' })).not.toBeInTheDocument();
     } finally {
       restore();
     }
   });
 
-  it('asks for the embryo calls only for a family with embryos and an ROI', async () => {
+  it('asks for the embryo calls only for a family with embryos', async () => {
     localStorage.setItem('role', 'viewer');
     (api.get as unknown as Mock).mockClear();
     const restore = renderWithAnalysis(pgtAnalysis([]));
@@ -896,6 +927,79 @@ describe('FamilyDetailPage', () => {
       await waitFor(() => expect(screen.getByText(/Family F1/i)).toBeInTheDocument());
       await waitForVariantWorkspaceReady();
       expect((api.get as unknown as Mock).mock.calls.some(([url]) => url === '/families/F1/pgt-analysis')).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  // A row per embryo, a column per indication and the calls read together, the worst winning:
+  // the combined call names the indications whose call it is.
+  it("shows each embryo's call at each indication and its calls read together", async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+      { sample_id: 'E2', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([
+        { sample: 'E1', call: 'carrier' },
+        { sample: 'E2', call: 'unaffected_non_carrier' },
+      ]),
+    );
+    try {
+      const table = await screen.findByRole('table', { name: 'Embryo results' });
+      expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+        'Embryo',
+        'GENE1 AD',
+        'Combined',
+      ]);
+      const [, e1Combined] = within(await embryoRow('E1')).getAllByRole('cell');
+      expect(within(e1Combined).getByText('Carrier')).toHaveClass('segregation-badge--carrier');
+      expect(within(e1Combined).getByText('GENE1')).toBeInTheDocument();
+      const [, e2Combined] = within(await embryoRow('E2')).getAllByRole('cell');
+      expect(within(e2Combined).getByText('Unaffected')).toHaveClass('segregation-badge--unaffected_non_carrier');
+      expect(within(e2Combined).getByText('1 of 1')).toBeInTheDocument();
+      // The calls are no longer in the Family members table.
+      const members = screen.getByRole('heading', { name: 'Family members' }).closest('section') as HTMLElement;
+      expect(within(members).queryByText('Carrier')).not.toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it('says an embryo was not called at an indication without a region of interest, and gives no combined call', async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([{ sample: 'E1', call: null }], { region_of_interest: null, window: null, disease_haplotype_resolved: false }),
+    );
+    try {
+      const [atGene, combined] = within(await embryoRow('E1')).getAllByRole('cell');
+      // The reason is the word's tip, read once it has focus.
+      const notCalled = within(atGene).getByText('not called');
+      fireEvent.focus(notCalled);
+      expect(notCalled).toHaveAccessibleDescription('Not called: the indication has no region of interest.');
+      expect(within(combined).getByText('not called')).toBeInTheDocument();
+      expect(within(combined).queryByText(/Unaffected|Uninformative/)).not.toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it('says the family has no indication, so no embryo is called', async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis({ ...pgtAnalysis([{ sample: 'E1', call: null }]), indications: [] });
+    try {
+      expect(await screen.findByText('The family has no indication, so no embryo is called.')).toBeInTheDocument();
+      expect(screen.queryByRole('table', { name: 'Embryo results' })).not.toBeInTheDocument();
     } finally {
       restore();
     }
@@ -910,17 +1014,17 @@ describe('FamilyDetailPage', () => {
       { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
     ];
     const restore = renderWithAnalysis(
-      pgtAnalysis([{ sample: 'E1', call: 'uninformative' }], {
-        disease_haplotype_resolved: false,
-        disease_haplotypes: [],
-        inputs: { haplotype_sources: [], blocks_read: 4, blocks_digest: 'abc', markers_truncated: false, blocks_outdated: true },
-      }),
+      pgtAnalysis(
+        [{ sample: 'E1', call: 'uninformative' }],
+        { disease_haplotype_resolved: false, disease_haplotypes: [], blocks_read: 4, blocks_digest: 'abc' },
+        { inputs: { haplotype_sources: [], blocks_outdated: true } },
+      ),
     );
     try {
       const warning =
         "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.";
       expect(await screen.findByText(`⚠ ${warning}`)).toHaveClass('status-note--warning');
-      const e1 = await rowOf('E1');
+      const e1 = await callAt('E1');
       expect(await within(e1).findByText('Uninformative')).toHaveClass('segregation-badge--uninformative');
       expect(within(e1).getByRole('button', { name: warning })).toHaveTextContent('⚠ uninformative');
     } finally {
@@ -945,7 +1049,7 @@ describe('FamilyDetailPage', () => {
       ]),
     );
     try {
-      const e1 = await rowOf('E1');
+      const e1 = await callAt('E1');
       expect(await within(e1).findByText('Uninformative')).toHaveClass('segregation-badge--uninformative');
       expect(within(e1).queryByText('Unaffected')).not.toBeInTheDocument();
       // The warning says why: this embryo's data, not an unresolved disease haplotype.
@@ -954,7 +1058,7 @@ describe('FamilyDetailPage', () => {
       ).toHaveTextContent('⚠ uninformative');
 
       // An embryo seen across the ROI keeps its call.
-      expect(within(await rowOf('E2')).getByText('Unaffected')).toHaveClass(
+      expect(within(await callAt('E2')).getByText('Unaffected')).toHaveClass(
         'segregation-badge--unaffected_non_carrier',
       );
     } finally {
@@ -978,11 +1082,11 @@ describe('FamilyDetailPage', () => {
       ),
     );
     try {
-      const e1 = await rowOf('E1');
+      const e1 = await callAt('E1');
       expect(
         await within(e1).findByRole('button', { name: /No disease haplotype could be resolved at the ROI/ }),
       ).toHaveTextContent('⚠ uninformative');
-      const e2 = await rowOf('E2');
+      const e2 = await callAt('E2');
       expect(within(e2).getByRole('button', { name: /A recombination falls inside or close to the ROI/ })).toHaveTextContent(
         '⚠ recombination',
       );
@@ -1018,7 +1122,7 @@ describe('FamilyDetailPage', () => {
       ),
     );
     try {
-      const e1 = await rowOf('E1');
+      const e1 = await callAt('E1');
       expect(await within(e1).findByText('Affected / at risk')).toHaveClass('segregation-badge--affected_or_at_risk');
       expect(within(e1).queryByText('Carrier')).not.toBeInTheDocument();
       // The warning gives both calls, so recording the sex resolves it.
@@ -1026,7 +1130,7 @@ describe('FamilyDetailPage', () => {
       expect(within(e1).getByRole('button', { name: bothCalls })).toHaveTextContent('⚠ sex unknown');
 
       // The other maternal X is unaffected whatever the sex: no warning.
-      const e2 = await rowOf('E2');
+      const e2 = await callAt('E2');
       expect(within(e2).getByText('Unaffected')).toHaveClass('segregation-badge--unaffected_non_carrier');
       expect(within(e2).queryByText('⚠ sex unknown')).not.toBeInTheDocument();
     } finally {
@@ -1059,13 +1163,13 @@ describe('FamilyDetailPage', () => {
     );
     try {
       for (const embryo of ['E1', 'E2']) {
-        const row = await rowOf(embryo);
+        const row = await callAt(embryo);
         const warning = await within(row).findByRole('button', { name: /Phase corrected: 3 of 3 children switched together on the father's side/ });
         expect(warning).toHaveTextContent('⚠ phase corrected');
       }
       // The call itself stands: E1 shares the affected haplotype, E2 does not.
-      expect(within(await rowOf('E1')).getByText('Affected / at risk')).toBeInTheDocument();
-      expect(within(await rowOf('E2')).getByText('Unaffected')).toBeInTheDocument();
+      expect(within(await callAt('E1')).getByText('Affected / at risk')).toBeInTheDocument();
+      expect(within(await callAt('E2')).getByText('Unaffected')).toBeInTheDocument();
     } finally {
       restore();
     }
@@ -1114,7 +1218,7 @@ describe('FamilyDetailPage', () => {
       ]),
     );
     try {
-      const e1 = await rowOf('E1');
+      const e1 = await callAt('E1');
       // The call is shown as made, with the warning beside it.
       expect(await within(e1).findByText('Affected / at risk')).toHaveClass('segregation-badge--affected_or_at_risk');
       // In words, not colour alone: the chip says it, and its accessible name names each
@@ -1126,12 +1230,12 @@ describe('FamilyDetailPage', () => {
       );
 
       // A QC that meets its thresholds raises nothing.
-      const e2 = await rowOf('E2');
+      const e2 = await callAt('E2');
       expect(within(e2).getByText('Unaffected')).toBeInTheDocument();
       expect(within(e2).queryByText(/phasing QC|QC not counted/)).not.toBeInTheDocument();
 
       // A QC that was not counted is no pass: the call was not checked.
-      const e3 = await rowOf('E3');
+      const e3 = await callAt('E3');
       expect(within(e3).getByText('Unaffected')).toBeInTheDocument();
       expect(
         within(e3).getByRole('button', {

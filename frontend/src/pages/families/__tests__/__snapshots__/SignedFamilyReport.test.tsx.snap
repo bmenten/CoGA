@@ -1205,6 +1205,23 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <p
         class="report-paragraph"
       >
+        Each embryo’s phasing QC at the ROI was checked against these thresholds:
+         
+        at least 50 informative sites, a Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each parental side the call reads
+        . A call that did not meet them carries a warning and stands as called. 
+        An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.
+      </p>
+      <h4
+        class="report-subheading"
+      >
+        Indication 
+        1
+        : 
+        GENE1
+      </h4>
+      <p
+        class="report-paragraph"
+      >
         Each embryo’s call at the region of interest 
         <strong>
           GENE1
@@ -1215,10 +1232,10 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         30,500,000
         –
         30,600,000
-        ), as the family page showed it when version
-         
+        ), as the family page showed it when version 
         2
-         was signed. Inheritance model: 
+         
+        was signed. Inheritance model: 
         not recorded; CoGA assumed AD
         .
          
@@ -1229,15 +1246,6 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         role="note"
       >
         ⚠ Phase corrected: 3 of 3 children switched together on the father's side between 30.40 Mb and 30.45 Mb, a switch in the father's phasing rather than crossovers. The father's two haplotypes are swapped from 30.40 Mb. This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.
-      </p>
-      <p
-        class="report-paragraph"
-      >
-        Each embryo’s phasing QC at the ROI was checked against these thresholds:
-         
-        at least 50 informative sites, a Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each parental side the call reads
-        . A call that did not meet them carries a warning and stands as called. 
-        An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.
       </p>
       <ul
         class="report-signed-list"
@@ -1289,15 +1297,71 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <p
         class="report-paragraph"
       >
-        The members’ roles and statuses as the analysis read them: 
+        The members’ roles and statuses for this indication, as its calls read them: 
         E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier)
         .
       </p>
       <p
         class="report-paragraph"
       >
+        6 blocks read over the ROI and its flanks, digest abcdef012345
+        .
+      </p>
+      <h4
+        class="report-subheading"
+      >
+        Combined
+      </h4>
+      <p
+        class="report-paragraph"
+      >
+        Each embryo’s calls at the indications read together, the worst winning: at risk at one, else uninformative or not called at one, else a carrier at one, else unaffected at all.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            E1
+          </strong>
+           (female)
+          :
+           
+          <strong>
+            Affected / at risk (GENE1)
+          </strong>
+          .
+        </li>
+        <li>
+          <strong>
+            E2
+          </strong>
+           (und)
+          :
+           
+          <strong>
+            Uninformative (GENE1)
+          </strong>
+          .
+        </li>
+        <li>
+          <strong>
+            E3
+          </strong>
+           (female)
+          :
+           
+          <strong>
+            Unaffected (1 of 1)
+          </strong>
+          .
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
         Read from 
-        the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER); 6 blocks read, digest abcdef012345
+        the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER)
         .
       </p>
     </section>

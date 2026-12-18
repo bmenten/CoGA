@@ -1,5 +1,8 @@
-"""The PGT analysis's embryo results at the region of interest (REQ-PGT-005).
+"""The PGT analysis's embryo results at each of the family's indications (REQ-PGT-005).
 
+Each indication is analysed on its own, at its region of interest, from its members' statuses
+for its disorder (``PgtIndicationOut``); each embryo's calls at them are read together into one
+combined call, the worst winning (``PgtCombinedCallOut``).
 ``GET /families/{family_id}/pgt-analysis`` serves them to the family page, and a sign-out of a
 PGT family freezes the same object into the signed record (snapshot key ``pgt_analysis``,
 ``services/signed_record_sections.py``). The record holds it as JSON: a field added here is a
@@ -149,7 +152,7 @@ class PgtEmbryoQcVerdictOut(BaseModel):
 class PgtEmbryoOut(BaseModel):
     sample: str
     sex: Optional[str] = None
-    # None: not assessed (the family has no ROI, or no haplotypes were read).
+    # None: not assessed (the indication has no ROI, or no haplotypes were read).
     call: Optional[PgtRiskState] = None
     # Uninformative because the embryo's own haplotype does not cover the ROI on a parental
     # side the call needs (missing data), not because no disease haplotype was resolved.
@@ -159,7 +162,7 @@ class PgtEmbryoOut(BaseModel):
     # Where the embryo's blocks change inside the ROI or within the recombination flank.
     recombinations: List[int] = Field(default_factory=list)
     # None when not counted: no ROI, the window held more sites than the marker review reads
-    # (``inputs.markers_truncated``), or the embryo is not recorded as the couple's child.
+    # (the indication's ``markers_truncated``), or the embryo is not recorded as the couple's child.
     qc: Optional[PgtEmbryoQcOut] = None
     # That QC against the thresholds of ``rules.qc_thresholds``. None: the embryo was not
     # called (no ROI, or no haplotypes were read).
@@ -182,17 +185,13 @@ class PgtHaplotypeSourceOut(BaseModel):
 
 
 class PgtInputsOut(BaseModel):
+    """What every indication's calls were read from: each member's stored haplotype blocks."""
+
     haplotype_sources: List[PgtHaplotypeSourceOut] = Field(default_factory=list)
-    # The blocks read over the window, every member's, and a SHA-256 digest of them as read
-    # (lineage tags included): what the calls were made from. None when none were read.
-    blocks_read: int = 0
-    blocks_digest: Optional[str] = None
     # A member's blocks were built for another pedigree or other sexes than the family's now
-    # (``pgt_analysis.blocks_outdated``): every embryo is then uninformative until the
-    # phased genotypes are imported again.
+    # (``pgt_analysis.blocks_outdated``): every embryo is then uninformative at every
+    # indication until the phased genotypes are imported again.
     blocks_outdated: bool = False
-    # The window held more sites than the marker review reads, so no embryo QC was counted.
-    markers_truncated: bool = False
 
 
 class PgtQcThresholdsOut(BaseModel):
@@ -222,12 +221,18 @@ class PgtRulesOut(BaseModel):
     qc_thresholds: PgtQcThresholdsOut
 
 
-class PgtAnalysisOut(BaseModel):
-    """The PGT analysis at the family's ROI: the disease haplotype and each embryo's call."""
+class PgtIndicationOut(BaseModel):
+    """The analysis at one of the family's indications (``family_indications``): the disease
+    haplotype at its ROI and each embryo's call against it, read from its members' statuses for
+    its disorder alone."""
 
+    # The indication's place among the family's (1, 2, ...) and its name, as the family page has them.
+    position: int
+    label: str
     region_of_interest: Optional[PgtRegionOfInterestOut] = None
     window: Optional[PgtWindowOut] = None
     inheritance_model: PgtInheritanceModelOut
+    # The members with their statuses for this indication's disorder, as its calls read them.
     members: List[PgtMemberOut] = Field(default_factory=list)
     # Whether a disease haplotype was resolved at the ROI; without one every call is
     # uninformative.
@@ -235,5 +240,36 @@ class PgtAnalysisOut(BaseModel):
     disease_haplotypes: List[PgtDiseaseHaplotypeOut] = Field(default_factory=list)
     phase_corrections: List[PgtPhaseCorrectionOut] = Field(default_factory=list)
     embryos: List[PgtEmbryoOut] = Field(default_factory=list)
-    inputs: PgtInputsOut = Field(default_factory=PgtInputsOut)
+    # The blocks read over the window, every member's, and a SHA-256 digest of them as read
+    # (lineage tags included): what the calls were made from. None when none were read.
+    blocks_read: int = 0
+    blocks_digest: Optional[str] = None
+    # The window held more sites than the marker review reads, so no embryo QC was counted.
+    markers_truncated: bool = False
+
+
+class PgtCombinedCallOut(BaseModel):
+    """An embryo's calls at every indication read together, the worst winning: at risk at one
+    of them, else uninformative (or not called) at one, else a carrier at one, else unaffected
+    at all (the owner's decision B1 of 2026-12-17). Never unaffected unless every indication is.
+    It sums the calls up; whether to transfer stays the clinical report's decision."""
+
+    sample: str
+    sex: Optional[str]
+    # None: no indication called the embryo (the family has none, none has a ROI, or no
+    # haplotypes were read).
+    call: Optional[PgtRiskState]
+    # The positions of the indications whose call it is: each one at risk, uninformative or not
+    # called, or a carrier; every indication for unaffected.
+    indications: List[int]
+
+
+class PgtAnalysisOut(BaseModel):
+    """The PGT analysis: each indication's calls, in their order, and each embryo's calls at them
+    read together."""
+
+    indications: List[PgtIndicationOut]
+    # One per embryo, in the order of ``PgtIndicationOut.embryos``.
+    combined: List[PgtCombinedCallOut]
+    inputs: PgtInputsOut
     rules: PgtRulesOut
