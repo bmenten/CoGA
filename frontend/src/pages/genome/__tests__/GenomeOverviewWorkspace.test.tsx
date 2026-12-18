@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import GenomeOverviewWorkspace from '../GenomeOverviewWorkspace';
+import { trackIndication } from '../../../test/trackIndication';
 import {
   INCOMPLETE_IMPORT_METADATA,
   findAssemblyScopeBanner,
@@ -137,10 +138,9 @@ const renderWorkspace = (overrides: Partial<Props> = {}) =>
         projectId="p1"
         trackAreaRef={{ current: null }}
         backDest="/families/F1/structural-variants"
-        visibleRoi={null}
-        genomeRoiRange={null}
+        indications={[]}
+        genomeRois={[]}
         navigateToChromosome={vi.fn()}
-        familyMembers={[MEMBER]}
         visibleMembers={[MEMBER]}
         membersWithData={[]}
         trackVisibility={tracksShown()}
@@ -171,6 +171,41 @@ const drag = (surface: HTMLElement, fromX: number, toX: number) => {
 };
 
 describe('GenomeOverviewWorkspace', () => {
+  // Each indication's region of interest is a place to jump to: the chromosome view opens on it.
+  it('lists one chip per indication with a region, and opens the chromosome view at the one chosen', () => {
+    const navigateToChromosome = vi.fn();
+    const region = (label: string, chr: string, start: number) => ({
+      query: label,
+      label,
+      source: 'gene' as const,
+      assembly_id: null,
+      chr,
+      start,
+      end: start + 100_000,
+    });
+    renderWorkspace({
+      navigateToChromosome,
+      indications: [
+        { ...trackIndication(), region: region('GENE1', 'chr1', 30_500_000) },
+        { ...trackIndication({ position: 2, label: 'Disorder B' }), region: region('GENE2', 'chr7', 117_500_000) },
+      ],
+    });
+
+    const chips = screen.getAllByRole('button', { name: /· ROI / });
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      'Disorder A · ROI GENE1 · chr1:30,500,000-30,600,000',
+      'Disorder B · ROI GENE2 · chr7:117,500,000-117,600,000',
+    ]);
+    fireEvent.click(chips[1]);
+    // The region with a margin of a tenth of its span on each side.
+    expect(navigateToChromosome).toHaveBeenCalledWith('7', { start: 117_490_000, end: 117_610_000 });
+  });
+
+  it('lists no region to jump to for a family whose indications have none on the assembly', () => {
+    renderWorkspace({ indications: [{ ...trackIndication(), region: null }] });
+    expect(screen.queryByRole('button', { name: /· ROI / })).not.toBeInTheDocument();
+  });
+
   // Which tracks a sample has decides which are mounted: a failed availability
   // request is not a sample without data.
   it('says the track availability failed, not that the samples have no data', () => {
@@ -326,7 +361,6 @@ describe('GenomeOverviewWorkspace', () => {
   it('draws one labelled coverage track per CNV caller', () => {
     renderWorkspace({
       membersWithData: [MEMBER],
-      inheritanceModel: 'dominant',
       trackVisibility: tracksShown({ segments: true }),
       availability: probandAvailability({
         // Deliberately out of display order: the view must not depend on

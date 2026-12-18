@@ -771,7 +771,7 @@ describe('FamilyDetailPage', () => {
     await waitFor(() => expect(screen.getByText(/Family F1/i)).toBeInTheDocument());
     expect(await screen.findByRole('link', { name: /review roi markers/i })).toHaveAttribute(
       'href',
-      '/families/F1/roi-markers?project_id=p1',
+      '/families/F1/roi-markers/1?project_id=p1',
     );
   });
 

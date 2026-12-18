@@ -59,7 +59,7 @@ vi.mock('../ChromosomeViewWorkspace', () => ({
   default: (props: {
     region: { start: number; end: number };
     visibleMembers: MemberProp[];
-    visibleRoi?: { label?: string } | null;
+    indications: { region: { label: string } | null }[];
     onRegionSelect: (start: number, end: number) => void;
   }) => {
     workspaceSpy(props);
@@ -67,7 +67,7 @@ vi.mock('../ChromosomeViewWorkspace', () => ({
       <>
         <div data-testid="chromosome-workspace">
           {props.region.start}:{props.region.end}|{props.visibleMembers.map((member) => member.sample_id).join(',')}|
-          {props.visibleRoi?.label || 'no-roi'}
+          {props.indications.flatMap(({ region }) => (region ? [region.label] : [])).join(',') || 'no-roi'}
         </div>
         <button type="button" onClick={() => props.onRegionSelect(120, 180)}>
           Select region
@@ -194,6 +194,62 @@ describe('ChromosomeViewPage', () => {
     const latestAvailabilityCall = availabilityRequests().at(-1);
     expect(latestAvailabilityCall).toContain('start=120');
     expect(latestAvailabilityCall).toContain('end=180');
+  });
+
+  // Each indication is read with its own members' statuses; its ROI, where it is on the assembly
+  // shown, is shaded on the tracks of its chromosome, and the view zooms to any of them.
+  it("hands the workspace each indication with its members' statuses, and shades and opens each ROI", async () => {
+    const indication = (position: number, label: string, chr: string, start: number, assemblyId = 'asm1') => ({
+      ...indicationsAt(
+        { query: label, label, source: 'gene', assembly_id: assemblyId, chr, start, end: start + 40 },
+        'AD',
+        [
+          {
+            sample_id: position === 1 ? 'FATHER' : 'MOTHER',
+            clinical_status: 'affected' as const,
+            carrier_status: 'unknown' as const,
+            carrier_type: null,
+            carrier_evidence: {},
+            pgt_role: 'affected_parent' as const,
+          },
+        ],
+      )[0],
+      position,
+      label: `Disorder ${position}`,
+    });
+    serve({
+      members: [MOTHER, PROBAND, FATHER],
+      indications: [
+        indication(1, 'GENE1', '1', 140),
+        indication(2, 'GENE2', '7', 500),
+        // On another assembly: nothing to shade or jump to.
+        indication(3, 'GENE3', '1', 300, 'asm2'),
+      ],
+      samples: { PROBAND: EVERY_TRACK },
+    });
+
+    renderPage('/families/F1/chromosome/1?start=100&end=200&project_id=p1');
+    await waitFor(() => expect(screen.getByTestId('chromosome-workspace')).toHaveTextContent('GENE1,GENE2'));
+
+    const { indications, regionRois, chromosomeRois, onRoiZoom } = lastWorkspaceProps();
+    // The members are the family's, as it records them; each indication carries its own statuses.
+    expect(lastWorkspaceProps().visibleMembers.find((member: typeof PROBAND) => member.sample_id === 'PROBAND').affected).toBe(true);
+    const affectedAt = (position: number) =>
+      indications[position - 1].members
+        .filter((member: { affected: boolean }) => member.affected)
+        .map((member: { sample_id: string }) => member.sample_id);
+    expect(affectedAt(1)).toEqual(['FATHER']);
+    expect(affectedAt(2)).toEqual(['MOTHER']);
+    expect(indications.map((item: { region: unknown }) => item.region !== null)).toEqual([true, true, false]);
+    // Only the ROI on this chromosome is shaded, in the window and on the whole chromosome.
+    expect(regionRois.map((roi: { title: string }) => roi.title)).toEqual(['Disorder 1: ROI GENE1']);
+    expect(chromosomeRois.map((roi: { title: string }) => roi.title)).toEqual(['Disorder 1: ROI GENE1']);
+
+    // A jump to the other indication's ROI opens its chromosome around it.
+    act(() => onRoiZoom(indications[1].region));
+    await waitFor(() =>
+      expect(screen.getByTestId('location-search')).toHaveTextContent('/families/F1/chromosome/7?start=0&end=5540'),
+    );
   });
 
   // With the project catalogue failed the reference is unknown, not missing: the page

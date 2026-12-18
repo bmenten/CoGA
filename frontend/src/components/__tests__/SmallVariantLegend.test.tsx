@@ -25,16 +25,24 @@ describe('SmallVariantLegend', () => {
 
 describe('HaplotypeLegend', () => {
   it('shows a risk lane bracketed by edges, dashed for a recessive carrier and solid for an affected one', () => {
-    const { container, rerender } = render(<HaplotypeLegend inheritanceModel="recessive" />);
+    const { container, rerender } = render(<HaplotypeLegend inheritanceModels={['recessive']} />);
     const carrier = Array.from(container.querySelectorAll<HTMLElement>('.haplotype-legend-swatch')).at(-1);
     expect(carrier?.parentElement).toHaveTextContent('Carrier');
     expect(carrier?.style.borderTopStyle).toBe('dashed');
     expect(carrier?.style.borderBottomStyle).toBe('dashed');
 
-    rerender(<HaplotypeLegend inheritanceModel="dominant" />);
+    rerender(<HaplotypeLegend inheritanceModels={['dominant']} />);
     const affected = Array.from(container.querySelectorAll<HTMLElement>('.haplotype-legend-swatch')).at(-1);
     expect(affected?.parentElement).toHaveTextContent('Affected');
     expect(affected?.style.borderTopStyle).toBe('solid');
     expect(affected?.style.borderBottomStyle).toBe('solid');
+  });
+
+  // Each indication's risk colour, once: two dominant disorders and a recessive one show
+  // "Affected" and "Carrier"; one without a model the haplotypes trace adds none.
+  it("shows the risk colours of every indication's model, each once", () => {
+    const { container } = render(<HaplotypeLegend inheritanceModels={['AD', 'XLD', 'AR', null]} />);
+    const labels = Array.from(container.querySelectorAll('.haplotype-legend-item')).map((item) => item.textContent);
+    expect(labels).toEqual(['P1', 'P2', 'M1', 'M2', 'Untransmitted', 'Affected', 'Carrier']);
   });
 });

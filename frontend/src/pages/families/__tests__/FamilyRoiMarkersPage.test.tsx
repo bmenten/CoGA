@@ -83,8 +83,8 @@ const haplo = {
   ],
 };
 
-const renderPage = () =>
-  renderFamilyRoute('/families/:familyId/roi-markers', '/families/co1/roi-markers', <FamilyRoiMarkersPage />);
+const renderPage = (position = 1) =>
+  renderFamilyRoute('/families/:familyId/roi-markers/:position', `/families/co1/roi-markers/${position}`, <FamilyRoiMarkersPage />);
 
 // Band cells carry their identity as data attributes (the hover tooltip reads them).
 const bandCell = (sample: string, lane: number, pos: number) =>
@@ -168,6 +168,70 @@ describe('FamilyRoiMarkersPage', () => {
     });
   });
 
+  // A review per indication: the route names it by its position, the page offers the family's
+  // other indications with a region, and says where another one's window overlaps this one's
+  // (the owner's decision B6): their QC counts then read some of the same markers.
+  describe('by indication', () => {
+    const second = (chr: string, start: number) => ({
+      ...indicationsAt({ chr, start, end: start + 1_000, label: 'GENEY', source: 'gene', query: 'GENEY' }, 'AR')[0],
+      position: 2,
+      label: 'Disorder B',
+    });
+    const serveFamily = (indications: unknown[]) => {
+      const working = (api.get as Mock).getMockImplementation()!;
+      (api.get as Mock).mockImplementation((url: string, config?: unknown) =>
+        url === '/families/co1' ? Promise.resolve({ data: { ...family, indications } }) : working(url, config),
+      );
+    };
+
+    it("offers the family's other indications, and opens one on its own window", async () => {
+      serveFamily([...family.indications, second('1', 5_000_000)]);
+      renderPage();
+
+      await screen.findByRole('heading', { name: 'ROI marker review — GENEX · ROI GENEX' });
+      const nav = screen.getByRole('navigation', { name: 'Indications' });
+      expect(screen.getByText('GENEX', { selector: '[aria-current="page"]' })).toBeInTheDocument();
+      const other = screen.getByRole('link', { name: 'Disorder B' });
+      expect(nav).toContainElement(other);
+      expect(other).toHaveAttribute('href', '/families/co1/roi-markers/2');
+      // Their windows are far apart: no note.
+      expect(screen.queryByText(/overlaps this one/)).not.toBeInTheDocument();
+
+      // A narrowed view of this one is not carried over to the other.
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      fireEvent.click(other);
+      await screen.findByRole('heading', { name: 'ROI marker review — Disorder B · ROI GENEY' });
+      expect(document.querySelector('.roi-markers-range')?.textContent).toMatch(/^chr1:4,000,000–6,001,000 /);
+    });
+
+    it("says where another indication's window overlaps this one's, and not across chromosomes", async () => {
+      serveFamily([...family.indications, second('1', 2_500_000)]);
+      const overlapping = renderPage();
+      expect(
+        await screen.findByText(
+          'The window of Disorder B overlaps this one: their phasing QC counts read some of the same markers.',
+        ),
+      ).toBeInTheDocument();
+      overlapping.unmount();
+
+      serveFamily([...family.indications, second('2', 1_000_000)]);
+      renderPage();
+      await screen.findByRole('heading', { name: 'ROI marker review — GENEX · ROI GENEX' });
+      expect(screen.queryByText(/overlaps this one/)).not.toBeInTheDocument();
+    });
+
+    it('says the family has no such indication, or that the indication has no region', async () => {
+      const missing = renderPage(3);
+      expect(await screen.findByText('No such indication')).toBeInTheDocument();
+      expect(screen.getByText('This family has no indication 3.')).toBeInTheDocument();
+      missing.unmount();
+
+      serveFamily([{ ...family.indications[0], roi: null }]);
+      renderPage();
+      expect(await screen.findByText('No region of interest')).toBeInTheDocument();
+    });
+  });
+
   // The markers a PGT call rests on: a partly imported family, or one off the validated
   // scope, is said so under the title, as on every family page.
   it('warns under its title that the import is incomplete and the assembly is not validated', async () => {
@@ -187,7 +251,7 @@ describe('FamilyRoiMarkersPage', () => {
     });
     renderPage();
 
-    const header = (await screen.findByRole('heading', { name: 'ROI marker review — GENEX' })).parentElement;
+    const header = (await screen.findByRole('heading', { name: 'ROI marker review — GENEX · ROI GENEX' })).parentElement;
     expect(header).toContainElement(await findImportIncompleteBanner());
     expect(header).toContainElement(await findAssemblyScopeBanner());
     expect(screen.getByText(/3 markers in view/)).toBeInTheDocument();

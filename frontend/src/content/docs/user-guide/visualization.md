@@ -13,6 +13,11 @@ family page:
   of several analyses every track names its analysis. A recorded alignment whose file is gone shows no
   track: CoGA never shows another analysis's reads in its place.
 
+In the genome view and the chromosome view each indication's ROI is shaded across the tracks, and a
+button per indication at the top, with its name and its ROI, takes you there. The haplotype tracks mark
+each indication's risk haplotype on its ROI's chromosome, with that indication's statuses; a track's
+border shows the worst of its states.
+
 The **IGV** and **View** links on a variant row or card, and the **Genome** and **Circos** buttons above
 the structural-variant table, open in a new browser tab, so your filtered list stays as it was.
 

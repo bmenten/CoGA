@@ -63,8 +63,8 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
   for a daughter. Record the sex to resolve it.
 
-**Review ROI markers →** shows the phased genotypes of every member across the ROI, with each child's
-Mendelian-error rate. Use it to re-check a surprising call. A single marker that disagrees with its
+**Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
+each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
 neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong
 pedigree.
 

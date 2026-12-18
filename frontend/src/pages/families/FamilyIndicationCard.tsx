@@ -113,9 +113,9 @@ export default function FamilyIndicationCard({
           )}
           {/* Phased markers only exist for a PGT case, so the review link only appears where
               there is something to review. */}
-          {roi && hasEmbryos && (
+          {indication && roi && hasEmbryos && (
             <Link
-              to={routePath`/families/${family.family_id}/roi-markers${raw(projectQuery ? `?${projectQuery}` : '')}`}
+              to={routePath`/families/${family.family_id}/roi-markers/${indication.position}${raw(projectQuery ? `?${projectQuery}` : '')}`}
               className="family-roi-link family-roi-markers-link"
               title="Review all phased markers across the ROI ± 1 Mb"
             >

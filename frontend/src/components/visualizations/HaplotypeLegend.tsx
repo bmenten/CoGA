@@ -2,7 +2,8 @@ import React from 'react';
 import { normalizeHaplotypeInheritance } from '../../lib/haplotypeRisk';
 
 interface HaplotypeLegendProps {
-  inheritanceModel?: string | null;
+  /** The models of the indications whose risk the tracks draw. */
+  inheritanceModels: readonly (string | null)[];
 }
 
 interface LegendEntry {
@@ -26,7 +27,7 @@ const HOMOLOG_ENTRIES: LegendEntry[] = [
   { label: 'Untransmitted', color: 'var(--color-haplotype-unknown)' },
 ];
 
-const riskEntriesForModel = (inheritanceModel?: string | null): LegendEntry[] => {
+const riskEntriesForModel = (inheritanceModel: string | null): LegendEntry[] => {
   const mode = normalizeHaplotypeInheritance(inheritanceModel);
   // Without a model the haplotypes trace, the tracks draw no risk (riskLocus).
   if (mode === 'unknown') return [];
@@ -56,9 +57,16 @@ const swatchStyle = (entry: LegendEntry): React.CSSProperties => {
   };
 };
 
-const HaplotypeLegend: React.FC<HaplotypeLegendProps> = ({ inheritanceModel }) => (
+// Each risk colour once, however many indications draw it.
+const riskEntries = (inheritanceModels: readonly (string | null)[]): LegendEntry[] => {
+  const entries = new Map<string, LegendEntry>();
+  inheritanceModels.flatMap(riskEntriesForModel).forEach((entry) => entries.set(entry.label, entry));
+  return [...entries.values()];
+};
+
+const HaplotypeLegend: React.FC<HaplotypeLegendProps> = ({ inheritanceModels }) => (
   <div className="haplotype-legend" aria-label="Haplotype color legend">
-    {[...HOMOLOG_ENTRIES, ...riskEntriesForModel(inheritanceModel)].map((entry) => (
+    {[...HOMOLOG_ENTRIES, ...riskEntries(inheritanceModels)].map((entry) => (
       <span key={entry.label} className="haplotype-legend-item">
         <span className="haplotype-legend-swatch" style={swatchStyle(entry)} />
         {entry.label}

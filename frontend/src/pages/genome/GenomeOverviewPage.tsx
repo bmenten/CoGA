@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { firstIndication, membersForIndication } from '../../lib/familyIndication';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { useMixedHomologEmbryos } from '../../lib/useMixedHomologEmbryos';
 import api, { resolveApiUrl } from '../../lib/api';
 import type { CcnvTrackSummaryOut, ChromosomeSizeOut, FamilyTrackAvailabilityOut } from '../../lib/apiSchema.generated';
 import PageState from '../../components/PageState';
@@ -19,10 +17,10 @@ import {
 import { useFamilyReference } from '../../lib/reference';
 import GenomeOverviewSidebar, { type GenomeTrackKey, type GenomeTrackVisibility } from './GenomeOverviewSidebar';
 import GenomeOverviewWorkspace, { type Layout } from './GenomeOverviewWorkspace';
+import { useViewerIndications, viewerRois } from './viewerIndications';
 import { normalizeChrom } from '../../lib/chromosomes';
 import {
   GENOME_OVERVIEW_CHROMS,
-  roiOnAssembly,
   searchWithResolvedProject,
   useTrackWidth,
 } from './viewerShared';
@@ -59,13 +57,9 @@ const GenomeOverviewPage: React.FC = () => {
 
   const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
-  // The view reads the family's indication: its region, its model and the members' statuses for
-  // its disorder, as the embryo calls do.
-  const indication = firstIndication(data);
-  const orderedMembers = useMemo(
-    () => sortFamilyMembersProbandFirst(membersForIndication(data?.members || [], indication)),
-    [data?.members, indication],
-  );
+  // The members as the family records them; the haplotype tracks read each indication's own
+  // statuses for its disorder (`useViewerIndications`), as the embryo calls do.
+  const orderedMembers = useMemo(() => sortFamilyMembersProbandFirst(data?.members || []), [data?.members]);
 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [trackVisibility, setTrackVisibility] = useState<GenomeTrackVisibility>({
@@ -396,25 +390,19 @@ const GenomeOverviewPage: React.FC = () => {
     return Array.from(tracks);
   }, [availability, orderedMembers]);
 
-  const visibleRoi = useMemo(() => roiOnAssembly(indication?.roi, assemblyId), [assemblyId, indication?.roi]);
-  // Embryos the PGT analysis leaves uncalled because their markers at the ROI mix both of a
-  // parent's homologs: their tracks read no risk state from their blocks either.
-  const mixedHomologEmbryos = useMixedHomologEmbryos(
-    familyId || data?.family_id || '',
-    Boolean(visibleRoi) && orderedMembers.some((member) => String(member.role || '').toLowerCase() === 'embryo'),
+  const indications = useViewerIndications(familyId || '', data, assemblyId);
+  const genomeRois = useMemo(
+    () =>
+      viewerRois(indications, (roi) => {
+        const offset = layout?.offsets[normalizeChrom(roi.chr)];
+        if (!layout || offset === undefined) return null;
+        return {
+          startX: ((offset + roi.start) / layout.total) * trackWidth,
+          endX: ((offset + roi.end) / layout.total) * trackWidth,
+        };
+      }),
+    [indications, layout, trackWidth],
   );
-  const inheritanceModel = indication?.inheritance_model;
-
-  const genomeRoiRange = useMemo(() => {
-    if (!visibleRoi || !layout) return null;
-    const roiChrom = normalizeChrom(visibleRoi.chr);
-    const offset = layout.offsets[roiChrom];
-    if (offset === undefined) return null;
-    return {
-      startX: ((offset + visibleRoi.start) / layout.total) * trackWidth,
-      endX: ((offset + visibleRoi.end) / layout.total) * trackWidth,
-    };
-  }, [layout, trackWidth, visibleRoi]);
 
   if (isLoading || (data?.projects?.length && referenceLoading)) {
     return (
@@ -540,10 +528,8 @@ const GenomeOverviewPage: React.FC = () => {
         familyPackageSourceChanges={data.package_source_changes}
         projectId={resolvedProjectId}
         backDest={routePath`/families/${familyId}/structural-variants${raw(backSearch ? `?${backSearch}` : '')}`}
-        visibleRoi={visibleRoi}
-        inheritanceModel={inheritanceModel}
-        mixedHomologEmbryos={mixedHomologEmbryos}
-        genomeRoiRange={genomeRoiRange}
+        indications={indications}
+        genomeRois={genomeRois}
         navigateToChromosome={(chrom, region) => {
           const params = new URLSearchParams(resolvedSearch);
           if (region) {
@@ -556,7 +542,6 @@ const GenomeOverviewPage: React.FC = () => {
           const search = params.toString();
           navigate(routePath`/families/${familyId}/chromosome/${chrom}${raw(search ? `?${search}` : '')}`);
         }}
-        familyMembers={orderedMembers}
         visibleMembers={visibleMembers}
         membersWithData={membersWithData}
         trackVisibility={trackVisibility}

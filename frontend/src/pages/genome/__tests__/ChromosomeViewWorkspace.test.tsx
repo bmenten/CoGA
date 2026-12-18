@@ -8,6 +8,8 @@ import ChromosomeViewWorkspace from '../ChromosomeViewWorkspace';
 import api from '../../../lib/api';
 import type { ApiFamilyMember, ApiFamilyRegionOfInterest } from '../../../lib/apiTypes';
 import type { HaplotypePhaseCorrection } from '../../../lib/haplotypePhaseCorrections';
+import { trackIndication } from '../../../test/trackIndication';
+import type { ViewerIndication } from '../viewerIndications';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import {
   INCOMPLETE_IMPORT_METADATA,
@@ -16,8 +18,10 @@ import {
 } from '../../../test/familyPageBanners';
 
 // The props each mocked track was last drawn with, by sample.
-const { coverageSegmentsChartMock, trackProps } = vi.hoisted(() => ({
+const { coverageSegmentsChartMock, trackProps, roisByTrack } = vi.hoisted(() => ({
   coverageSegmentsChartMock: vi.fn(),
+  // The regions of interest each track block was last drawn with, by the track's name.
+  roisByTrack: new Map<string, readonly { startX: number; endX: number; title: string }[] | undefined>(),
   trackProps: {
     smallVariants: new Map<string, Record<string, unknown>>(),
     haplotypes: new Map<string, Record<string, unknown>>(),
@@ -119,19 +123,24 @@ vi.mock('../ViewerTrackBlock', async (importOriginal) => ({
     label,
     labelNote,
     meta,
+    rois,
   }: {
     children: React.ReactNode;
     label: string;
     labelNote?: React.ReactNode;
     meta?: React.ReactNode;
-  }) => (
-    <section aria-label={label}>
-      <h2>{label}</h2>
-      {labelNote}
-      {meta}
-      {children}
-    </section>
-  ),
+    rois?: readonly { startX: number; endX: number; title: string }[];
+  }) => {
+    roisByTrack.set(label, rois);
+    return (
+      <section aria-label={label}>
+        <h2>{label}</h2>
+        {labelNote}
+        {meta}
+        {children}
+      </section>
+    );
+  },
 }));
 
 type Props = ComponentProps<typeof ChromosomeViewWorkspace>;
@@ -193,9 +202,9 @@ const renderWorkspace = (overrides: Partial<Props> = {}) => {
           genomeViewHref="/families/F1/genome"
           igvHref="/families/F1/igv"
           chromInfoSize={248_956_422}
-          visibleRoi={null}
-          chromosomeRoiRange={null}
-          regionRoiRange={null}
+          indications={[]}
+          chromosomeRois={[]}
+          regionRois={[]}
           onChromChange={vi.fn()}
           onRegionStartChange={vi.fn()}
           onRegionEndChange={vi.fn()}
@@ -304,7 +313,6 @@ describe('ChromosomeViewWorkspace', () => {
   it('requests coverage and segments for the active chromosome window', () => {
     renderWorkspace({
       region: { start: 1_000_000, end: 2_000_000 },
-      inheritanceModel: null,
       ...withMembers([PROBAND_S1]),
       availability: {
         S1: sampleAvailability({
@@ -483,10 +491,51 @@ describe('ChromosomeViewWorkspace', () => {
     expect(screen.getByRole('region', { name: 'Small variants' })).not.toHaveTextContent(/zoom in/);
   });
 
+  // Each indication's region of interest is a place to jump to, and is shaded on the tracks: on
+  // the whole-chromosome ones where it lies, on the others where it falls in the window.
+  describe("the indications' regions of interest", () => {
+    const roi = (label: string, chr: string, start: number): ApiFamilyRegionOfInterest => ({
+      query: label,
+      label,
+      source: 'gene',
+      assembly_id: null,
+      chr,
+      start,
+      end: start + 100_000,
+    });
+    const INDICATIONS: ViewerIndication[] = [
+      { ...trackIndication(), region: roi('GENE1', '1', 30_500_000) },
+      { ...trackIndication({ position: 2, label: 'Disorder B' }), region: roi('GENE2', '7', 117_500_000) },
+      // Its region is not on the assembly shown: nothing to jump to.
+      { ...trackIndication({ position: 3, label: 'Disorder C' }), region: null },
+    ];
+
+    it('lists one chip per indication with a region, and zooms to the one chosen', () => {
+      const onRoiZoom = vi.fn();
+      renderWorkspace({ indications: INDICATIONS, onRoiZoom });
+
+      const chips = screen.getAllByRole('button', { name: /· ROI / });
+      expect(chips.map((chip) => chip.textContent)).toEqual([
+        'Disorder A · ROI GENE1 · chr1:30,500,000-30,600,000',
+        'Disorder B · ROI GENE2 · chr7:117,500,000-117,600,000',
+      ]);
+      fireEvent.click(chips[1]);
+      expect(onRoiZoom).toHaveBeenCalledWith(INDICATIONS[1].region);
+    });
+
+    it('shades the regions on the whole chromosome and in the window', () => {
+      const chromosomeRois = [{ startX: 10, endX: 12, title: 'Disorder A: ROI GENE1' }];
+      const regionRois = [{ startX: 0, endX: 1200, title: 'Disorder A: ROI GENE1' }];
+      renderWorkspace({ indications: INDICATIONS, chromosomeRois, regionRois });
+
+      expect(roisByTrack.get('Ideogram')).toBe(chromosomeRois);
+      expect(roisByTrack.get('Genes')).toBe(regionRois);
+    });
+  });
+
   // A parent's phase switches the haplotype import undid are marked on that parent's track
-  // only, and only on their chromosome. The ROI is the risk region of a chromosome it lies on,
-  // and an embryo the PGT analysis leaves uncalled for markers that mix both of a parent's
-  // homologs is warned of it on its track, as on the family page.
+  // only, and only on their chromosome. Every track reads the family's indications, each at its
+  // own ROI (HaplotypePhasedTrack.test.tsx), and the legend explains their risk colours.
   describe('the haplotype tracks', () => {
     const father: ApiFamilyMember = familyMember({ sample_id: 'FATHER1', role: 'father', affected: true, sex: 'male' });
     const mother: ApiFamilyMember = familyMember({ sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' });
@@ -508,35 +557,17 @@ describe('ChromosomeViewWorkspace', () => {
       start: 30_500_000,
       end: 30_600_000,
     };
-    // EMB1's markers at the ROI mix both of the father's homologs.
-    const PGT_ANALYSIS = {
-      inputs: { blocks_outdated: false },
-      rules: { qc_thresholds: { max_marker_discordance: 0.1 } },
-      indications: [
-        {
-          disease_haplotype_resolved: true,
-          phase_corrections: [],
-          markers_truncated: false,
-          embryos: [
-            {
-              sample: 'EMB1',
-              call: 'uninformative',
-              recombinations: [],
-              roi_not_covered: false,
-              sex_dependent: null,
-              qc_verdict: null,
-              mixed_homologs: ['paternal'],
-              qc: { paternal_discordance: 0.3, paternal_markers: 40 },
-            },
-          ],
-        },
-      ],
-    };
+    // Two indications: a dominant one at the ROI on this chromosome, a recessive one on chr7.
+    const INDICATIONS: ViewerIndication[] = [
+      { ...trackIndication({ region: ROI }), region: ROI },
+      {
+        ...trackIndication({ position: 2, label: 'Disorder B', inheritanceModel: 'AR' }),
+        region: { ...ROI, label: 'GENE2', chr: '7' },
+      },
+    ];
     const renderHaplotypes = (members: ApiFamilyMember[], overrides: Partial<Props> = {}) => {
       // The reference tracks (genes, DGV, …) ask for their own data: none here.
-      (api.get as unknown as Mock).mockImplementation((url: string) =>
-        Promise.resolve({ data: url === '/families/F1/pgt-analysis' ? PGT_ANALYSIS : [] }),
-      );
+      (api.get as unknown as Mock).mockResolvedValue({ data: [] });
       renderWorkspace({
         ...withMembers(members),
         availability: Object.fromEntries(
@@ -552,36 +583,26 @@ describe('ChromosomeViewWorkspace', () => {
       });
     };
 
-    it('marks each parent’s own phase corrections on this chromosome, and warns of an embryo’s mixed homologs at the ROI', async () => {
-      renderHaplotypes([father, mother, EMBRYO], { visibleRoi: ROI });
+    it('marks each parent’s own phase corrections on this chromosome, and gives every track the indications', () => {
+      renderHaplotypes([father, mother, EMBRYO], { indications: INDICATIONS });
 
       expect(trackProps.haplotypes.get('FATHER1')?.phaseCorrections).toEqual([correction('FATHER1', 'father', 'chr1')]);
       expect(trackProps.haplotypes.get('MOTHER')?.phaseCorrections).toEqual([correction('MOTHER', 'mother', '1')]);
       expect(trackProps.haplotypes.get('EMB1')?.phaseCorrections).toEqual([]);
       for (const sample of ['FATHER1', 'MOTHER', 'EMB1']) {
         // Both parents are present, so the phased markers are drawn on every track.
-        expect(trackProps.haplotypes.get(sample)).toMatchObject({ riskRegion: ROI, showMarkers: true, height: 40 });
+        expect(trackProps.haplotypes.get(sample)).toMatchObject({ indications: INDICATIONS, showMarkers: true, height: 40 });
       }
-      await waitFor(() =>
-        expect(trackProps.haplotypes.get('EMB1')?.mixedHomologsWarning).toMatch(
-          /^This embryo's markers at the ROI mix both of the father's homologs/,
-        ),
-      );
-      expect(trackProps.haplotypes.get('FATHER1')?.mixedHomologsWarning).toBeNull();
-      expect(api.get).toHaveBeenCalledWith('/families/F1/pgt-analysis');
-    });
-
-    it('reads no risk region from an ROI on another chromosome, nor the PGT analysis', () => {
-      renderHaplotypes([father, mother, EMBRYO], { visibleRoi: { ...ROI, chr: '7' } });
-
-      expect(trackProps.haplotypes.get('EMB1')).toMatchObject({ riskRegion: null, mixedHomologsWarning: null });
-      expect(api.get).not.toHaveBeenCalledWith('/families/F1/pgt-analysis');
+      // The legend explains both indications' risk colours.
+      const legend = screen.getAllByLabelText('Haplotype color legend')[0];
+      expect(legend).toHaveTextContent('Affected');
+      expect(legend).toHaveTextContent('Carrier');
     });
 
     it('draws no phased markers without both parents', () => {
       renderHaplotypes([father, EMBRYO]);
 
-      expect(trackProps.haplotypes.get('EMB1')).toMatchObject({ showMarkers: false, height: 24, riskRegion: null });
+      expect(trackProps.haplotypes.get('EMB1')).toMatchObject({ showMarkers: false, height: 24 });
       expect(screen.queryByText(/Phased markers: zoom in/)).not.toBeInTheDocument();
     });
 

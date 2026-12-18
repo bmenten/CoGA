@@ -4,10 +4,11 @@ import RoiMarkerOverlay from '../../components/visualizations/RoiMarkerOverlay';
 import { useViewerInteractionSurface } from './ViewerInteractionSurface';
 import { buildTrackFilterSummary, clampRegionWindow } from './viewerShared';
 
-/** The family ROI's horizontal extent on a track, in px. */
-export interface ViewerRoiRange {
+/** An indication's region of interest on a track: its horizontal extent in px, and its name. */
+export interface ViewerRoi {
   startX: number;
   endX: number;
+  title: string;
 }
 
 /** A variant track's filters, for its `meta` slot; nothing when none apply. */
@@ -31,8 +32,8 @@ interface ViewerTrackBlockProps {
   /** On the right of the head: the track's filters and legend. */
   meta?: React.ReactNode;
   frameClassName?: string;
-  roiRange?: ViewerRoiRange | null;
-  roiTitle?: string;
+  /** The regions of interest shaded on the track, one per indication drawn. */
+  rois?: readonly ViewerRoi[];
   viewportInteraction?: {
     chromSize: number;
     regionStart: number;
@@ -47,6 +48,7 @@ interface ViewerTrackBlockProps {
 // Minimum drag travel (px) before a gesture counts as a zoom-select / pan rather
 // than a click.
 const ZOOM_DRAG_THRESHOLD = 5;
+const NO_ROIS: readonly ViewerRoi[] = [];
 const PAN_DRAG_THRESHOLD = 2;
 
 interface DragSession {
@@ -67,8 +69,7 @@ const ViewerTrackBlock: React.FC<ViewerTrackBlockProps> = ({
   labelNote,
   meta,
   frameClassName,
-  roiRange,
-  roiTitle,
+  rois = NO_ROIS,
   viewportInteraction,
 }) => {
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -244,9 +245,9 @@ const ViewerTrackBlock: React.FC<ViewerTrackBlockProps> = ({
     ? `viewer-track-interactive viewer-track-interactive--${mode}`
     : undefined;
 
-  const roiOverlay = (
-    <RoiMarkerOverlay startX={roiRange?.startX ?? null} endX={roiRange?.endX ?? null} title={roiTitle} />
-  );
+  const roiOverlay = rois.map((roi) => (
+    <RoiMarkerOverlay key={roi.title} startX={roi.startX} endX={roi.endX} title={roi.title} />
+  ));
 
   return (
     <div className="viewer-track-block" style={{ width }}>

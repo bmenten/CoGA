@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { firstIndication } from '../../lib/familyIndication';
 import { useParams, useSearchParams, Link } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -31,16 +30,13 @@ import {
 import { useFamilyReference } from '../../lib/reference';
 import { raw, routePath } from '../../lib/routePath';
 import { familyTrackKey, useFamilyRecord } from '../../lib/useFamilyRecord';
+import RoiIndicationNav from './RoiIndicationNav';
+import { roiWindow } from './roiMarkerWindow';
 
 // Floor on the zoomed-in window so the view can't collapse to nothing.
 const MIN_SPAN = 2_000;
 // Cap rendered columns so a dense window stays responsive; the markers nearest the ROI are kept.
 const MAX_COLUMNS = 800;
-// What the embryo calls and their phasing QC read on each side of the ROI
-// (`pgt_embryo_calls.ROI_WINDOW_FLANK`). The review opens on that window, so the Mendelian error
-// rate it shows is the one the QC verdict was made on, and a point ROI (the variant itself) shows
-// the markers its call rests on.
-const ROI_WINDOW_FLANK = 1_000_000;
 
 // The two homolog lanes drawn per member, mirroring the chromosome view.
 const LANES = ['hap1', 'hap2'] as const;
@@ -140,7 +136,8 @@ const MENDEL_ERROR_NOTES: Record<MendelError, string> = {
 const NO_SITES: PhasedSite[] = [];
 const NO_RANGES: number[][] = [];
 
-const FamilyRoiMarkersPage: React.FC = () => {
+// The review of one indication's markers: the route names it by its position.
+const RoiMarkerReview: React.FC<{ position: number }> = ({ position }) => {
   const { familyId = '' } = useParams();
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get('project_id');
@@ -164,7 +161,7 @@ const FamilyRoiMarkersPage: React.FC = () => {
     retry: retryReference,
   } = useFamilyReference(family?.projects, projectId ?? undefined);
 
-  const indication = firstIndication(family);
+  const indication = family?.indications.find((item) => item.position === position) ?? null;
   const roi = indication?.roi ?? null;
   // The user-adjustable view window. `null` means "follow the ROI default" (ROI ± flank);
   // zoom/pan write an explicit span here, and Reset clears it back to the default.
@@ -172,8 +169,7 @@ const FamilyRoiMarkersPage: React.FC = () => {
   const window = useMemo(() => {
     if (!roi) return null;
     // The standard view is the window the calls and their QC read: the ROI and 1 Mb on each side.
-    const base = { start: Math.max(0, roi.start - ROI_WINDOW_FLANK), end: roi.end + ROI_WINDOW_FLANK };
-    const view = viewport ?? base;
+    const view = viewport ?? roiWindow(roi);
     return { chr: roi.chr, start: view.start, end: view.end };
   }, [roi, viewport]);
 
@@ -362,20 +358,22 @@ const FamilyRoiMarkersPage: React.FC = () => {
       />
     );
   }
-  if (!roi || !window) {
+  const projectQuery = projectId ? `project_id=${encodeURIComponent(projectId)}` : '';
+  const backLink = routePath`/families/${familyId}${raw(projectQuery ? `?${projectQuery}` : '')}`;
+  if (!indication || !roi || !window) {
     return (
       <PageState
-        title="No region of interest"
-        message="Set a region of interest for this family to review its markers."
-        action={
-          <Link to={routePath`/families/${familyId}${raw(projectId ? `?project_id=${encodeURIComponent(projectId)}` : '')}`}>← Back to family</Link>
+        title={indication ? 'No region of interest' : 'No such indication'}
+        message={
+          indication
+            ? 'Set a region of interest for this indication to review its markers.'
+            : `This family has no indication ${position}.`
         }
+        action={<Link to={backLink}>← Back to family</Link>}
       />
     );
   }
 
-  const backLink = routePath`/families/${familyId}${raw(projectId ? `?project_id=${encodeURIComponent(projectId)}` : '')}`;
-  const inheritanceModel = indication?.inheritance_model;
   const inRoi = (pos: number) => pos >= roi.start && pos <= roi.end;
   // The ROI's chromosome as the viewer names it (`chr1`, `chrX`), however the family
   // record stores it. The requests above send the stored name.
@@ -519,7 +517,15 @@ const FamilyRoiMarkersPage: React.FC = () => {
         <Link to={backLink} className="family-roi-link">
           ← Back to {family?.family_id ?? 'family'}
         </Link>
-        <h1 className="section-title">ROI marker review — {roi.label}</h1>
+        <h1 className="section-title">
+          ROI marker review — {indication.label} · ROI {roi.label}
+        </h1>
+        <RoiIndicationNav
+          familyId={familyId}
+          indications={family?.indications ?? []}
+          indication={indication}
+          projectQuery={projectQuery}
+        />
         <FamilyPageBanners
           metadata={family?.metadata}
           packageSourceChanges={family?.package_source_changes}
@@ -547,7 +553,7 @@ const FamilyRoiMarkersPage: React.FC = () => {
           disagrees with the haplotype block, and a very light grey when the genotype is homozygous
           (uninformative for phasing). Use it to re-check the ROI for errors, artefacts and recombination.
         </p>
-        <HaplotypeLegend inheritanceModel={inheritanceModel} />
+        <HaplotypeLegend inheritanceModels={[indication.inheritance_model ?? null]} />
       </div>
 
       <div className="roi-markers-controls" role="group" aria-label="Adjust the marker view">
@@ -752,6 +758,13 @@ const FamilyRoiMarkersPage: React.FC = () => {
       )}
     </div>
   );
+};
+
+/** The review of an indication's ROI markers (`/families/:familyId/roi-markers/:position`), one
+ * per indication: moving to another starts on its own window. */
+const FamilyRoiMarkersPage: React.FC = () => {
+  const { position = '' } = useParams();
+  return <RoiMarkerReview key={position} position={Number(position)} />;
 };
 
 export default FamilyRoiMarkersPage;

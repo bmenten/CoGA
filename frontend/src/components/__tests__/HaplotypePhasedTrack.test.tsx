@@ -17,6 +17,8 @@ vi.mock('../../lib/haplotypeCanvas', async (importOriginal) => ({
 
 import HaplotypePhasedTrack from '../visualizations/HaplotypePhasedTrack';
 import { NUCLEOTIDE_FALLBACK_COLOR } from '../../lib/phasedMarkers';
+import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
+import { trackIndication } from '../../test/trackIndication';
 
 const members = [
   { sample_id: 'FATHER', role: 'father' },
@@ -113,12 +115,9 @@ const renderTrack = (showMarkers: boolean, sampleId = 'CHILD') => {
       width={500}
       height={36}
       role={member?.role ?? 'proband'}
-      affected={member?.affected ?? false}
       sex="male"
-      highlightRiskHaplotype={false}
+      indications={[]}
       familyMembers={members}
-      inheritanceModel="AD"
-      riskRegion={null}
       showMarkers={showMarkers}
     />,
   );
@@ -271,13 +270,15 @@ test('a failed marker request is flagged while the blocks stay drawn', () => {
 
 // The canvas is a named image — whose haplotypes, where, and the risk state its
 // border shows.
-// An affected father and child at an ROI on chr1, under the indication's ``inheritanceModel``.
-const renderTrioAtRoi = (inheritanceModel: string | null) => {
-  const trio = [
-    { sample_id: 'FATHER', role: 'father', affected: true },
-    { sample_id: 'MOTHER', role: 'mother', affected: false },
-    { sample_id: 'CHILD', role: 'proband', affected: true },
-  ];
+// An affected father and child at an ROI on chr1, under the indication's ``inheritanceModel``,
+// and any other indications of the family.
+const TRIO = [
+  { sample_id: 'FATHER', role: 'father', affected: true },
+  { sample_id: 'MOTHER', role: 'mother', affected: false },
+  { sample_id: 'CHILD', role: 'proband', affected: true },
+];
+const renderTrioAtRoi = (inheritanceModel: string | null, others: TrackIndication[] = []) => {
+  const trio = TRIO;
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
     queryKey[3] === 'haplotypes'
       ? {
@@ -304,12 +305,12 @@ const renderTrioAtRoi = (inheritanceModel: string | null) => {
       width={500}
       height={36}
       role="proband"
-      affected
       sex="male"
-      highlightRiskHaplotype
+      indications={[
+        trackIndication({ inheritanceModel, region: { chr: '1', start: 400, end: 600 }, members: trio }),
+        ...others,
+      ]}
       familyMembers={trio}
-      inheritanceModel={inheritanceModel}
-      riskRegion={{ chr: '1', start: 400, end: 600 }}
     />,
   );
 };
@@ -320,7 +321,7 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
   // The affected father and child share only his first homolog, which the child carries.
   expect(
     getByRole('img', {
-      name: 'Haplotypes of CHILD on chr1:0–1,000; risk state at chr1:400–600: affected / at risk',
+      name: 'Haplotypes of CHILD on chr1:0–1,000; risk state at Disorder A (chr1:400–600): affected / at risk',
     }),
   ).toBeInTheDocument();
   // Its lane (the paternal one, the top half of the track) is tinted across the block and
@@ -331,6 +332,32 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
   const [, x, top, w, laneHeight, , options] = riskLaneMock.mock.calls[0];
   expect([x, top, w, laneHeight]).toEqual([0, 0, 500, 18]);
   expect(options).toEqual({ pattern: 'solid' });
+});
+
+// Each of the family's indications whose ROI is on the chromosome is read there, with its own
+// members' statuses; one on another chromosome is not.
+test("reads each indication on its chromosome with its members' statuses, and shows the worst", () => {
+  const { container, getByRole } = renderTrioAtRoi('AD', [
+    trackIndication({
+      position: 2,
+      label: 'Disorder B',
+      region: { chr: '1', start: 700, end: 800 },
+      // Nobody is affected by this disorder: no risk haplotype is found at its ROI.
+      members: TRIO.map((member) => ({ ...member, affected: false })),
+    }),
+    trackIndication({ position: 3, label: 'Disorder C', region: { chr: '2', start: 400, end: 600 }, members: TRIO }),
+  ]);
+
+  expect(
+    getByRole('img', {
+      name:
+        'Haplotypes of CHILD on chr1:0–1,000; risk state at Disorder A (chr1:400–600): affected / at risk; ' +
+        'risk state at Disorder B (chr1:700–800): uninformative',
+    }),
+  ).toBeInTheDocument();
+  expect(container.querySelector('[data-risk-state]')?.getAttribute('data-risk-state')).toBe('affected_or_at_risk');
+  // Disorder A's risk haplotype is the one marked: disorder B finds none.
+  expect(riskLaneMock).toHaveBeenCalledTimes(1);
 });
 
 test.each([null, 'mitochondrial'])(
@@ -401,12 +428,9 @@ test("marks where a parent's phase was corrected, and says what it means on hove
       width={500}
       height={36}
       role="proband"
-      affected={false}
       sex="male"
-      highlightRiskHaplotype={false}
+      indications={[]}
       familyMembers={members}
-      inheritanceModel="AD"
-      riskRegion={null}
       showMarkers={false}
       phaseCorrections={[
         { parent: 'CHILD', side: 'father', chr: '1', position: 400, end: 450, children_switching: 4, children: 5 },
@@ -427,11 +451,7 @@ test("marks where a parent's phase was corrected, and says what it means on hove
 // Blocks built for another pedigree or other sexes resolve no disease haplotype, as
 // the family page calls no embryo from them.
 test('reads no risk state from outdated blocks, and says why', () => {
-  const trio = [
-    { sample_id: 'FATHER', role: 'father', affected: true },
-    { sample_id: 'MOTHER', role: 'mother', affected: false },
-    { sample_id: 'CHILD', role: 'proband', affected: true },
-  ];
+  const trio = TRIO;
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
     queryKey[3] === 'haplotypes'
       ? {
@@ -459,12 +479,9 @@ test('reads no risk state from outdated blocks, and says why', () => {
       width={500}
       height={36}
       role="proband"
-      affected
       sex="male"
-      highlightRiskHaplotype
+      indications={[trackIndication({ region: { chr: '1', start: 400, end: 600 }, members: trio })]}
       familyMembers={trio}
-      inheritanceModel="AD"
-      riskRegion={{ chr: '1', start: 400, end: 600 }}
     />,
   );
 
@@ -473,7 +490,7 @@ test('reads no risk state from outdated blocks, and says why', () => {
   // Not "affected / at risk", as in the test above.
   expect(
     getByRole('img', {
-      name: `Haplotypes of CHILD on chr1:0–1,000; risk state at chr1:400–600: uninformative; ${warning}`,
+      name: `Haplotypes of CHILD on chr1:0–1,000; risk state at Disorder A (chr1:400–600): uninformative; ${warning}`,
     }),
   ).toBeInTheDocument();
   expect(container.querySelector('[data-risk-state]')?.getAttribute('data-risk-state')).toBe('uninformative');
@@ -530,12 +547,9 @@ describe('the marker tooltip at an X-linked locus', () => {
         width={500}
         height={36}
         role="embryo"
-        affected={false}
         sex="male"
-        highlightRiskHaplotype={false}
+        indications={[]}
         familyMembers={xMembers}
-        inheritanceModel="XLR"
-        riskRegion={null}
         showMarkers
       />,
     );

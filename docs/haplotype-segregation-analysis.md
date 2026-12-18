@@ -195,14 +195,19 @@ both.
   family page shows those calls in its *Embryo results* table (`EmbryoResultsCard.tsx`, through
   `frontend/src/lib/useEmbryoSegregation.ts`; `embryoSegregation.ts` reads and words them), and a
   sign-out freezes the same object (`pgt_analysis` in `signed_record_sections.py`).
-  The haplotype tracks draw the risk lane and each member's risk state in the browser, at the
-  family's first indication's ROI under its model and nowhere else: on another chromosome, or
-  without a model the haplotypes trace, they draw no risk haplotype and assess no risk state
-  (`riskLocus`). The rules are in
+  The haplotype tracks draw the risk lane and each member's risk state in the browser, at each of
+  the family's indications: at its ROI, under its model and with its members' statuses
+  (`readIndicationRisks` in `frontend/src/lib/haplotypeIndicationRisk.ts`), and nowhere else. On
+  another chromosome, or without a model the haplotypes trace, an indication draws no risk haplotype
+  and assesses no risk state (`riskLocus`). A track's border shows the worst of a member's states, in
+  the order `combined_call` reads an embryo's calls (`worstIndicationState`), and its name gives the
+  state at each indication. The rules are in
   `frontend/src/lib/haplotypeRisk.ts` (`inferDiseaseHaplotypes`, `assessSampleHaplotypeRisk`,
   `getHaplotypeLaneSignature`), by the same rules. Both sides prove them on the parity cases of
   `frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json` (`test_pgt_embryo_calls.py`,
-  `haplotypeRisk.test.ts`). A change to the rules is made on both sides and in that file.
+  `haplotypeRisk.test.ts`); `haplotypeIndicationRisk.test.ts` reads its families of several
+  indications through the tracks' reading, each indication's call and the worst of them. A change to
+  the rules is made on both sides and in that file.
 - **X-linked recessive, a female embryo** — `assess_member` (and `assessSampleHaplotypeRisk`) reads
   her only on the sides a disease haplotype was found on. With an unaffected father none is found on
   his side, so his X is taken as not at risk and her call rests on her maternal X: *Carrier* with the

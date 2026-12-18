@@ -122,7 +122,7 @@ const TRACKS: TrackCase[] = [
         regionStart={r.start}
         regionEnd={r.end}
         role="child"
-        affected={false}
+        indications={[]}
         {...size}
       />
     ),

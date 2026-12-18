@@ -692,9 +692,10 @@ The backend makes the embryo calls from the stored haplotype blocks
 (`services/pgt_embryo_calls.py`); the family page shows the calls the backend serves, and sign-out
 freezes the same object. So the record holds the calls the analyst saw, made by one implementation
 from stored data. The haplotype tracks also draw the risk lane and each member's risk state in the
-browser (`frontend/src/lib/haplotypeRisk.ts`). Both implementations answer the cases of
+browser, at each indication (`frontend/src/lib/haplotypeRisk.ts`,
+`frontend/src/lib/haplotypeIndicationRisk.ts`). Both implementations answer the cases of
 `frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json` alike, which
-`test_pgt_embryo_calls.py` and `haplotypeRisk.test.ts` both run. The live family report does not
+`test_pgt_embryo_calls.py`, `haplotypeRisk.test.ts` and `haplotypeIndicationRisk.test.ts` run. The live family report does not
 show the embryo calls; its signed version does.
 
 **`nipt`** (a monogenic NIPT family only; `services/signed_record_nipt.py`; REQ-NIPT-001, -004,

@@ -203,7 +203,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
                 element={routeElement(<FamilySmallVariantsPage />)}
               />
               <Route
-                path="/families/:familyId/roi-markers"
+                path="/families/:familyId/roi-markers/:position"
                 element={routeElement(<FamilyRoiMarkersPage />)}
               />
               <Route

@@ -57,14 +57,14 @@ vi.mock('../GenomeOverviewSidebar', () => ({
 vi.mock('../GenomeOverviewWorkspace', () => ({
   default: (props: {
     visibleMembers: MemberProp[];
-    visibleRoi?: { label?: string } | null;
+    indications: { region: { label: string } | null }[];
     navigateToChromosome: (chrom: string, region?: { start: number; end: number }) => void;
   }) => {
     workspaceSpy(props);
     return (
       <>
         <div data-testid="genome-workspace">
-          {props.visibleMembers.map((member) => member.sample_id).join(',')}|{props.visibleRoi?.label || 'no-roi'}
+          {props.visibleMembers.map((member) => member.sample_id).join(',')}|{props.indications.flatMap(({ region }) => (region ? [region.label] : [])).join(',') || 'no-roi'}
         </div>
         <button type="button" onClick={() => props.navigateToChromosome('X')}>
           Open chromosome

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import type { TrackFilters } from '../../lib/trackQuery';
 import { Link } from 'react-router';
-import type { ApiFamilyMember, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
+import type { ApiFamilyMember } from '../../lib/apiTypes';
 import {
   apcadAxisMax,
   coverageScale,
@@ -23,14 +23,15 @@ import QueryFailure from '../../components/QueryFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
 import type { CcnvTrackSummaryOut, FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
 import { formatResolvedReferenceLabel } from '../../lib/reference';
-import { formatChromosomeLabel } from '../../lib/chromosomes';
+import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import type { GenomeTrackVisibility } from './GenomeOverviewSidebar';
 import CoverageScaleNote from './CoverageScaleNote';
 import CcnvTrackNote from './CcnvTrackNote';
 import { CCNV_SOURCE } from '../../lib/ccnvTracks';
 import ViewerMemberSection from './ViewerMemberSection';
-import ViewerTrackBlock, { TrackMeta, type ViewerRoiRange } from './ViewerTrackBlock';
-import { formatRoiCoordinates } from './viewerShared';
+import ViewerTrackBlock, { TrackMeta, type ViewerRoi } from './ViewerTrackBlock';
+import IndicationRoiChips from './IndicationRoiChips';
+import { legendInheritanceModels, roiViewWindow, type ViewerIndication } from './viewerIndications';
 import { clamp } from '../../lib/number';
 import { sourceBase } from '../../lib/pregnancySources';
 
@@ -71,7 +72,6 @@ interface GenomeRegionSelection {
   end: number;
 }
 
-const NO_MIXED_HOMOLOG_EMBRYOS = new Map<string, string>();
 const GENOME_PARENTAL_ORIGIN_PANEL_HEIGHT = 110;
 
 interface GenomeOverviewWorkspaceProps {
@@ -88,14 +88,11 @@ interface GenomeOverviewWorkspaceProps {
   projectId?: string;
   trackAreaRef: React.Ref<HTMLElement>;
   backDest: string;
-  visibleRoi: ApiFamilyRegionOfInterest | null;
-  inheritanceModel?: string | null;
-  /** The embryos the PGT analysis leaves uncalled for markers that mix both of a parent's
-   * homologs at the ROI, with the family page's warning (`useMixedHomologEmbryos`). */
-  mixedHomologEmbryos?: Map<string, string>;
-  genomeRoiRange: ViewerRoiRange | null;
+  /** The family's indications: their regions of interest and the risk the haplotypes show. */
+  indications: readonly ViewerIndication[];
+  /** The indications' regions of interest on the genome-wide tracks. */
+  genomeRois: readonly ViewerRoi[];
   navigateToChromosome: (chrom: string, region?: { start: number; end: number }) => void;
-  familyMembers: ApiFamilyMember[];
   visibleMembers: ApiFamilyMember[];
   membersWithData: ApiFamilyMember[];
   trackVisibility: GenomeTrackVisibility;
@@ -269,12 +266,9 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
   projectId,
   trackAreaRef,
   backDest,
-  visibleRoi,
-  mixedHomologEmbryos = NO_MIXED_HOMOLOG_EMBRYOS,
-  inheritanceModel,
-  genomeRoiRange,
+  indications,
+  genomeRois,
   navigateToChromosome,
-  familyMembers,
   visibleMembers,
   membersWithData,
   trackVisibility,
@@ -289,15 +283,11 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
   showViewerLoading,
   tracksFailure = null,
 }) => {
-  const roiTitle = visibleRoi ? `ROI: ${visibleRoi.label}` : undefined;
   const referenceLabel = formatResolvedReferenceLabel(
     { speciesName, assemblyName: assembly },
     'Reference not linked',
   );
   const suppressedChromClick = useRef<{ chrom: string; ts: number } | null>(null);
-  const highlightRiskHaplotype = familyMembers.some(
-    (member) => member.affected || member.carrier_status === 'carrier',
-  );
 
   const handleChromosomeRegionJump = (chrom: string, start: number, end: number) => {
     suppressedChromClick.current = { chrom, ts: Date.now() };
@@ -330,11 +320,12 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
             Back to variants
           </Link>
         </div>
-        {visibleRoi && (
+        {indications.some((indication) => indication.region) && (
           <div className="analysis-toolbar mt-5">
-            <span className="badge-chip badge-chip--signature">
-              ROI {visibleRoi.label} · {formatRoiCoordinates(visibleRoi)}
-            </span>
+            <IndicationRoiChips
+              indications={indications}
+              onJump={(roi) => navigateToChromosome(normalizeChrom(roi.chr), roiViewWindow(roi))}
+            />
           </div>
         )}
         <FamilyPageBanners
@@ -386,8 +377,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                           }
                           width={trackWidth}
                           frameClassName="mb-2 h-[120px] cursor-pointer"
-                          roiRange={genomeRoiRange}
-                          roiTitle={roiTitle}
+                          rois={genomeRois}
                         >
                           {layout && (
                             <GenomeRegionSelectionSurface
@@ -434,8 +424,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                       label="APCAD"
                       width={trackWidth}
                       frameClassName="mb-2 h-[120px] cursor-pointer"
-                      roiRange={genomeRoiRange}
-                      roiTitle={roiTitle}
+                      rois={genomeRois}
                     >
                       {layout && (
                         <GenomeRegionSelectionSurface
@@ -468,8 +457,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                     label="Parental origin"
                     width={trackWidth}
                     frameClassName="mb-2 h-auto"
-                    roiRange={genomeRoiRange}
-                    roiTitle={roiTitle}
+                    rois={genomeRois}
                   >
                     {layout && (
                       <ParentalOriginChart
@@ -492,8 +480,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                       <TrackMeta variantFilters={variantFilters} sampleFilter={sampleFilterMap[member.sample_id]} />
                     }
                     frameClassName="mb-2 h-[80px]"
-                    roiRange={genomeRoiRange}
-                    roiTitle={roiTitle}
+                    rois={genomeRois}
                   >
                     {layout && (
                       <GenomeRegionSelectionSurface
@@ -519,14 +506,9 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                   <ViewerTrackBlock
                     label="Haplotypes"
                     width={trackWidth}
-                    meta={
-                      highlightRiskHaplotype ? (
-                        <HaplotypeLegend inheritanceModel={inheritanceModel} />
-                      ) : undefined
-                    }
+                    meta={<HaplotypeLegend inheritanceModels={legendInheritanceModels(indications)} />}
                     frameClassName="mb-2 h-[15px]"
-                    roiRange={genomeRoiRange}
-                    roiTitle={roiTitle}
+                    rois={genomeRois}
                   >
                     {layout && (
                       <GenomeRegionSelectionSurface
@@ -541,15 +523,8 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                           urls={urlMaps.haplotypes[member.sample_id]}
                           sampleId={member.sample_id}
                           role={member.role}
-                          affected={member.affected}
                           sex={member.sex}
-                          carrierStatus={member.carrier_status === 'carrier'}
-                          carrierType={member.carrier_type}
-                          highlightRiskHaplotype={highlightRiskHaplotype}
-                          inheritanceModel={inheritanceModel}
-                          familyMembers={familyMembers}
-                          riskRegion={visibleRoi}
-                          mixedHomologsWarning={mixedHomologEmbryos.get(member.sample_id) ?? null}
+                          indications={indications}
                           layout={layout}
                           width={trackWidth}
                           height={GENOME_HAPLOTYPE_TRACK_HEIGHT}
@@ -564,8 +539,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                     label="Repeat expansions"
                     width={trackWidth}
                     frameClassName="mb-2 h-[20px]"
-                    roiRange={genomeRoiRange}
-                    roiTitle={roiTitle}
+                    rois={genomeRois}
                   >
                     {layout && (
                       <GenomeRegionSelectionSurface
@@ -627,8 +601,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
               label="Chromosomes"
               width={trackWidth}
               frameClassName="pt-6"
-              roiRange={genomeRoiRange}
-              roiTitle={roiTitle}
+              rois={genomeRois}
             >
               <div className="relative h-[50px]" style={{ width: trackWidth }}>
                 {layout.chroms.map((chrom) => {
