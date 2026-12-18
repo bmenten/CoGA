@@ -8,7 +8,7 @@ Propagates founder haplotype colours outward through the pedigree from the nucle
 from __future__ import annotations
 
 import logging
-from typing import Any, Collection
+from typing import Any, Collection, Mapping
 
 from .data_scope import is_autosome
 from .haplotype_ibd_matching import (
@@ -171,17 +171,17 @@ def annotate_lineage(
     region_end: int | None = None,
     genotype_truncated: bool = False,
     parent_or_child: Collection[tuple[str, str]] = (),
-    locus: tuple[int, int] | None = None,
+    relative_loci: Mapping[str, tuple[tuple[int, int], ...]] | None = None,
     assembly_name: str | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Return segments with per-lane lineage tags.
 
     ``parent_or_child`` holds the ``relative`` links (member, linked member) whose
     member was found to be the linked member's parent or child genome-wide (see
-    "relatives of unknown degree"). A member of any other such link is read at
-    ``locus``, the region of interest on this chromosome, from its flanks
-    (:func:`relative_share_at_locus`), and is grey elsewhere and where the flanks do not
-    agree.
+    "relatives of unknown degree"). A member of any other such link is read at each of its
+    ``relative_loci``: the regions of interest on this chromosome of the indications that
+    record a status for it, each from its flanks (:func:`relative_share_at_locus`). It is
+    grey elsewhere and where the flanks do not agree.
 
     Nuclear-core members keep their stored blocks, tagged by role. Relatives have
     their stored (meaningless) blocks replaced by lineage-tagged blocks computed
@@ -297,7 +297,7 @@ def annotate_lineage(
                     region_start=lo,
                     region_end=hi,
                     parent_or_child=parent_or_child,
-                    locus=locus,
+                    relative_loci=relative_loci or {},
                 ),
             )
         )
@@ -346,7 +346,7 @@ def _colour_stretch(
     region_start: int,
     region_end: int,
     parent_or_child: Collection[tuple[str, str]],
-    locus: tuple[int, int] | None,
+    relative_loci: Mapping[str, tuple[tuple[int, int], ...]],
 ) -> dict[str, list[dict[str, Any]]]:
     """The relatives coloured across ``[region_start, region_end)``, one stretch of the
     chromosome, by IBD matching outward from the core's parents: each one's blocks there.
@@ -456,36 +456,57 @@ def _colour_stretch(
                 if read is not None:
                     claims.append(read[0])
                 continue
-            if locus is None:
-                continue
-            shared = relative_share_at_locus(
-                rel_alleles, anchor_member.alleles, start=locus[0], end=locus[1]
-            )
-            if shared is None:
-                continue
-            window = (locus[0] - RELATIVE_LOCUS_FLANK, locus[1] + RELATIVE_LOCUS_FLANK)
-            colour = _colour_across(anchor_member.homolog_resolver(), shared, *window)
-            if colour is None or not colour.is_founder:
-                continue
-            claims.append(
-                _locus_share_blocks(
+            for start, end in relative_loci.get(neighbor, ()):
+                claim = _locus_claim(
                     chrom=chrom,
                     rel_alleles=rel_alleles,
-                    anc_alleles=anchor_member.alleles,
-                    anchor_homolog=shared,
-                    colour=colour,
-                    window=window,
+                    anchor=anchor_member,
+                    locus=(start, end),
                     region_start=region_start,
                     region_end=region_end,
                     one_copy=neighbor in one_copy,
                 )
-            )
+                if claim is not None:
+                    claims.append(claim)
         if not claims:
             continue
         out[neighbor] = (
             claims[0] if len(claims) == 1 else _merge_lane_claims(chrom, claims, region_start, region_end)
         )
     return out
+
+
+def _locus_claim(
+    *,
+    chrom: str,
+    rel_alleles: dict[int, tuple[int, int]],
+    anchor: ColouredMember,
+    locus: tuple[int, int],
+    region_start: int,
+    region_end: int,
+    one_copy: bool,
+) -> list[dict[str, Any]] | None:
+    """A relative of unknown degree's blocks from the anchor's homolog it shares across
+    ``locus`` and its flanks (:func:`_locus_share_blocks`), or None where the flanks do not say
+    which, or the anchor's colour of it changes there."""
+    shared = relative_share_at_locus(rel_alleles, anchor.alleles, start=locus[0], end=locus[1])
+    if shared is None:
+        return None
+    window = (locus[0] - RELATIVE_LOCUS_FLANK, locus[1] + RELATIVE_LOCUS_FLANK)
+    colour = _colour_across(anchor.homolog_resolver(), shared, *window)
+    if colour is None or not colour.is_founder:
+        return None
+    return _locus_share_blocks(
+        chrom=chrom,
+        rel_alleles=rel_alleles,
+        anc_alleles=anchor.alleles,
+        anchor_homolog=shared,
+        colour=colour,
+        window=window,
+        region_start=region_start,
+        region_end=region_end,
+        one_copy=one_copy,
+    )
 
 
 def _colour_relative(

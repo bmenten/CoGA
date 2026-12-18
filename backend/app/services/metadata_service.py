@@ -296,11 +296,29 @@ async def _fetch_family_rows(
             f.id::text AS id,
             f.family_id,
             f.pedigree,
-            -- Each indication's resolved region of interest, in order: what the haplotype view
-            -- colours a relative of unknown degree at (FamilyMetadataContext.indication_loci).
+            -- Each indication's resolved region of interest, in order, and the members it records
+            -- a status for: the haplotype view colours a relative of unknown degree among them
+            -- there (FamilyMetadataContext.indication_loci).
             COALESCE(
                 (
-                    SELECT json_agg(json_build_array(i.roi_chr, i.roi_start, i.roi_end) ORDER BY i.position)
+                    SELECT json_agg(
+                        json_build_array(
+                            i.roi_chr,
+                            i.roi_start,
+                            i.roi_end,
+                            COALESCE(
+                                (
+                                    SELECT json_agg(s.sample_id ORDER BY s.sample_id)
+                                    FROM family_indication_members m
+                                    JOIN samples s ON s.id = m.sample_id
+                                    WHERE m.indication_id = i.id
+                                      AND (m.clinical_status <> 'unknown' OR m.carrier_status <> 'unknown')
+                                ),
+                                '[]'::json
+                            )
+                        )
+                        ORDER BY i.position
+                    )
                     FROM family_indications i
                     WHERE i.family_id = f.id AND i.roi_chr IS NOT NULL
                 ),

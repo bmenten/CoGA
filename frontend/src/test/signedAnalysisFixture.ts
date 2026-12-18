@@ -474,7 +474,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
   label: 'GENE1',
   region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 30500000, end: 30600000 },
   window: { chrom: '7', start: 29500000, end: 31600000 },
-  inheritance_model: { recorded: null, applied: 'AD', mode: 'dominant' },
+  inheritance_model: 'AD',
   members: [
     { sample: 'E1', role: 'embryo', sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null },
     { sample: 'E2', role: 'embryo', sex: 'und', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null },

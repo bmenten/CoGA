@@ -159,7 +159,7 @@ Het pakket noemt waarvoor de familie onderzocht wordt als haar indicatie (`famil
 | AR | bewezen drager | aangetast |
 | XLR | een vader aangetast, een moeder bewezen drager | een man aangetast, een vrouw bewezen draagster |
 
-De validatie toont elke afgeleide status. Een status die de indicatie voor het lid vastlegt (haar `members`), of de eigen status van het lid in het pakket, gaat voor. Bij AR zijn beide ouders van een aangetast kind obligaat drager. Is de index het aangetaste kind van het koppel, dan krijgt ook de ouder die de run niet volgde de status bewezen drager (beslissing van de eigenaar, 2026-10-30); een vastgelegde status gaat voor. De import schrijft de regio, het model en deze statussen in de indicatie van de familie (`family_indications`), die de embryo-calls lezen; de eigen statussen van de leden, die de stamboom toont, blijven zoals het pakket ze geeft.
+De validatie toont elke afgeleide status. Een status die de indicatie voor het lid vastlegt (haar `members`), of de eigen status van het lid in het pakket, gaat voor. Bij AR zijn beide ouders van een aangetast kind obligaat drager. Is de index het aangetaste kind van het koppel, dan krijgt ook de ouder die de run niet volgde de status bewezen drager (beslissing van de eigenaar, 2026-10-30); een vastgelegde status gaat voor. De import schrijft de regio, het model en deze statussen in de indicatie van de familie (`family_indications`), die de embryo-calls lezen; de eigen statussen van de leden, die de stamboom toont, blijven zoals het pakket ze geeft. De embryo-calls lezen het model en CoGA neemt er geen aan: een volledig `pgt`-pakket zonder model wordt geweigerd (`package_indication_model_missing`).
 
 Verder leest CoGA uit de run:
 

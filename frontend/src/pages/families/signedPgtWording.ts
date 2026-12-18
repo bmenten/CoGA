@@ -66,10 +66,6 @@ export const describeSignedPhaseCorrections = (indication: PgtIndicationOut): st
         )} This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.`
     : null;
 
-/** The model an indication's calls used: "AD", or "not recorded; CoGA assumed AR". */
-export const describePgtInheritance = (indication: PgtIndicationOut): string =>
-  indication.inheritance_model.recorded ?? `not recorded; CoGA assumed ${indication.inheritance_model.applied}`;
-
 /** The homologs an embryo carries at the ROI, block by block: "P2 and M1 (29,000,000–32,000,000)". */
 export const describeInherited = (inherited: PgtInheritedHaplotypeOut[]): string | null => {
   if (!inherited.length) return null;

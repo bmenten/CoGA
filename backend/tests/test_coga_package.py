@@ -122,7 +122,7 @@ def test_the_json_schema_asks_a_complete_file_where_it_belongs_and_each_files_si
     schema = coga_package_json_schema()
     assert schema["required"] == ["schema", "status", "written_at", "pipeline"]
     assert schema["additionalProperties"] is False
-    complete, nipt, other = schema["allOf"]
+    complete, nipt, other, pgt = schema["allOf"]
     assert complete["if"]["properties"]["status"] == {"const": "complete"}
     assert complete["then"]["required"] == ["project", "assembly", "analysis_type", "family", "files"]
     assert complete["then"]["properties"]["files"] == {"type": "array", "minItems": 1}
@@ -131,6 +131,10 @@ def test_the_json_schema_asks_a_complete_file_where_it_belongs_and_each_files_si
     assert nipt["if"]["properties"]["analysis_type"] == {"enum": ["monogenic_nipt", "conventional_nipt"]}
     assert nipt["then"]["required"] == ["pregnancy_id"]
     assert other["then"]["properties"]["pregnancy_id"] == {"type": "null"}
+    # A complete PGT package names each indication's inheritance model: none is assumed.
+    assert pgt["if"]["properties"]["analysis_type"] == {"const": "pgt"}
+    indication = pgt["then"]["properties"]["family"]["properties"]["indications"]["items"]
+    assert indication["required"] == ["inheritance_model"]
     # A checksum per file is optional (the owner's decision of 2026-11-11); the size is not.
     file_schema = schema["$defs"]["PackageFile"]
     assert file_schema["required"] == ["path", "size"]
@@ -317,7 +321,12 @@ def test_every_member_named_is_a_member_of_the_package() -> None:
         datasets={"apcad": {"per_sample": {"EMB9": {"file": "apcad/EMB9.csv"}}}, "snv": {"family_vcf": "snv/f.vcf.gz"}},
     )
     payload["family"]["indications"] = [
-        {"affected_parents": ["MOTHER"], "indexes": ["INDEX1"], "members": {"FATHER1": {}, "GRANDPA": {}}}
+        {
+            "inheritance_model": "AD",
+            "affected_parents": ["MOTHER"],
+            "indexes": ["INDEX1"],
+            "members": {"FATHER1": {}, "GRANDPA": {}},
+        }
     ]
     payload["members"][2]["father"] = "FATHER2"
     payload["members"][2]["related_to"] = ["EMB1", "GRANDMA"]
@@ -362,6 +371,18 @@ def test_the_datasets_the_pipeline_computed_with_the_pedigree_are_datasets_of_th
     # Without datasets, CoGA proposes them; the list is checked against those.
     del payload["datasets"]
     assert _codes(payload) == []
+
+
+def test_a_complete_pgt_package_names_each_indications_inheritance_model() -> None:
+    indications = [{"roi": "GENE1", "inheritance_model": "AD"}, {"roi": "GENE2"}]
+    assert _codes(_complete(family={"family_id": "FAM001", "indications": indications})) == [
+        ("package_indication_model_missing", "family.indications[1].inheritance_model")
+    ]
+    # A NIPT reads only an indication's region, and a run under way is no delivery yet.
+    nipt = _complete(analysis_type="monogenic_nipt", pregnancy_id="ZW1", family={"family_id": "FAM001", "indications": indications})
+    assert _codes(nipt) == []
+    running = {key: value for key, value in _complete(status="running").items() if key in ("schema", "status", "written_at", "pipeline")}
+    assert _codes({**running, "analysis_type": "pgt", "family": {"family_id": "FAM001", "indications": indications}}) == []
 
 
 def test_the_minimum_example_leaves_the_members_and_datasets_to_coga() -> None:

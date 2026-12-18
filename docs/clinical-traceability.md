@@ -643,8 +643,8 @@ analysis at each of the family's indications, the object the family page reads i
 - `indications`, one per indication of the family, in its order (`position`, `label`):
   - its region of interest (ROI) and the span of haplotype blocks read (the ROI and 1 Mb on each
     side);
-  - the inheritance model as recorded and as applied (without one: AR when a member is marked a
-    carrier, else AD);
+  - its inheritance model (none is assumed: without one, or with one the haplotypes do not trace,
+    mitochondrial, no embryo is called);
   - each member's role, sex, and affected and carrier status for the indication, from which the
     disease haplotype is inferred (a member the indication does not list is unknown, never read
     from `family_members`), and the disease haplotype(s) found at the ROI (side, homolog, kind) or

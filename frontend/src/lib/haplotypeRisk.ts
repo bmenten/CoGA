@@ -94,15 +94,17 @@ export const normalizeHaplotypeInheritance = (inheritanceModel?: string | null):
   return 'unknown';
 };
 
-export const resolveHaplotypeInheritanceModel = (
+/**
+ * Where a track reads the disease haplotype: the indication's region of interest, placed on a
+ * chromosome, when the indication has an inheritance model the haplotypes trace. Without either
+ * the track reads no risk, as the PGT analysis calls no embryo (pgt_analysis.py): no locus and no
+ * model is assumed.
+ */
+export const riskLocus = (
+  region: HaplotypeRiskRegion | null | undefined,
   inheritanceModel: string | null | undefined,
-  members: HaplotypeMemberLike[],
-): string => {
-  if (normalizeHaplotypeInheritance(inheritanceModel) !== 'unknown') {
-    return String(inheritanceModel);
-  }
-  return members.some((member) => isCarrierStatus(member.carrier_status)) ? 'AR' : 'AD';
-};
+): HaplotypeRiskRegion | null =>
+  region?.chr && normalizeHaplotypeInheritance(inheritanceModel) !== 'unknown' ? region : null;
 
 const isKnownNonCarrier = (member: HaplotypeMemberLike): boolean =>
   member.carrier_status === 'not_carrier' || member.carrier_status === false;
@@ -571,12 +573,6 @@ export const assessSampleHaplotypeRisk = ({
 export const interpretSampleHaplotypeRisk = (
   args: Parameters<typeof assessSampleHaplotypeRisk>[0],
 ): HaplotypeRiskState => assessSampleHaplotypeRisk(args).state;
-
-export const defaultHaplotypeRiskRegion = (chrom: string, start: number, end: number): HaplotypeRiskRegion => ({
-  chr: chrom,
-  start,
-  end: Math.max(end, start + 1),
-});
 
 export const defaultDiseaseHaplotypeModel = (inheritanceModel?: string | null): DiseaseHaplotypeModel => ({
   mode: normalizeHaplotypeInheritance(inheritanceModel),

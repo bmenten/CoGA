@@ -38,7 +38,7 @@ import type {
 } from './apiSchema.generated';
 
 type PgtParentSide = 'paternal' | 'maternal';
-import type { HaplotypeRiskAssessment, HaplotypeRiskState } from './haplotypeRisk';
+import { normalizeHaplotypeInheritance, type HaplotypeRiskAssessment, type HaplotypeRiskState } from './haplotypeRisk';
 import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
 
 export interface EmbryoClassification {
@@ -83,6 +83,22 @@ export interface MixedHomologs {
  * the words the family page and the signed record share. */
 export const BLOCKS_OUTDATED_WARNING =
   "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.";
+
+/**
+ * What an indication lacks for its embryos to be called, in the words the family page and the
+ * signed record share ("the indication has …"), or null when it lacks nothing: a region of
+ * interest, and an inheritance model the haplotypes trace. No model is assumed (pgt_analysis.py).
+ */
+export const indicationNotCalledReason = (
+  indication: Pick<PgtIndicationOut, 'region_of_interest' | 'inheritance_model'>,
+): string | null => {
+  if (!indication.region_of_interest) return 'no region of interest';
+  if (!indication.inheritance_model) return 'no inheritance model';
+  if (normalizeHaplotypeInheritance(indication.inheritance_model) === 'unknown') {
+    return `an inheritance model the haplotypes do not trace (${indication.inheritance_model})`;
+  }
+  return null;
+};
 
 /** Why an embryo's phasing QC at the ROI was not counted, in the words the record uses too. */
 export const qcNotCountedReason = (markersTruncated: boolean): string =>

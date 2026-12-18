@@ -15,6 +15,8 @@ from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
+from .families import InheritanceModel
+
 PgtRiskState = Literal["affected_or_at_risk", "carrier", "unaffected_non_carrier", "uninformative"]
 PgtParentSide = Literal["paternal", "maternal"]
 PgtQcMeasure = Literal["informative_sites", "mendel_rate", "paternal_markers", "maternal_markers"]
@@ -39,15 +41,6 @@ class PgtWindowOut(BaseModel):
     chrom: str
     start: int
     end: int
-
-
-class PgtInheritanceModelOut(BaseModel):
-    # As recorded for the indication (``family_indications.inheritance_model``); None when none is.
-    recorded: Optional[str] = None
-    # The model the calls used: the recorded one, or assumed (AR when a member is marked a
-    # carrier, AD otherwise).
-    applied: str
-    mode: Literal["dominant", "recessive", "x_linked_dominant", "x_linked_recessive", "unknown"]
 
 
 class PgtMemberOut(BaseModel):
@@ -231,7 +224,9 @@ class PgtIndicationOut(BaseModel):
     label: str
     region_of_interest: Optional[PgtRegionOfInterestOut] = None
     window: Optional[PgtWindowOut] = None
-    inheritance_model: PgtInheritanceModelOut
+    # The indication's model (``family_indications.inheritance_model``), which the calls read.
+    # Without one, or with one the haplotypes do not trace (mitochondrial), no embryo is called.
+    inheritance_model: Optional[InheritanceModel] = None
     # The members with their statuses for this indication's disorder, as its calls read them.
     members: List[PgtMemberOut] = Field(default_factory=list)
     # Whether a disease haplotype was resolved at the ROI; without one every call is

@@ -444,7 +444,11 @@ async def test_a_minimal_file_has_its_members_and_datasets_proposed(tmp_path: Pa
 
     codes = [issue.code for issue in assessment.warnings]
     assert "package_members_proposed" in codes and "package_datasets_proposed" in codes
-    assert [issue.code for issue in assessment.issues] == ["package_project_unknown"]
+    # The run records no inheritance model: indication 1 waits for one before the import.
+    assert [issue.code for issue in assessment.issues] == [
+        "package_indication_model_missing",
+        "package_project_unknown",
+    ]
     # Discover's draft is written into the package: the folder's PED as members (the embryos'
     # role, the index its related_to column links to the mother), the datasets and the PGT
     # details, so they can be corrected like the pipeline's.

@@ -6,13 +6,15 @@ import {
   getRenderableHaplotypeLanes,
   inferDiseaseHaplotypes,
   interpretSampleHaplotypeRisk,
-  resolveHaplotypeInheritanceModel,
+  riskLocus,
   type HaplotypeMemberLike,
   type HaplotypeRiskRegion,
   type HaplotypeRiskState,
   type HaplotypeSampleLike,
   type HaplotypeSegmentLike,
 } from '../haplotypeRisk';
+import { membersForIndication } from '../familyIndication';
+import type { ApiFamilyIndication, ApiFamilyMember } from '../apiTypes';
 import parityCases from './fixtures/pgtEmbryoCallCases.json';
 
 const region = { chr: '1', start: 40, end: 60 };
@@ -847,49 +849,100 @@ interface ParityCall {
   sex_dependent: { if_male: HaplotypeRiskState; if_female: HaplotypeRiskState } | null;
 }
 
-interface ParityCase {
-  name: string;
+/** What a case, or an indication of one, answers: the disease haplotypes and each call. */
+interface ParityAnswer {
   inheritance_model: string | null;
   region: HaplotypeRiskRegion;
-  members: HaplotypeMemberLike[];
   /** Members called but not read by the disease-haplotype inference. */
   assessed_only?: HaplotypeMemberLike[];
-  samples: HaplotypeSampleLike[];
   model: { mode: string; informative: boolean; signatures: { origin: string; value: string; kind: string }[] };
   calls: Record<string, ParityCall>;
 }
 
-describe('parity with the backend embryo calls (fixtures/pgtEmbryoCallCases.json)', () => {
-  const { cases } = parityCases as unknown as { cases: ParityCase[] };
+interface ParityCase extends ParityAnswer {
+  name: string;
+  members: HaplotypeMemberLike[];
+  samples: HaplotypeSampleLike[];
+}
 
-  it('holds cases for every model', () => {
+/** A family with several indications: its members with their own statuses, which no indication
+ * reads, and each indication with the statuses it records for them. */
+interface ParityIndicationCase {
+  name: string;
+  members: ApiFamilyMember[];
+  samples: HaplotypeSampleLike[];
+  indications: (ParityAnswer & Pick<ApiFamilyIndication, 'position' | 'members'>)[];
+}
+
+const expectAnswers = (samples: HaplotypeSampleLike[], members: HaplotypeMemberLike[], entry: ParityAnswer) => {
+  const model = inferDiseaseHaplotypes({ samples, members, inheritanceModel: entry.inheritance_model, region: entry.region });
+  expect({ mode: model.mode, informative: model.informative, signatures: model.signatures }).toEqual(entry.model);
+  const bySample = new Map([...members, ...(entry.assessed_only ?? [])].map((member) => [member.sample_id, member]));
+  Object.entries(entry.calls).forEach(([sample, expected]) => {
+    const member = bySample.get(sample);
+    expect(member, sample).toBeDefined();
+    const out = assessSampleHaplotypeRisk({ model, samples, member: member!, region: entry.region });
+    expect(
+      {
+        state: out.state,
+        roi_not_covered: out.roiNotCovered,
+        sex_dependent: out.sexDependent ? { if_male: out.sexDependent.ifMale, if_female: out.sexDependent.ifFemale } : null,
+      },
+      sample,
+    ).toEqual(expected);
+  });
+};
+
+const fixture = parityCases as unknown as { cases: ParityCase[]; indication_cases: ParityIndicationCase[] };
+
+describe('parity with the backend embryo calls (fixtures/pgtEmbryoCallCases.json)', () => {
+  const { cases } = fixture;
+
+  it('holds cases for every model, and for none the haplotypes trace', () => {
     expect(cases.length).toBeGreaterThanOrEqual(20);
     expect(new Set(cases.map((entry) => entry.model.mode))).toEqual(
-      new Set(['dominant', 'recessive', 'x_linked_dominant', 'x_linked_recessive']),
+      new Set(['dominant', 'recessive', 'x_linked_dominant', 'x_linked_recessive', 'unknown']),
     );
   });
 
   it.each(cases.map((entry) => [entry.name, entry] as const))('%s', (_name, entry) => {
-    const model = inferDiseaseHaplotypes({
-      samples: entry.samples,
-      members: entry.members,
-      inheritanceModel: resolveHaplotypeInheritanceModel(entry.inheritance_model, entry.members),
-      region: entry.region,
+    expectAnswers(entry.samples, entry.members, entry);
+  });
+});
+
+// Each indication's calls read the members with its own statuses for its disorder
+// (membersForIndication, as the views pass them to the tracks), never their own.
+describe('parity at each indication of a family with several (indication_cases)', () => {
+  const families = fixture.indication_cases;
+  const indications = families.flatMap((family) =>
+    family.indications.map((indication) => [`${family.name}: indication ${indication.position}`, family, indication] as const),
+  );
+
+  it('holds families with several indications', () => {
+    expect(families.length).toBeGreaterThanOrEqual(3);
+    families.forEach((family) => expect(family.indications.length, family.name).toBeGreaterThanOrEqual(2));
+  });
+
+  it.each(indications)('%s', (_name, family, indication) => {
+    const members = membersForIndication(family.members, {
+      position: indication.position,
+      label: `Indication ${indication.position}`,
+      roi_query: null,
+      roi: null,
+      inheritance_model: indication.inheritance_model as ApiFamilyIndication['inheritance_model'],
+      members: indication.members,
     });
-    expect({ mode: model.mode, informative: model.informative, signatures: model.signatures }).toEqual(entry.model);
-    const bySample = new Map([...entry.members, ...(entry.assessed_only ?? [])].map((member) => [member.sample_id, member]));
-    Object.entries(entry.calls).forEach(([sample, expected]) => {
-      const member = bySample.get(sample);
-      expect(member, sample).toBeDefined();
-      const out = assessSampleHaplotypeRisk({ model, samples: entry.samples, member: member!, region: entry.region });
-      expect(
-        {
-          state: out.state,
-          roi_not_covered: out.roiNotCovered,
-          sex_dependent: out.sexDependent ? { if_male: out.sexDependent.ifMale, if_female: out.sexDependent.ifFemale } : null,
-        },
-        sample,
-      ).toEqual(expected);
-    });
+    expectAnswers(family.samples, members, indication);
+  });
+});
+
+// A track reads the risk at the indication's region under its model, and nowhere without both.
+describe('riskLocus', () => {
+  it('is the region of interest when the indication has a model the haplotypes trace', () => {
+    expect(riskLocus(region, 'AR')).toBe(region);
+    expect(riskLocus(region, null)).toBeNull();
+    expect(riskLocus(region, 'mitochondrial')).toBeNull();
+    expect(riskLocus(null, 'AD')).toBeNull();
+    expect(riskLocus({ start: 40, end: 60 }, 'AD')).toBeNull();
   });
 });

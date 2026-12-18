@@ -403,7 +403,8 @@ family's **Family members** table (**Edit members**, an administrator's; on the 
 The package names what the family is analysed for as its indication (`family.indications`): the
 region of interest, the inheritance model, the affected parent and the index. The parent the pipeline
 traced is recorded as the indication's affected parent (`affected_parents`), and its index as the index
-(`indexes`). Set the indication's inheritance model (`inheritance_model`) and both get, for the
+(`indexes`). Set the indication's inheritance model (`inheritance_model`): the embryo calls read it
+and CoGA assumes none, so a complete PGT package without it is refused. Both then get, for the
 indication, the status it asks:
 
 - the parent: affected under AD or XLD, or as a father under XLR; a proven carrier under AR, or as a

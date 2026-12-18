@@ -802,7 +802,7 @@ describe('FamilyDetailPage', () => {
           label: 'GENE1',
           region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '17', start: 43044295, end: 43125482 },
           window: { chrom: '17', start: 42044295, end: 44125482 },
-          inheritance_model: { recorded: 'AD', applied: 'AD', mode: 'dominant' },
+          inheritance_model: 'AD',
           members: [],
           disease_haplotype_resolved: true,
           disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
@@ -1116,7 +1116,7 @@ describe('FamilyDetailPage', () => {
           { sample: 'E2', sex: 'und', call: 'unaffected_non_carrier' },
         ],
         {
-          inheritance_model: { recorded: 'XLR', applied: 'XLR', mode: 'x_linked_recessive' },
+          inheritance_model: 'XLR',
           disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked' }],
         },
       ),

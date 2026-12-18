@@ -499,6 +499,7 @@ def package_issues(package: CogaPackage) -> list[PackageIssue]:
                 issues.append(PackageIssue("package_field_missing", f"{name}: a complete package needs it", name))
 
     issues.extend(_pregnancy_issues(package))
+    issues.extend(_pgt_model_issues(package))
 
     if package.files is not None:
         paths = [entry.path for entry in package.files]
@@ -553,6 +554,23 @@ def _pregnancy_issues(package: CogaPackage) -> list[PackageIssue]:
             )
         ]
     return []
+
+
+def _pgt_model_issues(package: CogaPackage) -> list[PackageIssue]:
+    """A complete PGT package names each indication's inheritance model: its embryo calls read
+    it, and none is assumed."""
+    if package.status != "complete" or package.analysis_type != "pgt" or package.family is None:
+        return []
+    return [
+        PackageIssue(
+            "package_indication_model_missing",
+            f"family.indications[{position}].inheritance_model: a pgt package names each indication's "
+            "inheritance model, which its embryo calls read",
+            f"family.indications[{position}].inheritance_model",
+        )
+        for position, indication in enumerate(package.family.indications)
+        if indication.inheritance_model is None
+    ]
 
 
 def _same_individual_issues(member: PackageMember, here: str, known: dict[str, PackageMember]) -> list[PackageIssue]:
@@ -699,6 +717,27 @@ def coga_package_json_schema() -> dict[str, Any]:
                 "required": ["analysis_type"],
             },
             "then": {"properties": {"pregnancy_id": {"type": "null"}}},
+        },
+        # A complete PGT package names each indication's inheritance model.
+        {
+            "if": {
+                "properties": {"status": {"const": "complete"}, "analysis_type": {"const": "pgt"}},
+                "required": ["status", "analysis_type"],
+            },
+            "then": {
+                "properties": {
+                    "family": {
+                        "properties": {
+                            "indications": {
+                                "items": {
+                                    "required": ["inheritance_model"],
+                                    "properties": {"inheritance_model": {"not": {"type": "null"}}},
+                                }
+                            }
+                        }
+                    }
+                }
+            },
         },
     ]
     return schema

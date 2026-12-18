@@ -17,7 +17,7 @@ import {
   inferDiseaseHaplotypes,
   interpretSampleHaplotypeRisk,
   normalizeHaplotypeChrom,
-  resolveHaplotypeInheritanceModel,
+  riskLocus,
   type HaplotypeMemberLike,
   type HaplotypeRiskRegion,
   type HaplotypeRiskState,
@@ -61,7 +61,8 @@ interface Props {
   layout: (GenomeLayout & { chroms: string[] }) | null;
   width?: number;
   height?: number;
-  disorder?: 'dominant' | 'recessive';
+  /** The indication's inheritance model and region of interest: the risk is read there under
+   * that model, and nowhere without both (``riskLocus``). */
   inheritanceModel?: string | null;
   familyMembers?: HaplotypeMemberLike[];
   riskRegion?: HaplotypeRiskRegion | null;
@@ -85,7 +86,6 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
   layout,
   width = 800,
   height = 40,
-  disorder = 'dominant',
   inheritanceModel,
   familyMembers = EMPTY_MEMBERS,
   mixedHomologsWarning = null,
@@ -140,7 +140,6 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
       })),
     [segmentMap],
   );
-  const effectiveInheritanceModel = inheritanceModel || (disorder === 'recessive' ? 'AR' : 'AD');
   const currentMember: HaplotypeMemberLike = useMemo(
     () => ({
       sample_id: sampleId,
@@ -156,10 +155,9 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
     () => (familyMembers.length > 0 ? familyMembers : [currentMember]),
     [familyMembers, currentMember],
   );
-  // The disease haplotype is inferred at a locus, the ROI. Without one there is none to
-  // assess, and the track shows no risk state for a disorder whose locus it does not know.
-  // An ROI without a chromosome cannot be placed on the genome either.
-  const analysisRegion = riskRegion?.chr ? riskRegion : null;
+  // The disease haplotype is inferred at a locus, the ROI, under the indication's model. Without
+  // both there is none to assess, and the track shows no risk state.
+  const analysisRegion = riskLocus(riskRegion, inheritanceModel);
   const riskEnabled =
     highlightRiskHaplotype ?? membersForRisk.some((member) => member.affected || member.carrier_status === 'carrier');
   const diseaseModel = useMemo(
@@ -169,11 +167,11 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
         ? inferDiseaseHaplotypes({
             samples: samplesArray,
             members: membersForRisk,
-            inheritanceModel: resolveHaplotypeInheritanceModel(effectiveInheritanceModel, membersForRisk),
+            inheritanceModel,
             region: analysisRegion,
           })
-        : defaultDiseaseHaplotypeModel(effectiveInheritanceModel),
-    [analysisRegion, blocksOutdated, effectiveInheritanceModel, membersForRisk, riskEnabled, samplesArray],
+        : defaultDiseaseHaplotypeModel(inheritanceModel),
+    [analysisRegion, blocksOutdated, inheritanceModel, membersForRisk, riskEnabled, samplesArray],
   );
 
   useEffect(() => {
@@ -290,14 +288,14 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
 
   // The accessible name: whose haplotypes, where, and the risk state the track's border
   // shows, with the ROI it was assessed at. A load in flight claims no risk state, a
-  // failed one says so, and without an ROI none was assessed.
+  // failed one says so, and without an ROI and a model the haplotypes trace none was assessed.
   const trackLabel = (() => {
     const where = chroms.length === 1 ? `on ${formatChromosomeLabel(chroms[0])}` : `across ${chroms.length} chromosomes`;
     const subject = `Haplotypes of ${sampleId} ${where}`;
     if (isError) return `${subject}: failed to load; risk state: unavailable`;
     if (isLoading || !layout) return `${subject}: loading`;
     const shown = `${subject}${segments.length ? '' : ': no data'}`;
-    if (!analysisRegion || !riskState) return `${shown}; risk state: not assessed, no region of interest`;
+    if (!analysisRegion || !riskState) return `${shown}; risk state: not assessed`;
     const riskScope = `${formatChromosomeLabel(String(analysisRegion.chr))}:${analysisRegion.start.toLocaleString()}–${analysisRegion.end.toLocaleString()}`;
     const outdatedNote = blocksOutdated ? `; ${BLOCKS_OUTDATED_WARNING}` : '';
     const mixedNote = mixedHomologsWarning ? `; ${mixedHomologsWarning}` : '';

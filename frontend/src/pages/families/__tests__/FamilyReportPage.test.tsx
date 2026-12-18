@@ -2733,7 +2733,7 @@ describe('FamilyReportPage', () => {
       const pgt = await pgtSection();
       expect(within(pgt).getByRole('heading', { name: 'Indication 1: GENE1' })).toBeInTheDocument();
       expect(pgt).toHaveTextContent(
-        'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: not recorded; CoGA assumed AD. Disease haplotype at the ROI: P2 (dominant).',
+        'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: AD. Disease haplotype at the ROI: P2 (dominant).',
       );
       expect(pgt).toHaveTextContent(
         "⚠ Phase corrected: 3 of 3 children switched together on the father's side between 30.40 Mb and 30.45 Mb, a switch in the father's phasing rather than crossovers. The father's two haplotypes are swapped from 30.40 Mb. This is inside or close to the ROI",

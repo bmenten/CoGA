@@ -271,7 +271,8 @@ test('a failed marker request is flagged while the blocks stay drawn', () => {
 
 // The canvas is a named image — whose haplotypes, where, and the risk state its
 // border shows.
-test('is named with whose haplotypes, where, and the risk state at the ROI', () => {
+// An affected father and child at an ROI on chr1, under the indication's ``inheritanceModel``.
+const renderTrioAtRoi = (inheritanceModel: string | null) => {
   const trio = [
     { sample_id: 'FATHER', role: 'father', affected: true },
     { sample_id: 'MOTHER', role: 'mother', affected: false },
@@ -293,7 +294,7 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
         }
       : { data: undefined, isLoading: false },
   );
-  const { getByRole } = render(
+  return render(
     <HaplotypePhasedTrack
       familyId="F1"
       sampleId="CHILD"
@@ -307,10 +308,14 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
       sex="male"
       highlightRiskHaplotype
       familyMembers={trio}
-      inheritanceModel="AD"
+      inheritanceModel={inheritanceModel}
       riskRegion={{ chr: '1', start: 400, end: 600 }}
     />,
   );
+};
+
+test('is named with whose haplotypes, where, and the risk state at the ROI', () => {
+  const { getByRole } = renderTrioAtRoi('AD');
 
   // The affected father and child share only his first homolog, which the child carries.
   expect(
@@ -328,6 +333,17 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
   expect(options).toEqual({ pattern: 'solid' });
 });
 
+test.each([null, 'mitochondrial'])(
+  'without a model the haplotypes trace (%s) reads no risk at the ROI: none is assumed',
+  (inheritanceModel) => {
+    const { getByRole } = renderTrioAtRoi(inheritanceModel);
+
+    expect(getByRole('img', { name: 'Haplotypes of CHILD on chr1:0–1,000; risk state: not assessed' })).toBeInTheDocument();
+    expect(riskTintMock).not.toHaveBeenCalled();
+    expect(riskLaneMock).not.toHaveBeenCalled();
+  },
+);
+
 test('a loading, empty or failed track claims no risk state it does not have', () => {
   useQueryMock.mockImplementation(() => ({ data: undefined, isLoading: true }));
   const loading = renderTrack(false);
@@ -338,7 +354,7 @@ test('a loading, empty or failed track claims no risk state it does not have', (
   const empty = renderTrack(false);
   expect(
     empty.getByRole('img', {
-      name: 'Haplotypes of CHILD on chr1:0–1,000: no data; risk state: uninformative',
+      name: 'Haplotypes of CHILD on chr1:0–1,000: no data; risk state: not assessed',
     }),
   ).toBeInTheDocument();
   empty.unmount();
@@ -368,7 +384,7 @@ test('the name says when the phased-marker overlay failed to load', () => {
 
   expect(
     getByRole('img', {
-      name: 'Haplotypes of CHILD on chr1:0–1,000; risk state: uninformative; phased markers failed to load',
+      name: 'Haplotypes of CHILD on chr1:0–1,000; risk state: not assessed; phased markers failed to load',
     }),
   ).toBeInTheDocument();
 });

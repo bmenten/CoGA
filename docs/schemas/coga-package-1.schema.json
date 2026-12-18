@@ -918,6 +918,44 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "complete"
+          },
+          "analysis_type": {
+            "const": "pgt"
+          }
+        },
+        "required": [
+          "status",
+          "analysis_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "family": {
+            "properties": {
+              "indications": {
+                "items": {
+                  "required": [
+                    "inheritance_model"
+                  ],
+                  "properties": {
+                    "inheritance_model": {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

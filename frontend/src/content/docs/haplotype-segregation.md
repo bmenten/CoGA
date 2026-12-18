@@ -21,12 +21,11 @@ and each embryo's call are **computed** from the phased genotypes and the pedigr
   - the **affected and carrier status** of the members for the indication's disorder, which can
     differ from the statuses in the *Family members* table: a member the indication does not list is
     unknown for it;
-  - the **inheritance model**. If none is set, CoGA assumes recessive when any member is marked as a
-    carrier, and dominant otherwise;
+  - the **inheritance model**. CoGA assumes none: without one, or with one the haplotypes do not
+    trace (mitochondrial), no disease haplotype is marked and no embryo is called;
 - the **region of interest (ROI)** of the indication: the disease locus. The embryo calls on the family page and the
-  risk lane on the genome overview need an ROI; without one the embryos are not called. In the chromosome
-  view, when the ROI is not on the chromosome shown, the risk lane is worked out over the region in
-  view instead: set the ROI to read it at the locus.
+  risk lane need an ROI; without one the embryos are not called and no risk lane is drawn. The risk lane
+  is read at the ROI only: no other region stands in for the locus.
 
 ---
 
@@ -106,8 +105,8 @@ band keeps its homolog's colour, so its origin stays readable.
 | Solid, red | Affected | the affected haplotype for a dominant or an X-linked model |
 | Dashed, orange | Carrier | a recessive carrier haplotype: an affected member carries two, a carrier one |
 
-On the genome overview the risk lane appears only on the ROI's chromosome: which homolog carries the
-disease allele is known only at the ROI.
+On the genome overview and in the chromosome view the risk lane appears only on the ROI's chromosome:
+which homolog carries the disease allele is known only at the ROI.
 
 ---
 
@@ -139,14 +138,16 @@ parent's own parent or child, and it is coloured along the genome as a parent or
 A more distant relative (a sibling, an aunt, a cousin) shares a haplotype with the parent only in
 stretches. On imputed low-pass genotypes such a stretch cannot be found marker by marker: it looks too
 much like what unrelated people share by chance. So CoGA reads such a relative at the ROI only, as
-PGT-M reads a distant reference: from the informative markers on both sides of the ROI.
+PGT-M reads a distant reference: from the informative markers on both sides of the ROI of each
+indication that records a status for the relative.
 
 - When the 3 Mb on each side both show the relative carrying the same one of the parent's haplotypes,
   that haplotype is coloured on the relative across the ROI and those 3 Mb. The relative's other
   haplotype and the rest of the chromosome stay grey.
 - When either side does not show it clearly (no haplotype shared, both shared, a crossover near the
   ROI, or too few informative markers), the relative stays grey.
-- A changed ROI is read again.
+- When it is read at more than one ROI, a lane two readings colour differently stays grey.
+- A changed ROI, or a change in the members an indication records, is read again.
 
 A grey index does not help find the disease haplotype. To have it coloured, record how it is related
 through members that have data, if they are in the family.

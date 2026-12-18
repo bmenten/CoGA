@@ -37,7 +37,7 @@ import FamilyPageBanners from '../../components/FamilyPageBanners';
 import type { CcnvTrackSummaryOut, FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
-import { normalizeHaplotypeChrom, resolveHaplotypeInheritanceModel } from '../../lib/haplotypeRisk';
+import { normalizeHaplotypeChrom } from '../../lib/haplotypeRisk';
 import type { HaplotypePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import { formatResolvedReferenceLabel } from '../../lib/reference';
 import CoverageScaleNote from './CoverageScaleNote';
@@ -262,8 +262,6 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
         onChange: onRegionSelect,
       }
     : undefined;
-  const hasCarrierSegregation = familyMembers.some((member) => member.carrier_status === 'carrier');
-  const resolvedHaplotypeInheritanceModel = resolveHaplotypeInheritanceModel(inheritanceModel, familyMembers);
   // Each parent's phase corrections on this chromosome, for its haplotype track.
   const phaseCorrectionsBySample = useMemo(() => {
     const bySample = new Map<string, HaplotypePhaseCorrection[]>();
@@ -274,7 +272,6 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
       });
     return bySample;
   }, [phaseCorrections, chrom]);
-  const haplotypeDisorder = hasCarrierSegregation ? 'recessive' : 'dominant';
   const highlightRiskHaplotype = familyMembers.some(
     (member) => member.affected || member.carrier_status === 'carrier',
   );
@@ -777,7 +774,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                         }
                         meta={
                           highlightRiskHaplotype ? (
-                            <HaplotypeLegend inheritanceModel={resolvedHaplotypeInheritanceModel} />
+                            <HaplotypeLegend inheritanceModel={inheritanceModel} />
                           ) : undefined
                         }
                         frameClassName={showMarkers ? 'h-[40px]' : 'h-[24px]'}
@@ -799,8 +796,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                           carrierStatus={member.carrier_status === 'carrier'}
                           carrierType={member.carrier_type}
                           highlightRiskHaplotype={highlightRiskHaplotype}
-                          disorder={haplotypeDisorder}
-                          inheritanceModel={resolvedHaplotypeInheritanceModel}
+                          inheritanceModel={inheritanceModel}
                           familyMembers={familyMembers}
                           riskRegion={haplotypeRiskRegion}
                           showMarkers={showMarkers}

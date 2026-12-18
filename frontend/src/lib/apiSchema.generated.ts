@@ -3972,7 +3972,7 @@ export interface PgtIndicationOut {
   label: string;
   region_of_interest: PgtRegionOfInterestOut | null;
   window: PgtWindowOut | null;
-  inheritance_model: PgtInheritanceModelOut;
+  inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   members: PgtMemberOut[];
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
@@ -3981,12 +3981,6 @@ export interface PgtIndicationOut {
   blocks_read: number;
   blocks_digest: string | null;
   markers_truncated: boolean;
-}
-
-export interface PgtInheritanceModelOut {
-  recorded: string | null;
-  applied: string;
-  mode: "dominant" | "recessive" | "x_linked_dominant" | "x_linked_recessive" | "unknown";
 }
 
 /** A parental homolog an embryo carries at the ROI, with the extent of its block. */

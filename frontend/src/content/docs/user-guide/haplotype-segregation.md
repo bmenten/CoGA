@@ -10,9 +10,9 @@ disease allele, and calls each embryo from it.
   outside the pseudo-autosomal regions, and the haplotypes there are built with the sexes recorded
   at the import. After recording or correcting a sex, import the phased genotypes again.
 - Affected and carrier status on the members that define the disease haplotype.
-- An **inheritance model** (if none is set, CoGA assumes recessive when a member is marked as a carrier,
-  otherwise dominant) and a **region of interest** at the disease locus. Without an ROI there are no
-  embryo calls.
+- An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
+  without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
+  and no risk lane.
 
 ### Reading the track
 
@@ -21,8 +21,8 @@ disease allele, and calls each embryo from it.
   place.
 - The lane of the disease haplotype is highlighted: tinted and edged in **red**, with solid edges
   (*Affected*), for a dominant or X-linked model, and in **orange**, with dashed edges (*Carrier*), for a
-  recessive one. The band in the lane keeps its homolog's colour. On the genome overview the edges
-  appear only on the ROI's chromosome.
+  recessive one. The band in the lane keeps its homolog's colour. On the genome overview and in the
+  chromosome view the edges appear only on the ROI's chromosome.
 - The **marker dots** are the raw phased markers. Use them to check that a colour change is a real
   recombination and not phasing noise. They are drawn in a window of 5 Mb or less; in a wider one the
   track's head says to zoom in.

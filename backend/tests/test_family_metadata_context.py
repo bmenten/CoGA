@@ -22,6 +22,7 @@ from backend.app.services import family_metadata_context
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.family_metadata_context import (
     FamilyMetadataContext,
+    IndicationLocus,
     SampleMetadataContext,
     _resolve_family_assembly,
     build_family_metadata_context,
@@ -162,7 +163,9 @@ async def test_a_project_of_the_family_the_user_cannot_see_is_refused_before_any
 
 @pytest.mark.asyncio
 async def test_family_metadata_context_carries_its_indications_loci(monkeypatch: pytest.MonkeyPatch) -> None:
-    _family_is(monkeypatch, project_ids=[PROJECT], indication_loci=[["chr7", 117_480_000, 117_670_000]])
+    _family_is(
+        monkeypatch, project_ids=[PROJECT], indication_loci=[["chr7", 117_480_000, 117_670_000, ["MOTHER", "INDEX1"]]]
+    )
 
     context = await build_family_metadata_context(
         _FamilySession(),  # type: ignore[arg-type]
@@ -171,7 +174,9 @@ async def test_family_metadata_context_carries_its_indications_loci(monkeypatch:
         project_id=PROJECT,
     )
 
-    assert context.indication_loci == (("chr7", 117_480_000, 117_670_000),)
+    assert context.indication_loci == (
+        IndicationLocus("chr7", 117_480_000, 117_670_000, frozenset({"MOTHER", "INDEX1"})),
+    )
 
 
 @pytest.mark.asyncio

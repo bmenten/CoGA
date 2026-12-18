@@ -155,12 +155,15 @@ type and that pregnancy (`monogenic_nipt:ZW1`). A package without one is refused
 ### Indications
 
 `family.indications` lists what the family is analysed for, in order: the first is indication 1.
-A family has at most one indication. Each gives, all optional:
+A family has at most one indication. Each gives, all optional except the model of a complete `pgt`
+package:
 
 - `label`: its name on the family page; without one, its region's;
 - `roi`: its region of interest, a gene (its symbol or Ensembl gene ID) or a region such as
   `chr7:1000-2000`;
-- `inheritance_model`: `AD`, `AR`, `XLD`, `XLR` or `mitochondrial`;
+- `inheritance_model`: `AD`, `AR`, `XLD`, `XLR` or `mitochondrial`. Its embryo calls read it, and
+  CoGA assumes none: a complete `pgt` package without it is refused
+  (`package_indication_model_missing`);
 - `affected_parents`: the parents whose condition the test is for, and `indexes`: the relatives
   the risk haplotype is read from (PGT);
 - `members`: a member's `clinical_status`, `carrier_status` and `carrier_type` for the

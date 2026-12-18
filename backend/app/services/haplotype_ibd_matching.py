@@ -782,9 +782,10 @@ def _merge_lane_claims(
     region_start: int,
     region_end: int,
 ) -> list[dict[str, Any]]:
-    """One relative's blocks from several linked members' colourings (each colours one
-    lane of a block and greys the other): a lane takes the colour one of them gives it;
-    a lane two of them colour is grey (unknown), as nothing tells which is right."""
+    """One relative's blocks from several colourings (each colours one lane of a block and
+    greys the other): one per linked member, and one per region of interest it is read at. A
+    lane takes the colour they give it; a lane they give two colours is grey (unknown), as
+    nothing tells which is right."""
     unknown = HomologAssignment(origin=UNKNOWN, shade=None)
     boundaries = sorted(
         {region_start, region_end}
@@ -806,7 +807,7 @@ def _merge_lane_claims(
         block_out: dict[str, Any] = {"chr": chrom, "start": int(start), "end": int(end), "ps": None}
         for lane in ("hap1", "hap2"):
             other = "hap2" if lane == "hap1" else "hap1"
-            if len(coloured[lane]) == 1:
+            if len(set(coloured[lane])) == 1:
                 block_out[lane], block_out[f"{lane}_lineage"] = coloured[lane][0]
             else:
                 block_out[lane] = "0"

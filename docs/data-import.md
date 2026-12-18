@@ -1791,8 +1791,9 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 
 - Indication 1 (`indications`): the region of the newest `params_*.json` (`roi`), the parent the
   run traced (`affected_parent`) under `affected_parents`, and the PED's indexes under `indexes`.
-  The run does not record the inheritance model: set the indication's `inheritance_model`, and the
-  import records that parent and the index as affected or as proven carriers for the indication,
+  The run does not record the inheritance model: set the indication's `inheritance_model`. The
+  embryo calls read it and CoGA assumes none, so a complete `pgt` package without it is refused
+  (`package_indication_model_missing`). The import records that parent and the index as affected or as proven carriers for the indication,
   as the model asks (see the manifest below); a clinical status in the PED's sixth column wins.
 - Not imported: the embryo-only VCFs (`split_trio/extract_embryo/`), the pipeline's HTML plots and
   the `dashboard/` copies. The PCF segmentation is read from its table only: a run that only draws
