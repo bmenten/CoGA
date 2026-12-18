@@ -43,6 +43,9 @@ export type ApiFamilyRelationship = Schema.FamilyRelationshipOut;
 
 export type ApiFamilyRegionOfInterest = Schema.FamilyRegionOfInterestOut;
 
+// What the family is analysed for (family_indications), with its region of interest.
+export type ApiFamilyIndication = Schema.FamilyIndicationOut;
+
 export type ApiUserRef = Schema.UserRefOut;
 
 export type ApiFamilyStatusRef = Schema.FamilyStatusRef;

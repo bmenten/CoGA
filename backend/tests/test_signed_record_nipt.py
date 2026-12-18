@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
-from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
+from backend.app.schemas import FamilyIndicationOut, FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
 from backend.app.schemas.signed_record import SnapshotReportedVariant, SnapshotSampleQc, Unavailable
 from backend.app.schemas.signed_record_nipt import SnapshotNipt
 from backend.app.services.analysis_scope import AnalysisScope
@@ -161,7 +161,8 @@ def _context(rows: list[dict[str, Any]] | None = None) -> SimpleNamespace:
     )
 
 
-# The family's region of interest, as the family page has it and as its row in families holds it.
+# The region of interest of the family's indication, as the family page has it and as its row in
+# family_indications holds it.
 _ROI = FamilyRegionOfInterestOut(query="chr7:1-1000", label="GENEA locus", source="region", chr="chr7", start=1, end=1000)
 _ROI_ROW = {"roi_query": "chr7:1-1000", "roi_label": "GENEA locus", "roi_chr": "chr7", "roi_start": 1, "roi_end": 1000}
 
@@ -181,7 +182,7 @@ def _family(roi: FamilyRegionOfInterestOut | None = None, *, fetuses: tuple[str,
             *(FamilyMemberOut(sample_id=fetus, role="fetus", affected=False) for fetus in fetuses),
         ],
         metadata={"analyses": ["monogenic_nipt"]},
-        roi=roi,
+        indications=[FamilyIndicationOut(position=1, label=roi.label, roi_query=roi.query, roi=roi)] if roi else [],
     )
 
 
@@ -199,7 +200,8 @@ _PANEL_GENES = [("ENSG00000000001", "GENEQ"), ("GENEA", None), ("GENEB", None), 
 
 
 class _Session:
-    """Answers the family's analysis type and region of interest, its target-table sources,
+    """Answers the family's analysis type and its indication's region of interest (``roi``: its
+    row, None for no indication), its target-table sources,
     its small-variant reviews (variant id -> tags) and its NIPT's diagnostic panel (``panel``:
     False for none)."""
 
@@ -231,10 +233,17 @@ class _Session:
             return _Result([])
         if "sample_interval_track_sources" in sql:
             return _Result([{"sample_id": PLASMA, "filename": "cfdna.targets.tsv", "row_count": 5, "uploaded_at": _LOADED}])
-        if "FROM families" in sql:
+        if "FROM family_indications" in sql:
             return _Result(
-                [{"metadata": {"analyses": [self.analysis_type]} if self.analysis_type else {}, **self.roi}]
+                [{"id": "indication-1", "position": 1, "label": "GENEA locus", "roi_source": "region",
+                  "roi_assembly_id": None, "inheritance_model": None, **self.roi}]
+                if self.roi
+                else []
             )
+        if "FROM family_indication_members" in sql:
+            return _Result([])
+        if "FROM families" in sql:
+            return _Result([{"metadata": {"analyses": [self.analysis_type]} if self.analysis_type else {}}])
         if "FROM small_variant_reviews" in sql:
             return _Result(
                 [
@@ -875,7 +884,7 @@ async def test_without_a_roi_the_coverage_check_runs_over_no_region_and_notes_no
     monkeypatch: pytest.MonkeyPatch, roi_row: dict[str, Any] | None
 ) -> None:
     # The page's card then says there is no target region; no track is read, so none is named.
-    # A region of interest stored without its coordinates, or without its query, is none.
+    # An indication's region of interest stored without its coordinates, or without its query, is none.
     track_reads = _wire(monkeypatch, targets=[], coverage=_NOT_DEPTH)
     section = await _section([], _Session(roi=roi_row, panel=False))
     page = await nipt_service.get_family_nipt_coverage(session=None, family_id="NIPTFAM1", user=None)  # type: ignore[arg-type]

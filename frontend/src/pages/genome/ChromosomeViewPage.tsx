@@ -1,4 +1,5 @@
 import { structuralVariantAnalysisOf, variantAnalysisOf } from '../../lib/familyAnalyses';
+import { firstIndication, membersForIndication } from '../../lib/familyIndication';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -64,7 +65,13 @@ const ChromosomeViewPage: React.FC = () => {
 
   const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
-  const orderedMembers = useMemo(() => sortFamilyMembersProbandFirst(data?.members || []), [data?.members]);
+  // The view reads the family's indication: its region, its model and the members' statuses for
+  // its disorder, as the embryo calls do.
+  const indication = firstIndication(data);
+  const orderedMembers = useMemo(
+    () => sortFamilyMembersProbandFirst(membersForIndication(data?.members || [], indication)),
+    [data?.members, indication],
+  );
 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [trackVisibility, setTrackVisibility] = useState<ChromosomeTrackVisibility>({
@@ -373,13 +380,12 @@ const ChromosomeViewPage: React.FC = () => {
     setClampedRegion(center - targetSpan / 2, center + targetSpan / 2);
   };
 
-  const visibleRoi = useMemo(() => roiOnAssembly(data?.roi, assemblyId), [assemblyId, data?.roi]);
+  const visibleRoi = useMemo(() => roiOnAssembly(indication?.roi, assemblyId), [assemblyId, indication?.roi]);
   const phaseCorrections = useMemo(
     () => phaseCorrectionsFromMetadata(data?.metadata as Record<string, unknown> | undefined),
     [data?.metadata],
   );
-  const inheritanceModel = (data?.metadata?.pgt as { inheritance_model?: string | null } | undefined)
-    ?.inheritance_model;
+  const inheritanceModel = indication?.inheritance_model;
 
   const chromosomeRoiRange = useMemo(() => {
     if (!visibleRoi || !chromInfo?.size) return null;

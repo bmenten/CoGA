@@ -41,7 +41,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
+from backend.app.schemas import FamilyIndicationOut, FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
 from backend.app.services import clickhouse_interval_tracks, mitochondrial_analysis, nipt_service
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
@@ -466,9 +466,16 @@ async def _nipt_coverage(monkeypatch: pytest.MonkeyPatch, store: _CoverageStore)
             ),
         ],
         metadata={"analyses": ["monogenic_nipt"]},
-        roi=FamilyRegionOfInterestOut(
-            query="1:1000-2000", label="ROI", source="region", chr="1", start=1000, end=2000
-        ),
+        indications=[
+            FamilyIndicationOut(
+                position=1,
+                label="ROI",
+                roi_query="1:1000-2000",
+                roi=FamilyRegionOfInterestOut(
+                    query="1:1000-2000", label="ROI", source="region", chr="1", start=1000, end=2000
+                ),
+            )
+        ],
     )
     samples = {"FATHER1": "uuid-father", "CFDNA1": "uuid-cfdna"}
 

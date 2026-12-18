@@ -5,6 +5,8 @@ import { describe, expect, it, vi, type Mock } from 'vitest';
 import GenomeOverviewPage from '../GenomeOverviewPage';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { indicationsAt } from '../../../test/familyIndication';
+import type { ApiFamilyIndication } from '../../../lib/apiTypes';
 
 const sidebarSpy = vi.fn();
 const workspaceSpy = vi.fn();
@@ -106,14 +108,14 @@ const failure = () => Promise.reject(Object.assign(new Error('HTTP 500'), { resp
  */
 const serve = ({
   members,
-  roi,
+  indications = [],
   chromosomes = NUCLEAR.map((chr) => ({ chr, size: 1000 })),
   samples = {},
   lengthsReply = () => Promise.resolve({ data: chromosomes }),
   availabilityReply = () => Promise.resolve({ data: { samples } }),
 }: {
   members: Array<typeof PROBAND>;
-  roi?: Record<string, unknown> | null;
+  indications?: ApiFamilyIndication[];
   chromosomes?: Array<{ chr: string; size: number }>;
   samples?: Record<string, ReturnType<typeof tracks>>;
   lengthsReply?: () => Promise<unknown>;
@@ -121,7 +123,7 @@ const serve = ({
 }) => {
   (api.get as unknown as Mock).mockImplementation((url: string) => {
     if (url === '/families/F1') {
-      return Promise.resolve({ data: { family_id: 'F1', members, projects: ['p1'], roi } });
+      return Promise.resolve({ data: { family_id: 'F1', members, projects: ['p1'], indications } });
     }
     if (url === '/chromosomes/GRCh38') return lengthsReply();
     if (url.startsWith('/families/F1/track-availability?')) return availabilityReply();
@@ -156,7 +158,7 @@ describe('GenomeOverviewPage', () => {
         PROBAND,
         { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
       ],
-      roi: {
+      indications: indicationsAt({
         query: 'GENE-X',
         label: 'GENE-X',
         source: 'gene',
@@ -164,7 +166,7 @@ describe('GenomeOverviewPage', () => {
         chr: 'X',
         start: 250,
         end: 400,
-      },
+      }),
       samples: { PROBAND: EVERY_TRACK, SIB: tracks('coverage'), DAD: tracks() },
     });
 
@@ -203,7 +205,7 @@ describe('GenomeOverviewPage', () => {
   });
 
   it('navigates to a chromosome region when genome workspace requests a regional jump', async () => {
-    serve({ members: [PROBAND], roi: null, samples: { PROBAND: EVERY_TRACK } });
+    serve({ members: [PROBAND], indications: [], samples: { PROBAND: EVERY_TRACK } });
     renderPage('/families/F1/genome?chrom=2&project_id=p1&type=DEL');
 
     await waitFor(() => expect(screen.getByTestId('genome-workspace')).toBeInTheDocument());
@@ -226,7 +228,7 @@ describe('GenomeOverviewPage', () => {
     let lengthRequests = 0;
     serve({
       members: [PROBAND],
-      roi: null,
+      indications: [],
       lengthsReply: () => {
         lengthRequests += 1;
         return failure();

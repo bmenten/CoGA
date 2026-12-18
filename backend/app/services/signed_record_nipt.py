@@ -27,8 +27,9 @@ backend (``nipt_service``, ``nipt_quality_checks``), not by the browser:
   does not read as depth, with what the check ran for (``coverage_notes``, the owner's
   decision of 2026-10-28). The check depends on the gene or panel the page's search
   gives it, which the sign-out is not told: the sign-out runs it as the page runs it without a
-  gene or panel, over the family's region of interest, the page's view on opening. Null with a
-  per-target table, whose targets the check reads instead (``target_coverage``).
+  gene or panel, over the regions of interest of the family's indications, the page's view on
+  opening. Null with a per-target table, whose targets the check reads instead
+  (``target_coverage``).
 
 The Sample QC's NIPT checks (paternity, fetal sex from the paternal X, the category
 distribution, the parents' sex) and their notes are in the record's ``sample_qc``, read from
@@ -52,6 +53,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .family_analysis_types import family_analysis_types
+from .family_indications import read_family_indications
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import analysis_members
 from .hash_chain import canonical_hash
@@ -76,7 +78,6 @@ from .nipt_analysis import (
     OVERDISPERSION,
     NiptQualityThresholds,
 )
-from .nipt_coverage import TargetRegion
 from .nipt_quality_checks import NiptQualityChecks, nipt_quality_checks
 from .nipt_service import (
     NiptClassifiedVariant,
@@ -85,11 +86,11 @@ from .nipt_service import (
     NiptFamilyRecord,
     SharedNiptAnalysis,
     get_family_nipt_record,
+    indication_target_regions,
     nipt_analysis_key,
     nipt_coverage_notes,
     nipt_coverage_source,
     nipt_panel_target_regions,
-    roi_target_region,
 )
 from .analysis_gene_panel import AnalysisGenePanel, load_analysis_gene_panel
 from .nipt_qc_gate import fetal_read_depth
@@ -136,16 +137,6 @@ from ..schemas.signed_record_nipt import (
 _FAMILY_METADATA_SQL = text(
     """
     SELECT metadata
-    FROM families
-    WHERE id = CAST(:family_uuid AS uuid)
-    """
-)
-
-# The family's region of interest, as the family page reads it (metadata_service: a ROI is set
-# when it has a query).
-_FAMILY_ROI_SQL = text(
-    """
-    SELECT roi_query, roi_label, roi_chr, roi_start, roi_end
     FROM families
     WHERE id = CAST(:family_uuid AS uuid)
     """
@@ -273,25 +264,6 @@ async def _target_tables(
     ]
 
 
-async def _family_roi_region(session: AsyncSession, context: FamilyMetadataContext) -> TargetRegion | None:
-    """The family's region of interest as the coverage check's region when no gene or panel is
-    given (``nipt_service.roi_target_region``); None when the family has none."""
-    row = (
-        await session.execute(_FAMILY_ROI_SQL, {"family_uuid": context.family_uuid})
-    ).mappings().first()
-    if not row or not row.get("roi_query"):
-        return None
-    if row.get("roi_chr") is None or row.get("roi_start") is None or row.get("roi_end") is None:
-        return None
-    return roi_target_region(
-        query=str(row["roi_query"]),
-        label=row.get("roi_label") or None,
-        chrom=str(row["roi_chr"]),
-        start=int(row["roi_start"]),
-        end=int(row["roi_end"]),
-    )
-
-
 async def _coverage_notes(
     session: AsyncSession,
     context: FamilyMetadataContext,
@@ -301,20 +273,19 @@ async def _coverage_notes(
 ) -> SnapshotNiptCoverageNotes | None:
     """The notes of the coverage check over the plasma's coverage tracks, as the NIPT page shows
     them for the analysis's diagnostic panel, or, without one (or with one whose genes have no
-    loci on the assembly), for no gene and no panel: over the family's region of interest, none
-    without one. None when the plasma has a per-target coverage table: the check reads its
-    targets instead."""
+    loci on the assembly), for no gene and no panel: over the regions of interest of the family's
+    indications, none without one. None when the plasma has a per-target coverage table: the
+    check reads its targets instead."""
     if analysis.summary.target_coverage is not None:
         return None
     # As the page reads a panel (nipt_service._resolve_nipt_target_regions): its genes' loci and
-    # regions, else, when they give none, the family's region of interest.
+    # regions, else, when they give none, the regions of interest of the family's indications.
     regions = await nipt_panel_target_regions(session, context, panel.panel_id) if panel is not None else []
     if not regions:
-        roi = await _family_roi_region(session, context)
-        regions = [roi] if roi is not None else []
+        regions = indication_target_regions(await read_family_indications(session, context.family_uuid))
     return SnapshotNiptCoverageNotes(
-        # What the check ran for: the analysis's diagnostic panel, else the family's region of
-        # interest.
+        # What the check ran for: the analysis's diagnostic panel, else the regions of interest of
+        # the family's indications.
         gene=None,
         panel=panel.panel_id if panel is not None else None,
         regions=[

@@ -115,7 +115,7 @@ async def test_family_metadata_context_uses_family_members_for_project_scoped_sa
     assert context.project_ids == [PROJECT, OTHER_PROJECT]
     assert context.sample_name_to_uuid == {"PROBAND": "sample-proband"}
     assert context.sample_uuid_to_name == {"sample-proband": "PROBAND"}
-    assert context.roi is None
+    assert context.indication_loci == ()
     # The project asked for decides the assembly.
     assert (context.assembly_id, context.assembly_name) == ("assembly-uuid", "GRCh38")
     assert session.calls[-1][1] == {"project_id": PROJECT}
@@ -161,8 +161,8 @@ async def test_a_project_of_the_family_the_user_cannot_see_is_refused_before_any
 
 
 @pytest.mark.asyncio
-async def test_family_metadata_context_carries_the_families_roi(monkeypatch: pytest.MonkeyPatch) -> None:
-    _family_is(monkeypatch, project_ids=[PROJECT], roi_chr="chr7", roi_start=117_480_000, roi_end=117_670_000)
+async def test_family_metadata_context_carries_its_indications_loci(monkeypatch: pytest.MonkeyPatch) -> None:
+    _family_is(monkeypatch, project_ids=[PROJECT], indication_loci=[["chr7", 117_480_000, 117_670_000]])
 
     context = await build_family_metadata_context(
         _FamilySession(),  # type: ignore[arg-type]
@@ -171,7 +171,7 @@ async def test_family_metadata_context_carries_the_families_roi(monkeypatch: pyt
         project_id=PROJECT,
     )
 
-    assert context.roi == ("chr7", 117_480_000, 117_670_000)
+    assert context.indication_loci == (("chr7", 117_480_000, 117_670_000),)
 
 
 @pytest.mark.asyncio

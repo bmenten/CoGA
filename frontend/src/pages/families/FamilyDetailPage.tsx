@@ -1,6 +1,6 @@
 import { useStructuralVariantAnalysis, useVariantAnalysis } from './useVariantAnalysis';
 import { analysisLabel, analysisQuery } from '../../lib/familyAnalyses';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useParams, Link, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -8,8 +8,9 @@ import MonarchPhenotypeMatchPanel from './MonarchPhenotypeMatchPanel';
 import { phaseCorrectionsFromMetadata } from '../../lib/haplotypePhaseCorrections';
 import { useEmbryoSegregation } from '../../lib/useEmbryoSegregation';
 import FamilyMembersCard from './FamilyMembersCard';
+import FamilyIndicationCard from './FamilyIndicationCard';
+import { firstIndication, membersForIndication } from '../../lib/familyIndication';
 import type {
-  ApiFamilyRecord,
   ApiHpoAnnotation,
   ApiSmallVariantReviewSummary,
 } from '../../lib/apiTypes';
@@ -20,17 +21,16 @@ import { useFamilyDataPresence } from './familyDataPresence';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import { isAdmin } from '../../lib/auth';
-import { getErrorMessage } from '../../lib/errorMessage';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import { getTagDefinitionMap } from './smallVariantTags';
 import { getReviewTagStyle } from './smallVariantResultUtils';
 import { useFamilyReviewTags } from './smallVariantReview';
 import { isMonogenicNipt as holdsMonogenicNipt } from './niptClassification';
-import { formatRegion, getReviewSummaryTags, taggedVariantsPath } from './familyDetailHelpers';
+import { getReviewSummaryTags, taggedVariantsPath } from './familyDetailHelpers';
 import { PipelineRunsPanels } from './PipelineSettingsPanel';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';
-import { familyQueryKey, familyTrackKey, useFamilyRecord } from '../../lib/useFamilyRecord';
+import { familyTrackKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 
 interface FamilyDetailPageProps {
   /**
@@ -83,8 +83,9 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     [location.search],
   );
   const userIsAdmin = isAdmin();
-  // Setting the ROI (PUT /families/{id}/roi) is an administrator's, like editing the members.
-  const canEditRoi = userIsAdmin;
+  // Editing the indication (PUT /families/{id}/indications) is an administrator's, like editing
+  // the members.
+  const canEditIndication = userIsAdmin;
   const queryClient = useQueryClient();
   // Haplotype lineage colours and embryo segregation depend on the pedigree roles and
   // affected status. Those queries never go stale on their own (staleTime: Infinity), so
@@ -97,11 +98,6 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
       queryClient.invalidateQueries({ queryKey: familyTrackKey(familyId, 'genome-haplotypes') }),
       queryClient.invalidateQueries({ queryKey: ['pgt-analysis', familyId] }),
     ]);
-  const [roiInput, setRoiInput] = useState('');
-  const [roiBusy, setRoiBusy] = useState(false);
-  const [roiStatus, setRoiStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(
-    null,
-  );
   const {
     data,
     isLoading,
@@ -217,6 +213,11 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     () => phaseCorrectionsFromMetadata(data?.metadata as Record<string, unknown> | undefined),
     [data?.metadata],
   );
+  const indication = firstIndication(data);
+  const indicationMembers = useMemo(
+    () => membersForIndication(data?.members ?? [], indication),
+    [data?.members, indication],
+  );
   const {
     byEmbryo: embryoSegregation,
     isError: segregationFailed,
@@ -224,10 +225,9 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     retry: retrySegregation,
   } = useEmbryoSegregation({
     familyId: data?.family_id ?? '',
-    roi: data?.roi ?? null,
-    members: data?.members ?? [],
-    inheritanceModel: (data?.metadata?.pgt as { inheritance_model?: string } | undefined)
-      ?.inheritance_model,
+    roi: indication?.roi ?? null,
+    members: indicationMembers,
+    inheritanceModel: indication?.inheritance_model,
     phaseCorrections,
   });
   // A PGT case: phased markers across the ROI only exist where embryos were analysed.
@@ -246,15 +246,6 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     () => Object.keys(hpoAnnotationsBySample),
     [hpoAnnotationsBySample],
   );
-
-  useEffect(() => {
-    setRoiInput(data?.roi?.query ?? '');
-  }, [data?.roi?.query]);
-
-  useEffect(() => {
-    setRoiStatus(null);
-    setRoiBusy(false);
-  }, [familyId]);
 
   if (isLoading) {
     return (
@@ -302,35 +293,6 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
       />
     );
   }
-
-  const saveRoi = async (clear = false) => {
-    if (!familyId) return;
-    setRoiBusy(true);
-    setRoiStatus(null);
-    try {
-      const response = await api.put(apiPath`/families/${familyId}/roi`, {
-        query: clear ? '' : roiInput,
-        project_id: projectId,
-      });
-      const updatedFamily = response.data as ApiFamilyRecord;
-      queryClient.setQueryData(familyQueryKey(familyId), updatedFamily);
-      await queryClient.invalidateQueries({ queryKey: ['families'] });
-      setRoiInput(updatedFamily.roi?.query ?? '');
-      setRoiStatus({
-        tone: 'success',
-        message: clear
-          ? 'Family ROI cleared.'
-          : `Family ROI saved for ${updatedFamily.roi?.label ?? 'the selected locus'}.`,
-      });
-    } catch (error) {
-      setRoiStatus({
-        tone: 'error',
-        message: getErrorMessage(error, 'Failed to update the family ROI.'),
-      });
-    } finally {
-      setRoiBusy(false);
-    }
-  };
 
   return (
     <div
@@ -492,87 +454,14 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
             </nav>
           </article>
 
-          <article className="surface-card-flat family-workspace-card family-workspace-card--roi">
-            <div className="family-workspace-card-head">
-              {/* With a region set the card says so on the title line and stops there —
-                  it is a one-line fact, not a section. */}
-              <div className="family-roi-headline">
-                <h2 className="section-title">Region of interest</h2>
-                {data.roi ? (
-                  <Link
-                    to={routePath`/families/${data.family_id}/chromosome/${data.roi.chr}?start=${Math.max(
-                      0,
-                      data.roi.start - 1_000_000,
-                    )}&end=${data.roi.end + 1_000_000}${raw(
-                      projectId ? `&project_id=${encodeURIComponent(projectId)}` : '',
-                    )}`}
-                    className="family-roi-link"
-                    title={`Open ${data.roi.label} in chromosome view`}
-                  >
-                    {data.roi.label}
-                    <span className="family-roi-region"> · {formatRegion(data.roi)}</span>
-                  </Link>
-                ) : (
-                  <span className="family-workspace-card-subtitle">
-                    No region of interest set
-                  </span>
-                )}
-                {/* Phased markers only exist for a PGT case, so the review link only
-                    appears where there is something to review. */}
-                {data.roi && hasEmbryos && (
-                  <Link
-                    to={routePath`/families/${data.family_id}/roi-markers${raw(
-                      projectId ? `?project_id=${encodeURIComponent(projectId)}` : '',
-                    )}`}
-                    className="family-roi-link family-roi-markers-link"
-                    title="Review all phased markers across the ROI ± 1 Mb"
-                  >
-                    Review ROI markers →
-                  </Link>
-                )}
-              </div>
-            </div>
-            {canEditRoi && (
-              <div className="family-roi-admin">
-                <div className="family-roi-edit">
-                  <input
-                    type="text"
-                    value={roiInput}
-                    onChange={(e) => setRoiInput(e.target.value)}
-                    placeholder="Gene or locus (e.g. BRCA1)"
-                    disabled={roiBusy}
-                    aria-label="Region of interest gene or locus"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => saveRoi(false)}
-                    disabled={roiBusy || roiInput.trim().length === 0}
-                  >
-                    Save
-                  </button>
-                  {data.roi && (
-                    <button
-                      type="button"
-                      className="button-ghost"
-                      onClick={() => saveRoi(true)}
-                      disabled={roiBusy}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                {roiStatus && (
-                  <div
-                    className={`status-note ${
-                      roiStatus.tone === 'success' ? 'status-note--success' : 'status-note--error'
-                    }`}
-                  >
-                    {roiStatus.message}
-                  </div>
-                )}
-              </div>
-            )}
-          </article>
+          <FamilyIndicationCard
+            key={data.family_id}
+            family={data}
+            projectId={projectId}
+            canEdit={canEditIndication}
+            hasEmbryos={hasEmbryos}
+            onSaved={invalidatePedigreeDependentQueries}
+          />
         </div>
       </section>
 

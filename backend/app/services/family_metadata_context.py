@@ -31,8 +31,9 @@ class FamilyMetadataContext:
     relationship_rows: list[dict[str, Any]] = field(default_factory=list)
     # The parents' phase switches the haplotype blocks undid (haplotype_phase_correction).
     phase_corrections: list[dict[str, Any]] = field(default_factory=list)
-    # The family's region of interest as (chromosome, start, end), when it has one.
-    roi: tuple[str, int, int] | None = None
+    # Each of the family's indications' resolved regions of interest as (chromosome, start, end),
+    # in order (family_indications).
+    indication_loci: tuple[tuple[str, int, int], ...] = ()
     # Which of the family's analyses its variants are read and reviewed for (analysis_scope.py).
     scope: AnalysisScope = WHOLE_FAMILY_SCOPE
     # The family's ``families.metadata``: its analyses and their package records.
@@ -258,10 +259,8 @@ async def build_family_metadata_context(
         phase_corrections=corrections_from_metadata(
             family_metadata.get(PHASE_CORRECTIONS_KEY) if isinstance(family_metadata, dict) else None
         ),
-        roi=(
-            (str(family_row["roi_chr"]), int(family_row["roi_start"]), int(family_row["roi_end"]))
-            if family_row.get("roi_chr") and family_row.get("roi_start") is not None and family_row.get("roi_end") is not None
-            else None
+        indication_loci=tuple(
+            (str(chrom), int(start), int(end)) for chrom, start, end in family_row.get("indication_loci") or []
         ),
         sample_uuid_to_name=sample_uuid_to_name,
         sample_name_to_uuid=sample_name_to_uuid,

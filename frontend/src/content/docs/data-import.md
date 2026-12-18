@@ -22,7 +22,8 @@ family in it by hand, and add, change and remove a family's HPO terms; a viewer,
 project, can do neither. A superuser can do both in every project, and imports packages: a new family,
 or the missing datasets of an existing one (*Update*). Only administrators upload a PED file, replace an
 existing family (with a PED file, the family builder or a package import with *Overwrite*), edit an
-existing family's members or structure, set the region of interest, and upload single data files.
+existing family's members or structure, set the family's indication (its region of interest, its
+inheritance model and the members' statuses for it), and upload single data files.
 
 **Replacing a family** with a PED file or the family builder deletes its small and structural variants,
 once the family has been saved again. A replacement refused before then leaves the family and its
@@ -411,7 +412,8 @@ its index as the index (`metadata.pgt.indexes`). Set the inheritance model
 Under AR, when the index is the couple's affected child, the other parent is recorded as a proven
 carrier too: both parents of an affected child are obligate carriers. Validation lists each status it
 derived. A status you record for the member under `family.members` (or, for the added index, under
-`family.add_members`) wins.
+`family.add_members`) wins. The import writes the region, the model and these statuses into the
+family's indication, which the embryo calls read.
 
 The rest of a PGT package:
 
@@ -833,8 +835,8 @@ Paraphase results are replaced.
   family VCF without a `#CHROM` line naming its samples is an error too
   (`dataset_vcf_no_sample_columns`): no member's genotypes can be read from it.
 - A manifest's `roi` (a gene, or a region such as `chr7:117480025-117668665`) is looked up in the
-  assembly of the import's project, or of the existing family. One the import does not find clears the
-  family's region of interest, so no embryo is called at a region the package does not name. The import
+  assembly of the import's project, or of the existing family. One the import does not find leaves the
+  family's indication without a region, so no embryo is called at a region the package does not name. The import
   warns (`manifest_roi_unresolved`) and names the region it cleared: set it on the family page. The dry
   run gives the same warning ahead; with no project and no existing family to look it up in, it says
   the region was not checked (`manifest_roi_not_checked`). A family that holds another analysis keeps

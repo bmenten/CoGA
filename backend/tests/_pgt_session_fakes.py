@@ -1,17 +1,67 @@
 """A Postgres session for the PGT analysis's unit tests (``pgt_analysis.family_pgt_analysis``
-reads the family's ROI and inheritance model, and the record of each member's haplotype
-blocks): it answers each statement by a fragment of its SQL and records what ran. Used by
+reads the family's indication, its ROI, inheritance model and members' statuses, and the record
+of each member's haplotype blocks): it answers each statement by a fragment of its SQL and
+records what ran; ``indication_answers`` gives the answers of an indication. Used by
 ``test_pgt_analysis.py``, ``test_outdated_haplotype_blocks.py`` and
 ``test_haplotype_block_builder_chrx.py``. Synthetic rows only.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from backend.tests._query_results import MappingRows
 
-__all__ = ["AnsweringSession", "MappingRows"]
+__all__ = ["AnsweringSession", "MappingRows", "indication_answers"]
+
+# The fragments of the statements that read a family's indications and their members
+# (``family_indications.read_family_indications``).
+INDICATIONS_SQL = "FROM family_indications"
+INDICATION_MEMBERS_SQL = "FROM family_indication_members"
+
+
+def indication_answers(
+    roi: Mapping[str, Any] | None,
+    *,
+    model: str | None = None,
+    members: Iterable[Mapping[str, Any]] = (),
+    roles: Mapping[str, str] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """The answers of a family with one indication: its region (``roi_query``, ``roi_label``,
+    ``roi_source``, ``roi_chr``, ``roi_start``, ``roi_end``; None for none), its inheritance
+    ``model``, and ``members`` (rows with ``sample_id`` and their statuses, as a context's sample
+    rows) with each one's PGT role in ``roles``."""
+    region = dict(roi or {})
+    return {
+        INDICATIONS_SQL: [
+            {
+                "id": "indication-1",
+                "position": 1,
+                "label": region.get("roi_label") or region.get("roi_query") or "Indication",
+                "roi_query": region.get("roi_query"),
+                "roi_label": region.get("roi_label"),
+                "roi_source": region.get("roi_source"),
+                "roi_assembly_id": None,
+                "roi_chr": region.get("roi_chr"),
+                "roi_start": region.get("roi_start"),
+                "roi_end": region.get("roi_end"),
+                "inheritance_model": model,
+            }
+        ],
+        INDICATION_MEMBERS_SQL: [
+            {
+                "indication_id": "indication-1",
+                "sample_id": member["sample_id"],
+                "clinical_status": member.get("clinical_status") or "unknown",
+                "carrier_status": member.get("carrier_status") or "unknown",
+                "carrier_type": member.get("carrier_type"),
+                "carrier_evidence": member.get("carrier_evidence") or {},
+                "pgt_role": (roles or {}).get(str(member["sample_id"])),
+            }
+            for member in members
+        ],
+    }
 
 
 class AnsweringSession:

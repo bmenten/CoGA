@@ -38,13 +38,6 @@ CREATE TABLE families (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id text NOT NULL,
     pedigree text,
-    roi_query text,
-    roi_label text,
-    roi_source text,
-    roi_assembly_id uuid,
-    roi_chr text,
-    roi_start bigint,
-    roi_end bigint,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
     status_id uuid,
@@ -52,8 +45,6 @@ CREATE TABLE families (
     reviewed_by_id uuid,
     CONSTRAINT families_pkey PRIMARY KEY (id),
     CONSTRAINT families_family_id_key UNIQUE (family_id),
-    CONSTRAINT families_roi_source_check CHECK ((roi_source = ANY (ARRAY['gene'::text, 'region'::text]))),
-    CONSTRAINT families_roi_assembly_id_fkey FOREIGN KEY (roi_assembly_id) REFERENCES assemblies(id) ON DELETE SET NULL,
     CONSTRAINT families_status_id_fkey FOREIGN KEY (status_id) REFERENCES family_statuses(id) ON DELETE SET NULL,
     CONSTRAINT families_assigned_to_id_fkey FOREIGN KEY (assigned_to_id) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT families_reviewed_by_id_fkey FOREIGN KEY (reviewed_by_id) REFERENCES users(id) ON DELETE SET NULL
@@ -62,7 +53,6 @@ CREATE TABLE families (
 CREATE INDEX idx_families_status_id ON families USING btree (status_id);
 CREATE INDEX idx_families_assigned_to_id ON families USING btree (assigned_to_id);
 CREATE INDEX idx_families_reviewed_by_id ON families USING btree (reviewed_by_id);
-CREATE INDEX idx_families_roi_assembly_id ON families USING btree (roi_assembly_id) WHERE (roi_assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- samples
@@ -107,6 +97,61 @@ CREATE TABLE family_members (
 );
 
 CREATE INDEX idx_family_members_sample_id ON family_members USING btree (sample_id);
+
+-- ---------------------------------------------------------------------------
+-- family_indications: what the family is analysed for, each with its own region of interest
+-- (resolved on the assembly when the query names a gene or a region; the locus stays empty while
+-- it does not resolve), and in a PGT family its inheritance model. The embryo calls read the
+-- indication and its members' statuses (family_indication_members), never family_members'.
+-- ---------------------------------------------------------------------------
+CREATE TABLE family_indications (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    family_id uuid NOT NULL,
+    position integer NOT NULL,
+    label text NOT NULL,
+    roi_query text,
+    roi_label text,
+    roi_source text,
+    roi_assembly_id uuid,
+    roi_chr text,
+    roi_start bigint,
+    roi_end bigint,
+    inheritance_model text,
+    CONSTRAINT family_indications_pkey PRIMARY KEY (id),
+    CONSTRAINT family_indications_family_position_key UNIQUE (family_id, position),
+    CONSTRAINT family_indications_id_family_key UNIQUE (id, family_id),
+    CONSTRAINT family_indications_position_check CHECK ((position >= 1)),
+    CONSTRAINT family_indications_roi_source_check CHECK ((roi_source = ANY (ARRAY['gene'::text, 'region'::text]))),
+    CONSTRAINT family_indications_inheritance_model_check CHECK ((inheritance_model = ANY (ARRAY['AD'::text, 'AR'::text, 'XLD'::text, 'XLR'::text, 'mitochondrial'::text]))),
+    CONSTRAINT family_indications_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+    CONSTRAINT family_indications_roi_assembly_id_fkey FOREIGN KEY (roi_assembly_id) REFERENCES assemblies(id) ON DELETE SET NULL
+);
+
+CREATE INDEX idx_family_indications_roi_assembly_id ON family_indications USING btree (roi_assembly_id) WHERE (roi_assembly_id IS NOT NULL);
+
+-- ---------------------------------------------------------------------------
+-- family_indication_members: a member's statuses for one indication's disorder, and its role in
+-- that indication's PGT analysis (the affected parent, or an index). No row is unknown.
+-- ---------------------------------------------------------------------------
+CREATE TABLE family_indication_members (
+    indication_id uuid NOT NULL,
+    family_id uuid NOT NULL,
+    sample_id uuid NOT NULL,
+    clinical_status text DEFAULT 'unknown'::text NOT NULL,
+    carrier_status text DEFAULT 'unknown'::text NOT NULL,
+    carrier_type text,
+    carrier_evidence jsonb DEFAULT '{}'::jsonb NOT NULL,
+    pgt_role text,
+    CONSTRAINT family_indication_members_pkey PRIMARY KEY (indication_id, sample_id),
+    CONSTRAINT family_indication_members_carrier_status_check CHECK ((carrier_status = ANY (ARRAY['unknown'::text, 'not_carrier'::text, 'carrier'::text]))),
+    CONSTRAINT family_indication_members_carrier_type_check CHECK ((carrier_type = ANY (ARRAY['obligate'::text, 'proven'::text, 'reported'::text, 'inferred'::text]))),
+    CONSTRAINT family_indication_members_clinical_status_check CHECK ((clinical_status = ANY (ARRAY['unknown'::text, 'unaffected'::text, 'affected'::text]))),
+    CONSTRAINT family_indication_members_pgt_role_check CHECK ((pgt_role = ANY (ARRAY['affected_parent'::text, 'index'::text]))),
+    CONSTRAINT family_indication_members_indication_fkey FOREIGN KEY (indication_id, family_id) REFERENCES family_indications(id, family_id) ON DELETE CASCADE,
+    CONSTRAINT family_indication_members_member_fkey FOREIGN KEY (family_id, sample_id) REFERENCES family_members(family_id, sample_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_family_indication_members_member ON family_indication_members USING btree (family_id, sample_id);
 
 -- ---------------------------------------------------------------------------
 -- family_projects

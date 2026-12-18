@@ -134,8 +134,8 @@ from .nipt_views import (
     diagnostic_annotation,
     hidden_as_recurrent,
     nipt_analysis_key,
+    indication_target_regions,
     nipt_coverage_source,
-    roi_target_region,
     select_diagnostic_candidates,
 )
 from .panel_use_audit import record_family_panel_use
@@ -221,6 +221,7 @@ __all__ = [
     "get_family_nipt_summary_with_artifacts",
     "get_family_nipt_variants",
     "hidden_as_recurrent",
+    "indication_target_regions",
     "listed_artifact_protection",
     "nipt_analysis_key",
     "nipt_counterparts",
@@ -229,7 +230,6 @@ __all__ = [
     "nipt_panel_target_regions",
     "paternal_carrier_protection",
     "restored_site_depths",
-    "roi_target_region",
     "run_family_nipt_analysis",
     "select_diagnostic_candidates",
     "set_family_nipt_diagnostic_panel",

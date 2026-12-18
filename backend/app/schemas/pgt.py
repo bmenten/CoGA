@@ -20,7 +20,7 @@ PgtQcFlank = Literal["left", "right"]
 
 
 class PgtRegionOfInterestOut(BaseModel):
-    """The family's region of interest, as set on the family page: the embryos are called there."""
+    """The indication's region of interest, as set on the family page: the embryos are called there."""
 
     query: str
     label: str
@@ -39,7 +39,7 @@ class PgtWindowOut(BaseModel):
 
 
 class PgtInheritanceModelOut(BaseModel):
-    # As recorded for the family (``metadata.pgt.inheritance_model``); None when none is.
+    # As recorded for the indication (``family_indications.inheritance_model``); None when none is.
     recorded: Optional[str] = None
     # The model the calls used: the recorded one, or assumed (AR when a member is marked a
     # carrier, AD otherwise).

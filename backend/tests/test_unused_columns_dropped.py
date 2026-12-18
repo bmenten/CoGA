@@ -7,7 +7,6 @@
 - ClickHouse: the variant tables are created without lifted-over positions, a sample type, the
   annotation index's transcript, SIFT and PolyPhen arrays and the SV calls' ``calls.gq``, and no
   writer names one.
-- A manifest's ROI the import cannot resolve writes nothing to the family's metadata.
 
 All values are synthetic.
 """
@@ -27,7 +26,6 @@ from backend.app.core.clickhouse import _parse_insert_query
 from backend.app.core.postgres import _split_sql_script
 from backend.app.services import clickhouse_variant_storage as cvs
 from backend.app.services.analysis_scope import AnalysisScope
-from backend.app.services import family_package_roi
 from backend.app.services.signout_reviews import read_signout_reviews, reported_structural_variants
 from backend.tests._signed_record_fixture import json_of
 from backend.app.services import structural_variant_review_pg as svr
@@ -171,37 +169,6 @@ def test_an_sv_review_is_read_without_the_key() -> None:
 
     assert row is not None and row["variant_id"] == "1-30000-31000-DEL---"
     assert "FROM structural_variant_reviews" in session.sql[0] and "variant_key" not in session.sql[0]
-
-
-# --- The manifest's ROI ------------------------------------------------------------------------
-
-
-def _bundle(roi: str) -> Any:
-    return types.SimpleNamespace(manifest=types.SimpleNamespace(roi=roi, metadata={}))
-
-
-_FAMILY = types.SimpleNamespace(family_uuid="00000000-0000-0000-0000-00000000f001", assembly_id="00000000-0000-0000-0000-0000000000a1")
-
-
-def test_an_roi_the_import_cannot_resolve_writes_nothing_to_the_familys_metadata() -> None:
-    # No gene of the assembly has the name: nothing is written to the family's metadata, which no
-    # screen or check read. (Its region of interest is cleared, and the import warns of it:
-    # test_manifest_roi_unresolved.py.)
-    session = _Session([])
-    asyncio.run(family_package_roi._apply_manifest_roi(session, bundle=_bundle("NOT_A_GENE"), context=_FAMILY))
-
-    [update] = [sql for sql in session.sql if "families" in sql and not sql.startswith("SELECT")]
-    assert update.startswith("UPDATE families SET roi_query = :query") and "metadata" not in update
-    assert "unresolved_roi" not in " ".join(session.sql)
-
-
-def test_an_roi_the_import_resolves_is_the_familys() -> None:
-    session = _Session([])
-    asyncio.run(family_package_roi._apply_manifest_roi(session, bundle=_bundle("chr1:1000-2000"), context=_FAMILY))
-
-    [update] = [sql for sql in session.sql if sql.startswith("UPDATE families")]
-    assert "SET roi_query = :query" in update and "metadata" not in update
-    assert session.params[-1]["chr"] == "1" and (session.params[-1]["start"], session.params[-1]["end"]) == (1000, 2000)
 
 
 # --- ClickHouse: the tables and their writers ----------------------------------------------------

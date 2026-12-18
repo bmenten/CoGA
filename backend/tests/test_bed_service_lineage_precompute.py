@@ -65,10 +65,12 @@ def test_lineage_hash_holds_each_members_sex():
     assert recorded != bed_service._lineage_hash(_ctx(sample_rows=rows))
 
 
-def test_lineage_hash_holds_the_roi_only_for_a_family_with_a_relative_of_unknown_degree():
-    # A relative of unknown degree is read at the ROI, so moving the ROI makes its
+def test_lineage_hash_holds_the_rois_only_for_a_family_with_a_relative_of_unknown_degree():
+    # A relative of unknown degree is read at an indication's ROI, so moving the ROI makes its
     # colours stale; a family without one keeps its fingerprint.
-    assert bed_service._lineage_hash(_ctx()) == bed_service._lineage_hash(_ctx(roi=("chr7", 1_000, 2_000)))
+    assert bed_service._lineage_hash(_ctx()) == bed_service._lineage_hash(
+        _ctx(indication_loci=(("chr7", 1_000, 2_000),))
+    )
     relative = {
         "relationship_type": "relative",
         "sample_id_a": "MOM",
@@ -78,8 +80,8 @@ def test_lineage_hash_holds_the_roi_only_for_a_family_with_a_relative_of_unknown
     }
     linked = _ctx().relationship_rows + [relative]
     hashes = {
-        bed_service._lineage_hash(_ctx(relationship_rows=linked, roi=roi))
-        for roi in (None, ("chr7", 1_000, 2_000), ("chr7", 1_000, 3_000))
+        bed_service._lineage_hash(_ctx(relationship_rows=linked, indication_loci=loci))
+        for loci in ((), (("chr7", 1_000, 2_000),), (("chr7", 1_000, 3_000),))
     }
     assert len(hashes) == 3
 

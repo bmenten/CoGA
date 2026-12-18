@@ -899,7 +899,6 @@ async def test_a_package_imports_status_refresh_is_checked_for_a_pedigree_change
         package_fingerprint=None,
         delivery=None,
     )
-    monkeypatch.setattr(family_package_provenance, "_manifest_pgt_metadata", lambda manifest: {})
     monkeypatch.setattr(family_package_provenance, "_normalize_manifest_samples", lambda samples: {})
     monkeypatch.setattr(family_package_provenance, "_sample_provenance", lambda bundle: {})
     monkeypatch.setattr(family_package_provenance, "_manifest_carrier_types", lambda manifest: {})

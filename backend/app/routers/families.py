@@ -17,7 +17,7 @@ from ..schemas import (
     FamilyMemberUpdate,
     FamilyMemberUpdateOut,
     FamilyMetadataUpdate,
-    FamilyRegionOfInterestUpdate,
+    FamilyIndicationsUpdate,
     FamilyStructureUpdate,
     FamilyStructureUpdateOut,
     FamilyGenePhenotypeScoreOut,
@@ -31,7 +31,7 @@ from ..schemas import (
 )
 from ..services.family_assignment_mail import notify_family_assignment
 from ..services.family_metadata_context import build_family_metadata_context
-from ..services.family_service import update_family_roi_for_admin
+from ..services.family_service import update_family_indications_for_admin
 from ..services.family_member_management_service import (
     delete_family_member_for_admin,
     get_family_member_detail_for_user,
@@ -143,22 +143,22 @@ async def get_family_assignable_users(
     return await list_family_assignable_users(session, family_id=family_id, user=user)
 
 
-@router.put("/{family_id}/roi", response_model=FamilyOut)
-async def update_family_roi(
+@router.put("/{family_id}/indications", response_model=FamilyOut)
+async def update_family_indications(
     family_id: str,
-    update: FamilyRegionOfInterestUpdate,
+    update: FamilyIndicationsUpdate,
     background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_admin_user),
 ) -> FamilyOut:
-    family = await update_family_roi_for_admin(
+    family = await update_family_indications_for_admin(
         session,
         family_id=family_id,
         update=update,
         user=user,
     )
-    # A relative of unknown degree is coloured at the ROI, so the genome-overview lineage
-    # is read again for the new one (grey until then, by the hash guard).
+    # A relative of unknown degree is coloured at an indication's ROI, so the genome-overview
+    # lineage is read again for the new one (grey until then, by the hash guard).
     background_tasks.add_task(precompute_family_lineage_safe, family_id, user)
     return family
 

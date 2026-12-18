@@ -38,6 +38,7 @@ import {
   offScopeProject,
 } from '../test/familyPageBanners';
 import { held, settle } from '../test/settle';
+import { indicationsAt } from '../test/familyIndication';
 
 const apiMock = vi.hoisted(() => ({
   get: vi.fn(),
@@ -131,7 +132,7 @@ const PAGE_DATA: Record<string, PageData> = {
   '/families/:familyId/structural-variants': {},
   '/families/:familyId/small-variants': { api: { '/families/F1/small-variants': NO_VARIANTS } },
   '/families/:familyId/roi-markers': {
-    family: { roi: { chr: '1', start: 1_000_000, end: 1_001_000, label: 'GENEX', source: 'gene', query: 'GENEX' } },
+    family: { indications: indicationsAt({ chr: '1', start: 1_000_000, end: 1_001_000, label: 'GENEX', source: 'gene', query: 'GENEX' }) },
   },
   '/families/:familyId/report': {
     api: { '/families/F1/small-variants': NO_VARIANTS, '/families/F1/structural-variants': NO_VARIANTS },
@@ -197,7 +198,7 @@ const FAMILY = {
   relationships: [],
   structure_version: null,
   pedigree: null,
-  roi: null,
+  indications: [],
   projects: ['p1'],
   status: null,
   assigned_to: null,

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router';
 import FamilyPageBanners, { type FamilyAssemblyScope } from '../../components/FamilyPageBanners';
-import type { FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
+import type { FamilyIndicationOut, FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
 import Pedigree from '../../components/visualizations/Pedigree';
 import { parsePedigree } from '../../lib/pedigree';
 import { READ_ONLY_HINT } from '../../lib/familyAccess';
@@ -27,6 +27,8 @@ export interface FamilyPageHeaderFamily {
   members?: readonly unknown[];
   relationships?: readonly unknown[];
   metadata?: Record<string, unknown> | null | unknown;
+  /** What the family is analysed for: the pedigree marks carriers by its first's model. */
+  indications?: readonly Pick<FamilyIndicationOut, 'inheritance_model'>[];
   /** The caller is a reader in the family's projects. */
   read_only?: boolean;
   /** Its package folder changed, or went, after its import (FamilyPageBanners). */
@@ -118,13 +120,7 @@ const FamilyPageHeader: React.FC<{
                 members={family?.members as never}
                 relationships={family?.relationships as never}
                 phenotypeSampleIds={phenotypeSampleIds}
-                inheritanceModel={
-                  (
-                    (family?.metadata as Record<string, unknown> | undefined)?.pgt as
-                      | { inheritance_model?: string }
-                      | undefined
-                  )?.inheritance_model
-                }
+                inheritanceModel={family?.indications?.[0]?.inheritance_model}
               />
             </div>
           </div>

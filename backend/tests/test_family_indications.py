@@ -1,0 +1,436 @@
+"""The family's indications (``family_indications``) and their editor (``family_indication_editor``).
+
+An indication's region of interest: a query that reads as a region
+(``chr7:117,480,000-117,670,000``, one position, the bounds in either order) is stored as that
+region without a look-up; any other query is a gene, looked up in the family's assembly with
+exact symbol matches first, then the largest span, then the symbol; a gene the assembly lacks is
+refused (404). The region drives what a PGT family's calls, lineage and QC read, so a query never
+resolves to a guess.
+
+The indications as stored: a write replaces the family's list in order, each with its members;
+a read gives them back, a region only once it resolved. The editor saves the whole list in the
+assembly the family is read in (a family with none is refused, 400), under the family's pedigree
+lock, refuses a member the family does not hold or one listed twice, keeps the evidence of a
+member whose statuses it keeps, and records the list before and after on the family's clinical
+audit trail. Sessions are faked; all values are synthetic.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from backend.tests._query_results import FragmentSession, MappingRows, SingleRow
+from backend.app.schemas import FamilyIndicationMemberOut, FamilyIndicationOut, FamilyIndicationsUpdate
+from backend.app.services import family_indication_editor, family_indications, family_service
+from backend.app.services.roi_gene_lookup import roi_region
+
+
+class _RecordingSession:
+    def __init__(self, row) -> None:
+        self.row = row
+        self.sql: str | None = None
+        self.params = None
+
+    async def execute(self, statement, params=None):
+        self.sql = str(statement)
+        self.params = params
+        return SingleRow(self.row)
+
+
+@pytest.mark.asyncio
+async def test_a_gene_query_is_ordered_by_exact_symbol_then_span() -> None:
+    session = _RecordingSession(
+        {
+            "hgnc_symbol": "BRCA1",
+            "gene_id": "ENSG00000012048",
+            "chr": "17",
+            "start": 43_044_295,
+            "end": 43_125_482,
+        }
+    )
+
+    payload = await family_indication_editor.resolve_indication_roi(
+        session,
+        assembly_id="assembly-uuid",
+        query="BRCA1",
+    )
+
+    assert payload == {
+        "query": "BRCA1",
+        "label": "BRCA1",
+        "source": "gene",
+        "assembly_id": "assembly-uuid",
+        "chr": "17",
+        "start": 43_044_295,
+        "end": 43_125_482,
+    }
+    assert session.sql is not None
+    # Exact symbol matches rank first, then largest span, then symbol name.
+    normalized_sql = " ".join(session.sql.split())
+    assert "CASE WHEN" in normalized_sql
+    assert '("end" - start) DESC, hgnc_symbol' in normalized_sql
+    assert session.params == {"assembly_id": "assembly-uuid", "query": "BRCA1"}
+
+
+@pytest.mark.parametrize(
+    ("query", "region"),
+    [
+        ("chr7:117,480,000-117,670,000", ("7", 117_480_000, 117_670_000)),
+        ("  7:117480000-117670000 ", ("7", 117_480_000, 117_670_000)),
+        # The bounds in the other order are the same region.
+        ("chrX:2000-1000", ("X", 1000, 2000)),
+        # One position is a region of one base.
+        ("CHR1:12345", ("1", 12_345, 12_345)),
+    ],
+)
+def test_a_query_that_reads_as_a_region_is_that_region(query: str, region: tuple[str, int, int]) -> None:
+    assert roi_region(query) == region
+
+
+@pytest.mark.parametrize("query", ["CFTR", "chr7", "chr7:", "chr7:12-", "7:-5-10", "chr7:1.5-2"])
+def test_a_query_that_is_no_region_is_left_to_the_gene_lookup(query: str) -> None:
+    assert roi_region(query) is None
+
+
+@pytest.mark.asyncio
+async def test_a_region_is_stored_as_given_without_a_lookup() -> None:
+    session = _RecordingSession(None)
+
+    payload = await family_indication_editor.resolve_indication_roi(session, assembly_id="assembly-uuid", query=" chr7:2,000-1,000 ")
+
+    assert payload == {
+        "query": "chr7:2,000-1,000",
+        "label": "chr7:2,000-1,000",
+        "source": "region",
+        "assembly_id": "assembly-uuid",
+        "chr": "7",
+        "start": 1000,
+        "end": 2000,
+    }
+    assert session.sql is None
+
+
+@pytest.mark.asyncio
+async def test_a_gene_the_assembly_lacks_is_refused() -> None:
+    with pytest.raises(HTTPException) as refused:
+        await family_indication_editor.resolve_indication_roi(_RecordingSession(None), assembly_id="assembly-uuid", query="NOTAGENE")
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        404,
+        "ROI gene or genomic location could not be resolved",
+    )
+
+
+# --- The indications as stored --------------------------------------------------------------
+
+
+class _WritingSession:
+    """Records each statement and its parameters; an inserted indication's id is ``ind-<n>``."""
+
+    def __init__(self, answers: dict[str, list[dict[str, Any]]] | None = None) -> None:
+        self.answers = answers or {}
+        self.executed: list[tuple[str, Any]] = []
+        self.commits = 0
+
+    async def execute(self, statement: Any, params: Any = None) -> Any:
+        sql = " ".join(str(statement).split())
+        self.executed.append((sql, params))
+        for fragment, rows in self.answers.items():
+            if fragment in sql:
+                return _Rows(rows)
+        return _Rows([{"id": f"ind-{len(self.executed)}"}])
+
+    async def commit(self) -> None:
+        self.commits += 1
+
+    def ran(self, start: str) -> list[Any]:
+        return [params for sql, params in self.executed if sql.startswith(start)]
+
+
+class _Rows(MappingRows):
+    def scalar_one(self) -> Any:
+        return next(iter(self.all()[0].values()))
+
+
+_CFTR = {"query": "CFTR", "label": "CFTR", "source": "gene", "assembly_id": "assembly-38", "chr": "7",
+         "start": 117_480_025, "end": 117_668_665}
+
+
+@pytest.mark.asyncio
+async def test_a_write_replaces_the_familys_indications_in_order_with_their_members() -> None:
+    session = _WritingSession()
+    member = family_indications.IndicationMember(
+        sample_id="FATHER1", carrier_status="carrier", carrier_type="proven", carrier_evidence={"b": 2, "a": 1},
+        pgt_role="affected_parent",
+    )
+
+    await family_indications.write_family_indications(
+        session,  # type: ignore[arg-type]
+        "family-uuid",
+        [family_indications.Indication(label="CFTR", roi_query="CFTR", roi=_CFTR, inheritance_model="AR", members=(member,))],
+    )
+
+    assert session.ran("DELETE FROM family_indications") == [{"family_uuid": "family-uuid"}]
+    assert session.ran("INSERT INTO family_indications") == [
+        {"family_uuid": "family-uuid", "position": 1, "label": "CFTR", "roi_query": "CFTR", "roi_label": "CFTR",
+         "roi_source": "gene", "roi_assembly_id": "assembly-38", "roi_chr": "7", "roi_start": 117_480_025,
+         "roi_end": 117_668_665, "inheritance_model": "AR"}
+    ]
+    [members] = session.ran("INSERT INTO family_indication_members")
+    # A member is inserted only when the family holds it (the SELECT from family_members).
+    assert members == [
+        {"indication_id": "ind-2", "family_uuid": "family-uuid", "sample_id": "FATHER1", "clinical_status": "unknown",
+         "carrier_status": "carrier", "carrier_type": "proven", "carrier_evidence": '{"a":1,"b":2}',
+         "pgt_role": "affected_parent"}
+    ]
+    # The caller owns the transaction.
+    assert session.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_a_write_of_more_indications_than_a_family_may_have_is_refused() -> None:
+    session = _WritingSession()
+    many = [family_indications.Indication(label=f"I{n}") for n in range(family_indications.MAX_INDICATIONS + 1)]
+
+    with pytest.raises(ValueError):
+        await family_indications.write_family_indications(session, "family-uuid", many)  # type: ignore[arg-type]
+
+    assert session.executed == []
+
+
+@pytest.mark.asyncio
+async def test_the_indications_are_read_in_order_with_their_members_and_a_region_only_once_resolved() -> None:
+    session = FragmentSession(
+        {
+            "FROM family_indications": [
+                {"id": "i1", "position": 1, "label": "CFTR", "roi_query": "CFTR", "roi_label": None,
+                 "roi_source": "gene", "roi_assembly_id": "assembly-38", "roi_chr": "7", "roi_start": 1,
+                 "roi_end": 2, "inheritance_model": "AR"},
+            ],
+            "FROM family_indication_members": [
+                {"indication_id": "i1", "sample_id": "INDEX1", "clinical_status": "affected",
+                 "carrier_status": "unknown", "carrier_type": None, "carrier_evidence": None, "pgt_role": "index"},
+            ],
+        }
+    )
+
+    [indication] = await family_indications.read_family_indications(session, "family-uuid")  # type: ignore[arg-type]
+
+    assert (indication.position, indication.label, indication.inheritance_model) == (1, "CFTR", "AR")
+    # A region without its own label is named by its query.
+    assert indication.roi is not None and (indication.roi.label, indication.roi.chr) == ("CFTR", "7")
+    assert [(m.sample_id, m.clinical_status, m.pgt_role, m.carrier_evidence) for m in indication.members] == [
+        ("INDEX1", "affected", "index", {})
+    ]
+
+    unresolved = FragmentSession({"FROM family_indications": [{
+        "id": "i1", "position": 1, "label": "NOT_A_GENE", "roi_query": "NOT_A_GENE", "roi_label": None,
+        "roi_source": None, "roi_assembly_id": None, "roi_chr": None, "roi_start": None, "roi_end": None,
+        "inheritance_model": None,
+    }]})
+    [without] = await family_indications.read_family_indications(unresolved, "family-uuid")  # type: ignore[arg-type]
+    assert (without.roi_query, without.roi, without.members) == ("NOT_A_GENE", None, [])
+    # A family without indications reads no members.
+    empty = FragmentSession()
+    assert await family_indications.read_family_indications(empty, "family-uuid") == []  # type: ignore[arg-type]
+    assert len(empty.executed) == 1
+
+
+def test_an_indication_is_named_by_its_region_else_its_query() -> None:
+    assert family_indications.indication_label("cftr", _CFTR) == "CFTR"
+    assert family_indications.indication_label(" NOT_A_GENE ", None) == "NOT_A_GENE"
+    assert family_indications.indication_label(None, None) == "Indication"
+
+
+# --- The indication editor --------------------------------------------------------------------
+
+
+def _held(**member: Any) -> FamilyIndicationOut:
+    return FamilyIndicationOut(
+        position=1,
+        label="CFTR",
+        roi_query="CFTR",
+        inheritance_model="AR",
+        members=[FamilyIndicationMemberOut(sample_id="FATHER1", **member)],
+    )
+
+
+def _editor(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    held: list[FamilyIndicationOut] | None = None,
+    after: list[FamilyIndicationOut] | None = None,
+) -> dict[str, Any]:
+    """The editor with its reads, writes, look-ups and audit faked: the family holds ``held``
+    before the save and ``after`` it (one indication by default). Returns what they saw."""
+    seen: dict[str, Any] = {"written": [], "events": [], "reads": 0}
+
+    async def read(_session: Any, _family_uuid: str) -> list[FamilyIndicationOut]:
+        seen["reads"] += 1
+        if seen["reads"] == 1:
+            return list(held or [])
+        return list(after) if after is not None else [_held(clinical_status="affected")]
+
+    async def write(_session: Any, family_uuid: str, indications: Any) -> None:
+        seen["written"].append((family_uuid, list(indications)))
+
+    async def resolve(_session: Any, *, assembly_id: str, query: str) -> dict[str, Any] | None:
+        seen["resolved"] = (assembly_id, query)
+        return dict(_CFTR, query=query) if query == "CFTR" else None
+
+    async def event(_session: Any, **kwargs: Any) -> None:
+        seen["events"].append(kwargs)
+
+    monkeypatch.setattr(family_indication_editor, "read_family_indications", read)
+    monkeypatch.setattr(family_indication_editor, "write_family_indications", write)
+    monkeypatch.setattr(family_indication_editor, "resolve_roi", resolve)
+    monkeypatch.setattr(family_indication_editor, "record_clinical_event", event)
+    return seen
+
+
+def _save(update: dict[str, Any], *, assembly_id: str | None = "assembly-38") -> _WritingSession:
+    session = _WritingSession()
+    asyncio.run(
+        family_indication_editor.save_family_indications(
+            session,  # type: ignore[arg-type]
+            family_uuid="family-uuid",
+            family_identifier="FAM1",
+            member_ids=["FATHER1", "MOTHER1", "EMB1"],
+            assembly_id=assembly_id,
+            update=FamilyIndicationsUpdate.model_validate(update),
+            actor="admin",
+            actor_id="admin-1",
+        )
+    )
+    return session
+
+
+def test_the_editor_saves_the_list_looked_up_on_the_assembly_and_audits_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _editor(monkeypatch)
+
+    session = _save(
+        {"indications": [{"label": " CF ", "roi_query": " CFTR ", "inheritance_model": "AR", "members": [
+            {"sample_id": "FATHER1", "carrier_status": "carrier", "carrier_type": "proven", "pgt_role": "affected_parent"},
+            # A carrier type only for a carrier.
+            {"sample_id": "MOTHER1", "carrier_status": "unknown", "carrier_type": "obligate"},
+        ]}]}
+    )
+
+    assert seen["resolved"] == ("assembly-38", "CFTR")
+    [(family_uuid, [indication])] = seen["written"]
+    assert (family_uuid, indication.label, indication.roi_query, indication.inheritance_model) == (
+        "family-uuid", "CF", "CFTR", "AR",
+    )
+    assert indication.roi["chr"] == "7"
+    assert [(m.sample_id, m.carrier_status, m.carrier_type, m.pgt_role) for m in indication.members] == [
+        ("FATHER1", "carrier", "proven", "affected_parent"),
+        ("MOTHER1", "unknown", None, None),
+    ]
+    [event] = seen["events"]
+    assert (event["action"], event["family_identifier"], event["summary"]) == (
+        family_indication_editor.INDICATIONS_ACTION, "FAM1", "Indications set: CFTR",
+    )
+    assert event["before"] == [] and event["after"][0]["label"] == "CFTR"
+    assert session.commits == 1
+
+
+def test_an_empty_list_clears_the_indications(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _editor(monkeypatch, held=[_held()], after=[])
+
+    _save({"indications": []})
+
+    assert seen["written"] == [("family-uuid", [])]
+    assert seen["events"][0]["summary"] == "Indications cleared"
+
+
+def test_a_member_whose_statuses_the_save_keeps_keeps_its_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    held = _held(carrier_status="carrier", carrier_type="proven", carrier_evidence={"source": "manifest"})
+    for statuses, evidence in (
+        ({"carrier_status": "carrier", "carrier_type": "proven"}, {"source": "manifest"}),
+        ({"carrier_status": "carrier", "carrier_type": "obligate"}, {}),
+    ):
+        seen = _editor(monkeypatch, held=[held])
+        _save({"indications": [{"label": "CFTR", "members": [{"sample_id": "FATHER1", **statuses}]}]})
+        [(_uuid, [indication])] = seen["written"]
+        assert indication.members[0].carrier_evidence == evidence
+
+
+@pytest.mark.parametrize(
+    ("update", "assembly_id", "refusal"),
+    [
+        ({"indications": [{"label": "A"}, {"label": "B"}]}, "assembly-38", (400, "A family has at most 1 indication.")),
+        ({"indications": [{"label": "CF", "roi_query": "CFTR"}]}, None, (400, "Family does not define an assembly")),
+        ({"indications": [{"label": "X", "roi_query": "NOTAGENE"}]}, "assembly-38",
+         (404, "ROI gene or genomic location could not be resolved")),
+        ({"indications": [{"label": "X", "members": [{"sample_id": "STRANGER"}]}]}, "assembly-38",
+         (400, "STRANGER is not a member of the family")),
+        ({"indications": [{"label": "X", "members": [{"sample_id": "EMB1"}, {"sample_id": "EMB1"}]}]}, "assembly-38",
+         (400, "EMB1 is listed twice")),
+    ],
+    ids=["too-many", "no-assembly", "unresolved", "not-a-member", "twice"],
+)
+def test_the_editor_refuses_what_it_cannot_save_and_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch, update: dict[str, Any], assembly_id: str | None, refusal: tuple[int, str]
+) -> None:
+    seen = _editor(monkeypatch)
+
+    with pytest.raises(HTTPException) as refused:
+        _save(update, assembly_id=assembly_id)
+
+    assert (refused.value.status_code, refused.value.detail) == refusal
+    assert seen["written"] == [] and seen["events"] == []
+
+
+@pytest.mark.parametrize("label", ["", "   "])
+def test_an_indication_without_a_label_is_refused_before_the_editor(label: str) -> None:
+    with pytest.raises(ValidationError):
+        FamilyIndicationsUpdate.model_validate({"indications": [{"label": label}]})
+
+
+@pytest.mark.asyncio
+async def test_the_family_page_saves_in_the_assembly_the_family_is_read_in_under_its_pedigree_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps: list[Any] = []
+
+    async def context(_session: Any, **kwargs: Any) -> Any:
+        steps.append(("context", kwargs["project_id"]))
+        return SimpleNamespace(
+            family_uuid="family-uuid", family_id="FAM1", assembly_id="assembly-38",
+            sample_rows=[{"sample_id": "FATHER1"}, {"sample_id": "EMB1"}],
+        )
+
+    async def lock(_session: Any, family_identifier: str) -> None:
+        steps.append(("lock", family_identifier))
+
+    async def save(_session: Any, **kwargs: Any) -> None:
+        steps.append(("save", kwargs["assembly_id"], kwargs["member_ids"], kwargs["actor_id"]))
+
+    async def family_record(*_args: Any, **_kwargs: Any) -> str:
+        return "the family"
+
+    monkeypatch.setattr(family_service, "build_family_metadata_context", context)
+    monkeypatch.setattr(family_service, "lock_family_pedigree", lock)
+    monkeypatch.setattr(family_service, "save_family_indications", save)
+    monkeypatch.setattr(family_service, "get_family_record", family_record)
+
+    result = await family_service.update_family_indications_for_admin(
+        object(),  # type: ignore[arg-type]
+        "FAM1",
+        FamilyIndicationsUpdate(indications=[], project_id="project-1"),
+        SimpleNamespace(id="admin-1", username="admin"),  # type: ignore[arg-type]
+    )
+
+    assert result == "the family"
+    # The project asked for is the one the family's context, and so its assembly, is read for.
+    assert steps == [
+        ("context", "project-1"),
+        ("lock", "FAM1"),
+        ("save", "assembly-38", ["FATHER1", "EMB1"], "admin-1"),
+    ]

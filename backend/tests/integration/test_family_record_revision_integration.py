@@ -42,8 +42,8 @@ class _Writes:
 
 
 # Per table: an insert, an update and a delete of one row of the family ``:fam`` (its samples
-# ``:s1`` and ``:s2``; ``:asm``, ``:project``, ``:project2``, ``:panel`` and ``:delivery`` are
-# shared). Each is a whole statement the app could run.
+# ``:s1`` and ``:s2``, its indication at position 1; ``:asm``, ``:project``, ``:project2``,
+# ``:panel`` and ``:delivery`` are shared). Each is a whole statement the app could run.
 _TABLES: dict[str, _Writes] = {
     "family_projects": _Writes(
         "INSERT INTO family_projects (family_id, project_id) VALUES (:fam, :project)",
@@ -54,6 +54,17 @@ _TABLES: dict[str, _Writes] = {
         "INSERT INTO family_members (family_id, sample_id, role) VALUES (:fam, :s2, 'sibling')",
         "UPDATE family_members SET clinical_status = 'affected' WHERE family_id = :fam AND sample_id = :s2",
         "DELETE FROM family_members WHERE family_id = :fam AND sample_id = :s2",
+    ),
+    "family_indications": _Writes(
+        "INSERT INTO family_indications (family_id, position, label) VALUES (:fam, 2, 'I2')",
+        "UPDATE family_indications SET inheritance_model = 'AR' WHERE family_id = :fam AND position = 2",
+        "DELETE FROM family_indications WHERE family_id = :fam AND position = 2",
+    ),
+    "family_indication_members": _Writes(
+        "INSERT INTO family_indication_members (indication_id, family_id, sample_id) "
+        "SELECT id, family_id, :s1 FROM family_indications WHERE family_id = :fam AND position = 1",
+        "UPDATE family_indication_members SET clinical_status = 'affected' WHERE family_id = :fam",
+        "DELETE FROM family_indication_members WHERE family_id = :fam",
     ),
     "samples": _Writes(
         "INSERT INTO samples (sample_id, family_id, sex) VALUES (:label || '-EXTRA', :fam, 'und')",
@@ -150,8 +161,8 @@ async def _project(session: Any, species: str, assembly: str) -> str:
 
 
 async def _context() -> dict[str, dict[str, Any]]:
-    """Two families (each with two samples, the first a member) and the shared rows, committed
-    as the owner: per family the parameters the statements of ``_TABLES`` take."""
+    """Two families (each with two samples, the first a member, and an indication) and the shared
+    rows, committed as the owner: per family the parameters the statements of ``_TABLES`` take."""
     from backend.app.core.postgres import get_postgres_sessionmaker
 
     tag = uuid4().hex[:8]
@@ -188,6 +199,10 @@ async def _context() -> dict[str, dict[str, Any]]:
             await session.execute(
                 text("INSERT INTO family_members (family_id, sample_id, role) VALUES (CAST(:f AS uuid), CAST(:s AS uuid), 'proband')"),
                 {"f": family, "s": first},
+            )
+            await session.execute(
+                text("INSERT INTO family_indications (family_id, position, label) VALUES (CAST(:f AS uuid), 1, 'I1')"),
+                {"f": family},
             )
             families[name] = {**shared, "fam": family, "s1": first, "s2": second, "label": label}
         await session.commit()
@@ -235,7 +250,7 @@ def test_the_family_row_moves_its_own_revision_and_its_delete_removes_it() -> No
         families = await _context()
         a, b = families["A"], families["B"]
         before = await _revisions(a, b)
-        await _as_app(_sql("UPDATE families SET roi_label = 'r' WHERE id = :fam"), a)
+        await _as_app(_sql("UPDATE families SET pedigree = 'r' WHERE id = :fam"), a)
         updated = await _revisions(a, b)
         new_label = f"REV-NEW-{uuid4().hex[:8]}"
         await _as_app(text("INSERT INTO families (family_id) VALUES (:f)"), {"f": new_label})

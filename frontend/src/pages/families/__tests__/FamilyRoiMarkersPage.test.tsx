@@ -10,8 +10,11 @@ import {
   findImportIncompleteBanner,
   offScopeProject,
 } from '../../../test/familyPageBanners';
+import { indicationsAt } from '../../../test/familyIndication';
 
 vi.mock('../../../lib/api', () => ({ default: { get: vi.fn() } }));
+
+const ROI = { chr: '1', start: 1_000_000, end: 1_001_000, label: 'GENEX', source: 'gene' as const, query: 'GENEX' };
 
 const family = {
   family_id: 'co1',
@@ -20,8 +23,8 @@ const family = {
     { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
     { sample_id: 'EMBRYO', role: 'embryo', affected: false, sex: 'female' },
   ],
-  roi: { chr: '1', start: 1_000_000, end: 1_001_000, label: 'GENEX', source: 'gene', query: 'GENEX' },
-  metadata: { pgt: { inheritance_model: 'AD' } },
+  indications: indicationsAt(ROI, 'AD'),
+  metadata: {},
 };
 
 // The (stub) backend's full set; the mock filters it to the requested window like the
@@ -279,7 +282,7 @@ describe('FamilyRoiMarkersPage', () => {
     const working = (api.get as Mock).getMockImplementation()!;
     (api.get as Mock).mockImplementation((url: string, config?: unknown) =>
       url === '/families/co1'
-        ? Promise.resolve({ data: { ...family, roi: { ...family.roi, chr: stored } } })
+        ? Promise.resolve({ data: { ...family, indications: indicationsAt({ ...ROI, chr: stored }, 'AD') } })
         : working(url, config),
     );
     renderPage();
@@ -522,8 +525,8 @@ describe('FamilyRoiMarkersPage', () => {
         { id: `f-${child}`, relationship_type: 'parent_child', sample_id_a: 'FATHER', sample_id_b: child, role_a: 'father' },
         { id: `m-${child}`, relationship_type: 'parent_child', sample_id_a: 'MOTHER', sample_id_b: child, role_a: 'mother' },
       ]),
-      roi: { chr: 'X', start: 31_000_000, end: 31_001_000, label: 'DMD', source: 'gene', query: 'DMD' },
-      metadata: { pgt: { inheritance_model: 'XLR' } },
+      indications: indicationsAt({ chr: 'X', start: 31_000_000, end: 31_001_000, label: 'DMD', source: 'gene', query: 'DMD' }, 'XLR'),
+      metadata: {},
     };
     // Genotypes per site, in member order. The men's calls are written as one allele or twice.
     const xSites = [

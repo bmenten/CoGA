@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 from typing import Any, cast
 
-from fastapi import HTTPException
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +10,7 @@ from .ccnv_output import ccnv_track_summary
 from ..core.sql import uuid_list_bindparam, uuid_values
 from ..schemas import (
     FamilyOut,
-    FamilyRegionOfInterestUpdate,
+    FamilyIndicationsUpdate,
     CcnvTrackSummaryOut,
     FamilyTrackAvailabilityOut,
     HaplotypeResponse,
@@ -40,7 +39,10 @@ from .coverage_read_depth import coverage_contents
 from .small_variant_inheritance_pairs import _family_pedigree
 from .structural_variant_record_matching import _StructuralPanelMatch, _structural_record_matches
 from .data_scope import normalize_chromosome
+from .clinical_audit_service import audit_actor
+from .family_indication_editor import save_family_indications
 from .family_metadata_context import build_family_metadata_context
+from .family_structure_audit import lock_family_pedigree
 from .phased_marker_service import get_family_phased_markers_response
 from .structural_variant_summary import summarize_structural_variants
 from .family_variant_filters import (
@@ -48,9 +50,8 @@ from .family_variant_filters import (
     StructuralVariantQueryFilters,
 )
 from .genotypes import genotype_has_alt
-from .metadata_service import get_family_record, update_family_roi_record
+from .metadata_service import get_family_record
 from .access_control import CurrentUser
-from .roi_gene_lookup import resolve_roi
 
 def _sample_specific_filters(sample_name: str, filters: list[str] | None) -> list[str]:
     prefix = f"{sample_name}:"
@@ -59,21 +60,6 @@ def _sample_specific_filters(sample_name: str, filters: list[str] | None) -> lis
         for entry in (filters or [])
         if entry == sample_name or entry.startswith(prefix)
     ]
-
-
-async def _build_family_roi_payload(
-    session: AsyncSession,
-    *,
-    assembly_id: str,
-    query: str,
-) -> dict[str, Any]:
-    roi = await resolve_roi(session, assembly_id=assembly_id, query=query)
-    if roi is None:
-        raise HTTPException(
-            status_code=404,
-            detail="ROI gene or genomic location could not be resolved",
-        )
-    return roi
 
 
 async def _repeat_expansion_presence_by_sample(
@@ -129,34 +115,31 @@ async def _repeat_expansion_presence_by_sample(
     }
 
 
-async def update_family_roi_for_admin(
+async def update_family_indications_for_admin(
     session: AsyncSession,
     family_id: str,
-    update: FamilyRegionOfInterestUpdate,
+    update: FamilyIndicationsUpdate,
     user: CurrentUser,
 ) -> FamilyOut:
+    """Save the family's indications as the indication editor gives them, each region looked up
+    on the assembly of ``update.project_id`` or of the family's one project, under the family's
+    pedigree lock (a member's removal cannot cross the save)."""
     context = await build_family_metadata_context(
         session,
         family_identifier=family_id,
         user=user,
         project_id=update.project_id,
     )
-    query = (update.query or "").strip()
-    if not query:
-        await update_family_roi_record(session, family_identifier=family_id, roi=None)
-        return await get_family_record(session, family_id, user)
-    # The requested project's assembly, or the family's one assembly, as the context read it.
-    if context.assembly_id is None:
-        raise HTTPException(status_code=400, detail="Family does not define an assembly")
-    roi_payload = await _build_family_roi_payload(
+    await lock_family_pedigree(session, context.family_id)
+    await save_family_indications(
         session,
+        family_uuid=context.family_uuid,
+        family_identifier=context.family_id,
+        member_ids=[str(row["sample_id"]) for row in context.sample_rows],
         assembly_id=context.assembly_id,
-        query=query,
-    )
-    await update_family_roi_record(
-        session,
-        family_identifier=family_id,
-        roi=roi_payload,
+        update=update,
+        actor=audit_actor(user),
+        actor_id=getattr(user, "id", None),
     )
     return await get_family_record(session, family_id, user)
 

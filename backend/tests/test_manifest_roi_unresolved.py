@@ -1,11 +1,12 @@
-"""A manifest's region of interest that does not resolve is reported, and clears the family's.
+"""A manifest's region of interest that does not resolve is reported, and its indication has none.
 
-The PGT calls (``pgt_analysis.family_pgt_analysis``) and the NIPT coverage check read the family's
-region of interest. Kept when the import cannot find the one its manifest names, the family's
+The PGT calls (``pgt_analysis.family_pgt_analysis``) and the NIPT coverage check read the region of
+the family's indication. Kept when the import cannot find the one its manifest names, the family's
 earlier region would have the embryos called at a region the package does not name. So:
 
-- the import leaves the family with the manifest's region or with none, and its result warns
-  ``manifest_roi_unresolved``, naming the region it cleared;
+- the import gives the family's indication the manifest's region or none, and its result warns
+  ``manifest_roi_unresolved``;
+- the manifest's PGT metadata gives the indication its inheritance model and its members' roles;
 - the dry run looks the region up as the import will, in the
   assembly of the import's project or of the existing family, and warns the same; with no
   assembly to look it up in it warns ``manifest_roi_not_checked``;
@@ -38,15 +39,6 @@ FAMILY_UUID = "00000000-0000-0000-0000-00000000f001"
 ASSEMBLY = "00000000-0000-0000-0000-0000000000a1"
 PROJECT = "00000000-0000-0000-0000-0000000000b1"
 
-_EARLIER = {
-    "roi_query": "CFTR",
-    "roi_label": "CFTR",
-    "roi_chr": "7",
-    "roi_start": 117480025,
-    "roi_end": 117668665,
-}
-
-
 class _Rows:
     def __init__(self, rows: list[dict[str, Any]]) -> None:
         self._rows = rows
@@ -62,6 +54,9 @@ class _Rows:
 
     def scalar_one_or_none(self) -> Any:
         return next(iter(self._rows[0].values())) if self._rows else None
+
+    def scalar_one(self) -> Any:
+        return "indication-1"
 
 
 class _Session:
@@ -85,112 +80,187 @@ class _Session:
         self.commits += 1
 
     def updates(self) -> list[Any]:
-        return [params for sql, params in self.statements if sql.startswith("UPDATE families")]
+        return [params for sql, params in self.statements if sql.startswith("UPDATE")]
+
+    def deletes(self) -> list[Any]:
+        return [params for sql, params in self.statements if sql.startswith("DELETE FROM family_indications")]
+
+    def indications(self) -> list[Any]:
+        return [params for sql, params in self.statements if sql.startswith("INSERT INTO family_indications")]
 
     def sql(self) -> str:
         return " ".join(sql for sql, _params in self.statements)
 
 
-def _bundle(roi: str | None) -> Any:
-    return types.SimpleNamespace(manifest=types.SimpleNamespace(roi=roi, metadata={}))
+def _bundle(roi: str | None, *, metadata: dict[str, Any] | None = None, members: tuple[str, ...] = ()) -> Any:
+    return types.SimpleNamespace(
+        manifest=types.SimpleNamespace(roi=roi, metadata=metadata or {}),
+        ped=types.SimpleNamespace(members=[types.SimpleNamespace(iid=member) for member in members]),
+    )
 
 
 def _context(assembly_id: str | None = ASSEMBLY) -> Any:
-    return types.SimpleNamespace(family_uuid=FAMILY_UUID, assembly_id=assembly_id)
+    return types.SimpleNamespace(family_uuid=FAMILY_UUID, family_id="FAM001", assembly_id=assembly_id)
 
 
-def _apply(session: _Session, roi: str | None, *, assembly_id: str | None = ASSEMBLY) -> FamilyImportValidationIssue | None:
-    return asyncio.run(family_package_roi._apply_manifest_roi(session, bundle=_bundle(roi), context=_context(assembly_id)))
+# The region of interest of the family's indication before the import.
+_EARLIER = {"roi_query": "CFTR", "roi_label": "CFTR", "roi_chr": "7", "roi_start": 117480025, "roi_end": 117668665}
 
 
-_CLEARED = {
-    "family_uuid": FAMILY_UUID,
-    "query": None,
-    "label": None,
-    "source": None,
-    "assembly_id": None,
-    "chr": None,
-    "start": None,
-    "end": None,
-}
+def _apply(
+    session: _Session, roi: str | None, *, assembly_id: str | None = ASSEMBLY, **bundle: Any
+) -> FamilyImportValidationIssue | None:
+    return asyncio.run(
+        family_package_roi._apply_manifest_indication(session, bundle=_bundle(roi, **bundle), context=_context(assembly_id))
+    )
 
 
-# --- The import: the family's region is the manifest's, or none ------------------------------
+def _indication(**region: Any) -> dict[str, Any]:
+    """The indication the import writes: the family's first, with ``region``."""
+    return {
+        "family_uuid": FAMILY_UUID,
+        "position": 1,
+        "roi_label": None,
+        "roi_source": None,
+        "roi_assembly_id": None,
+        "roi_chr": None,
+        "roi_start": None,
+        "roi_end": None,
+        "inheritance_model": None,
+        **region,
+    }
 
 
-def test_an_roi_the_import_does_not_find_clears_the_familys_and_says_which() -> None:
-    session = _Session({"FROM genes": [], "FROM families": [dict(_EARLIER)]})
+# --- The import: the indication's region is the manifest's, or none --------------------------
+
+
+def test_an_roi_the_import_does_not_find_leaves_the_indication_without_one_and_names_the_one_cleared() -> None:
+    session = _Session({"FROM genes": [], "FROM family_indications i": [dict(_EARLIER)]})
 
     issue = _apply(session, "NOT_A_GENE")
 
-    # The family's earlier region is no longer read by the PGT calls or the coverage check.
-    assert session.updates() == [_CLEARED]
+    # The family's earlier indication is replaced: its region is no longer read by the PGT calls
+    # or the coverage check.
+    assert session.deletes() == [{"family_uuid": FAMILY_UUID}]
+    assert session.indications() == [_indication(label="NOT_A_GENE", roi_query="NOT_A_GENE")]
     assert session.commits == 1
     assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
     assert issue.message == (
         "The manifest's region of interest (NOT_A_GENE) was not found: no gene of the assembly has "
-        "that name, and it is not a region such as chr7:117480025-117668665. The family's region "
-        "of interest (CFTR, 7:117480025-117668665) was cleared, so no embryo is called and the "
-        "NIPT coverage check reads no region: set it on the family page."
+        "that name, and it is not a region such as chr7:117480025-117668665. The region of interest "
+        "of the family's indication (CFTR, 7:117480025-117668665) was cleared, so no embryo is called "
+        "and the NIPT coverage check reads no region: set it on the family page."
     )
     # Nothing goes into the family's metadata.
-    assert "metadata" not in session.sql() and "unresolved_roi" not in session.sql()
+    assert "UPDATE families" not in session.sql() and "unresolved_roi" not in session.sql()
 
 
 def test_an_roi_the_import_does_not_find_for_a_family_without_one_says_so() -> None:
-    session = _Session({"FROM genes": [], "FROM families": [dict.fromkeys(_EARLIER)]})
+    session = _Session({"FROM genes": []})
 
     issue = _apply(session, "NOT_A_GENE")
 
-    assert session.updates() == [_CLEARED]
     assert issue is not None and issue.message.endswith(
-        "The family has no region of interest, so no embryo is called and the NIPT coverage check "
-        "reads no region: set it on the family page."
+        "The family's indication has no region of interest, so no embryo is called and the NIPT "
+        "coverage check reads no region: set it on the family page."
     )
 
 
-def test_an_roi_of_a_family_in_no_project_with_an_assembly_is_not_looked_up_and_clears_it() -> None:
-    session = _Session({"FROM families": [dict(_EARLIER)]})
+def test_an_roi_of_a_family_in_no_project_with_an_assembly_is_not_looked_up() -> None:
+    session = _Session()
 
     issue = _apply(session, "chr7:117480025-117668665", assembly_id=None)
 
     assert "FROM genes" not in session.sql()
-    assert session.updates() == [_CLEARED]
+    assert session.indications() == [
+        _indication(label="chr7:117480025-117668665", roi_query="chr7:117480025-117668665")
+    ]
     assert issue is not None and issue.message.startswith(
         "The manifest's region of interest (chr7:117480025-117668665) was not looked up: the "
-        "family is in no project with an assembly. The family's region of interest (CFTR, "
+        "family is in no project with an assembly. The family's indication has no region of interest, "
     )
 
 
-def test_an_roi_the_import_finds_is_the_familys_without_a_warning() -> None:
+def test_an_roi_the_import_finds_is_the_indications_without_a_warning() -> None:
     session = _Session({"FROM genes": [{"hgnc_symbol": "CFTR", "gene_id": "ENST1", "chr": "chr7", "start": 10, "end": 20}]})
 
     issue = _apply(session, "cftr")
 
     assert issue is None
-    assert session.updates() == [
-        {
-            "family_uuid": FAMILY_UUID,
-            "query": "cftr",
-            "label": "CFTR",
-            "source": "gene",
-            "assembly_id": ASSEMBLY,
-            "chr": "7",
-            "start": 10,
-            "end": 20,
-        }
+    assert session.indications() == [
+        _indication(
+            label="CFTR",
+            roi_query="cftr",
+            roi_label="CFTR",
+            roi_source="gene",
+            roi_assembly_id=ASSEMBLY,
+            roi_chr="7",
+            roi_start=10,
+            roi_end=20,
+        )
     ]
 
 
-def test_a_manifest_without_an_roi_leaves_the_familys_as_it_is() -> None:
+def test_a_manifest_without_an_roi_or_pgt_metadata_leaves_the_familys_indications_as_they_are() -> None:
     session = _Session()
 
     assert _apply(session, None) is None
     assert session.statements == []
 
 
+def test_the_pgt_metadata_gives_the_indication_its_model_and_its_members_statuses_and_roles() -> None:
+    # Without a region too: the members' statuses as the import left them, and the affected
+    # parent and the index the manifest names.
+    session = _Session(
+        {
+            "FROM family_members": [
+                {"sample_id": "FATHER1", "clinical_status": "unknown", "carrier_status": "carrier",
+                 "carrier_type": "proven", "carrier_evidence": {"source": "manifest"}},
+                {"sample_id": "INDEX1", "clinical_status": "affected", "carrier_status": "unknown",
+                 "carrier_type": None, "carrier_evidence": {}},
+            ]
+        }
+    )
+
+    issue = _apply(
+        session,
+        None,
+        metadata={"pgt": {"inheritance_model": "ar", "affected_parents": ["FATHER1"], "indexes": ["INDEX1"]}},
+        members=("FATHER1", "INDEX1", "EMB1"),
+    )
+
+    assert issue is None
+    assert session.indications() == [_indication(label="Indication", roi_query=None, inheritance_model="AR")]
+    [asked] = [params for sql, params in session.statements if sql.startswith("SELECT s.sample_id")]
+    assert asked["sample_ids"] == ["EMB1", "FATHER1", "INDEX1"]
+    [members] = [params for sql, params in session.statements if sql.startswith("INSERT INTO family_indication_members")]
+    assert [
+        (member["sample_id"], member["clinical_status"], member["carrier_status"], member["carrier_type"],
+         member["carrier_evidence"], member["pgt_role"])
+        for member in members
+    ] == [
+        ("FATHER1", "unknown", "carrier", "proven", '{"source":"manifest"}', "affected_parent"),
+        ("INDEX1", "affected", "unknown", None, "{}", "index"),
+    ]
+
+
+def test_pgt_metadata_without_an_roi_clears_the_region_the_family_had_and_says_so() -> None:
+    # The indication is the manifest's whole: an earlier region is not kept beside its model.
+    session = _Session({"FROM family_indications i": [dict(_EARLIER)]})
+
+    issue = _apply(session, None, metadata={"pgt": {"inheritance_model": "AD"}})
+
+    assert session.indications() == [_indication(label="Indication", roi_query=None, inheritance_model="AD")]
+    assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
+    assert issue.message == (
+        "The manifest names no region of interest. The region of interest of the family's "
+        "indication (CFTR, 7:117480025-117668665) was cleared, so no embryo is called and the NIPT "
+        "coverage check reads no region: set it on the family page."
+    )
+
+
 def test_a_gene_is_looked_up_on_its_chromosome_before_an_alt_contig() -> None:
-    # As the family page does (family_service._build_family_roi_payload): a gene with a longer
+    # As the family page does (family_indication_editor.resolve_indication_roi): a gene with a longer
     # copy on an ALT contig is the ROI on its chromosome, where the embryos are called.
     session = _Session({"FROM genes": []})
 
@@ -205,12 +275,12 @@ def test_a_gene_is_looked_up_on_its_chromosome_before_an_alt_contig() -> None:
 
 def test_the_import_and_the_family_page_look_a_gene_up_with_one_query() -> None:
     # both run roi_gene_lookup's, and resolve a gene to the same region.
-    from backend.app.services import family_service
+    from backend.app.services import family_indication_editor
 
     gene = {"hgnc_symbol": "CFTR", "gene_id": "ENSG00000001626", "chr": "chr7", "start": 117480025, "end": 117668665}
     page, manifest = _Session({"FROM genes": [gene]}), _Session({"FROM genes": [gene]})
 
-    on_the_page = asyncio.run(family_service._build_family_roi_payload(page, assembly_id=ASSEMBLY, query=" cftr "))  # type: ignore[arg-type]
+    on_the_page = asyncio.run(family_indication_editor.resolve_indication_roi(page, assembly_id=ASSEMBLY, query=" cftr "))  # type: ignore[arg-type]
     in_the_manifest = asyncio.run(family_package_roi.resolve_roi(manifest, assembly_id=ASSEMBLY, query="cftr"))  # type: ignore[arg-type]
 
     assert page.statements == manifest.statements
@@ -226,7 +296,7 @@ def test_the_import_and_the_family_page_look_a_gene_up_with_one_query() -> None:
 
 
 def test_a_value_the_message_names_shows_its_control_characters() -> None:
-    session = _Session({"FROM genes": [], "FROM families": []})
+    session = _Session({"FROM genes": []})
 
     issue = _apply(session, "GENE\x1b[2J")
 
@@ -250,8 +320,8 @@ def test_the_validation_warns_of_an_roi_the_projects_assembly_does_not_have() ->
     assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
     assert issue.message == (
         "The manifest's region of interest (NOT_A_GENE) was not found: no gene of the assembly has "
-        "that name, and it is not a region such as chr7:117480025-117668665. The import leaves "
-        "the family without a region of interest, so no embryo is called and the NIPT coverage "
+        "that name, and it is not a region such as chr7:117480025-117668665. The import gives the "
+        "family's indication no region of interest, so no embryo is called and the NIPT coverage "
         "check reads no region: correct the manifest's roi, or set the region on the family page "
         "after the import."
     )
@@ -369,7 +439,7 @@ async def test_the_dry_run_warns_of_an_roi_the_import_will_not_find(package: Pat
 
 @pytest.mark.asyncio
 async def test_the_import_puts_the_roi_warning_in_its_result(monkeypatch: pytest.MonkeyPatch, package: Path) -> None:
-    warning = FamilyImportValidationIssue(code=family_package_roi.MANIFEST_ROI_UNRESOLVED, message="The ROI was cleared.")
+    warning = FamilyImportValidationIssue(code=family_package_roi.MANIFEST_ROI_UNRESOLVED, message="The indication has no region of interest.")
     seen: list[list[FamilyImportValidationIssue]] = []
 
     async def register(_session: Any, *, validation: Any, warnings: list[FamilyImportValidationIssue], **_kwargs: Any) -> Any:
@@ -415,11 +485,11 @@ async def test_the_import_puts_the_roi_warning_in_its_result(monkeypatch: pytest
 def test_the_import_and_the_family_page_read_a_region_with_one_parser() -> None:
     # Both resolve a written region with roi_gene_lookup.resolve_roi: the same record, and no
     # gene lookup.
-    from backend.app.services import family_service
+    from backend.app.services import family_indication_editor
 
     page, manifest = _Session({}), _Session({})
 
-    on_the_page = asyncio.run(family_service._build_family_roi_payload(page, assembly_id=ASSEMBLY, query=" chr7:2,000-1,000 "))  # type: ignore[arg-type]
+    on_the_page = asyncio.run(family_indication_editor.resolve_indication_roi(page, assembly_id=ASSEMBLY, query=" chr7:2,000-1,000 "))  # type: ignore[arg-type]
     in_the_manifest = asyncio.run(family_package_roi.resolve_roi(manifest, assembly_id=ASSEMBLY, query="chr7:2,000-1,000"))  # type: ignore[arg-type]
 
     assert on_the_page == in_the_manifest == {

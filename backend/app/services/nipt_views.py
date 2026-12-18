@@ -6,7 +6,7 @@ from dataclasses import astuple, dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
-from ..schemas import ClinvarCogaOut
+from ..schemas import ClinvarCogaOut, FamilyIndicationOut
 from .clickhouse_family_cfdna import CfdnaRecurrence, CfdnaRecurrenceRules
 from .clickhouse_variant_records import SmallVariantRecord
 from .data_scope import normalize_chromosome
@@ -317,10 +317,15 @@ def nipt_analysis_key(trio: NiptTrio) -> str:
     return trio.analysis or MONOGENIC_NIPT_ANALYSIS_TYPE
 
 
-def roi_target_region(*, query: str, label: str | None, chrom: str, start: int, end: int) -> TargetRegion:
-    """The family's region of interest as the coverage check's target region when no gene or
-    panel is given, labelled as the NIPT page labels it: by its label, else its query."""
-    return TargetRegion(label=label or query, chrom=normalize_chromosome(chrom), start=start, end=end)
+def indication_target_regions(indications: Sequence[FamilyIndicationOut]) -> list[TargetRegion]:
+    """The regions of interest of the family's indications that resolved, in order: the coverage
+    check's target regions when no gene or panel is given, each labelled as the NIPT page labels
+    it (the region's label, else its query)."""
+    return [
+        TargetRegion(label=roi.label, chrom=normalize_chromosome(roi.chr), start=roi.start, end=roi.end)
+        for roi in (indication.roi for indication in indications)
+        if roi is not None
+    ]
 
 
 def _family_sites(

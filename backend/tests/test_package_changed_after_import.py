@@ -866,7 +866,6 @@ async def test_an_imports_record_keeps_its_mode_and_the_reference_delivery(
     for name in ("lock_family_pedigree", "read_structure_snapshot", "record_structure_change", "_record_package_raw_files"):
         monkeypatch.setattr(registration, name, nothing)
     for name, value in (
-        ("_manifest_pgt_metadata", {}),
         ("_normalize_manifest_samples", {}),
         ("_sample_provenance", {}),
         ("_manifest_carrier_types", {}),

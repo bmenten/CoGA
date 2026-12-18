@@ -4,6 +4,7 @@ from uuid import uuid4
 from backend.app.schemas import (
     AssemblyOut,
     FamilyOut,
+    FamilyIndicationOut,
     FamilyRegionOfInterestOut,
     GeneLocation,
     GenePanelOut,
@@ -51,15 +52,22 @@ def test_project_and_family_schemas_accept_uuid_identifiers() -> None:
         created_at=datetime.now(timezone.utc),
         members=[],
         projects=[metadata_project_id, str(uuid4())],
-        roi=FamilyRegionOfInterestOut(
-            query="chr1:10-20",
-            label="chr1:10-20",
-            source="region",
-            assembly_id=metadata_assembly_id,
-            chr="chr1",
-            start=10,
-            end=20,
-        ),
+        indications=[
+            FamilyIndicationOut(
+                position=1,
+                label="chr1:10-20",
+                roi_query="chr1:10-20",
+                roi=FamilyRegionOfInterestOut(
+                    query="chr1:10-20",
+                    label="chr1:10-20",
+                    source="region",
+                    assembly_id=metadata_assembly_id,
+                    chr="chr1",
+                    start=10,
+                    end=20,
+                ),
+            )
+        ],
         metadata={},
     )
     assembly = AssemblyOut(
@@ -74,7 +82,8 @@ def test_project_and_family_schemas_accept_uuid_identifiers() -> None:
     assert project.species_id == species_id
     assert family.id == family_id
     assert family.projects[0] == metadata_project_id
-    assert family.roi is not None and family.roi.assembly_id == metadata_assembly_id
+    roi = family.indications[0].roi
+    assert roi is not None and roi.assembly_id == metadata_assembly_id
     assert assembly.species_id == species_id
 
 
