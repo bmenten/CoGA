@@ -26,7 +26,6 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from types import MappingProxyType
 from typing import Any
 
 from sqlalchemy import text
@@ -34,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
 from ..core.postgres import get_postgres_sessionmaker
+from ..schemas.pgt import PgtAnalysisOut
 from ..schemas.signed_record import ReportSnapshot, ReportSnapshotBody
 from .access_control import CurrentUser
 from .clickhouse_interval_tracks import get_family_interval_data_version
@@ -100,6 +100,9 @@ logger = logging.getLogger(__name__)
 
 # The section the check reads at every view, never kept: the package folders, which it walks.
 PACKAGE_SOURCE_SECTION = "package_source_changes"
+# The PGT embryo calls: each indication's part of them is compared on its own too, so the check
+# names the indications whose results changed.
+PGT_SECTION = "pgt_analysis"
 _KEPT_SECTIONS = tuple(section for section in REPORT_CONTENT_SECTIONS if section != PACKAGE_SOURCE_SECTION)
 
 # How many records a worker process keeps: one is a fingerprint per section, a few kilobytes.
@@ -138,6 +141,32 @@ def section_fingerprint(section: str, value: Any) -> str | None:
     return canonical_hash(json.loads(json.dumps(_comparable(section, value), default=str)))
 
 
+def indication_fingerprints(record: ReportSnapshotBody) -> dict[int, str]:
+    """The fingerprint of each indication's part of the record's PGT embryo calls, by position:
+    none in a record without them."""
+    pgt = record.pgt_analysis
+    if not isinstance(pgt, PgtAnalysisOut):
+        return {}
+    return {
+        indication.position: canonical_hash(indication.model_dump(mode="json")) for indication in pgt.indications
+    }
+
+
+def changed_indications(signed: Mapping[int, str], current: Mapping[int, str]) -> list[int]:
+    """The positions of the indications whose part of the PGT embryo calls differs, or that only
+    one of the two records holds."""
+    return sorted(position for position in signed.keys() | current.keys() if signed.get(position) != current.get(position))
+
+
+@dataclass(frozen=True, slots=True)
+class _RecordPrints:
+    """What the check compares of a record: the fingerprint of each section
+    (``section_fingerprint``) and of each indication's PGT results (``indication_fingerprints``)."""
+
+    sections: Mapping[str, str | None]
+    indications: Mapping[int, str]
+
+
 @dataclass(frozen=True, slots=True)
 class _CheckKey:
     """Whose record: the family's, of one analysis, read in the projects the caller sees."""
@@ -156,7 +185,7 @@ class _CheckInputs:
     context: FamilyMetadataContext
 
 
-_KEPT_CHECKS: KeptComputations[_CheckKey, _CheckInputs, Mapping[str, str | None]] = KeptComputations(MAX_KEPT_CHECKS)
+_KEPT_CHECKS: KeptComputations[_CheckKey, _CheckInputs, _RecordPrints] = KeptComputations(MAX_KEPT_CHECKS)
 
 
 def forget_kept_checks() -> None:
@@ -227,10 +256,11 @@ async def _record_fingerprints(
     analysis: str | None,
     *,
     had_gaps: list[bool],
-) -> Mapping[str, str | None]:
+) -> _RecordPrints:
     """The fingerprint of each section of the record a sign-out of ``analysis`` would freeze now
-    (``section_fingerprint``) but the package folders', on a session of its own: the requests that
-    ask for it meanwhile share the build, which goes on when the request that began it ends."""
+    (``section_fingerprint``) but the package folders', and of each indication's PGT results, on a
+    session of its own: the requests that ask for it meanwhile share the build, which goes on when
+    the request that began it ends."""
     async with get_postgres_sessionmaker()() as session:
         record = await build_report_snapshot(
             session,
@@ -242,8 +272,9 @@ async def _record_fingerprints(
         )
     if snapshot_gaps(record) or READ_FAILURE_NOTES.intersection(record.sample_qc.notes):
         had_gaps.append(True)
-    return MappingProxyType(
-        {section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS}
+    return _RecordPrints(
+        sections={section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS},
+        indications=indication_fingerprints(record),
     )
 
 
@@ -255,7 +286,7 @@ async def _kept_record_fingerprints(
     user: CurrentUser,
     project_id: str | None,
     analysis: str | None,
-) -> Mapping[str, str | None]:
+) -> _RecordPrints:
     """``_record_fingerprints``, as this worker kept them from equal inputs or built now. The
     versions are read before any row they version."""
     nipt = await is_nipt_family(session, context)
@@ -307,7 +338,8 @@ async def compare_report_with_latest_signout(
     version; on that version, whether the family's data changed since. The check compares the
     record a sign-out would freeze now (kept by this worker while its inputs are unchanged: the
     module's docstring) with the frozen one, section by section and each section whole: a section
-    that differs, or that only one of the two holds, is changed. A section of one application that
+    that differs, or that only one of the two holds, is changed, and in the PGT embryo calls each
+    indication whose part of them differs is named. A section of one application that
     neither holds (``pgt_analysis`` of a family without an embryo, or of a monogenic NIPT family
     whose embryo, its fetus, has no haplotype blocks; ``nipt`` of a family that is no monogenic
     NIPT family) is not compared. Both records are of the analysis's own data (``signout_scope``),
@@ -345,15 +377,17 @@ async def compare_report_with_latest_signout(
             "content_hash": None,
             "matches": None,
             "changed_sections": [],
+            "changed_indications": [],
             "not_captured": [],
             "checked_at": checked_at,
         }
     # The record as stored is the model's JSON: read as the model, compared as the JSON.
     signed = ReportSnapshot.model_validate(row["snapshot"])
+    prints = await _kept_record_fingerprints(
+        session, context, family_id=family_id, user=user, project_id=project_id, analysis=analysis
+    )
     current = {
-        **await _kept_record_fingerprints(
-            session, context, family_id=family_id, user=user, project_id=project_id, analysis=analysis
-        ),
+        **prints.sections,
         PACKAGE_SOURCE_SECTION: await _package_source_fingerprint(session, context.family_uuid, analysis),
     }
     changed: list[str] = []
@@ -373,6 +407,10 @@ async def compare_report_with_latest_signout(
         "content_hash": row["content_hash"],
         "matches": not changed,
         "changed_sections": changed,
+        # The indications whose PGT results changed, named when that section did.
+        "changed_indications": (
+            changed_indications(indication_fingerprints(signed), prints.indications) if PGT_SECTION in changed else []
+        ),
         "not_captured": snapshot_gaps(signed),
         "checked_at": checked_at,
     }

@@ -20,6 +20,7 @@ import type { QcStatus } from '../../lib/apiTypes';
 import type {
   AcmgClassificationPayload,
   PgtAnalysisOut,
+  ReportSignoutCheckOut,
   ReportSnapshot,
   SnapshotAppliedGenePanel,
   SnapshotClinicalCnvRelease,
@@ -538,8 +539,11 @@ export interface SignedReport {
   members: SignedRecordSection<SnapshotMembers>;
   /** The delivered package and its corrections at intake. */
   packageIntake: SignedRecordSection<SnapshotPackageIntake>;
-  /** A PGT family's embryo calls at the ROI; `absent` from a record of any other family. */
+  /** A PGT family's embryo calls at each indication; `absent` from a record of any other family. */
   pgtAnalysis: SignedApplicationSection<PgtAnalysisOut>;
+  /** The signer confirmed the indications the PGT embryo calls were made for as exactly those of
+   * the request; false in a record without them. */
+  indicationsConfirmed: boolean;
   /** A monogenic NIPT family's NIPT results; `absent` from a record of any other family. */
   nipt: SignedApplicationSection<SnapshotNipt>;
   /** A conventional NIPT family's results; `absent` from a record of a family without ccnv output. */
@@ -588,6 +592,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   members: recordSection(snapshot.members),
   packageIntake: recordSection(snapshot.package_intake),
   pgtAnalysis: applicationSection(snapshot.pgt_analysis),
+  indicationsConfirmed: snapshot.indications_confirmed,
   nipt: applicationSection(snapshot.nipt),
   cnipt: applicationSection(snapshot.cnipt),
   findingReviews: findingReviews(snapshot),
@@ -667,9 +672,20 @@ const REPORT_SECTION_LABELS: Record<string, string> = {
   unreviewed_findings: 'repeat and Paraphase calls without a review',
 };
 
-/** The sections the sign-out check names as changed: "reported small variants and …". */
-export const describeReportSections = (sections: string[]): string =>
-  joinWithAnd(sections.map((section) => REPORT_SECTION_LABELS[section] ?? section));
+/** The sections the sign-out check names as changed: "reported small variants and …", with the
+ * indications whose PGT embryo results changed: "PGT embryo results (at indication 2)". */
+export const describeReportSections = (
+  check: Pick<ReportSignoutCheckOut, 'changed_sections' | 'changed_indications'> | undefined,
+): string =>
+  joinWithAnd(
+    (check?.changed_sections ?? []).map((section) => {
+      const label = REPORT_SECTION_LABELS[section] ?? section;
+      const indications = section === 'pgt_analysis' ? (check?.changed_indications ?? []) : [];
+      return indications.length
+        ? `${label} (at indication${indications.length === 1 ? '' : 's'} ${joinWithAnd(indications.map(String))})`
+        : label;
+    }),
+  );
 
 // --- Wording of what the analysis looked at --------------------------------------------
 // (The reported variants' descriptions are worded in `signedVariantDescriptions.ts`, their frozen

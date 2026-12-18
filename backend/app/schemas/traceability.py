@@ -199,7 +199,9 @@ class ReportSignoutRequest(BaseModel):
     acknowledged, and each
     acknowledgement requires a reason and the fingerprint of the concerns it covers: the
     ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
-    concerns are no longer those is refused with them as they are now.
+    concerns are no longer those is refused with them as they are now. A record that holds the
+    PGT embryo calls is signed only once the signer confirmed its indications, by the fingerprint
+    of the refusal that listed them.
     """
 
     acknowledge_drift: bool = False
@@ -226,6 +228,9 @@ class ReportSignoutRequest(BaseModel):
     unreviewed_findings_concerns_fingerprint: Optional[str] = Field(
         default=None, pattern=_CONCERNS_FINGERPRINT
     )
+    # The PGT indications the signer confirmed as exactly those of the request: the
+    # ``concerns_fingerprint`` of the refusal that listed them (signout_indications.py).
+    indications_confirmation_fingerprint: Optional[str] = Field(default=None, pattern=_CONCERNS_FINGERPRINT)
     # The analysis to sign out: each is signed out on its own (the owner's decision of
     # 2026-11-19). Required when the family holds two or more; without one, the family's only
     # analysis, or the whole family when it holds none.
@@ -332,6 +337,9 @@ class ReportSignoutCheckOut(BaseModel):
     content_hash: Optional[str] = None
     matches: Optional[bool] = None
     changed_sections: List[str] = Field(default_factory=list)
+    # The positions of the indications whose part of the PGT embryo calls changed (or that only
+    # one of the two records holds), when ``pgt_analysis`` is among the changed sections.
+    changed_indications: List[int] = Field(default_factory=list)
     not_captured: List[ReportSnapshotGapOut] = Field(default_factory=list)
     checked_at: datetime
 

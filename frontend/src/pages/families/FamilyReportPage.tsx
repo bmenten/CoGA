@@ -688,7 +688,7 @@ const LiveFamilyReport: React.FC = () => {
             {signedState === 'changed' ? (
               <>
                 <strong>⚠ Changed since sign-out:</strong>{' '}
-                {describeReportSections(signoutCheck?.changed_sections ?? [])}. This page shows the current state, not
+                {describeReportSections(signoutCheck)}. This page shows the current state, not
                 signed version {latestSignout.version} — sign out again to issue a new version.
               </>
             ) : null}

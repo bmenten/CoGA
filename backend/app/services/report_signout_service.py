@@ -33,6 +33,10 @@ whose concerns are no longer those is refused with them as they are now.
 A family whose data is being written is not signed out at all: not while a package import
 of it is queued or runs, nor while another write of its variants holds their lock, and no
 such write can start while the snapshot is read (:func:`_refuse_while_family_is_written`).
+
+A record that holds the PGT embryo calls is not signed out while one of the family's indications
+is incomplete, and is signed only once the signer confirmed them as exactly the request's
+(``signout_indications``).
 """
 
 from __future__ import annotations
@@ -96,6 +100,7 @@ from .family_package_records import analysis_label
 from .report_code import report_code
 from .signed_record_findings import finding_kinds_held
 from .signed_record_sections import build_record_sections
+from .signout_indications import confirm_pgt_indications
 from .sample_integrity_service import get_family_sample_integrity_qc
 from .signout_gate_messages import (
     _canonical_sample_qc,
@@ -603,6 +608,7 @@ async def sign_out_report(
     acknowledge_unreviewed_findings: bool = False,
     unreviewed_findings_acknowledgement_reason: str | None = None,
     unreviewed_findings_concerns_fingerprint: str | None = None,
+    indications_confirmation_fingerprint: str | None = None,
     project_id: str | None = None,
     analysis_type: str | None = None,
 ) -> dict[str, Any]:
@@ -616,6 +622,10 @@ async def sign_out_report(
     (``*_concerns_fingerprint``, :func:`concerns_fingerprint`): the acknowledgement covers
     those concerns, and a sign-out whose concerns are no longer those is refused with them as
     they are now. A gate without concerns needs no acknowledgement.
+
+    A record that holds the PGT embryo calls is first refused while an indication is incomplete,
+    and signed only once the signer confirmed its indications as they are
+    (``indications_confirmation_fingerprint``, ``signout_indications``).
     """
     context = await build_family_metadata_context(
         session, family_identifier=family_id, user=user, project_id=project_id
@@ -667,6 +677,9 @@ async def sign_out_report(
     )
     # An import claimed while the snapshot was read may have written part of what it read.
     await _refuse_if_import_started(session, context)
+    # What the PGT embryo calls were made for: refused while an indication is incomplete, and
+    # confirmed by the signer as exactly the request's, before any gate the signer acknowledges.
+    indications_confirmation = confirm_pgt_indications(body.pgt_analysis, indications_confirmation_fingerprint)
 
     # Evaluate all five acknowledgable sign-out gates in canonical order: evidence drift,
     # sample-integrity QC, incomplete import, post-import package folder changes, and unreviewed
@@ -735,6 +748,7 @@ async def sign_out_report(
             package_source_change_acknowledgement_reason=package_source_outcome.reason,
             acknowledged_unreviewed_findings=unreviewed_outcome.acknowledged,
             unreviewed_findings_acknowledgement_reason=unreviewed_outcome.reason,
+            indications_confirmed=indications_confirmation is not None,
         )
 
     # The report code is made from the family, the version and the content hash
@@ -820,6 +834,7 @@ async def sign_out_report(
             f"{', changed package folder acknowledged' if package_source_acknowledged else ''}"
             f"{', package source files archived' if package_source_archived else ''}"
             f"{', findings without a review acknowledged' if unreviewed_acknowledged else ''}"
+            f"{', PGT indications confirmed' if indications_confirmation else ''}"
             f"{f', {len(gaps)} part(s) not captured' if gaps else ''}"
         ),
         after={
@@ -884,6 +899,9 @@ async def sign_out_report(
             "import_incomplete_concerns_fingerprint": import_outcome.fingerprint,
             "package_source_change_concerns_fingerprint": package_source_outcome.fingerprint,
             "unreviewed_findings_concerns_fingerprint": unreviewed_outcome.fingerprint,
+            # The fingerprint of the PGT indications the signer confirmed as the request's, as
+            # the confirmation listed them (None: the record holds no PGT embryo calls).
+            "indications_confirmation_fingerprint": indications_confirmation,
             # What the signed record could not capture (a failed lookup), so the trail
             # says the record is incomplete rather than leaving it to be noticed.
             "not_captured": gaps,

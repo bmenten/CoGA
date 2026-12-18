@@ -86,13 +86,14 @@ Signing out goes through **`POST /api/families/{id}/report/sign-out`**. The serv
 0. **Gate 0 — the reference is validated.** If the family's assembly is not in `VALIDATED_ASSEMBLIES` (by default only `GRCh38`), or there is none, the backend refuses (`409`, `gate = "assembly_scope"`). That refusal cannot be acknowledged or bypassed. The pages show such a family as *Not validated for clinical use*, and the report offers no sign-out button (`TF-06`, hazard H12).
 1. **Gate 0b — the family is not being written to** (below). This cannot be acknowledged either.
 2. **Building the snapshot:** the family context, the annotation manifest, the drift check, the sample QC, the sequencing QC with the limits used, the import status, all reported reviews with their frozen evidence, and what the analysis looked at (`signed_record_sections.py`; each section in *The frozen snapshot*). Then the import jobs are checked once more (gate 0b).
-3. **Gate 1 — drift** (below).
-4. **Gate 2 — sample QC** (below).
-5. **Gate 3 — incomplete import** and **gate 3b — a package folder that changed after the import** (below).
-6. **Gate 4 — abnormal repeat or Paraphase calls without a review** (below).
-7. **Recording the version and the chain** under a lock per family, so that two simultaneous sign-outs do not interfere with each other.
-8. **Computing the hashes and the report code** under one lock for all sign-outs (`report-code`). If another record already has that code, the record is signed again, a microsecond later; that changes the content hash and so the code. Then the new row is **appended** to `report_signouts` as the next version.
-9. **Writing a clinical audit event** (`sign_out`), with the report code, in the same transaction.
+3. **Gate 0c — the PGT indications** (below). It cannot be acknowledged; the signer confirms the indications.
+4. **Gate 1 — drift** (below).
+5. **Gate 2 — sample QC** (below).
+6. **Gate 3 — incomplete import** and **gate 3b — a package folder that changed after the import** (below).
+7. **Gate 4 — abnormal repeat or Paraphase calls without a review** (below).
+8. **Recording the version and the chain** under a lock per family, so that two simultaneous sign-outs do not interfere with each other.
+9. **Computing the hashes and the report code** under one lock for all sign-outs (`report-code`). If another record already has that code, the record is signed again, a microsecond later; that changes the content hash and so the code. Then the new row is **appended** to `report_signouts` as the next version.
+10. **Writing a clinical audit event** (`sign_out`), with the report code, in the same transaction.
 
 **Acknowledging.** The signer acknowledges the findings of gates 1, 2, 3, 3b and 4 with a reason (without a reason `422`). The acknowledgement and the reason are frozen in the snapshot, and so in the hash, and included in the audit event.
 
@@ -141,6 +142,17 @@ After the snapshot, the sign-out checks the import jobs again. An import that wa
 The report page shows both refusals as *Not signed out.*, without a dialog.
 
 **Where in the code:** `_refuse_while_family_is_written` and `_refuse_if_import_started` in `report_signout_service.py`; `try_share_family_variant_writes` in `family_variant_write_lock.py`.
+
+### Gate 0c — the PGT indications are complete and confirmed
+
+Only a record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any other passes it unasked (REQ-PGT-014; the owner's decisions of 2026-12-17 and 2026-12-18).
+
+- `409` (`gate = "pgt_indications_incomplete"`), which cannot be acknowledged, while the family has no indication, while an indication has no region of interest (none set, or its query not found on the assembly) or no inheritance model the haplotypes trace (none recorded, or mitochondrial), or while the PGT analysis could not be built. The message names every incomplete indication; the signer completes it on the family page first.
+- Otherwise `409` (`gate = "pgt_indications_confirmation"`) with every indication as the embryo calls read it (`indications`: the position, the name, the region of interest, the inheritance model and the members with their statuses for that disorder) and `concerns_fingerprint`. The dialog *Confirm the indications* lists them; *Confirm and sign out* sends the fingerprint back (`indications_confirmation_fingerprint`), as an acknowledgement does (*What an acknowledgement covers*).
+
+CoGA cannot know whether an indication of the request is missing, or whether a status was entered for the wrong disorder: the signer confirms that these are exactly the indications of the request. The record freezes that they were confirmed (`indications_confirmed`) and the audit event the fingerprint; the signed view says so (`TF-06`, hazard H5).
+
+**Where in the code:** `confirm_pgt_indications` in `signout_indications.py`; `indication_lacks` in `pgt_analysis.py`; the dialog in `frontend/src/pages/families/IndicationsConfirmationDialog.tsx`.
 
 ### Gate 1 — no unexplained drift
 
@@ -268,15 +280,16 @@ The signer reviews the findings, or acknowledges them with a reason (`acknowledg
 
 ### What an acknowledgement covers
 
-An acknowledgement covers exactly the findings its dialog showed. For that, every `409` of gates 1, 2, 3, 3b and 4 includes `concerns_fingerprint`: a SHA-256 over the canonical JSON (sorted keys) of the gate and its findings as the `409` lists them, each list sorted. The findings per gate:
+An acknowledgement covers exactly the findings its dialog showed. For that, every `409` of gates 1, 2, 3, 3b and 4, and the confirmation of gate 0c, includes `concerns_fingerprint`: a SHA-256 over the canonical JSON (sorted keys) of the gate and its findings as the `409` lists them, each list sorted. The findings per gate:
 
 - drift: `drifted`, `structural_drifted` and `finding_drifted`;
 - sample QC: the five groups (`failed_checks`, `unverifiable_checks`, `nipt_failed_checks`, `cnipt_concerns`, `warning_checks`);
 - incomplete import: `import_incomplete` and `import_unfinished`, each without its `at` (the message names the time; the jobs and the datasets say which failure it is);
 - a package folder that changed after the import: `package_source_changes`, each change that makes the gate warn (one per analysis), without `detected_at` (the same change found again later is the same finding);
-- abnormal calls without a review: `unreviewed_findings`.
+- abnormal calls without a review: `unreviewed_findings`;
+- the PGT indications: `indications`.
 
-It holds no time, and nothing that changes while the findings stay the same: the same findings give the same fingerprint. The dialog sends the fingerprint back with the acknowledgement (`drift_concerns_fingerprint`, `qc_concerns_fingerprint`, `import_incomplete_concerns_fingerprint`, `package_source_change_concerns_fingerprint`, `unreviewed_findings_concerns_fingerprint`). The sign-out reads the gate again and compares. It receives:
+It holds no time, and nothing that changes while the findings stay the same: the same findings give the same fingerprint. The dialog sends the fingerprint back with the acknowledgement (`drift_concerns_fingerprint`, `qc_concerns_fingerprint`, `import_incomplete_concerns_fingerprint`, `package_source_change_concerns_fingerprint`, `unreviewed_findings_concerns_fingerprint`, and with the confirmation `indications_confirmation_fingerprint`). The sign-out reads the gate again and compares. It receives:
 
 - the fingerprint of the current findings: the acknowledgement covers them;
 - a different one (a finding was added, disappeared or changed after the dialog showed them): `409` again, with the findings as they are now, their fingerprint and `concerns_changed: true`. Nothing is written (no signed version, no audit event). The dialog shows the findings again, says why (*Nothing was signed out: the concerns changed after this dialog listed them …*), clears the field for the reason and asks for a new reason, which it sends with the new fingerprint;
@@ -287,9 +300,9 @@ That way a finding that turned up after the dialog showed the findings is never 
 - A gate without findings asks for no fingerprint. An acknowledgement of findings that have since disappeared acknowledges nothing.
 - The gates are read in order. A change at an earlier gate is refused there first; the acknowledgements already given are carried over to the next attempt.
 - The sign-out's audit event records the same fingerprint fields, `null` for a gate without findings.
-- The snapshot freezes the findings themselves (the drift sections, `sample_qc`, the import status, `package_source_changes`, the list of gate 4), and the audit event the groups of the sample QC. That way every fingerprint can be recomputed from the record. The snapshot itself contains no fingerprint: the findings it freezes are those against which the sign-out checked the fingerprint.
+- The snapshot freezes the findings themselves (the drift sections, `sample_qc`, the import status, `package_source_changes`, the list of gate 4, the indications in `pgt_analysis`), and the audit event the groups of the sample QC. That way every fingerprint can be recomputed from the record. The snapshot itself contains no fingerprint: the findings it freezes are those against which the sign-out checked the fingerprint.
 
-**Where in the code:** `concerns_fingerprint`, `_gate_refusal` and `_refuse_unless_shown` in `report_signout_service.py`; `ReportSignoutRequest` in `backend/app/schemas/traceability.py`; the dialogs in `frontend/src/pages/families/reportSignOut.tsx`.
+**Where in the code:** `concerns_fingerprint`, `gate_refusal` and `refuse_unless_shown` in `signout_gates.py`; `ReportSignoutRequest` in `backend/app/schemas/traceability.py`; the dialogs in `frontend/src/pages/families/reportSignOut.tsx`.
 
 ## The frozen snapshot
 
@@ -326,6 +339,7 @@ That way a finding that turned up after the dialog showed the findings is never 
 | `unreviewed_findings` | The list of gate 4: every repeat locus and every Paraphase region with an abnormal call and no review, with every abnormal member and their status, and a section that could not be read (REQ-TRACE-016) |
 | `version`, `generated_at`, `signed_out_by` | The version, the time and the signer |
 | `acknowledged_drift`, `acknowledged_qc`, `acknowledged_import_incomplete`, `acknowledged_package_source_change`, `acknowledged_unreviewed_findings` | Whether the signer acknowledged the findings of gates 1, 2, 3, 3b and 4. Only `true` if that gate would refuse without an acknowledgement |
+| `indications_confirmed` | Whether the signer confirmed the PGT indications (gate 0c); `false` for a record without the PGT embryo calls |
 | `drift_acknowledgement_reason`, `qc_acknowledgement_reason`, `import_incomplete_acknowledgement_reason`, `package_source_change_acknowledgement_reason`, `unreviewed_findings_acknowledgement_reason` | The reason for each acknowledgement; empty (`null`) without an acknowledgement |
 
 The eleven from `members` to `package_intake` are read by `signed_record_sections.py`, each in its own savepoint (a part of the transaction that can fail on its own).

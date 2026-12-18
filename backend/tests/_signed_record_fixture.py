@@ -987,6 +987,7 @@ SIGNOUT_FIELDS: dict[str, Any] = {
     "package_source_change_acknowledgement_reason": "An extra file was delivered after the import.",
     "acknowledged_unreviewed_findings": True,
     "unreviewed_findings_acknowledgement_reason": "Outside the question asked.",
+    "indications_confirmed": True,
 }
 
 

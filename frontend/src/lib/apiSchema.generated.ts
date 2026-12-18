@@ -4660,6 +4660,7 @@ export interface ReportSignoutCheckOut {
   content_hash: string | null;
   matches: boolean | null;
   changed_sections: string[];
+  changed_indications: number[];
   not_captured: ReportSnapshotGapOut[];
   checked_at: string;
 }
@@ -4709,7 +4710,9 @@ export interface ReportSignoutListOut {
  * acknowledged, and each
  * acknowledgement requires a reason and the fingerprint of the concerns it covers: the
  * ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
- * concerns are no longer those is refused with them as they are now.
+ * concerns are no longer those is refused with them as they are now. A record that holds the
+ * PGT embryo calls is signed only once the signer confirmed its indications, by the fingerprint
+ * of the refusal that listed them.
  */
 export interface ReportSignoutRequest {
   acknowledge_drift?: boolean;
@@ -4727,6 +4730,7 @@ export interface ReportSignoutRequest {
   acknowledge_unreviewed_findings?: boolean;
   unreviewed_findings_acknowledgement_reason?: string | null;
   unreviewed_findings_concerns_fingerprint?: string | null;
+  indications_confirmation_fingerprint?: string | null;
   analysis_type?: string | null;
 }
 
@@ -4754,8 +4758,9 @@ export interface ReportSignoutSummary {
 }
 
 /**
- * The record as signed and hashed: the body, its version, who signed it and when, and
- * each gate's acknowledgement with its reason (``sign_out_report``).
+ * The record as signed and hashed: the body, its version, who signed it and when, each
+ * gate's acknowledgement with its reason, and the confirmation of the PGT indications
+ * (``sign_out_report``).
  */
 export interface ReportSnapshot {
   record_statement: string;
@@ -4801,6 +4806,7 @@ export interface ReportSnapshot {
   package_source_change_acknowledgement_reason: string | null;
   acknowledged_unreviewed_findings: boolean;
   unreviewed_findings_acknowledgement_reason: string | null;
+  indications_confirmed: boolean;
 }
 
 /** A part of a signed snapshot that was frozen as unavailable, and why. */

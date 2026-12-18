@@ -4,7 +4,8 @@ A PGT family of an affected father, the mother, their affected child as the inde
 embryos: a phased GLIMPSE2 family VCF of twenty sites on chr1, the inheritance model AD and an
 ROI on chr1. ``test_e2e_signed_pgt_analysis.py`` reads the embryo calls of this family and
 signs them out; ``test_e2e_outdated_haplotype_blocks.py`` corrects a member's record after
-its haplotype blocks were built. ``SIGN_OUT_BODY`` acknowledges the drift and Sample-QC gates the package raises.
+its haplotype blocks were built. ``SIGN_OUT_BODY`` acknowledges the drift and Sample-QC gates the package raises, and
+confirms the family's indication as the request's (``_signout_dialogs.CONFIRM``).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ SIGN_OUT_BODY = {
     "drift_acknowledgement_reason": "e2e: nothing reported",
     "acknowledge_qc": True,
     "qc_acknowledgement_reason": "e2e: synthetic genotypes at twenty sites",
+    "confirm_indications": True,
 }
 
 

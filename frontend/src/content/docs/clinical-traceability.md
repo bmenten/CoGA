@@ -376,6 +376,7 @@ Sign-out stops at each of these, in this order:
 | --- | --- | --- |
 | **Assembly scope** | The family is on an assembly outside the validated scope (GRCh38 unless the laboratory set otherwise). The pages carry *Not validated for clinical use*. | No override: the report cannot be signed out. |
 | **Data being written** | A data import of the family is queued or running, or its data are being written (an upload, or a deletion of its variants). | No override: sign out once it has finished. |
+| **PGT indications** | The record holds the PGT embryo calls, and the family has no indication, or an indication has no region of interest or no inheritance model the haplotypes trace. Otherwise it stops once, to have you confirm the indications. | An incomplete indication: no override; complete it on the family page. Otherwise confirm that the indications listed, each with its region, model and members' statuses, are exactly those of the request (*Confirm the indications*): CoGA cannot know whether one is missing. |
 | **Evidence drift** | A reported classification (small variant, structural variant or CNV) drifted (banner above), or has no frozen evidence; or the calls a repeat-locus or Paraphase-region review froze are no longer the family's. | Re-review, or acknowledge with a reason (*Evidence drift — acknowledgement required*). |
 | **Sample QC** | Sample QC failed, or a check that confirms the pedigree or a sample's identity could not run for lack of data: a parent–child or sibling relationship, two samples recorded as the same individual, a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no relatedness check covers (such as a NIPT parent). For a NIPT family, also a failed NIPT quality check: no fetal-fraction estimate, too few expected fetal reads (or a QC gate on the provisional bound QA has not set), fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the scope held more variants than the analysis classifies at once), or NIPT results the record could not read. For a conventional NIPT family, a maternal plasma without a result, a result that rests on provisional bounds, or a record of the conventional NIPT that holds no result (its results could not be read, or no plasma of the analysis holds one). | Acknowledge with a reason (*Sample-integrity QC — acknowledgement required*). |
 | **Incomplete import** | A data import for the family partly failed or stopped part-way, so some of its data is missing or partly written. The pages carry *Import incomplete* (below). | Import what failed again, or acknowledge with a reason (*Incomplete import — acknowledgement required*). |
@@ -383,7 +384,8 @@ Sign-out stops at each of these, in this order:
 | **Findings without a review** | A repeat locus or Paraphase region has an abnormal call and no review (no classification, tag or note): a repeat call that reads *Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*; a Paraphase call that reads *Pathogenic*, *Carrier* or *Review*. A grey-zone repeat call alone does not stop. | Review it, or acknowledge with a reason (*Findings without a review — acknowledgement required*). |
 
 An acknowledgement and its reason are frozen into the signed version and written to the audit trail.
-So "signed out over a known problem, and why" is part of the permanent record.
+So "signed out over a known problem, and why" is part of the permanent record. So is your confirmation
+of the PGT indications: the signed version says the signer confirmed them.
 
 The Sample QC dialog lists every concern before you write the reason, each group under its own
 heading:
@@ -407,7 +409,9 @@ Your acknowledgement covers exactly the concerns its dialog lists. If they chang
 **Sign out anyway** (another check fails, another classification drifts, another dataset fails to
 import), nothing is signed out. The dialog then lists the concerns as they are now, says *Nothing was
 signed out: the concerns changed after this dialog listed them*, and asks for your reason again. The
-audit trail records a fingerprint of the concerns each acknowledgement covered.
+audit trail records a fingerprint of the concerns each acknowledgement covered. The confirmation of
+the PGT indications works the same way: an indication changed after its dialog listed them is listed
+again, and nothing is signed out.
 
 An import or upload that starts while a sign-out records the family either waits for the sign-out to
 finish or refuses the sign-out. So a signed version never mixes the family's data from before and after
@@ -596,7 +600,8 @@ the latest, intact record:
 On the latest version the page says whether the family's current data still matches it, or what has
 changed since (a review, a report tag, a re-import, a QC cut-off, QA's count correction of a repeat
 locus; for a NIPT family also a change to the artifact list, or another pregnancy of the assay that
-carries a reported variant). That line is not printed: the version stays what was signed. Sign out
+carries a reported variant; for a PGT family the embryo results, naming the indications whose results
+changed). That line is not printed: the version stays what was signed. Sign out
 again to issue a new version.
 
 **Download signed version N (JSON)** returns the frozen record itself.

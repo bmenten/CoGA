@@ -42,7 +42,15 @@ GATE_FIELDS: dict[str, tuple[str, str, str]] = {
         "unreviewed_findings_concerns_fingerprint",
     ),
 }
-_ACKNOWLEDGEMENT_FIELDS = frozenset(field for fields in GATE_FIELDS.values() for field in fields)
+# The PGT indications the signer confirms in their dialog (signout_indications.py): the request
+# carries the fingerprint of the indications the dialog listed, and no reason. A test confirms
+# them with ``confirm_indications=True``, which is no request field.
+CONFIRMATION_GATE = "pgt_indications_confirmation"
+CONFIRMATION_FINGERPRINT = "indications_confirmation_fingerprint"
+CONFIRM = "confirm_indications"
+_ACKNOWLEDGEMENT_FIELDS = frozenset(
+    {*(field for fields in GATE_FIELDS.values() for field in fields), CONFIRM, CONFIRMATION_FINGERPRINT}
+)
 
 
 def without_acknowledgements(body: Mapping[str, Any]) -> dict[str, Any]:
@@ -57,13 +65,18 @@ def acknowledging(
     acknowledgements: Mapping[str, Any],
 ) -> dict[str, Any] | None:
     """What the dialogs send after a refusal: ``sent`` with the refused gate acknowledged as
-    ``acknowledgements`` acknowledges it, with the fingerprint the refusal carried.
+    ``acknowledgements`` acknowledges it, with the fingerprint the refusal carried; or, for the
+    PGT indications ``acknowledgements`` confirms, with the fingerprint of those listed.
 
     None when the refusal is no gate ``acknowledgements`` acknowledges, and when that gate
     was acknowledged already: its concerns changed since, and the test sees that refusal.
     """
     if status != 409 or not isinstance(detail, Mapping):
         return None
+    if detail.get("gate") == CONFIRMATION_GATE:
+        if not acknowledgements.get(CONFIRM) or CONFIRMATION_FINGERPRINT in sent:
+            return None
+        return {**sent, CONFIRMATION_FINGERPRINT: detail.get("concerns_fingerprint")}
     fields = GATE_FIELDS.get(str(detail.get("gate")))
     if fields is None:
         return None
