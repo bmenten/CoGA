@@ -16,8 +16,11 @@ Nothing on the track is typed in. The founder colours, the relatives' colours, t
 and each embryo's call are **computed** from the phased genotypes and the pedigree. Your inputs are:
 
 - the **pedigree**: roles, parentage and sex;
-- the family's **indication**, which an administrator sets on the family page (an import or a PED
-  upload sets it too):
+- the family's **indications**, one per disorder tested for and at most five, which an administrator
+  sets on the family page, each with its own **Edit** and **Remove** (an import or a PED upload sets
+  them too). The family's only indication starts from the members' own statuses; one added beside
+  another starts with every member unknown, and none then takes the members' own statuses. Each
+  indication has:
   - the **affected and carrier status** of the members for the indication's disorder, which can
     differ from the statuses in the *Family members* table: a member the indication does not list is
     unknown for it;

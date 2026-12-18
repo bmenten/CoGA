@@ -225,7 +225,7 @@ def test_a_manifest_without_an_indication_leaves_the_familys_indications_as_they
 
 
 def test_the_indication_gives_the_familys_its_model_and_its_members_statuses_and_roles() -> None:
-    # Without a region too: indication 1 takes the members' statuses as the import left them, and
+    # Without a region too: the only indication takes the members' statuses as the import left them, and
     # the affected parent and the index the manifest names.
     session = _Session(
         {
@@ -311,6 +311,46 @@ def test_an_indication_names_its_label_and_its_members_statuses_for_the_indicati
         ("MOTHER1", "unaffected", None),
     ]
     assert not any(sql.startswith("UPDATE family_members") for sql, _params in session.statements)
+
+
+def test_beside_another_indication_none_takes_the_members_own_statuses() -> None:
+    # The mother is affected by indication 2's disorder (her own status, as the PED gives it).
+    # Indication 1, for another disorder, does not read her as affected: with more than one
+    # indication each holds only what it states and what its model derives (the owner's decision
+    # of 2026-12-18), so her own status never makes a disease haplotype of indication 1.
+    session = _Session(
+        {
+            "FROM family_members": [
+                {"sample_id": "FATHER1", "clinical_status": "unknown", "carrier_status": "unknown",
+                 "carrier_type": None, "carrier_evidence": {}},
+                {"sample_id": "MOTHER1", "clinical_status": "affected", "carrier_status": "unknown",
+                 "carrier_type": None, "carrier_evidence": {}},
+            ]
+        }
+    )
+    ped, errors = _parse_ped_text_strict(f"{_COUPLE}FAM001 EMB1 FATHER1 MOTHER1 1 -9\n")
+    assert ped is not None and errors == []
+    manifest = PackageManifest.model_validate(
+        {"indications": [
+            {"label": "Disorder A", "inheritance_model": "AR", "affected_parents": ["FATHER1"]},
+            {"label": "Disorder B", "inheritance_model": "AD", "affected_parents": ["MOTHER1"]},
+        ]}
+    )
+
+    issues = asyncio.run(
+        family_package_roi._apply_manifest_indications(
+            session, bundle=types.SimpleNamespace(manifest=manifest, ped=ped), context=_context()
+        )
+    )
+
+    assert issues == []
+    first, second = [
+        [(member["sample_id"], member["clinical_status"], member["carrier_status"]) for member in members]
+        for sql, members in session.statements
+        if sql.startswith("INSERT INTO family_indication_members")
+    ]
+    assert first == [("FATHER1", "unknown", "carrier"), ("MOTHER1", "unknown", "unknown")]
+    assert second == [("FATHER1", "unknown", "unknown"), ("MOTHER1", "affected", "unknown")]
 
 
 def test_a_gene_is_looked_up_on_its_chromosome_before_an_alt_contig() -> None:

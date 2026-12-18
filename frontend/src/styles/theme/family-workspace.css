@@ -312,6 +312,12 @@
   font-size: var(--fs-xs);
 }
 
+/* Several indications: the title on its line, then one line per indication. */
+.family-indication-list {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 /* The ROI value itself is the link to the chromosome view. */
 .family-roi-link {
   color: var(--color-heading);

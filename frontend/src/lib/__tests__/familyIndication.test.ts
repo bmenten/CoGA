@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { firstIndication, indicationDraft, indicationUpdate, membersForIndication } from '../familyIndication';
+import {
+  indicationDraft,
+  indicationsWith,
+  indicationsWithout,
+  membersForIndication,
+  newIndicationDraft,
+} from '../familyIndication';
 import { familyMember } from '../../test/familyMember';
 import { indicationsAt } from '../../test/familyIndication';
 
@@ -36,13 +42,34 @@ const [INDICATION] = indicationsAt(ROI, 'AD', [
   },
 ]);
 
-describe('familyIndication', () => {
-  it('reads the first indication, none without one', () => {
-    expect(firstIndication({ indications: [INDICATION] })).toBe(INDICATION);
-    expect(firstIndication({ indications: [] })).toBeNull();
-    expect(firstIndication(undefined)).toBeNull();
-  });
+// A second indication, at another region, with the father as its affected parent.
+const [SECOND] = indicationsAt({ ...ROI, chr: 'X', label: 'GENEY', query: 'GENEY' }, 'XLR', [
+  {
+    sample_id: 'FATHER',
+    clinical_status: 'affected',
+    carrier_status: 'unknown',
+    carrier_type: null,
+    carrier_evidence: {},
+    pgt_role: 'affected_parent',
+  },
+]).map((indication) => ({ ...indication, position: 2 }));
 
+/** The indication as a save keeps it, unchanged, with the position it had. */
+const kept = (indication: typeof INDICATION) => ({
+  position: indication.position,
+  label: indication.label,
+  roi_query: indication.roi_query,
+  inheritance_model: indication.inheritance_model,
+  members: indication.members.map(({ sample_id, clinical_status, carrier_status, carrier_type, pgt_role }) => ({
+    sample_id,
+    clinical_status,
+    carrier_status,
+    carrier_type,
+    pgt_role,
+  })),
+});
+
+describe('familyIndication', () => {
   it("puts the indication's statuses in place of the members' own, an unlisted member unknown", () => {
     const [mother, father, embryo] = membersForIndication([MOTHER, FATHER, EMB1], INDICATION);
 
@@ -57,8 +84,9 @@ describe('familyIndication', () => {
     expect(membersForIndication(members, null)).toBe(members);
   });
 
-  it("starts a new indication's form from the members' own statuses, and an indication's from its own", () => {
-    expect(indicationDraft([MOTHER, FATHER], null)).toEqual({
+  it("starts the only indication's form from the members' own statuses, and an indication's from its own", () => {
+    expect(newIndicationDraft([MOTHER, FATHER], 0)).toEqual({
+      position: null,
       label: '',
       roiQuery: '',
       inheritanceModel: '',
@@ -68,6 +96,7 @@ describe('familyIndication', () => {
       },
     });
     expect(indicationDraft([MOTHER, FATHER, EMB1], INDICATION)).toMatchObject({
+      position: 1,
       label: 'GENEX',
       roiQuery: 'GENEX',
       inheritanceModel: 'AD',
@@ -79,15 +108,23 @@ describe('familyIndication', () => {
     });
   });
 
+  // With more than one indication none takes the members' own statuses (the owner's decision of
+  // 2026-12-18): the father's own carrier status need not be that of the new disorder.
+  it('starts an indication beside others with every member unknown', () => {
+    const unknown = { clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, pgt_role: null };
+    expect(newIndicationDraft([MOTHER, FATHER], 1).members).toEqual({ MOTHER: unknown, FATHER: unknown });
+  });
+
   it('saves the trimmed region, names an unlabelled indication by it, and drops the carrier type of a non-carrier', () => {
-    const draft = indicationDraft([FATHER], null);
+    const draft = newIndicationDraft([FATHER], 0);
     draft.roiQuery = ' GENEX ';
     draft.members.FATHER = { ...draft.members.FATHER, carrier_status: 'not_carrier' };
 
-    expect(indicationUpdate(draft, 'p1')).toEqual({
+    expect(indicationsWith([], draft, 'p1')).toEqual({
       project_id: 'p1',
       indications: [
         {
+          position: null,
           label: 'GENEX',
           roi_query: 'GENEX',
           inheritance_model: null,
@@ -103,9 +140,33 @@ describe('familyIndication', () => {
         },
       ],
     });
-    expect(indicationUpdate({ ...draft, roiQuery: '' }, undefined)).toMatchObject({
+    expect(indicationsWith([], { ...draft, roiQuery: '' }, undefined)).toMatchObject({
       project_id: null,
       indications: [{ label: 'Indication', roi_query: null }],
+    });
+  });
+
+  // Each save sends the whole list: the others as they are, each with the position it had, so the
+  // backend keeps their regions and their members' evidence.
+  it('saves the draft in place of the indication it edits, or after the others, and keeps the others', () => {
+    const edited = { ...indicationDraft([MOTHER, FATHER], SECOND), inheritanceModel: 'XLD' as const };
+    expect(indicationsWith([INDICATION, SECOND], edited, 'p1').indications).toEqual([
+      kept(INDICATION),
+      expect.objectContaining({ position: 2, label: 'GENEY', inheritance_model: 'XLD' }),
+    ]);
+
+    const added = { ...newIndicationDraft([MOTHER, FATHER], 2), label: 'Third' };
+    expect(indicationsWith([INDICATION, SECOND], added, 'p1').indications).toEqual([
+      kept(INDICATION),
+      kept(SECOND),
+      expect.objectContaining({ position: null, label: 'Third' }),
+    ]);
+  });
+
+  it('removes an indication: the later ones move up, each with the position it had', () => {
+    expect(indicationsWithout([INDICATION, SECOND], 1, undefined)).toEqual({
+      project_id: null,
+      indications: [kept(SECOND)],
     });
   });
 });

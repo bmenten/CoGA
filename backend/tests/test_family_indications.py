@@ -26,7 +26,12 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from backend.tests._query_results import FragmentSession, MappingRows, SingleRow
-from backend.app.schemas import FamilyIndicationMemberOut, FamilyIndicationOut, FamilyIndicationsUpdate
+from backend.app.schemas import (
+    FamilyIndicationMemberOut,
+    FamilyIndicationOut,
+    FamilyIndicationsUpdate,
+    FamilyRegionOfInterestOut,
+)
 from backend.app.services import family_indication_editor, family_indications, family_service
 from backend.app.services.roi_gene_lookup import roi_region
 
@@ -251,11 +256,11 @@ def test_an_indication_is_named_by_its_region_else_its_query() -> None:
 # --- The indication editor --------------------------------------------------------------------
 
 
-def _held(**member: Any) -> FamilyIndicationOut:
+def _held(position: int = 1, label: str = "CFTR", **member: Any) -> FamilyIndicationOut:
     return FamilyIndicationOut(
-        position=1,
-        label="CFTR",
-        roi_query="CFTR",
+        position=position,
+        label=label,
+        roi_query=label,
         inheritance_model="AR",
         members=[FamilyIndicationMemberOut(sample_id="FATHER1", **member)],
     )
@@ -351,20 +356,67 @@ def test_an_empty_list_clears_the_indications(monkeypatch: pytest.MonkeyPatch) -
 
 def test_a_member_whose_statuses_the_save_keeps_keeps_its_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
     held = _held(carrier_status="carrier", carrier_type="proven", carrier_evidence={"source": "manifest"})
-    for statuses, evidence in (
-        ({"carrier_status": "carrier", "carrier_type": "proven"}, {"source": "manifest"}),
-        ({"carrier_status": "carrier", "carrier_type": "obligate"}, {}),
+    for position, statuses, evidence in (
+        (1, {"carrier_status": "carrier", "carrier_type": "proven"}, {"source": "manifest"}),
+        (1, {"carrier_status": "carrier", "carrier_type": "obligate"}, {}),
+        # A new indication keeps no evidence, whatever its statuses.
+        (None, {"carrier_status": "carrier", "carrier_type": "proven"}, {}),
     ):
         seen = _editor(monkeypatch, held=[held])
-        _save({"indications": [{"label": "CFTR", "members": [{"sample_id": "FATHER1", **statuses}]}]})
+        _save({"indications": [
+            {"position": position, "label": "CFTR", "members": [{"sample_id": "FATHER1", **statuses}]}
+        ]})
         [(_uuid, [indication])] = seen["written"]
         assert indication.members[0].carrier_evidence == evidence
+
+
+def test_an_indication_moved_up_keeps_its_own_evidence_not_that_of_the_one_it_replaces(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Indication 1 removed: indication 2 is written at position 1 with its own members' evidence,
+    # never that of the indication that had position 1, though their statuses are alike.
+    statuses = {"carrier_status": "carrier", "carrier_type": "proven"}
+    first = _held(1, "CFTR", **statuses, carrier_evidence={"source": "first"})
+    second = _held(2, "HBB", **statuses, carrier_evidence={"source": "second"})
+    seen = _editor(monkeypatch, held=[first, second])
+
+    _save({"indications": [
+        {"position": 2, "label": "HBB", "roi_query": "HBB", "members": [{"sample_id": "FATHER1", **statuses}]}
+    ]})
+
+    [(_uuid, [indication])] = seen["written"]
+    assert indication.label == "HBB"
+    assert indication.members[0].carrier_evidence == {"source": "second"}
+
+
+def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_looked_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A region that was not found stays not found, and a found one stays as found: neither is
+    # looked up again, so saving another indication never refuses or moves this one.
+    found = _held(1, "CFTR").model_copy(update={"roi": FamilyRegionOfInterestOut(**_CFTR)})
+    unresolved = _held(2, "NOTAGENE")
+    seen = _editor(monkeypatch, held=[found, unresolved])
+
+    _save({"indications": [
+        {"position": 1, "label": "CFTR", "roi_query": "CFTR"},
+        {"position": 2, "label": "NOTAGENE", "roi_query": "NOTAGENE"},
+    ]})
+
+    assert "resolved" not in seen
+    [(_uuid, [first, second])] = seen["written"]
+    assert (first.roi["chr"], first.roi["start"]) == (_CFTR["chr"], _CFTR["start"])
+    assert second.roi is None
 
 
 @pytest.mark.parametrize(
     ("update", "assembly_id", "refusal"),
     [
-        ({"indications": [{"label": "A"}, {"label": "B"}]}, "assembly-38", (400, "A family has at most 1 indication.")),
+        ({"indications": [{"label": f"I{n}"} for n in range(6)]}, "assembly-38",
+         (400, "A family has at most 5 indications.")),
+        ({"indications": [{"position": 2, "label": "A"}]}, "assembly-38", (400, "The family has no indication 2")),
+        ({"indications": [{"position": 1, "label": "A"}, {"position": 1, "label": "B"}]}, "assembly-38",
+         (400, "Indication 1 is listed twice")),
         ({"indications": [{"label": "CF", "roi_query": "CFTR"}]}, None, (400, "Family does not define an assembly")),
         ({"indications": [{"label": "X", "roi_query": "NOTAGENE"}]}, "assembly-38",
          (404, "ROI gene or genomic location could not be resolved")),
@@ -373,12 +425,12 @@ def test_a_member_whose_statuses_the_save_keeps_keeps_its_evidence(monkeypatch: 
         ({"indications": [{"label": "X", "members": [{"sample_id": "EMB1"}, {"sample_id": "EMB1"}]}]}, "assembly-38",
          (400, "EMB1 is listed twice")),
     ],
-    ids=["too-many", "no-assembly", "unresolved", "not-a-member", "twice"],
+    ids=["too-many", "unknown-position", "position-twice", "no-assembly", "unresolved", "not-a-member", "twice"],
 )
 def test_the_editor_refuses_what_it_cannot_save_and_writes_nothing(
     monkeypatch: pytest.MonkeyPatch, update: dict[str, Any], assembly_id: str | None, refusal: tuple[int, str]
 ) -> None:
-    seen = _editor(monkeypatch)
+    seen = _editor(monkeypatch, held=[_held()])
 
     with pytest.raises(HTTPException) as refused:
         _save(update, assembly_id=assembly_id)

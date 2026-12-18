@@ -1,7 +1,7 @@
 """The indication editor: an administrator saves the family's whole list of indications in one
-transaction (``PUT /families/{family_id}/indications``), each region looked up on the family's
-assembly, and the family's clinical audit trail records the list before and after
-(``family_indications_set``)."""
+transaction (``PUT /families/{family_id}/indications``), each indication named by the position it
+had (none for a new one), each changed region looked up on the family's assembly, and the
+family's clinical audit trail records the list before and after (``family_indications_set``)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,12 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schemas import FamilyIndicationMemberOut, FamilyIndicationMemberUpdate, FamilyIndicationsUpdate
+from ..schemas import (
+    FamilyIndicationMemberOut,
+    FamilyIndicationMemberUpdate,
+    FamilyIndicationOut,
+    FamilyIndicationsUpdate,
+)
 from .clinical_audit_service import record_clinical_event
 from .family_identifiers import visible
 from .family_indications import (
@@ -35,6 +40,22 @@ async def resolve_indication_roi(session: AsyncSession, *, assembly_id: str, que
     if roi is None:
         raise HTTPException(status_code=404, detail="ROI gene or genomic location could not be resolved")
     return roi
+
+
+def _held_indications(
+    before: Sequence[FamilyIndicationOut], update: FamilyIndicationsUpdate
+) -> list[FamilyIndicationOut | None]:
+    """For each indication the save lists, the family's indication it names by the position it
+    had, None for a new one: a position the family has, named at most once. Refused (400)
+    otherwise."""
+    held = {indication.position: indication for indication in before}
+    positions = [entry.position for entry in update.indications if entry.position is not None]
+    for position in positions:
+        if position not in held:
+            raise HTTPException(status_code=400, detail=f"The family has no indication {position}")
+        if positions.count(position) > 1:
+            raise HTTPException(status_code=400, detail=f"Indication {position} is listed twice")
+    return [held[entry.position] if entry.position is not None else None for entry in update.indications]
 
 
 def _edited_member(member: FamilyIndicationMemberUpdate, held: FamilyIndicationMemberOut | None) -> IndicationMember:
@@ -63,25 +84,26 @@ async def save_family_indications(
     actor: str,
     actor_id: str | None,
 ) -> None:
-    """Save the indication editor's list: each region looked up on ``assembly_id`` (one that does
-    not resolve is refused, so the editor never saves a region it cannot show), each member one
-    of ``member_ids``, the family's members. A member whose statuses and role the save leaves as
-    they were keeps the evidence recorded for them (what the import derived them from). The
-    family's clinical audit trail records the indications before and after. Commits."""
+    """Save the indication editor's list, each indication named by the position it had
+    (``FamilyIndicationUpdate.position``). An indication whose query the save leaves as it was
+    keeps its region as it was looked up, found or not; any other region is looked up on
+    ``assembly_id``, and one that does not resolve is refused, so the editor never saves a region
+    it cannot show. Each member is one of ``member_ids``, the family's members; one whose statuses
+    and role the save leaves as they were in that indication keeps the evidence recorded for them
+    (what the import derived them from). The family's clinical audit trail records the indications
+    before and after. Commits."""
     if len(update.indications) > MAX_INDICATIONS:
-        raise HTTPException(status_code=400, detail=f"A family has at most {MAX_INDICATIONS} indication.")
+        raise HTTPException(status_code=400, detail=f"A family has at most {MAX_INDICATIONS} indications.")
     known = set(member_ids)
     before = await read_family_indications(session, family_uuid)
-    held = {
-        (indication.position, member.sample_id): member
-        for indication in before
-        for member in indication.members
-    }
     indications: list[Indication] = []
-    for position, entry in enumerate(update.indications, start=1):
+    for entry, held_indication in zip(update.indications, _held_indications(before, update), strict=True):
+        held = {member.sample_id: member for member in held_indication.members} if held_indication else {}
         query = text_or_none(entry.roi_query)
         roi: dict[str, Any] | None = None
-        if query is not None:
+        if held_indication is not None and query == held_indication.roi_query:
+            roi = held_indication.roi.model_dump() if held_indication.roi else None
+        elif query is not None:
             if assembly_id is None:
                 raise HTTPException(status_code=400, detail="Family does not define an assembly")
             roi = await resolve_indication_roi(session, assembly_id=assembly_id, query=query)
@@ -98,7 +120,7 @@ async def save_family_indications(
                 roi_query=query,
                 roi=roi,
                 inheritance_model=entry.inheritance_model,
-                members=tuple(_edited_member(member, held.get((position, member.sample_id))) for member in entry.members),
+                members=tuple(_edited_member(member, held.get(member.sample_id)) for member in entry.members),
             )
         )
     await write_family_indications(session, family_uuid, indications)

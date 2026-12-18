@@ -155,8 +155,8 @@ type and that pregnancy (`monogenic_nipt:ZW1`). A package without one is refused
 ### Indications
 
 `family.indications` lists what the family is analysed for, in order: the first is indication 1.
-A family has at most one indication. Each gives, all optional except the model of a complete `pgt`
-package:
+A family has at most five indications. Each gives, all optional except the model of a complete
+`pgt` package:
 
 - `label`: its name on the family page; without one, its region's;
 - `roi`: its region of interest, a gene (its symbol or Ensembl gene ID) or a region such as
@@ -169,10 +169,11 @@ package:
 - `members`: a member's `clinical_status`, `carrier_status` and `carrier_type` for the
   indication.
 
-The import makes them the family's indications. Indication 1 starts from the members' own
-statuses; each takes the statuses it states, and fills what is still unknown with those its model
-derives for its affected parents and indexes, for that indication alone: the members' own statuses
-stay as the package gives them ([data-import.md](data-import.md#the-manifest)).
+The import makes them the family's indications. A package's only indication starts from the
+members' own statuses; beside another, none does, since a member's own statuses need not be those
+of any one disorder. Each takes the statuses it states, and fills what is still unknown with those
+its model derives for its affected parents and indexes, for that indication alone: the members' own
+statuses stay as the package gives them ([data-import.md](data-import.md#the-manifest)).
 
 ### Datasets
 

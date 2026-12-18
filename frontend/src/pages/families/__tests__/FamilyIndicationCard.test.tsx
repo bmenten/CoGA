@@ -1,0 +1,129 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import FamilyIndicationCard, { NEW_INDICATION_NOTE } from '../FamilyIndicationCard';
+import type { ApiFamilyIndication, ApiFamilyRecord } from '../../../lib/apiTypes';
+import { MAX_INDICATIONS } from '../../../lib/familyIndication';
+import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { familyMember } from '../../../test/familyMember';
+import { indicationsAt } from '../../../test/familyIndication';
+
+// The indication card of a family with several indications (the owner's decisions of 2026-12-18):
+// each listed on its own line, edited or removed on its own, a new one starting unknown beside
+// others, and every save sending the whole list with each indication's position.
+
+const apiMock = vi.hoisted(() => ({ put: vi.fn() }));
+vi.mock('../../../lib/api', () => ({ default: apiMock }));
+
+const MOTHER = familyMember({ sample_id: 'MOTHER', role: 'mother', affected: true, sex: 'female' });
+const FATHER = familyMember({ sample_id: 'FATHER', role: 'father', affected: false, sex: 'male' });
+
+const indication = (position: number, label: string, chr: string): ApiFamilyIndication => ({
+  ...indicationsAt({ chr, start: 1_000, end: 2_000, label, query: label }, 'AR', [
+    {
+      sample_id: 'MOTHER',
+      clinical_status: 'unaffected',
+      carrier_status: 'carrier',
+      carrier_type: 'proven',
+      carrier_evidence: {},
+      pgt_role: null,
+    },
+  ])[0],
+  position,
+});
+
+const family = (indications: ApiFamilyIndication[]): Pick<ApiFamilyRecord, 'family_id' | 'members' | 'indications'> => ({
+  family_id: 'F1',
+  members: [MOTHER, FATHER],
+  indications,
+});
+
+const renderCard = (indications: ApiFamilyIndication[]) =>
+  render(
+    <QueryClientProvider client={createTestQueryClient()}>
+      <MemoryRouter>
+        <FamilyIndicationCard
+          family={family(indications)}
+          projectId="p1"
+          canEdit
+          hasEmbryos
+          onSaved={() => Promise.resolve()}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+const savedList = () => (apiMock.put.mock.calls.at(-1)?.[1] as { indications: Record<string, unknown>[] }).indications;
+
+describe('FamilyIndicationCard with several indications', () => {
+  beforeEach(() => {
+    apiMock.put.mockReset();
+    apiMock.put.mockResolvedValue({ data: family([]) });
+  });
+
+  it('lists each indication on its line, with its region, marker review and its own edit and removal', () => {
+    renderCard([indication(1, 'GENE1', '7'), indication(2, 'GENE2', 'X')]);
+
+    expect(screen.getByRole('heading', { name: 'Indications' })).toBeInTheDocument();
+    expect(screen.getByText('1. GENE1')).toBeInTheDocument();
+    expect(screen.getByText('2. GENE2')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Review ROI markers →' }).map((link) => link.getAttribute('href'))).toEqual([
+      '/families/F1/roi-markers/1?project_id=p1',
+      '/families/F1/roi-markers/2?project_id=p1',
+    ]);
+    expect(screen.getByRole('button', { name: 'Edit indication 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove indication 1' })).toBeInTheDocument();
+  });
+
+  it('saves an edit of one indication with the others unchanged, each with the position it had', async () => {
+    renderCard([indication(1, 'GENE1', '7'), indication(2, 'GENE2', 'X')]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit indication 2' }));
+    expect(screen.getByRole('heading', { name: 'Edit indication 2' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Inheritance model'), { target: { value: 'XLR' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
+    expect(savedList()).toEqual([
+      expect.objectContaining({ position: 1, label: 'GENE1', inheritance_model: 'AR' }),
+      expect.objectContaining({ position: 2, label: 'GENE2', inheritance_model: 'XLR' }),
+    ]);
+  });
+
+  it('starts a new indication beside another with every member unknown, and says why', async () => {
+    renderCard([indication(1, 'GENE1', '7')]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add indication' }));
+    expect(screen.getByRole('heading', { name: 'New indication' })).toBeInTheDocument();
+    expect(screen.getByText(NEW_INDICATION_NOTE)).toBeInTheDocument();
+    expect(screen.getByLabelText<HTMLSelectElement>('MOTHER clinical status').value).toBe('unknown');
+    expect(screen.getByLabelText<HTMLSelectElement>('MOTHER carrier status').value).toBe('unknown');
+    fireEvent.change(screen.getByLabelText('Indication label'), { target: { value: 'Disorder B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
+    expect(savedList()).toEqual([
+      expect.objectContaining({ position: 1, label: 'GENE1' }),
+      expect.objectContaining({ position: null, label: 'Disorder B' }),
+    ]);
+  });
+
+  it('removes one indication and keeps the other', async () => {
+    renderCard([indication(1, 'GENE1', '7'), indication(2, 'GENE2', 'X')]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove indication 1' }));
+
+    expect(await screen.findByText('Indication 1 removed.')).toBeInTheDocument();
+    expect(savedList()).toEqual([expect.objectContaining({ position: 2, label: 'GENE2' })]);
+  });
+
+  it(`offers no further indication once the family has ${MAX_INDICATIONS}`, () => {
+    const { container } = renderCard(
+      Array.from({ length: MAX_INDICATIONS }, (_, index) => indication(index + 1, `GENE${index + 1}`, '7')),
+    );
+
+    expect(within(container).queryByRole('button', { name: 'Add indication' })).not.toBeInTheDocument();
+  });
+});

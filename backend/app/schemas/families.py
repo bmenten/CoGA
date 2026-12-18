@@ -134,6 +134,9 @@ class FamilyIndicationUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    # The position the indication had before this save: an indication the save leaves as it was
+    # keeps its region as it was looked up and its members' evidence. None for a new one.
+    position: Optional[int] = Field(default=None, ge=1)
     # Not blank: the editor saves it trimmed.
     label: str = Field(min_length=1, max_length=200, pattern=r"\S")
     roi_query: Optional[str] = Field(default=None, max_length=200)

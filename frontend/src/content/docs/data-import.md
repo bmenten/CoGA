@@ -414,8 +414,9 @@ indication, the status it asks:
 
 Under AR, when the index is the couple's affected child, the other parent is recorded as a proven
 carrier too: both parents of an affected child are obligate carriers. Validation lists each status it
-derived. A status the indication records for the member (its `members`), or the member's own status
-in the package, wins. The import writes the region, the model and these statuses into the family's
+derived. A status the indication records for the member (its `members`), or, for the package's only
+indication, the member's own status in the package, wins; beside another indication, none takes the
+member's own. The import writes the region, the model and these statuses into the family's
 indication, which the embryo calls read; the members' own statuses, which the pedigree shows, stay as
 the package gives them.
 

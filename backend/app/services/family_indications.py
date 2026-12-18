@@ -9,6 +9,9 @@ members' own (``family_members``); the monogenic NIPT coverage check reads the r
 (``nipt_coverage_service``); the family page shows them and an administrator edits them
 (``family_indication_editor``). A family has at most ``MAX_INDICATIONS``.
 
+Only a family's only indication takes the members' own statuses where it states none
+(``takes_members_own_statuses``).
+
 A writer replaces the family's whole list in its own transaction (``write_family_indications``):
 the package import, the PED upload and the indication editor.
 """
@@ -30,8 +33,17 @@ from ..schemas import (
 from .hash_chain import canonical_json
 from .stored_values import dict_or_empty, text_or_none
 
-# The indications a family may have.
-MAX_INDICATIONS = 1
+# The indications a family may have (the owner's decision of 2026-12-18).
+MAX_INDICATIONS = 5
+
+
+def takes_members_own_statuses(count: int) -> bool:
+    """Whether an indication of a family that has ``count`` takes the members' own statuses
+    (``family_members``, the PED's) where it states none for a member: only the family's only
+    indication does (the owner's decision B9). With more than one, a member's own statuses need
+    not be those of any one indication's disorder, so none takes them; each reads only what it
+    states and what its model derives (the owner's decision of 2026-12-18)."""
+    return count == 1
 
 
 @dataclass(frozen=True)

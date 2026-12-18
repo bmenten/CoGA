@@ -2,21 +2,17 @@ import type {
   FamilyIndicationMemberUpdate,
   FamilyIndicationOut,
   FamilyIndicationsUpdate,
+  FamilyIndicationUpdate,
 } from './apiSchema.generated';
-import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRecord } from './apiTypes';
+import type { ApiFamilyIndication, ApiFamilyMember } from './apiTypes';
 
 export type InheritanceModel = NonNullable<FamilyIndicationOut['inheritance_model']>;
 export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdate, 'sample_id'>>;
 
 export const INHERITANCE_MODELS: readonly InheritanceModel[] = ['AD', 'AR', 'XLD', 'XLR', 'mitochondrial'];
 
-/**
- * The family's first indication (`family_indications`): the one the indication card shows and
- * edits, a family having at most one (`family_indications.MAX_INDICATIONS`). Null while it has none.
- */
-export const firstIndication = (
-  family: Pick<ApiFamilyRecord, 'indications'> | null | undefined,
-): ApiFamilyIndication | null => family?.indications[0] ?? null;
+/** The most indications a family has (`family_indications.MAX_INDICATIONS`). */
+export const MAX_INDICATIONS = 5;
 
 /**
  * The members with their statuses for the indication's disorder in place of their own, as the
@@ -42,55 +38,120 @@ export const membersForIndication = (
   });
 };
 
-/** The indication editor's form: its label, region, model and each member's statuses. */
+/** The indication editor's form: the indication it edits (`position`, null for a new one), its
+ * label, region, model and each member's statuses. */
 export interface IndicationDraft {
+  position: number | null;
   label: string;
   roiQuery: string;
   inheritanceModel: InheritanceModel | '';
   members: Record<string, IndicationMemberStatuses>;
 }
 
-/**
- * The editor's form for the family's indication, or, for a family without one, a new one whose
- * members start from their own statuses (as a PED upload's indication takes them).
- */
-export const indicationDraft = (
-  members: ApiFamilyMember[],
-  indication: ApiFamilyIndication | null,
-): IndicationDraft => ({
-  label: indication?.label ?? '',
-  roiQuery: indication?.roi_query ?? '',
-  inheritanceModel: indication?.inheritance_model ?? '',
+const statusesOf = (
+  member: Pick<ApiFamilyMember, 'clinical_status' | 'carrier_status' | 'carrier_type'>,
+  pgtRole: IndicationMemberStatuses['pgt_role'],
+): IndicationMemberStatuses => ({
+  clinical_status: member.clinical_status,
+  carrier_status: member.carrier_status,
+  carrier_type: member.carrier_type,
+  pgt_role: pgtRole,
+});
+
+const UNKNOWN_STATUSES: IndicationMemberStatuses = {
+  clinical_status: 'unknown',
+  carrier_status: 'unknown',
+  carrier_type: null,
+  pgt_role: null,
+};
+
+/** The editor's form for one of the family's indications, from its own statuses. */
+export const indicationDraft = (members: ApiFamilyMember[], indication: ApiFamilyIndication): IndicationDraft => ({
+  position: indication.position,
+  label: indication.label,
+  roiQuery: indication.roi_query ?? '',
+  inheritanceModel: indication.inheritance_model ?? '',
   members: Object.fromEntries(
     membersForIndication(members, indication).map((member) => [
       member.sample_id,
-      {
-        clinical_status: member.clinical_status,
-        carrier_status: member.carrier_status,
-        carrier_type: member.carrier_type,
-        pgt_role: indication?.members.find((listed) => listed.sample_id === member.sample_id)?.pgt_role ?? null,
-      },
+      statusesOf(
+        member,
+        indication.members.find((listed) => listed.sample_id === member.sample_id)?.pgt_role ?? null,
+      ),
     ]),
   ),
 });
 
-/** What `PUT /families/{id}/indications` saves of the draft: the one indication, named by its
- * region when no label is given. */
-export const indicationUpdate = (draft: IndicationDraft, projectId: string | undefined): FamilyIndicationsUpdate => {
+/**
+ * The editor's form for a new indication. The family's only indication starts from the members'
+ * own statuses, as a PED upload's takes them (the owner's decision B9). One beside others starts
+ * with every status unknown: a member's own statuses need not be those of its disorder, and with
+ * more than one indication none takes them (the owner's decision of 2026-12-18).
+ */
+export const newIndicationDraft = (members: ApiFamilyMember[], held: number): IndicationDraft => ({
+  position: null,
+  label: '',
+  roiQuery: '',
+  inheritanceModel: '',
+  members: Object.fromEntries(
+    members.map((member) => [member.sample_id, held ? UNKNOWN_STATUSES : statusesOf(member, null)]),
+  ),
+});
+
+/** An indication of the family as a save keeps it, unchanged. */
+const heldEntry = (indication: ApiFamilyIndication): FamilyIndicationUpdate => ({
+  position: indication.position,
+  label: indication.label,
+  roi_query: indication.roi_query,
+  inheritance_model: indication.inheritance_model,
+  members: indication.members.map(({ sample_id, clinical_status, carrier_status, carrier_type, pgt_role }) => ({
+    sample_id,
+    clinical_status,
+    carrier_status,
+    carrier_type,
+    pgt_role,
+  })),
+});
+
+/** The draft as a save gives it: the trimmed region, an unlabelled indication named by it, and no
+ * carrier type for a member who is no carrier. */
+const draftEntry = (draft: IndicationDraft): FamilyIndicationUpdate => {
   const roiQuery = draft.roiQuery.trim();
   return {
-    project_id: projectId ?? null,
-    indications: [
-      {
-        label: draft.label.trim() || roiQuery || 'Indication',
-        roi_query: roiQuery || null,
-        inheritance_model: draft.inheritanceModel || null,
-        members: Object.entries(draft.members).map(([sampleId, statuses]) => ({
-          sample_id: sampleId,
-          ...statuses,
-          carrier_type: statuses.carrier_status === 'carrier' ? statuses.carrier_type : null,
-        })),
-      },
-    ],
+    position: draft.position,
+    label: draft.label.trim() || roiQuery || 'Indication',
+    roi_query: roiQuery || null,
+    inheritance_model: draft.inheritanceModel || null,
+    members: Object.entries(draft.members).map(([sampleId, statuses]) => ({
+      sample_id: sampleId,
+      ...statuses,
+      carrier_type: statuses.carrier_status === 'carrier' ? statuses.carrier_type : null,
+    })),
   };
 };
+
+/** What `PUT /families/{id}/indications` saves: the family's whole list, with `draft` in place of
+ * the indication it edits, or after the others for a new one. */
+export const indicationsWith = (
+  indications: readonly ApiFamilyIndication[],
+  draft: IndicationDraft,
+  projectId: string | undefined,
+): FamilyIndicationsUpdate => ({
+  project_id: projectId ?? null,
+  indications:
+    draft.position === null
+      ? [...indications.map(heldEntry), draftEntry(draft)]
+      : indications.map((indication) =>
+          indication.position === draft.position ? draftEntry(draft) : heldEntry(indication),
+        ),
+});
+
+/** The family's whole list without the indication at `position`: the later ones move up. */
+export const indicationsWithout = (
+  indications: readonly ApiFamilyIndication[],
+  position: number,
+  projectId: string | undefined,
+): FamilyIndicationsUpdate => ({
+  project_id: projectId ?? null,
+  indications: indications.filter((indication) => indication.position !== position).map(heldEntry),
+});
