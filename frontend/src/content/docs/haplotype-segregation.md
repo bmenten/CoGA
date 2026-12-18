@@ -105,8 +105,9 @@ band keeps its homolog's colour, so its origin stays readable.
 | Solid, red | Affected | the affected haplotype for a dominant or an X-linked model |
 | Dashed, orange | Carrier | a recessive carrier haplotype: an affected member carries two, a carrier one |
 
-On the genome overview and in the chromosome view the risk lane appears only on the ROI's chromosome:
-which homolog carries the disease allele is known only at the ROI.
+On the genome overview and in the chromosome view each indication's risk lane appears only on its
+ROI's chromosome: which homolog carries the disease allele is known only at the ROI. The legend shows
+the risk colours of every indication with a region.
 
 ---
 
@@ -211,7 +212,9 @@ page: a row per embryo, a column per indication (its label and the model applied
 call there as a badge, and **Combined**, the embryo's calls read together (see [The combined
 call](#the-combined-call)). The server works out each indication's calls from the stored haplotype
 blocks over its ROI and 1 Mb on each side, with that indication's model and statuses. The tracks' risk
-lane and risk state follow the same rules, at the family's first indication. **Sign out report**
+lane and risk state follow the same rules at each indication's ROI, with that indication's statuses; a
+track's border shows the worst of a member's states, as **Combined** reads an embryo's calls, and its
+name gives the state at each indication. **Sign out report**
 freezes the same calls into the signed version, each with:
 
 - the haplotypes it carries at the ROI;
@@ -380,8 +383,10 @@ it.
 ## Review ROI markers
 
 **Review ROI markers →** on the family page opens a members × markers grid of the raw phased genotypes
-across the ROI and 1 Mb on each side (the window the calls and their phasing QC read). The markers
-outside the ROI are dimmed. Zoom and pan to narrow or move the window. Where it holds more than 800
+across an indication's ROI and 1 Mb on each side (the window its calls and their phasing QC read). The
+markers outside the ROI are dimmed. With several indications, the others with a region are listed at
+the top: pick one to review its markers. Where another indication's window overlaps this one, the page
+says so: their phasing QC counts read some of the same markers. Zoom and pan to narrow or move the window. Where it holds more than 800
 informative markers, the 800 nearest the ROI are drawn. Use it to re-check a surprising call against
 the genotypes:
 

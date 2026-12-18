@@ -19,7 +19,6 @@ import Ideogram from '../../components/visualizations/Ideogram';
 import ZoomedIdeogram from '../../components/visualizations/ZoomedIdeogram';
 import VariantTrack from '../../components/visualizations/VariantTrack';
 import HaplotypePhasedTrack from '../../components/visualizations/HaplotypePhasedTrack';
-import { useMixedHomologEmbryos } from '../../lib/useMixedHomologEmbryos';
 import HaplotypeLegend from '../../components/visualizations/HaplotypeLegend';
 import GeneTrack from '../../components/visualizations/GeneTrack';
 import BlacklistTrack from '../../components/visualizations/BlacklistTrack';
@@ -44,11 +43,13 @@ import CoverageScaleNote from './CoverageScaleNote';
 import CcnvTrackNote from './CcnvTrackNote';
 import { CCNV_SOURCE } from '../../lib/ccnvTracks';
 import ViewerMemberSection from './ViewerMemberSection';
-import ViewerTrackBlock, { TrackMeta, type ViewerRoiRange } from './ViewerTrackBlock';
+import ViewerTrackBlock, { TrackMeta, type ViewerRoi } from './ViewerTrackBlock';
+import IndicationRoiChips from './IndicationRoiChips';
+import { legendInheritanceModels, type ViewerIndication } from './viewerIndications';
 import ViewerInteractionSurface from './ViewerInteractionSurface';
 import type { ChromosomeTrackVisibility } from './ChromosomeViewSidebar';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
-import { buildBedTrackUrl, CHROMS, formatBp, formatRoiCoordinates } from './viewerShared';
+import { buildBedTrackUrl, CHROMS, formatBp } from './viewerShared';
 import { sourceBase } from '../../lib/pregnancySources';
 
 const TRACK_HEIGHT = 120;
@@ -120,12 +121,13 @@ interface ChromosomeViewWorkspaceProps {
   genomeViewHref: string;
   igvHref: string;
   chromInfoSize?: number;
-  visibleRoi: ApiFamilyRegionOfInterest | null;
-  inheritanceModel?: string | null;
+  /** The family's indications: their regions of interest and the risk the haplotypes show. */
+  indications: readonly ViewerIndication[];
   /** The parents' phase switches the haplotype blocks undid. */
   phaseCorrections?: HaplotypePhaseCorrection[];
-  chromosomeRoiRange: ViewerRoiRange | null;
-  regionRoiRange: ViewerRoiRange | null;
+  /** The indications' regions of interest on the whole chromosome and in the window shown. */
+  chromosomeRois: readonly ViewerRoi[];
+  regionRois: readonly ViewerRoi[];
   onChromChange: (chrom: string) => void;
   onRegionStartChange: (value: number) => void;
   onRegionEndChange: (value: number) => void;
@@ -133,7 +135,7 @@ interface ChromosomeViewWorkspaceProps {
   onPan: (direction: -1 | 1) => void;
   onZoom: (factor: number) => void;
   onRegionSelect: (start: number, end: number) => void;
-  onRoiZoom: () => void;
+  onRoiZoom: (roi: ApiFamilyRegionOfInterest) => void;
   onJumpToRegion: (chrom: string, region: { start: number; end: number }) => void;
   familyMembers: ApiFamilyMember[];
   visibleMembers: ApiFamilyMember[];
@@ -208,11 +210,10 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
   genomeViewHref,
   igvHref,
   chromInfoSize,
-  visibleRoi,
-  inheritanceModel,
+  indications,
   phaseCorrections = NO_PHASE_CORRECTIONS,
-  chromosomeRoiRange,
-  regionRoiRange,
+  chromosomeRois,
+  regionRois,
   onChromChange,
   onRegionStartChange,
   onRegionEndChange,
@@ -236,7 +237,6 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
   showViewerLoading,
   tracksFailure = null,
 }) => {
-  const roiTitle = visibleRoi ? `ROI: ${visibleRoi.label}` : undefined;
   const regionStartParam = Math.max(0, Math.floor(region.start));
   const regionEndParam = Math.ceil(region.end);
   const referenceLabel = formatResolvedReferenceLabel(
@@ -272,17 +272,6 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
       });
     return bySample;
   }, [phaseCorrections, chrom]);
-  const highlightRiskHaplotype = familyMembers.some(
-    (member) => member.affected || member.carrier_status === 'carrier',
-  );
-  const haplotypeRiskRegion =
-    visibleRoi && normalizeChrom(visibleRoi.chr) === normalizeChrom(chrom) ? visibleRoi : null;
-  // Embryos the PGT analysis leaves uncalled because their markers at the ROI mix both of a
-  // parent's homologs: their tracks read no risk state from their blocks either.
-  const mixedHomologEmbryos = useMixedHomologEmbryos(
-    familyDisplayId,
-    Boolean(haplotypeRiskRegion) && familyMembers.some((member) => String(member.role || '').toLowerCase() === 'embryo'),
-  );
   // Per-marker parent-of-origin requires a trio: both parents present, and the
   // marker track is only meaningful for the children (non-parent members).
   const parentRole = (role?: string | null) => {
@@ -503,16 +492,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
           <span className="analysis-pill analysis-pill--muted">
             Window {formatBp(Math.max(region.end - region.start, 0))}
           </span>
-          {visibleRoi && (
-            <button
-              type="button"
-              className="badge-chip badge-chip--signature badge-chip-button"
-              onClick={onRoiZoom}
-              title="Zoom to family ROI"
-            >
-              ROI {visibleRoi.label} · {formatRoiCoordinates(visibleRoi)}
-            </button>
-          )}
+          <IndicationRoiChips indications={indications} onJump={onRoiZoom} />
           <span className="analysis-pill analysis-pill--muted">
             Drag to {interactionMode === 'pan' ? 'pan' : 'select region'}
           </span>
@@ -527,8 +507,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
               label="Ideogram"
               width={trackWidth}
               frameClassName="h-[40px]"
-              roiRange={chromosomeRoiRange}
-              roiTitle={roiTitle}
+              rois={chromosomeRois}
             >
               <Ideogram
                 assembly={assembly}
@@ -583,8 +562,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                           }
                           width={trackWidth}
                           frameClassName="h-[120px]"
-                          roiRange={regionRoiRange}
-                          roiTitle={roiTitle}
+                          rois={regionRois}
                           viewportInteraction={viewportInteraction}
                         >
                           <CoverageSegmentsChart
@@ -618,8 +596,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                       label="APCAD"
                       width={trackWidth}
                       frameClassName="h-[120px]"
-                      roiRange={regionRoiRange}
-                      roiTitle={roiTitle}
+                      rois={regionRois}
                       viewportInteraction={viewportInteraction}
                     >
                       <ApcadChart
@@ -645,8 +622,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                     label="Parental origin"
                     width={trackWidth}
                     frameClassName="h-auto"
-                    roiRange={regionRoiRange}
-                    roiTitle={roiTitle}
+                    rois={regionRois}
                     viewportInteraction={viewportInteraction}
                   >
                     <ParentalOriginChart
@@ -669,8 +645,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                       <TrackMeta variantFilters={variantFilters} sampleFilter={sampleFilterMap[member.sample_id]} />
                     }
                     frameClassName="h-[80px]"
-                    roiRange={regionRoiRange}
-                    roiTitle={roiTitle}
+                    rois={regionRois}
                     viewportInteraction={viewportInteraction}
                   >
                     <VariantTrack
@@ -722,8 +697,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                           </span>
                         }
                         frameClassName={originRows ? 'h-[45px]' : 'h-[20px]'}
-                        roiRange={regionRoiRange}
-                        roiTitle={roiTitle}
+                        rois={regionRois}
                         viewportInteraction={viewportInteraction}
                       >
                         <SmallVariantTrack
@@ -772,14 +746,9 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                             zoomedOut={markersWanted && !markersInView}
                           />
                         }
-                        meta={
-                          highlightRiskHaplotype ? (
-                            <HaplotypeLegend inheritanceModel={inheritanceModel} />
-                          ) : undefined
-                        }
+                        meta={<HaplotypeLegend inheritanceModels={legendInheritanceModels(indications)} />}
                         frameClassName={showMarkers ? 'h-[40px]' : 'h-[24px]'}
-                        roiRange={regionRoiRange}
-                        roiTitle={roiTitle}
+                        rois={regionRois}
                         viewportInteraction={viewportInteraction}
                       >
                         <HaplotypePhasedTrack
@@ -791,17 +760,11 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                           width={trackWidth}
                           height={showMarkers ? HAPLOTYPE_MARKERS_TRACK_HEIGHT : HAPLOTYPE_TRACK_HEIGHT}
                           role={member.role}
-                          affected={member.affected}
                           sex={member.sex}
-                          carrierStatus={member.carrier_status === 'carrier'}
-                          carrierType={member.carrier_type}
-                          highlightRiskHaplotype={highlightRiskHaplotype}
-                          inheritanceModel={inheritanceModel}
+                          indications={indications}
                           familyMembers={familyMembers}
-                          riskRegion={haplotypeRiskRegion}
                           showMarkers={showMarkers}
                           phaseCorrections={phaseCorrectionsBySample.get(member.sample_id) ?? NO_PHASE_CORRECTIONS}
-                          mixedHomologsWarning={mixedHomologEmbryos.get(member.sample_id) ?? null}
                         />
                       </ViewerTrackBlock>
                     );
@@ -811,8 +774,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                     label="Repeat expansions"
                     width={trackWidth}
                     frameClassName="h-[20px]"
-                    roiRange={chromosomeRoiRange}
-                    roiTitle={roiTitle}
+                    rois={chromosomeRois}
                     viewportInteraction={viewportInteraction}
                   >
                     <RepeatExpansionTrack
@@ -867,8 +829,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
             <ViewerTrackBlock
               label="Genes"
               width={trackWidth}
-              roiRange={regionRoiRange}
-              roiTitle={roiTitle}
+              rois={regionRois}
               viewportInteraction={viewportInteraction}
             >
               <GeneTrack
@@ -883,8 +844,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
               label="Clin CNVs"
               width={trackWidth}
               frameClassName="h-[20px]"
-              roiRange={regionRoiRange}
-              roiTitle={roiTitle}
+              rois={regionRois}
               viewportInteraction={viewportInteraction}
             >
               <CnvTrack
@@ -900,8 +860,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
               label="DGV"
               width={trackWidth}
               frameClassName="h-[48px]"
-              roiRange={regionRoiRange}
-              roiTitle={roiTitle}
+              rois={regionRois}
               viewportInteraction={viewportInteraction}
             >
               <DgvTrack
@@ -917,8 +876,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
               label="Blacklist"
               width={trackWidth}
               frameClassName="h-[20px]"
-              roiRange={regionRoiRange}
-              roiTitle={roiTitle}
+              rois={regionRois}
               viewportInteraction={viewportInteraction}
             >
               <BlacklistTrack
@@ -934,8 +892,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
               label="SegDup/LCR"
               width={trackWidth}
               frameClassName="h-[20px]"
-              roiRange={regionRoiRange}
-              roiTitle={roiTitle}
+              rois={regionRois}
               viewportInteraction={viewportInteraction}
             >
               <SegmentalDuplicationTrack
@@ -951,8 +908,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
               label="Zoomed ideogram"
               width={trackWidth}
               frameClassName="h-[40px]"
-              roiRange={regionRoiRange}
-              roiTitle={roiTitle}
+              rois={regionRois}
               viewportInteraction={viewportInteraction}
             >
               <ZoomedIdeogram

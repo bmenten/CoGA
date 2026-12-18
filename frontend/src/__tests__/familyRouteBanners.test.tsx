@@ -94,7 +94,7 @@ const pageModule = (page: string) => {
 };
 
 /** A value for each route parameter. */
-const PARAMS: Record<string, string> = { familyId: 'F1', chrom: '1' };
+const PARAMS: Record<string, string> = { familyId: 'F1', chrom: '1', position: '1' };
 
 const urlOf = (routePath: string) =>
   routePath.replace(/:(\w+)/g, (_match, name: string) => {
@@ -131,7 +131,7 @@ const PAGE_DATA: Record<string, PageData> = {
   },
   '/families/:familyId/structural-variants': {},
   '/families/:familyId/small-variants': { api: { '/families/F1/small-variants': NO_VARIANTS } },
-  '/families/:familyId/roi-markers': {
+  '/families/:familyId/roi-markers/:position': {
     family: { indications: indicationsAt({ chr: '1', start: 1_000_000, end: 1_001_000, label: 'GENEX', source: 'gene', query: 'GENEX' }) },
   },
   '/families/:familyId/report': {

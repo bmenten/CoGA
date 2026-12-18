@@ -1,5 +1,4 @@
 import { structuralVariantAnalysisOf, variantAnalysisOf } from '../../lib/familyAnalyses';
-import { firstIndication, membersForIndication } from '../../lib/familyIndication';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -25,7 +24,8 @@ import ChromosomeViewSidebar, {
 } from './ChromosomeViewSidebar';
 import ChromosomeViewWorkspace from './ChromosomeViewWorkspace';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
-import { clampRegionWindow, roiOnAssembly, searchWithResolvedProject, useTrackWidth } from './viewerShared';
+import { clampRegionWindow, searchWithResolvedProject, useTrackWidth } from './viewerShared';
+import { roiViewWindow, useViewerIndications, viewerRois } from './viewerIndications';
 import { apiPath, raw } from '../../lib/apiPath';
 import { isSmallVariantListPage } from '../families/smallVariantResultUtils';
 import { LIST_SORT_PARAMS } from '../families/variantListSort';
@@ -34,15 +34,6 @@ import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import { trackFilterPairs, trackFiltersFromParams } from '../../lib/trackQuery';
 
 type ChromInfo = Pick<ChromosomeOut, 'chr' | 'size'>;
-
-const getRoiViewWindow = (roi: ApiFamilyRegionOfInterest, chromSize?: number): { start: number; end: number } => {
-  const span = Math.max(roi.end - roi.start, 1);
-  const padding = Math.max(Math.round(span * 0.1), 5_000);
-  const start = Math.max(0, roi.start - padding);
-  const unclampedEnd = Math.max(roi.end + padding, start + 1);
-  const end = chromSize ? Math.min(chromSize, unclampedEnd) : unclampedEnd;
-  return { start, end: Math.max(end, start + 1) };
-};
 
 const TRACK_LABELS: Record<ChromosomeTrackKey, string> = {
   coverage: 'Coverage',
@@ -65,13 +56,9 @@ const ChromosomeViewPage: React.FC = () => {
 
   const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
-  // The view reads the family's indication: its region, its model and the members' statuses for
-  // its disorder, as the embryo calls do.
-  const indication = firstIndication(data);
-  const orderedMembers = useMemo(
-    () => sortFamilyMembersProbandFirst(membersForIndication(data?.members || [], indication)),
-    [data?.members, indication],
-  );
+  // The members as the family records them; the haplotype tracks read each indication's own
+  // statuses for its disorder (`useViewerIndications`), as the embryo calls do.
+  const orderedMembers = useMemo(() => sortFamilyMembersProbandFirst(data?.members || []), [data?.members]);
 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [trackVisibility, setTrackVisibility] = useState<ChromosomeTrackVisibility>({
@@ -380,45 +367,42 @@ const ChromosomeViewPage: React.FC = () => {
     setClampedRegion(center - targetSpan / 2, center + targetSpan / 2);
   };
 
-  const visibleRoi = useMemo(() => roiOnAssembly(indication?.roi, assemblyId), [assemblyId, indication?.roi]);
+  const indications = useViewerIndications(familyId || '', data, assemblyId);
   const phaseCorrections = useMemo(
     () => phaseCorrectionsFromMetadata(data?.metadata as Record<string, unknown> | undefined),
     [data?.metadata],
   );
-  const inheritanceModel = indication?.inheritance_model;
 
-  const chromosomeRoiRange = useMemo(() => {
-    if (!visibleRoi || !chromInfo?.size) return null;
-    if (normalizeChrom(visibleRoi.chr) !== normalizeChrom(chrom)) return null;
-    return {
-      startX: (visibleRoi.start / chromInfo.size) * trackWidth,
-      endX: (visibleRoi.end / chromInfo.size) * trackWidth,
-    };
-  }, [chrom, chromInfo?.size, trackWidth, visibleRoi]);
+  const chromosomeRois = useMemo(
+    () =>
+      viewerRois(indications, (roi) =>
+        chromInfo?.size && normalizeChrom(roi.chr) === normalizeChrom(chrom)
+          ? { startX: (roi.start / chromInfo.size) * trackWidth, endX: (roi.end / chromInfo.size) * trackWidth }
+          : null,
+      ),
+    [chrom, chromInfo?.size, indications, trackWidth],
+  );
 
-  const regionRoiRange = useMemo(() => {
-    if (!visibleRoi || region.end <= region.start) return null;
-    if (normalizeChrom(visibleRoi.chr) !== normalizeChrom(chrom)) return null;
-    const clippedStart = Math.max(visibleRoi.start, region.start);
-    const clippedEnd = Math.min(visibleRoi.end, region.end);
-    if (clippedEnd < region.start || clippedStart > region.end || clippedEnd < clippedStart) {
-      return null;
-    }
-    return {
-      startX: ((clippedStart - region.start) / (region.end - region.start)) * trackWidth,
-      endX: ((clippedEnd - region.start) / (region.end - region.start)) * trackWidth,
-    };
-  }, [chrom, region.end, region.start, trackWidth, visibleRoi]);
+  const regionRois = useMemo(
+    () =>
+      viewerRois(indications, (roi) => {
+        if (region.end <= region.start || normalizeChrom(roi.chr) !== normalizeChrom(chrom)) return null;
+        const clippedStart = Math.max(roi.start, region.start);
+        const clippedEnd = Math.min(roi.end, region.end);
+        if (clippedEnd < clippedStart) return null;
+        return {
+          startX: ((clippedStart - region.start) / (region.end - region.start)) * trackWidth,
+          endX: ((clippedEnd - region.start) / (region.end - region.start)) * trackWidth,
+        };
+      }),
+    [chrom, indications, region.end, region.start, trackWidth],
+  );
 
-  const handleRoiZoom = () => {
-    if (!visibleRoi || !familyId) return;
-    const roiChrom = normalizeChrom(visibleRoi.chr);
-    const { start, end } = getRoiViewWindow(
-      visibleRoi,
-      roiChrom === normalizeChrom(chrom) ? chromInfo?.size : undefined,
-    );
-    setRegion({ start, end });
-    navigateToChromosomeRegion(roiChrom, { start, end });
+  const handleRoiZoom = (roi: ApiFamilyRegionOfInterest) => {
+    const roiChrom = normalizeChrom(roi.chr);
+    const around = roiViewWindow(roi, roiChrom === normalizeChrom(chrom) ? chromInfo?.size : undefined);
+    setRegion(around);
+    navigateToChromosomeRegion(roiChrom, around);
   };
 
   if (isLoading || (data?.projects?.length && referenceLoading)) {
@@ -548,11 +532,10 @@ const ChromosomeViewPage: React.FC = () => {
         genomeViewHref={genomeViewHref}
         igvHref={igvHref}
         chromInfoSize={chromInfo?.size}
-        visibleRoi={visibleRoi}
-        inheritanceModel={inheritanceModel}
+        indications={indications}
         phaseCorrections={phaseCorrections}
-        chromosomeRoiRange={chromosomeRoiRange}
-        regionRoiRange={regionRoiRange}
+        chromosomeRois={chromosomeRois}
+        regionRois={regionRois}
         onChromChange={(nextChrom) => {
           navigateToChromosomeRegion(nextChrom);
           setRegion({ start: 0, end: 0 });

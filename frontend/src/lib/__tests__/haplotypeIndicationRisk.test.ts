@@ -1,0 +1,151 @@
+// What a haplotype track reads at the family's indications: each one's call at its own ROI, under
+// its model and with its members' statuses, as the backend calls the embryos there, and the
+// worst of them on the track's border, as the family page reads an embryo's calls together.
+import { describe, expect, it } from 'vitest';
+
+import type { ApiFamilyIndication, ApiFamilyMember } from '../apiTypes';
+import { membersForIndication } from '../familyIndication';
+import {
+  describeIndicationRisks,
+  readIndicationRisks,
+  worstIndicationState,
+  type IndicationRisk,
+  type TrackIndication,
+} from '../haplotypeIndicationRisk';
+import type { HaplotypeRiskRegion, HaplotypeRiskState, HaplotypeSampleLike } from '../haplotypeRisk';
+import parityCases from './fixtures/pgtEmbryoCallCases.json';
+import { trackIndication } from '../../test/trackIndication';
+
+interface IndicationCase {
+  name: string;
+  members: ApiFamilyMember[];
+  samples: HaplotypeSampleLike[];
+  indications: (Pick<ApiFamilyIndication, 'position' | 'members'> & {
+    inheritance_model: string | null;
+    region: HaplotypeRiskRegion;
+    calls: Record<string, { state: HaplotypeRiskState }>;
+  })[];
+}
+
+const { indication_cases: families } = parityCases as unknown as { indication_cases: IndicationCase[] };
+
+// The backend's order (pgt_analysis._WORST_FIRST): the first state one of the calls is, is the
+// combined call.
+const WORST_FIRST: HaplotypeRiskState[] = ['affected_or_at_risk', 'uninformative', 'carrier', 'unaffected_non_carrier'];
+
+// The family's indications as the genome views hand them to a track.
+const trackIndications = (family: IndicationCase): TrackIndication[] =>
+  family.indications.map((indication) => ({
+    position: indication.position,
+    label: `Indication ${indication.position}`,
+    inheritanceModel: indication.inheritance_model,
+    region: indication.region,
+    members: membersForIndication(family.members, {
+      position: indication.position,
+      label: `Indication ${indication.position}`,
+      roi_query: null,
+      roi: null,
+      inheritance_model: indication.inheritance_model as ApiFamilyIndication['inheritance_model'],
+      members: indication.members,
+    }),
+    mixedHomologs: new Map(),
+  }));
+
+const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
+  indication: trackIndication(),
+  region: { chr: '1', start: 400, end: 600 },
+  model: { mode: 'dominant', signatures: [], informative: false },
+  state: 'uninformative',
+  mixedHomologsWarning: null,
+  ...overrides,
+});
+
+describe('readIndicationRisks', () => {
+  const embryos = families.flatMap((family) =>
+    Object.keys(family.indications[0].calls).map((sample) => [`${family.name}: ${sample}`, family, sample] as const),
+  );
+
+  // Parity with the backend's calls at each indication (fixtures/pgtEmbryoCallCases.json): a track
+  // drawing every indication's chromosome reads each its own call, and shows their combined call.
+  it.each(embryos)('%s', (_name, family, sample) => {
+    const member = family.members.find((listed) => listed.sample_id === sample)!;
+    const risks = readIndicationRisks({
+      indications: trackIndications(family),
+      chroms: family.indications.map((indication) => String(indication.region.chr)),
+      samples: family.samples,
+      member: { sample_id: sample, role: member.role, sex: member.sex },
+      hasSegments: true,
+      blocksOutdated: false,
+    });
+
+    const expected = family.indications.map((indication) => indication.calls[sample].state);
+    expect(risks.map((read) => read.state)).toEqual(expected);
+    expect(worstIndicationState(risks)).toBe(WORST_FIRST.find((state) => expected.includes(state)));
+  });
+
+  it('reads only the indications whose ROI is on a chromosome the track draws', () => {
+    const [family] = families;
+    const risks = readIndicationRisks({
+      indications: trackIndications(family),
+      chroms: ['chr2'],
+      samples: family.samples,
+      member: { sample_id: 'E1', role: 'embryo', sex: 'female' },
+      hasSegments: true,
+      blocksOutdated: false,
+    });
+    expect(risks.map((read) => read.indication.position)).toEqual([2]);
+  });
+
+  // Without both a region and a model the haplotypes trace, an indication is read nowhere; from
+  // outdated blocks, without blocks, or for an embryo its calls leave uncalled for mixed
+  // homologs, it is read uninformative.
+  it('reads an indication nowhere without an ROI and a model, and uninformative where its calls cannot be read', () => {
+    const [family] = families;
+    const [first, second] = trackIndications(family);
+    const read = (indications: TrackIndication[], hasSegments = true, blocksOutdated = false) =>
+      readIndicationRisks({
+        indications,
+        chroms: ['1', '2'],
+        samples: family.samples,
+        member: { sample_id: 'E1', role: 'embryo', sex: 'female' },
+        hasSegments,
+        blocksOutdated,
+      }).map((entry) => entry.state);
+
+    expect(read([{ ...first, region: null }, { ...second, inheritanceModel: 'mitochondrial' }])).toEqual([]);
+    expect(read([first, second], false)).toEqual(['uninformative', 'uninformative']);
+    expect(read([first, second], true, true)).toEqual(['uninformative', 'uninformative']);
+    expect(read([first, { ...second, mixedHomologs: new Map([['E1', 'mixed']]) }])).toEqual([
+      'affected_or_at_risk',
+      'uninformative',
+    ]);
+  });
+});
+
+describe('worstIndicationState', () => {
+  it("is the worst of the indications' states, in the backend's order, and none without any", () => {
+    const states = (...list: HaplotypeRiskState[]) => list.map((state) => risk({ state }));
+    expect(worstIndicationState(states('unaffected_non_carrier', 'carrier'))).toBe('carrier');
+    expect(worstIndicationState(states('carrier', 'uninformative'))).toBe('uninformative');
+    expect(worstIndicationState(states('uninformative', 'affected_or_at_risk'))).toBe('affected_or_at_risk');
+    expect(worstIndicationState([])).toBeNull();
+  });
+});
+
+describe('describeIndicationRisks', () => {
+  it('names each indication, its ROI and its state, and none assessed without any', () => {
+    expect(
+      describeIndicationRisks([
+        risk({ state: 'carrier' }),
+        risk({
+          indication: trackIndication({ position: 2, label: 'Disorder B' }),
+          region: { chr: 'chrX', start: 1_000, end: 2_000 },
+          state: 'affected_or_at_risk',
+        }),
+      ]),
+    ).toBe(
+      'risk state at Disorder A (chr1:400–600): carrier; risk state at Disorder B (chrX:1,000–2,000): affected / at risk',
+    );
+    expect(describeIndicationRisks([])).toBe('risk state: not assessed');
+  });
+});

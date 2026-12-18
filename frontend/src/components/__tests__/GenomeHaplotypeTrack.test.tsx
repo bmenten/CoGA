@@ -1,12 +1,15 @@
-// The genome-wide haplotype track: the risk haplotype is inferred at the ROI and
-// drawn only on the ROI's chromosome, where its homolog label means something; without
-// an ROI no risk haplotype is drawn and no risk state is claimed.
+// The genome-wide haplotype track: each indication's risk haplotype is inferred at its ROI, under
+// its model and with its members' statuses, and drawn only on its ROI's chromosome, where its
+// homolog label means something; without an ROI no risk haplotype is drawn and no risk state is
+// claimed.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import React, { type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestQueryClient } from '../../test/createTestQueryClient';
+import { trackIndication } from '../../test/trackIndication';
+import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
 
 const { trackFetchMock, overlayMock } = vi.hoisted(() => ({
   trackFetchMock: vi.fn(),
@@ -41,24 +44,25 @@ const segments = (chr: string) => [{ chr, start: 0, end: 1000, hap1: '0', hap2: 
 const renderWithClient = (ui: ReactElement) =>
   render(<QueryClientProvider client={createTestQueryClient()}>{ui}</QueryClientProvider>);
 
-const track = (riskRegion: { chr: string; start: number; end: number } | null) => (
+// The child's track, reading the family's indications.
+const trackOf = (indications: TrackIndication[]) => (
   <GenomeHaplotypeTrack
     familyId="F1"
     urls={['/api/families/F1/haplotypes/batch?chr=1', '/api/families/F1/haplotypes/batch?chr=2']}
     sampleId="CHILD"
     role="proband"
-    affected
     sex="male"
-    highlightRiskHaplotype
-    inheritanceModel="AD"
-    familyMembers={TRIO}
-    riskRegion={riskRegion}
+    indications={indications}
     layout={LAYOUT}
     width={200}
     height={20}
     chroms={['1', '2']}
   />
 );
+
+// The child's track, reading one dominant indication of the trio at `region`.
+const track = (region: { chr: string; start: number; end: number } | null, overrides: Partial<TrackIndication> = {}) =>
+  trackOf([trackIndication({ region, members: TRIO, ...overrides })]);
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
@@ -97,7 +101,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
 
     expect(
       await screen.findByRole('img', {
-        name: 'Haplotypes of CHILD across 2 chromosomes; risk state at chr1:400–600: affected / at risk',
+        name: 'Haplotypes of CHILD across 2 chromosomes; risk state at Disorder A (chr1:400–600): affected / at risk',
       }),
     ).toBeInTheDocument();
     // The child's paternal '0' on chr1 is the risk haplotype; the one on chr2 is not, and is
@@ -110,7 +114,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
     renderWithClient(track({ chr: 'chr2', start: 400, end: 600 }));
 
     expect(
-      await screen.findByRole('img', { name: /; risk state at chr2:400–600: affected \/ at risk$/ }),
+      await screen.findByRole('img', { name: /; risk state at Disorder A \(chr2:400–600\): affected \/ at risk$/ }),
     ).toBeInTheDocument();
     expect(overlayXs().length).toBeGreaterThan(0);
     expect(overlayXs().every((x) => x >= 100)).toBe(true);
@@ -131,7 +135,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
       "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.";
     expect(
       await screen.findByRole('img', {
-        name: `Haplotypes of CHILD across 2 chromosomes; risk state at chr1:400–600: uninformative; ${warning}`,
+        name: `Haplotypes of CHILD across 2 chromosomes; risk state at Disorder A (chr1:400–600): uninformative; ${warning}`,
       }),
     ).toBeInTheDocument();
     // No risk haplotype is drawn, and the child does not read affected / at risk.
@@ -146,12 +150,12 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
   it("reads no risk state for an embryo whose markers mix both of a parent's homologs, and says why", async () => {
     const warning = "This embryo's markers at the ROI mix both of the father's homologs: no call is made.";
     const { container } = renderWithClient(
-      React.cloneElement(track({ chr: '1', start: 400, end: 600 }), { mixedHomologsWarning: warning }),
+      track({ chr: '1', start: 400, end: 600 }, { mixedHomologs: new Map([['CHILD', warning]]) }),
     );
 
     expect(
       await screen.findByRole('img', {
-        name: `Haplotypes of CHILD across 2 chromosomes; risk state at chr1:400–600: uninformative; ${warning}`,
+        name: `Haplotypes of CHILD across 2 chromosomes; risk state at Disorder A (chr1:400–600): uninformative; ${warning}`,
       }),
     ).toBeInTheDocument();
     // Read from the blocks alone, the child is affected / at risk.
@@ -178,9 +182,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
   it.each([null, 'mitochondrial'])(
     'without a model the haplotypes trace (%s) draws no risk haplotype at the ROI: none is assumed',
     async (inheritanceModel) => {
-      const { container } = renderWithClient(
-        React.cloneElement(track({ chr: '1', start: 400, end: 600 }), { inheritanceModel }),
-      );
+      const { container } = renderWithClient(track({ chr: '1', start: 400, end: 600 }, { inheritanceModel }));
 
       expect(
         await screen.findByRole('img', { name: 'Haplotypes of CHILD across 2 chromosomes; risk state: not assessed' }),
@@ -189,6 +191,62 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
       expect(container.querySelector('[data-risk-state]')?.getAttribute('data-risk-state')).toBe('not_assessed');
     },
   );
+
+  // Two indications on two chromosomes: each is read at its own ROI with its own members'
+  // statuses, so the child affected by one disorder is not taken as affected by the other.
+  it("reads each indication at its own ROI with its members' statuses, and shows the worst", async () => {
+    const { container } = renderWithClient(
+      trackOf([
+        trackIndication({ region: { chr: '1', start: 400, end: 600 }, members: TRIO }),
+        trackIndication({
+          position: 2,
+          label: 'Disorder B',
+          region: { chr: '2', start: 400, end: 600 },
+          // Nobody is affected by this disorder: no risk haplotype is found at its ROI.
+          members: TRIO.map((member) => ({ ...member, affected: false })),
+        }),
+      ]),
+    );
+
+    expect(
+      await screen.findByRole('img', {
+        name:
+          'Haplotypes of CHILD across 2 chromosomes; risk state at Disorder A (chr1:400–600): affected / at risk; ' +
+          'risk state at Disorder B (chr2:400–600): uninformative',
+      }),
+    ).toBeInTheDocument();
+    // Its paternal '0' is the risk haplotype on chr1 only: the child's status for disorder A
+    // finds none on chr2.
+    expect(overlayXs().length).toBeGreaterThan(0);
+    expect(overlayXs().every((x) => x < 100)).toBe(true);
+    // The border shows the worst of the two, as the family page reads an embryo's calls together.
+    expect(container.querySelector('[data-risk-state]')?.getAttribute('data-risk-state')).toBe('affected_or_at_risk');
+  });
+
+  it('reads no risk state at an indication that leaves the embryo uncalled, and still reads the others', async () => {
+    const warning = "This embryo's markers at the ROI mix both of the father's homologs: no call is made.";
+    renderWithClient(
+      trackOf([
+        trackIndication({ region: { chr: '1', start: 400, end: 600 }, members: TRIO }),
+        trackIndication({
+          position: 2,
+          label: 'Disorder B',
+          region: { chr: '2', start: 400, end: 600 },
+          members: TRIO,
+          mixedHomologs: new Map([['CHILD', warning]]),
+        }),
+      ]),
+    );
+
+    expect(
+      await screen.findByRole('img', {
+        name:
+          'Haplotypes of CHILD across 2 chromosomes; risk state at Disorder A (chr1:400–600): affected / at risk; ' +
+          `risk state at Disorder B (chr2:400–600): uninformative; ${warning}`,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveAttribute('title', warning);
+  });
 });
 
 // A failed request must say so, never read as "no haplotype data", and never feed
@@ -202,7 +260,7 @@ describe('GenomeHaplotypeTrack failures and its name', () => {
       urls={urls}
       sampleId="E1"
       role="child"
-      affected={false}
+      indications={[]}
       layout={LAYOUT}
       chroms={chroms}
     />
@@ -241,13 +299,12 @@ describe('GenomeHaplotypeTrack failures and its name', () => {
     });
     renderWithClient(
       React.cloneElement(unaffectedChild([CHR1, CHR2], ['1', '2']), {
-        riskRegion: { chr: '2', start: 100, end: 200 },
-        inheritanceModel: 'AD',
+        indications: [trackIndication({ region: { chr: '2', start: 100, end: 200 } })],
       }),
     );
     expect(
       await screen.findByRole('img', {
-        name: 'Haplotypes of E1 across 2 chromosomes; risk state at chr2:100–200: uninformative',
+        name: 'Haplotypes of E1 across 2 chromosomes; risk state at Disorder A (chr2:100–200): uninformative',
       }),
     ).toBeInTheDocument();
   });
@@ -312,8 +369,8 @@ describe('GenomeHaplotypeTrack places a block however its chromosome is stored',
         urls={['/api/families/F1/haplotypes/batch?chr=1&chr=X']}
         sampleId="CHILD"
         role="proband"
-        affected={false}
         sex="female"
+        indications={[]}
         layout={LAYOUT_1_X}
         width={200}
         height={20}
@@ -386,8 +443,8 @@ describe('GenomeHaplotypeTrack marks recombinations and deleted haplotypes', () 
         urls={['/api/families/F1/haplotypes/batch?chr=1']}
         sampleId="CHILD"
         role="proband"
-        affected={false}
         sex="female"
+        indications={[]}
         layout={LAYOUT}
         width={200}
         height={20}

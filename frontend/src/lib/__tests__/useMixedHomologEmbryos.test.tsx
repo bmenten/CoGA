@@ -1,14 +1,14 @@
-// The embryos the PGT analysis leaves uncalled because their markers at the ROI mix both of a
-// parent's homologs (a possible trisomy): the genome views read no risk state from their
-// haplotype blocks, with the family page's warning, so the tracks and the family page give the
-// same call.
+// The embryos the PGT analysis leaves uncalled at an indication because their markers at its ROI
+// mix both of a parent's homologs (a possible trisomy): the genome views read no risk state from
+// their haplotype blocks there, with the family page's warning, so the tracks and the family page
+// give the same call.
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestQueryClient } from '../../test/createTestQueryClient';
-import { pgtAnalysis, pgtEmbryo } from '../../test/pgtAnalysis';
+import { pgtAnalysis, pgtEmbryo, pgtIndication } from '../../test/pgtAnalysis';
 import { mixedHomologsWarning } from '../embryoSegregation';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
@@ -55,11 +55,11 @@ describe('useMixedHomologEmbryos', () => {
 
     const { result } = renderMixed('F/1');
 
-    await waitFor(() => expect(result.current.size).toBe(1));
-    expect(result.current.get('EMB2')).toBe(
+    await waitFor(() => expect(result.current.get(1)?.size).toBe(1));
+    expect(result.current.get(1)?.get('EMB2')).toBe(
       mixedHomologsWarning([{ side: 'maternal', discordance: 0.475, markers: 80 }], 0.1),
     );
-    expect(result.current.has('EMB1')).toBe(false);
+    expect(result.current.get(1)?.has('EMB1')).toBe(false);
     // The family ID is one encoded path segment.
     expect(apiMock.get).toHaveBeenCalledWith('/families/F%2F1/pgt-analysis');
   });
@@ -71,7 +71,7 @@ describe('useMixedHomologEmbryos', () => {
     // As the app's client: an answer stays fresh, so only the invalidation asks again.
     const client = createTestQueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
     const { result } = renderMixed('F1', true, client);
-    await waitFor(() => expect(result.current.size).toBe(1));
+    await waitFor(() => expect(result.current.get(1)?.size).toBe(1));
 
     // The members, the pedigree or an indication changed: the family page invalidates this key.
     apiMock.get.mockResolvedValueOnce({
@@ -81,8 +81,27 @@ describe('useMixedHomologEmbryos', () => {
       await client.invalidateQueries({ queryKey: ['pgt-analysis', 'F1'] });
     });
 
-    await waitFor(() => expect(result.current.size).toBe(0));
+    await waitFor(() => expect(result.current.get(1)?.size).toBe(0));
     expect(apiMock.get).toHaveBeenCalledTimes(2);
+  });
+
+  // Each indication's calls are its own: an embryo uncalled at one is named there only.
+  it('names each indication its own embryos', async () => {
+    const mixed = pgtEmbryo({ sample: 'EMB2', call: 'uninformative', qc: TRI_QC, mixed_homologs: ['maternal'] });
+    apiMock.get.mockResolvedValue({
+      data: pgtAnalysis([], {}, {
+        indications: [
+          pgtIndication([pgtEmbryo({ sample: 'EMB2', call: 'affected_or_at_risk' })]),
+          pgtIndication([mixed], { position: 2, label: 'GENE2' }),
+        ],
+      }),
+    });
+
+    const { result } = renderMixed('F1');
+
+    await waitFor(() => expect(result.current.get(2)?.size).toBe(1));
+    expect(result.current.get(1)?.size).toBe(0);
+    expect(result.current.get(2)?.has('EMB2')).toBe(true);
   });
 
   it('asks for nothing while disabled or without a family, and names no embryo', async () => {

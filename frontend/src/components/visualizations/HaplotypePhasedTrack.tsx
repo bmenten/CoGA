@@ -11,21 +11,23 @@ import {
   readHaplotypePalette,
 } from '../../lib/haplotypeCanvas';
 import { usePhasedMarkers } from '../../lib/usePhasedMarkers';
-import { BLOCKS_OUTDATED_WARNING, segregationStateLabel } from '../../lib/embryoSegregation';
+import { BLOCKS_OUTDATED_WARNING } from '../../lib/embryoSegregation';
 import { describePhaseCorrection, type HaplotypePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import {
-  defaultDiseaseHaplotypeModel,
-  diseaseHaplotypeKindForLane,
   getRenderableHaplotypeLanes,
-  inferDiseaseHaplotypes,
-  interpretSampleHaplotypeRisk,
   normalizeSex,
-  riskLocus,
   type DiseaseHaplotypeKind,
   type HaplotypeLane,
   type HaplotypeMemberLike,
-  type HaplotypeRiskRegion,
 } from '../../lib/haplotypeRisk';
+import {
+  describeIndicationRisks,
+  indicationRiskKindForLane,
+  mixedHomologsWarnings,
+  readIndicationRisks,
+  worstIndicationState,
+  type TrackIndication,
+} from '../../lib/haplotypeIndicationRisk';
 import VizLoadingOverlay from './VizLoadingOverlay';
 import VizErrorOverlay from './VizErrorOverlay';
 import VizTooltip from './VizTooltip';
@@ -49,9 +51,6 @@ import { familyTrackKey } from '../../lib/useFamilyRecord';
 // `hemizygous_in_males` a block a male has one copy of (chrX outside the PARs, see
 // HaplotypeSegmentLike).
 type Segment = HaplotypeSegment;
-
-const regionLabel = (chrom: string, start: number, end: number): string =>
-  `${formatChromosomeLabel(chrom)}:${start.toLocaleString()}–${end.toLocaleString()}`;
 
 const laneValue = (value: number | null): string => (value === null ? '.' : String(value));
 
@@ -140,16 +139,12 @@ interface Props {
   width: number;
   height: number;
   role: string;
-  affected: boolean;
   sex?: string | null;
-  carrierStatus?: boolean | null;
-  carrierType?: string | null;
-  highlightRiskHaplotype?: boolean;
-  /** The indication's inheritance model and region of interest: the risk is read there under
-   * that model, and nowhere without both (``riskLocus``). */
-  inheritanceModel?: string | null;
+  /** The family's indications: the risk is read at each one's ROI on this chromosome, under its
+   * model and with its members' statuses (`readIndicationRisks`). */
+  indications: readonly TrackIndication[];
+  /** The family's members, whose roles and sexes colour the tooltip's lanes. */
   familyMembers?: HaplotypeMemberLike[];
-  riskRegion?: HaplotypeRiskRegion | null;
   /**
    * Overlay the raw per-marker phasing as dots on top of the (thin) haplotype
    * line. Enabled for the whole family when both parents are present. For a child
@@ -160,10 +155,6 @@ interface Props {
   /** This member's phase switches the blocks undid on this chromosome (a parent's),
    * marked on its lanes with what they mean on hover. */
   phaseCorrections?: HaplotypePhaseCorrection[];
-  /** The PGT analysis leaves this embryo uncalled: its markers at the ROI mix both of a
-   * parent's homologs, which its blocks cannot show (pgt_embryo_qc.py). The warning the family
-   * page gives; the track then reads no risk state from the blocks either. */
-  mixedHomologsWarning?: string | null;
 }
 
 const BAND_THICKNESS = 4;
@@ -187,16 +178,10 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   width,
   height,
   role,
-  affected,
   sex,
-  carrierStatus = false,
-  carrierType,
-  highlightRiskHaplotype,
-  inheritanceModel,
+  indications,
   familyMembers = EMPTY_MEMBERS,
-  riskRegion,
   showMarkers = false,
-  mixedHomologsWarning = null,
   phaseCorrections = EMPTY_CORRECTIONS,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -246,44 +231,28 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   );
   const isLoading = haplotypeLoading && haplotypeData === null;
 
-  const currentMember: HaplotypeMemberLike = useMemo(
-    () => ({
-      sample_id: sampleId,
-      role,
-      affected,
-      sex,
-      carrier_status: carrierStatus ? 'carrier' : 'unknown',
-      carrier_type: carrierType,
-    }),
-    [affected, carrierStatus, carrierType, role, sampleId, sex],
-  );
-  const membersForRisk = useMemo(
-    () => (familyMembers.length > 0 ? familyMembers : [currentMember]),
-    [familyMembers, currentMember],
-  );
-  const riskAt = riskLocus(riskRegion, inheritanceModel);
-  const riskEnabled =
-    highlightRiskHaplotype ??
-    membersForRisk.some((member) => member.affected || member.carrier_status === 'carrier');
+  const currentMember: HaplotypeMemberLike = useMemo(() => ({ sample_id: sampleId, role, sex }), [role, sampleId, sex]);
   // Outdated blocks resolve no disease haplotype: the family page calls no embryo from them.
   // Read from the blocks drawn, which a refetch of the same span keeps meanwhile.
   const blocksOutdated = haplotypeData?.blocks_outdated === true;
-  const diseaseModel = useMemo(
-    () =>
-      riskEnabled && riskAt && !blocksOutdated
-        ? inferDiseaseHaplotypes({
-            samples: haplotypeData?.samples || [],
-            members: membersForRisk,
-            inheritanceModel,
-            region: riskAt,
-          })
-        : defaultDiseaseHaplotypeModel(inheritanceModel),
-    [riskAt, blocksOutdated, haplotypeData?.samples, inheritanceModel, membersForRisk, riskEnabled],
-  );
 
   const segments = useMemo(
     () => haplotypeData?.samples.find((entry) => entry.sample === sampleId)?.segments || [],
     [haplotypeData?.samples, sampleId],
+  );
+  // The risk at each indication whose ROI is on this chromosome: a disease haplotype is inferred
+  // at a locus, under a model; without both there is none to assess.
+  const risks = useMemo(
+    () =>
+      readIndicationRisks({
+        indications,
+        chroms: [chrom],
+        samples: haplotypeData?.samples || [],
+        member: currentMember,
+        hasSegments: segments.length > 0,
+        blocksOutdated,
+      }),
+    [blocksOutdated, chrom, currentMember, haplotypeData?.samples, indications, segments.length],
   );
   const markers = useMemo(
     (): PhasedMarker[] =>
@@ -399,7 +368,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     const baseColorForLane = (seg: Segment, lane: HaplotypeLane): string =>
       haplotypeLaneColor(colors, currentMember, seg, lane, chrom);
     const laneRiskKind = (seg: Segment, lane: HaplotypeLane): DiseaseHaplotypeKind | null =>
-      diseaseHaplotypeKindForLane(diseaseModel, currentMember, seg, lane, chrom);
+      indicationRiskKindForLane(risks, currentMember, seg, lane, chrom);
 
     // Lane divider.
     ctx.strokeStyle = cssVar('--color-grid');
@@ -544,7 +513,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     markers,
     showMarkers,
     markersTruncated,
-    diseaseModel,
+    risks,
     currentMember,
     isReferenceMember,
     chrom,
@@ -557,18 +526,6 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   ]);
 
   const hasSegments = segments.length > 0;
-  const riskState = useMemo(
-    () =>
-      hasSegments && riskAt && !blocksOutdated && !mixedHomologsWarning
-        ? interpretSampleHaplotypeRisk({
-            model: diseaseModel,
-            samples: haplotypeData?.samples || [],
-            member: currentMember,
-            region: riskAt,
-          })
-        : 'uninformative',
-    [hasSegments, blocksOutdated, mixedHomologsWarning, diseaseModel, haplotypeData?.samples, currentMember, riskAt],
-  );
 
   const handleMouseMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
     // A phase correction's mark says what it means, markers shown or not.
@@ -705,21 +662,25 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     });
   };
 
-  // A failed load has no risk state — not "uninformative", which is a real outcome — and
-  // a view with no width asks for nothing, so it assessed none.
-  const shownRiskState = haplotypeError ? 'unavailable' : !hasRegion || !riskAt ? 'not_assessed' : riskState;
+  // A failed load has no risk state — not "uninformative", which is a real outcome — and a view
+  // with no width asks for nothing, so it assessed none; nor does one without an indication read
+  // on this chromosome. With several, the border shows the worst, as the family page reads an
+  // embryo's calls together.
+  const shownRiskState = haplotypeError
+    ? 'unavailable'
+    : hasRegion
+      ? (worstIndicationState(risks) ?? 'not_assessed')
+      : 'not_assessed';
+  const mixedWarnings = mixedHomologsWarnings(risks);
 
-  // The accessible name: whose haplotypes, where, and the risk state the track's border
-  // shows — assessed at the ROI, under the indication's model, and not assessed without both.
+  // The accessible name: whose haplotypes, where, and each indication's risk state at its ROI.
   // A load in flight claims no risk state and a failed one says so.
   const trackLabel = (() => {
     const subject = `Haplotypes of ${sampleId} on ${describeTrackRegion(chrom, regionStart, regionEnd)}`;
     if (haplotypeError) return `${subject}: failed to load; risk state: unavailable`;
     if (!hasRegion) return `${subject}: ${NO_REGION_IN_VIEW}; risk state: not assessed`;
     if (isLoading) return `${subject}: loading`;
-    const risk = riskAt
-      ? `risk state at ${regionLabel(riskAt.chr || chrom, riskAt.start, riskAt.end)}: ${segregationStateLabel(riskState).toLowerCase()}`
-      : 'risk state: not assessed';
+    const risk = describeIndicationRisks(risks);
     const markerNote = !showMarkers
       ? ''
       : markersError
@@ -731,7 +692,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
       `${subject}${hasSegments ? '' : ': no data'}` +
       `; ${risk}${markerNote}` +
       (blocksOutdated ? `; ${BLOCKS_OUTDATED_WARNING}` : '') +
-      (riskAt && mixedHomologsWarning ? `; ${mixedHomologsWarning}` : '')
+      mixedWarnings.map((warning) => `; ${warning}`).join('')
     );
   })();
 
@@ -761,8 +722,8 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
           Outdated blocks: no risk state
         </div>
       )}
-      {hasRegion && !isLoading && !haplotypeError && riskAt && mixedHomologsWarning && (
-        <div className="viz-marker-truncated viz-marker-error" role="note" title={mixedHomologsWarning}>
+      {hasRegion && !isLoading && !haplotypeError && mixedWarnings.length > 0 && (
+        <div className="viz-marker-truncated viz-marker-error" role="note" title={mixedWarnings.join(' ')}>
           Both homologs of a parent: no risk state
         </div>
       )}

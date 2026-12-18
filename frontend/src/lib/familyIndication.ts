@@ -11,8 +11,8 @@ export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdat
 export const INHERITANCE_MODELS: readonly InheritanceModel[] = ['AD', 'AR', 'XLD', 'XLR', 'mitochondrial'];
 
 /**
- * The family's first indication (`family_indications`): the one its PGT calls, its ROI views and
- * its haplotype colours read. Null while it has none.
+ * The family's first indication (`family_indications`): the one the indication card shows and
+ * edits, a family having at most one (`family_indications.MAX_INDICATIONS`). Null while it has none.
  */
 export const firstIndication = (
   family: Pick<ApiFamilyRecord, 'indications'> | null | undefined,
