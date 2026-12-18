@@ -510,20 +510,25 @@ describe('ChromosomeViewWorkspace', () => {
     };
     // EMB1's markers at the ROI mix both of the father's homologs.
     const PGT_ANALYSIS = {
-      disease_haplotype_resolved: true,
-      phase_corrections: [],
-      inputs: { markers_truncated: false },
+      inputs: { blocks_outdated: false },
       rules: { qc_thresholds: { max_marker_discordance: 0.1 } },
-      embryos: [
+      indications: [
         {
-          sample: 'EMB1',
-          call: 'uninformative',
-          recombinations: [],
-          roi_not_covered: false,
-          sex_dependent: null,
-          qc_verdict: null,
-          mixed_homologs: ['paternal'],
-          qc: { paternal_discordance: 0.3, paternal_markers: 40 },
+          disease_haplotype_resolved: true,
+          phase_corrections: [],
+          markers_truncated: false,
+          embryos: [
+            {
+              sample: 'EMB1',
+              call: 'uninformative',
+              recombinations: [],
+              roi_not_covered: false,
+              sex_dependent: null,
+              qc_verdict: null,
+              mixed_homologs: ['paternal'],
+              qc: { paternal_discordance: 0.3, paternal_markers: 40 },
+            },
+          ],
         },
       ],
     };

@@ -1399,7 +1399,7 @@ describe('the PGT embryo results', () => {
   it('reads each embryo call with what it rests on', () => {
     const analysis = recorded(pgtRecord(SIGNED_PGT_ANALYSIS));
     expect(analysis).toBe(SIGNED_PGT_ANALYSIS);
-    expect(analysis.embryos.map((embryo) => [embryo.sample, embryo.call])).toEqual([
+    expect(analysis.indications[0].embryos.map((embryo) => [embryo.sample, embryo.call])).toEqual([
       ['E1', 'affected_or_at_risk'],
       ['E2', 'uninformative'],
       ['E3', 'unaffected_non_carrier'],

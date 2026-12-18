@@ -419,57 +419,64 @@ _CNIPT_SAMPLE = {
 }
 
 _PGT = {
-    "region_of_interest": {"query": "CFTR", "label": "CFTR", "source": "gene", "chrom": "7", "start": 117480025, "end": 117668665},
-    "window": {"chrom": "7", "start": 116480025, "end": 118668665},
-    "inheritance_model": {"recorded": "autosomal recessive", "applied": "recessive", "mode": "recessive"},
-    "members": [
+    "indications": [
         {
-            "sample": "EMB1",
-            "role": "embryo",
-            "sex": None,
-            "affected": False,
-            "clinical_status": None,
-            "carrier_status": None,
-            "carrier_type": None,
+            "position": 1,
+            "label": "CFTR",
+            "region_of_interest": {"query": "CFTR", "label": "CFTR", "source": "gene", "chrom": "7", "start": 117480025, "end": 117668665},
+            "window": {"chrom": "7", "start": 116480025, "end": 118668665},
+            "inheritance_model": {"recorded": "autosomal recessive", "applied": "recessive", "mode": "recessive"},
+            "members": [
+                {
+                    "sample": "EMB1",
+                    "role": "embryo",
+                    "sex": None,
+                    "affected": False,
+                    "clinical_status": None,
+                    "carrier_status": None,
+                    "carrier_type": None,
+                }
+            ],
+            "disease_haplotype_resolved": True,
+            "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "recessive-paternal"}],
+            "phase_corrections": [],
+            "embryos": [
+                {
+                    "sample": "EMB1",
+                    "sex": "female",
+                    "call": "carrier",
+                    "roi_not_covered": False,
+                    "sex_dependent": None,
+                    "inherited": [{"origin": "paternal", "homolog": "1", "start": 117480025, "end": 117668665}],
+                    "recombinations": [],
+                    "qc": {
+                        "informative_sites": 120,
+                        "mendel_errors": 0,
+                        "mendel_rate": 0.0,
+                        "paternal_markers": 30,
+                        "maternal_markers": 28,
+                        "paternal_markers_left": 15,
+                        "paternal_markers_right": 15,
+                        "maternal_markers_left": 14,
+                        "maternal_markers_right": 14,
+                        "paternal_discordance": 0.0,
+                        "maternal_discordance": 0.0,
+                    },
+                    "qc_verdict": {"status": "pass", "sides": [], "findings": []},
+                    "mixed_homologs": [],
+                }
+            ],
+            "blocks_read": 1200,
+            "blocks_digest": "o" * 64,
+            "markers_truncated": False,
         }
     ],
-    "disease_haplotype_resolved": True,
-    "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "recessive-paternal"}],
-    "phase_corrections": [],
-    "embryos": [
-        {
-            "sample": "EMB1",
-            "sex": "female",
-            "call": "carrier",
-            "roi_not_covered": False,
-            "sex_dependent": None,
-            "inherited": [{"origin": "paternal", "homolog": "1", "start": 117480025, "end": 117668665}],
-            "recombinations": [],
-            "qc": {
-                "informative_sites": 120,
-                "mendel_errors": 0,
-                "mendel_rate": 0.0,
-                "paternal_markers": 30,
-                "maternal_markers": 28,
-                "paternal_markers_left": 15,
-                "paternal_markers_right": 15,
-                "maternal_markers_left": 14,
-                "maternal_markers_right": 14,
-                "paternal_discordance": 0.0,
-                "maternal_discordance": 0.0,
-            },
-            "qc_verdict": {"status": "pass", "sides": [], "findings": []},
-            "mixed_homologs": [],
-        }
-    ],
+    "combined": [{"sample": "EMB1", "sex": "female", "call": "carrier", "indications": [1]}],
     "inputs": {
         "haplotype_sources": [
             {"sample": "EMB1", "source": "glimpse2", "filename": "EMB1.haplotypes.bed", "blocks": 1200, "loaded_at": "2026-11-18T09:00:00+00:00"}
         ],
-        "blocks_read": 1200,
-        "blocks_digest": "o" * 64,
         "blocks_outdated": False,
-        "markers_truncated": False,
     },
     "rules": {
         "window_flank": 1000000,

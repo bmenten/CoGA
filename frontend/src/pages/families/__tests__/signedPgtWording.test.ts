@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PgtAnalysisOut } from '../../../lib/apiSchema.generated';
-import { SIGNED_PGT_ANALYSIS } from '../../../test/signedAnalysisFixture';
+import type { PgtAnalysisOut, PgtIndicationOut } from '../../../lib/apiSchema.generated';
+import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signedAnalysisFixture';
 import {
+  describeBlocksRead,
+  describeCombinedCall,
   describeDiseaseHaplotypes,
   describeEmbryoCall,
   describeEmbryoQc,
@@ -18,15 +20,23 @@ import {
   homologLabel,
 } from '../signedPgtWording';
 
-// A PGT family's embryo calls at the ROI as the signed view words them (pgt_analysis.py): the
-// calls the family page showed, each with what it rests on.
+// A PGT family's embryo calls at each indication's ROI as the signed view words them
+// (pgt_analysis.py): the calls the family page showed, each with what it rests on.
+const analysis = SIGNED_PGT_ANALYSIS;
+const indication = SIGNED_PGT_INDICATION;
+
+/** The analysis with its one indication changed. */
+const withIndication = (changes: Partial<PgtIndicationOut>): [PgtIndicationOut, PgtAnalysisOut] => {
+  const changed = { ...indication, ...changes };
+  return [changed, { ...analysis, indications: [changed] }];
+};
+
 describe('the PGT embryo results as worded', () => {
   it('words the calls as the family page and the haplotype track do', () => {
-    const analysis = SIGNED_PGT_ANALYSIS;
-    const [e1, e2, e3] = analysis.embryos;
+    const [e1, e2, e3] = indication.embryos;
 
-    expect(describeDiseaseHaplotypes(analysis)).toBe('P2 (dominant)');
-    expect(describePgtInheritance(analysis)).toBe('not recorded; CoGA assumed AD');
+    expect(describeDiseaseHaplotypes(indication)).toBe('P2 (dominant)');
+    expect(describePgtInheritance(indication)).toBe('not recorded; CoGA assumed AD');
     expect(describeEmbryoCall(e1)).toBe('Affected / at risk');
     expect(describeEmbryoCall({ ...e1, call: null })).toBe('Not assessed');
     expect(describeInherited(e1.inherited)).toBe('M1 and P2 (29,000,000–32,000,000)');
@@ -35,27 +45,37 @@ describe('the PGT embryo results as worded', () => {
     expect(describeEmbryoQc(e1.qc!)).toBe(
       '40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal',
     );
-    expect(describeNoCall(e1, analysis)).toBeNull();
-    expect(describeNoCall(e2, analysis)).toBe(
+    expect(describeNoCall(e1, indication, analysis)).toBeNull();
+    expect(describeNoCall(e2, indication, analysis)).toBe(
       'This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.',
     );
-    expect(describePgtMembers(analysis.members)).toBe(
+    expect(describePgtMembers(indication.members)).toBe(
       'E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier)',
     );
     expect(describePgtInputs(analysis)).toBe(
-      'the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER); 6 blocks read, digest abcdef012345',
+      'the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER)',
+    );
+    expect(describeBlocksRead(indication)).toBe('6 blocks read over the ROI and its flanks, digest abcdef012345');
+    expect(describeBlocksRead({ ...indication, blocks_read: 1, blocks_digest: null })).toBe(
+      '1 block read over the ROI and its flanks',
+    );
+  });
+
+  it('words each embryo’s calls read together, and whose call it is', () => {
+    const [e1, e2, e3] = analysis.combined;
+    expect(describeCombinedCall(e1, analysis.indications)).toBe('Affected / at risk (GENE1)');
+    expect(describeCombinedCall(e2, analysis.indications)).toBe('Uninformative (GENE1)');
+    expect(describeCombinedCall(e3, analysis.indications)).toBe('Unaffected (1 of 1)');
+    expect(describeCombinedCall({ ...e1, call: null, indications: [] }, analysis.indications)).toBe(
+      'Not assessed at any indication',
     );
   });
 
   it('says the embryos were not called from blocks built for another pedigree', () => {
-    const outdated: PgtAnalysisOut = {
-      ...SIGNED_PGT_ANALYSIS,
-      disease_haplotype_resolved: false,
-      disease_haplotypes: [],
-      inputs: { ...SIGNED_PGT_ANALYSIS.inputs, blocks_outdated: true },
-    };
-    const [, e2] = outdated.embryos;
-    expect(describeNoCall(e2, outdated)).toBe(
+    const [unresolved, withUnresolved] = withIndication({ disease_haplotype_resolved: false, disease_haplotypes: [] });
+    const outdated: PgtAnalysisOut = { ...withUnresolved, inputs: { ...analysis.inputs, blocks_outdated: true } };
+    const [, e2] = unresolved.embryos;
+    expect(describeNoCall(e2, unresolved, outdated)).toBe(
       "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.",
     );
   });
@@ -65,46 +85,45 @@ describe('the PGT embryo results as worded', () => {
       'This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.';
     const READ =
       "Phase corrected: 3 of 3 children switched together on the father's side between 30.40 Mb and 30.45 Mb, a switch in the father's phasing rather than crossovers. The father's two haplotypes are swapped from 30.40 Mb.";
-    expect(describeSignedPhaseCorrections(SIGNED_PGT_ANALYSIS)).toBe(`⚠ ${READ} ${STANDS}`);
+    expect(describeSignedPhaseCorrections(indication)).toBe(`⚠ ${READ} ${STANDS}`);
     // None frozen, no warning.
-    expect(describeSignedPhaseCorrections({ ...SIGNED_PGT_ANALYSIS, phase_corrections: [] })).toBeNull();
+    expect(describeSignedPhaseCorrections({ ...indication, phase_corrections: [] })).toBeNull();
   });
 
   it("says an embryo was not called where its markers mixed both of a parent's homologs", () => {
-    const [first, ...rest] = SIGNED_PGT_ANALYSIS.embryos;
-    const mixed: PgtAnalysisOut = {
-      ...SIGNED_PGT_ANALYSIS,
+    const [first, ...rest] = indication.embryos;
+    const [mixed, withMixed] = withIndication({
       embryos: [
         { ...first, call: 'uninformative', mixed_homologs: ['paternal'], qc: first.qc && { ...first.qc, paternal_discordance: 0.3 } },
         ...rest,
       ],
-    };
+    });
     const [e1] = mixed.embryos;
-    expect(describeNoCall(e1, mixed)).toBe(
+    expect(describeNoCall(e1, mixed, withMixed)).toBe(
       "This embryo's markers at the ROI mix both of the father's homologs (30% of 22 markers off one homolog, or two either side of one crossover; above 10%): it may carry both, as in a trisomy of this chromosome, which its haplotype blocks cannot show, so no call is made. Read its copy-number and APCAD tracks.",
     );
-    expect(describeMixedHomologsRule(mixed.rules.qc_thresholds)).toBe(
+    expect(describeMixedHomologsRule(withMixed.rules.qc_thresholds)).toBe(
       "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.",
     );
   });
 
   it('says why an embryo is not called: no disease haplotype, or its unrecorded sex', () => {
-    const unresolved: PgtAnalysisOut = { ...SIGNED_PGT_ANALYSIS, disease_haplotype_resolved: false, disease_haplotypes: [] };
+    const [unresolved, withUnresolved] = withIndication({ disease_haplotype_resolved: false, disease_haplotypes: [] });
     const [, , e3] = unresolved.embryos;
     expect(describeDiseaseHaplotypes(unresolved)).toBeNull();
-    expect(describeNoCall({ ...e3, call: 'uninformative' }, unresolved)).toBe(
+    expect(describeNoCall({ ...e3, call: 'uninformative' }, unresolved, withUnresolved)).toBe(
       'No disease haplotype could be resolved at the ROI (uninformative markers).',
     );
     const sexDependent = { ...e3, call: 'uninformative' as const, sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'carrier' as const } };
-    expect(describeNoCall(sexDependent, unresolved)).toBe(
+    expect(describeNoCall(sexDependent, unresolved, withUnresolved)).toBe(
       "This embryo's sex is not recorded, and the call depends on it: unaffected if male, carrier if female. Record the sex to resolve it.",
     );
     expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
     expect(
       describePgtInheritance({ ...unresolved, inheritance_model: { ...unresolved.inheritance_model, recorded: 'XLR', applied: 'XLR' } }),
     ).toBe('XLR');
-    expect(describePgtInputs({ ...unresolved, inputs: { ...unresolved.inputs, haplotype_sources: [] } })).toBe(
-      'no recorded haplotype file; 6 blocks read, digest abcdef012345',
+    expect(describePgtInputs({ ...analysis, inputs: { ...analysis.inputs, haplotype_sources: [] } })).toBe(
+      'no recorded haplotype file',
     );
     expect(describePgtMembers([])).toBeNull();
   });
@@ -112,8 +131,7 @@ describe('the PGT embryo results as worded', () => {
   // The owner's decision of 2026-10-20: an embryo call whose phasing QC at the ROI does not meet
   // its thresholds carries a warning, and the record freezes the verdict and the thresholds.
   it("words each embryo's QC verdict and the thresholds it was checked against", () => {
-    const analysis = SIGNED_PGT_ANALYSIS;
-    const [e1, e2, e3] = analysis.embryos;
+    const [e1, e2, e3] = indication.embryos;
 
     expect(describeQcThresholds(analysis.rules.qc_thresholds)).toBe(
       'at least 50 informative sites, a Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each parental side the call reads',

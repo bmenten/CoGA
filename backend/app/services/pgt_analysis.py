@@ -1,17 +1,19 @@
-"""The PGT analysis's embryo results at the region of interest, read from the stored data.
+"""The PGT analysis's embryo results at each of the family's indications, read from the stored data.
 
-``family_pgt_analysis`` reads what the embryo calls rest on: the family's indication (its ROI,
-its inheritance model and its members' statuses for its disorder, ``family_indications``), the
-members' roles and sexes, the haplotype blocks over the ROI and 1 Mb on
-each side as ``GET /families/{family_id}/haplotypes`` serves them (lineage-tagged, each block
-marked one-copy in males or not), and the parents' phase corrections. It calls each embryo
-with ``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
+``family_pgt_analysis`` analyses each of the family's indications (``family_indications``) on its
+own, in their order. For each it reads what the embryo calls rest on: its ROI, its inheritance
+model and its members' statuses for its disorder (never the members' own, nor another
+indication's), the members' roles and sexes, the haplotype blocks over the ROI and 1 Mb on each
+side as ``GET /families/{family_id}/haplotypes`` serves them (lineage-tagged, each block marked
+one-copy in males or not), and the parents' phase corrections. It calls each embryo with
+``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
 Mendelian errors and markers the ROI marker review counts over the same window, the markers left
-and right of the ROI apart, REQ-PGT-004), that QC's verdict against the
-thresholds of ``pgt_embryo_qc`` (a warning beside the call, never a gate), whether each side's
-markers there mix both of a parent's homologs (then the embryo is not called: it may carry both,
-as in a trisomy, which its blocks cannot show), and the inputs' identity: the haplotype files each member's blocks were built from, and a digest of the
-blocks read.
+and right of the ROI apart, REQ-PGT-004), that QC's verdict against the thresholds of
+``pgt_embryo_qc`` (a warning beside the call, never a gate), whether each side's markers there mix
+both of a parent's homologs (then the embryo is not called: it may carry both, as in a trisomy,
+which its blocks cannot show), and a digest of the blocks read. It then reads each embryo's calls
+at the indications together, the worst winning (``combined_call``), and names the haplotype files
+each member's blocks were built from.
 
 The family page shows these calls (``GET /families/{family_id}/pgt-analysis``), and a sign-out
 of a PGT family freezes the same object into the signed record (``signed_record_sections``),
@@ -44,6 +46,7 @@ from ..schemas import (
     PgtSexDependentCallOut,
     PgtWindowOut,
 )
+from ..schemas.pgt import PgtCombinedCallOut, PgtIndicationOut, PgtRiskState
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
@@ -94,9 +97,9 @@ async def embryo_has_haplotype_blocks(session: AsyncSession, context: FamilyMeta
     return any(str(row["sample"]) in embryos for row in await haplotype_source_rows(session, context))
 
 
-def _region_of_interest(indication: FamilyIndicationOut | None) -> PgtRegionOfInterestOut | None:
+def _region_of_interest(indication: FamilyIndicationOut) -> PgtRegionOfInterestOut | None:
     """The indication's ROI as the family page has it: set when its query resolved to a locus."""
-    roi = indication.roi if indication is not None else None
+    roi = indication.roi
     if roi is None:
         return None
     return PgtRegionOfInterestOut(
@@ -109,12 +112,12 @@ _INDICATION_STATUS_FIELDS = {"clinical_status", "carrier_status", "carrier_type"
 
 
 def _with_indication_statuses(
-    rows: Sequence[Mapping[str, Any]], indication: FamilyIndicationOut | None
+    rows: Sequence[Mapping[str, Any]], indication: FamilyIndicationOut
 ) -> list[dict[str, Any]]:
     """The family's members with their statuses for the indication's disorder in place of their
     own: a member the indication does not list is unknown, and the members' own statuses
-    (``family_members``) are never read."""
-    listed = {member.sample_id: member for member in (indication.members if indication is not None else [])}
+    (``family_members``) are never read, nor another indication's."""
+    listed = {member.sample_id: member for member in indication.members}
     members: list[dict[str, Any]] = []
     for row in rows:
         sample_id = str(row.get("sample_id"))
@@ -271,27 +274,51 @@ async def _embryo_qc(
 
 
 async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
-    """The disease haplotype at the family's ROI and each embryo's call against it."""
-    indications = await read_family_indications(session, context.family_uuid)
-    indication = indications[0] if indications else None
+    """Each of the family's indications analysed at its ROI, in their order, and each embryo's
+    calls at them read together."""
+    source_rows = await haplotype_source_rows(session, context)
+    inputs = PgtInputsOut(
+        haplotype_sources=_haplotype_sources(source_rows), blocks_outdated=blocks_outdated(context, source_rows)
+    )
+    embryo_rows = sorted(
+        (row for row in context.sample_rows if is_embryo(row)), key=lambda row: str(row.get("sample_id"))
+    )
+    # One after the other: they read through the one session.
+    indications = [
+        await _indication_analysis(session, context, indication, embryo_rows, outdated=inputs.blocks_outdated)
+        for indication in await read_family_indications(session, context.family_uuid)
+    ]
+    return PgtAnalysisOut(
+        indications=indications,
+        combined=_combined_calls(embryo_rows, indications),
+        inputs=inputs,
+        rules=RULES,
+    )
+
+
+async def _indication_analysis(
+    session: AsyncSession,
+    context: FamilyMetadataContext,
+    indication: FamilyIndicationOut,
+    embryo_rows: Sequence[Mapping[str, Any]],
+    *,
+    outdated: bool,
+) -> PgtIndicationOut:
+    """The disease haplotype at the indication's ROI and each embryo's call against it, from
+    its members' statuses for its disorder."""
     rows = _with_indication_statuses(context.sample_rows, indication)
-    recorded = indication.inheritance_model if indication is not None else None
+    recorded = indication.inheritance_model
     applied = resolve_inheritance_model(recorded, rows)
     roi = _region_of_interest(indication)
-    embryo_rows = sorted((row for row in rows if is_embryo(row)), key=lambda row: str(row.get("sample_id")))
-    source_rows = await haplotype_source_rows(session, context)
-    analysis = PgtAnalysisOut(
+    analysis = PgtIndicationOut(
+        position=indication.position,
+        label=indication.label,
         region_of_interest=roi,
         inheritance_model=PgtInheritanceModelOut(
             recorded=recorded, applied=applied, mode=normalize_inheritance(applied)
         ),
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
-        inputs=PgtInputsOut(
-            haplotype_sources=_haplotype_sources(source_rows),
-            blocks_outdated=blocks_outdated(context, source_rows),
-        ),
-        rules=RULES,
     )
     if roi is None:
         return analysis
@@ -301,12 +328,12 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
     )
     samples = _canonical_samples([sample.model_dump() for sample in haplotypes.samples])
     analysis.window = window
-    analysis.inputs.blocks_read = sum(len(sample["segments"]) for sample in samples)
-    analysis.inputs.blocks_digest = _blocks_digest(samples)
+    analysis.blocks_read = sum(len(sample["segments"]) for sample in samples)
+    analysis.blocks_digest = _blocks_digest(samples)
     if not samples:
         # No haplotypes to read (no assembly, or no member): no embryo is called.
         return analysis
-    if analysis.inputs.blocks_outdated:
+    if outdated:
         # Built for another pedigree or other sexes: every embryo is uninformative
         # until the phased genotypes are imported again, which the page and the record say.
         analysis.embryos = [
@@ -341,5 +368,44 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         )
         for row in embryo_rows
     ]
-    analysis.inputs.markers_truncated = truncated
+    analysis.markers_truncated = truncated
     return analysis
+
+
+# The states an embryo's calls at the indications are read in, the worst first: the first that
+# one of them calls it is its combined call (the owner's decision of 2026-12-17).
+_WORST_FIRST: tuple[PgtRiskState, ...] = (
+    "affected_or_at_risk",
+    "uninformative",
+    "carrier",
+    "unaffected_non_carrier",
+)
+
+
+def combined_call(calls: Mapping[int, PgtRiskState | None]) -> tuple[PgtRiskState | None, list[int]]:
+    """An embryo's calls at the indications, by position, read together, and the positions whose
+    call it is. An indication that did not call it (no ROI, no haplotypes read) counts as
+    uninformative, so it is never unaffected unless every indication called it so; with no
+    indication calling it, or none at all, there is no combined call."""
+    if all(call is None for call in calls.values()):
+        return None, []
+    read = {position: call or "uninformative" for position, call in calls.items()}
+    state = next(state for state in _WORST_FIRST if state in read.values())
+    return state, sorted(position for position, call in read.items() if call == state)
+
+
+def _combined_calls(
+    embryo_rows: Sequence[Mapping[str, Any]], indications: Sequence[PgtIndicationOut]
+) -> list[PgtCombinedCallOut]:
+    calls = {
+        indication.position: {embryo.sample: embryo.call for embryo in indication.embryos}
+        for indication in indications
+    }
+    combined: list[PgtCombinedCallOut] = []
+    for row in embryo_rows:
+        sample = str(row.get("sample_id"))
+        call, positions = combined_call({position: by_sample[sample] for position, by_sample in calls.items()})
+        combined.append(
+            PgtCombinedCallOut(sample=sample, sex=text_or_none(row.get("sex")), call=call, indications=positions)
+        )
+    return combined

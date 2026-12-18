@@ -223,13 +223,17 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     QA's count correction for its locus, and TRGT's own count beside it. Beside each count near a
     classification boundary, its *Near a boundary* warning. For each repeat locus, QA's count
     correction there, with the reason, by whom and when;
-- in a PGT family, the **embryo calls** at the region of interest, as the family page shows them:
-  - the ROI, the inheritance model and the disease haplotype;
-  - for each embryo: its call, the haplotypes it inherited at the ROI, and its warnings (missing data,
-    an unrecorded sex, a recombination or a parent's phase correction near the ROI);
+- in a PGT family, the **embryo calls** at each of the family's indications, as the family page shows
+  them:
+  - for each indication: its ROI, the inheritance model, the members' statuses it lists and the
+    disease haplotype;
+  - for each embryo there: its call, the haplotypes it inherited at the ROI, and its warnings (missing
+    data, an unrecorded sex, a recombination or a parent's phase correction near the ROI);
   - its QC over the ROI and 1 Mb on each side (informative sites, Mendelian error rate and the markers
     on each flank), and that QC's verdict against the thresholds in force: met; not met, with each
     measure, its value and its threshold; or not counted. The thresholds are recorded with it;
+  - for each embryo, its calls read together, the worst winning (*Combined*), with the indications
+    whose call it is;
   - the haplotype file the calls were read from;
   - a NIPT pregnancy's fetus (role `fetus`) is no embryo: it has no data of its own, and the record
     holds no embryo calls for it;
@@ -551,10 +555,11 @@ It shows what the record holds (section 4):
   when it showed none, and beside it the ACMG (or CNV) score when that is another class: *VUS - class
   3 (ACMG score: Likely pathogenic - class 4 · 8 pts)*, *Not classified (CNV score: Pathogenic - class
   5 · +1.00 pts)*;
-- in a PGT family, the embryo calls (*PGT embryo results*), with the haplotypes named as the track names
-  them (P1, P2, M1, M2). CoGA checks the QC against thresholds, and the verdict shows too (*⚠ The
-  phasing QC at the ROI did not meet its thresholds …*), with the thresholds in force. A call that did
-  not meet them stands as called: the warning is not a gate;
+- in a PGT family, the embryo calls (*PGT embryo results*): under each indication (*Indication 1:
+  GENE1*) the calls there, with the haplotypes named as the track names them (P1, P2, M1, M2), then
+  each embryo's calls read together (*Combined*). CoGA checks the QC against thresholds, and the
+  verdict shows too (*⚠ The phasing QC at the ROI did not meet its thresholds …*), with the
+  thresholds in force. A call that did not meet them stands as called: the warning is not a gate;
 - the gene panels applied, the repeat expansions, the Paraphase results and the reference-data
   releases. A repeat count near a boundary is marked beside its call (*⚠ Near a boundary: 53 is within
   3 repeats of 55 (Premutation)*). A count QA's correction changed shows TRGT's own in brackets, *18

@@ -11,6 +11,7 @@ import { renderFamilyRoute } from '../../../test/familyRoute';
 import {
   SIGNED_ANALYSIS,
   SIGNED_PGT_ANALYSIS,
+  SIGNED_PGT_INDICATION,
   SIGNED_REPEAT_EXPANSIONS,
   SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION,
   SIGNED_STATEMENT,
@@ -2730,6 +2731,7 @@ describe('FamilyReportPage', () => {
       renderPage();
 
       const pgt = await pgtSection();
+      expect(within(pgt).getByRole('heading', { name: 'Indication 1: GENE1' })).toBeInTheDocument();
       expect(pgt).toHaveTextContent(
         'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: not recorded; CoGA assumed AD. Disease haplotype at the ROI: P2 (dominant).',
       );
@@ -2744,10 +2746,16 @@ describe('FamilyReportPage', () => {
       );
       expect(pgt).toHaveTextContent('E3 (female): Unaffected. Inherited at the ROI: M2 and P1 (29,000,000–32,000,000).');
       expect(pgt).toHaveTextContent(
-        'The members’ roles and statuses as the analysis read them: E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier).',
+        'The members’ roles and statuses for this indication, as its calls read them: E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier).',
       );
+      expect(pgt).toHaveTextContent('6 blocks read over the ROI and its flanks, digest abcdef012345.');
+      // Each embryo's calls at the indications read together, and whose call it is.
+      expect(within(pgt).getByRole('heading', { name: 'Combined' })).toBeInTheDocument();
+      expect(pgt).toHaveTextContent('E1 (female): Affected / at risk (GENE1).');
+      expect(pgt).toHaveTextContent('E2 (und): Uninformative (GENE1).');
+      expect(pgt).toHaveTextContent('E3 (female): Unaffected (1 of 1).');
       expect(pgt).toHaveTextContent(
-        'Read from the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER); 6 blocks read, digest abcdef012345.',
+        'Read from the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER).',
       );
       // On the printout: the section is part of the record, not of the page around it.
       expect(pgt.closest('.no-print')).toBeNull();
@@ -2763,19 +2771,24 @@ describe('FamilyReportPage', () => {
     it('says the embryos were not called from blocks built for another pedigree', async () => {
       const outdated = {
         ...SIGNED_PGT_ANALYSIS,
-        disease_haplotype_resolved: false,
-        disease_haplotypes: [],
-        phase_corrections: [],
-        embryos: SIGNED_PGT_ANALYSIS.embryos.map((embryo) => ({
-          ...embryo,
-          sex: null,
-          call: 'uninformative' as const,
-          inherited: [],
-          recombinations: [],
-          qc: null,
-          qc_verdict: null,
-          mixed_homologs: [],
-        })),
+        indications: [
+          {
+            ...SIGNED_PGT_INDICATION,
+            disease_haplotype_resolved: false,
+            disease_haplotypes: [],
+            phase_corrections: [],
+            embryos: SIGNED_PGT_INDICATION.embryos.map((embryo) => ({
+              ...embryo,
+              sex: null,
+              call: 'uninformative' as const,
+              inherited: [],
+              recombinations: [],
+              qc: null,
+              qc_verdict: null,
+              mixed_homologs: [],
+            })),
+          },
+        ],
         inputs: { ...SIGNED_PGT_ANALYSIS.inputs, blocks_outdated: true },
       };
       mockSignedCase({
@@ -2824,28 +2837,57 @@ describe('FamilyReportPage', () => {
       print.mockRestore();
     });
 
-    it('says when the family had no region of interest, so no embryo was called', async () => {
+    it('says when the indication had no region of interest, so no embryo was called at it', async () => {
       mockSignedCase({
         snapshot: {
           ...SIGNED_SNAPSHOT,
           sample_qc: PGT_SAMPLE_QC,
           pgt_analysis: {
             ...SIGNED_PGT_ANALYSIS,
-            region_of_interest: null,
-            window: null,
-            disease_haplotype_resolved: false,
-            disease_haplotypes: [],
-            phase_corrections: [],
-            embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [] }],
+            indications: [
+              {
+                ...SIGNED_PGT_INDICATION,
+                region_of_interest: null,
+                window: null,
+                disease_haplotype_resolved: false,
+                disease_haplotypes: [],
+                phase_corrections: [],
+                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [] }],
+              },
+            ],
+            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],
           },
         },
       });
       renderPage();
 
       const pgt = await pgtSection();
-      expect(pgt).toHaveTextContent('The family had no region of interest when version 2 was signed, so no embryo was called.');
+      expect(pgt).toHaveTextContent(
+        'The indication had no region of interest when version 2 was signed, so no embryo was called at it.',
+      );
       expect(pgt).toHaveTextContent('E1 (female): Not assessed.');
+      expect(pgt).toHaveTextContent('E1 (female): Not assessed at any indication.');
       expect(pgt).not.toHaveTextContent('QC at the ROI');
+    });
+
+    it('says when the family had no indication, so no embryo was called', async () => {
+      mockSignedCase({
+        snapshot: {
+          ...SIGNED_SNAPSHOT,
+          sample_qc: PGT_SAMPLE_QC,
+          pgt_analysis: {
+            ...SIGNED_PGT_ANALYSIS,
+            indications: [],
+            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],
+          },
+        },
+      });
+      renderPage();
+
+      const pgt = await pgtSection();
+      expect(pgt).toHaveTextContent('The family had no indication when version 2 was signed, so no embryo was called.');
+      expect(within(pgt).queryByRole('heading', { name: /^Indication/ })).not.toBeInTheDocument();
+      expect(pgt).toHaveTextContent('E1 (female): Not assessed at any indication.');
     });
 
     it('says when the embryo calls could not be captured at sign-out', async () => {

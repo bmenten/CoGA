@@ -215,9 +215,9 @@ def _analysis(
     *,
     model: str,
 ):
-    """``family_pgt_analysis`` with the stores answering from the blocks and genotypes: the
-    haplotype view, its lineage tags and one-copy marks, the calls and the marker QC run as
-    they do for the family page."""
+    """``family_pgt_analysis`` at the family's one indication, with the stores answering from
+    the blocks and genotypes: the haplotype view, its lineage tags and one-copy marks, the calls
+    and the marker QC run as they do for the family page."""
 
     async def fetch_blocks(_assembly: str, *, sample_uuids=None, track_type, start=None, end=None, **_kwargs):
         assert track_type == "haplotype"
@@ -238,7 +238,8 @@ def _analysis(
     monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", fetch_genotypes)
     patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch_genotypes)
     session = AnsweringSession(indication_answers(ROI, model=model, members=context.sample_rows))
-    return asyncio.run(pgt_analysis.family_pgt_analysis(session, context))  # type: ignore[arg-type]
+    [indication] = asyncio.run(pgt_analysis.family_pgt_analysis(session, context)).indications  # type: ignore[arg-type]
+    return indication
 
 
 def _calls(analysis) -> dict[str, str]:

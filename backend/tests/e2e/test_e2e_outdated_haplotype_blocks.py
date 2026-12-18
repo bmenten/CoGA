@@ -112,8 +112,14 @@ def _ok(out: dict, key: str) -> dict:
     return resp["json"]
 
 
+def _at(analysis: dict) -> dict:
+    """The analysis at the family's one indication."""
+    [indication] = analysis["indications"]
+    return indication
+
+
 def _calls(analysis: dict) -> dict[str, str | None]:
-    return {embryo["sample"]: embryo["call"] for embryo in analysis["embryos"]}
+    return {embryo["sample"]: embryo["call"] for embryo in _at(analysis)["embryos"]}
 
 
 def test_blocks_imported_for_the_pedigree_as_it_is_are_current(outdated) -> None:
@@ -141,9 +147,10 @@ def test_a_corrected_sex_makes_them_outdated_and_no_embryo_is_called(outdated) -
     # The blocks built with the old sex are outdated.
     assert analysis["inputs"]["blocks_outdated"] is True
     assert _calls(analysis) == {names["E_RISK"]: "uninformative", names["E_CLEAR"]: "uninformative"}
-    assert analysis["disease_haplotype_resolved"] is False and analysis["disease_haplotypes"] == []
+    assert _at(analysis)["disease_haplotype_resolved"] is False and _at(analysis)["disease_haplotypes"] == []
+    assert [combined["call"] for combined in analysis["combined"]] == ["uninformative", "uninformative"]
     # The blocks are still read and named: what the record could not call from.
-    assert analysis["inputs"]["blocks_read"] > 0 and len(analysis["inputs"]["blocks_digest"]) == 64
+    assert _at(analysis)["blocks_read"] > 0 and len(_at(analysis)["blocks_digest"]) == 64
 
 
 def test_the_haplotype_tracks_are_told_when_the_blocks_are_outdated(outdated) -> None:

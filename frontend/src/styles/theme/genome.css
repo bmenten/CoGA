@@ -518,6 +518,12 @@
   color: var(--color-haplotype-carrier);
   cursor: help;
 }
+/* An embryo an indication did not call: no badge, a muted word with the reason as its tip. */
+.segregation-not-called {
+  font-size: var(--fs-2xs);
+  color: var(--color-text-muted);
+  cursor: help;
+}
 
 /* ROI marker review table */
 .roi-markers-summary {

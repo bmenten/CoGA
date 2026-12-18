@@ -141,8 +141,14 @@ def _ok(pgt: dict, key: str) -> dict:
     return resp["json"]
 
 
+def _at(analysis: dict) -> dict:
+    """The analysis at the family's one indication."""
+    [indication] = analysis["indications"]
+    return indication
+
+
 def _embryos(analysis: dict) -> dict[str, dict]:
-    return {embryo["sample"]: embryo for embryo in analysis["embryos"]}
+    return {embryo["sample"]: embryo for embryo in _at(analysis)["embryos"]}
 
 
 def test_the_family_page_reads_each_embryo_call_from_the_stored_blocks(pgt) -> None:
@@ -152,18 +158,25 @@ def test_the_family_page_reads_each_embryo_call_from_the_stored_blocks(pgt) -> N
     assert (indication["roi"]["chr"], indication["roi"]["start"], indication["roi"]["end"]) == ("1", 1_004_500, 1_010_500)
     assert indication["inheritance_model"] == "AD"
     analysis = _ok(pgt, "analysis")
+    at = _at(analysis)
 
-    assert analysis["region_of_interest"]["chrom"] == "1"
-    assert analysis["inheritance_model"] == {"recorded": "AD", "applied": "AD", "mode": "dominant"}
+    assert (at["position"], at["label"]) == (1, indication["label"])
+    assert at["region_of_interest"]["chrom"] == "1"
+    assert at["inheritance_model"] == {"recorded": "AD", "applied": "AD", "mode": "dominant"}
     # The affected father and the affected index share the father's homolog: the disease haplotype.
-    assert analysis["disease_haplotype_resolved"] is True
-    [disease] = analysis["disease_haplotypes"]
+    assert at["disease_haplotype_resolved"] is True
+    [disease] = at["disease_haplotypes"]
     assert (disease["origin"], disease["kind"]) == ("paternal", "dominant")
 
     embryos = _embryos(analysis)
     assert set(embryos) == {names["E_RISK"], names["E_CLEAR"]}
     risk, clear = embryos[names["E_RISK"]], embryos[names["E_CLEAR"]]
     assert risk["call"] == "affected_or_at_risk" and clear["call"] == "unaffected_non_carrier"
+    # With one indication, each embryo's combined call is its call there.
+    assert {combined["sample"]: (combined["call"], combined["indications"]) for combined in analysis["combined"]} == {
+        names["E_RISK"]: ("affected_or_at_risk", [1]),
+        names["E_CLEAR"]: ("unaffected_non_carrier", [1]),
+    }
     # What each call rests on: the disease homolog seen at the ROI in one, the other homolog
     # of the father across the ROI in the other.
     assert {(homolog["origin"], homolog["homolog"]) for homolog in risk["inherited"]} >= {("paternal", disease["homolog"])}
@@ -188,7 +201,7 @@ def test_the_family_page_reads_each_embryo_call_from_the_stored_blocks(pgt) -> N
     sources = {source["sample"]: source for source in analysis["inputs"]["haplotype_sources"]}
     assert set(sources) == set(names.values())
     assert all(source["filename"] == "family.glimpse2.vcf" and source["source"] == "glimpse2" for source in sources.values())
-    assert analysis["inputs"]["blocks_read"] > 0 and len(analysis["inputs"]["blocks_digest"]) == 64
+    assert at["blocks_read"] > 0 and len(at["blocks_digest"]) == 64
 
 
 def test_the_signed_record_holds_the_calls_the_family_page_shows(pgt) -> None:
@@ -237,12 +250,12 @@ def test_each_embryo_call_carries_its_qc_verdict_and_the_record_freezes_it(pgt) 
         assert (embryo["mixed_homologs"], embryo["qc"]["paternal_discordance"]) == ([], 0.0), embryo
     # The signed record freezes the verdicts and the thresholds with the embryos' results.
     held = _ok(pgt, "detail")["snapshot"]["pgt_analysis"]
-    assert [embryo["qc_verdict"] for embryo in held["embryos"]] == [
-        embryo["qc_verdict"] for embryo in analysis["embryos"]
+    assert [embryo["qc_verdict"] for embryo in _at(held)["embryos"]] == [
+        embryo["qc_verdict"] for embryo in _at(analysis)["embryos"]
     ]
     assert held["rules"]["qc_thresholds"] == analysis["rules"]["qc_thresholds"]
-    assert [embryo["mixed_homologs"] for embryo in held["embryos"]] == [
-        embryo["mixed_homologs"] for embryo in analysis["embryos"]
+    assert [embryo["mixed_homologs"] for embryo in _at(held)["embryos"]] == [
+        embryo["mixed_homologs"] for embryo in _at(analysis)["embryos"]
     ]
 
 

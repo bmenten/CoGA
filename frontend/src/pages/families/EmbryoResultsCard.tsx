@@ -1,0 +1,233 @@
+import React, { useMemo } from 'react';
+import InfoTip from '../../components/InfoTip';
+import QueryFailure from '../../components/QueryFailure';
+import { describePhaseCorrection, phaseCorrectionsFromMetadata } from '../../lib/haplotypePhaseCorrections';
+import {
+  BLOCKS_OUTDATED_WARNING,
+  combinedCallBasis,
+  embryoClassificationsAt,
+  mixedHomologsWarning,
+  qcVerdictWarning,
+  segregationStateLabel,
+  sexUnknownWarning,
+  type EmbryoClassification,
+} from '../../lib/embryoSegregation';
+import { useEmbryoSegregation } from '../../lib/useEmbryoSegregation';
+import type { ApiFamilyRecord } from '../../lib/apiTypes';
+import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
+
+/** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
+const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embryoClass }) => {
+  const qcWarning = qcVerdictWarning(embryoClass.qcVerdict, embryoClass.qcNotCountedReason);
+  return (
+    <>
+      <InfoTip
+        className={`segregation-badge segregation-badge--${embryoClass.state}`}
+        label="Derived from the haplotype analysis at the ROI — not entered by an analyst."
+      >
+        {segregationStateLabel(embryoClass.state)}
+      </InfoTip>
+      {/* The markers at the ROI mix both homologs of a parent the call reads: the embryo may
+          carry both (a trisomy), so it is not called. */}
+      {embryoClass.mixedHomologs.length > 0 && (
+        <InfoTip
+          className="segregation-warning"
+          label={mixedHomologsWarning(embryoClass.mixedHomologs, embryoClass.maxMarkerDiscordance)}
+        >
+          ⚠ both homologs
+        </InfoTip>
+      )}
+      {/* The phasing QC at the ROI does not meet its thresholds, or was not counted: a warning
+          beside the call, which stands (pgt_embryo_qc.py). */}
+      {qcWarning && (
+        <InfoTip className="segregation-warning" label={qcWarning}>
+          {embryoClass.qcVerdict?.status === 'not_counted' ? '⚠ QC not counted' : '⚠ phasing QC'}
+        </InfoTip>
+      )}
+      {embryoClass.recombinationNearRoi && (
+        <InfoTip
+          className="segregation-warning"
+          label="A recombination falls inside or close to the ROI — the call across the locus is uncertain. Review the ROI markers."
+        >
+          ⚠ recombination
+        </InfoTip>
+      )}
+      {embryoClass.phaseCorrectionsNearRoi.length > 0 && (
+        <InfoTip
+          className="segregation-warning"
+          label={`${embryoClass.phaseCorrectionsNearRoi
+            .map(describePhaseCorrection)
+            .join(' ')} This is inside or close to the ROI: where the phase switched is known only to within the children's switches, so the call across the locus is less certain, and an embryo's own crossover there may not show. Review the ROI markers.`}
+        >
+          ⚠ phase corrected
+        </InfoTip>
+      )}
+      {/* X-linked recessive: the call depends on a sex that is not recorded, so it assumes
+          neither and the warning gives both calls. */}
+      {embryoClass.sexDependent && (
+        <InfoTip className="segregation-warning" label={sexUnknownWarning(embryoClass.sexDependent)}>
+          ⚠ sex unknown
+        </InfoTip>
+      )}
+      {embryoClass.uninformative &&
+        !embryoClass.recombinationNearRoi &&
+        !embryoClass.sexDependent &&
+        !embryoClass.mixedHomologs.length && (
+          <InfoTip
+            className="segregation-warning"
+            label={
+              embryoClass.blocksOutdated
+                ? BLOCKS_OUTDATED_WARNING
+                : embryoClass.roiNotCovered
+                  ? "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made."
+                  : 'No disease haplotype could be resolved at the ROI (uninformative markers).'
+            }
+          >
+            ⚠ uninformative
+          </InfoTip>
+        )}
+    </>
+  );
+};
+
+/** An embryo the indication did not call, and why. */
+const NotCalled: React.FC<{ indication: PgtIndicationOut }> = ({ indication }) => (
+  <InfoTip
+    className="segregation-not-called"
+    staticChild
+    label={
+      indication.region_of_interest
+        ? 'Not called: no haplotype blocks were read at the region of interest.'
+        : 'Not called: the indication has no region of interest.'
+    }
+  >
+    not called
+  </InfoTip>
+);
+
+/** An embryo's calls at every indication read together, the worst winning, and whose call it is. */
+const CombinedCall: React.FC<{ combined: PgtCombinedCallOut; indications: PgtIndicationOut[] }> = ({
+  combined,
+  indications,
+}) =>
+  combined.call ? (
+    <span className="embryo-combined-call">
+      <InfoTip
+        className={`segregation-badge segregation-badge--${combined.call}`}
+        label="The embryo's calls at every indication read together, the worst winning: at risk at one, else uninformative or not called at one, else a carrier at one, else unaffected at all. Derived from the analysis — not entered by an analyst."
+      >
+        {segregationStateLabel(combined.call)}
+      </InfoTip>
+      <span className="embryo-combined-basis">{combinedCallBasis(combined, indications)}</span>
+    </span>
+  ) : (
+    <InfoTip className="segregation-not-called" staticChild label="Not called at any indication.">
+      not called
+    </InfoTip>
+  );
+
+/**
+ * The embryos' results: a row per embryo, a column per indication with its call there and the
+ * warnings that come with it, and the calls read together (Combined), the worst winning. Made by
+ * the backend from the haplotype analysis, the calls a sign-out of the family freezes. Shown in a
+ * family with embryos.
+ */
+const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) => {
+  const phaseCorrections = useMemo(
+    () => phaseCorrectionsFromMetadata(family.metadata),
+    [family.metadata],
+  );
+  const { analysis, isLoading, isError, retry } = useEmbryoSegregation({
+    familyId: family.family_id,
+    indications: family.indications,
+    members: family.members,
+    phaseCorrections,
+  });
+  // Each indication's calls, by its position and the embryo's sample id.
+  const calls = useMemo(() => {
+    const byIndication = new Map<number, Map<string, EmbryoClassification>>();
+    analysis?.indications.forEach((indication) =>
+      byIndication.set(indication.position, embryoClassificationsAt(analysis, indication)),
+    );
+    return byIndication;
+  }, [analysis]);
+  const indications = analysis?.indications ?? [];
+
+  return (
+    <section className="surface-card family-embryo-results space-y-3" aria-labelledby="embryo-results-title">
+      <div className="family-workspace-card-head">
+        <div className="space-y-1">
+          <h2 className="section-title" id="embryo-results-title">
+            Embryo results
+          </h2>
+          <p className="dashboard-link-note">
+            Each embryo&apos;s call at each indication, and its calls read together: the worst wins.
+          </p>
+        </div>
+      </div>
+      {/* No calls is not "no warnings": the embryos' recombination and uninformative flags come
+          with the calls (TF-12 U2). */}
+      {isError ? (
+        <QueryFailure
+          what="the embryo calls"
+          onRetry={retry}
+          consequence="The embryos' calls, and any recombination or uninformative warning, are not shown."
+        />
+      ) : null}
+      {isLoading ? <p className="dashboard-link-note">Reading the embryo calls…</p> : null}
+      {/* The blocks no longer match the pedigree: every call is uninformative. */}
+      {analysis?.inputs.blocks_outdated ? (
+        <p className="status-note status-note--warning" role="note">
+          ⚠ {BLOCKS_OUTDATED_WARNING}
+        </p>
+      ) : null}
+      {analysis && !indications.length ? (
+        <p className="dashboard-link-note">The family has no indication, so no embryo is called.</p>
+      ) : null}
+      {analysis && indications.length ? (
+        <div className="data-table-shell data-table-shell--fit overflow-x-auto">
+          <table className="analysis-table embryo-results-table" aria-labelledby="embryo-results-title">
+            <thead>
+              <tr>
+                <th scope="col">Embryo</th>
+                {indications.map((indication) => (
+                  <th scope="col" key={indication.position}>
+                    {indication.label}{' '}
+                    <span className="embryo-results-model">{indication.inheritance_model.applied}</span>
+                  </th>
+                ))}
+                <th scope="col">Combined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analysis.combined.map((combined) => (
+                <tr key={combined.sample}>
+                  <th scope="row">{combined.sample}</th>
+                  {indications.map((indication) => {
+                    const embryoClass = calls.get(indication.position)?.get(combined.sample);
+                    return (
+                      <td key={indication.position}>
+                        <div className="family-member-status-chips">
+                          {embryoClass ? (
+                            <EmbryoCallChips embryoClass={embryoClass} />
+                          ) : (
+                            <NotCalled indication={indication} />
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })}
+                  <td>
+                    <CombinedCall combined={combined} indications={indications} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+};
+
+export default EmbryoResultsCard;

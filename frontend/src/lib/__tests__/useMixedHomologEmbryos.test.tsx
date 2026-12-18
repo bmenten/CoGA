@@ -73,7 +73,7 @@ describe('useMixedHomologEmbryos', () => {
     const { result } = renderMixed('F1', true, client);
     await waitFor(() => expect(result.current.size).toBe(1));
 
-    // The members, the pedigree or the ROI changed: the family page invalidates this key.
+    // The members, the pedigree or an indication changed: the family page invalidates this key.
     apiMock.get.mockResolvedValueOnce({
       data: pgtAnalysis([pgtEmbryo({ sample: 'EMB2', call: 'affected_or_at_risk' })]),
     });
@@ -102,8 +102,8 @@ describe('useMixedHomologEmbryos', () => {
     await settled();
     expect(failed.result.current.size).toBe(0);
 
-    // A family without an ROI: the analysis carries no embryo list to read.
-    apiMock.get.mockResolvedValueOnce({ data: { ...pgtAnalysis([]), embryos: null } });
+    // A family without an indication: the analysis holds no calls to read.
+    apiMock.get.mockResolvedValueOnce({ data: { ...pgtAnalysis([]), indications: [] } });
     const empty = renderMixed('F2');
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(2));
     await settled();

@@ -1,11 +1,12 @@
 /**
- * The embryo calls at the region of interest (ROI), as the family page shows them.
+ * The embryo calls at each indication's region of interest (ROI), and each embryo's calls read
+ * together, as the family page shows them.
  *
- * The backend makes them (backend/app/services/pgt_embryo_calls.py, served by
- * GET /families/{id}/pgt-analysis), and a sign-out of the family freezes the same calls into
- * its signed record: one implementation, from the stored haplotype blocks. Each embryo reads
- * affected/at-risk, carrier, unaffected, or uninformative, with the caveats a clinician must
- * see:
+ * The backend makes them (backend/app/services/pgt_embryo_calls.py and pgt_analysis.py, served
+ * by GET /families/{id}/pgt-analysis), and a sign-out of the family freezes the same calls into
+ * its signed record: one implementation, from the stored haplotype blocks. At each indication an
+ * embryo reads affected/at-risk, carrier, unaffected, or uninformative, with the caveats a
+ * clinician must see:
  *
  *   - recombinationNearRoi: a haplotype block boundary (crossover) falls inside or very close
  *     to the ROI, so the embryo's haplotype changes across the locus and the call is uncertain;
@@ -28,7 +29,13 @@
  *
  * This is DERIVED FROM THE ANALYSIS — it is not entered by an analyst or user.
  */
-import type { PgtAnalysisOut, PgtEmbryoQcFindingOut, PgtEmbryoQcVerdictOut } from './apiSchema.generated';
+import type {
+  PgtAnalysisOut,
+  PgtCombinedCallOut,
+  PgtEmbryoQcFindingOut,
+  PgtEmbryoQcVerdictOut,
+  PgtIndicationOut,
+} from './apiSchema.generated';
 
 type PgtParentSide = 'paternal' | 'maternal';
 import type { HaplotypeRiskAssessment, HaplotypeRiskState } from './haplotypeRisk';
@@ -84,12 +91,15 @@ export const qcNotCountedReason = (markersTruncated: boolean): string =>
     : 'the embryo is not recorded as a child of the couple';
 
 /**
- * Each called embryo of the family's PGT analysis, by sample id. An embryo the analysis did
- * not call (the family has no ROI, or no haplotypes were read) has no entry.
+ * Each embryo the analysis called at one of its indications, by sample id. An embryo it did not
+ * call there (the indication has no ROI, or no haplotypes were read) has no entry.
  */
-export const embryoClassificationsFromAnalysis = (analysis: PgtAnalysisOut): Map<string, EmbryoClassification> =>
+export const embryoClassificationsAt = (
+  analysis: PgtAnalysisOut,
+  indication: PgtIndicationOut,
+): Map<string, EmbryoClassification> =>
   new Map(
-    analysis.embryos.flatMap((embryo): [string, EmbryoClassification][] =>
+    indication.embryos.flatMap((embryo): [string, EmbryoClassification][] =>
       embryo.call === null
         ? []
         : [
@@ -99,14 +109,14 @@ export const embryoClassificationsFromAnalysis = (analysis: PgtAnalysisOut): Map
                 sampleId: embryo.sample,
                 state: embryo.call,
                 recombinationNearRoi: embryo.recombinations.length > 0,
-                uninformative: embryo.call === 'uninformative' || !analysis.disease_haplotype_resolved,
+                uninformative: embryo.call === 'uninformative' || !indication.disease_haplotype_resolved,
                 roiNotCovered: embryo.roi_not_covered,
                 sexDependent: embryo.sex_dependent
                   ? { ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female }
                   : null,
-                phaseCorrectionsNearRoi: analysis.phase_corrections,
+                phaseCorrectionsNearRoi: indication.phase_corrections,
                 qcVerdict: embryo.qc_verdict ?? null,
-                qcNotCountedReason: qcNotCountedReason(analysis.inputs.markers_truncated),
+                qcNotCountedReason: qcNotCountedReason(indication.markers_truncated),
                 blocksOutdated: analysis.inputs.blocks_outdated ?? false,
                 mixedHomologs: (embryo.mixed_homologs ?? []).map((side) => ({
                   side,
@@ -128,6 +138,22 @@ const STATE_LABELS: Record<HaplotypeRiskState, string> = {
 };
 
 export const segregationStateLabel = (state: HaplotypeRiskState): string => STATE_LABELS[state];
+
+/**
+ * Which indications an embryo's combined call is of, as the family page and the signed record
+ * name them: those at risk, uninformative or not called, or a carrier, by label ("GENE2"); for
+ * unaffected, how many of the indications ("2 of 2"), since it is unaffected at every one.
+ */
+export const combinedCallBasis = (
+  combined: Pick<PgtCombinedCallOut, 'call' | 'indications'>,
+  indications: readonly Pick<PgtIndicationOut, 'position' | 'label'>[],
+): string =>
+  combined.call === 'unaffected_non_carrier'
+    ? `${combined.indications.length} of ${indications.length}`
+    : indications
+        .filter((indication) => combined.indications.includes(indication.position))
+        .map((indication) => indication.label)
+        .join(', ');
 
 type SexDependentCalls = NonNullable<EmbryoClassification['sexDependent']>;
 

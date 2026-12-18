@@ -636,36 +636,49 @@ with. A locus corrected since reads as a change.
 samples, with its status as CoGA reads it at sign-out, its copy numbers, the region's status rule
 and copy-number norm, and the catalogue of regions (how many, and a digest of their rules).
 
-**`pgt_analysis`** (REQ-PGT-005; the owner's decision of 2026-10-14). The PGT analysis at the
-family's region of interest (ROI), the object the family page reads its embryo calls from
+**`pgt_analysis`** (REQ-PGT-005; the owner's decisions of 2026-10-14 and 2026-12-17). The PGT
+analysis at each of the family's indications, the object the family page reads its embryo calls from
 (`services/pgt_analysis.py`, `GET /families/{family_id}/pgt-analysis`):
 
-- the ROI and the span of haplotype blocks read (the ROI and 1 Mb on each side);
-- the inheritance model as recorded and as applied (without one: AR when a member is marked a
-  carrier, else AD);
-- each member's role, sex, affected and carrier status, from which the disease haplotype is
-  inferred, and the disease haplotype(s) found at the ROI (side, homolog, kind) or that none was;
-- the parents' phase corrections near the ROI;
-- per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected, uninformative;
-  none when the family has no ROI); whether an uninformative call is due to its own missing data at
-  the ROI; both calls when an X-linked recessive call depends on an unrecorded sex; the homologs it
-  carries at the ROI with their blocks' extent; and the block boundaries inside the ROI or within
-  250 kb of it (recombinations);
-- per embryo, its phasing QC at the ROI, counted over the same window as the ROI marker review:
-  informative sites, Mendelian errors and their rate, the sites read on each parent's side (in all
-  and on each ROI flank), and the share of each side's markers off one homolog, or two either side
-  of one crossover;
-- the parental sides whose markers mix both of that parent's homologs (`mixed_homologs`): the
-  embryo is then not called, since it may carry both, as in a trisomy, which its blocks cannot show;
-- that QC's verdict against the thresholds of `services/pgt_embryo_qc.py` (`qc_verdict`: `pass`;
-  `warning`, naming each measure that does not meet its threshold, with its value and the
-  threshold; or `not_counted` when no QC was counted, which is no pass), with the parental sides
-  whose markers were checked (the sides the call reads);
-- its inputs: the haplotype file each member's blocks were built from and its load time; the number
-  of blocks read and a SHA-256 digest of them as read (lineage tags included); whether the blocks
-  were built for another pedigree or other sexes than the family's (`blocks_outdated`: every embryo
-  is then uninformative, and the signed version says why); the distances the calls and warnings
-  use; and the QC thresholds in force (`rules.qc_thresholds`).
+- `indications`, one per indication of the family, in its order (`position`, `label`):
+  - its region of interest (ROI) and the span of haplotype blocks read (the ROI and 1 Mb on each
+    side);
+  - the inheritance model as recorded and as applied (without one: AR when a member is marked a
+    carrier, else AD);
+  - each member's role, sex, and affected and carrier status for the indication, from which the
+    disease haplotype is inferred (a member the indication does not list is unknown, never read
+    from `family_members`), and the disease haplotype(s) found at the ROI (side, homolog, kind) or
+    that none was;
+  - the parents' phase corrections near the ROI;
+  - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
+    uninformative; none when the indication has no ROI or no blocks were read there); whether an
+    uninformative call is due to its own missing data at the ROI; both calls when an X-linked
+    recessive call depends on an unrecorded sex; the homologs it carries at the ROI with their
+    blocks' extent; and the block boundaries inside the ROI or within 250 kb of it
+    (recombinations);
+  - per embryo, its phasing QC at the ROI, counted over the same window as the ROI marker review:
+    informative sites, Mendelian errors and their rate, the sites read on each parent's side (in
+    all and on each ROI flank), and the share of each side's markers off one homolog, or two either
+    side of one crossover;
+  - the parental sides whose markers mix both of that parent's homologs (`mixed_homologs`): the
+    embryo is then not called, since it may carry both, as in a trisomy, which its blocks cannot
+    show;
+  - that QC's verdict against the thresholds of `services/pgt_embryo_qc.py` (`qc_verdict`: `pass`;
+    `warning`, naming each measure that does not meet its threshold, with its value and the
+    threshold; or `not_counted` when no QC was counted, which is no pass), with the parental sides
+    whose markers were checked (the sides the call reads);
+  - the number of blocks read over its window and a SHA-256 digest of them as read (lineage tags
+    included), and whether the marker review's site cap cut the window's sites
+    (`markers_truncated`);
+- `combined`, per embryo, its calls at the indications read together, the worst winning
+  (`pgt_analysis.combined_call`): affected / at risk at one, else uninformative or not called at one,
+  else carrier at one, else unaffected at all; with the positions of the indications whose call it
+  is. None when no indication called the embryo;
+- `inputs`: the haplotype file each member's blocks were built from and its load time, and whether
+  the blocks were built for another pedigree or other sexes than the family's (`blocks_outdated`:
+  every embryo is then uninformative at every indication, and the signed version says why);
+- `rules`: the distances the calls and warnings use, and the QC thresholds in force
+  (`rules.qc_thresholds`).
 
 Only a PGT family (one with an embryo) holds the key. A monogenic NIPT family none of whose embryos
 has haplotype blocks of its own holds none either (`pgt_analysis.embryo_has_haplotype_blocks`): the

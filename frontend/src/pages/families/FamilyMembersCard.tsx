@@ -1,17 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import InfoTip from '../../components/InfoTip';
-import QueryFailure from '../../components/QueryFailure';
-import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
-import {
-  BLOCKS_OUTDATED_WARNING,
-  mixedHomologsWarning,
-  qcVerdictWarning,
-  segregationStateLabel,
-  sexUnknownWarning,
-  type EmbryoClassification,
-} from '../../lib/embryoSegregation';
 import type { ApiFamilyMemberDetail, ApiFamilyRecord, ApiHpoAnnotation } from '../../lib/apiTypes';
 import type { FamilyStructureUpdateOut } from '../../lib/apiSchema.generated';
 import { buildApiUnavailableMessage, getErrorMessage } from '../../lib/errorMessage';
@@ -76,10 +65,6 @@ interface FamilyMembersCardProps {
   canEditPhenotypes: boolean;
   hpoAnnotationsBySample: Record<string, ApiHpoAnnotation[]>;
   hpoFailed: boolean;
-  embryoSegregation: Map<string, EmbryoClassification>;
-  segregationFailed: boolean;
-  retrySegregation: () => void;
-  haplotypeBlocksOutdated: boolean;
   /** After a save: refresh what depends on the pedigree. */
   onPedigreeChanged: () => Promise<unknown>;
 }
@@ -93,80 +78,6 @@ const removalConfirmation = (details: ApiFamilyMemberDetail[]): string =>
       .map((detail) => `${detail.member.sample_id}:\n${detail.impact.warnings.join('\n')}`),
     'This can make derived analyses stale.',
   ].join('\n\n');
-
-/** An embryo's derived call at the ROI and the warnings that come with it, as read. */
-const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embryoClass }) => {
-  const qcWarning = qcVerdictWarning(embryoClass.qcVerdict, embryoClass.qcNotCountedReason);
-  return (
-    <>
-      <InfoTip
-        className={`segregation-badge segregation-badge--${embryoClass.state}`}
-        label="Derived from the haplotype analysis at the ROI — not entered by an analyst."
-      >
-        {segregationStateLabel(embryoClass.state)}
-      </InfoTip>
-      {/* The markers at the ROI mix both homologs of a parent the call reads: the embryo may
-          carry both (a trisomy), so it is not called. */}
-      {embryoClass.mixedHomologs.length > 0 && (
-        <InfoTip
-          className="segregation-warning"
-          label={mixedHomologsWarning(embryoClass.mixedHomologs, embryoClass.maxMarkerDiscordance)}
-        >
-          ⚠ both homologs
-        </InfoTip>
-      )}
-      {/* The phasing QC at the ROI does not meet its thresholds, or was not counted: a warning
-          beside the call, which stands (pgt_embryo_qc.py). */}
-      {qcWarning && (
-        <InfoTip className="segregation-warning" label={qcWarning}>
-          {embryoClass.qcVerdict?.status === 'not_counted' ? '⚠ QC not counted' : '⚠ phasing QC'}
-        </InfoTip>
-      )}
-      {embryoClass.recombinationNearRoi && (
-        <InfoTip
-          className="segregation-warning"
-          label="A recombination falls inside or close to the ROI — the call across the locus is uncertain. Review the ROI markers."
-        >
-          ⚠ recombination
-        </InfoTip>
-      )}
-      {embryoClass.phaseCorrectionsNearRoi.length > 0 && (
-        <InfoTip
-          className="segregation-warning"
-          label={`${embryoClass.phaseCorrectionsNearRoi
-            .map(describePhaseCorrection)
-            .join(' ')} This is inside or close to the ROI: where the phase switched is known only to within the children's switches, so the call across the locus is less certain, and an embryo's own crossover there may not show. Review the ROI markers.`}
-        >
-          ⚠ phase corrected
-        </InfoTip>
-      )}
-      {/* X-linked recessive: the call depends on a sex that is not recorded, so it assumes
-          neither and the warning gives both calls. */}
-      {embryoClass.sexDependent && (
-        <InfoTip className="segregation-warning" label={sexUnknownWarning(embryoClass.sexDependent)}>
-          ⚠ sex unknown
-        </InfoTip>
-      )}
-      {embryoClass.uninformative &&
-        !embryoClass.recombinationNearRoi &&
-        !embryoClass.sexDependent &&
-        !embryoClass.mixedHomologs.length && (
-          <InfoTip
-            className="segregation-warning"
-            label={
-              embryoClass.blocksOutdated
-                ? BLOCKS_OUTDATED_WARNING
-                : embryoClass.roiNotCovered
-                  ? "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made."
-                  : 'No disease haplotype could be resolved at the ROI (uninformative markers).'
-            }
-          >
-            ⚠ uninformative
-          </InfoTip>
-        )}
-    </>
-  );
-};
 
 /**
  * The family's members: one table, read as the family stands, that an administrator turns into
@@ -182,10 +93,6 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
   canEditPhenotypes,
   hpoAnnotationsBySample,
   hpoFailed,
-  embryoSegregation,
-  segregationFailed,
-  retrySegregation,
-  haplotypeBlocksOutdated,
   onPedigreeChanged,
 }) => {
   const queryClient = useQueryClient();
@@ -370,21 +277,6 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
           {problem}
         </div>
       ))}
-      {/* No derived segregation is not "no warnings": the embryos' recombination and
-          uninformative flags come with the calls (TF-12 U2). */}
-      {segregationFailed ? (
-        <QueryFailure
-          what="the embryo calls at the ROI"
-          onRetry={retrySegregation}
-          consequence="The embryos' segregation, and any recombination or uninformative warning, are not shown."
-        />
-      ) : null}
-      {/* The blocks no longer match the pedigree: the calls are uninformative. */}
-      {haplotypeBlocksOutdated ? (
-        <p className="status-note status-note--warning" role="note">
-          ⚠ {BLOCKS_OUTDATED_WARNING}
-        </p>
-      ) : null}
       <div className={`data-table-shell overflow-x-auto${editing ? '' : ' data-table-shell--fit'}`}>
         <table className={`analysis-table family-members-table${editing ? ' family-members-table--editing' : ''}`}>
           {/* Read, the table is sized to its content. Edited, its columns are fixed, a col for
@@ -431,8 +323,6 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
               const apiMember = member.isNew ? undefined : apiMemberByKey.get(sampleKey(id));
               const sexSymbol = member.sex === 'male' ? '♂' : member.sex === 'female' ? '♀' : '⚧';
               const annotations = member.isNew ? [] : hpoAnnotationsBySample[id] || [];
-              const embryoClass =
-                !editing && member.role === 'embryo' ? embryoSegregation.get(id) : undefined;
               const disabled = controlsDisabled(member);
               const rowChanged = draft ? memberChanged(draft, saved, id) : false;
               return (
@@ -605,15 +495,6 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
                         {member.carrier_status === 'carrier' && (
                           <span className="table-chip table-chip--warning">{member.carrier_type || 'carrier'}</span>
                         )}
-                        {segregationFailed && member.role === 'embryo' && (
-                          <InfoTip
-                            className="segregation-warning"
-                            label="The embryo calls at the ROI could not be loaded: this embryo's segregation, and any recombination or uninformative warning, are unknown."
-                          >
-                            ⚠ segregation not derived
-                          </InfoTip>
-                        )}
-                        {embryoClass && <EmbryoCallChips embryoClass={embryoClass} />}
                       </div>
                     )}
                   </td>

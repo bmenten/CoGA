@@ -232,13 +232,15 @@ def test_no_embryo_is_called_from_outdated_blocks(monkeypatch: pytest.MonkeyPatc
 
     assert _reads_the_basis(session)
     assert out.inputs.blocks_outdated is True
-    assert [(embryo.sample, embryo.call, embryo.qc_verdict) for embryo in out.embryos] == [
+    [at] = out.indications
+    assert [(embryo.sample, embryo.call, embryo.qc_verdict) for embryo in at.embryos] == [
         ("E1", "uninformative", None),
         ("E2", "uninformative", None),
     ]
-    assert out.disease_haplotype_resolved is False and out.disease_haplotypes == []
+    assert at.disease_haplotype_resolved is False and at.disease_haplotypes == []
     # The blocks read are still named, as what the record could not use.
-    assert out.inputs.blocks_read == 4 and out.inputs.blocks_digest is not None
+    assert at.blocks_read == 4 and at.blocks_digest is not None
+    assert [combined.call for combined in out.combined] == ["uninformative", "uninformative"]
 
 
 # ---- The lineage precompute ----------------------------------------------------------------------
