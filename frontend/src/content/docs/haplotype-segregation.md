@@ -100,7 +100,7 @@ or the blocks on chrX keep the sexes they were made with.
 
 | Legend | Colour | Meaning |
 | --- | --- | --- |
-| **P1**, **P2** | dark and light blue | the father's two homologs |
+| **P1**, **P2** | dark and light blue-violet | the father's two homologs |
 | **M1**, **M2** | dark and light green | the mother's two homologs |
 | **Untransmitted** | grey | a relative's homolog that was not passed down to the family, or one CoGA could not place |
 
