@@ -89,15 +89,15 @@
   --color-variant-inv: #666884;
   --color-variant-bnd: #44625e;
 
-  /* Parental homologs — a calm blue (paternal P1/P2) and a teal green (maternal
+  /* Parental homologs — a blue-violet (paternal P1/P2) and a teal green (maternal
      M1/M2). Dark = homolog 1, light = homolog 2. The two parents differ in hue and
-     in lightness (the teal is the lighter), so they stay apart as the APCAD's faint
-     dots too: every pair of the four is at least ΔE 18.9 apart (OKLab ×100) for
-     normal vision and 15.6 for colour-blind vision, and the teal stays apart from the
-     risk lanes' red and orange under red-green colour blindness, where a warmer
+     in lightness (the teal is the lighter), so they stay apart as the APCAD's dots
+     too: every pair of the four is at least ΔE 21.6 apart (OKLab ×100) for normal
+     vision and 18.7 for red-green colour-blind vision, and the teal stays apart from
+     the risk lanes' red and orange under red-green colour blindness, where a warmer
      green falls onto the red. */
-  --color-haplotype-father-dark: #2b55a0;
-  --color-haplotype-father-light: #7f98d9;
+  --color-haplotype-father-dark: #4b3fb0;
+  --color-haplotype-father-light: #9c96f8;
   --color-haplotype-mother-dark: #1f8a70;
   --color-haplotype-mother-light: #90d1b0;
   /* The risk haplotype's lane: tinted and edged in these around the homolog's band. */
@@ -120,7 +120,7 @@
   --color-apcad-default: var(--color-gray);
   /* The parental-origin view: a site where the other parent is homozygous for the reference
      allele (B); the alternate (A) takes the heterozygous parent's colour. Apart from both
-     parents' colours for colour-blind vision too (ΔE 16 and 35). */
+     parents' colours for colour-blind vision too (ΔE 16 and 37). */
   --color-segregation-reference: #e0a030;
 
   /* The monogenic NIPT groups of the variant summary's NIPT-M tab (mother x fetus): the

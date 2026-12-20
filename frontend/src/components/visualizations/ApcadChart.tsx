@@ -304,9 +304,9 @@ const ApcadChart: React.FC<Props> = ({
     });
     ctx.restore();
 
-    // Draw the raw BAF dots faint so the PCF segments layered on top read clearly.
+    // Draw the raw BAF dots nearly opaque, so the father's and the mother's colours read apart.
     ctx.save();
-    ctx.globalAlpha = 0.45;
+    ctx.globalAlpha = 0.85;
     bins.forEach((bin) => {
       if (
         isFocusedRegion &&
@@ -335,11 +335,12 @@ const ApcadChart: React.FC<Props> = ({
     });
     ctx.restore();
 
+    // Each PCF segment runs on an edge of the surface colour: the dots beneath it share its
+    // colour, and without the edge it would sink into them.
+    const edgeColor = cssVar('--color-surface');
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 1.5;
-    ctx.globalAlpha = 0.8;
     segments.forEach((segment) => {
       if (
         isFocusedRegion &&
@@ -361,10 +362,14 @@ const ApcadChart: React.FC<Props> = ({
             ? maternalColor
             : textColor;
 
-      ctx.strokeStyle = stroke;
       ctx.beginPath();
       ctx.moveTo(x1, y);
       ctx.lineTo(x2, y);
+      ctx.strokeStyle = edgeColor;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
       ctx.stroke();
       segmentHitboxesRef.current.push({
         x1: Math.min(x1, x2),

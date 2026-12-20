@@ -16,7 +16,7 @@ disease allele, and calls each embryo from it.
 
 ### Reading the track
 
-- **P1** and **P2** (blues) are the father's homologs, **M1** and **M2** (greens) the mother's.
+- **P1** and **P2** (blue-violets) are the father's homologs, **M1** and **M2** (greens) the mother's.
   **Untransmitted** (grey) is a relative's homolog that was not passed down, or one CoGA could not
   place.
 - The lane of the disease haplotype is highlighted: tinted and edged in **red**, with solid edges

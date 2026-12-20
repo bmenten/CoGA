@@ -6,6 +6,7 @@ import {
   NUCLEOTIDE_FALLBACK_COLOR,
   alleleBase,
   inRanges,
+  informativeSitePositions,
   isDeletedHaplotype,
   nucleotideColor,
   rowAlleles,
@@ -95,5 +96,28 @@ describe('inRanges', () => {
     ];
     expect([9, 10, 20, 21, 45, 51].map((pos) => inRanges(ranges, pos))).toEqual([false, true, true, false, true, false]);
     expect(inRanges([], 10)).toBe(false);
+  });
+});
+
+describe('informativeSitePositions', () => {
+  const parent = (sample: string, markers: [number, number, number][]) => ({
+    sample,
+    reference: true,
+    qc: null,
+    markers: markers.map(([pos, hap1, hap2]) => ({ pos, hap1, hap2 })),
+  });
+
+  it('keeps a site where a child inherits a read homolog or a parent is heterozygous, in order', () => {
+    const samples = [
+      parent('FATHER1', [[300, 1, 1], [100, 0, 1], [200, 0, 0]]),
+      parent('MOTHER1', [[300, 0, 0], [100, 0, 0], [200, 1, 1]]),
+      { sample: 'EMB1', reference: false, qc: null, markers: [{ pos: 400, hap1: null, hap2: 1 }, { pos: 100, hap1: 0, hap2: null }] },
+    ];
+
+    expect(informativeSitePositions(samples)).toEqual([100, 400]);
+  });
+
+  it('leaves out a site where every member is homozygous', () => {
+    expect(informativeSitePositions([parent('FATHER1', [[10, 1, 1]]), parent('MOTHER1', [[10, 1, 1]])])).toEqual([]);
   });
 });
