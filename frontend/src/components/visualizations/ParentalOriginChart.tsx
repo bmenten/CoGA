@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import { cssVar } from '../../lib/colors';
 import { fetchTrackJson } from '../../lib/trackFetch';
+import { PARENT_DOT_ALPHA } from '../../lib/trackSampling';
 import VizLoadingOverlay from './VizLoadingOverlay';
 import VizErrorOverlay from './VizErrorOverlay';
 import type { GenomeLayout } from './genomeBinLayout';
@@ -124,7 +125,7 @@ const Panel: React.FC<{
     const alternate = cssVar(panel.colorVar);
     const reference = cssVar(REFERENCE_COLOR_VAR);
     const radius = genome ? 1.2 : 1.7;
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = PARENT_DOT_ALPHA;
     points.forEach((point) => {
       const x = xOf(point);
       if (x === null) return;

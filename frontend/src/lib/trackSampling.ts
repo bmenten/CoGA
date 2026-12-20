@@ -5,6 +5,10 @@ export const SMALL_VARIANT_TRACK_RESULT_LIMIT = 10000;
 // Shared dot radius for the per-point tracks (coverage, APCAD) so they render at the same size.
 export const TRACK_DOT_RADIUS = 1.8;
 
+// The dots drawn in a parent's colour (APCAD, parental origin) are nearly opaque, so their
+// colours read apart where they crowd.
+export const PARENT_DOT_ALPHA = 0.85;
+
 // The small-variant track draws its dots 6 px across: their colour is what tells the classes
 // apart, and a dot of TRACK_DOT_RADIUS is too small to read it from.
 export const SMALL_VARIANT_DOT_RADIUS = 3;
