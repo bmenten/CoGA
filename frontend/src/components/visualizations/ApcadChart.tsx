@@ -4,7 +4,7 @@ import { useSameSpanFallbackData } from '../../lib/useSameSpanFallbackData';
 import { NUCLEAR_CHROMOSOMES, formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import { cssVar } from '../../lib/colors';
 import { fetchTrackJson } from '../../lib/trackFetch';
-import { TRACK_DOT_RADIUS } from '../../lib/trackSampling';
+import { PARENT_DOT_ALPHA, TRACK_DOT_RADIUS } from '../../lib/trackSampling';
 import VizLoadingOverlay from './VizLoadingOverlay';
 import VizErrorOverlay from './VizErrorOverlay';
 import VizTooltip from './VizTooltip';
@@ -304,9 +304,8 @@ const ApcadChart: React.FC<Props> = ({
     });
     ctx.restore();
 
-    // Draw the raw BAF dots nearly opaque, so the father's and the mother's colours read apart.
     ctx.save();
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = PARENT_DOT_ALPHA;
     bins.forEach((bin) => {
       if (
         isFocusedRegion &&
