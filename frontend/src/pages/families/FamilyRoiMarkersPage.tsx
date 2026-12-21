@@ -136,8 +136,9 @@ const MENDEL_ERROR_NOTES: Record<MendelError, string> = {
 const NO_SITES: PhasedSite[] = [];
 const NO_RANGES: number[][] = [];
 
-// The review of one indication's markers: the route names it by its position.
-const RoiMarkerReview: React.FC<{ position: number }> = ({ position }) => {
+// The review of one indication's markers: the route names it by its position, read as the address
+// writes it, so one that names no indication is shown as it stands.
+const RoiMarkerReview: React.FC<{ position: string }> = ({ position }) => {
   const { familyId = '' } = useParams();
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get('project_id');
@@ -161,7 +162,7 @@ const RoiMarkerReview: React.FC<{ position: number }> = ({ position }) => {
     retry: retryReference,
   } = useFamilyReference(family?.projects, projectId ?? undefined);
 
-  const indication = family?.indications.find((item) => item.position === position) ?? null;
+  const indication = family?.indications.find((item) => String(item.position) === position) ?? null;
   const roi = indication?.roi ?? null;
   // The user-adjustable view window. `null` means "follow the ROI default" (ROI ± flank);
   // zoom/pan write an explicit span here, and Reset clears it back to the default.
@@ -764,7 +765,7 @@ const RoiMarkerReview: React.FC<{ position: number }> = ({ position }) => {
  * per indication: moving to another starts on its own window. */
 const FamilyRoiMarkersPage: React.FC = () => {
   const { position = '' } = useParams();
-  return <RoiMarkerReview key={position} position={Number(position)} />;
+  return <RoiMarkerReview key={position} position={position} />;
 };
 
 export default FamilyRoiMarkersPage;
