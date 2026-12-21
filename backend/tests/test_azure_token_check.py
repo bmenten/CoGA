@@ -16,7 +16,9 @@ import base64
 import hashlib
 import hmac
 import json
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from uuid import uuid4
 
 import jwt
@@ -86,36 +88,48 @@ def test_a_name_or_address_that_is_blank_or_no_text_is_none(directory: FakeDirec
     assert identity.name == "A User"
 
 
+# Each case's claims are made when it runs: pytest makes the parameters when it collects the
+# tests, which in a long run can be many minutes earlier, and a time made then can already be past.
 @pytest.mark.parametrize(
     ("claims", "reason"),
     [
-        pytest.param({"aud": str(uuid4())}, "refused by the token check (InvalidAudienceError)", id="another-api"),
         pytest.param(
-            {"iss": f"https://login.microsoftonline.com/{uuid4()}/v2.0"},
+            lambda: {"aud": str(uuid4())}, "refused by the token check (InvalidAudienceError)", id="another-api"
+        ),
+        pytest.param(
+            lambda: {"iss": f"https://login.microsoftonline.com/{uuid4()}/v2.0"},
             "refused by the token check (InvalidIssuerError)",
             id="another-issuer",
         ),
-        pytest.param({"tid": str(uuid4())}, "issued for another directory", id="another-directory"),
-        pytest.param({"azp": str(uuid4())}, "asked for by another application", id="asked-for-by-another-app"),
-        pytest.param({"ver": "1.0"}, "not a version 2.0 token", id="a-version-1-token"),
-        pytest.param({"scp": "User.Read"}, "does not carry CoGA's API scope", id="another-scope"),
+        pytest.param(lambda: {"tid": str(uuid4())}, "issued for another directory", id="another-directory"),
+        pytest.param(lambda: {"azp": str(uuid4())}, "asked for by another application", id="asked-for-by-another-app"),
+        pytest.param(lambda: {"ver": "1.0"}, "not a version 2.0 token", id="a-version-1-token"),
+        pytest.param(lambda: {"scp": "User.Read"}, "does not carry CoGA's API scope", id="another-scope"),
         # An application's own token (client credentials) has roles, no scope.
-        pytest.param({"scp": None, "roles": ["Task.Read"]}, "does not carry CoGA's API scope", id="an-app-token"),
-        pytest.param({"oid": None}, "refused by the token check (MissingRequiredClaimError)", id="no-object-id"),
-        pytest.param({"oid": "not-an-object-id"}, "names no object ID", id="an-object-id-that-is-no-uuid"),
-        pytest.param({"tid": None}, "refused by the token check (MissingRequiredClaimError)", id="no-directory"),
         pytest.param(
-            {"exp": datetime.now(timezone.utc) - timedelta(minutes=2)}, "expired", id="expired-past-the-leeway"
+            lambda: {"scp": None, "roles": ["Task.Read"]}, "does not carry CoGA's API scope", id="an-app-token"
         ),
         pytest.param(
-            {"nbf": datetime.now(timezone.utc) + timedelta(minutes=5)},
+            lambda: {"oid": None}, "refused by the token check (MissingRequiredClaimError)", id="no-object-id"
+        ),
+        pytest.param(lambda: {"oid": "not-an-object-id"}, "names no object ID", id="an-object-id-that-is-no-uuid"),
+        pytest.param(
+            lambda: {"tid": None}, "refused by the token check (MissingRequiredClaimError)", id="no-directory"
+        ),
+        pytest.param(
+            lambda: {"exp": datetime.now(timezone.utc) - timedelta(minutes=2)}, "expired", id="expired-past-the-leeway"
+        ),
+        pytest.param(
+            lambda: {"nbf": datetime.now(timezone.utc) + timedelta(minutes=5)},
             "refused by the token check (ImmatureSignatureError)",
             id="not-valid-yet",
         ),
     ],
 )
-def test_a_token_that_is_not_for_coga_is_refused(directory: FakeDirectory, claims: dict, reason: str) -> None:
-    _refused(directory, directory.access_token(**claims), reason)
+def test_a_token_that_is_not_for_coga_is_refused(
+    directory: FakeDirectory, claims: Callable[[], dict[str, Any]], reason: str
+) -> None:
+    _refused(directory, directory.access_token(**claims()), reason)
 
 
 def test_a_minute_of_clock_drift_is_allowed(directory: FakeDirectory) -> None:
