@@ -48,7 +48,7 @@ from pathlib import Path, PurePosixPath
 import stat
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .family_analysis_types import (
     PREGNANCY_ANALYSIS_TYPES,
@@ -205,6 +205,12 @@ class PackageIndication(_Strict):
     indexes: list[Identifier] = Field(default_factory=list)
     # Each member's statuses for this indication's disorder, where the package states them.
     members: dict[Identifier, PackageIndicationStatuses] = Field(default_factory=dict)
+
+    @field_validator("members")
+    @classmethod
+    def _stated(cls, members: dict[str, PackageIndicationStatuses]) -> dict[str, PackageIndicationStatuses]:
+        """A member listed without any status is not listed: the package states nothing of it."""
+        return {sample_id: statuses for sample_id, statuses in members.items() if statuses.model_dump(exclude_none=True)}
 
 
 class PackageFamily(_Strict):
