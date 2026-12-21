@@ -53,26 +53,6 @@ const QC_MARKS: Record<
 
 const QC_RING_OFFSET = 4;
 
-// The proband's arrow, relative to the symbol's centre: from the lower left up to just outside
-// the symbol's left edge, kept above the sample label under the symbol and clear of a partner's
-// line at the symbol's middle.
-const PROBAND_ARROW = (() => {
-  const tip = { x: -NODE_SIZE / 2 - 2, y: NODE_SIZE / 2 - 4 };
-  const tail = { x: tip.x - 12, y: tip.y + 7 };
-  const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
-  const along = { x: (tip.x - tail.x) / length, y: (tip.y - tail.y) / length };
-  const headLength = 6;
-  const halfWidth = 3;
-  const base = { x: tip.x - along.x * headLength, y: tip.y - along.y * headLength };
-  const left = { x: base.x - along.y * halfWidth, y: base.y + along.x * halfWidth };
-  const right = { x: base.x + along.y * halfWidth, y: base.y - along.x * halfWidth };
-  return {
-    tail,
-    shaftEnd: base,
-    head: `M ${tip.x} ${tip.y} L ${left.x.toFixed(2)} ${left.y.toFixed(2)} L ${right.x.toFixed(2)} ${right.y.toFixed(2)} Z`,
-  };
-})();
-
 const isConsanguineous = (
   metadata?: Record<string, unknown> | null
 ): boolean => {
@@ -110,9 +90,8 @@ const symbolQc = (
 /**
  * The pedigree's accessible name. `role="img"` hides the per-symbol tooltips from
  * assistive technology, so the name carries what the symbols draw: who is affected, the
- * proband (the arrow), the carriers (the half-fill, which the drawing gives only to an
- * unaffected carrier), the consanguineous couples (the double line), the HPO badges and the QC
- * rings.
+ * carriers (the half-fill, which the drawing gives only to an unaffected carrier), the
+ * consanguineous couples (the double line), the HPO badges and the QC rings.
  */
 const describePedigree = (
   layout: LayoutResult,
@@ -124,12 +103,10 @@ const describePedigree = (
   let affected = 0;
   let carriers = 0;
   let withPhenotypes = 0;
-  const probands: string[] = [];
   const qcCounts: Record<PedigreeQcStatus['status'], number> = { fail: 0, warn: 0, pass: 0 };
   layout.rows.forEach((row) => {
     const member = layout.memberMap.get(row.iid);
     const isAffected = isAffectedRow(row, member);
-    if (member?.role === 'proband') probands.push(row.iid);
     if (isAffected) affected += 1;
     else if (isCarrierStatus(member?.carrier_status)) carriers += 1;
     if (symbolSamples(layout, row.iid).some((sampleId) => phenotypeSampleSet.has(sampleId))) withPhenotypes += 1;
@@ -151,7 +128,6 @@ const describePedigree = (
       ? `${countOf(layout.samplesOf.size, 'member')} drawn with several samples`
       : null,
     `${affected.toLocaleString()} affected`,
-    probands.length ? `proband ${probands.join(', ')} (arrow)` : null,
     carriers ? countOf(carriers, 'carrier') : null,
     consanguineousCouples ? countOf(consanguineousCouples, 'consanguineous couple') : null,
     relatedMembers
@@ -570,30 +546,6 @@ const Pedigree: React.FC<Props> = ({
           .attr('font-weight', 700)
           .attr('fill', 'white')
           .text(qcMark.glyph);
-      }
-
-      if (member?.role === 'proband') {
-        // The proband: an arrow with a P at the symbol's lower left, as the pedigree nomenclature
-        // marks the person the family was ascertained through (Bennett et al. 2008).
-        const marker = group.append('g').attr('data-proband-arrow', row.iid);
-        marker.append('title').text('Proband');
-        marker
-          .append('line')
-          .attr('x1', PROBAND_ARROW.tail.x)
-          .attr('y1', PROBAND_ARROW.tail.y)
-          .attr('x2', PROBAND_ARROW.shaftEnd.x)
-          .attr('y2', PROBAND_ARROW.shaftEnd.y)
-          .attr('stroke', 'black')
-          .attr('stroke-width', 1.4);
-        marker.append('path').attr('d', PROBAND_ARROW.head).attr('fill', 'black');
-        marker
-          .append('text')
-          .attr('x', PROBAND_ARROW.tail.x - 2)
-          .attr('y', PROBAND_ARROW.tail.y)
-          .attr('text-anchor', 'end')
-          .attr('font-size', 9)
-          .attr('font-weight', 700)
-          .text('P');
       }
 
       if (hasPhenotypeAnnotation) {
