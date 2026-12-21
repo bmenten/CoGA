@@ -3959,6 +3959,19 @@ export interface PgtEmbryoQcVerdictOut {
   findings: PgtEmbryoQcFindingOut[];
 }
 
+/**
+ * A member the indication's disease haplotype is read from (``pgt_embryo_calls.reference_members``)
+ * whose markers at the ROI fail a QC gate the embryos are held to, on a side the haplotype
+ * rests on: its block there may name the wrong homolog, so the disease haplotype read from it
+ * may be the wrong one.
+ */
+export interface PgtGatedMemberOut {
+  sample: string;
+  qc: PgtEmbryoQcOut;
+  mixed_homologs: ("paternal" | "maternal")[];
+  markers_off_block: ("paternal" | "maternal")[];
+}
+
 /** A member's stored haplotype blocks: the file they were built from and when. */
 export interface PgtHaplotypeSourceOut {
   sample: string;
@@ -3982,6 +3995,7 @@ export interface PgtIndicationOut {
   members: PgtMemberOut[];
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
+  gated_members: PgtGatedMemberOut[];
   phase_corrections: PgtPhaseCorrectionOut[];
   embryos: PgtEmbryoOut[];
   blocks_read: number;

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PgtAnalysisOut, PgtEmbryoQcVerdictOut } from '../apiSchema.generated';
+import type { PgtAnalysisOut, PgtEmbryoQcVerdictOut, PgtIndicationOut } from '../apiSchema.generated';
 import { pgtAnalysis as analysis, pgtEmbryo as embryo, pgtIndication } from '../../test/pgtAnalysis';
 import {
   combinedCallBasis,
   describeQcFinding,
   describeQcSides,
+  diseaseHaplotypeWithheldWarning,
   embryoClassificationsAt,
   formatQcRate,
   indicationNotCalledReason,
@@ -28,6 +29,25 @@ const correction = {
   end: 30_450_000,
   children_switching: 3,
   children: 3,
+};
+
+// A member's phasing QC whose paternal markers near the ROI are all off its block.
+const QC_OFF_BLOCK = {
+  informative_sites: 200,
+  mendel_errors: 0,
+  mendel_rate: 0,
+  paternal_markers: 120,
+  maternal_markers: 80,
+  paternal_markers_left: 60,
+  paternal_markers_right: 60,
+  maternal_markers_left: 40,
+  maternal_markers_right: 40,
+  paternal_discordance: 0.3,
+  maternal_discordance: 0.01,
+  paternal_block_markers: 55,
+  maternal_block_markers: 40,
+  paternal_block_discordance: 1,
+  maternal_block_discordance: 0,
 };
 
 /** The calls at the analysis's first indication. */
@@ -66,6 +86,7 @@ describe('embryoClassificationsAt', () => {
       mixedHomologs: [],
       markersOffBlock: [],
       maxMarkerDiscordance: 0.1,
+      diseaseHaplotypeWithheld: null,
     });
     expect(out.get('E_GAP')).toMatchObject({ state: 'uninformative', uninformative: true, roiNotCovered: true });
     expect(out.get('E_SEX')?.sexDependent).toEqual({ ifMale: 'affected_or_at_risk', ifFemale: 'carrier' });
@@ -78,6 +99,35 @@ describe('embryoClassificationsAt', () => {
       analysis([embryo({ call: 'uninformative' })], { disease_haplotype_resolved: false, disease_haplotypes: [] }),
     );
     expect(out.get('E1')).toMatchObject({ uninformative: true, roiNotCovered: false });
+  });
+
+  it("gives every embryo the indication's withheld disease haplotype, with the reason to give", () => {
+    const gated = { sample: 'INDEX', qc: QC_OFF_BLOCK, mixed_homologs: [], markers_off_block: ['paternal' as const] };
+    const withheld = (gated_members: PgtIndicationOut['gated_members']) =>
+      analysis([embryo({ call: 'uninformative' }), embryo({ sample: 'E2', call: 'uninformative' })], {
+        disease_haplotype_resolved: false,
+        disease_haplotypes: [],
+        gated_members,
+      });
+    const served = withheld([gated]);
+    const out = classify(served);
+    const reason = diseaseHaplotypeWithheldWarning(served, served.indications[0]);
+    expect(reason).toBe(
+      "No disease haplotype is resolved at the ROI, so no embryo is called: INDEX's markers near the ROI disagree with its haplotype block on the father's side (100% of 55 markers off the block; above 10%). " +
+        'The disease haplotype is read from the haplotype blocks of INDEX, which may name the wrong homolog at the ROI. Read their phased markers at the ROI.',
+    );
+    expect([...out.values()].map((embryo) => [embryo.uninformative, embryo.diseaseHaplotypeWithheld])).toEqual([
+      [true, reason],
+      [true, reason],
+    ]);
+    // Each member and each gate it fails, named in turn.
+    const both = withheld([gated, { ...gated, sample: 'SIBLING', mixed_homologs: ['paternal' as const] }]);
+    expect(diseaseHaplotypeWithheldWarning(both, both.indications[0])).toContain(
+      "INDEX's markers near the ROI disagree with its haplotype block on the father's side (100% of 55 markers off the block; above 10%); " +
+        "SIBLING's markers at the ROI mix both of the father's homologs (",
+    );
+    const none = withheld([]);
+    expect(diseaseHaplotypeWithheldWarning(none, none.indications[0])).toBeNull();
   });
 
   it('reads every embryo as uninformative for outdated blocks, with the reason to give', () => {

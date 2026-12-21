@@ -9,13 +9,18 @@ sites. A switch is read where the sites after it name the other homolog by more 
 over those that do not, and it lies where they begin to: at the first site read on the other
 homolog. A stray site, or a short run of them, does not move a switch, nor stop one being read.
 
-Pure logic: the block builder reads the children's blocks with it, and the stretches those
-read through.
+A switch within ``SWITCH_PENALTY`` sites of either end of the sites is not read: an end's few
+sites on the other homolog do not outweigh it, so the reading takes the homolog of the sites
+beyond them up to the end. Where they lead the end's homolog by ``UNREAD_END_MIN_SITES`` or
+more, that end is left unread (``unread_ends``).
+
+Pure logic: the block builder reads the children's blocks with it, the stretches those read
+through, and the ends they leave unread.
 """
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Iterable, Sequence
 
 # The disagreeing sites a switch counts as. Calibrated on two PGT families' embryos (not in the
 # repository, five each) against the per-site reading of the laboratory's PGT pipeline, over
@@ -23,9 +28,15 @@ from typing import Sequence
 # more. Of those bins, a penalty of 100 to 200 read 0.84 to 0.89% on the other homolog over both
 # families, the fewest; 20 read 1.4% and 500 read 1.5%. Of 100 to 200, 100 reads the family whose
 # embryos are clean best (0.50%; 20 reads 0.38% there, but 2.8% in the family with noisy
-# embryos, which it splits into thousands of short blocks). Switching only after a run of 50
-# agreeing sites over 500 kb, which one stray site restarts, read 6.2% on the other homolog.
+# embryos, which it splits into thousands of short blocks).
 SWITCH_PENALTY = 100
+
+# How many more of an end's sites must name the other homolog than the end's own for the end to
+# be left unread (``unread_ends``). Sites that name the other homolog by error lead an end's own
+# by this many, from the end on, at a rate of (e / (1 - e)) ** 6 for a share e of such sites: under
+# two ends in a million at 10%, the share above which the marker gate leaves an embryo uncalled
+# (``pgt_embryo_qc.MAX_MARKER_DISCORDANCE``). A crossover closer to the end is not seen.
+UNREAD_END_MIN_SITES = 6
 
 
 def homolog_segments(homologs: Sequence[int]) -> list[tuple[int, int]]:
@@ -88,3 +99,36 @@ def read_through_stretches(
         if best >= min_sites:
             stretches.append(stretch)
     return stretches
+
+
+def _end_lead(homologs: Iterable[int], homolog: int) -> tuple[int, int]:
+    """From an end on (``homologs`` in order away from it): the most its sites that name the
+    other homolog lead those that name ``homolog``, and over how many sites they lead by that."""
+    lead = best = reach = 0
+    for count, site in enumerate(homologs, 1):
+        lead += 1 if site != homolog else -1
+        if lead > best:
+            best, reach = lead, count
+    return best, reach
+
+
+def unread_ends(homologs: Sequence[int], segments: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The ends of ``homologs`` the reading ``segments`` (``homolog_segments``) leaves unread:
+    from either end, the stretch of the end's segment whose sites name its other homolog by the
+    most over those that name its own, when by ``UNREAD_END_MIN_SITES`` or more. There a
+    crossover too close to the end to be read may have put the end on the other homolog. Each as
+    the index of its first site and of the first site after it, in order; two that meet are one."""
+    if not segments:
+        return []
+    total = len(homologs)
+    first_stop = segments[1][0] if len(segments) > 1 else total
+    start_lead, start_reach = _end_lead(homologs[:first_stop], segments[0][1])
+    end_lead, end_reach = _end_lead(reversed(homologs[segments[-1][0] :]), segments[-1][1])
+    ends = []
+    if start_lead >= UNREAD_END_MIN_SITES:
+        ends.append((0, start_reach))
+    if end_lead >= UNREAD_END_MIN_SITES:
+        ends.append((total - end_reach, total))
+    if len(ends) == 2 and ends[1][0] <= ends[0][1]:
+        return [(0, total)]
+    return ends

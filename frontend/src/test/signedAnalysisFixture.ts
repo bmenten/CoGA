@@ -485,6 +485,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
   ],
   disease_haplotype_resolved: true,
   disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+  gated_members: [],
   phase_corrections: [
     { parent: 'FATHER', side: 'father', chr: '7', position: 30400000, end: 30450000, children_switching: 3, children: 3 },
   ],

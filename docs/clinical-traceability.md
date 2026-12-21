@@ -649,6 +649,9 @@ analysis at each of the family's indications, the object the family page reads i
     disease haplotype is inferred (a member the indication does not list is unknown, never read
     from `family_members`), and the disease haplotype(s) found at the ROI (side, homolog, kind) or
     that none was;
+  - the members the disease haplotype is read from whose markers at the ROI, on a side it rests
+    on, fail either gate below (`gated_members`, each with its phasing QC and the gates it fails):
+    with any, no disease haplotype is resolved and no embryo is called;
   - the parents' phase corrections near the ROI;
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
     uninformative; none when the indication has no ROI or no blocks were read there); whether an
@@ -1709,6 +1712,10 @@ anchors can be deleted without trace unless a copy is kept outside the database.
     parental side the call reads, disagree with its block there (more than 10 % of at least 20
     markers off it, `off_block_sides`) is not called either (the owner's decision of 2026-12-18):
     its block may name the wrong homolog at the ROI.
+  - **Gate: the members the disease haplotype is read from.** Each child it is read from is held to
+    both gates, on the sides it rests on (`pgt_analysis._gated_members`). Where one fails either,
+    no disease haplotype is resolved and no embryo is called at that indication: the record names
+    the member and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of
     `services/pgt_embryo_qc.py` (at least 50 informative sites, a Mendelian error rate of at most
     2 %, at least 6 markers on each flank of the ROI on each parental side the call reads), or whose
