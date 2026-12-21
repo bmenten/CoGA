@@ -164,13 +164,21 @@ describe('FamilyIndicationCard with several indications', () => {
     expect(savedBody().first_indication_confirmed).toBe(false);
   });
 
-  it('removes one indication and keeps the other', async () => {
+  it('removes one indication, once confirmed, and keeps the other', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderCard([indication(1, 'GENE1', '7'), indication(2, 'GENE2', 'X')]);
 
+    // Declined: nothing is saved.
     fireEvent.click(screen.getByRole('button', { name: 'Remove indication 1' }));
+    expect(confirm).toHaveBeenLastCalledWith(
+      'Remove indication 1, GENE1? Its region, its inheritance model and its members’ statuses go with it.',
+    );
+    expect(apiMock.put).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Remove indication 1' }));
     expect(await screen.findByText('Indication 1 removed.')).toBeInTheDocument();
     expect(savedList()).toEqual([expect.objectContaining({ position: 2, label: 'GENE2' })]);
+    confirm.mockRestore();
   });
 
   it(`offers no further indication once the family has ${MAX_INDICATIONS}`, () => {
