@@ -1004,6 +1004,16 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           >
             Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE
           </p>
+          <p
+            class="report-variant-locus"
+          >
+            ISCN seq[GRCh38] 2p25.3(1000_50000)x1
+          </p>
+          <p
+            class="report-variant-locus"
+          >
+            Known CNV regions: 2p25.3 region (ClinGen dosage-curated region, HI 3, 83 % of the region)
+          </p>
           <ul
             class="report-signed-list"
           >

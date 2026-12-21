@@ -47,11 +47,19 @@ def band_name_for_position(bands: Sequence[dict[str, Any]], position: int) -> st
 _UNREAD_STAINS = frozenset({"acen", "gvar", "stalk"})
 
 
+# How far inside each end of its chromosome's unique sequence a region may start or end and still
+# be the whole chromosome: a caller's first and last bins seldom reach the ends, but a region that
+# leaves out more is written with its bands and coordinates (the owner's decision of 2026-12-21).
+WHOLE_CHROMOSOME_MARGIN = 1_000_000
+
+
 def spans_chromosome(bands: Sequence[dict[str, Any]], start: int, end: int) -> bool:
-    """Whether a region (1-based, inclusive) spans its chromosome: it starts in or before the
-    chromosome's first band that holds unique sequence and ends in or past its last. So a
-    trisomy 21 read from 21q11.2 on spans chromosome 21, its short arm and centromere unread;
-    a region of chrY that leaves out PAR1 (Yp11.32) does not span chrY."""
+    """Whether a region (1-based, inclusive) spans its chromosome: it starts at most
+    ``WHOLE_CHROMOSOME_MARGIN`` after the first base of the chromosome's unique sequence (its first
+    band that holds any) and ends at most that much before its last. So a trisomy 22 read from
+    22q11.1 on spans chromosome 22, its short arm and centromere unread; chrX read from 4.3 to
+    148 Mb does not, though it starts in its first band and ends in its last, and neither does a
+    region of chrY that leaves out PAR1."""
     read = [
         (band_start, band_end)
         for band in bands
@@ -61,9 +69,11 @@ def spans_chromosome(bands: Sequence[dict[str, Any]], start: int, end: int) -> b
     ]
     if not read:
         return False
-    first_band_end = min(read)[1]
-    last_band_start = max(read)[0]
-    return start - 1 < first_band_end and end - 1 >= last_band_start
+    # The bands are zero-based and half-open: a band's start is the base before its first, its end
+    # its last base.
+    first_base = min(band_start for band_start, _band_end in read) + 1
+    last_base = max(band_end for _band_start, band_end in read)
+    return start <= first_base + WHOLE_CHROMOSOME_MARGIN and end >= last_base - WHOLE_CHROMOSOME_MARGIN
 
 
 def format_cytoband_label(chromosome: str, start_band: str | None, end_band: str | None) -> str | None:

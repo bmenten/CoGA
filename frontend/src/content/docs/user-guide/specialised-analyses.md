@@ -55,9 +55,10 @@ coloured as a loss, is not called:
 - on the autosomes, 0;
 - WisecondorX compares a sample with references of its own sex, so on chrX and chrY also 0;
 - QDNAseq compares every sample with two copies, so CoGA reads the sample's sex from its own chrY: a
-  median log2 ratio above −3 along its chrY segments is a male sample, whose chrX and chrY read −1;
-  otherwise a female one, whose chrX reads 0 and whose chrY is not called. A sample without chrY
-  segments has no call on chrX or chrY.
+  median log2 ratio above −3 along its chrY segments is a male sample, whose chrX and chrY read −1,
+  but chrX's pseudo-autosomal regions 0: a male has them twice, on X and on Y, and the reference
+  masks chrY's, so both copies read on chrX. Otherwise a female one, whose chrX reads 0 and whose
+  chrY is not called. A sample without chrY segments has no call on chrX or chrY.
 
 A call's card lists, under *Other annotations*, each sample's log2 ratio, the level it was read
 against and, on chrX or chrY, the sex read for the sample, with the three bounds and where each comes

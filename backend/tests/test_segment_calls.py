@@ -60,10 +60,18 @@ def _segment(chrom: str, start: int, end: int, ratio: float) -> dict[str, Any]:
     return {"chr": chrom, "start": start, "end": end, "value": ratio}
 
 
-def _called(rows: list[dict[str, Any]], *, source: str = QDNASEQ_SOURCE, bounds: SegmentCallBounds = BOUNDS):
+def _called(
+    rows: list[dict[str, Any]],
+    *,
+    source: str = QDNASEQ_SOURCE,
+    bounds: SegmentCallBounds = BOUNDS,
+    assembly_name: str = "GRCh38",
+):
     return [
         (record.chr, record.start, record.end, record.sv_type)
-        for record in segment_calls.segment_calls({"EMB1": rows}, source=source, bounds=bounds)
+        for record in segment_calls.segment_calls(
+            {"EMB1": rows}, source=source, bounds=bounds, assembly_name=assembly_name
+        )
     ]
 
 
@@ -104,12 +112,32 @@ def test_an_admins_bounds_decide_the_calls() -> None:
 
 
 def test_a_qdnaseq_xy_sample_reads_its_sex_chromosomes_at_one_copy() -> None:
-    # chrX and chrY at −1 against two copies: one copy each, no call.
-    xy = _bins("X", 0, 6, -1.0) + _bins("Y", 0, 4, -1.1)
+    # chrX past PAR1 (GRCh38: to 2,781,479) and chrY at −1 against two copies: one copy each.
+    xy = _bins("X", 6, 6, -1.0) + _bins("Y", 0, 4, -1.1)
     assert karyotype(join_segment_rows(xy)) == "XY"
     assert _called(xy) == []
     # 47,XXY: chrX at 0 is one copy more than an XY sample's usual one.
-    assert _called(_bins("X", 0, 6, 0.0) + _bins("Y", 0, 4, -1.1)) == [("X", 1, 3 * MB, "DUP")]
+    assert _called(_bins("X", 6, 6, 0.0) + _bins("Y", 0, 4, -1.1)) == [("X", 3 * MB + 1, 6 * MB, "DUP")]
+
+
+def test_a_qdnaseq_xy_sample_reads_chrx_s_pars_at_two_copies() -> None:
+    # The reference masks chrY's PARs, so a male's two copies of PAR1 read on chrX at 0, the
+    # rest of chrX at −1. The bin across PAR1's edge goes with either segment: no call.
+    chr_y = _bins("Y", 0, 4, -1.1)
+    assert _called(_bins("X", 0, 5, 0.0) + _bins("X", 5, 7, -1.0) + chr_y) == []
+    assert _called(_bins("X", 0, 6, 0.0) + _bins("X", 6, 6, -1.0) + chr_y) == []
+    # 47,XXY: three copies of PAR1, two of the rest.
+    assert _called(_bins("X", 0, 5, 0.58) + _bins("X", 5, 7, 0.0) + chr_y) == [
+        ("X", 1, 5 * MB // 2, "DUP"),
+        ("X", 5 * MB // 2 + 1, 6 * MB, "DUP"),
+    ]
+    # A loss of one copy of PAR1 (SHOX): chrX at −1 throughout, cut at PAR1's edge.
+    assert _called(_bins("X", 0, 12, -1.0) + chr_y) == [("X", 1, 2_781_479, "DEL")]
+
+
+def test_a_qdnaseq_xy_sample_gets_no_chrx_call_where_the_pars_are_not_known() -> None:
+    xxy = _bins("X", 0, 5, 0.58) + _bins("X", 5, 7, 0.0) + _bins("Y", 0, 4, -1.1) + _bins("21", 0, 4, 0.58)
+    assert _called(xxy, assembly_name="CanFam3.1") == [("21", 1, 2 * MB, "DUP")]
 
 
 def test_a_qdnaseq_xx_sample_reads_its_chrx_at_two_copies_and_no_chry() -> None:
@@ -137,27 +165,34 @@ def test_wisecondorx_reads_the_sex_chromosomes_against_its_same_sex_reference() 
 
 
 @pytest.mark.parametrize(
-    ("chrom", "source", "sex", "level"),
+    ("chrom", "source", "sex", "in_par", "level"),
     [
-        ("7", QDNASEQ_SOURCE, None, 0.0),
-        ("X", QDNASEQ_SOURCE, "XY", -1.0),
-        ("Y", QDNASEQ_SOURCE, "XY", -1.0),
-        ("X", QDNASEQ_SOURCE, "XX", 0.0),
-        ("Y", QDNASEQ_SOURCE, "XX", None),
-        ("X", QDNASEQ_SOURCE, None, None),
-        ("X", WISECONDORX_SOURCE, None, 0.0),
-        ("Y", WISECONDORX_SOURCE, None, 0.0),
-        ("MT", QDNASEQ_SOURCE, "XY", None),
-        ("GL000220.1", WISECONDORX_SOURCE, None, None),
+        ("7", QDNASEQ_SOURCE, None, False, 0.0),
+        ("X", QDNASEQ_SOURCE, "XY", False, -1.0),
+        ("X", QDNASEQ_SOURCE, "XY", True, 0.0),
+        ("Y", QDNASEQ_SOURCE, "XY", False, -1.0),
+        ("X", QDNASEQ_SOURCE, "XX", False, 0.0),
+        ("X", QDNASEQ_SOURCE, "XX", True, 0.0),
+        ("Y", QDNASEQ_SOURCE, "XX", False, None),
+        ("X", QDNASEQ_SOURCE, None, False, None),
+        ("X", WISECONDORX_SOURCE, None, False, 0.0),
+        ("Y", WISECONDORX_SOURCE, None, False, 0.0),
+        ("MT", QDNASEQ_SOURCE, "XY", False, None),
+        ("GL000220.1", WISECONDORX_SOURCE, None, False, None),
     ],
 )
-def test_the_level_each_chromosome_is_read_against(chrom: str, source: str, sex: Any, level: float | None) -> None:
-    assert expected_log2(chrom, reference=segment_calls.SEGMENT_CALLERS[source], sex=sex) == level
+def test_the_level_each_chromosome_is_read_against(
+    chrom: str, source: str, sex: Any, in_par: bool, level: float | None
+) -> None:
+    assert expected_log2(chrom, reference=segment_calls.SEGMENT_CALLERS[source], sex=sex, in_par=in_par) == level
 
 
 def test_a_call_states_no_zygosity_and_keeps_its_segment_and_bounds() -> None:
     [record] = segment_calls.segment_calls(
-        {"EMB1": _bins("X", 0, 6, 0.0) + _bins("Y", 0, 4, -1.1)}, source=QDNASEQ_SOURCE, bounds=BOUNDS
+        {"EMB1": _bins("X", 6, 6, 0.0) + _bins("Y", 0, 4, -1.1)},
+        source=QDNASEQ_SOURCE,
+        bounds=BOUNDS,
+        assembly_name="GRCh38",
     )
     assert (record.source, record.sv_len, record.gene_symbols) == (QDNASEQ_SOURCE, None, [])
     [call] = record.calls
@@ -184,6 +219,7 @@ def test_the_sv_row_shows_each_samples_segment_and_the_bounds() -> None:
         {"EMB1": _bins("13", 0, 4, -1.0), "EMB2": _bins("13", 0, 4, -0.98)},
         source=QDNASEQ_SOURCE,
         bounds=BOUNDS,
+        assembly_name="GRCh38",
     )
     annotations = [annotation for record in records for annotation in record.annotations]
     assert segment_call_extra(annotations) == {

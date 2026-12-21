@@ -17,9 +17,12 @@ read HiFiCNV's.
   with. WisecondorX compares it with a reference of its own sex, so its chrX and chrY read 0 too.
   QDNAseq compares every sample with two copies, so the sex chromosomes are read from the sample's
   own chrY (``karyotype``): a chrY present (its rows' median ratio above ``CHR_Y_PRESENT_LOG2``)
-  makes the sample XY, its chrX and chrY read at −1 (one copy); a chrY absent makes it XX, its chrX
-  read at 0, and none of its chrY is called. A sample whose segments hold no chrY gets no chrX or
-  chrY call.
+  makes the sample XY, its chrY and its chrX read at −1 (one copy), but chrX's pseudo-autosomal
+  regions at 0: an XY sample has them twice, on X and on Y, and the reference masks chrY's, so
+  both copies' reads land on chrX (the owner's decision of 2026-12-21). An XY sample's chrX segment
+  is cut at the PARs' edges and each piece read at its level; on an assembly whose PARs are not
+  known its chrX gets no call. A chrY absent makes the sample XX, its chrX read at 0, and none of
+  its chrY is called. A sample whose segments hold no chrY gets no chrX or chrY call.
 * A segment at least the minimum length long is a duplication (DUP) where its ratio less that
   level is above the gain bound, and a deletion (DEL) where below the loss bound. The bounds are QC
   thresholds an admin sets per profile (``resolve_segment_call_bounds``).
@@ -40,6 +43,7 @@ from .clickhouse_variant_ids import build_structural_variant_id
 from .clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from .data_scope import AUTOSOMES
 from .qc_threshold_service import resolve_analysis_qc_thresholds
+from .sex_chromosomes import Interval, pseudoautosomal_regions
 
 # The sources the import stores each caller's tracks and calls under.
 QDNASEQ_SOURCE = "qdnaseq"
@@ -148,9 +152,12 @@ def karyotype(segments: Sequence[Segment]) -> Karyotype | None:
     return "XY" if segment.log2_ratio > CHR_Y_PRESENT_LOG2 else "XX"
 
 
-def expected_log2(chrom: str, *, reference: SegmentReference, sex: Karyotype | None) -> float | None:
-    """The log2 ratio the copies a sample usually has of ``chrom`` read at; None where no call is
-    made (a chrY that is not there, sex chromosomes read without a karyotype, any other contig)."""
+def expected_log2(
+    chrom: str, *, reference: SegmentReference, sex: Karyotype | None, in_par: bool
+) -> float | None:
+    """The log2 ratio the copies a sample usually has of ``chrom`` read at, ``in_par`` in one of
+    chrX's pseudo-autosomal regions or not; None where no call is made (a chrY that is not there,
+    sex chromosomes read without a karyotype, any other contig)."""
     if chrom in AUTOSOMES:
         return 0.0
     if chrom not in ("X", "Y"):
@@ -158,10 +165,42 @@ def expected_log2(chrom: str, *, reference: SegmentReference, sex: Karyotype | N
     if reference == "own_sex":
         return 0.0
     if sex == "XY":
-        return -1.0
+        return 0.0 if chrom == "X" and in_par else -1.0
     if sex == "XX" and chrom == "X":
         return 0.0
     return None
+
+
+def read_pieces(
+    segment: Segment,
+    *,
+    reference: SegmentReference,
+    sex: Karyotype | None,
+    x_pars: Sequence[Interval] | None,
+    bin_length: int,
+) -> list[tuple[Segment, float]]:
+    """The pieces of ``segment`` a call is read from, each with the level its ratio is read against
+    (``expected_log2``): the segment whole, but an XY sample's chrX under QDNAseq cut at the edges
+    of the PARs ``x_pars`` (the assembly's, None where they are not known: then none), which read
+    at another level than the rest of chrX; each piece is read where its middle lies. An edge
+    less than ``bin_length`` (one of the sample's bins) from the segment's ends cuts nothing off:
+    the bin across it reads both levels mixed, and the segmentation puts it on either side."""
+    if segment.chrom != "X" or reference != "two_copies" or sex != "XY":
+        level = expected_log2(segment.chrom, reference=reference, sex=sex, in_par=False)
+        return [] if level is None else [(segment, level)]
+    if x_pars is None:
+        return []
+    edges = {bound for start, end in x_pars for bound in (start, end + 1)}
+    cuts = sorted(edge for edge in edges if segment.start + bin_length <= edge <= segment.end + 1 - bin_length)
+    starts = [segment.start, *cuts]
+    pieces: list[tuple[Segment, float]] = []
+    for start, after in zip(starts, [*cuts, segment.end + 1]):
+        middle = (start + after - 1) // 2
+        in_par = any(par_start <= middle <= par_end for par_start, par_end in x_pars)
+        level = expected_log2("X", reference=reference, sex=sex, in_par=in_par)
+        if level is not None:
+            pieces.append((Segment("X", start, after - 1, segment.log2_ratio), level))
+    return pieces
 
 
 def segment_sv_type(relative_log2: float, bounds: SegmentCallBounds) -> str | None:
@@ -223,18 +262,28 @@ def segment_calls(
     *,
     source: str,
     bounds: SegmentCallBounds,
+    assembly_name: str | None,
 ) -> list[StructuralVariantRecord]:
     """Each sample's calls from its stored segment rows (sample ID → rows in chromosome and start
-    order), one record per call, under ``source``: ``WISECONDORX_SOURCE`` or ``QDNASEQ_SOURCE``."""
+    order) on ``assembly_name``, one record per call, under ``source``: ``WISECONDORX_SOURCE`` or
+    ``QDNASEQ_SOURCE``."""
     reference = SEGMENT_CALLERS[source]
     min_length = bounds.min_length_kb * 1000
+    pars = pseudoautosomal_regions(assembly_name)
+    x_pars = pars["X"] if pars is not None else None
     records: list[StructuralVariantRecord] = []
     for sample_id, rows in rows_by_sample.items():
         segments = join_segment_rows(rows)
         sex = karyotype(segments) if reference == "two_copies" else None
-        for segment in segments:
-            level = expected_log2(segment.chrom, reference=reference, sex=sex)
-            if level is None or segment.end - segment.start < min_length:
+        # QDNAseq stores a row per bin, all of one length.
+        bin_length = max((int(row["end"]) - int(row["start"]) + 1 for row in rows), default=0)
+        pieces = (
+            piece
+            for segment in segments
+            for piece in read_pieces(segment, reference=reference, sex=sex, x_pars=x_pars, bin_length=bin_length)
+        )
+        for segment, level in pieces:
+            if segment.end - segment.start < min_length:
                 continue
             sv_type = segment_sv_type(segment.log2_ratio - level, bounds)
             if sv_type is None:

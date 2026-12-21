@@ -58,7 +58,9 @@ const renderCard = (indications: ApiFamilyIndication[]) =>
     </QueryClientProvider>,
   );
 
-const savedList = () => (apiMock.put.mock.calls.at(-1)?.[1] as { indications: Record<string, unknown>[] }).indications;
+const savedBody = () =>
+  apiMock.put.mock.calls.at(-1)?.[1] as { indications: Record<string, unknown>[]; first_indication_confirmed?: boolean };
+const savedList = () => savedBody().indications;
 
 describe('FamilyIndicationCard with several indications', () => {
   beforeEach(() => {
@@ -133,13 +135,33 @@ describe('FamilyIndicationCard with several indications', () => {
     expect(screen.getByLabelText<HTMLSelectElement>('MOTHER clinical status').value).toBe('unknown');
     expect(screen.getByLabelText<HTMLSelectElement>('MOTHER carrier status').value).toBe('unknown');
     fireEvent.change(screen.getByLabelText('Indication label'), { target: { value: 'Disorder B' } });
+    // Indication 1 keeps its statuses, which may be the members' own: the save waits for the
+    // confirmation that they are those of its disorder (the owner's decision of 2026-12-21).
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'Indication 1’s statuses are those of its disorder, GENE1: MOTHER: unaffected, proven carrier.',
+      }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
+    expect(savedBody().first_indication_confirmed).toBe(true);
     expect(savedList()).toEqual([
       expect.objectContaining({ position: 1, label: 'GENE1' }),
       expect.objectContaining({ position: null, label: 'Disorder B' }),
     ]);
+  });
+
+  it('asks no confirmation for a third indication', async () => {
+    renderCard([indication(1, 'GENE1', '7'), indication(2, 'GENE2', 'X')]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add indication' }));
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
+    expect(savedBody().first_indication_confirmed).toBe(false);
   });
 
   it('removes one indication and keeps the other', async () => {

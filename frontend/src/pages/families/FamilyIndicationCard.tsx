@@ -8,6 +8,7 @@ import type { ApiFamilyIndication, ApiFamilyRecord } from '../../lib/apiTypes';
 import { getErrorMessage } from '../../lib/errorMessage';
 import {
   MAX_INDICATIONS,
+  describeIndicationStatuses,
   indicationDraft,
   indicationNames,
   indicationsWith,
@@ -24,6 +25,12 @@ type Status = { tone: 'success' | 'error'; message: string };
 
 export const NEW_INDICATION_NOTE =
   'Every member starts unknown for this indication: set the statuses its disorder gives them. With more than one indication, none takes the members’ own statuses; indication 1’s may have come from the PED, so check them for its disorder too.';
+
+/** What the administrator confirms when adding a second indication: indication 1 keeps its
+ * statuses, which an import or a PED upload of one indication took from the members' own
+ * (`family_indication_editor`, the owner's decision of 2026-12-21). */
+export const firstIndicationConfirmation = (indication: ApiFamilyIndication) =>
+  `Indication 1’s statuses are those of its disorder, ${indication.label}: ${describeIndicationStatuses(indication)}.`;
 
 /**
  * What the family is analysed for: its indications (label, region of interest and inheritance
@@ -50,6 +57,7 @@ export default function FamilyIndicationCard({
   const queryClient = useQueryClient();
   const { indications } = family;
   const [draft, setDraft] = useState<IndicationDraft | null>(null);
+  const [firstConfirmed, setFirstConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
   const projectQuery = projectId ? `project_id=${encodeURIComponent(projectId)}` : '';
@@ -73,8 +81,12 @@ export default function FamilyIndicationCard({
 
   const edit = (next: IndicationDraft) => {
     setStatus(null);
+    setFirstConfirmed(false);
     setDraft(next);
   };
+
+  // Adding a second indication: the save needs the confirmation of indication 1's statuses.
+  const confirmsFirst = draft?.position === null && indications.length === 1;
 
   /** One indication on its line: its label and model, its region's genes beside its coordinates
    * (each name once, `indicationNames`), for an administrator its edit and removal, and its marker
@@ -188,12 +200,29 @@ export default function FamilyIndicationCard({
               {draft.position === null && indications.length > 0 && (
                 <p className="status-note">{NEW_INDICATION_NOTE}</p>
               )}
+              {confirmsFirst && (
+                <label className="analysis-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={firstConfirmed}
+                    onChange={(e) => setFirstConfirmed(e.target.checked)}
+                    disabled={busy}
+                  />
+                  {firstIndicationConfirmation(indications[0])}
+                </label>
+              )}
               <IndicationEditForm
                 draft={draft}
                 members={family.members}
                 busy={busy}
+                canSave={!confirmsFirst || firstConfirmed}
                 onChange={setDraft}
-                onSave={() => save(indicationsWith(family, draft, projectId), 'Indication saved.')}
+                onSave={() =>
+                  save(
+                    { ...indicationsWith(family, draft, projectId), first_indication_confirmed: confirmsFirst && firstConfirmed },
+                    'Indication saved.',
+                  )
+                }
                 onCancel={() => setDraft(null)}
               />
             </div>

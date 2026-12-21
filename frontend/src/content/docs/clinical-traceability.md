@@ -213,7 +213,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - each reported variant's **description** as you reviewed it: gene, transcript, HGVS g. (VEP's,
     where the annotation has it), c. and p.,
     consequence and each sample's genotype; for a structural variant its type, copy change, position,
-    genes and each sample's genotype and copy number;
+    genes and each sample's genotype and copy number, its ISCN code and the known CNV regions it
+    matches, and for a WisecondorX or QDNAseq call each sample's log2 ratio against the level it was
+    read at and the bounds that made the call, each with its profile (an admin's or provisional);
   - the **gene panels** the family's searches applied (each version, with PanelApp's version of a
     PanelApp panel);
   - the **reference-data releases**: the gene reference for the reported genes, the clinical CNV

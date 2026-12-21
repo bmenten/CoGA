@@ -2,7 +2,8 @@
 // view: each variant as the analyst reviewed it, as `signed_record_variants.py` froze it — a small
 // variant's gene, HGVS, consequence and locus; a structural variant's type, locus, where it lies
 // against the assembly's transcripts and the genes it overlaps in its card's order, and the genes
-// its annotation names; each sample's genotype. `signedReportRecord.ts` reads the section.
+// its annotation names; its ISCN code, a segment call's support and the known CNV regions it
+// matches; each sample's genotype. `signedReportRecord.ts` reads the section.
 
 import type {
   SnapshotSmallVariantDescription,
@@ -11,10 +12,12 @@ import type {
   SnapshotSvGeneOverlap,
 } from '../../lib/apiSchema.generated';
 import { svGeneExonText, svGeneLocationLabel, svGeneTranscriptText } from './svGeneLocation';
+import { knownRegionCoverage } from './SvKnownCnvRegions';
 
 /**
  * A genotype as a variant description records it: a small variant's call with its depths, a
- * structural variant's with its copy number and the reads that support the call.
+ * structural variant's with its copy number and the reads that support the call, a segment
+ * call's with the log2 ratio of its segment.
  */
 export interface SignedGenotype {
   sample: string;
@@ -27,6 +30,7 @@ export interface SignedGenotype {
   read_support?: number | null;
   qual?: number | null;
   filter?: string | null;
+  log2_ratio?: number | null;
 }
 
 /** One sample's genotype as reviewed: "PROBAND 0/1 (depth 30, AD 15,15)". */
@@ -40,6 +44,7 @@ export const describeGenotype = (genotype: SignedGenotype): string => {
     genotype.read_support != null ? `${genotype.read_support} supporting reads` : null,
     genotype.qual != null ? `QUAL ${genotype.qual}` : null,
     genotype.filter ? `filter ${genotype.filter}` : null,
+    genotype.log2_ratio != null ? `log2 ratio ${genotype.log2_ratio.toFixed(2)}` : null,
   ].filter((part): part is string => part !== null);
   return `${genotype.sample} ${genotype.gt}${details.length ? ` (${details.join(', ')})` : ''}`;
 };
@@ -127,3 +132,34 @@ export const describeStructuralVariantGenes = (description: SnapshotStructuralVa
     : 'the annotation names no gene';
   return `${describeSvGeneLocation(description.gene_location)} · ${named}`;
 };
+
+/** The known CNV regions a loss or gain matched, as its card named them; nothing for an SV that
+ * changes no copy. */
+const describeKnownCnvRegions = (description: SnapshotStructuralVariantDescription): string | null => {
+  if (!description.copy_change) return null;
+  const regions = description.known_cnv_regions;
+  if (regions === null) return 'Known CNV regions: none read, the assembly has no clinical CNV knowledgebase';
+  if (!regions.length) return 'Known CNV regions: it matches none';
+  const named = regions.map((region) => {
+    const scores = [
+      region.hi_score !== null ? `HI ${region.hi_score}` : null,
+      region.ts_score !== null ? `TS ${region.ts_score}` : null,
+    ].filter((score): score is string => score !== null);
+    const kind = region.recurrent ? 'ClinGen recurrent CNV region' : 'ClinGen dosage-curated region';
+    return `${region.label} (${[kind, ...scores, knownRegionCoverage(region.covered)].join(', ')})`;
+  });
+  return `Known CNV regions: ${named.join('; ')}`;
+};
+
+/**
+ * What the SV's card showed beside its genes, each a line: its ISCN code; a segment call's
+ * segments, each sample's log2 ratio against the level it was read at, and the bounds that made
+ * the call with the profile each came from; the known CNV regions its loss or gain matches.
+ */
+export const describeStructuralVariantSupport = (description: SnapshotStructuralVariantDescription): string[] =>
+  [
+    description.iscn ? `ISCN ${description.iscn}` : null,
+    description.segment_calls.length ? `Segments: ${description.segment_calls.join('; ')}` : null,
+    description.segment_call_bounds ? `Call bounds: ${description.segment_call_bounds}` : null,
+    describeKnownCnvRegions(description),
+  ].filter((line): line is string => line !== null);

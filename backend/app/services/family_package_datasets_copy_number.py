@@ -202,7 +202,9 @@ async def _replace_segment_calls(job: DatasetImportJob, *, source: str, segments
     bounds = await resolve_segment_call_bounds(
         session, family_uuid=family_context.family_uuid, analysis=job.analysis
     )
-    records = _merge_sv_records_by_id(segment_calls(rows_by_sample, source=source, bounds=bounds))
+    records = _merge_sv_records_by_id(
+        segment_calls(rows_by_sample, source=source, bounds=bounds, assembly_name=family_context.assembly_name)
+    )
     locations = await fetch_sv_gene_locations(session, assembly_id=family_context.assembly_id, records=records)
     for record in records:
         if (location := locations.get(record.variant_id)) is not None:

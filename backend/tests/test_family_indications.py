@@ -539,3 +539,45 @@ async def test_the_family_page_saves_in_the_assembly_the_family_is_read_in_under
         ("lock", "FAM1"),
         ("save", "assembly-38", ["FATHER1", "EMB1"], "admin-1"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("held", "indications", "confirmed", "refused"),
+    [
+        # A second beside the family's one keeps indication 1's statuses, which an import or a PED
+        # upload of one indication took from the members' own: refused unless confirmed.
+        ([_held()], [{"position": 1, "label": "CFTR"}, {"label": "HBB"}], False, True),
+        ([_held()], [{"position": 1, "label": "CFTR"}, {"label": "HBB"}], True, False),
+        # Nothing is kept from a sole indication: two new in its place, two beside none, a third.
+        ([_held()], [{"label": "A"}, {"label": "B"}], False, False),
+        ([], [{"label": "A"}, {"label": "B"}], False, False),
+        (
+            [_held(1), _held(2, "HBB")],
+            [{"position": 1, "label": "CFTR"}, {"position": 2, "label": "HBB"}, {"label": "C"}],
+            False,
+            False,
+        ),
+    ],
+    ids=["second-unconfirmed", "second-confirmed", "two-in-place", "two-beside-none", "third"],
+)
+def test_a_second_indication_beside_the_familys_one_needs_its_statuses_confirmed(
+    monkeypatch: pytest.MonkeyPatch,
+    held: list[FamilyIndicationOut],
+    indications: list[dict[str, Any]],
+    confirmed: bool,
+    refused: bool,
+) -> None:
+    seen = _editor(monkeypatch, held=held)
+    update = {"indications": indications, "first_indication_confirmed": confirmed}
+
+    if refused:
+        with pytest.raises(HTTPException) as refusal:
+            _save(seen, update)
+        assert (refusal.value.status_code, refusal.value.detail) == (
+            400, family_indication_editor.FIRST_INDICATION_UNCONFIRMED,
+        )
+        assert seen["written"] == []
+    else:
+        _save(seen, update)
+        [(_uuid, written)] = seen["written"]
+        assert len(written) == len(indications)

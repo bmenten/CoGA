@@ -20,6 +20,7 @@ import {
   describeSmallVariantLocus,
   describeStructuralVariantDescription,
   describeStructuralVariantGenes,
+  describeStructuralVariantSupport,
   type SignedGenotype,
 } from './signedVariantDescriptions';
 
@@ -44,7 +45,7 @@ const VariantDescription: React.FC<{
   version: number;
 }> = ({ variantId, kind, descriptions, version }) => {
   // One entry per callset or caller that calls the variant: what it is, a small variant's locus
-  // or an SV's genes, and the genotypes the analyst saw.
+  // or an SV's genes and what its card showed beside them, and the genotypes the analyst saw.
   const entries =
     descriptions.state !== 'recorded'
       ? []
@@ -55,6 +56,7 @@ const VariantDescription: React.FC<{
               source: entry.source,
               headline: describeSmallVariantDescription(entry),
               detail: describeSmallVariantLocus(entry),
+              support: [],
               genotypes: entry.genotypes,
             }))
         : descriptions.value.structural
@@ -63,6 +65,7 @@ const VariantDescription: React.FC<{
               source: entry.source,
               headline: describeStructuralVariantDescription(entry),
               detail: describeStructuralVariantGenes(entry),
+              support: describeStructuralVariantSupport(entry),
               genotypes: entry.genotypes,
             }));
   return (
@@ -85,6 +88,11 @@ const VariantDescription: React.FC<{
               <strong>{entry.headline}</strong>
             </p>
             <p className="report-variant-locus">{entry.detail}</p>
+            {entry.support.map((line) => (
+              <p key={line} className="report-variant-locus">
+                {line}
+              </p>
+            ))}
             <GenotypeList genotypes={entry.genotypes} />
           </div>
         ))

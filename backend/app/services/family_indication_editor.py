@@ -30,6 +30,11 @@ from .family_indications import (
 from .roi_gene_lookup import resolve_roi
 from .stored_values import text_or_none
 
+FIRST_INDICATION_UNCONFIRMED = (
+    "A second indication keeps indication 1's statuses, which may be the members' own: "
+    "confirm that they are those of its disorder."
+)
+
 
 async def resolve_indication_roi(session: AsyncSession, *, assembly_id: str, query: str) -> dict[str, Any]:
     """The region of interest ``query`` names on ``assembly_id`` (``roi_gene_lookup.resolve_roi``),
@@ -54,6 +59,21 @@ def _held_indications(
         if positions.count(position) > 1:
             raise HTTPException(status_code=400, detail=f"Indication {position} is listed twice")
     return [held[entry.position] if entry.position is not None else None for entry in update.indications]
+
+
+def _require_first_indication_confirmed(
+    before: Sequence[FamilyIndicationOut],
+    held: Sequence[FamilyIndicationOut | None],
+    update: FamilyIndicationsUpdate,
+) -> None:
+    """A save that adds an indication to a family with one, keeping that one, keeps its members'
+    statuses. An import or a PED upload that names one indication gives it the members' own
+    statuses, which need not be those of its disorder once there is another: the save is refused
+    (400) unless the administrator confirms they are (``first_indication_confirmed``, the owner's
+    decision of 2026-12-21). An import that names several starts each unknown."""
+    keeps_first = any(indication is not None for indication in held)
+    if len(before) == 1 and len(held) > 1 and keeps_first and not update.first_indication_confirmed:
+        raise HTTPException(status_code=400, detail=FIRST_INDICATION_UNCONFIRMED)
 
 
 def _edited_member(member: FamilyIndicationMemberUpdate, held: FamilyIndicationMemberOut | None) -> IndicationMember:
@@ -86,7 +106,9 @@ async def save_family_indications(
     (``FamilyIndicationUpdate.position``). An indication whose query the save leaves as it was
     keeps its region as it was looked up, found or not; any other region is looked up on
     ``assembly_id``, and one that does not resolve is refused, so the editor never saves a region
-    it cannot show. An indication saved without a label is named by its region
+    it cannot show. A save that adds an indication to a family with one needs the confirmation
+    that indication 1's statuses are those of its disorder
+    (``_require_first_indication_confirmed``). An indication saved without a label is named by its region
     (``indication_label``). Each member is one of ``member_ids``, the family's members; one whose statuses
     and role the save leaves as they were in that indication keeps the evidence recorded for them
     (what the import derived them from). A save made from another version of the family's
@@ -102,8 +124,10 @@ async def save_family_indications(
             status_code=409,
             detail="The family's indications changed since they were read: reload the family page and make the change again.",
         )
+    held_indications = _held_indications(before, update)
+    _require_first_indication_confirmed(before, held_indications, update)
     indications: list[Indication] = []
-    for entry, held_indication in zip(update.indications, _held_indications(before, update), strict=True):
+    for entry, held_indication in zip(update.indications, held_indications, strict=True):
         held = {member.sample_id: member for member in held_indication.members} if held_indication else {}
         query = text_or_none(entry.roi_query)
         roi: dict[str, Any] | None = None

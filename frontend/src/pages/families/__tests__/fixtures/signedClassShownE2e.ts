@@ -857,6 +857,10 @@ const SIGNED_SNAPSHOT = {
         sv_type: "BND",
         gene_location: null,
         cytoband: null,
+        iscn: null,
+        segment_calls: [],
+        segment_call_bounds: null,
+        known_cnv_regions: null,
         genotypes: [
           {
             cn: null,
@@ -864,7 +868,8 @@ const SIGNED_SNAPSHOT = {
             qual: 30.0,
             filter: "PASS",
             sample: "FATHER",
-            read_support: null
+            read_support: null,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -872,7 +877,8 @@ const SIGNED_SNAPSHOT = {
             qual: 30.0,
             filter: "PASS",
             sample: "MOTHER",
-            read_support: null
+            read_support: null,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -880,7 +886,8 @@ const SIGNED_SNAPSHOT = {
             qual: 30.0,
             filter: "PASS",
             sample: "PROBAND",
-            read_support: 7
+            read_support: 7,
+            log2_ratio: null
           }
         ],
         variant_id: "1-20000-20000-BND-5-3000000-3000000",
@@ -900,6 +907,10 @@ const SIGNED_SNAPSHOT = {
         sv_type: "DEL",
         gene_location: null,
         cytoband: null,
+        iscn: null,
+        segment_calls: [],
+        segment_call_bounds: null,
+        known_cnv_regions: null,
         genotypes: [
           {
             cn: null,
@@ -907,7 +918,8 @@ const SIGNED_SNAPSHOT = {
             qual: 60.0,
             filter: "PASS",
             sample: "FATHER",
-            read_support: 15
+            read_support: 15,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -915,7 +927,8 @@ const SIGNED_SNAPSHOT = {
             qual: 60.0,
             filter: "PASS",
             sample: "MOTHER",
-            read_support: 0
+            read_support: 0,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -923,7 +936,8 @@ const SIGNED_SNAPSHOT = {
             qual: 60.0,
             filter: "PASS",
             sample: "PROBAND",
-            read_support: 18
+            read_support: 18,
+            log2_ratio: null
           }
         ],
         variant_id: "1-7000-12000-DEL---",
@@ -1869,6 +1883,10 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
         sv_type: "BND",
         gene_location: null,
         cytoband: null,
+        iscn: null,
+        segment_calls: [],
+        segment_call_bounds: null,
+        known_cnv_regions: null,
         genotypes: [
           {
             cn: null,
@@ -1876,7 +1894,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             qual: 30.0,
             filter: "PASS",
             sample: "FATHER",
-            read_support: null
+            read_support: null,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -1884,7 +1903,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             qual: 30.0,
             filter: "PASS",
             sample: "MOTHER",
-            read_support: null
+            read_support: null,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -1892,7 +1912,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             qual: 30.0,
             filter: "PASS",
             sample: "PROBAND",
-            read_support: 7
+            read_support: 7,
+            log2_ratio: null
           }
         ],
         variant_id: "1-20000-20000-BND-5-3000000-3000000",
@@ -1912,6 +1933,10 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
         sv_type: "DEL",
         gene_location: null,
         cytoband: null,
+        iscn: null,
+        segment_calls: [],
+        segment_call_bounds: null,
+        known_cnv_regions: null,
         genotypes: [
           {
             cn: null,
@@ -1919,7 +1944,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             qual: 60.0,
             filter: "PASS",
             sample: "FATHER",
-            read_support: 15
+            read_support: 15,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -1927,7 +1953,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             qual: 60.0,
             filter: "PASS",
             sample: "MOTHER",
-            read_support: 0
+            read_support: 0,
+            log2_ratio: null
           },
           {
             cn: null,
@@ -1935,7 +1962,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             qual: 60.0,
             filter: "PASS",
             sample: "PROBAND",
-            read_support: 18
+            read_support: 18,
+            log2_ratio: null
           }
         ],
         variant_id: "1-7000-12000-DEL---",

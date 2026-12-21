@@ -89,25 +89,30 @@ CHRY_BANDS = [
 @pytest.mark.parametrize(
     ("bands", "start", "end", "spans"),
     [
-        # A segment caller's whole chromosome: from its first bin to its last.
-        (CHR9_BANDS, 500_001, 137_000_000, True),
-        # From in its first band with unique sequence to in its last.
-        (CHR9_BANDS, 2_200_000, 134_500_001, True),
-        # Short of either end.
-        (CHR9_BANDS, 2_200_001, 137_000_000, False),
-        (CHR9_BANDS, 500_001, 134_500_000, False),
-        # An acrocentric chromosome read from its centromere or its first q band.
+        # A segment caller's whole chromosome: from its first bin to its last, each within 1 Mb
+        # of an end of the chromosome's unique sequence (chr9: 1 to 138,394,717).
+        (CHR9_BANDS, 500_001, 137_500_000, True),
+        (CHR9_BANDS, 1_000_001, 137_394_717, True),
+        # More than 1 Mb short of either end, though in its first or last band.
+        (CHR9_BANDS, 1_000_002, 137_500_000, False),
+        (CHR9_BANDS, 500_001, 137_394_716, False),
+        (CHR9_BANDS, 2_200_000, 134_500_001, False),
+        # An acrocentric chromosome read from its centromere or its first q band (unique from
+        # 17,400,001).
         (CHR22_BANDS, 16_500_001, 50_500_000, True),
-        (CHR22_BANDS, 17_500_001, 50_500_000, True),
+        (CHR22_BANDS, 18_400_001, 50_500_000, True),
+        (CHR22_BANDS, 18_400_002, 50_500_000, False),
         (CHR22_BANDS, 21_700_001, 50_500_000, False),
-        # chrY without PAR1.
-        (CHRY_BANDS, 2_500_001, 21_500_000, False),
-        (CHRY_BANDS, 1, 21_500_000, True),
+        # chrY without PAR1, and chrY to its last band with unique sequence (q11.223, to 26.6 Mb;
+        # q12 is heterochromatin).
+        (CHRY_BANDS, 2_500_001, 26_000_000, False),
+        (CHRY_BANDS, 1, 26_000_000, True),
+        (CHRY_BANDS, 1, 21_500_000, False),
         # No band with unique sequence.
         (CHR13_BANDS[:1], 1, 20_000_000, False),
     ],
 )
-def test_a_region_spans_its_chromosome_from_its_first_read_band_to_its_last(bands, start, end, spans) -> None:
+def test_a_region_spans_its_chromosome_within_a_megabase_of_each_end(bands, start, end, spans) -> None:
     assert spans_chromosome(bands, start, end) is spans
 
 
