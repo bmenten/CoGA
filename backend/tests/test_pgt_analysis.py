@@ -359,6 +359,58 @@ def test_markers_off_the_block_on_a_side_the_call_does_not_read_leave_the_call(m
     assert (risk_out.call, risk_out.markers_off_block) == ("affected_or_at_risk", [])
 
 
+# --- The members the disease haplotype is read from ----------------------------------------
+
+
+def _with_index_markers(markers: list[PhasedMarker]) -> PhasedMarkerResponse:
+    """The window's markers, the affected index's among them as given."""
+    response = _markers()
+    [index] = [sample for sample in response.samples if sample.sample == "INDEX"]
+    index.markers = markers
+    return response
+
+
+def test_a_reference_member_off_its_block_near_the_roi_withholds_the_disease_haplotype(monkeypatch) -> None:
+    # The index's block reads the father's homolog 1 across the ROI, which with his own makes
+    # it the dominant haplotype; her markers within 250 kb of the ROI name his homolog 0. The
+    # haplotype may be read from the wrong homolog: none is resolved, and no embryo is called.
+    off = [PhasedMarker(pos=30_260_000 + index * 10_000, hap1=0, hap2=None) for index in range(55)]
+    _patch_reads(monkeypatch, markers=_with_index_markers(off))
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    at = _only(out)
+
+    assert (at.disease_haplotype_resolved, at.disease_haplotypes) == (False, [])
+    [gated] = at.gated_members
+    assert (gated.sample, gated.markers_off_block, gated.mixed_homologs) == ("INDEX", ["paternal"], [])
+    assert (gated.qc.paternal_block_markers, gated.qc.paternal_block_discordance) == (55, 1.0)
+    # Uninformative for the disease haplotype, not for the embryos' own data.
+    assert [(embryo.sample, embryo.call, embryo.roi_not_covered) for embryo in at.embryos] == [
+        ("E_CLEAR", "uninformative", False),
+        ("E_RISK", "uninformative", False),
+    ]
+    assert [(c.sample, c.call) for c in out.combined] == [("E_CLEAR", "uninformative"), ("E_RISK", "uninformative")]
+
+
+def test_a_reference_member_mixing_both_homologs_withholds_the_disease_haplotype(monkeypatch) -> None:
+    _patch_reads(monkeypatch, markers=_with_index_markers(_interleaved(paternal=True, maternal=False)))
+    at = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context())))
+
+    assert at.disease_haplotype_resolved is False
+    assert [(gated.sample, gated.mixed_homologs) for gated in at.gated_members] == [("INDEX", ["paternal"])]
+    assert {embryo.call for embryo in at.embryos} == {"uninformative"}
+
+
+def test_a_reference_member_s_markers_on_a_side_the_haplotype_does_not_rest_on_leave_it(monkeypatch) -> None:
+    # The dominant haplotype is the father's: the index's markers mixing her mother's homologs
+    # do not bear on it. The father has no phasing QC of his own and is not judged.
+    _patch_reads(monkeypatch, markers=_with_index_markers(_interleaved(paternal=False, maternal=True)))
+    at = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context())))
+
+    assert at.gated_members == []
+    assert [(h.origin, h.homolog) for h in at.disease_haplotypes] == [("paternal", "1")]
+    assert [embryo.call for embryo in at.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
+
+
 def test_an_embryo_whose_qc_meets_every_threshold_passes(monkeypatch) -> None:
     markers = _markers()
     risk = markers.samples[1]

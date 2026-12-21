@@ -54,8 +54,9 @@ RiskState = Literal["affected_or_at_risk", "carrier", "unaffected_non_carrier", 
 # the ROI to undermine the call at the locus.
 ROI_RECOMBINATION_FLANK = 250_000
 # How far before a phase correction the parent's phase may already have switched: each
-# child's switch is read where its own run of agreeing sites begins, and the swap starts at
-# the earliest of them (``haplotype_phase_correction.PHASE_SWITCH_CLUSTER_SPAN``).
+# child's switch is read at its own first site on the other homolog, which noise moves, and the
+# correction lies at the earliest of them, up to ``PHASE_SWITCH_CLUSTER_SPAN`` before the last
+# (``haplotype_phase_correction``).
 PHASE_SWITCH_UNCERTAINTY = 2_000_000
 # The haplotypes are read over the ROI and this much on each side, so that the relatives'
 # lineage resolves; the calls are made at the ROI itself.
@@ -346,12 +347,14 @@ def _intersect_candidates(
     return intersection or set()
 
 
+def _is_unaffected_non_carrier(member: Member) -> bool:
+    return not is_affected_member(member) and _is_known_non_carrier(member)
+
+
 def _remove_known_non_carriers(
     candidates: set[Signature], members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> set[Signature]:
-    non_carriers = [
-        member for member in members if not is_affected_member(member) and _is_known_non_carrier(member)
-    ]
+    non_carriers = [member for member in members if _is_unaffected_non_carrier(member)]
     if not non_carriers:
         return candidates
     return {
@@ -365,14 +368,36 @@ def _unique(candidates: set[Signature]) -> Signature | None:
     return next(iter(candidates)) if len(candidates) == 1 else None
 
 
+def _is_dominant_informative(member: Member) -> bool:
+    """An affected member or an obligate carrier: under a dominant model each carries the
+    disease haplotype."""
+    return is_affected_member(member) or (
+        is_carrier_status(member.get("carrier_status")) and member.get("carrier_type") == "obligate"
+    )
+
+
+def _affected_of_sex(members: Sequence[Member], sex: Literal["male", "female"]) -> list[Member]:
+    return [member for member in members if is_affected_member(member) and normalize_sex(member.get("sex")) == sex]
+
+
+def reference_members(members: Sequence[Member], mode: Mode) -> list[Member]:
+    """The members whose blocks the disease haplotype is read from under the model
+    (``infer_disease_haplotypes``): under a dominant model the affected members, the obligate
+    carriers and the members recorded as not carriers; under a recessive model the affected
+    members; under X-linked recessive the affected males, or without one the affected females."""
+    if mode in ("dominant", "x_linked_dominant"):
+        return [member for member in members if _is_dominant_informative(member) or _is_unaffected_non_carrier(member)]
+    if mode == "recessive":
+        return [member for member in members if is_affected_member(member)]
+    if mode == "x_linked_recessive":
+        return _affected_of_sex(members, "male") or _affected_of_sex(members, "female")
+    return []
+
+
 def _dominant(members: Sequence[Member], segments: SegmentMap, region: Region) -> list[DiseaseSignature]:
-    informative = [
-        member
-        for member in members
-        if is_affected_member(member)
-        or (is_carrier_status(member.get("carrier_status")) and member.get("carrier_type") == "obligate")
+    contributing = [
+        member for member in members if _is_dominant_informative(member) and _carried(member, segments, region)
     ]
-    contributing = [member for member in informative if _carried(member, segments, region)]
     distinct_persons = {str(member.get("person_id") or member.get("sample_id")) for member in contributing}
     if len(distinct_persons) < 2:
         return []
@@ -399,17 +424,11 @@ def _recessive(members: Sequence[Member], segments: SegmentMap, region: Region) 
 def _x_linked_recessive(
     members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> list[DiseaseSignature]:
-    affected_males = [
-        member for member in members if is_affected_member(member) and normalize_sex(member.get("sex")) == "male"
-    ]
+    affected_males = _affected_of_sex(members, "male")
     if affected_males:
         signature = _unique(_intersect_candidates(affected_males, segments, region))
         return [DiseaseSignature(signature.origin, signature.value, "x-linked")] if signature else []
-    affected_females = [
-        member
-        for member in members
-        if is_affected_member(member) and normalize_sex(member.get("sex")) == "female"
-    ]
+    affected_females = _affected_of_sex(members, "female")
     found: list[DiseaseSignature] = []
     for origin in _SIDES:
         signature = _unique(_intersect_candidates(affected_females, segments, region, origin))
@@ -668,19 +687,14 @@ def phase_corrections_near(
 
 def call_embryos(
     *,
+    model: DiseaseModel,
     members: Sequence[Member],
     samples: Sequence[Mapping[str, Any]],
-    inheritance_model: Any,
     region: Region,
-) -> tuple[DiseaseModel, list[EmbryoCall]]:
-    """The disease haplotype at the ROI and each embryo's call against it, in member order."""
+) -> list[EmbryoCall]:
+    """Each embryo's call at the ROI against the disease haplotype ``model``
+    (``infer_disease_haplotypes``), in member order."""
     sample_list = list(samples)
-    model = infer_disease_haplotypes(
-        samples=sample_list,
-        members=members,
-        inheritance_model=inheritance_model,
-        region=region,
-    )
     segments = segment_map(sample_list)
     calls: list[EmbryoCall] = []
     for member in members:
@@ -698,4 +712,4 @@ def call_embryos(
                 sides=call_sides(model=model, samples=sample_list, member=member, region=region),
             )
         )
-    return model, calls
+    return calls

@@ -180,6 +180,21 @@ class PgtEmbryoOut(BaseModel):
     markers_off_block: List[PgtParentSide] = Field(default_factory=list)
 
 
+class PgtGatedMemberOut(BaseModel):
+    """A member the indication's disease haplotype is read from (``pgt_embryo_calls.reference_members``)
+    whose markers at the ROI fail a QC gate the embryos are held to, on a side the haplotype
+    rests on: its block there may name the wrong homolog, so the disease haplotype read from it
+    may be the wrong one."""
+
+    sample: str
+    # The member's phasing QC at the ROI, counted as an embryo's.
+    qc: PgtEmbryoQcOut
+    # As ``PgtEmbryoOut.mixed_homologs`` and ``markers_off_block``, on the sides the disease
+    # haplotype rests on.
+    mixed_homologs: List[PgtParentSide] = Field(default_factory=list)
+    markers_off_block: List[PgtParentSide] = Field(default_factory=list)
+
+
 class PgtHaplotypeSourceOut(BaseModel):
     """A member's stored haplotype blocks: the file they were built from and when."""
 
@@ -248,6 +263,10 @@ class PgtIndicationOut(BaseModel):
     # uninformative.
     disease_haplotype_resolved: bool = False
     disease_haplotypes: List[PgtDiseaseHaplotypeOut] = Field(default_factory=list)
+    # The members the disease haplotype is read from whose markers at the ROI fail a QC gate:
+    # with any, none is resolved (``disease_haplotype_resolved`` false, ``disease_haplotypes``
+    # empty) and no embryo is called.
+    gated_members: List[PgtGatedMemberOut] = Field(default_factory=list)
     phase_corrections: List[PgtPhaseCorrectionOut] = Field(default_factory=list)
     embryos: List[PgtEmbryoOut] = Field(default_factory=list)
     # The blocks read over the window, every member's, and a SHA-256 digest of them as read

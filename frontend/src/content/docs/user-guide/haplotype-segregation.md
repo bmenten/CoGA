@@ -54,6 +54,10 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   block there, so the block may name the wrong homolog at the ROI. The embryo is not called: it reads
   *Uninformative*, and its haplotype tracks show no risk state. The tooltip gives the share of markers
   off the block. Read its phased markers at the ROI. The threshold is the same, and provisional too.
+- **⚠ reference markers** — a child the disease haplotype is read from (an affected sibling, say) fails
+  one of those two marker checks at the ROI, so its block may name the wrong homolog there. No disease
+  haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the
+  page names the member and why. Read that member's phased markers at the ROI.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so the call was not checked against the
   thresholds; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold
@@ -62,7 +66,8 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   Where the phase switched is known only roughly, so the call across the locus is less certain: review
   the ROI markers.
 - **⚠ uninformative** — no call is made: no disease haplotype could be resolved, or the embryo's
-  haplotype does not cover the ROI.
+  haplotype does not cover the ROI. Near a chromosome's end a crossover too close to it to be read
+  leaves the end of the block grey, and a call there is uninformative too.
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. The
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
   for a daughter. Record the sex to resolve it.

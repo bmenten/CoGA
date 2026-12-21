@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../../lib/apiSchema.generated';
+import { diseaseHaplotypeWithheldWarning } from '../../../lib/embryoSegregation';
 import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signedAnalysisFixture';
 import {
   describeBlocksRead,
@@ -102,7 +103,8 @@ describe('the PGT embryo results as worded', () => {
     );
     expect(describeQcGateRules(withMixed.rules)).toBe(
       "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. " +
-        'Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI.',
+        'Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI. ' +
+        'The members the disease haplotype was read from were held to both, on the sides it rests on: where one failed either, no disease haplotype was resolved and no embryo was called.',
     );
   });
 
@@ -123,6 +125,31 @@ describe('the PGT embryo results as worded', () => {
     expect(describeNoCall(e1, off, withOff)).toBe(
       "This embryo's markers near the ROI disagree with its haplotype block on the mother's side (95.5% of 88 markers off the block; above 10%): the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.",
     );
+  });
+
+  it('says no embryo was called where a member the disease haplotype is read from was off its block', () => {
+    const [first] = indication.embryos;
+    const gated = {
+      sample: 'INDEX',
+      qc: { ...first.qc!, paternal_block_markers: 55, paternal_block_discordance: 1 },
+      mixed_homologs: [],
+      markers_off_block: ['paternal' as const],
+    };
+    const [withheld, withWithheld] = withIndication({
+      disease_haplotype_resolved: false,
+      disease_haplotypes: [],
+      gated_members: [gated],
+      embryos: indication.embryos.map((embryo) => ({ ...embryo, call: 'uninformative' as const })),
+    });
+    const expected =
+      "No disease haplotype is resolved at the ROI, so no embryo is called: INDEX's markers near the ROI disagree with its haplotype block on the father's side (100% of 55 markers off the block; above 10%). " +
+      'The disease haplotype is read from the haplotype blocks of INDEX, which may name the wrong homolog at the ROI. Read their phased markers at the ROI.';
+    expect(diseaseHaplotypeWithheldWarning(withWithheld, withheld)).toBe(expected);
+    // Every embryo gives that reason, before any of its own.
+    expect(withheld.embryos.map((embryo) => describeNoCall(embryo, withheld, withWithheld))).toEqual(
+      withheld.embryos.map(() => expected),
+    );
+    expect(diseaseHaplotypeWithheldWarning(analysis, indication)).toBeNull();
   });
 
   it('says why an embryo is not called: no disease haplotype, or its unrecorded sex', () => {

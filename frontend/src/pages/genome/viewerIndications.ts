@@ -20,9 +20,9 @@ const NO_MEMBERS: ApiFamilyMember[] = [];
 const NO_UNCALLED: ReadonlyMap<string, string> = new Map();
 
 /**
- * The family's indications, in order, each with its members' statuses for its disorder and the
+ * The family's indications, in order, each with its members' statuses for its disorder, the
  * embryos its calls leave uncalled for markers mixing both of a parent's homologs or off their
- * block.
+ * block, and whether a member its disease haplotype is read from fails one of those gates.
  */
 export const useViewerIndications = (
   familyId: string,
@@ -31,7 +31,7 @@ export const useViewerIndications = (
 ): ViewerIndication[] => {
   const indications = family?.indications ?? NO_INDICATIONS;
   const members = family?.members ?? NO_MEMBERS;
-  const uncalled = useUncalledEmbryos(
+  const gates = useUncalledEmbryos(
     familyId,
     indications.some((indication) => roiOnAssembly(indication.roi, assemblyId)) &&
       members.some((member) => String(member.role || '').toLowerCase() === 'embryo'),
@@ -44,9 +44,10 @@ export const useViewerIndications = (
         inheritanceModel: indication.inheritance_model ?? null,
         region: roiOnAssembly(indication.roi, assemblyId),
         members: membersForIndication(members, indication),
-        uncalled: uncalled.get(indication.position) ?? NO_UNCALLED,
+        uncalled: gates.get(indication.position)?.uncalled ?? NO_UNCALLED,
+        diseaseHaplotypeWithheld: gates.get(indication.position)?.diseaseHaplotypeWithheld ?? null,
       })),
-    [assemblyId, indications, members, uncalled],
+    [assemblyId, indications, members, gates],
   );
 };
 

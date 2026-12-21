@@ -51,7 +51,12 @@ with the fewest sites, a switch counting as 100 of them. A switch lies at the fi
 other homolog, and a stray site, or a short run of them, neither moves a switch nor makes one. A short
 stretch on the other homolog (up to about 200 sites) stays inside the block around it; near the ROI the
 markers are checked against the block (see [Markers near the ROI off the
-block](#markers-near-the-roi-off-the-block)).
+block](#markers-near-the-roi-off-the-block)). A crossover within about 100 sites of a chromosome's end
+(or of the end of a stretch of chrX) has too few sites past it to be read as a switch. Where at least 6
+more of the sites from the end on name the other homolog than the block's, the block leaves that end
+unread (grey): an embryo call that reads it is *Uninformative*, never read on the wrong homolog. A
+crossover closer to the end than that is not seen; an ROI past it has few markers on that flank, which
+**⚠ phasing QC** names when they are fewer than six.
 
 ### Phase switches in a parent
 
@@ -218,7 +223,10 @@ In the dominant models, only members recorded as **not a carrier** remove a fals
 unaffected member whose carrier status is unknown is not used.
 
 If this does not lead to exactly one haplotype (for recessive, one on each side), the model is
-**uninformative**: no risk lane is drawn and every embryo reads *Uninformative*.
+**uninformative**: no risk lane is drawn and every embryo reads *Uninformative*. So it is where a
+child the haplotype is read from fails one of the embryos' marker checks at the ROI on a side the
+haplotype rests on: its block there may name the wrong homolog (see [Markers of a member the disease
+haplotype is read from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
 ---
 
@@ -295,6 +303,10 @@ These warnings can sit next to the badge:
 - **⚠ phase corrected** — a parent's phase switch was undone inside or close to the ROI (see [Phase
   switches in a parent](#phase-switches-in-a-parent)). Its tooltip says how many children switched and
   where.
+- **⚠ reference markers** — a member the disease haplotype is read from fails a marker check at the
+  ROI, so no disease haplotype is resolved and no embryo is called at that indication (see [Markers of
+  a member the disease haplotype is read from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
+  Its tooltip names the member, the check and its share of markers.
 - **⚠ uninformative** — no call is made. Its tooltip says why: no disease haplotype could be resolved
   at the ROI, the embryo's own haplotype does not cover it, or the haplotype blocks are outdated (see
   [What the family needs](#what-the-family-needs)).
@@ -412,6 +424,20 @@ owner's decision of 2026-12-18). The call would otherwise read a homolog its own
 not bear out. Read its phased markers at the ROI; markers that disagree near the ROI often come from a
 noisy sample, so read its copy-number track too. **Sign out report** freezes each side's share and the
 number of markers. The threshold is provisional, like the others.
+
+### Markers of a member the disease haplotype is read from
+
+The disease haplotype is read from the blocks of the affected members, the obligate carriers and those
+recorded as not carriers (see [Finding the disease haplotype](#finding-the-disease-haplotype)). A
+child's block among them can name the wrong homolog at the ROI just as an embryo's can, and then every
+call reads against the wrong haplotype. So each child the haplotype is read from is held to the same two
+checks as the embryos, on the sides the haplotype rests on: its markers at the ROI mixing both of a
+parent's homologs, and its markers near the ROI off its block. Where one fails either, no disease
+haplotype is resolved and no embryo is called at that indication: every embryo reads *Uninformative*
+with **⚠ reference markers**, the page says which member and why above the table, and the haplotype
+tracks draw no risk lane there. A parent's own blocks follow its phase and are not checked this way.
+Read that member's phased markers at the ROI. **Sign out report** freezes the member, its QC at the ROI
+and the checks it failed.
 
 ---
 

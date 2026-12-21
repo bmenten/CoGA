@@ -5,6 +5,7 @@ import { describePhaseCorrection, phaseCorrectionsFromMetadata } from '../../lib
 import {
   BLOCKS_OUTDATED_WARNING,
   combinedCallBasis,
+  diseaseHaplotypeWithheldWarning,
   embryoClassificationsAt,
   indicationNotCalledReason,
   markersOffBlockWarning,
@@ -21,8 +22,12 @@ import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.g
 /** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
 const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embryoClass }) => {
   const qcWarning = qcVerdictWarning(embryoClass.qcVerdict, embryoClass.qcNotCountedReason);
-  // A QC gate left the embryo uncalled: its own chip says why, not the generic one.
-  const gated = embryoClass.mixedHomologs.length > 0 || embryoClass.markersOffBlock.length > 0;
+  // A QC gate left the embryo uncalled, or withheld the disease haplotype: its own chip says
+  // why, not the generic one.
+  const gated =
+    embryoClass.mixedHomologs.length > 0 ||
+    embryoClass.markersOffBlock.length > 0 ||
+    embryoClass.diseaseHaplotypeWithheld !== null;
   return (
     <>
       <InfoTip
@@ -49,6 +54,13 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           label={markersOffBlockWarning(embryoClass.markersOffBlock, embryoClass.maxMarkerDiscordance)}
         >
           ⚠ markers off block
+        </InfoTip>
+      )}
+      {/* A member the disease haplotype is read from fails a QC gate at the ROI: none is
+          resolved, so no embryo is called at this indication. */}
+      {embryoClass.diseaseHaplotypeWithheld && (
+        <InfoTip className="segregation-warning" label={embryoClass.diseaseHaplotypeWithheld}>
+          ⚠ reference markers
         </InfoTip>
       )}
       {/* The phasing QC at the ROI does not meet its thresholds, or was not counted: a warning
@@ -195,6 +207,16 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
           ⚠ {BLOCKS_OUTDATED_WARNING}
         </p>
       ) : null}
+      {/* A member an indication's disease haplotype is read from fails a QC gate at its ROI: no
+          embryo is called there. */}
+      {indications.map((indication) => {
+        const withheld = analysis && diseaseHaplotypeWithheldWarning(analysis, indication);
+        return withheld ? (
+          <p className="status-note status-note--warning" role="note" key={indication.position}>
+            ⚠ {indication.label}: {withheld}
+          </p>
+        ) : null;
+      })}
       {analysis && !indications.length ? (
         <p className="dashboard-link-note">The family has no indication, so no embryo is called.</p>
       ) : null}

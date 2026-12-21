@@ -81,6 +81,16 @@ def _model(samples: list[dict[str, Any]], members: list[dict[str, Any]], entry: 
     )
 
 
+def _call_embryos(
+    *, members: list[dict[str, Any]], samples: list[dict[str, Any]], inheritance_model: str, region: calls.Region
+) -> tuple[calls.DiseaseModel, list[calls.EmbryoCall]]:
+    """The disease haplotype the members resolve, and each embryo's call against it."""
+    model = calls.infer_disease_haplotypes(
+        samples=samples, members=members, inheritance_model=inheritance_model, region=region
+    )
+    return model, calls.call_embryos(model=model, members=members, samples=samples, region=region)
+
+
 def _assert_answers(samples: list[dict[str, Any]], members: list[dict[str, Any]], entry: dict[str, Any]) -> None:
     """The ``entry``'s model and calls (a case, or an indication of one) from these members."""
     model = _model(samples, members, entry)
@@ -139,6 +149,29 @@ def test_read_with_the_members_own_statuses_a_family_with_several_indications_is
     )
 
 
+def test_the_disease_haplotype_is_read_from_the_members_each_model_names() -> None:
+    # The members whose blocks the analysis also holds to the embryos' marker gates.
+    members = [
+        {"sample_id": "FATHER", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "MOTHER", "clinical_status": "unaffected", "sex": "female", "carrier_status": "carrier",
+         "carrier_type": "obligate"},
+        {"sample_id": "PROBAND", "clinical_status": "affected", "sex": "female"},
+        {"sample_id": "SIBLING", "clinical_status": "unaffected", "sex": "male", "carrier_status": "not_carrier"},
+        {"sample_id": "EMB1", "role": "embryo", "clinical_status": "unknown", "sex": "female"},
+    ]
+
+    def named(rows: list[dict[str, Any]], mode: calls.Mode) -> list[str]:
+        return [str(member["sample_id"]) for member in calls.reference_members(rows, mode)]
+
+    dominant = ["FATHER", "MOTHER", "PROBAND", "SIBLING"]
+    assert named(members, "dominant") == named(members, "x_linked_dominant") == dominant
+    assert named(members, "recessive") == ["FATHER", "PROBAND"]
+    assert named(members, "x_linked_recessive") == ["FATHER"]
+    # Without an affected male, the affected females.
+    assert named(members[1:], "x_linked_recessive") == ["PROBAND"]
+    assert named(members, "unknown") == []
+
+
 # --- The embryos, and what their calls rest on ----------------------------------------
 
 REGION = Region("1", 1_000_000, 1_001_000)
@@ -176,7 +209,7 @@ def _by_sample(embryos: list[calls.EmbryoCall]) -> dict[str, calls.EmbryoCall]:
 
 
 def test_each_embryo_is_called_against_the_shared_dominant_haplotype() -> None:
-    model, embryos = calls.call_embryos(
+    model, embryos = _call_embryos(
         members=DOMINANT_MEMBERS, samples=DOMINANT_SAMPLES, inheritance_model="AD", region=REGION
     )
     out = _by_sample(embryos)
@@ -208,7 +241,7 @@ def test_an_embryo_without_its_own_haplotype_over_the_roi_is_uninformative_for_m
             "segments": [_block("0", "1", end=900_000), _block("0", "1", start=1_100_000)],
         },
     ]
-    out = _by_sample(calls.call_embryos(members=members, samples=samples, inheritance_model="AD", region=REGION)[1])
+    out = _by_sample(_call_embryos(members=members, samples=samples, inheritance_model="AD", region=REGION)[1])
 
     for sample in ("E_FLANK", "E_NONE"):
         assert out[sample].assessment == calls.Assessment("uninformative", roi_not_covered=True)
@@ -225,7 +258,7 @@ def test_no_resolved_disease_haplotype_makes_every_embryo_uninformative_for_that
         {"sample": "PROBAND", "segments": [_block("1", "1")]},
         {"sample": "E1", "segments": [_block("1", "0")]},
     ]
-    model, embryos = calls.call_embryos(members=members, samples=samples, inheritance_model="AD", region=REGION)
+    model, embryos = _call_embryos(members=members, samples=samples, inheritance_model="AD", region=REGION)
 
     assert model.informative is False
     # The reason is the unresolved disease haplotype, not the embryo's data.
@@ -252,7 +285,7 @@ def test_an_x_linked_embryo_of_unrecorded_sex_gets_both_calls() -> None:
         {"sample": "E_RISK", "segments": [x_block("1")]},
         {"sample": "E_CLEAR", "segments": [x_block("0")]},
     ]
-    out = _by_sample(calls.call_embryos(members=members, samples=samples, inheritance_model="XLR", region=region)[1])
+    out = _by_sample(_call_embryos(members=members, samples=samples, inheritance_model="XLR", region=region)[1])
 
     assert out["E_RISK"].assessment == calls.Assessment(
         "affected_or_at_risk", sex_dependent=calls.SexDependentCall("affected_or_at_risk", "carrier")
@@ -294,7 +327,7 @@ X_REGION = Region("X", 1_000_000, 1_001_000)
 
 
 def test_a_dominant_call_reads_the_side_the_disease_haplotype_is_on() -> None:
-    _, embryos = calls.call_embryos(
+    _, embryos = _call_embryos(
         members=DOMINANT_MEMBERS, samples=DOMINANT_SAMPLES, inheritance_model="AD", region=REGION
     )
     # The father's side alone, whatever the call: the mother's side is not read.
@@ -313,7 +346,7 @@ def test_a_recessive_call_reads_both_sides() -> None:
         {"sample": "INDEX", "segments": [_block("1", "1")]},
         {"sample": "E1", "segments": [_block("1", "0")]},
     ]
-    model, embryos = calls.call_embryos(members=members, samples=samples, inheritance_model="AR", region=REGION)
+    model, embryos = _call_embryos(members=members, samples=samples, inheritance_model="AR", region=REGION)
     assert {signature.kind for signature in model.signatures} == {"recessive-paternal", "recessive-maternal"}
     assert (embryos[0].assessment.state, embryos[0].sides) == ("carrier", ("paternal", "maternal"))
 
@@ -332,7 +365,7 @@ def test_a_son_on_his_one_x_reads_his_mothers_side_and_a_daughter_her_fathers_ri
         {"sample": "E_DAUGHTER", "segments": [_x_block("1", "1")]},
         {"sample": "E_SON", "segments": [_x_block("?", "0")]},
     ]
-    model, embryos = calls.call_embryos(members=members, samples=samples, inheritance_model="XLD", region=X_REGION)
+    model, embryos = _call_embryos(members=members, samples=samples, inheritance_model="XLD", region=X_REGION)
     assert [(signature.origin, signature.kind) for signature in model.signatures] == [("paternal", "x-linked")]
     out = _by_sample(embryos)
     assert (out["E_DAUGHTER"].assessment.state, out["E_DAUGHTER"].sides) == ("affected_or_at_risk", ("paternal",))
@@ -356,7 +389,7 @@ def test_an_x_linked_recessive_call_of_unrecorded_sex_reads_the_sides_of_both_it
         {"sample": "E_DAUGHTER", "segments": [_x_block("0", "0")]},
         {"sample": "E_UNKNOWN", "segments": [_x_block("0", "0")]},
     ]
-    model, embryos = calls.call_embryos(members=members, samples=samples, inheritance_model="XLR", region=X_REGION)
+    model, embryos = _call_embryos(members=members, samples=samples, inheritance_model="XLR", region=X_REGION)
     assert {signature.origin for signature in model.signatures} == {"paternal", "maternal"}
     sides = {embryo.sample: embryo.sides for embryo in embryos}
     assert sides == {
