@@ -577,7 +577,8 @@ async def get_variant_carriers(
             FROM {_carriers_table(scope)}
             WHERE key = %(key)s AND hasAny(projects, %(project_guids)s)
             """,
-            {"key": variant_key, "project_guids": tuple(scope.project_ids)},
+            # A list: ``hasAny`` takes an array, and a tuple binds as a tuple, or as one string.
+            {"key": variant_key, "project_guids": list(scope.project_ids)},
         )
         xpos_values = tuple(sorted({int(row[0]) for row in carrier_positions or []}))
     if not xpos_values:
