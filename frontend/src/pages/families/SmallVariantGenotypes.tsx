@@ -7,7 +7,6 @@ import FamilyGenotypeGrid, {
   type GenotypeTone,
 } from './FamilyGenotypeGrid';
 import { niptGenotypeEntries, type NiptTrio } from './niptGenotypes';
-import { formatScore } from './smallVariantResultUtils';
 import type { FamilyMember, SmallVariant } from './smallVariantTypes';
 import { useHoverPopover } from './useHoverPopover';
 
@@ -15,7 +14,7 @@ const GENOTYPE_COLUMNS: GenotypeColumn[] = [
   {
     key: 'qual',
     label: 'QUAL',
-    hint: "The call's QUAL: the confidence of the VCF record this member's call is read from (Phred-scaled). A callset of several samples writes one QUAL per site, the same for each of them",
+    hint: "The call's QUAL: the confidence of the VCF record this member's call is read from (Phred-scaled), rounded down to a whole number. A callset of several samples writes one QUAL per site, the same for each of them",
     numeric: true,
   },
   {
@@ -70,7 +69,9 @@ const ownGenotypeRow = (variant: SmallVariant, member: FamilyMember): GenotypeRo
     tone: ZYGOSITY_TONE[genotypeZygosity(gt === '—' ? '' : gt)],
     call: gt,
     values: {
-      qual: formatScore(genotype?.qual, 1),
+      // Rounded down, so a QUAL shown as 50 is at least 50 and never reads as passing a cut-off
+      // the call missed; its decimals carry nothing for a review.
+      qual: genotype?.qual != null ? Math.floor(genotype.qual) : '—',
       gq: genotype?.gq ?? '—',
       dp: typeof depth === 'number' ? depth : '—',
       ad: adText,

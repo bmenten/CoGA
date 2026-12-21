@@ -1144,7 +1144,7 @@ describe('SmallVariantCards', () => {
     );
   });
 
-  it("shows each member's QUAL in the genotypes, not the site's, and opens SpliceAI's value in SpliceAI Lookup", () => {
+  it("shows each member's QUAL in the genotypes, not the site's, rounded down, and opens SpliceAI's value in SpliceAI Lookup", () => {
     const { container } = renderCards(
       <SmallVariantCards
         variants={[
@@ -1161,7 +1161,8 @@ describe('SmallVariantCards', () => {
             qual: 523.61,
             spliceai_max: 0.62,
             genotypes: [
-              genotype({ sample: 'P1', gt: '0/1', gq: 60, qual: 48.27 }),
+              // Below a QUAL-50 cut-off, so shown as 49, never as 50.
+              genotype({ sample: 'P1', gt: '0/1', gq: 60, qual: 49.96 }),
               genotype({ sample: 'M1', gt: '0/1', gq: 99, qual: 523.61 }),
             ],
           }),
@@ -1184,8 +1185,8 @@ describe('SmallVariantCards', () => {
     const variantColumn = screen.getByRole('region', { name: 'Variant' });
     expect(within(variantColumn).queryByText('QUAL')).not.toBeInTheDocument();
     const lines = Array.from(container.querySelectorAll<HTMLElement>('.variant-card-gtline'));
-    expect(within(lines[0]).getByText('48.3')).toHaveClass('variant-card-gtline-metric');
-    expect(within(lines[1]).getByText('523.6')).toBeInTheDocument();
+    expect(within(lines[0]).getByText('49')).toHaveClass('variant-card-gtline-metric');
+    expect(within(lines[1]).getByText('523')).toBeInTheDocument();
     const spliceAi = screen.getByRole('link', { name: '0.62' });
     expect(spliceAi).toHaveAttribute('href', 'https://spliceailookup.broadinstitute.org/#variant=1-100-G-A&hg=38');
     expect(spliceAi).toHaveAttribute('target', '_blank');
