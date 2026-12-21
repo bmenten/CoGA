@@ -96,10 +96,12 @@ async def _families_by_bucket() -> tuple[str, str, str]:
         f"SELECT family_guid, {FAMILY_BUCKET_PARTITION} FROM (SELECT arrayJoin(%(families)s) AS family_guid)",
         {"families": candidates},
     )
-    bucket = {str(family): int(value) for family, value in rows}
-    deleted = candidates[0]
-    neighbour = next(family for family in candidates[1:] if bucket[family] == bucket[deleted])
-    outside = next(family for family in candidates[1:] if bucket[family] != bucket[deleted])
+    by_bucket: dict[int, list[str]] = {}
+    for family, value in rows:
+        by_bucket.setdefault(int(value), []).append(str(family))
+    # 200 families in 32 buckets: some bucket holds two of them, whatever the UUIDs drawn.
+    deleted, neighbour = next(families for families in by_bucket.values() if len(families) > 1)[:2]
+    outside = next(family for families in by_bucket.values() if deleted not in families for family in families)
     return deleted, neighbour, outside
 
 
