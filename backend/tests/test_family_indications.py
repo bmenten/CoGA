@@ -374,7 +374,7 @@ def test_the_editor_saves_the_list_looked_up_on_the_assembly_and_audits_it(monke
     assert (event["action"], event["family_identifier"], event["summary"]) == (
         family_indication_writer.INDICATIONS_ACTION, "FAM1", "Indications set by the indication editor: CFTR",
     )
-    assert event["before"] == [] and event["after"][0]["label"] == "CFTR"
+    assert event["before"] == {"indications": []} and event["after"]["indications"][0]["label"] == "CFTR"
     assert event["metadata"] == {"source": "editor"}
     assert session.commits == 1
 

@@ -45,9 +45,9 @@ async def set_family_indications(
 ) -> None:
     """Make ``indications`` the family's, in that order, in the caller's transaction, and record
     on its clinical audit trail the list it held (``before``, as the caller read it) and the one it
-    holds now, with ``source``. A change that leaves the list as it was records nothing, as an
-    unchanged re-save of a review does not: an update import that names the same indications
-    writes no event."""
+    holds now (each as ``{"indications": [...]}``), with ``source``. A change that leaves the list
+    as it was records nothing, as an unchanged re-save of a review does not: an update import that
+    names the same indications writes no event."""
     await _write_indications(session, family_uuid, indications)
     held = [indication.model_dump(mode="json") for indication in before]
     after = await read_family_indications(session, family_uuid)
@@ -68,8 +68,8 @@ async def set_family_indications(
             if after
             else f"Indications cleared by {_SOURCE_NAMES[source]}"
         ),
-        before=held,
-        after=holds,
+        before={"indications": held},
+        after={"indications": holds},
         metadata={"source": source},
     )
 

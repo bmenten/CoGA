@@ -220,8 +220,8 @@ def test_the_import_records_the_change_and_names_an_indication_it_removed(
         "family_indications_set", "FAM001", "admin", "admin-1",
     )
     assert event["summary"].startswith("Indications set by an import: ")
-    assert [item["label"] for item in event["before"]] == ["CFTR", "Disorder B"]
-    assert [item["label"] for item in event["after"]] == ["CFTR"]
+    assert [item["label"] for item in event["before"]["indications"]] == ["CFTR", "Disorder B"]
+    assert [item["label"] for item in event["after"]["indications"]] == ["CFTR"]
     assert event["metadata"] == {"source": "import"}
 
 

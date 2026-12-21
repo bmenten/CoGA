@@ -55,7 +55,8 @@ async def _indication_events(family_id: str) -> list[tuple[str, str, int, int]]:
         rows = (
             await session.execute(
                 text(
-                    "SELECT metadata ->> 'source', summary, jsonb_array_length(before), jsonb_array_length(after) "
+                    "SELECT metadata ->> 'source', summary, jsonb_array_length(before -> 'indications'), "
+                    "jsonb_array_length(after -> 'indications') "
                     "FROM clinical_audit_events WHERE family_identifier = :family_id "
                     "AND action = 'family_indications_set' ORDER BY created_at, id"
                 ),
@@ -168,6 +169,7 @@ async def _collect() -> dict[str, Any]:
         out["saved"] = capture(await ac.put(indications, json=_saved(family)))
         out["rows_after_save"] = await _rows()
         out["events"] = await _indication_events(FAMILY)
+        out["trail"] = capture(await ac.get(f"/api/families/{FAMILY}/clinical-audit", params={"limit": 50}))
 
         out["ped"] = capture(
             await ac.post(
@@ -217,5 +219,10 @@ def test_each_change_of_the_indications_is_on_the_clinical_audit_trail(snap: dic
     # The first save. The refused one changes nothing, and the save after the sibling's removal
     # stores the list as it reads: neither is a change.
     assert snap["events"] == [("editor", "Indications set by the indication editor: Disorder", 0, 1)]
+    # The family's trail serves the event, with the indications before and after.
+    assert snap["trail"]["status"] == 200, snap["trail"]["text"]
+    [served] = [event for event in snap["trail"]["json"]["events"] if event["action"] == "family_indications_set"]
+    assert served["before"] == {"indications": []}
+    assert [item["label"] for item in served["after"]["indications"]] == ["Disorder"]
     assert snap["ped"]["status"] == 200, snap["ped"]["text"]
     assert snap["ped_events"] == [("ped_upload", "Indications set by a PED upload: Indication", 0, 1)]
