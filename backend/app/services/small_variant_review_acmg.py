@@ -27,7 +27,7 @@ from .clinvar_coga import clinvar_coga_by_id, clinvar_coga_read
 from .data_scope import is_mitochondrial_chromosome
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
 from .hash_chain import jsonb_float
-from .review_pg_utils import _json_payload, _read_stored_classification
+from .review_pg_utils import _json_payload, _normalize_tags, _read_stored_classification
 
 # The consequence a small-variant classification rests on, read from its primary transcript:
 # the consequence term(s) the criteria for a null, missense, synonymous or length-changing
@@ -168,6 +168,32 @@ def _normalize_acmg_payload(
         "vus_tier": acmg_points.vus_tier_for_points(point_total, class_key),
     }
     return blob, point_total, class_key
+
+
+def _accepts_a_criterion(acmg: Mapping[str, Any]) -> bool:
+    return any(criterion["accepted"] for criterion in acmg["criteria"])
+
+
+def with_acmg_tier_tag(tags: Sequence[str], acmg: Mapping[str, Any] | None) -> list[str]:
+    """``tags`` with the VUS tier tag of the review's ACMG classification in place of any sent:
+    its tier's for a VUS that accepts a criterion, else none. The tier is the classification's
+    points, which no tag a client sends changes."""
+    kept = [tag for tag in tags if tag not in acmg_points.VUS_TIER_TAGS.values()]
+    tier = acmg["vus_tier"] if acmg is not None and _accepts_a_criterion(acmg) else None
+    return _normalize_tags([*kept, acmg_points.VUS_TIER_TAGS[tier]] if tier else kept)
+
+
+def classified_by_acmg(
+    tags: Sequence[str], acmg: Mapping[str, Any] | None, acmg_class: str | None
+) -> tuple[str | None, list[str]]:
+    """The class text and the tags a save of an ACMG classification gives its review: the class
+    its accepted criteria give (``acmg_class``), by its label and its class tag, with its VUS tier
+    tag, beside the tags sent that are neither; no class when it accepts no criterion. As the
+    classification dialog sends them, but the class is the server's, as its points are."""
+    kept = [tag for tag in tags if tag not in acmg_points.CLASS_LABELS]
+    if acmg is None or acmg_class is None or not _accepts_a_criterion(acmg):
+        return None, with_acmg_tier_tag(kept, None)
+    return acmg_points.CLASS_LABELS[acmg_class], with_acmg_tier_tag([*kept, acmg_class], acmg)
 
 
 def _json_or_none(value: Any) -> str | None:

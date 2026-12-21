@@ -140,6 +140,11 @@ CLASS_LABELS: dict[str, str] = {
     "acmg_class_2": "Likely benign - class 2",
     "acmg_class_1": "Benign - class 1",
 }
+# The review tag of each VUS temperature tier (:func:`vus_tier_for_points`), the frontend's
+# ACMG_VUS_TIER_TAG_BY_TIER.
+VUS_TIER_TAGS: dict[str, str] = {
+    tier: f"acmg_vus_{tier}" for tier in ("hot", "warm", "tepid", "cool", "cold", "ice_cold")
+}
 
 
 def is_valid_code(code: str) -> bool:

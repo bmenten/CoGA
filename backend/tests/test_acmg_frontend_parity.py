@@ -358,6 +358,10 @@ def test_the_class_labels_and_the_classification_tags_are_in_sentence_case_as_th
         "acmg_vus_ice_cold": "VUS — ice cold",
     }
     assert {key: built_in[key] for key in vus_tier_tags} == vus_tier_tags
+    # The server sets a review's tier tag as the dialog does (``small_variant_review_acmg``).
+    assert acmg_points.VUS_TIER_TAGS == _ts_record(
+        SMALL_VARIANT_TAGS_TS, "export const ACMG_VUS_TIER_TAG_BY_TIER: Record<AcmgVusTier, string>"
+    )
     labels = [*built_in.values(), *acmg_points.CLASS_LABELS.values(), *cnv_acmg_points.CLASS_LABELS.values()]
     assert [label for label in labels if not _in_sentence_case(label)] == []
 
