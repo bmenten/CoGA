@@ -154,9 +154,12 @@ the run of sites on the other homolog that outnumbers the block's by the most, a
 (`haplotype_phase_correction.find_phase_swaps`). Where as many children's stretches overlap as a
 phase switch needs (`required_switching_children`), and as many overlapping ones are not expected
 by chance (`expected_chance_clusters` on the stretches' starts), the parent's phase is swapped back
-over it by two corrections: one at the earliest start of their stretches, one at the earliest of
-their ends. A stretch one child reads through alone (noise, or two crossovers close together) stays
-its own.
+over it by two corrections: one at the earliest start of their stretches, one just after the last
+site any of them reads through, so that it covers all of them. A child that crossed over inside the
+swap reads through only the part on one side of its crossover, so its stretch starts later or ends
+earlier than the others': the swap is still swapped back over its whole length, and that child's
+crossover is read where it lies. A stretch one child reads through alone (noise, or two crossovers
+close together) stays its own.
 
 The children's blocks, which read through the swap, stay as they are. The raw markers, the lineage
 colouring and the matching of a relative read the parent's phase swapped back, so they agree with

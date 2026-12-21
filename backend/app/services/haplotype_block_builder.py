@@ -866,8 +866,7 @@ class HaplotypeBlockBuilder:
         """For each of the couple's children with ``PHASE_SWITCH_MIN_CHILD_MARKERS`` sites on
         ``side``, as its blocks read the homolog it inherited there: where it switches, the
         stretches it reads through (``read_through_stretches``, as the position of a
-        stretch's first site and of the first site after it), and the stretch its sites
-        cover."""
+        stretch's first site and one past its last), and the stretch its sites cover."""
         switches: dict[str, list[int]] = {}
         stretches: dict[str, list[tuple[int, int]]] = {}
         extents: dict[str, int] = {}
@@ -882,9 +881,8 @@ class HaplotypeBlockBuilder:
             segments = homolog_segments(homologs)
             # The first segment is the chromosome's first homolog, not a switch.
             switches[sample_name] = [record.positions[sites[offset]] for offset, _ in segments[1:]]
-            # A stretch that reaches the child's last site ends just after it.
             stretches[sample_name] = [
-                (record.positions[sites[first]], record.positions[sites[stop]] if stop < len(sites) else last + 1)
+                (record.positions[sites[first]], record.positions[sites[stop - 1]] + 1)
                 for first, stop in read_through_stretches(homologs, segments, min_sites=PHASE_SWAP_MIN_SITES)
             ]
             extents[sample_name] = last - record.positions[sites[0]]

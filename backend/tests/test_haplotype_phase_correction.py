@@ -100,8 +100,8 @@ def test_a_childs_own_crossover_next_to_the_phase_switch_is_left_alone() -> None
 
 
 def test_children_reading_through_one_stretch_are_read_as_a_short_swap() -> None:
-    # Each child's stretch is bounded by its own first site read on the other homolog and its
-    # first site back: the swap runs from the earliest start to the earliest end.
+    # Each child's stretch runs from its own first site read on the other homolog to one past
+    # its last: the swap covers them all, from the earliest start to the latest end.
     children = ["E1", "E2", "E3", "E4", "E5"]
     stretches = {
         "E1": [(30 * MB, 30 * MB + 400_000), (90 * MB, 90 * MB + 50_000)],  # the second is E1's own
@@ -115,7 +115,22 @@ def test_children_reading_through_one_stretch_are_read_as_a_short_swap() -> None
 
     assert found == [
         PhaseSwitch(position=30 * MB, end=30 * MB + 20_000, children_switching=5),
-        PhaseSwitch(position=30 * MB + 390_000, end=30 * MB + 420_000, children_switching=5),
+        PhaseSwitch(position=30 * MB + 420_000, end=30 * MB + 420_000, children_switching=5),
+    ]
+
+
+def test_a_child_that_crossed_over_inside_a_short_swap_does_not_cut_it_short() -> None:
+    # E2 crossed over 100 kb into the swap: it reads through only the part before its
+    # crossover. The swap still ends where the others' stretches do.
+    children = ["E1", "E2", "E3", "E4", "E5"]
+    stretches = {child: [(30 * MB, 30 * MB + 400_000)] for child in children}
+    stretches["E2"] = [(30 * MB, 30 * MB + 100_000)]
+
+    found = find_phase_swaps(stretches, informative_children=5, extents_by_child=_extents(children))
+
+    assert [(switch.position, switch.children_switching) for switch in found] == [
+        (30 * MB, 5),
+        (30 * MB + 400_000, 5),
     ]
 
 
@@ -132,7 +147,7 @@ def test_each_short_swap_on_a_chromosome_is_read_with_its_own_stretches() -> Non
 
     assert [(switch.position, switch.children_switching) for switch in found] == [
         (30 * MB, 5),
-        (30 * MB + 200_000, 5),
+        (30 * MB + 200_003, 5),  # E4's, the latest end
         (80 * MB, 4),
         (80 * MB + 100_000, 4),
     ]
@@ -356,8 +371,25 @@ def test_a_short_swap_in_the_fathers_phase_is_swapped_back_and_the_blocks_read_t
     into, back = builder.phase_corrections
     assert all((c.parent, c.side, c.chrom, c.children_switching, c.children) == ("F", "father", "1", 5, 5) for c in (into, back))
     assert 20 * MB <= into.position < 20 * MB + 50_000
-    assert 21 * MB <= back.position < 21 * MB + 50_000
+    assert 21 * MB - 50_000 < back.position <= 21 * MB
     assert len(_paternal_switches(rows, "E3")) == 1
+    assert all(_paternal_switches(rows, embryo) == [] for embryo in EMBRYOS if embryo != "E3")
+
+
+def test_an_embryo_that_crossed_over_inside_a_short_swap_keeps_its_crossover_there() -> None:
+    # E3 crosses over 300 kb into the swap: its blocks switch at the swap's end, where that
+    # costs fewer sites, and read through only the part before its crossover. The swap is
+    # swapped back over its whole length all the same, so E3's crossover is read where it is.
+    builder = _builder()
+    _simulate(builder, phase_switch_at=None, crossover=("E3", 20 * MB + 300_000), phase_swap=(20 * MB, 21 * MB))
+
+    rows = builder.finish()
+
+    into, back = builder.phase_corrections
+    assert 20 * MB <= into.position < 20 * MB + 50_000
+    assert 21 * MB - 50_000 < back.position <= 21 * MB
+    [switch] = _paternal_switches(rows, "E3")
+    assert abs(switch - (20 * MB + 300_000)) < 50_000, switch
     assert all(_paternal_switches(rows, embryo) == [] for embryo in EMBRYOS if embryo != "E3")
 
 
