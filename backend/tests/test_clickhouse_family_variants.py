@@ -70,7 +70,7 @@ from backend.app.services.clickhouse_variant_rows import _annotation_columns
 from backend.tests._segregation_flags import flag, members_of, one_sample_people
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._gene_total_fakes import gene_total_from
-from backend.tests._sv_fakes import place_svs_in_genes
+from backend.tests._sv_fakes import count_embryos_of, place_svs_in_genes
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_family_ranking
 from backend.app.services import small_variant_called_samples
@@ -1073,6 +1073,7 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map",
         fake_get_review_map,
     )
+    count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map",
         fake_fetch_cytoband_map,
     )
@@ -1168,6 +1169,7 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
 
     patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
+    count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", locations)
     patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", nothing)
@@ -1296,6 +1298,7 @@ async def _run_non_native_structural_page(
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map",
         fake_get_review_map,
     )
+    count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map",
         fake_fetch_cytoband_map,
     )
@@ -2895,6 +2898,7 @@ async def test_prioritized_structural_variants_tie_order_is_deterministic(
         patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
         patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _empty_set)
         patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _empty)
+        count_embryos_of(monkeypatch)
         patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
         place_svs_in_genes(monkeypatch, {})
         page = await _prioritized_structural_variants_page(
@@ -2978,6 +2982,7 @@ async def test_a_reported_sv_beyond_the_candidate_cap_is_still_found(
     patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _callset_fetch(callset, seen))
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _reported)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _empty)
+    count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
     # The assembly holds no transcripts, for the page and for the ranking.
@@ -3016,6 +3021,7 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
     )
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _none)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _empty)
+    count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _empty)
     patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", _none)

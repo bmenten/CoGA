@@ -468,7 +468,7 @@ async def get_family_structural_variants_page(
         # structural-variants workspace.
         exists = await _family_has_structural_variants(context)
         return VariantPage(total=1 if exists else 0, variants=[], summary={})
-    recurrent_keys = await _recurrent_structural_variant_keys(context, filters)
+    recurrent_keys = await _recurrent_structural_variant_keys(session, context, filters)
     if prioritize and not track_mode:
         ranked = await _prioritized_structural_variants_page(
             session,

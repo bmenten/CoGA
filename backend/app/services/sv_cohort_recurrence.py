@@ -20,7 +20,10 @@ direction only its copy numbers state, is matched with another CNV.
 Every caller counts, whatever its technology, and every family on the assembly, in every
 project, the user's or not, a family stored under two projects once: only the counts are
 shown, never which families (the owner's decisions of 2026-12-01). A family carries the SV when
-a sample of theirs has an alt call of it; the family searched counts nothing.
+a sample of theirs has an alt call of it; the family searched counts nothing, and neither does
+an embryo (``uncounted_carrier``, the owner's decision of 2026-12-21): an embryo's aneuploidy or
+large CNV says nothing about an SV being common, and PGT families' embryos would otherwise hide
+a proband's matching call from a list that leaves out SVs many families carry.
 
 The other families' SVs are read from ``SV/cohort_sites`` (``cohort_site_rows``): one row per
 family, SV and span, of the SVs a sample of the family carries, with the samples that carry it
@@ -63,6 +66,16 @@ COHORT_SITE_COLUMNS = (
     "mate_pos",
     "carriers",
 )
+
+
+def uncounted_carrier(family_guid: str, sample: str) -> str:
+    """A sample whose calls count for no family, an embryo, as the count names it: its family's id
+    and its own, a tab between them, which a sample id never holds (``family_identifiers``)."""
+    return f"{family_guid}\t{sample}"
+
+
+# The carriers of a site that count: those ``uncounted_carrier`` does not name.
+_COUNTED = "arrayFilter(sample -> concat(family_guid, '\\t', sample) NOT IN %(sv_recurrence_uncounted)s, carriers)"
 
 
 def _bind_rule(params: dict[str, Any]) -> None:
@@ -183,12 +196,16 @@ def cohort_site_rows(assembly_name: str, family_rows: Sequence[str], *, params: 
     """
 
 
-def _matches(assembly_name: str, family_rows: Sequence[str], *, params: dict[str, Any]) -> str:
+def _matches(
+    assembly_name: str, family_rows: Sequence[str], *, uncounted: Sequence[str], params: dict[str, Any]
+) -> str:
     """The pairs of an SV of the family that ``family_rows`` keeps (clauses on the entries rows
     ``e``, binding ``family_guid``) and another family's call of it, alias ``p``: the family's
-    SV ``key``, the other ``family`` and the samples of theirs that carry it (``carriers``),
-    which a query reads only when it counts the samples."""
+    SV ``key``, the other ``family`` and the samples of theirs that carry it and count
+    (``carriers``, none that ``uncounted`` names), which a query reads only when it counts the
+    samples. A family none of whose carriers count does not carry it."""
     _bind_rule(params)
+    params["sv_recurrence_uncounted"] = sorted(uncounted)
     sites = _structural_table_name(assembly_name, "cohort_sites")
     targets = f"""
         SELECT key, sv_chrom, sv_kind, sv_first, sv_last, mate_chrom, mate_pos,
@@ -201,30 +218,31 @@ def _matches(assembly_name: str, family_rows: Sequence[str], *, params: dict[str
         ARRAY JOIN {_BIN_KEYS} AS bin_key
     """
     others = f"""
-        SELECT chrom, kind, width, bin, first_pos, last_pos, family_guid, mate_chrom, mate_pos, carriers
+        SELECT chrom, kind, width, bin, first_pos, last_pos, family_guid, mate_chrom, mate_pos,
+               {_COUNTED} AS counted
         FROM {sites}
         WHERE (chrom, kind, width, bin) IN (SELECT sv_chrom, sv_kind, sv_width, sv_bin FROM ({targets}))
           AND family_guid != %(family_guid)s
     """
     return f"""
         (
-            SELECT t.key AS key, o.family_guid AS family, o.carriers AS carriers
+            SELECT t.key AS key, o.family_guid AS family, o.counted AS carriers
             FROM ({others}) AS o
             INNER JOIN ({targets}) AS t
               ON o.chrom = t.sv_chrom AND o.kind = t.sv_kind AND o.width = t.sv_width AND o.bin = t.sv_bin
-            WHERE {_NEAR} AND {_SAME_MATE}
+            WHERE notEmpty(o.counted) AND {_NEAR} AND {_SAME_MATE}
         ) AS p
     """
 
 
 def structural_recurrence_counts(
-    assembly_name: str, family_rows: Sequence[str], *, params: dict[str, Any]
+    assembly_name: str, family_rows: Sequence[str], *, uncounted: Sequence[str], params: dict[str, Any]
 ) -> str:
     """A query of ``(key, other_families, other_samples)``: for each SV of the family that
     ``family_rows`` keeps (clauses on the entries rows ``e``, binding ``family_guid``) and that
-    another family carries, how many other families and how many of their samples carry it.
-    An SV no other family carries has no row."""
-    matches = _matches(assembly_name, family_rows, params=params)
+    another family carries, how many other families and how many of their samples carry it,
+    none that ``uncounted`` names counted. An SV no other family carries has no row."""
+    matches = _matches(assembly_name, family_rows, uncounted=uncounted, params=params)
     return f"""
         SELECT
             p.key AS key,
@@ -236,13 +254,18 @@ def structural_recurrence_counts(
 
 
 def recurrent_structural_variant_keys(
-    assembly_name: str, family_rows: Sequence[str], max_other_families: int, *, params: dict[str, Any]
+    assembly_name: str,
+    family_rows: Sequence[str],
+    max_other_families: int,
+    *,
+    uncounted: Sequence[str],
+    params: dict[str, Any],
 ) -> str:
     """A query of the ``key`` of each SV of the family that ``family_rows`` keeps (clauses on the
     entries rows ``e``, binding ``family_guid``) that more than ``max_other_families`` other
-    families carry: what the search's ``max_other_families`` leaves out. It counts the families
-    alone, so it reads no samples."""
-    matches = _matches(assembly_name, family_rows, params=params)
+    families carry, none that ``uncounted`` names counted: what the search's
+    ``max_other_families`` leaves out. It counts the families alone."""
+    matches = _matches(assembly_name, family_rows, uncounted=uncounted, params=params)
     params["sv_recurrence_max_families"] = max_other_families
     return f"""
         SELECT p.key AS key

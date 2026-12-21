@@ -46,7 +46,7 @@ from backend.app.services.variant_prioritization import (
     priority_order_key,
 )
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
-from backend.tests._sv_fakes import gene_overlap, gene_reference, place_svs_in_genes
+from backend.tests._sv_fakes import count_embryos_of, gene_overlap, gene_reference, place_svs_in_genes
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_family_panels
 from backend.app.services import clickhouse_family_small_items
@@ -362,6 +362,7 @@ async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantP
     patch_family_variant_name(monkeypatch, "score_genes_for_hpo", _phenotype_scores)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     # Each over the exons of its gene; the novel gene LoF-intolerant.
     place_svs_in_genes(

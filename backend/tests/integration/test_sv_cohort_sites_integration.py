@@ -25,6 +25,7 @@ job sets it.
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from typing import Any
 from uuid import uuid4
 
@@ -108,6 +109,7 @@ def test_the_cohort_sites_count_as_the_entries_do_through_every_write() -> None:
     family_rows = ["e.family_guid = %(family_guid)s", "e.sign = 1"]
 
     async def counts(read: Any, family: str) -> dict[int, tuple[int, int]]:
+        # The table holds what the entries hold, whoever's calls the count leaves out: none here.
         params: dict[str, Any] = {"family_guid": family}
         rows = await execute_clickhouse(
             f"SELECT key, other_families, other_samples FROM ({read(_ASSEMBLY, family_rows, params=params)})", params
@@ -116,7 +118,7 @@ def test_the_cohort_sites_count_as_the_entries_do_through_every_write() -> None:
 
     async def left_out(family: str, max_other_families: int) -> set[int]:
         params: dict[str, Any] = {"family_guid": family}
-        keys = recurrent_structural_variant_keys(_ASSEMBLY, family_rows, max_other_families, params=params)
+        keys = recurrent_structural_variant_keys(_ASSEMBLY, family_rows, max_other_families, uncounted=(), params=params)
         return {int(key) for (key,) in await execute_clickhouse(keys, params)}
 
     async def left_out_by_oracle(family: str, max_other_families: int) -> set[int]:
@@ -134,7 +136,7 @@ def test_the_cohort_sites_count_as_the_entries_do_through_every_write() -> None:
         another family carries."""
         matched = 0
         for name, family in uuids.items():
-            read = await counts(structural_recurrence_counts, family)
+            read = await counts(partial(structural_recurrence_counts, uncounted=()), family)
             expected = await counts(oracle.structural_recurrence_counts, family)
             assert read == expected, (step, name)
             for most in range(4):

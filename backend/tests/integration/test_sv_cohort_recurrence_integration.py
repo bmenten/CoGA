@@ -5,11 +5,13 @@ Two checks, in ClickHouse, on SVs written to the SV tables of an assembly of the
 * The count (``sv_cohort_recurrence.structural_recurrence_counts``) equals a count by the rule
   itself, pair by pair in Python, over seeded random SVs: spans from 50 bp to 5 Mb with ends
   moved around the 80 % overlap, insertions and breakends around 1 kb, their mates moved too,
-  each kind under its subtypes and its other names, carriers, non-carriers and no-calls. The
-  join only meets SVs in bins near each other: this shows it never misses a match.
+  each kind under its subtypes and its other names, carriers, non-carriers and no-calls, and
+  embryos, whose calls count for no family. The join only meets SVs in bins near each other:
+  this shows it never misses a match.
 * The SV search (``get_family_structural_variants_page``): each SV of the list, the ranked
   list and the export carries its count, the genome track none, and ``max_other_families``
-  leaves out an SV more other families carry, in the count and in the list alike.
+  leaves out an SV more other families carry, in the count and in the list alike; a family
+  whose only carriers are embryos does not carry it, and an embryo is no sample that does.
 
 Synthetic data only. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke``
 job sets it.
@@ -145,21 +147,31 @@ def test_the_count_matches_the_rule_pair_by_pair() -> None:
         delete_family_structural_variants,
         insert_structural_variant_records,
     )
-    from backend.app.services.sv_cohort_recurrence import structural_recurrence_counts
+    from backend.app.services.clickhouse_variant_records import StructuralVariantCall
+    from backend.app.services.sv_cohort_recurrence import structural_recurrence_counts, uncounted_carrier
 
     family, others = _random_cohort(seed=20261201)
     family_uuid = str(uuid4())
     other_uuids = {name: str(uuid4()) for name in others}
     project = str(uuid4())
+    # O2's and O5's embryo carries each of their SVs: where it is the only carrier, the family
+    # carries none, and it is never a sample that does.
+    for name in ("O2", "O5"):
+        for row in others[name]:
+            row.calls.append(StructuralVariantCall(sample="EMB1", gt="0/1", qual=30.0, read_support=10, filter="PASS"))
+    uncounted = [uncounted_carrier(other_uuids[name], "EMB1") for name in ("O2", "O5")]
+
+    def counted(record: Any) -> set[str]:
+        return _carriers(record) - {"EMB1"}
 
     expected: dict[str, tuple[int, int]] = {}
     for record in family:
         matching = [
             (name, other) for name, rows in others.items() for other in rows
-            if _carriers(other) and _same_sv(record, other)
+            if counted(other) and _same_sv(record, other)
         ]
         families = {name for name, _other in matching}
-        samples = {(name, sample) for name, other in matching for sample in _carriers(other)}
+        samples = {(name, sample) for name, other in matching for sample in counted(other)}
         if families:
             expected[record.variant_id] = (len(families), len(samples))
     # The seed leaves SVs matched by several families, by one and by none.
@@ -173,7 +185,9 @@ def test_the_count_matches_the_rule_pair_by_pair() -> None:
                 # One family under two projects counts once.
                 await insert_structural_variant_records(_ASSEMBLY, other_uuids[name], [project, str(uuid4())], rows)
             params: dict[str, Any] = {"family_guid": family_uuid}
-            counts = structural_recurrence_counts(_ASSEMBLY, ["e.family_guid = %(family_guid)s", "e.sign = 1"], params=params)
+            counts = structural_recurrence_counts(
+                _ASSEMBLY, ["e.family_guid = %(family_guid)s", "e.sign = 1"], uncounted=uncounted, params=params
+            )
             rows = await execute_clickhouse(
                 f"SELECT any(e.variantId), c.other_families, c.other_samples FROM ({counts}) AS c"
                 f" INNER JOIN {_entries()} AS e ON e.key = c.key GROUP BY c.key, c.other_families, c.other_samples",
@@ -239,7 +253,8 @@ def test_the_sv_search_shows_and_filters_on_the_count(monkeypatch: pytest.Monkey
     ]
     others = {
         "O1": [
-            _sv("o1-del", "DEL", "1", 1_010_000, 1_105_000, carrier),
+            # Its embryo, which carries it too, is no sample of theirs that counts.
+            _sv("o1-del", "DEL", "1", 1_010_000, 1_105_000, {"PROBAND": "0/1", "EMB1": "0/1"}),
             _sv("o1-ins", "INS", "2", 500_900, 500_900, carrier),
             _sv("o1-ins-boundary", "INS", "9", 1_049_500, 1_049_500, carrier),
             _sv("o1-del-boundary", "DEL", "6", 2_098_000, 2_107_999, carrier),
@@ -260,6 +275,12 @@ def test_the_sv_search_shows_and_filters_on_the_count(monkeypatch: pytest.Monkey
             _sv("o4-tra", "TRA", "3", 1_999_500, 1_999_500, carrier, mate=("7", 8_999_800)),
         ],
         "O5": [_sv("o5-del", "DEL", "1", 1_000_000, 1_100_000, {"PROBAND": "0/0", "MOTHER": "./."})],
+        # Only its embryos carry them: a PGT family's aneuploidy or CNV, which carries nothing for
+        # the count.
+        "O6": [
+            _sv("o6-del", "DEL", "1", 1_000_000, 1_100_000, {"EMB1": "0/1", "EMB2": "0/1", "MOTHER": "0/0"}),
+            _sv("o6-ins", "INS", "2", 500_100, 500_100, {"EMB1": "0/1"}),
+        ],
     }
     other_uuids = {name: str(uuid4()) for name in others}
     expected = {
@@ -271,7 +292,12 @@ def test_the_sv_search_shows_and_filters_on_the_count(monkeypatch: pytest.Monkey
         "sv-deletion-at-boundary": SvRecurrenceOut(other_families=1, other_samples=1),
     }
 
-    stub_sv_postgres_lookups(monkeypatch)
+    from backend.app.services.sv_cohort_recurrence import uncounted_carrier
+
+    embryos = [uncounted_carrier(other_uuids["O1"], "EMB1")] + [
+        uncounted_carrier(other_uuids["O6"], sample) for sample in ("EMB1", "EMB2")
+    ]
+    stub_sv_postgres_lookups(monkeypatch, embryos=embryos)
 
     async def search(**options: Any) -> Any:
         max_other_families = options.pop("max_other_families", None)

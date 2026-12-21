@@ -2408,7 +2408,8 @@ third of the family's range and the mitochondrial callset one granule; the figur
 The "In CoGA" count of an SV ([sv_cohort_recurrence.py](../backend/app/services/sv_cohort_recurrence.py))
 matches the family's SVs against every other family's: of one kind on one chromosome, spans
 overlapping by 80 % of the longer, breakpoints (and a breakend's mates) at most 1 kb apart, every
-caller and every project, a family stored under two projects once. `SV/entries`, sorted by
+caller and every project, a family stored under two projects once, and no embryo's calls (the
+search reads every family's embryos as it reads the count, so an edited role holds from the next count). `SV/entries`, sorted by
 project and family, has no order that serves it, so the count reads `SV/cohort_sites`
 ([clickhouse_variant_ddl.py](../backend/app/services/clickhouse_variant_ddl.py)), a
 plain `MergeTree` sorted by `chrom, kind, width, bin` with `index_granularity = 1024`:

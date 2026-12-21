@@ -129,7 +129,7 @@ def test_every_sortable_sv_column_pages_in_its_order(monkeypatch: pytest.MonkeyP
     records = _sv_records()
     stub_sv_postgres_lookups(monkeypatch)
 
-    async def no_counts(_context: Any, _records: Any) -> dict:
+    async def no_counts(_context: Any, _records: Any, _uncounted: Any) -> dict:
         return {}
 
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", no_counts)

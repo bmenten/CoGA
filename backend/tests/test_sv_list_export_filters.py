@@ -54,7 +54,7 @@ from backend.app.services.family_variant_filters import StructuralVariantQueryFi
 from backend.app.services.structural_variant_review_pg import list_matching_structural_variant_review_ids
 from backend.app.schemas.variants import SvGeneLocationKind
 from backend.app.services.sv_gene_location import SvGeneLocation
-from backend.tests._sv_fakes import annotation_columns_keep, place_svs_in_genes, serve_record_annotations
+from backend.tests._sv_fakes import annotation_columns_keep, count_embryos_of, place_svs_in_genes, serve_record_annotations
 from backend.tests._family_variant_patching import patch_family_variant_name
 
 _LIST_ROUTE = "/{family_id}/structural-variants"
@@ -592,7 +592,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     async def nothing(*_args: Any, **_kwargs: Any) -> dict:
         return {}
 
-    async def recurrent_keys(_context: Any, filters: StructuralVariantQueryFilters) -> frozenset[int]:
+    async def recurrent_keys(_session: Any, _context: Any, filters: StructuralVariantQueryFilters) -> frozenset[int]:
         # The SVs more other families carry than the search allows, read once per search.
         most = filters.max_other_families
         return frozenset(
@@ -608,6 +608,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", gene_filter)
     patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", panel)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
+    count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", nothing)
     patch_family_variant_name(monkeypatch, "_recurrent_structural_variant_keys", recurrent_keys)
