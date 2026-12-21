@@ -32,6 +32,11 @@ export const NEW_INDICATION_NOTE =
 export const firstIndicationConfirmation = (indication: ApiFamilyIndication) =>
   `Indication 1’s statuses are those of its disorder, ${indication.label}: ${describeIndicationStatuses(indication)}.`;
 
+/** What the administrator confirms before an indication is removed: the save takes its region,
+ * its model and its members' statuses off the family, which the embryo calls then no longer read. */
+export const indicationRemovalConfirmation = (indication: ApiFamilyIndication) =>
+  `Remove indication ${indication.position}, ${indication.label}? Its region, its inheritance model and its members’ statuses go with it.`;
+
 /**
  * What the family is analysed for: its indications (label, region of interest and inheritance
  * model, at most `MAX_INDICATIONS`), each region a link to the chromosome view and, in a PGT
@@ -77,6 +82,11 @@ export default function FamilyIndicationCard({
     } finally {
       setBusy(false);
     }
+  };
+
+  const remove = (indication: ApiFamilyIndication) => {
+    if (!window.confirm(indicationRemovalConfirmation(indication))) return;
+    void save(indicationsWithout(family, indication.position, projectId), `Indication ${indication.position} removed.`);
   };
 
   const edit = (next: IndicationDraft) => {
@@ -143,12 +153,7 @@ export default function FamilyIndicationCard({
               type="button"
               className="button-ghost"
               aria-label={`Remove indication ${indication.position}`}
-              onClick={() =>
-                save(
-                  indicationsWithout(family, indication.position, projectId),
-                  `Indication ${indication.position} removed.`,
-                )
-              }
+              onClick={() => remove(indication)}
               disabled={busy}
             >
               Remove
