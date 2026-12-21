@@ -437,6 +437,43 @@ async def test_a_failed_overwrite_put_back_removes_its_entry(family, monkeypatch
     assert ("ended",) in family.events
 
 
+@pytest.mark.parametrize("put_back_fails", [False, True], ids=["put-back", "put-back-failed"])
+@pytest.mark.asyncio
+async def test_an_overwrite_whose_backup_fails_ends_its_entry_or_flags_the_family(
+    family, monkeypatch, put_back_fails: bool
+) -> None:
+    # The backup failed, so the overwrite stops before its first dataset and puts the package
+    # record back. Put back, the family is as it was: no entry, no flag. Not put back, the record
+    # still names the import's delivery: the entry becomes the import_incomplete flag, naming its
+    # datasets as failed, so the family never names a delivery whose data it does not hold.
+    _datasets(monkeypatch, {"snv": "imported", "coverage": "imported"})
+
+    async def snapshot(*_args: Any, **_kwargs: Any) -> Any:
+        return SimpleNamespace(specs=())
+
+    async def failing_clickhouse_snapshot(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("ClickHouse snapshot timed out")
+
+    async def put_back_record(_session: Any, _family_uuid: str, _record_key: str) -> None:
+        if put_back_fails:
+            raise RuntimeError("Postgres went away")
+
+    patch_import_modules(monkeypatch, "snapshot_family_postgres_state", snapshot)
+    patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", failing_clickhouse_snapshot)
+    patch_import_modules(monkeypatch, "put_back_family_package_record", put_back_record)
+
+    result = await _import(family, conflict_mode="overwrite")
+
+    assert result.completed is False and result.error is not None
+    assert family.unfinished == {}
+    if put_back_fails:
+        assert family.incomplete is not None
+        assert (family.incomplete["failed_datasets"], family.incomplete["job_id"]) == (["coverage", "snv"], "job-1")
+        assert family.incomplete["imported_datasets"] == []
+    else:
+        assert family.incomplete is None
+
+
 @pytest.mark.asyncio
 async def test_a_new_family_nothing_imported_into_goes_with_its_entry(family, monkeypatch) -> None:
     family.created = True  # type: ignore[attr-defined]
