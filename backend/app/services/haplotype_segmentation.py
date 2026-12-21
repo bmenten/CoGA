@@ -9,7 +9,8 @@ sites. A switch is read where the sites after it name the other homolog by more 
 over those that do not, and it lies where they begin to: at the first site read on the other
 homolog. A stray site, or a short run of them, does not move a switch, nor stop one being read.
 
-Pure logic: the block builder reads the children's blocks with it.
+Pure logic: the block builder reads the children's blocks with it, and the stretches those
+read through.
 """
 
 from __future__ import annotations
@@ -55,3 +56,35 @@ def homolog_segments(homologs: Sequence[int]) -> list[tuple[int, int]]:
             current ^= 1
     starts.append((0, current))
     return starts[::-1]
+
+
+def read_through_stretches(
+    homologs: Sequence[int], segments: Sequence[tuple[int, int]], *, min_sites: int
+) -> list[tuple[int, int]]:
+    """The stretches the reading ``segments`` of ``homologs`` (``homolog_segments``) reads
+    through: where a segment's sites read the other homolog by at least ``min_sites`` (1 or
+    more) over those that read its own, each as the index of its first site and of the first
+    site after it. Of each run of sites on the other homolog that outnumbers its segment's,
+    the stretch that outnumbers it most.
+
+    Two switches cost twice ``SWITCH_PENALTY``, so a shorter stretch is read through. In one
+    child it is a run of noise, or two crossovers close together; in all the couple's
+    children at once, a short swap in a parent's phase
+    (``haplotype_phase_correction.find_phase_swaps``)."""
+    stretches: list[tuple[int, int]] = []
+    stops = [offset for offset, _homolog in segments[1:]] + [len(homologs)]
+    for (first, homolog), stop in zip(segments, stops):
+        lead = best = 0
+        start, stretch = first, (first, first)
+        for index in range(first, stop):
+            lead += 1 if homologs[index] != homolog else -1
+            if lead > best:
+                best, stretch = lead, (start, index + 1)
+            elif lead <= 0:
+                if best >= min_sites:
+                    stretches.append(stretch)
+                lead = best = 0
+                start = index + 1
+        if best >= min_sites:
+            stretches.append(stretch)
+    return stretches

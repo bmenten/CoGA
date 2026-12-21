@@ -9,7 +9,8 @@ records and stores what it returns.
 
 With segregation haplotypes, a chromosome's transmissions are kept until the chromosome
 ends, so that a switch in a parent's phase, which every child of the couple shows at the
-same place, is read and undone before the children's blocks are built (see
+same place, and a short swap in it, which every child's blocks read through at the same
+place, are read and undone before the children's blocks are built (see
 ``haplotype_phase_correction``).
 
 On chrX outside the pseudo-autosomal regions of the family's assembly a male has one X, and
@@ -41,8 +42,8 @@ from .data_scope import is_autosome, normalize_chromosome
 from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .haplotype_lineage_service import build_pedigree, identify_core
-from .haplotype_phase_correction import PhaseCorrection, find_phase_switches
-from .haplotype_segmentation import SWITCH_PENALTY, homolog_segments
+from .haplotype_phase_correction import PHASE_SWAP_MIN_SITES, PhaseCorrection, find_phase_swaps, find_phase_switches
+from .haplotype_segmentation import SWITCH_PENALTY, homolog_segments, read_through_stretches
 from .pgt_embryo_calls import normalize_sex
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
 
@@ -791,9 +792,10 @@ class HaplotypeBlockBuilder:
                 )
 
     def _phase_flips(self, chrom: str, transmissions: dict[str, _ChildTransmissions]) -> dict[str, list[int]]:
-        """Where each parent's phase is swapped back on ``chrom``: found from the couple's
-        children on an autosome (and kept as the parent's phase corrections), none on chrX.
-        A chromosome an unsorted file splits keeps the swaps its first part found."""
+        """Where each parent's phase is swapped back on ``chrom``: its switches and its short
+        swaps (each bounded by two switches), found from the couple's children on an
+        autosome (and kept as the parent's phase corrections), none on chrX. A chromosome an
+        unsorted file splits keeps the swaps its first part found."""
         chrom_key = normalize_chromosome(chrom)
         known = self.phase_flips_by_chrom.get(chrom_key)
         if known is not None:
@@ -803,10 +805,13 @@ class HaplotypeBlockBuilder:
             for side, parent in (("father", self.father_name), ("mother", self.mother_name)):
                 if parent is None:
                     continue
-                switches, extents = self._child_switches(transmissions, side)
-                for switch in find_phase_switches(
-                    switches, informative_children=len(switches), extents_by_child=extents
-                ):
+                switches, stretches, extents = self._child_readings(transmissions, side)
+                informative = len(switches)
+                found = [
+                    *find_phase_switches(switches, informative_children=informative, extents_by_child=extents),
+                    *find_phase_swaps(stretches, informative_children=informative, extents_by_child=extents),
+                ]
+                for switch in sorted(found, key=lambda switch: switch.position):
                     flips[side].append(switch.position)
                     self.phase_corrections.append(
                         PhaseCorrection(
@@ -816,7 +821,7 @@ class HaplotypeBlockBuilder:
                             position=switch.position,
                             end=switch.end,
                             children_switching=switch.children_switching,
-                            children=len(switches),
+                            children=informative,
                         )
                     )
         self.phase_flips_by_chrom[chrom_key] = flips
@@ -844,13 +849,16 @@ class HaplotypeBlockBuilder:
             and is_one_copy_x_site(self.assembly_name, chrom, stretch[0])
         )
 
-    def _child_switches(
+    def _child_readings(
         self, transmissions: dict[str, _ChildTransmissions], side: str
-    ) -> tuple[dict[str, list[int]], dict[str, int]]:
-        """Where each of the couple's children switches the homolog it inherited on
-        ``side``, as its blocks read it, and the stretch its sites cover, for each child with
-        ``PHASE_SWITCH_MIN_CHILD_MARKERS`` sites on that side."""
+    ) -> tuple[dict[str, list[int]], dict[str, list[tuple[int, int]]], dict[str, int]]:
+        """For each of the couple's children with ``PHASE_SWITCH_MIN_CHILD_MARKERS`` sites on
+        ``side``, as its blocks read the homolog it inherited there: where it switches, the
+        stretches it reads through (``read_through_stretches``, as the position of a
+        stretch's first site and of the first site after it), and the stretch its sites
+        cover."""
         switches: dict[str, list[int]] = {}
+        stretches: dict[str, list[tuple[int, int]]] = {}
         extents: dict[str, int] = {}
         for sample_name, record in transmissions.items():
             if self.couple_children and sample_name not in self.couple_children:
@@ -859,11 +867,17 @@ class HaplotypeBlockBuilder:
             sites, homologs = _read_homologs(record, values, range(len(record.positions)), ())
             if len(sites) < PHASE_SWITCH_MIN_CHILD_MARKERS:
                 continue
+            last = record.positions[sites[-1]]
+            segments = homolog_segments(homologs)
             # The first segment is the chromosome's first homolog, not a switch.
-            segments = homolog_segments(homologs)[1:]
-            switches[sample_name] = [record.positions[sites[offset]] for offset, _ in segments]
-            extents[sample_name] = record.positions[sites[-1]] - record.positions[sites[0]]
-        return switches, extents
+            switches[sample_name] = [record.positions[sites[offset]] for offset, _ in segments[1:]]
+            # A stretch that reaches the child's last site ends just after it.
+            stretches[sample_name] = [
+                (record.positions[sites[first]], record.positions[sites[stop]] if stop < len(sites) else last + 1)
+                for first, stop in read_through_stretches(homologs, segments, min_sites=PHASE_SWAP_MIN_SITES)
+            ]
+            extents[sample_name] = last - record.positions[sites[0]]
+        return switches, stretches, extents
 
     def _add_child_blocks(
         self,

@@ -8,6 +8,12 @@ about the same place, the parent's phase switched there: the haplotype blocks sw
 parent's labels back from that point. The children's spurious crossovers disappear, and
 a child that did not switch there turns out to have crossed over there.
 
+Two switch errors close together swap the parent's phase over a short stretch. Shorter than
+two switches' penalty (``haplotype_segmentation``), it moves no child's blocks: each reads
+through it, and its sites there read the other homolog. Where (nearly) all the couple's
+children read through the same stretch, the parent's phase is swapped there, and it is
+swapped back between the two switches that bound it (:func:`find_phase_swaps`).
+
 The genotypes stay as the callset has them. The corrections are kept on the family
 (``families.metadata.haplotype_phase_corrections``), and every view that reads a
 parent's phase from the genotypes (the lineage colouring, the phased markers) swaps that
@@ -18,6 +24,8 @@ Pure logic: the block builder finds the corrections, the readers apply them.
 
 from __future__ import annotations
 
+import bisect
+import heapq
 import math
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
@@ -36,6 +44,13 @@ PHASE_SWITCH_MAX_CHANCE_CLUSTERS = 0.05
 # The spread a chance estimate assumes at least, so a tight cluster is not taken as
 # impossible by chance.
 _MIN_CHANCE_SPREAD = 100_000
+# A child's stretch read through counts towards a short swap in a parent's phase when its sites
+# there read the other homolog by at least this many over those that read its blocks'. Checked on
+# nine PGT families (not in the repository) over every autosome: 10, 20 and 40 each found the two
+# swaps that lay at a family's ROI, 20 finding 1 to 45 per genome; 5 missed one of them, as that
+# many small stretches make overlaps likely by chance. 20 is also the fewest markers the ROI check
+# judges (``pgt_embryo_qc.MIN_DISCORDANCE_MARKERS``).
+PHASE_SWAP_MIN_SITES = 20
 
 FAMILY_METADATA_KEY = "haplotype_phase_corrections"
 
@@ -179,6 +194,83 @@ def find_phase_switches(
             found.append(PhaseSwitch(position=start, end=end, children_switching=len(chosen)))
         consumed = {(pos, child) for child, pos in chosen.items()}
         remaining = [event for event in remaining if event not in consumed]
+    return sorted(found, key=lambda switch: switch.position)
+
+
+def find_phase_swaps(
+    stretches_by_child: Mapping[str, Sequence[tuple[int, int]]],
+    *,
+    informative_children: int,
+    extents_by_child: dict[str, int],
+) -> list[PhaseSwitch]:
+    """The short swaps in one parent's phase on a chromosome, each as the two phase switches
+    that bound it, from the stretches each informative child's blocks read through on that
+    parent's side (``haplotype_segmentation.read_through_stretches``, as the position of a
+    stretch's first site and of the first site after it).
+
+    Where the swap is shorter than two switches' penalty, no child's blocks switch there, so
+    :func:`find_phase_switches` does not see it: each child's blocks keep their homolog over
+    it, and its sites there read the other one. Where enough children's stretches overlap
+    (see :func:`required_switching_children`), the parent's phase is read as swapped there; a
+    stretch of one child (a run of noise, or two crossovers close together) is its own. The
+    stretch overlapping the most children's is taken first, one per child (the one that
+    overlaps it most), and the swap runs from the earliest of their starts to the earliest of
+    their ends, as :func:`find_phase_switches` places a switch at the earliest of its
+    children's; then the next. One as likely to arise by chance from the children's other
+    stretches as ``PHASE_SWITCH_MAX_CHANCE_CLUSTERS`` is not read
+    (:func:`expected_chance_clusters`, on the stretches' starts)."""
+    needed = required_switching_children(informative_children)
+    if needed is None or not any(stretches_by_child.values()):
+        return []
+    starts_by_child = {
+        child: [start for start, _end in stretches] for child, stretches in stretches_by_child.items()
+    }
+    stretches = sorted(
+        (start, end, child) for child, child_stretches in stretches_by_child.items() for start, end in child_stretches
+    )
+    starts = [start for start, _end, _child in stretches]
+    longest = max(end - start for start, end, _child in stretches)
+    taken: set[int] = set()
+
+    def overlapping(anchor: int) -> dict[str, tuple[int, int]]:
+        """Per child, of its stretches not yet taken, the one that overlaps stretch ``anchor``
+        most, as (overlap, index). Only one that starts less than the longest stretch before
+        the anchor can reach it."""
+        anchor_start, anchor_end, _child = stretches[anchor]
+        most: dict[str, tuple[int, int]] = {}
+        for index in range(bisect.bisect_right(starts, anchor_start - longest), bisect.bisect_left(starts, anchor_end)):
+            start, end, child = stretches[index]
+            overlap = min(end, anchor_end) - max(start, anchor_start)
+            if index not in taken and overlap > 0 and overlap > most.get(child, (0, 0))[0]:
+                most[child] = (overlap, index)
+        return most
+
+    # The anchors by how many children's stretches overlap them, most first, then by position;
+    # an anchor is counted again when it comes up, as taken stretches only lower its count.
+    queue = [(-len(overlapping(anchor)), anchor) for anchor in range(len(stretches))]
+    heapq.heapify(queue)
+    found: list[PhaseSwitch] = []
+    while queue:
+        count, anchor = heapq.heappop(queue)
+        if anchor in taken:
+            continue
+        chosen = [index for _overlap, index in overlapping(anchor).values()]
+        if len(chosen) < -count:
+            heapq.heappush(queue, (-len(chosen), anchor))
+            continue
+        if len(chosen) < needed:
+            break
+        firsts = sorted(stretches[index][0] for index in chosen)
+        afters = sorted(stretches[index][1] for index in chosen)
+        chance = expected_chance_clusters(
+            starts_by_child, extents_by_child, children_switching=len(chosen), spread=firsts[-1] - firsts[0]
+        )
+        if chance < PHASE_SWITCH_MAX_CHANCE_CLUSTERS:
+            found += [
+                PhaseSwitch(position=firsts[0], end=firsts[-1], children_switching=len(chosen)),
+                PhaseSwitch(position=afters[0], end=afters[-1], children_switching=len(chosen)),
+            ]
+        taken.update(chosen)
     return sorted(found, key=lambda switch: switch.position)
 
 

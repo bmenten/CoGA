@@ -1,6 +1,7 @@
 """The homolog a child inherited from a parent, read from its sites as the reading that
 disagrees with the fewest of them, each switch counting as ``SWITCH_PENALTY`` disagreeing
-sites (``haplotype_segmentation.homolog_segments``)."""
+sites (``haplotype_segmentation.homolog_segments``), and the stretches that reading reads
+through (``read_through_stretches``)."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import random
 import pytest
 
 from backend.app.services import haplotype_segmentation
-from backend.app.services.haplotype_segmentation import SWITCH_PENALTY, homolog_segments
+from backend.app.services.haplotype_segmentation import SWITCH_PENALTY, homolog_segments, read_through_stretches
 
 
 def test_no_sites_read_no_homolog() -> None:
@@ -66,3 +67,38 @@ def test_noisy_sites_are_read_as_their_homologs() -> None:
 def test_with_no_switch_penalty_each_site_is_read_as_its_own_homolog(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(haplotype_segmentation, "SWITCH_PENALTY", 0)
     assert homolog_segments([0, 1, 1, 0]) == [(0, 0), (1, 1), (3, 0)]
+
+
+def _stretches(homologs: list[int], min_sites: int = 20) -> list[tuple[int, int]]:
+    return read_through_stretches(homologs, homolog_segments(homologs), min_sites=min_sites)
+
+
+def test_a_short_run_of_the_other_homolog_is_a_stretch_read_through() -> None:
+    run = SWITCH_PENALTY // 2
+    assert _stretches([0] * 300 + [1] * run + [0] * 300) == [(300, 300 + run)]
+
+
+def test_a_stretch_keeps_a_stray_site_of_its_segments_homolog() -> None:
+    homologs = [1] * 300 + [0] * 20 + [1] + [0] * 20 + [1] * 300
+    assert _stretches(homologs) == [(300, 341)]
+
+
+def test_scattered_noise_and_runs_shorter_than_the_minimum_are_not_stretches() -> None:
+    rng = random.Random(7)
+    noisy = [0 if rng.random() >= 0.1 else 1 for _ in range(5_000)]
+    assert _stretches(noisy) == []
+    assert _stretches([0] * 300 + [1] * 19 + [0] * 300) == []
+
+
+def test_each_segment_is_read_against_its_own_homolog() -> None:
+    # A crossover is read, not read through; the stretch inside the second segment is.
+    run = SWITCH_PENALTY // 2
+    homologs = [0] * 500 + [1] * 500 + [0] * run + [1] * 500
+    assert homolog_segments(homologs) == [(0, 0), (500, 1)]
+    assert _stretches(homologs) == [(1_000, 1_000 + run)]
+
+
+def test_a_stretch_can_run_to_the_last_site() -> None:
+    homologs = [0] * 1_000 + [1] * 30
+    assert homolog_segments(homologs) == [(0, 0)]
+    assert _stretches(homologs) == [(1_000, 1_030)]

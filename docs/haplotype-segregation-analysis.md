@@ -135,6 +135,30 @@ corrections its first part found, so the blocks and the views swap the same site
 phase may have switched up to 2 Mb before the correction (`PHASE_SWITCH_UNCERTAINTY` in
 `backend/app/services/pgt_embryo_calls.py`), so the embryo warning covers that stretch too.
 
+### How a short swap in a parent's phase is read
+
+Two switch errors close together swap a parent's phase over a short stretch. Where its sites do
+not outweigh two switches (`SWITCH_PENALTY` each), no child's blocks switch there: each reads
+through it, and its sites there read the other homolog, so the switches above never show it. Each
+child's stretches read through (`haplotype_segmentation.read_through_stretches`: within a block,
+the run of sites on the other homolog that outnumbers the block's by the most, and by at least
+`PHASE_SWAP_MIN_SITES`, 20) are compared across the couple's children
+(`haplotype_phase_correction.find_phase_swaps`). Where as many children's stretches overlap as a
+phase switch needs (`required_switching_children`), and as many overlapping ones are not expected
+by chance (`expected_chance_clusters` on the stretches' starts), the parent's phase is swapped back
+over it by two corrections: one at the earliest start of their stretches, one at the earliest of
+their ends. A stretch one child reads through alone (noise, or two crossovers close together) stays
+its own.
+
+The children's blocks, which read through the swap, stay as they are. The raw markers, the lineage
+colouring and the matching of a relative read the parent's phase swapped back, so they agree with
+the blocks there, and the markers of a side near the ROI no longer read off the block
+([Phasing QC at the ROI](#phasing-qc-at-the-roi)). That matters most at the ROI: there a swap on
+a side the call reads would put every embryo's markers off its block, and leave it uncalled. Such
+swaps are common: in nine PGT families, 1 to 45 per genome. Of the minimums tried there, 10, 20 and
+40 sites each found the two swaps that lay at a family's ROI; 5 missed one, as that many small
+stretches make overlaps likely by chance.
+
 ### Other constants
 
 - The embryo recombination warning uses a 250 kb flank around the ROI (`ROI_RECOMBINATION_FLANK`,
@@ -247,10 +271,12 @@ both.
   affected son* on both sides.
 - **Phase switches in a parent** — `backend/app/services/haplotype_phase_correction.py`
   (`find_phase_switches`: the densest clusters of the couple's children switching on one parent's
-  side, one switch per child; `expected_chance_clusters`: the chance gate; `corrected_genotype_rows`:
-  the swap the readers apply). `haplotype_block_builder.py` keeps a chromosome's transmissions
-  (`_ChildTransmissions`), reads each child's switches with the blocks' own rule, and replays the
-  corrected transmissions into the blocks (`_build_child_blocks`). The upload keeps the corrections
+  side, one switch per child; `find_phase_swaps`: the short swaps the children's blocks read through
+  together, each as its two switches; `expected_chance_clusters`: the chance gate;
+  `corrected_genotype_rows`: the swap the readers apply). `haplotype_block_builder.py` keeps a
+  chromosome's transmissions (`_ChildTransmissions`), reads each child's switches and the stretches
+  it reads through with the blocks' own rule (`_child_readings`), and replays the corrected
+  transmissions into the blocks (`_build_child_blocks`). The upload keeps the corrections
   in `families.metadata.haplotype_phase_corrections` (`record_haplotype_phase_corrections`). The
   lineage (`bed_service.py`) and the markers (`phased_marker_service.py`) read the parents' phase
   through them, via `FamilyMetadataContext.phase_corrections`. The precompute fingerprint includes
