@@ -38,7 +38,7 @@ takes up to an hour for a genome, and checks the smaller packages first.
    delivered (for a NIPT, give its **Pregnancy ID**); a folder that holds its own `coga-package.json`
    is not offered there, as it comes in under **Deliveries**.
 2. **Correct…** completes or corrects what the package says (the project, the analysis, a NIPT's
-   pregnancy, the members, the datasets), with a reason.
+   pregnancy, the indications, the members, the datasets), with a reason.
 3. **Dry run** checks it as an import would, without writing anything. **Approve…** imports it, or tick
    several ready ones and press **Approve selected**. For a family that exists already, choose *Update: add the
    missing datasets and members* or, as an administrator, *Overwrite: replace its datasets and

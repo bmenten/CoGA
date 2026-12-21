@@ -562,6 +562,9 @@ with the delivery.
     **Add a member**: add it, give its sex, role and status, and how it is related (its parents,
     or under **Related to** the member it is related to; a PGT index without a link stays grey).
     A member added here can be removed again; a member the package delivered cannot.
+  - **Add an indication** adds one, up to five, and **Remove indication …** takes one out whole,
+    with its label and its members' statuses. An indication that names a sample no member is says
+    so, with a button that removes the name.
   - The package is shown as `coga-package.json` under the form, and **Download coga-package.json**
     saves it. **Package…** shows it for a delivery that is no longer corrected, with its
     corrections. CoGA writes it into no folder.
