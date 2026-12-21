@@ -49,6 +49,7 @@
           "items": {
             "$ref": "#/$defs/PackageIndication"
           },
+          "maxItems": 5,
           "title": "Indications",
           "type": "array"
         }

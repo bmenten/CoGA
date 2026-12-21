@@ -549,7 +549,7 @@ with the delivery.
   it again after the list showed it and its warnings changed, the approval is refused: look at
   them again.
 - **Correct…** completes or corrects what the package says, before you approve it: the project,
-  the analysis, a NIPT's pregnancy, the indication's region of interest, inheritance model, affected parent and index, each
+  the analysis, a NIPT's pregnancy, each indication's region of interest, inheritance model, affected parent and index, each
   member's sex, parents, **Related to**, role, clinical status, carrier status and HPO terms, and
   which datasets are in the import. Give a reason and save: the pipeline's file stays as it was, the correction is
   kept beside it on the audit trail, and the delivery is checked again at once. The list then says
