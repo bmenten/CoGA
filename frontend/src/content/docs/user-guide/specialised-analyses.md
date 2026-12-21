@@ -46,7 +46,9 @@ their samples leaves them undecided, and the SV then has no de novo inheritance.
 calls, so CoGA makes the calls when it imports a sample's segments: a segment of at least 10 kb is a
 *DUP* where its log2 ratio lies above +0.35 and a *DEL* where it lies below −0.35, the bounds of the
 gain and loss colours in the genome and chromosome views. Its *Source* is `wisecondorx` or `qdnaseq`,
-its length the end minus the start, and it states no zygosity (`./1`) and no copy number. Each segment
+its length the end minus the start, and it states no zygosity (`./1`) and no copy number. Its genes are
+the protein-coding genes it overlaps by the assembly's own transcripts, as its card places it, so the
+CNV classification counts them as for any other call. Each segment
 is read against the level a sample's usual copies give there, so QDNAseq's chrX of a male sample,
 coloured as a loss, is not called:
 

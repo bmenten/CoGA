@@ -37,6 +37,7 @@ from .family_package_tracks import (
     _import_wisecondorx_track,
 )
 from .structural_variant_ingest import SkippedRecords
+from .sv_gene_location import fetch_sv_gene_locations
 from .family_package_variants import (
     _iter_cnv_structural_records,
     _merge_sv_records_by_id,
@@ -157,7 +158,10 @@ async def _replace_segment_calls(job: DatasetImportJob, *, source: str) -> int |
     family's earlier ``source`` calls; how many it stored. None where it left them: the family has
     no single assembly, or an update finds calls of ``source`` stored. The calls are made from the
     stored segments of every sample, not only of the samples this package delivered, so they stay
-    the calls of the segments the genome and chromosome views draw."""
+    the calls of the segments the genome and chromosome views draw. A call names the genes it
+    overlaps, read from the assembly's stored transcripts (``sv_gene_location``) as its card places
+    it: a segment caller annotates none, and every reader of an SV's genes (the table, the export,
+    the CNV classification, the signed record) reads the ones it names."""
     session, family_context = job.session, job.family_context
     if not family_context.assembly_name:
         return None
@@ -190,6 +194,10 @@ async def _replace_segment_calls(job: DatasetImportJob, *, source: str) -> int |
         session, family_uuid=family_context.family_uuid, analysis=job.analysis
     )
     records = _merge_sv_records_by_id(segment_calls(rows_by_sample, source=source, bounds=bounds))
+    locations = await fetch_sv_gene_locations(session, assembly_id=family_context.assembly_id, records=records)
+    for record in records:
+        if (location := locations.get(record.variant_id)) is not None:
+            record.gene_symbols = [gene.gene for gene in location.genes]
     await replace_family_structural_variants(
         family_context.assembly_name,
         family_context.family_uuid,
