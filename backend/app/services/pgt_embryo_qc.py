@@ -57,9 +57,11 @@ that the markers there do not, the call would read the wrong one. Within
 compared with the embryo's block over it (``block_discordance``), so a crossover the blocks show
 there does not raise it; above ``MAX_MARKER_DISCORDANCE`` of them off the block, over at least
 ``MIN_DISCORDANCE_MARKERS``, on a side the call reads, the embryo is not called. It catches a
-block whose switch is misplaced, or a short stretch read through (a pair of a parent's phase
-switches close together, which the penalty of a switch smooths over), and markers too noisy to
-name one homolog.
+block whose switch is misplaced, or a short stretch read through (two crossovers close
+together, which the penalty of a switch smooths over; a short swap in a parent's phase that
+enough of the couple's children read through together is swapped back before the blocks are
+read, ``haplotype_phase_correction.find_phase_swaps``), and markers too noisy to name one
+homolog.
 
 PROVISIONAL VALUES. The thresholds below are proposed by the developers, with the reasoning
 given beside each; the laboratory director and QA are to confirm or change them before

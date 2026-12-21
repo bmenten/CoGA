@@ -4,7 +4,9 @@ A switch error in a parent's phasing makes every child of the couple seem to cro
 at the same place on that parent's side; the haplotype blocks undo it, the family keeps
 where, and the views that read the parents' phase from the genotypes swap that parent's
 alleles there. These tests pin the reading (enough children, together, not by chance),
-the swap, and the blocks of a simulated family. Every identifier and number is synthetic.
+the swap, and the blocks of a simulated family; and a short swap in a parent's phase, which
+every child's blocks read through at the same place, read and swapped back. Every identifier
+and number is synthetic.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from backend.app.services.haplotype_phase_correction import (
     corrected_genotype_rows,
     corrections_from_metadata,
     expected_chance_clusters,
+    find_phase_swaps,
     find_phase_switches,
     required_switching_children,
 )
@@ -94,6 +97,74 @@ def test_a_childs_own_crossover_next_to_the_phase_switch_is_left_alone() -> None
     found = find_phase_switches(switches, informative_children=4, extents_by_child=_extents(children))
 
     assert found == [PhaseSwitch(position=60_000_000, end=60_000_000 + 120_000, children_switching=4)]
+
+
+def test_children_reading_through_one_stretch_are_read_as_a_short_swap() -> None:
+    # Each child's stretch is bounded by its own first site read on the other homolog and its
+    # first site back: the swap runs from the earliest start to the earliest end.
+    children = ["E1", "E2", "E3", "E4", "E5"]
+    stretches = {
+        "E1": [(30 * MB, 30 * MB + 400_000), (90 * MB, 90 * MB + 50_000)],  # the second is E1's own
+        "E2": [(30 * MB + 10_000, 30 * MB + 390_000)],
+        "E3": [(30 * MB + 5_000, 30 * MB + 410_000)],
+        "E4": [(30 * MB + 20_000, 30 * MB + 400_000)],
+        "E5": [(30 * MB, 30 * MB + 420_000)],
+    }
+
+    found = find_phase_swaps(stretches, informative_children=5, extents_by_child=_extents(children))
+
+    assert found == [
+        PhaseSwitch(position=30 * MB, end=30 * MB + 20_000, children_switching=5),
+        PhaseSwitch(position=30 * MB + 390_000, end=30 * MB + 420_000, children_switching=5),
+    ]
+
+
+def test_each_short_swap_on_a_chromosome_is_read_with_its_own_stretches() -> None:
+    # The second swap has a child fewer; each child's stretch counts towards one swap only.
+    children = ["E1", "E2", "E3", "E4", "E5"]
+    stretches = {
+        child: [(30 * MB + shift, 30 * MB + 200_000 + shift), (80 * MB + shift, 80 * MB + 100_000)]
+        for shift, child in enumerate(children[:4])
+    }
+    stretches["E5"] = [(30 * MB, 30 * MB + 200_000)]
+
+    found = find_phase_swaps(stretches, informative_children=5, extents_by_child=_extents(children))
+
+    assert [(switch.position, switch.children_switching) for switch in found] == [
+        (30 * MB, 5),
+        (30 * MB + 200_000, 5),
+        (80 * MB, 4),
+        (80 * MB + 100_000, 4),
+    ]
+
+
+def test_a_short_swap_needs_as_many_children_as_a_phase_switch() -> None:
+    children = ["E1", "E2", "E3", "E4", "E5"]
+    stretch = (12 * MB, 12 * MB + 300_000)
+    four = {"E1": [stretch], "E2": [stretch], "E3": [stretch], "E4": [stretch], "E5": [(80 * MB, 80 * MB + 300_000)]}
+    three = {**four, "E4": [(50 * MB, 50 * MB + 300_000)]}
+
+    assert [switch.children_switching for switch in find_phase_swaps(four, informative_children=5, extents_by_child=_extents(children))] == [4, 4]
+    assert find_phase_swaps(three, informative_children=5, extents_by_child=_extents(children)) == []
+    assert find_phase_swaps({"E1": [stretch], "E2": [stretch]}, informative_children=2, extents_by_child=_extents(["E1", "E2"])) == []
+
+
+def test_stretches_that_do_not_overlap_are_no_short_swap() -> None:
+    children = ["E1", "E2", "E3"]
+    stretches = {"E1": [(10 * MB, 10 * MB + 200_000)], "E2": [(10 * MB + 250_000, 10 * MB + 400_000)], "E3": [(10 * MB, 10 * MB + 200_000)]}
+
+    assert find_phase_swaps(stretches, informative_children=3, extents_by_child=_extents(children)) == []
+
+
+def test_short_swaps_as_likely_by_chance_are_not_read() -> None:
+    # Children reading through a stretch every few hundred kilobases overlap all three somewhere.
+    children = ["E1", "E2", "E3"]
+    stretches = {
+        child: [(index * 700_000 + offset, index * 700_000 + offset + 300_000) for index in range(1, 7)]
+        for child, offset in zip(children, (0, 100_000, 200_000))
+    }
+
+    assert find_phase_swaps(stretches, informative_children=3, extents_by_child=_extents(children, 5 * MB)) == []
 
 
 def test_the_parents_alleles_are_swapped_from_each_correction_on() -> None:
@@ -196,12 +267,13 @@ def _simulate(
     phase_switch_at: int | None,
     crossover: tuple[str, int] | None,
     split_at: int | None = None,
+    phase_swap: tuple[int, int] | None = None,
 ) -> None:
     """Feed a 60 Mb chromosome: the father's genotypes swap their phase from
-    ``phase_switch_at`` on (a switch error of his phasing), and the embryo ``crossover``
-    names crosses over on the father's side there; one call in 200 is wrong. With
-    ``split_at``, the records from there on come after another chromosome's, as in an
-    unsorted file."""
+    ``phase_switch_at`` on (a switch error of his phasing), and over the stretch
+    ``phase_swap`` (two switch errors close together), and the embryo ``crossover`` names
+    crosses over on the father's side there; one call in 200 is wrong. With ``split_at``,
+    the records from there on come after another chromosome's, as in an unsorted file."""
     rng = random.Random(4)
     paternal = {embryo: rng.randint(0, 1) for embryo in EMBRYOS}
     maternal = {embryo: rng.randint(0, 1) for embryo in EMBRYOS}
@@ -219,7 +291,9 @@ def _simulate(
             if rng.random() < 0.005:
                 alleles[0] = 1 - alleles[0]
             gts[embryo] = f"{alleles[0]}|{alleles[1]}"
-        shown_father = father[::-1] if phase_switch_at is not None and pos >= phase_switch_at else father
+        switched = phase_switch_at is not None and pos >= phase_switch_at
+        swapped = phase_swap is not None and phase_swap[0] <= pos < phase_swap[1]
+        shown_father = father[::-1] if switched != swapped else father
         gts["F"] = f"{shown_father[0]}|{shown_father[1]}"
         gts["M"] = f"{mother[0]}|{mother[1]}"
         calls = [_Call(name, gts[name]) for name in names]
@@ -269,6 +343,22 @@ def test_a_chromosome_an_unsorted_file_splits_keeps_its_phase_corrections() -> N
     for embryo in EMBRYOS:
         chrom1 = [row for row in rows if row["sample_id"] == f"{embryo}-uuid" and row["chr"] == "1"]
         assert len({row["hap1"] for row in chrom1}) == 1, (embryo, [(r["start"], r["hap1"]) for r in chrom1])
+
+
+def test_a_short_swap_in_the_fathers_phase_is_swapped_back_and_the_blocks_read_through_it() -> None:
+    # 1 Mb holds about 100 sites read on the father's side per embryo: fewer than two switches
+    # cost, so no embryo's blocks switch there, and the switch detector alone does not see it.
+    builder = _builder()
+    _simulate(builder, phase_switch_at=None, crossover=("E3", 45 * MB), phase_swap=(20 * MB, 21 * MB))
+
+    rows = builder.finish()
+
+    into, back = builder.phase_corrections
+    assert all((c.parent, c.side, c.chrom, c.children_switching, c.children) == ("F", "father", "1", 5, 5) for c in (into, back))
+    assert 20 * MB <= into.position < 20 * MB + 50_000
+    assert 21 * MB <= back.position < 21 * MB + 50_000
+    assert len(_paternal_switches(rows, "E3")) == 1
+    assert all(_paternal_switches(rows, embryo) == [] for embryo in EMBRYOS if embryo != "E3")
 
 
 def test_without_a_phase_switch_the_embryos_keep_their_own_crossovers() -> None:

@@ -65,6 +65,12 @@ changes. The raw dots follow the corrected phase too; the genotypes in their too
 CoGA looks for phase switches on the autosomes only: on chrX a parent's phase switch is not undone, and
 every embryo still seems to cross over there.
 
+Two switch errors close together swap a parent's haplotypes over a short stretch, too short for an
+embryo's block to switch there: each block reads through it, and the embryo's dots there show the other
+haplotype. Where as many embryos' blocks read through the same stretch as a phase switch needs, CoGA
+swaps that parent's haplotypes back over it, with a correction at each end. The blocks stay as they are,
+and the dots then agree with them.
+
 The parent's track marks each correction with a solid line and a small triangle in the warning colour;
 hovering it says how many children switched and where. When a correction lies inside or close to the
 ROI, or up to 2 Mb after it (the phase may have switched that much before the children's switches show
@@ -397,7 +403,8 @@ it.
 
 The blocks are read from all of an embryo's sites along the chromosome. Where noise misplaces a switch,
 or a short stretch on the other homolog is read through, a block can name a homolog at the ROI that the
-markers there do not. So each side's markers within 250 kb of the ROI are compared with the block over
+markers there do not. (A short stretch that enough of the embryos read through together is a swap in the
+parent's phase, which CoGA swaps back first: see [Phase switches in a parent](#phase-switches-in-a-parent).) So each side's markers within 250 kb of the ROI are compared with the block over
 each of them (a crossover the blocks show there does not count). Where **more than 10% of them, over at
 least 20 markers, on a parent's side the call reads**, are off the block, the embryo is not called: it
 reads *Uninformative* with **⚠ markers off block**, and its haplotype tracks show no risk state (the
