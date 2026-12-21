@@ -33,7 +33,7 @@ from .clickhouse_family_cfdna import (
     fetch_recurrent_artifact_candidates,
 )
 from .clickhouse_variant_ids import build_small_variant_id
-from .clickhouse_variant_rows import _normalized_project_ids
+from .clickhouse_variant_rows import entry_project_ids
 from .clinical_audit_service import chain_head_statement, record_clinical_event
 from .clinvar_coga import clinvar_coga_read
 from .family_analysis_types import PREGNANCY_SEPARATOR, SAMPLE_ASSAY_PANELS_KEY
@@ -450,7 +450,7 @@ async def sample_family_projects(session: AsyncSession, *, family_ids: Sequence[
     """The ``project_guid`` values the ClickHouse rows of ``family_ids`` are stored under, which
     the recurrence count and the auto-seed prune their partitions on: each family's linked
     projects, or ``unassigned`` for a family linked to none, as every writer stores them
-    (``_normalized_project_ids``). So the pruning leaves out no row of the families: a family's
+    (``entry_project_ids``). So the pruning leaves out no row of the families: a family's
     plasma counts whatever its project links, as the count of the assay's other cfDNA samples
     counts it (``count_other_cfdna_samples``)."""
     uuids = [uid for fid in family_ids if (uid := canonical_uuid(fid)) is not None]
@@ -466,7 +466,7 @@ async def sample_family_projects(session: AsyncSession, *, family_ids: Sequence[
     linked: dict[str, list[str]] = {uuid: [] for uuid in uuids}
     for family_id, project_id in result.all():
         linked[str(family_id)].append(str(project_id))
-    return sorted({project for projects in linked.values() for project in _normalized_project_ids(projects)})
+    return sorted({project for projects in linked.values() for project in entry_project_ids(projects)})
 
 
 async def list_nipt_artifact_scopes(session: AsyncSession, *, assembly_id: str) -> list[dict[str, Any]]:

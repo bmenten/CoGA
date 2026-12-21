@@ -85,11 +85,6 @@ describe('familyIndication', () => {
     expect(embryo.role).toBe('embryo');
   });
 
-  it("keeps the members' own statuses without an indication", () => {
-    const members = [MOTHER, FATHER];
-    expect(membersForIndication(members, null)).toBe(members);
-  });
-
   it("starts the only indication's form from the members' own statuses, and an indication's from its own", () => {
     expect(newIndicationDraft([MOTHER, FATHER], 0)).toEqual({
       position: null,

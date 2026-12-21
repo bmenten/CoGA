@@ -21,7 +21,7 @@ from .clickhouse_variant_records import (
     StructuralVariantRecord,
 )
 from .clickhouse_variant_ids import build_structural_variant_id, event_discriminators
-from .clickhouse_variant_rows import _normalized_project_ids
+from .clickhouse_variant_rows import entry_project_ids
 from .clickhouse_variant_storage import (
     StructuralVariantsNotRestored,
     fetch_family_structural_variant_rows,
@@ -547,7 +547,7 @@ async def upload_structural_variant_file(
         stored_rows,
         other_calls_by_row,
         uploaded,
-        project_ids=_normalized_project_ids(family_context.project_ids),
+        project_ids=entry_project_ids(family_context.project_ids),
     )
     upload_mark: FamilyWriteMark | None = None
     if record_upload:

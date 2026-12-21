@@ -40,7 +40,7 @@ from .variant_query_common import (
     _string_list,
 )
 from .clickhouse_variant_ids import _small_table_name, _structural_table_name
-from .clickhouse_variant_rows import _normalized_project_ids
+from .clickhouse_variant_rows import entry_project_ids
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, clickhouse_genotype_condition
 from .vcf_fields import field_int
 from .clickhouse_family_annotations import annotate_small_variant_records, _stored_rsid
@@ -327,7 +327,7 @@ async def kept_family_small_variant_total(context: FamilyMetadataContext) -> int
     if not context.assembly_name:
         return 0
     rows = await _kept_small_variant_summary_rows(
-        replace(context, project_ids=_normalized_project_ids(context.project_ids)),
+        replace(context, project_ids=entry_project_ids(context.project_ids)),
         context.assembly_name,
         "family_variant_summary",
         "max(total_variants)",

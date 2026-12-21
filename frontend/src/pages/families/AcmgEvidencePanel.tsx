@@ -7,6 +7,7 @@ import {
   type AcmgParentageCheck,
 } from '../../lib/acmg';
 import type { FamilyGenePhenotypeScoreOut } from '../../lib/apiSchema.generated';
+import { pp2MissenseZ } from '../../lib/acmg/evaluate';
 import { formatClinvarStars } from '../../lib/clinvar';
 import type { AcmgModalVariant } from './AcmgClassificationModal';
 import {
@@ -190,8 +191,6 @@ const inSilicoSection = (variant: AcmgModalVariant): EvidenceSection => {
 };
 
 const geneSection = (variant: AcmgModalVariant, gene: AcmgGeneContext | undefined): EvidenceSection => {
-  // PP2 reads the gene profile's missense Z, then the VCF's own.
-  const missenseZ = finite(variant.gene_missense_z) ?? finite(variant.annotation_extra?.gene_missense_z);
   const fromProfile = (value: string | null | undefined): string =>
     gene?.unavailable ? 'gene profile not loaded' : text(value);
   const inheritance = unique(gene?.modesOfInheritance ?? []);
@@ -202,7 +201,7 @@ const geneSection = (variant: AcmgModalVariant, gene: AcmgGeneContext | undefine
       row('Inheritance (GenCC)', fromProfile(inheritance.join('; '))),
       row('Haploinsufficiency (ClinGen)', fromProfile(gene?.clingenDosageHaploinsufficiency)),
       row('pLI', formatScore(variant.gene_pli, 3)),
-      row('Missense Z', formatScore(missenseZ)),
+      row('Missense Z', formatScore(pp2MissenseZ(variant)?.value)),
     ],
   };
 };

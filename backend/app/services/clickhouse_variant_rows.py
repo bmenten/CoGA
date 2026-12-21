@@ -455,9 +455,10 @@ def _small_annotation_gene_index_rows(
     ]
 
 
-def _normalized_project_ids(project_ids: Sequence[str]) -> list[str]:
-    deduped = _string_list(project_ids)
-    return deduped or ["unassigned"]
+def entry_project_ids(project_ids: Sequence[str]) -> list[str]:
+    """The projects a family's rows are stored under (``project_guid``): each project it is linked
+    to, once, or ``unassigned`` when it is linked to none."""
+    return _string_list(project_ids) or ["unassigned"]
 
 
 def _small_call_af(call: SmallVariantCall) -> list[float]:
@@ -672,7 +673,7 @@ def small_variant_rows(
     """The rows that write ``variants`` for the family in each of ``project_ids``: its
     ``entries`` rows, and the shared rows of each variant whose identity is not ``stored``."""
     rows = SmallVariantRows([], [], [], [], [])
-    normalized_project_ids = _normalized_project_ids(project_ids)
+    normalized_project_ids = entry_project_ids(project_ids)
     for variant in variants:
         if variant.shared_rows not in stored:
             _add_shared_rows(rows, variant, annotation_version)
@@ -708,7 +709,7 @@ def _structural_variant_entry_rows(
     detail_rows: list[tuple[Any, ...]] = []
     lookup_rows: list[tuple[Any, ...]] = []
     entry_rows: list[tuple[Any, ...]] = []
-    normalized_project_ids = _normalized_project_ids(project_ids)
+    normalized_project_ids = entry_project_ids(project_ids)
     unstorable = 0
     for record in records:
         if not (_storable_position(record.start) and _storable_position(record.end)):

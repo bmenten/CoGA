@@ -18,7 +18,7 @@ from .clickhouse_variant_ddl import (
     refresh_family_small_variant_summaries,
 )
 from .clickhouse_variant_ids import _require_clickhouse_identifier, _small_table_name, _structural_table_name
-from .clickhouse_variant_rows import _normalized_project_ids
+from .clickhouse_variant_rows import entry_project_ids
 from .genotypes import ALT_CLASSES, clickhouse_genotype_condition
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ def _project_scoped_entry_tables(assembly_name: str) -> tuple[tuple[str, str, tu
     type, table, columns)``.
 
     Every writer stores each of its rows under each project the family is linked to, or under
-    ``unassigned`` when it has none (``_normalized_project_ids``), and every reader reads the
+    ``unassigned`` when it has none (``entry_project_ids``), and every reader reads the
     rows of the family's projects only. The family's other rows name no project (the SV
     details and key lookup), or are counted from these (the small-variant summaries)."""
     return (
@@ -63,7 +63,7 @@ def _copy_origin(stored: dict[str, int], linked: Collection[str]) -> str | None:
     links it to its first project copies them from there. None when neither holds it: rows that
     only other projects hold are no current copy, as no write of the family keeps them current."""
     candidates = [project for project in stored if project in linked] or [
-        project for project in stored if project == _normalized_project_ids([])[0]
+        project for project in stored if project == entry_project_ids([])[0]
     ]
     if not candidates:
         return None
@@ -122,8 +122,8 @@ async def copy_family_variants_to_projects(
     """
     await ensure_clickhouse_variant_tables(assembly_name)
     await _before_entries_write(assembly_name, family_uuid)
-    targets = _normalized_project_ids(project_ids)
-    linked = set(_normalized_project_ids(linked_project_ids))
+    targets = entry_project_ids(project_ids)
+    linked = set(entry_project_ids(linked_project_ids))
     written: set[str] = set()
     try:
         for kind, table, columns in _project_scoped_entry_tables(assembly_name):
@@ -207,7 +207,7 @@ async def prune_family_variant_projects(
     await ensure_clickhouse_variant_tables(assembly_name)
     params: dict[str, Any] = {
         "family_guid": family_uuid,
-        "keep": tuple(_normalized_project_ids(project_ids)),
+        "keep": tuple(entry_project_ids(project_ids)),
     }
     deleted: set[str] = set()
     for kind, table, _columns in _project_scoped_entry_tables(assembly_name):
@@ -246,7 +246,7 @@ async def count_family_small_variants(
     params: dict[str, Any] = {"family_guid": family_uuid}
     if project_ids:
         clauses.append("project_guid IN %(project_ids)s")
-        params["project_ids"] = tuple(_normalized_project_ids(project_ids))
+        params["project_ids"] = tuple(entry_project_ids(project_ids))
     if source is not None:
         clauses.append("source = %(source)s")
         params["source"] = source
@@ -307,7 +307,7 @@ async def count_family_small_variants_by_sample(
     }
     if project_ids:
         clauses.append("project_guid IN %(project_ids)s")
-        params["project_ids"] = tuple(_normalized_project_ids(project_ids))
+        params["project_ids"] = tuple(entry_project_ids(project_ids))
     is_alt = clickhouse_genotype_condition("gt", ALT_CLASSES, param="gt_alt", params=params)
     rows = await _execute(
         f"""
@@ -334,7 +334,7 @@ async def count_family_structural_variants(
     params: dict[str, Any] = {"family_guid": family_uuid}
     if project_ids:
         clauses.append("project_guid IN %(project_ids)s")
-        params["project_ids"] = tuple(_normalized_project_ids(project_ids))
+        params["project_ids"] = tuple(entry_project_ids(project_ids))
     if source is not None:
         clauses.append("source = %(source)s")
         params["source"] = source
@@ -376,7 +376,7 @@ async def count_family_structural_variants_by_sample(
     }
     if project_ids:
         clauses.append("project_guid IN %(project_ids)s")
-        params["project_ids"] = tuple(_normalized_project_ids(project_ids))
+        params["project_ids"] = tuple(entry_project_ids(project_ids))
     if source is not None:
         clauses.append("source = %(source)s")
         params["source"] = source

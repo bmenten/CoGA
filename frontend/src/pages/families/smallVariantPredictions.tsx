@@ -1,3 +1,4 @@
+import { pp2MissenseZ } from '../../lib/acmg/evaluate';
 import {
   alphaMissenseTone,
   caddTone,
@@ -21,21 +22,6 @@ import type { SmallVariant } from './smallVariantTypes';
  * the value comes from when that needs saying.
  */
 export type PredictionRow = PredictorReading & { link?: { href: string; title: string }; source?: string };
-
-const ANNOTATION_MISSENSE_Z_KEY = 'gene_missense_z';
-
-/**
- * The gene's missense Z as PP2 reads it (`pp2_gene_missense_z`): the gene profile's, else the
- * VCF's own MISSENSE_Z, which the import keeps in the annotation as `gene_missense_z`. So the card
- * shows the value the ACMG suggestion reads.
- */
-export const cardMissenseZ = (
-  variant: Pick<SmallVariant, 'gene_missense_z' | 'annotation_extra'>,
-): { value: number; fromVcf: boolean } | null => {
-  if (typeof variant.gene_missense_z === 'number') return { value: variant.gene_missense_z, fromVcf: false };
-  const vcf = variant.annotation_extra?.[ANNOTATION_MISSENSE_Z_KEY];
-  return typeof vcf === 'number' && Number.isFinite(vcf) ? { value: vcf, fromVcf: true } : null;
-};
 
 const alphaMissenseValue = (variant: SmallVariant): string | null => {
   // AlphaMissense arrives as two first-class fields: annotation_extra holds the annotation's
@@ -67,9 +53,10 @@ export const variantPredictions = (
     ? { href: links.gnomadGene, title: `Open ${gene}'s constraint in gnomAD` }
     : undefined;
   const alphaMissense = alphaMissenseValue(variant);
-  const missenseZ = cardMissenseZ(variant);
+  // The value PP2 reads: the card and the ACMG suggestion show the same one.
+  const missenseZ = pp2MissenseZ(variant);
   return {
-    shownExtraKeys: missenseZ?.fromVcf ? [ANNOTATION_MISSENSE_Z_KEY] : [],
+    shownExtraKeys: missenseZ?.source === 'vcf' ? ['gene_missense_z'] : [],
     column: present([
       typeof variant.revel === 'number'
         ? { label: 'REVEL', value: formatScore(variant.revel), tone: revelTone(variant.revel), basis: SEQR_THRESHOLDS }
@@ -103,7 +90,7 @@ export const variantPredictions = (
             value: formatScore(missenseZ.value),
             tone: null,
             link: constraintLink,
-            source: missenseZ.fromVcf
+            source: missenseZ.source === 'vcf'
               ? "gnomAD's missense Z from the VCF (MISSENSE_Z): the gene profile holds none"
               : "gnomAD's missense Z from the gene profile",
           }
