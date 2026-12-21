@@ -60,7 +60,7 @@ from .family_package_provenance import (
     shared_with_another_analysis,
 )
 from .family_package_registration import _existing_package_entity_warnings
-from .family_package_roi import INDICATION_CONFLICT, indication_conflict_message, manifest_roi_issues
+from .family_package_roi import INDICATION_CONFLICT, indication_conflict_message, manifest_indication_issues
 from .import_watcher_common import (
     DeliveryAssessment,
     DeliveryIssue,
@@ -433,10 +433,10 @@ async def assess_content(
         # checks the delivery again (``_coga_side_changed``).
         assessment.validation["family_state"] = await family_state(session, validation.family_id)
         if project_id is not None and bundle is not None:
-            roi_issues = await manifest_roi_issues(
+            indication_issues = await manifest_indication_issues(
                 session, bundle=bundle, project_id=project_id, family_id=validation.family_id
             )
-            warnings.extend(_as_issue(issue) for issue in roi_issues)
+            warnings.extend(_as_issue(issue) for issue in indication_issues)
     assessment.issues, assessment.warnings = issues, warnings
     assessment.state = "needs_attention" if issues else "ready"
     return assessment

@@ -21,7 +21,9 @@ and each embryo's call are **computed** from the phased genotypes and the pedigr
   them too). The family's only indication starts from the members' own statuses; one added beside
   another starts with every member unknown, and none then takes the members' own statuses. A save
   is made from the indications as the page read them: when another save or an import changed them
-  since, it is refused, and the page asks you to reload it and make the change again. A member
+  since, it is refused, and the page asks you to reload it and make the change again. Each change
+  of the indications, by a save, an import or a PED upload, is on the family's audit trail, and an
+  import removes an indication its package does not name, with a warning. A member
   removed from the family is no longer listed. A label left blank is the region's gene, and a label
   that is the region's gene follows the region when you change it. Each indication has:
   - the **affected and carrier status** of the members for the indication's disorder, which can

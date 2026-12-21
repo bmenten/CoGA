@@ -493,11 +493,12 @@ async def record_clinical_event(
     actor_id: str | None,
     action: str,
     summary: str | None,
-    before: Any = None,
-    after: Any = None,
+    before: Mapping[str, Any] | None = None,
+    after: Mapping[str, Any] | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> None:
     """Append one immutable clinical audit event (no commit — the caller owns the tx).
+    ``before`` and ``after`` are objects, as the trail serves them (``ClinicalAuditEventOut``).
 
     Hash-chained per family: under a per-family advisory lock we read the chain head,
     compute this row's ``row_hash = H(prev_row_hash ‖ canonical(content))`` and store

@@ -24,7 +24,7 @@ Phase 2 clinical audit trail, Phase 3 sign-out.
 | --- | --- | --- |
 | Annotation manifest | `family_annotation_manifest` | per analysis of a family, the versions of the tools and databases that produced its annotated input (VEP, ClinVar, gnomAD, dbNSFP, SpliceAI, callers, pipeline) |
 | Evidence snapshot | `small_variant_reviews.acmg_evidence_snapshot`, `structural_variant_reviews.cnv_evidence_snapshot`, `repeat_expansion_reviews.evidence_snapshot`, `paraphase_reviews.evidence_snapshot` | what the classifier saw, per ACMG classification of a small variant and per CNV (ClinGen) classification of a structural variant or CNV; the calls a repeat-locus or Paraphase-region review rests on, when it carries a classification or the Report tag |
-| Clinical audit trail | `clinical_audit_events` | who changed what and when, with before and after: reviews and compound-het pairs, the pedigree, members and phenotypes, the manifest, the NIPT artifact list, a gene-panel version's first use, the family's deletion, sign-out (below) |
+| Clinical audit trail | `clinical_audit_events` | who changed what and when, with before and after: reviews and compound-het pairs, the pedigree, members, indications and phenotypes, the manifest, the NIPT artifact list, a gene-panel version's first use, the family's deletion, sign-out (below) |
 | Pedigree history | `family_structure_versions` | the pedigree after each change (members with sex, role, affected and carrier status, and the relationships), one version per change, hash-chained per family |
 | Signed reports | `report_signouts` | each sign-out as a frozen, versioned, content-hashed snapshot, found again by its report code |
 | HTTP audit log | `audit_log_events` | every API request, with the user and a masked body |
@@ -161,6 +161,7 @@ family has its own chain; three system chains hold what belongs to no family.
 | `compound_het_pair` | a save that records, changes or breaks up a compound-het pair |
 | `pedigree` | a change of the pedigree or its members |
 | `phenotype` | every change to a family's phenotypes |
+| `family_indications_set` | every change of a family's indications, with the indications before and after and what made it (`metadata.source`: `editor`, `import` or `ped_upload`); a write that leaves them as they were, such as an update import naming the same indications, records none |
 | `family_deleted` | a family's deletion |
 | `annotation_manifest` | an admin's manifest replacement, with the old and the new manifest |
 | `panel_applied` | a gene-panel version's first use (*Gene panels applied*, below) |

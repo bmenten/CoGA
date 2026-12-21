@@ -32,7 +32,13 @@ from backend.app.schemas import (
     FamilyRegionOfInterestOut,
 )
 from backend.app.schemas.families import indications_version
-from backend.app.services import family_indication_editor, family_indications, family_service, roi_gene_lookup
+from backend.app.services import (
+    family_indication_editor,
+    family_indication_writer,
+    family_indications,
+    family_service,
+    roi_gene_lookup,
+)
 from backend.app.services.roi_gene_lookup import roi_region
 from backend.app.services.sv_gene_location import Locus
 
@@ -197,7 +203,7 @@ async def test_a_write_replaces_the_familys_indications_in_order_with_their_memb
         pgt_role="affected_parent",
     )
 
-    await family_indications.write_family_indications(
+    await family_indication_writer._write_indications(
         session,  # type: ignore[arg-type]
         "family-uuid",
         [family_indications.Indication(label="CFTR", roi_query="CFTR", roi=_CFTR, inheritance_model="AR", members=(member,))],
@@ -226,7 +232,7 @@ async def test_a_write_of_more_indications_than_a_family_may_have_is_refused() -
     many = [family_indications.Indication(label=f"I{n}") for n in range(family_indications.MAX_INDICATIONS + 1)]
 
     with pytest.raises(ValueError):
-        await family_indications.write_family_indications(session, "family-uuid", many)  # type: ignore[arg-type]
+        await family_indication_writer._write_indications(session, "family-uuid", many)  # type: ignore[arg-type]
 
     assert session.executed == []
 
@@ -314,10 +320,12 @@ def _editor(
     async def event(_session: Any, **kwargs: Any) -> None:
         seen["events"].append(kwargs)
 
+    # The editor reads the list it saves over; the writer writes, reads the list after and audits.
     monkeypatch.setattr(family_indication_editor, "read_family_indications", read)
-    monkeypatch.setattr(family_indication_editor, "write_family_indications", write)
+    monkeypatch.setattr(family_indication_writer, "read_family_indications", read)
+    monkeypatch.setattr(family_indication_writer, "_write_indications", write)
     monkeypatch.setattr(family_indication_editor, "resolve_roi", resolve)
-    monkeypatch.setattr(family_indication_editor, "record_clinical_event", event)
+    monkeypatch.setattr(family_indication_writer, "record_clinical_event", event)
     return seen
 
 
@@ -364,9 +372,10 @@ def test_the_editor_saves_the_list_looked_up_on_the_assembly_and_audits_it(monke
     ]
     [event] = seen["events"]
     assert (event["action"], event["family_identifier"], event["summary"]) == (
-        family_indication_editor.INDICATIONS_ACTION, "FAM1", "Indications set: CFTR",
+        family_indication_writer.INDICATIONS_ACTION, "FAM1", "Indications set by the indication editor: CFTR",
     )
-    assert event["before"] == [] and event["after"][0]["label"] == "CFTR"
+    assert event["before"] == {"indications": []} and event["after"]["indications"][0]["label"] == "CFTR"
+    assert event["metadata"] == {"source": "editor"}
     assert session.commits == 1
 
 
@@ -385,7 +394,16 @@ def test_an_empty_list_clears_the_indications(monkeypatch: pytest.MonkeyPatch) -
     _save(seen, {"indications": []})
 
     assert seen["written"] == [("family-uuid", [])]
-    assert seen["events"][0]["summary"] == "Indications cleared"
+    assert seen["events"][0]["summary"] == "Indications cleared by the indication editor"
+
+
+def test_a_save_that_leaves_the_indications_as_they_were_records_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The list is written again, and the trail records no change: there was none.
+    seen = _editor(monkeypatch, held=[_held()], after=[_held()])
+
+    _save(seen, {"indications": [{"position": 1, "label": "CFTR", "roi_query": "CFTR", "members": []}]})
+
+    assert len(seen["written"]) == 1 and seen["events"] == []
 
 
 def test_a_member_whose_statuses_the_save_keeps_keeps_its_evidence(monkeypatch: pytest.MonkeyPatch) -> None:

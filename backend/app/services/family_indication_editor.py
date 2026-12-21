@@ -1,7 +1,7 @@
 """The indication editor: an administrator saves the family's whole list of indications in one
 transaction (``PUT /families/{family_id}/indications``), each indication named by the position it
 had (none for a new one), each changed region looked up on the family's assembly, and the
-family's clinical audit trail records the list before and after (``family_indications_set``)."""
+family's clinical audit trail records the list before and after (``set_family_indications``)."""
 
 from __future__ import annotations
 
@@ -18,21 +18,17 @@ from ..schemas import (
     FamilyIndicationOut,
     FamilyIndicationsUpdate,
 )
-from .clinical_audit_service import record_clinical_event
 from .family_identifiers import visible
+from .family_indication_writer import set_family_indications
 from .family_indications import (
     MAX_INDICATIONS,
     Indication,
     IndicationMember,
     indication_label,
     read_family_indications,
-    write_family_indications,
 )
 from .roi_gene_lookup import resolve_roi
 from .stored_values import text_or_none
-
-# The clinical audit event of a save of the indication editor.
-INDICATIONS_ACTION = "family_indications_set"
 
 
 async def resolve_indication_roi(session: AsyncSession, *, assembly_id: str, query: str) -> dict[str, Any]:
@@ -133,22 +129,14 @@ async def save_family_indications(
                 members=tuple(_edited_member(member, held.get(member.sample_id)) for member in entry.members),
             )
         )
-    await write_family_indications(session, family_uuid, indications)
-    after = await read_family_indications(session, family_uuid)
-    await record_clinical_event(
+    await set_family_indications(
         session,
         family_uuid=family_uuid,
         family_identifier=family_identifier,
-        variant_id=None,
+        before=before,
+        indications=indications,
+        source="editor",
         actor=actor,
         actor_id=actor_id,
-        action=INDICATIONS_ACTION,
-        summary=(
-            f"Indications set: {', '.join(indication.label for indication in after)}"
-            if after
-            else "Indications cleared"
-        ),
-        before=[indication.model_dump(mode="json") for indication in before],
-        after=[indication.model_dump(mode="json") for indication in after],
     )
     await session.commit()

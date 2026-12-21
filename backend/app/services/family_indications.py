@@ -12,13 +12,14 @@ members' own (``family_members``); the monogenic NIPT coverage check reads the r
 Only a family's only indication takes the members' own statuses where it states none
 (``takes_members_own_statuses``).
 
-A writer replaces the family's whole list in its own transaction (``write_family_indications``):
-the package import, the PED upload and the indication editor.
+The package import, the PED upload and the indication editor replace the family's whole list in
+their own transaction through ``family_indication_writer.set_family_indications``, which records
+each change on the family's clinical audit trail.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,7 +31,6 @@ from ..schemas import (
     FamilyIndicationOut,
     FamilyRegionOfInterestOut,
 )
-from .hash_chain import canonical_json
 from .stored_values import dict_or_empty, text_or_none
 
 # The indications a family may have (the owner's decision of 2026-12-18).
@@ -139,83 +139,6 @@ async def read_family_indications(session: AsyncSession, family_uuid: str) -> li
         )
         for row in rows
     ]
-
-
-_DELETE_INDICATIONS = text("DELETE FROM family_indications WHERE family_id = CAST(:family_uuid AS uuid)")
-
-_INSERT_INDICATION = text(
-    """
-    INSERT INTO family_indications (
-        family_id, position, label, roi_query, roi_label, roi_source, roi_assembly_id,
-        roi_chr, roi_start, roi_end, inheritance_model
-    )
-    VALUES (
-        CAST(:family_uuid AS uuid), :position, :label, :roi_query, :roi_label, :roi_source,
-        CAST(:roi_assembly_id AS uuid), :roi_chr, :roi_start, :roi_end, :inheritance_model
-    )
-    RETURNING id::text
-    """
-)
-
-# A member the family does not hold inserts nothing: a writer gives the family's own members.
-_INSERT_MEMBER = text(
-    """
-    INSERT INTO family_indication_members (
-        indication_id, family_id, sample_id, clinical_status, carrier_status, carrier_type,
-        carrier_evidence, pgt_role
-    )
-    SELECT CAST(:indication_id AS uuid), fm.family_id, fm.sample_id, :clinical_status, :carrier_status,
-           :carrier_type, CAST(:carrier_evidence AS jsonb), :pgt_role
-    FROM family_members fm
-    JOIN samples s ON s.id = fm.sample_id
-    WHERE fm.family_id = CAST(:family_uuid AS uuid) AND s.sample_id = :sample_id
-    """
-)
-
-
-async def write_family_indications(session: AsyncSession, family_uuid: str, indications: Sequence[Indication]) -> None:
-    """Replace the family's indications with ``indications``, in that order (positions 1, 2, …),
-    in the caller's transaction."""
-    if len(indications) > MAX_INDICATIONS:
-        raise ValueError(f"a family has at most {MAX_INDICATIONS} indication(s)")
-    await session.execute(_DELETE_INDICATIONS, {"family_uuid": family_uuid})
-    for position, indication in enumerate(indications, start=1):
-        roi = indication.roi or {}
-        indication_id = (
-            await session.execute(
-                _INSERT_INDICATION,
-                {
-                    "family_uuid": family_uuid,
-                    "position": position,
-                    "label": indication.label,
-                    "roi_query": indication.roi_query,
-                    "roi_label": roi.get("label"),
-                    "roi_source": roi.get("source"),
-                    "roi_assembly_id": roi.get("assembly_id"),
-                    "roi_chr": roi.get("chr"),
-                    "roi_start": roi.get("start"),
-                    "roi_end": roi.get("end"),
-                    "inheritance_model": indication.inheritance_model,
-                },
-            )
-        ).scalar_one()
-        if indication.members:
-            await session.execute(
-                _INSERT_MEMBER,
-                [
-                    {
-                        "indication_id": indication_id,
-                        "family_uuid": family_uuid,
-                        "sample_id": member.sample_id,
-                        "clinical_status": member.clinical_status,
-                        "carrier_status": member.carrier_status,
-                        "carrier_type": member.carrier_type,
-                        "carrier_evidence": canonical_json(dict(member.carrier_evidence)),
-                        "pgt_role": member.pgt_role,
-                    }
-                    for member in indication.members
-                ],
-            )
 
 
 def indication_label(roi_query: str | None, roi: Mapping[str, Any] | None) -> str:
