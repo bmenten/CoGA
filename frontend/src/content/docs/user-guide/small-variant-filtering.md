@@ -332,7 +332,9 @@ combines the variant's own evidence (impact and predictors, ClinVar, rarity, fit
 how well its gene matches the affected members' HPO terms. A ✦ marks a gene that matches. A card
 shows the score alone. Point at it, in the table or on a card, for the breakdown: *Variant*,
 *Pathogenicity*, *Rarity* and *Phenotype*, the compatible inheritance modes and the matched phenotypes.
-On a card **More annotations & detail** lists it too.
+On a card **More annotations & detail** lists it too. Tab to the score for the same box. The box stays
+while the pointer rests on it, moves with the page as you scroll, and closes on **Escape**; so do the
+boxes of the ClinVar chip and of an AF.
 
 - A gene without Monarch data gets no phenotype credit and ranks lower; its *Variant* score is not
   affected. To find such novel-gene candidates, set **Rank by** in the **Phenotype** filters to

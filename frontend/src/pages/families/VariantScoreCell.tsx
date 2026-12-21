@@ -4,8 +4,8 @@ import { useHoverPopover } from './useHoverPopover';
 
 /**
  * A variant's score, with ✦ where its gene matches the patient's phenotypes, and its whole
- * breakdown (VariantPriorityBlock) in a popover on hover or focus: the table's Score cell and the
- * card's priority line.
+ * breakdown (VariantPriorityBlock) in a popover on hover or focus, which describes it: the table's
+ * Score cell and the card's priority line.
  */
 export function VariantScoreBadge({
   priority,
@@ -18,12 +18,7 @@ export function VariantScoreBadge({
   const { anchorProps, popover } = useHoverPopover(<VariantPriorityBlock priority={priority} rankedBy={rankedBy} />);
   return (
     <>
-      <span
-        className="variant-priority-score"
-        role="button"
-        aria-label={`${score.label} ${score.value} — hover for the breakdown`}
-        {...anchorProps}
-      >
+      <span className="variant-priority-score" {...anchorProps}>
         {score.value}
         {priority.phenotype_matches.length ? (
           <span className="variant-priority-pheno" aria-hidden>
