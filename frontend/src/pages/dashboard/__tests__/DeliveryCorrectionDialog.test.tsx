@@ -119,9 +119,7 @@ describe('changesBetween', () => {
   it('turns each edited field into one change, set or removed', () => {
     const form = toForm(pkg);
     form.project = ' PGT2 ';
-    form.roi = 'CFTR';
-    form.inheritance_model = '';
-    form.affected_parents = ['MOTHER'];
+    form.indications[0] = { roi: 'CFTR', inheritance_model: '', affected_parents: ['MOTHER'], indexes: [] };
     form.members[2].clinical_status = 'affected';
     form.members[2].sex = 'male';
     form.members[0].role = '';
@@ -183,7 +181,7 @@ describe('changesBetween', () => {
     };
     const form = toForm(withIndexes);
     form.members[2].hpo_present = '  ';
-    form.indexes = [];
+    form.indications[0].indexes = [];
 
     expect(changesBetween(withIndexes, form)).toEqual([
       { path: ['family', 'indications'], value: null },
@@ -191,7 +189,7 @@ describe('changesBetween', () => {
     ]);
   });
 
-  it("edits indication 1 and keeps its label, its members' statuses and the other indications", () => {
+  it("edits any indication and keeps its label, its members' statuses and the other indications", () => {
     const indications = [
       {
         label: 'Cystic fibrosis',
@@ -208,16 +206,21 @@ describe('changesBetween', () => {
       family: { family_id: 'FAM001', indications },
     };
     const form = toForm(withTwo);
-    expect([form.roi, form.inheritance_model, form.indexes]).toEqual([
-      'CFTR',
-      'AR',
-      ['MOTHER', 'FATHER1'],
+    expect(form.indications).toEqual([
+      {
+        roi: 'CFTR',
+        inheritance_model: 'AR',
+        affected_parents: [],
+        indexes: ['MOTHER', 'FATHER1'],
+      },
+      { roi: 'HTT', inheritance_model: 'AD', affected_parents: [], indexes: [] },
     ]);
     // An unset list and lists in another order are no change.
-    form.indexes = ['FATHER1', 'MOTHER'];
+    form.indications[0].indexes = ['FATHER1', 'MOTHER'];
     expect(changesBetween(withTwo, form)).toEqual([]);
 
-    form.roi = ' chr7:1000-2000 ';
+    form.indications[0].roi = ' chr7:1000-2000 ';
+    form.indications[1].inheritance_model = 'AR';
     expect(changesBetween(withTwo, form)).toEqual([
       {
         path: ['family', 'indications'],
@@ -229,9 +232,52 @@ describe('changesBetween', () => {
             indexes: ['FATHER1', 'MOTHER'],
             members: indications[0].members,
           },
-          { roi: 'HTT', inheritance_model: 'AD' },
+          { roi: 'HTT', inheritance_model: 'AR' },
         ],
       },
+    ]);
+  });
+
+  it('removes only the indication cleared, and does not count an empty one as a change', () => {
+    const second = { roi: 'HTT', inheritance_model: 'AD' };
+    const withFamily = (indications: object[]): PackageDocument => ({
+      ...pkg,
+      family: { family_id: 'FAM001', indications },
+    });
+    const two = withFamily([{ roi: 'CFTR', inheritance_model: 'AR' }, second]);
+    const form = toForm(two);
+    form.indications[1] = { roi: ' ', inheritance_model: '', affected_parents: [], indexes: [] };
+    expect(changesBetween(two, form)).toEqual([
+      {
+        path: ['family', 'indications'],
+        value: [{ roi: 'CFTR', inheritance_model: 'AR' }],
+      },
+    ]);
+
+    const emptyFirst = withFamily([{}, second]);
+    expect(changesBetween(emptyFirst, toForm(emptyFirst))).toEqual([]);
+  });
+
+  it("removes a member's statuses in every indication with the member", () => {
+    const carrier = { carrier_status: 'carrier' };
+    const listed: PackageDocument = {
+      ...pkg,
+      family: {
+        family_id: 'FAM001',
+        indications: [
+          { roi: 'CFTR', members: { MOTHER: carrier, EMB1: carrier } },
+          { roi: 'HTT', members: { EMB1: carrier } },
+        ],
+      },
+    };
+    const form = toForm(listed);
+    form.members = form.members.filter((member) => member.sample_id !== 'EMB1');
+    expect(changesBetween(listed, form)).toEqual([
+      {
+        path: ['family', 'indications'],
+        value: [{ roi: 'CFTR', members: { MOTHER: carrier } }, { roi: 'HTT' }],
+      },
+      { path: ['members', 'EMB1'], value: null },
     ]);
   });
 
@@ -279,10 +325,7 @@ describe('changesBetween', () => {
       project: '',
       analysis_type: '',
       pregnancy_id: '',
-      roi: '',
-      inheritance_model: '',
-      affected_parents: [],
-      indexes: [],
+      indications: [{ roi: '', inheritance_model: '', affected_parents: [], indexes: [] }],
       members: [],
       enabled: {},
     });
@@ -439,12 +482,14 @@ describe('DeliveryCorrectionDialog', () => {
       data: { delivery, package: packageOut },
     });
     renderDialog();
-    const checkboxes = await screen.findAllByRole('checkbox', {
-      name: 'Affected parent',
-    });
-    fireEvent.click(checkboxes[1]);
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Index' })[2]);
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Index' })[2]);
+    fireEvent.click(
+      await screen.findByRole('checkbox', {
+        name: 'Affected parent of indication 1: MOTHER',
+      })
+    );
+    const index = { name: 'Index of indication 1: EMB1' };
+    fireEvent.click(screen.getByRole('checkbox', index));
+    fireEvent.click(screen.getByRole('checkbox', index));
     fireEvent.change(
       screen.getByRole('textbox', { name: 'Reason for the correction' }),
       { target: { value: 'The mother carries the condition.' } }
@@ -467,6 +512,71 @@ describe('DeliveryCorrectionDialog', () => {
       )
     );
   });
+  it('corrects the second indication of a package and sends the first as it is', async () => {
+    const first = { roi: 'CFTR', inheritance_model: 'AR' };
+    const withTwo = {
+      ...pkg,
+      family: { family_id: 'FAM001', indications: [first, { roi: 'HTT' }] },
+    };
+    vi.mocked(api.get).mockResolvedValue({
+      data: { ...packageOut, package: withTwo },
+    });
+    vi.mocked(api.post).mockResolvedValue({
+      data: { delivery, package: packageOut },
+    });
+    renderDialog();
+    expect(
+      await screen.findByRole('textbox', {
+        name: 'Region of interest (indication 1)',
+      })
+    ).toHaveValue('CFTR');
+    fireEvent.change(
+      screen.getByRole('textbox', {
+        name: 'Region of interest (indication 2)',
+      }),
+      { target: { value: 'chr4:3074000-3243000' } }
+    );
+    fireEvent.change(
+      screen.getByRole('combobox', {
+        name: 'Inheritance model (indication 2)',
+      }),
+      { target: { value: 'AD' } }
+    );
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'Affected parent of indication 2: FATHER1',
+      })
+    );
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Reason for the correction' }),
+      { target: { value: 'The second indication as the request states it.' } }
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save the correction' })
+    );
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/family-imports/deliveries/id-FAM001/revisions',
+        expect.objectContaining({
+          changes: [
+            {
+              path: ['family', 'indications'],
+              value: [
+                first,
+                {
+                  roi: 'chr4:3074000-3243000',
+                  inheritance_model: 'AD',
+                  affected_parents: ['FATHER1'],
+                },
+              ],
+            },
+          ],
+        })
+      )
+    );
+  });
+
   it('adds a sample the package files name as a member, related to a parent, as the PGT index', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: { ...packageOut, addable_members: ['REL1'] },
@@ -501,7 +611,9 @@ describe('DeliveryCorrectionDialog', () => {
       screen.getByRole('combobox', { name: 'Member REL1 is related to' }),
       { target: { value: 'MOTHER' } }
     );
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Index' })[3]);
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Index of indication 1: REL1' })
+    );
     expect(
       screen.getByRole('button', { name: 'Remove REL1' })
     ).toBeInTheDocument();

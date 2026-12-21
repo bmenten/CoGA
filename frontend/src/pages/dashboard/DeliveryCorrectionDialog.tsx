@@ -7,6 +7,7 @@ import { getErrorMessage } from '../../lib/errorMessage';
 import ModalDialog from '../../components/ModalDialog';
 import QueryFailure from '../../components/QueryFailure';
 import { analysisTypeLabel } from './analysisTypes';
+import { INHERITANCE_MODELS } from '../../lib/familyIndication';
 import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 import { History, PackageJson, ProposedFiles, Select, usePackage } from './DeliveryPackageFiles';
 import {
@@ -15,7 +16,6 @@ import {
   CARRIER_TYPES,
   CLINICAL_STATUSES,
   CorrectionForm,
-  INHERITANCE_MODELS,
   MemberTextField,
   PackageDocument,
   ROLES,
@@ -25,6 +25,12 @@ import {
   parsePackage,
   toForm,
 } from './deliveryCorrectionModel';
+
+// The members an indication lists, each a checkbox on the member's row.
+const INDICATION_LISTS = [
+  ['affected_parents', 'Affected parent'],
+  ['indexes', 'Index'],
+] as const;
 
 interface DeliveryCorrectionDialogProps {
   delivery: ImportDeliveryOut;
@@ -109,10 +115,13 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
           mother: member.mother === sampleId ? '' : member.mother,
           related_to: member.related_to.filter((id) => id !== sampleId),
         }));
-      draft.affected_parents = draft.affected_parents.filter(
-        (id) => id !== sampleId
-      );
-      draft.indexes = draft.indexes.filter((id) => id !== sampleId);
+      draft.indications = draft.indications.map((indication) => ({
+        ...indication,
+        affected_parents: indication.affected_parents.filter(
+          (id) => id !== sampleId
+        ),
+        indexes: indication.indexes.filter((id) => id !== sampleId),
+      }));
     });
   const canSave =
     !saveMutation.isPending &&
@@ -252,32 +261,36 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                 />
               </label>
             ) : null}
-            <label className="field-label">
-              Region of interest (indication 1)
-              <input
-                value={current.roi}
-                placeholder="A gene or chr7:1000-2000"
-                onChange={(event) =>
-                  update((draft) => {
-                    draft.roi = event.target.value;
-                  })
-                }
-              />
-            </label>
-            <div className="field-label">
-              Inheritance model (indication 1)
-              <Select
-                label="Inheritance model"
-                value={current.inheritance_model}
-                options={INHERITANCE_MODELS}
-                blank="Not set"
-                onChange={(value) =>
-                  update((draft) => {
-                    draft.inheritance_model = value;
-                  })
-                }
-              />
-            </div>
+            {current.indications.map((indication, position) => (
+              <React.Fragment key={position}>
+                <label className="field-label">
+                  Region of interest (indication {position + 1})
+                  <input
+                    value={indication.roi}
+                    placeholder="A gene or chr7:1000-2000"
+                    onChange={(event) =>
+                      update((draft) => {
+                        draft.indications[position].roi = event.target.value;
+                      })
+                    }
+                  />
+                </label>
+                <div className="field-label">
+                  Inheritance model (indication {position + 1})
+                  <Select
+                    label={`Inheritance model (indication ${position + 1})`}
+                    value={indication.inheritance_model}
+                    options={INHERITANCE_MODELS}
+                    blank="Not set"
+                    onChange={(value) =>
+                      update((draft) => {
+                        draft.indications[position].inheritance_model = value;
+                      })
+                    }
+                  />
+                </div>
+              </React.Fragment>
+            ))}
           </div>
 
           <h3 className="eyebrow-label">Members</h3>
@@ -303,7 +316,9 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                   <th>Carrier</th>
                   <th>HPO present</th>
                   <th>HPO absent</th>
-                  <th>Indication 1</th>
+                  {current.indications.map((_, position) => (
+                    <th key={position}>Indication {position + 1}</th>
+                  ))}
                   <th>
                     <span className="sr-only">Remove</span>
                   </th>
@@ -437,35 +452,29 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                           }
                         />
                       </td>
-                      <td>
-                        <label className="inline-flex items-center gap-1 text-xs">
-                          <input
-                            type="checkbox"
-                            checked={current.affected_parents.includes(id)}
-                            onChange={() =>
-                              update((draft) => {
-                                draft.affected_parents = toggleIn(
-                                  draft.affected_parents,
-                                  id
-                                );
-                              })
-                            }
-                          />
-                          Affected parent
-                        </label>
-                        <label className="inline-flex items-center gap-1 text-xs">
-                          <input
-                            type="checkbox"
-                            checked={current.indexes.includes(id)}
-                            onChange={() =>
-                              update((draft) => {
-                                draft.indexes = toggleIn(draft.indexes, id);
-                              })
-                            }
-                          />
-                          Index
-                        </label>
-                      </td>
+                      {current.indications.map((indication, position) => (
+                        <td key={position}>
+                          {INDICATION_LISTS.map(([list, label]) => (
+                            <label
+                              key={list}
+                              className="inline-flex items-center gap-1 text-xs"
+                            >
+                              <input
+                                type="checkbox"
+                                aria-label={`${label} of indication ${position + 1}: ${id}`}
+                                checked={indication[list].includes(id)}
+                                onChange={() =>
+                                  update((draft) => {
+                                    const edited = draft.indications[position];
+                                    edited[list] = toggleIn(edited[list], id);
+                                  })
+                                }
+                              />
+                              {label}
+                            </label>
+                          ))}
+                        </td>
+                      ))}
                       <td>
                         {removable(id) ? (
                           <button

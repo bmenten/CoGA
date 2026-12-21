@@ -31,6 +31,7 @@ from backend.app.services.coga_package import (
     literal_values,
     read_coga_package,
 )
+from backend.app.services.family_indications import MAX_INDICATIONS
 from backend.app.services.family_package_common import SUPPORTED_DATASETS
 from backend.app.services.family_package_manifest import _PED_ROLE_VALUES
 from backend.app.schemas.families import InheritanceModel as IndicationInheritanceModel
@@ -135,6 +136,7 @@ def test_the_json_schema_asks_a_complete_file_where_it_belongs_and_each_files_si
     assert pgt["if"]["properties"]["analysis_type"] == {"const": "pgt"}
     indication = pgt["then"]["properties"]["family"]["properties"]["indications"]["items"]
     assert indication["required"] == ["inheritance_model"]
+    assert schema["$defs"]["PackageFamily"]["properties"]["indications"]["maxItems"] == MAX_INDICATIONS
     # A checksum per file is optional (the owner's decision of 2026-11-11); the size is not.
     file_schema = schema["$defs"]["PackageFile"]
     assert file_schema["required"] == ["path", "size"]
@@ -378,6 +380,10 @@ def test_a_complete_pgt_package_names_each_indications_inheritance_model() -> No
     assert _codes(_complete(family={"family_id": "FAM001", "indications": indications})) == [
         ("package_indication_model_missing", "family.indications[1].inheritance_model")
     ]
+    # One indication too many is refused by the manifest's validation: the package is read, so that
+    # it can be corrected.
+    too_many = [{"roi": "GENE1", "inheritance_model": "AD"}] * (MAX_INDICATIONS + 1)
+    assert _codes(_complete(family={"family_id": "FAM001", "indications": too_many})) == []
     # A NIPT reads only an indication's region, and a run under way is no delivery yet.
     nipt = _complete(analysis_type="monogenic_nipt", pregnancy_id="ZW1", family={"family_id": "FAM001", "indications": indications})
     assert _codes(nipt) == []

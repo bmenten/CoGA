@@ -52,7 +52,7 @@ export const History: React.FC<{ revisions: ImportDeliveryRevisionOut[] }> = ({
 export const Select: React.FC<{
   label: string;
   value: string;
-  options: string[];
+  options: readonly string[];
   blank?: string;
   verbatim?: boolean;
   name?: (option: string) => string;
