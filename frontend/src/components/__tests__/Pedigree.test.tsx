@@ -616,32 +616,3 @@ test('marks each fetus of a pregnancy with a P, the twins of one pregnancy each'
   expect(result.container.querySelector('[data-fetus="FETUS1"]')?.textContent).toBe('P');
   expect(result.container.querySelector('[data-fetus="CFDNA1"]')).toBeNull();
 });
-
-test('marks the proband with an arrow and a P, apart from the HPO badge', async () => {
-  // The pedigree nomenclature's proband arrow; the red badge says only that a member has HPO terms.
-  const rows = [
-    ...baseRows,
-    { fid: 'F1', iid: 'PROBAND', pid: 'DAD', mid: 'MOM', sex: '1', phen: '2' },
-    { fid: 'F1', iid: 'SIB', pid: 'DAD', mid: 'MOM', sex: '2', phen: '1' },
-  ];
-  const members = [
-    { sample_id: 'DAD', role: 'father' },
-    { sample_id: 'MOM', role: 'mother' },
-    { sample_id: 'PROBAND', role: 'proband', affected: true },
-    { sample_id: 'SIB', role: 'sibling' },
-  ];
-
-  const result = render(<Pedigree rows={rows} members={members} phenotypeSampleIds={['PROBAND', 'MOM']} />);
-  await waitFor(() => expect(result.container.querySelector('svg')?.getAttribute('width')).toBeTruthy());
-
-  const arrows = [...result.container.querySelectorAll('[data-proband-arrow]')];
-  expect(arrows.map((node) => node.getAttribute('data-proband-arrow'))).toEqual(['PROBAND']);
-  expect(arrows[0].querySelector('text')?.textContent).toBe('P');
-  expect(arrows[0].querySelector('title')?.textContent).toBe('Proband');
-  // The HPO badge stays its own mark, on every member with HPO terms.
-  const badges = [...result.container.querySelectorAll('[data-phenotype-badge]')].map((node) =>
-    node.getAttribute('data-phenotype-badge'),
-  );
-  expect(badges.sort()).toEqual(['MOM', 'PROBAND']);
-  expect(screen.getByRole('img').getAttribute('aria-label')).toContain('proband PROBAND (arrow)');
-});

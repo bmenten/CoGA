@@ -73,8 +73,7 @@ In a PGT family each embryo also shows its derived call (see
 [Haplotype segregation](#haplotype-segregation)). In a NIPT family the pregnancy's fetus has the role
 **fetus** and no data of its own; the pedigree draws a **P** in its symbol.
 
-In the pedigree an arrow with a **P** at the lower left of a symbol marks the proband. A red dot at a
-symbol's upper right means the member has HPO terms.
+In the pedigree a red dot at a symbol's upper right means the member has HPO terms.
 
 **Related to** names the member through whom a person is related by an unknown degree: for example a
 PGT index known to be on the mother's side, or both parents. The pedigree draws the link as a dotted
