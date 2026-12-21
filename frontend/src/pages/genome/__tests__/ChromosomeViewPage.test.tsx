@@ -242,8 +242,8 @@ describe('ChromosomeViewPage', () => {
     expect(affectedAt(2)).toEqual(['MOTHER']);
     expect(indications.map((item: { region: unknown }) => item.region !== null)).toEqual([true, true, false]);
     // Only the ROI on this chromosome is shaded, in the window and on the whole chromosome.
-    expect(regionRois.map((roi: { title: string }) => roi.title)).toEqual(['Disorder 1: ROI GENE1']);
-    expect(chromosomeRois.map((roi: { title: string }) => roi.title)).toEqual(['Disorder 1: ROI GENE1']);
+    expect(regionRois.map((roi: { title: string }) => roi.title)).toEqual(['Disorder 1 · ROI GENE1 chr1:140-180']);
+    expect(chromosomeRois.map((roi: { title: string }) => roi.title)).toEqual(['Disorder 1 · ROI GENE1 chr1:140-180']);
 
     // A jump to the other indication's ROI opens its chromosome around it.
     act(() => onRoiZoom(indications[1].region));

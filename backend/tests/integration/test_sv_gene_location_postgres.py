@@ -4,7 +4,8 @@ The transcript a gene is read on, and which genes are read, are the SQL's: a gen
 Select over a transcript with more exons, another of its transcripts where the SV misses the
 MANE Select, protein-coding genes only, a RefSeq reference without gene types read on its
 NM_ mRNAs, and a gene longer than the stretch the SV sits in found from its far-away start.
-So are the genes beside an SV: the nearest read gene on each side, within 1 Mb.
+So are the genes beside an SV: the nearest read gene on each side, within 1 Mb, and the genes
+a region of interest lies in, which name it.
 
 Synthetic genes on an assembly of their own, deleted afterwards. Skipped unless
 ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
@@ -186,3 +187,27 @@ def test_the_genes_beside_an_sv_are_the_nearest_read_gene_on_each_side_within_1_
         "past-long-gene": ["GENEL"],
         "before-unnamed": ["ENSGNONAME"],
     }
+
+
+def test_a_region_of_interest_is_named_by_the_read_genes_it_lies_in() -> None:
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.roi_gene_lookup import resolve_roi
+
+    async def _run() -> list[str]:
+        async with get_postgres_sessionmaker()() as session:
+            species, assembly = await _seeded_assembly(session)
+            try:
+                return [
+                    region["label"]
+                    for query in (
+                        "chr7:15050",  # one base in GENEA
+                        "chr7:25000-55000",  # GENEA's longer transcript, the lncRNA, GENER
+                        "chr8:1500000",  # deep in the 3 Mb gene, found from its far-away start
+                        "chr7:40100-40200",  # in the lncRNA only: no read gene
+                    )
+                    if (region := await resolve_roi(session, assembly_id=assembly, query=query))
+                ]
+            finally:
+                await _drop(session, species, assembly)
+
+    assert run_closing_stores(_run, init_schema=True) == ["GENEA", "GENEA, GENER", "GENEL", "chr7:40100-40200"]

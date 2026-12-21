@@ -2046,7 +2046,8 @@ An indication's `roi` is its region of interest: a gene (its symbol, an Ensembl 
 ID, or a RefSeq accession) or a region such as `chr7:117480025-117668665`. The import looks a gene
 up in the assembly of the import's project, or else of the existing family, on its chromosome
 before a copy on an ALT contig, as the family page does. A manifest that names indications makes
-them the family's (`family_indications`): each with its label (without one, its region's), its
+them the family's (`family_indications`): each with its label (without one, its region's name: its
+gene, or the genes a region lies in), its
 region and its inheritance model, and each member of the package's PED with its statuses for the
 indication and its role as the affected parent or the index (`family_indication_members`). A
 manifest's only indication starts from the members' own statuses; beside another, none does: each

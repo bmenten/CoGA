@@ -432,7 +432,13 @@ def test_the_validation_warns_of_an_roi_the_projects_assembly_does_not_have() ->
     assert session.updates() == [] and session.commits == 0
 
 
-def test_the_validation_says_nothing_of_an_roi_it_finds() -> None:
+def test_the_validation_says_nothing_of_an_roi_it_finds(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.services import roi_gene_lookup
+
+    async def no_genes(session: Any, *, assembly_id: str, locus: Any) -> list[str]:
+        return []
+
+    monkeypatch.setattr(roi_gene_lookup, "fetch_locus_genes", no_genes)
     gene = {"hgnc_symbol": "CFTR", "gene_id": "ENST1", "chr": "7", "start": 1, "end": 2}
     assert _check(_Session({"FROM projects": [{"assembly_id": ASSEMBLY}], "FROM genes": [gene]}), "CFTR") is None
     assert _check(_Session({"FROM projects": [{"assembly_id": ASSEMBLY}]}), "chr7:1-2") is None
@@ -583,11 +589,15 @@ async def test_the_import_puts_the_roi_warning_in_its_result(monkeypatch: pytest
 
 
 
-def test_the_import_and_the_family_page_read_a_region_with_one_parser() -> None:
+def test_the_import_and_the_family_page_read_a_region_with_one_parser(monkeypatch: pytest.MonkeyPatch) -> None:
     # Both resolve a written region with roi_gene_lookup.resolve_roi: the same record, and no
-    # gene lookup.
-    from backend.app.services import family_indication_editor
+    # gene looked up by name; a region in no gene keeps its name as written.
+    from backend.app.services import family_indication_editor, roi_gene_lookup
 
+    async def no_genes(session: Any, *, assembly_id: str, locus: Any) -> list[str]:
+        return []
+
+    monkeypatch.setattr(roi_gene_lookup, "fetch_locus_genes", no_genes)
     page, manifest = _Session({}), _Session({})
 
     on_the_page = asyncio.run(family_indication_editor.resolve_indication_roi(page, assembly_id=ASSEMBLY, query=" chr7:2,000-1,000 "))  # type: ignore[arg-type]

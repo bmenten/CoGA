@@ -20,6 +20,8 @@ genes beside it as well.
 * The genes beside an SV (``fetch_flanking_genes``), which the SV ranking matches the phenotype
   on for an SV outside every gene: at each of its loci, the read gene whose transcript ends
   nearest before it and the one that starts nearest after it, each within 1 Mb.
+* The genes a region of interest written as a region lies in (``fetch_locus_genes``), which
+  name it (``roi_gene_lookup``).
 
 An assembly that holds no transcripts gives no SV a location: without them, none can be
 called intergenic.
@@ -382,3 +384,18 @@ async def fetch_flanking_genes(
         if str(row["gene"]) not in genes:
             genes.append(str(row["gene"]))
     return flanking
+
+
+async def fetch_locus_genes(session: AsyncSession, *, assembly_id: str, locus: Locus) -> list[str]:
+    """The genes the module reads that ``locus`` overlaps, each once, in the order their read
+    transcripts start; none where the assembly holds no transcripts."""
+    longest = await longest_transcript(session, assembly_id)
+    if longest is None:
+        return []
+    rows = (
+        await session.execute(
+            _OVERLAPPING_TRANSCRIPTS_SQL,
+            {"assembly_id": assembly_id, "longest": longest, **_loci_params({"locus": [locus]})},
+        )
+    ).mappings().all()
+    return [gene for _start, gene in sorted({(int(row["start"]), str(row["gene"])) for row in rows})]

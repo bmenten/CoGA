@@ -193,8 +193,8 @@ describe('GenomeOverviewWorkspace', () => {
 
     const chips = screen.getAllByRole('button', { name: /· ROI / });
     expect(chips.map((chip) => chip.textContent)).toEqual([
-      'Disorder A · ROI GENE1 · chr1:30,500,000-30,600,000',
-      'Disorder B · ROI GENE2 · chr7:117,500,000-117,600,000',
+      'Disorder A · ROI GENE1 chr1:30,500,000-30,600,000',
+      'Disorder B · ROI GENE2 chr7:117,500,000-117,600,000',
     ]);
     fireEvent.click(chips[1]);
     // The region with a margin of a tenth of its span on each side.

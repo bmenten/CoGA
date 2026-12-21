@@ -9,6 +9,7 @@ import { getErrorMessage } from '../../lib/errorMessage';
 import {
   MAX_INDICATIONS,
   indicationDraft,
+  indicationNames,
   indicationsWith,
   indicationsWithout,
   newIndicationDraft,
@@ -75,16 +76,23 @@ export default function FamilyIndicationCard({
     setDraft(next);
   };
 
-  /** One indication on its line: its label and model, its region and, for an administrator, its
-   * edit and removal. */
+  /** One indication on its line: its label and model, its region's genes beside its coordinates
+   * (each name once, `indicationNames`), for an administrator its edit and removal, and its marker
+   * review. */
   const indicationLine = (indication: ApiFamilyIndication) => {
     const roi = indication.roi;
+    const names = indicationNames(indication.label, roi);
     return (
       <>
         <span className="family-roi-link">
           {indications.length > 1 ? `${indication.position}. ` : ''}
-          {indication.label}
-          {indication.inheritance_model && <span className="family-roi-region"> · {indication.inheritance_model}</span>}
+          {names.label}
+          {indication.inheritance_model && (
+            <span className="family-roi-region">
+              {names.label ? ' · ' : ''}
+              {indication.inheritance_model}
+            </span>
+          )}
         </span>
         {roi ? (
           <Link
@@ -95,6 +103,11 @@ export default function FamilyIndicationCard({
             className="family-roi-link"
             title={`Open ${roi.label} in chromosome view`}
           >
+            {names.genes && (
+              <>
+                <span className="family-roi-genes">{names.genes}</span>{' '}
+              </>
+            )}
             {formatRegion(roi)}
           </Link>
         ) : (
@@ -103,17 +116,6 @@ export default function FamilyIndicationCard({
               Region {indication.roi_query} not found on the assembly
             </span>
           )
-        )}
-        {/* Phased markers only exist for a PGT case, so the review link only appears where
-            there is something to review. */}
-        {roi && hasEmbryos && (
-          <Link
-            to={routePath`/families/${family.family_id}/roi-markers/${indication.position}${raw(projectQuery ? `?${projectQuery}` : '')}`}
-            className="family-roi-link family-roi-markers-link"
-            title="Review all phased markers across the ROI ± 1 Mb"
-          >
-            Review ROI markers →
-          </Link>
         )}
         {canEdit && !draft && (
           <span className="inline-actions">
@@ -140,6 +142,17 @@ export default function FamilyIndicationCard({
               Remove
             </button>
           </span>
+        )}
+        {/* Phased markers only exist for a PGT case, so the review link only appears where
+            there is something to review. */}
+        {roi && hasEmbryos && (
+          <Link
+            to={routePath`/families/${family.family_id}/roi-markers/${indication.position}${raw(projectQuery ? `?${projectQuery}` : '')}`}
+            className="family-roi-link family-roi-markers-link"
+            title="Review all phased markers across the ROI ± 1 Mb"
+          >
+            Review ROI markers →
+          </Link>
         )}
       </>
     );
@@ -168,8 +181,8 @@ export default function FamilyIndicationCard({
       {canEdit && (
         <div className="family-roi-admin">
           {draft ? (
-            <>
-              <h3 className="report-subheading">
+            <div className="family-indication-form">
+              <h3 className="family-indication-form-title">
                 {draft.position === null ? 'New indication' : `Edit indication ${draft.position}`}
               </h3>
               {draft.position === null && indications.length > 0 && (
@@ -183,7 +196,7 @@ export default function FamilyIndicationCard({
                 onSave={() => save(indicationsWith(indications, draft, projectId), 'Indication saved.')}
                 onCancel={() => setDraft(null)}
               />
-            </>
+            </div>
           ) : (
             indications.length < MAX_INDICATIONS && (
               <div className="family-roi-edit">

@@ -137,8 +137,8 @@ class FamilyIndicationUpdate(BaseModel):
     # The position the indication had before this save: an indication the save leaves as it was
     # keeps its region as it was looked up and its members' evidence. None for a new one.
     position: Optional[int] = Field(default=None, ge=1)
-    # Not blank: the editor saves it trimmed.
-    label: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    # Blank: the indication is named by its region of interest (``indication_label``).
+    label: str = Field(default="", max_length=200)
     roi_query: Optional[str] = Field(default=None, max_length=200)
     inheritance_model: Optional[InheritanceModel] = None
     members: List[FamilyIndicationMemberUpdate] = Field(default_factory=list)

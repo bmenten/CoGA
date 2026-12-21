@@ -291,13 +291,6 @@
   gap: 0.25rem;
 }
 
-/* Match the shared input rule's specificity, so the field shares the row with its button. */
-.family-roi-edit input:not([type='checkbox']):not([type='radio']) {
-  flex: 1 1 9rem;
-  width: auto;
-  min-width: 0;
-}
-
 /* Title, region and the markers link on one line: with a region set this card states a
    fact rather than opening a section, so it should not cost three rows to say it. */
 .family-roi-headline {
@@ -353,6 +346,40 @@ a.family-review-summary-chip:hover {
 .family-roi-admin {
   display: grid;
   gap: 0.3125rem;
+}
+
+/* The form of one indication, set off from the indications listed above it. */
+.family-indication-form {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.family-indication-form-title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--color-heading);
+}
+
+/* A member's name level with the statuses chosen beside it. */
+.family-indication-form td {
+  vertical-align: middle;
+}
+
+/* The indication form's label, region and model side by side, each named above its field. */
+.family-indication-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.5rem;
+  max-width: 48rem;
+}
+
+/* The genes a region of interest names, beside its coordinates in the same link. */
+.family-roi-genes {
+  font-weight: 700;
 }
 
 .dashboard-top-card {

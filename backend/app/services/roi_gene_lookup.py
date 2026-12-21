@@ -6,18 +6,26 @@ The indication editor on the family page and the Family Builder and PED upload
 ``chrom:start-end`` region as written, else a gene of the family's assembly. So they resolve it
 to the same region: the PGT calls and the NIPT coverage check read the region of the family's
 indication, whichever of them set it.
+
+A region of interest is named (its ``label``) by its gene, and a region written as one by the
+genes it lies in (:func:`region_name`), so the family page shows the gene beside the
+coordinates; a region in no gene keeps its name as written.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Sequence
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .data_scope import normalize_chromosome
 from .gene_lookup_sql import gene_name_match_sql
+from .sv_gene_location import Locus, fetch_locus_genes
+
+# A region is named by at most this many of the genes it lies in, then by how many more.
+ROI_NAMED_GENES = 3
 
 _ROI_NAME_MATCH = gene_name_match_sql(alias="genes", names="ARRAY[lower(:query)]")
 
@@ -93,12 +101,23 @@ async def resolve_roi(session: AsyncSession, *, assembly_id: str | None, query: 
     if region is None:
         return await roi_gene_region(session, assembly_id=assembly_id, query=cleaned)
     chrom, start, end = region
+    genes = await fetch_locus_genes(session, assembly_id=assembly_id, locus=Locus(chrom, start, end))
     return {
         "query": cleaned,
-        "label": cleaned,
+        "label": region_name(cleaned, genes),
         "source": "region",
         "assembly_id": assembly_id,
         "chr": chrom,
         "start": start,
         "end": end,
     }
+
+
+def region_name(query: str, genes: Sequence[str]) -> str:
+    """The name of the region written as ``query``: the ``genes`` it lies in, in order, at most
+    ``ROI_NAMED_GENES`` of them and then how many more; ``query`` itself where it lies in none."""
+    if not genes:
+        return query
+    named = ", ".join(genes[:ROI_NAMED_GENES])
+    more = len(genes) - ROI_NAMED_GENES
+    return f"{named} +{more}" if more > 0 else named

@@ -135,12 +135,21 @@ describe('viewerRois', () => {
     end: start + 100,
   });
 
-  it('places each region the track draws, named by its indication, and leaves out the rest', () => {
+  it('places each region the track draws, named by its indication and its genes and coordinates, and leaves out the rest', () => {
     const rois = viewerRois(
       [withRegion(1, 'Disorder A', region('GENE1', 100)), withRegion(2, 'Disorder B', region('GENE2', 900)), withRegion(3, 'Disorder C', null)],
       (roi) => (roi.start < 500 ? { startX: roi.start / 10, endX: roi.end / 10 } : null),
     );
-    expect(rois).toEqual([{ startX: 10, endX: 20, title: 'Disorder A: ROI GENE1' }]);
+    expect(rois).toEqual([{ startX: 10, endX: 20, title: 'Disorder A · ROI GENE1 chr1:100-200' }]);
+  });
+
+  it('names a region once: not again where the label is its gene, nor by the region as written', () => {
+    const written = { ...region('chr1:100-200', 100), source: 'region' as const };
+    const named = (label: string, roi: ViewerIndication['region']) =>
+      viewerRois([withRegion(1, label, roi)], () => ({ startX: 0, endX: 1 }))[0].title;
+
+    expect(named('GENE1', region('GENE1', 100))).toBe('GENE1 · ROI chr1:100-200');
+    expect(named('chr1:100-200', written)).toBe('ROI chr1:100-200');
   });
 
   it("explains the risk colours of the indications with a region on the assembly", () => {

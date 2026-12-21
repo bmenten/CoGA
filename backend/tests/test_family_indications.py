@@ -23,7 +23,6 @@ from typing import Any
 
 import pytest
 from fastapi import HTTPException
-from pydantic import ValidationError
 
 from backend.tests._query_results import FragmentSession, MappingRows, SingleRow
 from backend.app.schemas import (
@@ -32,8 +31,9 @@ from backend.app.schemas import (
     FamilyIndicationsUpdate,
     FamilyRegionOfInterestOut,
 )
-from backend.app.services import family_indication_editor, family_indications, family_service
+from backend.app.services import family_indication_editor, family_indications, family_service, roi_gene_lookup
 from backend.app.services.roi_gene_lookup import roi_region
+from backend.app.services.sv_gene_location import Locus
 
 
 class _RecordingSession:
@@ -104,21 +104,42 @@ def test_a_query_that_is_no_region_is_left_to_the_gene_lookup(query: str) -> Non
 
 
 @pytest.mark.asyncio
-async def test_a_region_is_stored_as_given_without_a_lookup() -> None:
-    session = _RecordingSession(None)
+async def test_a_region_is_stored_as_given_and_named_by_the_genes_it_lies_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    looked_up: list[Any] = []
 
-    payload = await family_indication_editor.resolve_indication_roi(session, assembly_id="assembly-uuid", query=" chr7:2,000-1,000 ")
+    async def genes(session: Any, *, assembly_id: str, locus: Any) -> list[str]:
+        looked_up.append((assembly_id, locus))
+        return ["GENE7"]
+
+    monkeypatch.setattr(roi_gene_lookup, "fetch_locus_genes", genes)
+
+    payload = await family_indication_editor.resolve_indication_roi(
+        _RecordingSession(None), assembly_id="assembly-uuid", query=" chr7:2,000-1,000 "
+    )
 
     assert payload == {
         "query": "chr7:2,000-1,000",
-        "label": "chr7:2,000-1,000",
+        "label": "GENE7",
         "source": "region",
         "assembly_id": "assembly-uuid",
         "chr": "7",
         "start": 1000,
         "end": 2000,
     }
-    assert session.sql is None
+    assert looked_up == [("assembly-uuid", Locus("7", 1000, 2000))]
+
+
+@pytest.mark.parametrize(
+    ("genes", "name"),
+    [
+        ([], "chr7:1000-2000"),
+        (["GENE1"], "GENE1"),
+        (["GENE1", "GENE2", "GENE3"], "GENE1, GENE2, GENE3"),
+        (["GENE1", "GENE2", "GENE3", "GENE4", "GENE5"], "GENE1, GENE2, GENE3 +2"),
+    ],
+)
+def test_a_region_is_named_by_at_most_three_of_its_genes_else_as_written(genes: list[str], name: str) -> None:
+    assert roi_gene_lookup.region_name("chr7:1000-2000", genes) == name
 
 
 @pytest.mark.asyncio
@@ -345,6 +366,15 @@ def test_the_editor_saves_the_list_looked_up_on_the_assembly_and_audits_it(monke
     assert session.commits == 1
 
 
+def test_an_indication_saved_without_a_label_is_named_by_its_region(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _editor(monkeypatch)
+
+    _save({"indications": [{"label": " ", "roi_query": "CFTR", "members": []}, {"roi_query": None, "members": []}]})
+
+    [(_family_uuid, indications)] = seen["written"]
+    assert [indication.label for indication in indications] == ["CFTR", "Indication"]
+
+
 def test_an_empty_list_clears_the_indications(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = _editor(monkeypatch, held=[_held()], after=[])
 
@@ -437,12 +467,6 @@ def test_the_editor_refuses_what_it_cannot_save_and_writes_nothing(
 
     assert (refused.value.status_code, refused.value.detail) == refusal
     assert seen["written"] == [] and seen["events"] == []
-
-
-@pytest.mark.parametrize("label", ["", "   "])
-def test_an_indication_without_a_label_is_refused_before_the_editor(label: str) -> None:
-    with pytest.raises(ValidationError):
-        FamilyIndicationsUpdate.model_validate({"indications": [{"label": label}]})
 
 
 @pytest.mark.asyncio

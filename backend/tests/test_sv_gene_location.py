@@ -22,6 +22,7 @@ from backend.app.services.sv_gene_location import (
     Locus,
     Transcript,
     fetch_flanking_genes,
+    fetch_locus_genes,
     fetch_sv_gene_locations,
     gene_location,
     kept_over_exons,
@@ -309,6 +310,31 @@ async def test_no_assembly_or_no_records_reads_nothing() -> None:
     assert await fetch_sv_gene_locations(session, assembly_id=None, records=[_record("DEL", 1, 2)]) == {}  # type: ignore[arg-type]
     assert await fetch_sv_gene_locations(session, assembly_id="assembly", records=[]) == {}  # type: ignore[arg-type]
     assert session.params == []
+
+
+@pytest.mark.asyncio
+async def test_the_genes_a_locus_lies_in_are_read_each_once_in_the_order_they_start() -> None:
+    session = _Session(
+        2_000_000,
+        [
+            {"key": "locus", "gene": "LATER", "start": 5_000},
+            {"key": "locus", "gene": "EARLIER", "start": 1_000},
+        ],
+    )
+
+    genes = await fetch_locus_genes(session, assembly_id="assembly", locus=Locus("17", 4_000, 6_000))  # type: ignore[arg-type]
+
+    assert genes == ["EARLIER", "LATER"]
+    params = session.params[1]
+    assert (params["longest"], params["chroms"], params["starts"], params["ends"]) == (2_000_000, ["17"], [4_000], [6_000])
+
+
+@pytest.mark.asyncio
+async def test_an_assembly_without_transcripts_names_no_gene_at_a_locus() -> None:
+    session = _Session(None, [])
+
+    assert await fetch_locus_genes(session, assembly_id="assembly", locus=Locus("1", 1, 2)) == []  # type: ignore[arg-type]
+    assert len(session.params) == 1
 
 
 @pytest.mark.asyncio
