@@ -382,9 +382,18 @@ def _stored_review(**fields) -> dict:
         "note": "reported",
         "note_updated_by": "alice",
         "note_updated_at": datetime(2026, 9, 28, tzinfo=timezone.utc),
-        "acmg": {"criteria": [{"code": "PVS1", "strength": "very_strong", "accepted": True}]},
+        # As a save writes it (``_normalize_acmg_payload``): 8 points, class 4, which the review's
+        # text and class tag set aside for class 5.
+        "acmg": {
+            "criteria": [
+                {"code": "PVS1", "strength": "very_strong", "accepted": True, "evidence": None, "auto_suggested": False}
+            ],
+            "point_total": 8,
+            "classification": "Likely pathogenic - class 4",
+            "vus_tier": None,
+        },
         "acmg_point_total": 8,
-        "acmg_class": "acmg_class_5",
+        "acmg_class": "acmg_class_4",
         "acmg_evidence_snapshot": None,
         "updated_by": "alice",
         "updated_at": datetime(2026, 9, 28, tzinfo=timezone.utc),
@@ -478,7 +487,7 @@ def test_deleting_a_cleared_review_is_audited(monkeypatch) -> None:
     assert audit["commits_before"] == 0  # in the same transaction as the delete
     events = clinical_audit_service.diff_review_changes(audit["existing"], audit["new_state"])
     assert [event["summary"] for event in events] == [
-        "Classification Pathogenic (class 5) → unclassified; classification text Pathogenic → none",
+        "Classification Likely pathogenic (class 4) → unclassified; classification text Pathogenic → none",
         "Tags removed acmg_class_5, report",
         "Note removed",
     ]
@@ -516,9 +525,10 @@ def _classified(*criteria: tuple[str, str]):
 
 def test_a_strength_only_reclassification_is_audited(monkeypatch) -> None:
     _, stored, stored_class = _classified(("PS3", "strong"), ("PM2", "moderate"), ("PP3", "supporting"))
+    # As the save of that classification wrote it: its class text and class tag.
     existing = _stored_review(
-        classification=None, tags=[], note=None, acmg=stored, acmg_class=stored_class,
-        acmg_point_total=stored["point_total"],
+        classification=stored["classification"], tags=[stored_class], note=None, acmg=stored,
+        acmg_class=stored_class, acmg_point_total=stored["point_total"],
     )
     payload, _, new_class = _classified(("PS3", "strong"), ("PM2", "supporting"), ("PP3", "supporting"))
     assert new_class == stored_class  # the class stays; only PM2's strength changes
@@ -599,7 +609,7 @@ def test_a_re_save_with_the_same_classification_text_audits_nothing(monkeypatch)
         ("VUS - class 3", ["acmg_class_4"], "Likely pathogenic - class 4"),
         ("VUS", ["acmg_class_4"], "VUS - class 3"),
         (None, ["acmg_class_4"], "Likely pathogenic - class 4"),
-        ("Some free text", ["acmg_class_1", "acmg_vus_hot"], "Benign - class 1"),
+        ("Some free text", ["acmg_class_1"], "Benign - class 1"),
     ],
 )
 def test_a_quick_tag_toggle_records_the_tag_and_no_classification_change(
@@ -625,6 +635,64 @@ def test_a_quick_tag_toggle_records_the_tag_and_no_classification_change(
     events = clinical_audit_service.diff_review_changes(audit["existing"], audit["new_state"])
     assert [event["action"] for event in events] == ["classification", "tags"]
     assert events[0]["summary"] == f"Classification text {classification or 'none'} → {shown}"
+
+
+# --- the ACMG classification owns its tags --------------------------------------------------------
+# The class tag and the VUS tier tag are the classification's (ACMG_AUTO_MANAGED_TAG_KEYS in
+# smallVariantTags.ts): the server sets them from its own scoring, whatever the client sends.
+
+
+def _accepted(*criteria: tuple[str, str], accepted: bool = True) -> AcmgClassificationPayload:
+    return AcmgClassificationPayload(
+        criteria=[
+            AcmgCriterionSelection(code=code, strength=strength, accepted=accepted) for code, strength in criteria
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("acmg", "classification", "tags"),
+    [
+        # PVS1 very strong: 8 points, class 4.
+        (_accepted(("PVS1", "very_strong")), "Likely pathogenic - class 4", ["acmg_class_4", "report"]),
+        # PS3 strong and PM2 supporting: 5 points, a hot VUS.
+        (_accepted(("PS3", "strong"), ("PM2", "supporting")), "VUS - class 3", ["acmg_class_3", "acmg_vus_hot", "report"]),
+        # No criterion accepted: no class, as the dialog shows none.
+        (_accepted(("PVS1", "very_strong"), accepted=False), None, ["report"]),
+    ],
+)
+def test_an_acmg_save_stores_the_class_its_criteria_give_whatever_the_client_sends(
+    monkeypatch, acmg: AcmgClassificationPayload, classification: str | None, tags: list[str]
+) -> None:
+    payload = SmallVariantReviewUpdate(
+        classification="Benign - class 1", tags=["acmg_class_1", "acmg_vus_cold", "report"], acmg=acmg
+    )
+    existing = _stored_review(classification=None, tags=["report"], acmg=None, acmg_point_total=None, acmg_class=None)
+    allowed = ["acmg_class_1", "acmg_vus_cold", "report"]
+    audits, writes, _reads = _save_tags(monkeypatch, existing, payload, allowed=allowed)
+
+    assert writes == ["update"]
+    [audit] = audits
+    assert (audit["new_state"]["classification"], audit["new_state"]["tags"]) == (classification, tags)
+
+
+def test_a_save_without_acmg_keeps_the_vus_tier_tag_of_the_stored_classification(monkeypatch) -> None:
+    # A hot VUS: a tag save neither drops its tier tag nor adds another.
+    existing = _stored_review(
+        classification="VUS - class 3",
+        tags=["acmg_class_3", "acmg_vus_hot"],
+        acmg=_STORED_REVIEW["acmg"],
+        acmg_point_total=5,
+        acmg_class="acmg_class_3",
+    )
+    for sent in (["acmg_class_3", "report"], ["acmg_class_3", "acmg_vus_cold", "report"]):
+        payload = SmallVariantReviewUpdate(classification="VUS - class 3", tags=sent, note="reported")
+        audits, writes, _reads = _save_tags(monkeypatch, existing, payload, allowed=["acmg_vus_cold", "report"])
+        assert writes == ["update"]
+        [audit] = audits
+        assert audit["new_state"]["tags"] == ["acmg_class_3", "acmg_vus_hot", "report"]
+        events = clinical_audit_service.diff_review_changes(audit["existing"], audit["new_state"])
+        assert [(event["action"], event["summary"]) for event in events] == [("tags", "Tags added report")]
 
 
 # --- a tag the review holds is kept, whatever became of its definition ----------------------------

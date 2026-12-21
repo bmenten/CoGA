@@ -23,7 +23,8 @@ structural-variant cards fold alike; a folded SV card shows its locus and caller
 
 - **Tags.** The built-in tags are *Review*, *Send for validation*, *Validated*, *Validation did not
   confirm*, *Confident AR single hit*, *Excluded* and *Report*, the ACMG class tags, the VUS tiers and
-  *Secondary finding*. A superuser or an administrator can add custom tags for one project or for
+  *Secondary finding*. The ACMG classification sets the VUS tier, so **Review** does not offer the
+  tiers. A superuser or an administrator can add custom tags for one project or for
   everyone. A renamed custom tag stays on every review that holds it. A deleted one stays too, marked
   *(deleted)*: untick it to remove it from a review. It can no longer be added.
 - **Class.** A row or card shows the review's class once. A class word typed as the classification

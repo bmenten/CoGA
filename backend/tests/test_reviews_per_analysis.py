@@ -373,8 +373,17 @@ def test_a_save_in_one_analysis_is_that_analysis_s_review_only(monkeypatch) -> N
 
 
 def test_a_save_over_a_shared_review_writes_the_analysis_s_own_from_it(monkeypatch) -> None:
-    acmg = {"criteria": [{"code": "PM2", "strength": "moderate", "accepted": True}], "point_total": 2}
-    shared = _review(A, NO_ANALYSIS, tags=["report"], note="seen before the package", acmg=acmg, acmg_class="acmg_class_3")
+    # As a save writes it: 4 + 2 points, class 4.
+    acmg = {
+        "criteria": [
+            {"code": "PS3", "strength": "strong", "accepted": True, "evidence": None, "auto_suggested": False},
+            {"code": "PM2", "strength": "moderate", "accepted": True, "evidence": None, "auto_suggested": False},
+        ],
+        "point_total": 6,
+        "classification": "Likely pathogenic - class 4",
+        "vus_tier": None,
+    }
+    shared = _review(A, NO_ANALYSIS, tags=["report"], note="seen before the package", acmg=acmg, acmg_class="acmg_class_4")
     store = _Store([shared])
     # The client loaded the shared review, the long-read analysis's effective one: its version.
     payload = SmallVariantReviewUpdate(tags=["report", "review"], note="seen before the package", expected_updated_at=T0)
@@ -383,7 +392,7 @@ def test_a_save_over_a_shared_review_writes_the_analysis_s_own_from_it(monkeypat
     own = store.of(LR)[A]
     assert (own["tags"], own["note"]) == (["report", "review"], "seen before the package")
     # What the save left out is kept from the review it read: its ACMG record and who added each tag.
-    assert own["acmg"] == acmg and own["acmg_class"] == "acmg_class_3"
+    assert own["acmg"] == acmg and own["acmg_class"] == "acmg_class_4"
     assert own["tag_metadata"]["report"] == {"updated_by": "analyst-b", "updated_at": T0}
     assert own["tag_metadata"]["review"]["updated_by"] == "analyst-c"
     # The shared review stays as it is: the short-read analysis still reads it.

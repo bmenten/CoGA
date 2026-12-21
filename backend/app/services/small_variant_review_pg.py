@@ -45,7 +45,9 @@ from .review_pg_utils import (
     summarize_reviews,
 )
 from .small_variant_review_acmg import (
+    classified_by_acmg,
     freeze_evidence_snapshot,
+    with_acmg_tier_tag,
     _normalize_acmg_payload,
     _deserialize_acmg,
 )
@@ -502,6 +504,14 @@ async def upsert_small_variant_review(
         acmg_point_total = (existing or {}).get("acmg_point_total")
         acmg_class = (existing or {}).get("acmg_class")
         acmg_evidence_snapshot = (existing or {}).get("acmg_evidence_snapshot")
+    # The ACMG classification owns its tags: a save of one sets the class the review shows, any
+    # other save keeps its VUS tier tag, whatever tags it sends.
+    if acmg_requested:
+        normalized_classification, normalized_tags = classified_by_acmg(
+            normalized_tags, normalized_acmg, acmg_class
+        )
+    else:
+        normalized_tags = with_acmg_tier_tag(normalized_tags, normalized_acmg)
 
     if compound_het_requested and compound_het_payload is not None:
         normalized_compound_het_classification = _stored_classification(compound_het_payload.classification)

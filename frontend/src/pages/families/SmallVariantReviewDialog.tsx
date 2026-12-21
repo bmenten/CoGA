@@ -7,6 +7,7 @@ import type {
   SmallVariantTagDefinition,
 } from './smallVariantTypes';
 import {
+  ACMG_AUTO_MANAGED_TAG_KEYS,
   ACMG_CLASSIFICATION_TAG_KEYS,
   ACMG_CLASSIFICATION_TAGS,
   addableTagDefinitions,
@@ -22,6 +23,10 @@ import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
 
 const CLASS_TAG_KEYS: readonly string[] = ACMG_CLASSIFICATION_TAG_KEYS;
 const isClassTag = (tagKey: string) => CLASS_TAG_KEYS.includes(tagKey);
+// No tag option: the class tags are the class boxes, and the VUS tier tags are the ACMG
+// classification's, which sets them (the server keeps a small variant's as it gives them).
+const ACMG_OWNED_TAG_KEYS: readonly string[] = ACMG_AUTO_MANAGED_TAG_KEYS;
+const isTagOption = (tag: SmallVariantTagDefinition) => !ACMG_OWNED_TAG_KEYS.includes(tag.key);
 
 // The fields of a small or structural variant the dialog reads.
 type ReviewableVariant = Pick<
@@ -176,14 +181,14 @@ export default function SmallVariantReviewDialog({
   }));
   const sortedTagDefinitions = sortTagDefinitions(addableTagDefinitions(tags));
   const standardTagOptions = sortedTagDefinitions
-    .filter((tag) => !ACMG_CLASSIFICATION_TAGS.some((option) => option.key === tag.key))
+    .filter(isTagOption)
     .filter((tag) => !tag.is_custom)
     .map((tag) => ({
       value: tag.key,
       label: tag.label,
     }));
   const customTagOptions = sortedTagDefinitions
-    .filter((tag) => !ACMG_CLASSIFICATION_TAGS.some((option) => option.key === tag.key))
+    .filter(isTagOption)
     .filter((tag) => tag.is_custom)
     .map((tag) => ({
       value: tag.key,
@@ -192,7 +197,7 @@ export default function SmallVariantReviewDialog({
   // A tag the review holds that no option offers, a deleted tag above all: listed, marked,
   // so it can be unticked. Left ticked the save keeps it; no save adds it to a review anew.
   const reviewHeldTagOptions = heldTagOptions(variant.review?.tags || [], tags, [
-    ...ACMG_CLASSIFICATION_TAGS.map((option) => option.key),
+    ...ACMG_OWNED_TAG_KEYS,
     ...standardTagOptions.map((option) => option.value),
     ...customTagOptions.map((option) => option.value),
   ]);

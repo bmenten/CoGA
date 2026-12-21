@@ -166,7 +166,7 @@ describe('SmallVariantReviewDialog opens on the class the review shows', () => {
       fireEvent.click(box('VUS - class 3')),
     );
     expect(payload).toHaveProperty('classification', null);
-    expect(payload.tags).toEqual(['acmg_vus_warm']); // a VUS tier is a tag, unticked on its own
+    expect(payload.tags).toEqual(['acmg_vus_warm']); // a VUS tier is the ACMG classification's, kept
   });
 });
 
@@ -252,6 +252,17 @@ describe('SmallVariantReviewDialog deleted tags', () => {
     expect(box('other_key')).toBeChecked();
     fireEvent.click(box('other_key'));
     expect((await save()).tags).toEqual(['report']);
+  });
+
+  it('offers no VUS tier tag, nor lists a held one to untick: the ACMG classification sets them', async () => {
+    const tierTag = tagDefinition('acmg_vus_hot', 'VUS — hot', {
+      group: 'classification',
+      scope: 'system',
+      is_custom: false,
+    });
+    const { save } = renderWithTags(['acmg_vus_hot', 'report'], [...TAG_DEFINITIONS, tierTag]);
+    expect(screen.queryByRole('checkbox', { name: /VUS — hot|acmg_vus_hot/ })).toBeNull();
+    expect((await save()).tags).toEqual(['acmg_vus_hot', 'report']);
   });
 
   it('lists no held tag while the tag list is still loading', () => {
