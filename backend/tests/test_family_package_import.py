@@ -612,8 +612,9 @@ async def test_qdnaseq_overwrite_import_does_not_report_update_skipped_tracks(
         "backend.app.services.family_package_datasets_copy_number._import_copy_number_track", fake_import_copy_number_track
     )
 
-    async def fake_replace_segment_calls(job: DatasetImportJob, *, source: str) -> int:
-        assert source == "qdnaseq"
+    async def fake_replace_segment_calls(job: DatasetImportJob, *, source: str, segments_stored: bool) -> int:
+        # The segments are stored: a loader's count of the lines it left out is no update's skip.
+        assert (source, segments_stored) == ("qdnaseq", True)
         return 1
 
     # The calls made from the stored segments (test_segment_calls) are not what this checks.

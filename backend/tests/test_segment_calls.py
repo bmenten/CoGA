@@ -236,7 +236,7 @@ class _SampleContext:
         self.sample_uuid = sample_uuid
 
 
-def _job(conflict_mode: str = "overwrite") -> DatasetImportJob:
+def _job() -> DatasetImportJob:
     return DatasetImportJob(
         session=object(),  # type: ignore[arg-type]
         bundle=family_package_common.FamilyPackageBundle(
@@ -249,7 +249,7 @@ def _job(conflict_mode: str = "overwrite") -> DatasetImportJob:
         summary=None,  # type: ignore[arg-type]
         family_context=_FamilyContext(),  # type: ignore[arg-type]
         sample_contexts={"EMB1": _SampleContext("uuid-EMB1")},  # type: ignore[dict-item]
-        conflict_mode=conflict_mode,
+        conflict_mode="update",
     )
 
 
@@ -305,7 +305,7 @@ def _overlap(gene: str) -> SvGeneOverlapBase:
 
 @pytest.mark.asyncio
 async def test_an_import_calls_every_family_samples_stored_segments(store: dict[str, Any]) -> None:
-    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE) == 1
+    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE, segments_stored=True) == 1
     # The family's samples and the package's, under the lock, before the read.
     assert store["locked"] == ("fam-uuid", ["structural_variants"], ["uuid-EMB1", "uuid-MOTHER"])
     assert store["fetched"]["track_type"] == "segments"
@@ -321,21 +321,31 @@ async def test_a_call_names_the_genes_the_assemblys_transcripts_place_it_over(st
     # A segment caller annotates no gene: without the genes, the CNV classification would read a
     # trisomy as overlapping none (ClinGen 1B).
     store["genes"] = {"21": ["APP", "SOD1"]}
-    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE) == 1
+    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE, segments_stored=True) == 1
     assert store["located"][0] == "assembly-uuid"
     assert store["gene_symbols"] == [["APP", "SOD1"]]
     # An assembly that holds no transcripts names none.
     store["genes"] = {}
-    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE) == 1
+    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE, segments_stored=True) == 1
     assert store["gene_symbols"] == [[]]
 
 
 @pytest.mark.asyncio
-async def test_an_update_leaves_the_calls_a_family_holds(store: dict[str, Any]) -> None:
+async def test_an_import_that_stores_no_segments_leaves_the_calls_a_family_holds(store: dict[str, Any]) -> None:
     store["stored_calls"] = 3
-    job = _job("update")
-    assert await family_package_datasets_copy_number._replace_segment_calls(job, source=WISECONDORX_SOURCE) is None
+    call = family_package_datasets_copy_number._replace_segment_calls
+    assert await call(_job(), source=WISECONDORX_SOURCE, segments_stored=False) is None
     assert (store["locked"], store["replaced"]) == (None, None)
-    # Without calls stored, an update makes them.
+    # Without calls stored, it makes them.
     store["stored_calls"] = 0
-    assert await family_package_datasets_copy_number._replace_segment_calls(job, source=WISECONDORX_SOURCE) == 1
+    assert await call(_job(), source=WISECONDORX_SOURCE, segments_stored=False) == 1
+
+
+@pytest.mark.asyncio
+async def test_an_update_that_stores_a_samples_segments_makes_the_calls_anew(store: dict[str, Any]) -> None:
+    # A next IVF cycle's embryo, delivered as an update: the family's calls are stored, and its
+    # segments are new. Every sample's calls are made anew, the new embryo's among them.
+    store["stored_calls"] = 3
+    call = family_package_datasets_copy_number._replace_segment_calls
+    assert await call(_job(), source=WISECONDORX_SOURCE, segments_stored=True) == 1
+    assert store["replaced"] == ("fam-uuid", ["p1"], [("21", "DUP")], WISECONDORX_SOURCE)
