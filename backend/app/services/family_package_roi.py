@@ -28,6 +28,7 @@ from .family_indications import (
     takes_members_own_statuses,
     write_family_indications,
 )
+from .family_structure_audit import lock_family_pedigree
 from .roi_gene_lookup import resolve_roi
 from .stored_values import dict_or_empty
 
@@ -430,6 +431,9 @@ async def _apply_manifest_indications(
     refused one that states otherwise before the import began)."""
     if keep_family_roi or not bundle.manifest.indications:
         return []
+    # Under the family's pedigree lock, as the indication editor saves (``save_family_indications``):
+    # a save that read the indications before this changes them is refused, never applied over it.
+    await lock_family_pedigree(session, context.family_id)
     held = await _family_roi_rows(session, context.family_id)
     own = await _member_statuses(session, family_uuid=context.family_uuid, bundle=bundle)
     derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)

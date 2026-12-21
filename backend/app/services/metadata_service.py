@@ -310,6 +310,8 @@ async def _fetch_family_rows(
                                 (
                                     SELECT json_agg(s.sample_id ORDER BY s.sample_id)
                                     FROM family_indication_members m
+                                    JOIN family_members fm
+                                      ON fm.family_id = m.family_id AND fm.sample_id = m.sample_id AND fm.active
                                     JOIN samples s ON s.id = m.sample_id
                                     WHERE m.indication_id = i.id
                                       AND (m.clinical_status <> 'unknown' OR m.carrier_status <> 'unknown')

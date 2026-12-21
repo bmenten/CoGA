@@ -55,6 +55,9 @@ const [SECOND] = indicationsAt({ ...ROI, chr: 'X', label: 'GENEY', query: 'GENEY
   },
 ]).map((indication) => ({ ...indication, position: 2 }));
 
+/** The family's indications as the family page read them, at version v1. */
+const held = (...indications: (typeof INDICATION)[]) => ({ indications, indications_version: 'v1' });
+
 /** The indication as a save keeps it, unchanged, with the position it had. */
 const kept = (indication: typeof INDICATION) => ({
   position: indication.position,
@@ -98,7 +101,7 @@ describe('familyIndication', () => {
     });
     expect(indicationDraft([MOTHER, FATHER, EMB1], INDICATION)).toMatchObject({
       position: 1,
-      label: 'GENEX',
+      label: '',
       roiQuery: 'GENEX',
       inheritanceModel: 'AD',
       members: {
@@ -107,6 +110,21 @@ describe('familyIndication', () => {
         EMB1: { clinical_status: 'unknown', carrier_status: 'unknown', pgt_role: null },
       },
     });
+  });
+
+  // A label the region gave the indication starts blank, so that a save after the region
+  // changes names it by the new one, never by the region it had; a label of its own stays.
+  it("starts the label its region gave it blank, and keeps one of its own", () => {
+    const draft = indicationDraft([MOTHER, FATHER], INDICATION);
+    expect(draft.label).toBe('');
+    expect(indicationsWith(held(INDICATION), { ...draft, roiQuery: 'GENEZ' }, 'p1').indications).toMatchObject([
+      { label: '', roi_query: 'GENEZ' },
+    ]);
+    expect(indicationDraft([MOTHER, FATHER], { ...INDICATION, label: 'Disorder' }).label).toBe('Disorder');
+    expect(indicationDraft([MOTHER, FATHER], { ...INDICATION, roi: null, label: 'GENEX' }).label).toBe('');
+    expect(indicationDraft([MOTHER, FATHER], { ...INDICATION, roi: null, roi_query: null, label: 'Indication' }).label).toBe(
+      '',
+    );
   });
 
   // With more than one indication none takes the members' own statuses (the owner's decision of
@@ -134,8 +152,9 @@ describe('familyIndication', () => {
     draft.roiQuery = ' GENEX ';
     draft.members.FATHER = { ...draft.members.FATHER, carrier_status: 'not_carrier' };
 
-    expect(indicationsWith([], draft, 'p1')).toEqual({
+    expect(indicationsWith(held(), draft, 'p1')).toEqual({
       project_id: 'p1',
+      indications_version: 'v1',
       indications: [
         {
           position: null,
@@ -154,7 +173,7 @@ describe('familyIndication', () => {
         },
       ],
     });
-    expect(indicationsWith([], { ...draft, roiQuery: '' }, undefined)).toMatchObject({
+    expect(indicationsWith(held(), { ...draft, roiQuery: '' }, undefined)).toMatchObject({
       project_id: null,
       indications: [{ label: '', roi_query: null }],
     });
@@ -164,13 +183,14 @@ describe('familyIndication', () => {
   // backend keeps their regions and their members' evidence.
   it('saves the draft in place of the indication it edits, or after the others, and keeps the others', () => {
     const edited = { ...indicationDraft([MOTHER, FATHER], SECOND), inheritanceModel: 'XLD' as const };
-    expect(indicationsWith([INDICATION, SECOND], edited, 'p1').indications).toEqual([
+    expect(indicationsWith(held(INDICATION, SECOND), edited, 'p1').indications).toEqual([
       kept(INDICATION),
-      expect.objectContaining({ position: 2, label: 'GENEY', inheritance_model: 'XLD' }),
+      // Its label is the one its region gave it: blank, the save names it by its region again.
+      expect.objectContaining({ position: 2, label: '', inheritance_model: 'XLD' }),
     ]);
 
     const added = { ...newIndicationDraft([MOTHER, FATHER], 2), label: 'Third' };
-    expect(indicationsWith([INDICATION, SECOND], added, 'p1').indications).toEqual([
+    expect(indicationsWith(held(INDICATION, SECOND), added, 'p1').indications).toEqual([
       kept(INDICATION),
       kept(SECOND),
       expect.objectContaining({ position: null, label: 'Third' }),
@@ -178,8 +198,9 @@ describe('familyIndication', () => {
   });
 
   it('removes an indication: the later ones move up, each with the position it had', () => {
-    expect(indicationsWithout([INDICATION, SECOND], 1, undefined)).toEqual({
+    expect(indicationsWithout(held(INDICATION, SECOND), 1, undefined)).toEqual({
       project_id: null,
+      indications_version: 'v1',
       indications: [kept(SECOND)],
     });
   });

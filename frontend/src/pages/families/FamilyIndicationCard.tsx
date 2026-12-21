@@ -40,7 +40,7 @@ export default function FamilyIndicationCard({
   hasEmbryos,
   onSaved,
 }: {
-  family: Pick<ApiFamilyRecord, 'family_id' | 'members' | 'indications'>;
+  family: Pick<ApiFamilyRecord, 'family_id' | 'members' | 'indications' | 'indications_version'>;
   projectId: string | undefined;
   canEdit: boolean;
   hasEmbryos: boolean;
@@ -133,7 +133,7 @@ export default function FamilyIndicationCard({
               aria-label={`Remove indication ${indication.position}`}
               onClick={() =>
                 save(
-                  indicationsWithout(indications, indication.position, projectId),
+                  indicationsWithout(family, indication.position, projectId),
                   `Indication ${indication.position} removed.`,
                 )
               }
@@ -193,7 +193,7 @@ export default function FamilyIndicationCard({
                 members={family.members}
                 busy={busy}
                 onChange={setDraft}
-                onSave={() => save(indicationsWith(indications, draft, projectId), 'Indication saved.')}
+                onSave={() => save(indicationsWith(family, draft, projectId), 'Indication saved.')}
                 onCancel={() => setDraft(null)}
               />
             </div>

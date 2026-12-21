@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..schemas.families import indications_version
 from ..schemas import (
     FamilyIndicationMemberOut,
     FamilyIndicationMemberUpdate,
@@ -92,12 +93,19 @@ async def save_family_indications(
     it cannot show. An indication saved without a label is named by its region
     (``indication_label``). Each member is one of ``member_ids``, the family's members; one whose statuses
     and role the save leaves as they were in that indication keeps the evidence recorded for them
-    (what the import derived them from). The family's clinical audit trail records the indications
-    before and after. Commits."""
+    (what the import derived them from). A save made from another version of the family's
+    indications than it holds (``indications_version``: another save or an import changed them
+    since the list was read) is refused (409), so that it never puts back what they changed. The
+    family's clinical audit trail records the indications before and after. Commits."""
     if len(update.indications) > MAX_INDICATIONS:
         raise HTTPException(status_code=400, detail=f"A family has at most {MAX_INDICATIONS} indications.")
     known = set(member_ids)
     before = await read_family_indications(session, family_uuid)
+    if indications_version(before) != update.indications_version:
+        raise HTTPException(
+            status_code=409,
+            detail="The family's indications changed since they were read: reload the family page and make the change again.",
+        )
     indications: list[Indication] = []
     for entry, held_indication in zip(update.indications, _held_indications(before, update), strict=True):
         held = {member.sample_id: member for member in held_indication.members} if held_indication else {}

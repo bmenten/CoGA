@@ -31,6 +31,7 @@ from backend.app.schemas import (
     FamilyIndicationsUpdate,
     FamilyRegionOfInterestOut,
 )
+from backend.app.schemas.families import indications_version
 from backend.app.services import family_indication_editor, family_indications, family_service, roi_gene_lookup
 from backend.app.services.roi_gene_lookup import roi_region
 from backend.app.services.sv_gene_location import Locus
@@ -295,7 +296,7 @@ def _editor(
 ) -> dict[str, Any]:
     """The editor with its reads, writes, look-ups and audit faked: the family holds ``held``
     before the save and ``after`` it (one indication by default). Returns what they saw."""
-    seen: dict[str, Any] = {"written": [], "events": [], "reads": 0}
+    seen: dict[str, Any] = {"written": [], "events": [], "reads": 0, "held": list(held or [])}
 
     async def read(_session: Any, _family_uuid: str) -> list[FamilyIndicationOut]:
         seen["reads"] += 1
@@ -320,8 +321,10 @@ def _editor(
     return seen
 
 
-def _save(update: dict[str, Any], *, assembly_id: str | None = "assembly-38") -> _WritingSession:
+def _save(seen: dict[str, Any], update: dict[str, Any], *, assembly_id: str | None = "assembly-38") -> _WritingSession:
+    """Save ``update`` made from the indications the family holds (``_editor``), at their version."""
     session = _WritingSession()
+    update = {"indications_version": indications_version(seen["held"]), **update}
     asyncio.run(
         family_indication_editor.save_family_indications(
             session,  # type: ignore[arg-type]
@@ -341,6 +344,7 @@ def test_the_editor_saves_the_list_looked_up_on_the_assembly_and_audits_it(monke
     seen = _editor(monkeypatch)
 
     session = _save(
+        seen,
         {"indications": [{"label": " CF ", "roi_query": " CFTR ", "inheritance_model": "AR", "members": [
             {"sample_id": "FATHER1", "carrier_status": "carrier", "carrier_type": "proven", "pgt_role": "affected_parent"},
             # A carrier type only for a carrier.
@@ -369,7 +373,7 @@ def test_the_editor_saves_the_list_looked_up_on_the_assembly_and_audits_it(monke
 def test_an_indication_saved_without_a_label_is_named_by_its_region(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = _editor(monkeypatch)
 
-    _save({"indications": [{"label": " ", "roi_query": "CFTR", "members": []}, {"roi_query": None, "members": []}]})
+    _save(seen, {"indications": [{"label": " ", "roi_query": "CFTR", "members": []}, {"roi_query": None, "members": []}]})
 
     [(_family_uuid, indications)] = seen["written"]
     assert [indication.label for indication in indications] == ["CFTR", "Indication"]
@@ -378,7 +382,7 @@ def test_an_indication_saved_without_a_label_is_named_by_its_region(monkeypatch:
 def test_an_empty_list_clears_the_indications(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = _editor(monkeypatch, held=[_held()], after=[])
 
-    _save({"indications": []})
+    _save(seen, {"indications": []})
 
     assert seen["written"] == [("family-uuid", [])]
     assert seen["events"][0]["summary"] == "Indications cleared"
@@ -393,7 +397,7 @@ def test_a_member_whose_statuses_the_save_keeps_keeps_its_evidence(monkeypatch: 
         (None, {"carrier_status": "carrier", "carrier_type": "proven"}, {}),
     ):
         seen = _editor(monkeypatch, held=[held])
-        _save({"indications": [
+        _save(seen, {"indications": [
             {"position": position, "label": "CFTR", "members": [{"sample_id": "FATHER1", **statuses}]}
         ]})
         [(_uuid, [indication])] = seen["written"]
@@ -410,7 +414,7 @@ def test_an_indication_moved_up_keeps_its_own_evidence_not_that_of_the_one_it_re
     second = _held(2, "HBB", **statuses, carrier_evidence={"source": "second"})
     seen = _editor(monkeypatch, held=[first, second])
 
-    _save({"indications": [
+    _save(seen, {"indications": [
         {"position": 2, "label": "HBB", "roi_query": "HBB", "members": [{"sample_id": "FATHER1", **statuses}]}
     ]})
 
@@ -428,7 +432,7 @@ def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_loo
     unresolved = _held(2, "NOTAGENE")
     seen = _editor(monkeypatch, held=[found, unresolved])
 
-    _save({"indications": [
+    _save(seen, {"indications": [
         {"position": 1, "label": "CFTR", "roi_query": "CFTR"},
         {"position": 2, "label": "NOTAGENE", "roi_query": "NOTAGENE"},
     ]})
@@ -454,8 +458,15 @@ def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_loo
          (400, "STRANGER is not a member of the family")),
         ({"indications": [{"label": "X", "members": [{"sample_id": "EMB1"}, {"sample_id": "EMB1"}]}]}, "assembly-38",
          (400, "EMB1 is listed twice")),
+        # Made from another version of the family's indications than it holds: another save or an
+        # import changed them since the list was read, and the save would put back what they changed.
+        ({"indications": [], "indications_version": indications_version([])}, "assembly-38",
+         (409, "The family's indications changed since they were read: reload the family page and make the change again.")),
     ],
-    ids=["too-many", "unknown-position", "position-twice", "no-assembly", "unresolved", "not-a-member", "twice"],
+    ids=[
+        "too-many", "unknown-position", "position-twice", "no-assembly", "unresolved", "not-a-member", "twice",
+        "another-version",
+    ],
 )
 def test_the_editor_refuses_what_it_cannot_save_and_writes_nothing(
     monkeypatch: pytest.MonkeyPatch, update: dict[str, Any], assembly_id: str | None, refusal: tuple[int, str]
@@ -463,7 +474,7 @@ def test_the_editor_refuses_what_it_cannot_save_and_writes_nothing(
     seen = _editor(monkeypatch, held=[_held()])
 
     with pytest.raises(HTTPException) as refused:
-        _save(update, assembly_id=assembly_id)
+        _save(seen, update, assembly_id=assembly_id)
 
     assert (refused.value.status_code, refused.value.detail) == refusal
     assert seen["written"] == [] and seen["events"] == []
@@ -499,7 +510,7 @@ async def test_the_family_page_saves_in_the_assembly_the_family_is_read_in_under
     result = await family_service.update_family_indications_for_admin(
         object(),  # type: ignore[arg-type]
         "FAM1",
-        FamilyIndicationsUpdate(indications=[], project_id="project-1"),
+        FamilyIndicationsUpdate(indications=[], indications_version="v1", project_id="project-1"),
         SimpleNamespace(id="admin-1", username="admin"),  # type: ignore[arg-type]
     )
 

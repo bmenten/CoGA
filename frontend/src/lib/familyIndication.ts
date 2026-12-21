@@ -4,7 +4,7 @@ import type {
   FamilyIndicationsUpdate,
   FamilyIndicationUpdate,
 } from './apiSchema.generated';
-import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRegionOfInterest } from './apiTypes';
+import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from './apiTypes';
 
 export type InheritanceModel = NonNullable<FamilyIndicationOut['inheritance_model']>;
 export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdate, 'sample_id'>>;
@@ -80,10 +80,17 @@ const UNKNOWN_STATUSES: IndicationMemberStatuses = {
   pgt_role: null,
 };
 
-/** The editor's form for one of the family's indications, from its own statuses. */
+/** The label a save gives an indication its label leaves blank: its region's name, else the
+ * region as written (`indication_label`). */
+const regionLabel = (indication: ApiFamilyIndication): string =>
+  indication.roi?.label || indication.roi_query || 'Indication';
+
+/** The editor's form for one of the family's indications, from its own statuses. A label that is
+ * the one its region gave it starts blank, so that the save names the indication by its region
+ * again, the one the form gives it when it changes. */
 export const indicationDraft = (members: ApiFamilyMember[], indication: ApiFamilyIndication): IndicationDraft => ({
   position: indication.position,
-  label: indication.label,
+  label: indication.label === regionLabel(indication) ? '' : indication.label,
   roiQuery: indication.roi_query ?? '',
   inheritanceModel: indication.inheritance_model ?? '',
   members: Object.fromEntries(
@@ -146,14 +153,19 @@ const draftEntry = (draft: IndicationDraft): FamilyIndicationUpdate => {
   };
 };
 
+/** The family's indications as the family page read them, and their version: a save names the
+ * version it was made from, and is refused when another save or an import changed them since. */
+type HeldIndications = Pick<ApiFamilyRecord, 'indications' | 'indications_version'>;
+
 /** What `PUT /families/{id}/indications` saves: the family's whole list, with `draft` in place of
  * the indication it edits, or after the others for a new one. */
 export const indicationsWith = (
-  indications: readonly ApiFamilyIndication[],
+  { indications, indications_version }: HeldIndications,
   draft: IndicationDraft,
   projectId: string | undefined,
 ): FamilyIndicationsUpdate => ({
   project_id: projectId ?? null,
+  indications_version,
   indications:
     draft.position === null
       ? [...indications.map(heldEntry), draftEntry(draft)]
@@ -164,10 +176,11 @@ export const indicationsWith = (
 
 /** The family's whole list without the indication at `position`: the later ones move up. */
 export const indicationsWithout = (
-  indications: readonly ApiFamilyIndication[],
+  { indications, indications_version }: HeldIndications,
   position: number,
   projectId: string | undefined,
 ): FamilyIndicationsUpdate => ({
   project_id: projectId ?? null,
+  indications_version,
   indications: indications.filter((indication) => indication.position !== position).map(heldEntry),
 });
