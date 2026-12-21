@@ -91,3 +91,19 @@ BEGIN
     END IF;
 END
 $$;
+
+-- No object of coga_app's own in the public schema. A function or operator is chosen by its
+-- argument types before its place on the search_path, so one in public with closer types is taken
+-- before pg_catalog's: a public.to_jsonb(report_signouts) would run in the append-only trigger,
+-- as the owner where the deletion of an account unlinks its sign-outs. PostgreSQL 15 and later
+-- give PUBLIC no CREATE on a new database's public schema; a changed template1, a cluster
+-- upgraded from an earlier version or a grant by hand can. For a migrating role that does not
+-- own the database the REVOKE only warns, so the step stops rather than leave it.
+DO $$
+BEGIN
+    REVOKE CREATE ON SCHEMA public FROM PUBLIC, coga_app;
+    IF has_schema_privilege('coga_app', 'public', 'CREATE') THEN
+        RAISE EXCEPTION 'coga_app still holds CREATE on schema public';
+    END IF;
+END
+$$;

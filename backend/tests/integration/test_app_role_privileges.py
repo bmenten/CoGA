@@ -24,7 +24,8 @@ table: coga_app holds no privilege on one and may not detach or drop it, nor run
 ``event_log_partition``; it may only have the owner make the months around now
 (``ensure_event_log_partitions``).
 
-coga_app may make no temporary object, and a temporary type of its own never runs as the owner:
+coga_app may make no temporary object and no object in the public schema, and a temporary type of
+its own never runs as the owner:
 ``ensure_event_log_partitions`` ends its search_path with pg_temp, which holds also with the
 privilege given back.
 
@@ -501,6 +502,63 @@ def test_coga_app_may_make_no_temporary_object() -> None:
             with pytest.raises(DBAPIError, match="coga_app still holds TEMPORARY"):
                 async with sm() as s:
                     await s.execute(text(_GIVE_TEMPORARY_BACK))
+                    await s.execute(text("SET LOCAL ROLE coga_app"))
+                    await s.execute(text(revoke))
+        finally:
+            await close_postgres_engine()
+
+    asyncio.run(_run())
+
+
+def test_coga_app_may_make_no_object_in_the_public_schema() -> None:
+    """A function of coga_app's in public with closer argument types would be taken before
+    pg_catalog's in the owner's functions, and in the triggers that run as the owner when an
+    account is deleted; 05_grants.sql takes CREATE on the schema from PUBLIC, and the owner keeps
+    it."""
+
+    from backend.app.core.postgres import (
+        _schema_files,
+        _split_sql_script,
+        close_postgres_engine,
+        get_postgres_sessionmaker,
+        init_postgres_schema,
+    )
+
+    async def _run() -> None:
+        try:
+            await init_postgres_schema()
+            sm = get_postgres_sessionmaker()
+            may_create = text("SELECT has_schema_privilege('coga_app', 'public', 'CREATE')")
+            async with sm() as s:
+                assert (await s.execute(may_create)).scalar_one() is False
+                owner = text("SELECT has_schema_privilege(current_user, 'public', 'CREATE')")
+                assert (await s.execute(owner)).scalar_one() is True
+            await _denied(sm, "CREATE TABLE public.probe (x integer)", "permission denied for schema public")
+            await _denied(
+                sm,
+                "CREATE FUNCTION public.to_jsonb(public.report_signouts) RETURNS jsonb "
+                "LANGUAGE sql AS 'SELECT CAST(NULL AS jsonb)'",
+                "permission denied for schema public",
+            )
+
+            # The statement of 05_grants.sql takes back a grant to PUBLIC, given only in
+            # transactions that are rolled back.
+            grants = next(path for path in _schema_files() if path.name == "05_grants.sql")
+            revoke = next(
+                s for s in _split_sql_script(grants.read_text()) if "REVOKE CREATE ON SCHEMA public" in s
+            )
+            async with sm() as s:
+                await s.execute(text("GRANT CREATE ON SCHEMA public TO PUBLIC"))
+                assert (await s.execute(may_create)).scalar_one() is True
+                await s.execute(text(revoke))
+                assert (await s.execute(may_create)).scalar_one() is False
+                await s.rollback()
+
+            # A migrating role that does not own the database cannot revoke it (Postgres only
+            # warns), and the step stops: here coga_app runs the statement.
+            with pytest.raises(DBAPIError, match="coga_app still holds CREATE"):
+                async with sm() as s:
+                    await s.execute(text("GRANT CREATE ON SCHEMA public TO PUBLIC"))
                     await s.execute(text("SET LOCAL ROLE coga_app"))
                     await s.execute(text(revoke))
         finally:
