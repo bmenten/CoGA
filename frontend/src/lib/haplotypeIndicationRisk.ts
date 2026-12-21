@@ -33,6 +33,9 @@ export interface TrackIndication {
    * parent's homologs, or disagree with their block there, with the family page's warnings, by
    * sample (`useUncalledEmbryos`). */
   uncalled: ReadonlyMap<string, string>;
+  /** Why it resolved no disease haplotype: a member it is read from fails one of those gates at
+   * its ROI, in the family page's words (`useUncalledEmbryos`); null when none does. */
+  diseaseHaplotypeWithheld: string | null;
 }
 
 /** What a track reads at one indication whose ROI it draws: the disease haplotypes found there
@@ -52,9 +55,9 @@ export interface IndicationRisk {
  * indication does not list is unknown for it.
  *
  * The state is uninformative where the track has no blocks of the member, where the blocks are
- * outdated (they resolve no disease haplotype: the family page calls no embryo from them), and
- * where the indication's calls leave the embryo uncalled for markers mixing both of a parent's
- * homologs or off its block (`qcGateWarnings`).
+ * outdated or the disease haplotype is withheld (no disease haplotype is resolved from them: the
+ * family page calls no embryo there), and where the indication's calls leave the embryo uncalled
+ * for markers mixing both of a parent's homologs or off its block (`qcGateWarnings`).
  */
 export const readIndicationRisks = ({
   indications,
@@ -77,13 +80,14 @@ export const readIndicationRisks = ({
   return indications.flatMap((indication) => {
     const region = riskLocus(indication.region, indication.inheritanceModel);
     if (!region || !drawn.has(normalizeHaplotypeChrom(region.chr))) return [];
+    const withheld = indication.diseaseHaplotypeWithheld;
     const model = inferDiseaseHaplotypes({
-      samples: blocksOutdated ? [] : samples,
+      samples: blocksOutdated || withheld !== null ? [] : samples,
       members: indication.members,
       inheritanceModel: indication.inheritanceModel,
       region,
     });
-    const uncalledWarning = indication.uncalled.get(member.sample_id) ?? null;
+    const uncalledWarning = withheld ?? indication.uncalled.get(member.sample_id) ?? null;
     const assessed = indication.members.find((listed) => listed.sample_id === member.sample_id) ?? member;
     const state =
       hasSegments && !blocksOutdated && !uncalledWarning

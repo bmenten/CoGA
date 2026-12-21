@@ -28,7 +28,10 @@
  *     called (uninformative);
  *   - markersOffBlock: the embryo's markers near the ROI name another homolog of a parent the
  *     call reads than its block there, which may then be read wrong: it is not called either.
- *     These two are the QC measures that change a call (`qcGateWarnings`).
+ *     These two are the QC measures that change a call (`qcGateWarnings`);
+ *   - diseaseHaplotypeWithheld: a member the disease haplotype is read from fails one of them,
+ *     on a side the haplotype rests on: none is resolved, and no embryo is called at that
+ *     indication (`diseaseHaplotypeWithheldWarning`).
  *
  * This is DERIVED FROM THE ANALYSIS — it is not entered by an analyst or user.
  */
@@ -44,6 +47,7 @@ import type {
 type PgtParentSide = 'paternal' | 'maternal';
 import { normalizeHaplotypeInheritance, type HaplotypeRiskAssessment, type HaplotypeRiskState } from './haplotypeRisk';
 import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
+import { joinWithAnd } from './format';
 
 export interface EmbryoClassification {
   sampleId: string;
@@ -77,6 +81,9 @@ export interface EmbryoClassification {
   /** The discordance above which a side's markers are read as mixing both homologs, or as off
    * the embryo's block. */
   maxMarkerDiscordance: number | null;
+  /** Why the indication resolved no disease haplotype though one could be read: a member it is
+   * read from fails a QC gate at the ROI (`diseaseHaplotypeWithheldWarning`); null otherwise. */
+  diseaseHaplotypeWithheld: string | null;
 }
 
 /** A parental side a QC gate names, with the share of its markers off and how many it read. */
@@ -87,13 +94,17 @@ export interface SideDiscordance {
 }
 
 /**
- * The sides a QC gate leaves the embryo uncalled on, each with its measure from the embryo's QC:
- * `mixed_homologs`, the share of the side's markers off one homolog (or two either side of one
- * crossover); `markers_off_block`, the share of its markers near the ROI off the embryo's block.
+ * The sides a QC gate names for an embryo, or for a member the disease haplotype is read from,
+ * each with its measure from that sample's QC: `mixed_homologs`, the share of the side's markers
+ * off one homolog (or two either side of one crossover); `markers_off_block`, the share of its
+ * markers near the ROI off its block.
  */
-export const gatedSides = (embryo: PgtEmbryoOut, gate: 'mixed_homologs' | 'markers_off_block'): SideDiscordance[] =>
-  embryo[gate].map((side) => {
-    const { qc } = embryo;
+export const gatedSides = (
+  sample: Pick<PgtEmbryoOut, 'mixed_homologs' | 'markers_off_block' | 'qc'>,
+  gate: 'mixed_homologs' | 'markers_off_block',
+): SideDiscordance[] =>
+  sample[gate].map((side) => {
+    const { qc } = sample;
     if (!qc) return { side, discordance: null, markers: null };
     const paternal = side === 'paternal';
     return gate === 'mixed_homologs'
@@ -143,8 +154,10 @@ export const qcNotCountedReason = (markersTruncated: boolean): string =>
 export const embryoClassificationsAt = (
   analysis: PgtAnalysisOut,
   indication: PgtIndicationOut,
-): Map<string, EmbryoClassification> =>
-  new Map(
+): Map<string, EmbryoClassification> => {
+  const maxMarkerDiscordance = analysis.rules.qc_thresholds.max_marker_discordance;
+  const diseaseHaplotypeWithheld = diseaseHaplotypeWithheldWarning(analysis, indication);
+  return new Map(
     indication.embryos.flatMap((embryo): [string, EmbryoClassification][] =>
       embryo.call === null
         ? []
@@ -166,12 +179,14 @@ export const embryoClassificationsAt = (
                 blocksOutdated: analysis.inputs.blocks_outdated ?? false,
                 mixedHomologs: gatedSides(embryo, 'mixed_homologs'),
                 markersOffBlock: gatedSides(embryo, 'markers_off_block'),
-                maxMarkerDiscordance: analysis.rules.qc_thresholds.max_marker_discordance,
+                maxMarkerDiscordance,
+                diseaseHaplotypeWithheld,
               },
             ],
           ],
     ),
   );
+};
 
 const STATE_LABELS: Record<HaplotypeRiskState, string> = {
   affected_or_at_risk: 'Affected / at risk',
@@ -286,23 +301,34 @@ const describeGatedSides = (sides: SideDiscordance[]): { whose: string; measured
   return { whose, measured };
 };
 
+const aboveText = (maximum: number | null): string => (maximum !== null ? `; above ${formatQcRate(maximum)}` : '');
+
+/** Whose markers at the ROI mix both of a parent's homologs: "This embryo's markers at the ROI mix
+ * both of the mother's homologs (47.5% of 120 markers off one homolog, …; above 10%)". */
+const mixedHomologsFinding = (whoseMarkers: string, mixed: SideDiscordance[], maximum: number | null): string => {
+  const { whose, measured } = describeGatedSides(mixed);
+  const detail = measured ? ` (${measured} off one homolog, or two either side of one crossover${aboveText(maximum)})` : '';
+  return `${whoseMarkers} markers at the ROI mix both of ${whose} homologs${detail}`;
+};
+
+/** Whose markers near the ROI name another homolog than its block: "This embryo's markers near the
+ * ROI disagree with its haplotype block on the mother's side (95.5% of 88 markers off the block; …)". */
+const markersOffBlockFinding = (whoseMarkers: string, off: SideDiscordance[], maximum: number | null): string => {
+  const { whose, measured } = describeGatedSides(off);
+  const detail = measured ? ` (${measured} off the block${aboveText(maximum)})` : '';
+  return `${whoseMarkers} markers near the ROI disagree with its haplotype block on ${whose} side${off.length > 1 ? 's' : ''}${detail}`;
+};
+
 /**
  * Why an embryo whose markers at the ROI mix both homologs of a parent is not called, in the
  * words the family page and the signed record share: "This embryo's markers at the ROI mix both
  * of the mother's homologs (47.5% of 120 markers off one homolog, or two either side of one
  * crossover; above 10%): …". With both parents' sides mixed, each share names its parent.
  */
-export const mixedHomologsWarning = (mixed: SideDiscordance[], maximum: number | null): string => {
-  const { whose, measured } = describeGatedSides(mixed);
-  const detail = measured
-    ? ` (${measured} off one homolog, or two either side of one crossover${maximum !== null ? `; above ${formatQcRate(maximum)}` : ''})`
-    : '';
-  return (
-    `This embryo's markers at the ROI mix both of ${whose} homologs${detail}: ` +
-    'it may carry both, as in a trisomy of this chromosome, which its haplotype blocks cannot show, so no call is made. ' +
-    'Read its copy-number and APCAD tracks.'
-  );
-};
+export const mixedHomologsWarning = (mixed: SideDiscordance[], maximum: number | null): string =>
+  `${mixedHomologsFinding("This embryo's", mixed, maximum)}: ` +
+  'it may carry both, as in a trisomy of this chromosome, which its haplotype blocks cannot show, so no call is made. ' +
+  'Read its copy-number and APCAD tracks.';
 
 /**
  * Why an embryo whose markers near the ROI name another homolog than its block there is not
@@ -310,12 +336,33 @@ export const mixedHomologsWarning = (mixed: SideDiscordance[], maximum: number |
  * the ROI disagree with its haplotype block on the mother's side (95.5% of 88 markers off the
  * block; above 10%): …". With both parents' sides off, each share names its parent.
  */
-export const markersOffBlockWarning = (off: SideDiscordance[], maximum: number | null): string => {
-  const { whose, measured } = describeGatedSides(off);
-  const detail = measured ? ` (${measured} off the block${maximum !== null ? `; above ${formatQcRate(maximum)}` : ''})` : '';
+export const markersOffBlockWarning = (off: SideDiscordance[], maximum: number | null): string =>
+  `${markersOffBlockFinding("This embryo's", off, maximum)}: ` +
+  'the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.';
+
+/**
+ * Why an indication resolved no disease haplotype, in the words the family page, the haplotype
+ * tracks and the signed record share, when a member it is read from fails a QC gate at the ROI on
+ * a side it rests on (`gated_members`, backend/app/services/pgt_analysis.py): "No disease
+ * haplotype is resolved at the ROI, so no embryo is called: INDEX's markers near the ROI disagree
+ * with its haplotype block on the father's side (…). …". Null when none fails one.
+ */
+export const diseaseHaplotypeWithheldWarning = (analysis: PgtAnalysisOut, indication: PgtIndicationOut): string | null => {
+  const gated = indication.gated_members;
+  if (!gated.length) return null;
+  const maximum = analysis.rules.qc_thresholds.max_marker_discordance;
+  const findings = gated.flatMap((member) => {
+    const mixed = gatedSides(member, 'mixed_homologs');
+    const off = gatedSides(member, 'markers_off_block');
+    return [
+      ...(mixed.length ? [mixedHomologsFinding(`${member.sample}'s`, mixed, maximum)] : []),
+      ...(off.length ? [markersOffBlockFinding(`${member.sample}'s`, off, maximum)] : []),
+    ];
+  });
   return (
-    `This embryo's markers near the ROI disagree with its haplotype block on ${whose} side${off.length > 1 ? 's' : ''}${detail}: ` +
-    'the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.'
+    `No disease haplotype is resolved at the ROI, so no embryo is called: ${findings.join('; ')}. ` +
+    `The disease haplotype is read from the haplotype blocks of ${joinWithAnd(gated.map((member) => member.sample))}, ` +
+    'which may name the wrong homolog at the ROI. Read their phased markers at the ROI.'
   );
 };
 

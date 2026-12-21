@@ -1,5 +1,10 @@
 import React from 'react';
-import { indicationNotCalledReason, qcNotCountedReason, sexUnknownWarning } from '../../lib/embryoSegregation';
+import {
+  diseaseHaplotypeWithheldWarning,
+  indicationNotCalledReason,
+  qcNotCountedReason,
+  sexUnknownWarning,
+} from '../../lib/embryoSegregation';
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
@@ -46,7 +51,8 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
             ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
             : disease
               ? `Disease haplotype at the ROI: ${disease}.`
-              : 'No disease haplotype could be resolved at the ROI, so no embryo could be called.'}
+              : (diseaseHaplotypeWithheldWarning(analysis, indication) ??
+                'No disease haplotype could be resolved at the ROI, so no embryo could be called.')}
         </p>
       ) : (
         <p className="report-paragraph">

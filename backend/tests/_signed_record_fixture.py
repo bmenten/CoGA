@@ -439,6 +439,7 @@ _PGT = {
             ],
             "disease_haplotype_resolved": True,
             "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "recessive-paternal"}],
+            "gated_members": [],
             "phase_corrections": [],
             "embryos": [
                 {

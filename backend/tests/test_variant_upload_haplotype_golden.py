@@ -3,7 +3,8 @@
 These seeded families must give exactly the recorded blocks. With segregation haplotypes the
 children's blocks of a chromosome come after its parents' blocks: they are built once the
 chromosome is read, to undo a parent's phase switches, of which these families have none
-(the switch-error family's switches are each child's own). They are a quartet with
+(the switch-error family's switches are each child's own). An end a crossover too close to it
+may have put on the other homolog is unread (``?``). They are a quartet with
 segregation haplotypes, the same with no switch penalty (each site's own homolog), a family
 without both parents (per-sample phase-set blocks), and a quartet with chromosome sizes known.
 On chrX the recorded father has one X outside the PARs (GRCh38: from 2,781,480, and before
@@ -251,7 +252,8 @@ SCENARIOS = {
         seed=529, with_father=True, no_switch_penalty=True, chromosome_sizes={}
     ),
     "no_father_phase_set_blocks": dict(seed=530, with_father=False, no_switch_penalty=False, chromosome_sizes={}),
-    # Sparse sites: 500 kb is ~42 sites, so the 50-marker rule decides which bursts switch.
+    # Sparse sites: the switch penalty decides which bursts switch, and a burst at a chromosome's
+    # start leaves it unread.
     "sparse_quartet_switch_errors": dict(
         seed=532,
         with_father=True,

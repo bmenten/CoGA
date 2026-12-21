@@ -1,7 +1,7 @@
 """The homolog a child inherited from a parent, read from its sites as the reading that
 disagrees with the fewest of them, each switch counting as ``SWITCH_PENALTY`` disagreeing
-sites (``haplotype_segmentation.homolog_segments``), and the stretches that reading reads
-through (``read_through_stretches``)."""
+sites (``haplotype_segmentation.homolog_segments``), the stretches that reading reads
+through (``read_through_stretches``), and the ends it leaves unread (``unread_ends``)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,13 @@ import random
 import pytest
 
 from backend.app.services import haplotype_segmentation
-from backend.app.services.haplotype_segmentation import SWITCH_PENALTY, homolog_segments, read_through_stretches
+from backend.app.services.haplotype_segmentation import (
+    SWITCH_PENALTY,
+    UNREAD_END_MIN_SITES,
+    homolog_segments,
+    read_through_stretches,
+    unread_ends,
+)
 
 
 def test_no_sites_read_no_homolog() -> None:
@@ -102,3 +108,66 @@ def test_a_stretch_can_run_to_the_last_site() -> None:
     homologs = [0] * 1_000 + [1] * 30
     assert homolog_segments(homologs) == [(0, 0)]
     assert _stretches(homologs) == [(1_000, 1_030)]
+
+
+# --- The ends a crossover too close to them may have put on the other homolog ---------------
+
+
+def _unread(homologs: list[int]) -> list[tuple[int, int]]:
+    return unread_ends(homologs, homolog_segments(homologs))
+
+
+@pytest.mark.parametrize("past", [UNREAD_END_MIN_SITES, 60, SWITCH_PENALTY])
+def test_a_crossover_too_close_to_an_end_to_be_read_leaves_that_end_unread(past: int) -> None:
+    # Up to SWITCH_PENALTY sites past it do not outweigh a switch: the reading keeps the
+    # homolog of the sites before it up to the end, so that end is left unread, not read wrong.
+    assert homolog_segments([0] * 300 + [1] * past) == [(0, 0)]
+    assert _unread([0] * 300 + [1] * past) == [(300, 300 + past)]
+    assert homolog_segments([1] * past + [0] * 300) == [(0, 0)]
+    assert _unread([1] * past + [0] * 300) == [(0, past)]
+
+
+def test_a_crossover_far_enough_from_the_end_is_read_and_leaves_no_end_unread() -> None:
+    homologs = [0] * 300 + [1] * (SWITCH_PENALTY + 2)
+    assert homolog_segments(homologs) == [(0, 0), (300, 1)]
+    assert _unread(homologs) == []
+
+
+def test_fewer_sites_on_the_other_homolog_at_an_end_are_read_as_noise() -> None:
+    assert _unread([0] * 300 + [1] * (UNREAD_END_MIN_SITES - 1)) == []
+    # From the end on they lead the end's own homolog by three at most.
+    assert _unread([0] * 300 + [1] * 3 + [0] * 3 + [1] * 3) == []
+
+
+def test_an_unread_end_reaches_as_far_as_the_other_homolog_leads_most() -> None:
+    # A stray site of the end's own homolog does not cut the end short.
+    homologs = [0] * 300 + [1] * 20 + [0] + [1] * 20
+    assert _unread(homologs) == [(300, 341)]
+    # Noise at the end: one site in ten names the other homolog, never six more than its own.
+    rng = random.Random(7)
+    noisy = [1 if rng.random() < 0.1 else 0 for _ in range(2_000)]
+    assert _unread(noisy) == []
+
+
+def test_both_ends_of_a_reading_can_be_unread() -> None:
+    homologs = [1] * 20 + [0] * 300 + [1] * 30
+    assert _unread(homologs) == [(0, 20), (320, 350)]
+
+
+def test_an_unread_end_is_read_past_a_crossover_the_reading_does_read() -> None:
+    # The start's segment ends where the crossover is read; its unread stretch lies within it.
+    homologs = [1] * 20 + [0] * 300 + [1] * 300
+    assert homolog_segments(homologs) == [(0, 0), (320, 1)]
+    assert _unread(homologs) == [(0, 20)]
+
+
+def test_unread_ends_that_meet_leave_the_whole_reading_unread() -> None:
+    # A short stretch whose middle names the other homolog: from each end it leads, and the
+    # two unread ends reach over each other.
+    homologs = [1] * 15 + [0] * 22 + [1] * 15
+    assert homolog_segments(homologs) == [(0, 1)]
+    assert _unread(homologs) == [(0, len(homologs))]
+
+
+def test_no_sites_leave_no_end_unread() -> None:
+    assert unread_ends([], []) == []
