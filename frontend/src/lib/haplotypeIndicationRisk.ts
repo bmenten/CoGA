@@ -29,12 +29,13 @@ export interface TrackIndication {
   region: HaplotypeRiskRegion | null;
   /** The family's members with their statuses for its disorder (`membersForIndication`). */
   members: HaplotypeMemberLike[];
-  /** The embryos its calls leave uncalled because their markers at its ROI mix both of a
-   * parent's homologs, or disagree with their block there, with the family page's warnings, by
-   * sample (`useUncalledEmbryos`). */
+  /** The embryos its calls leave uncalled for their phasing QC at its ROI (markers mixing both of
+   * a parent's homologs, markers off their block, QC not counted), with the family page's
+   * warnings, by sample (`useUncalledEmbryos`). */
   uncalled: ReadonlyMap<string, string>;
-  /** Why it resolved no disease haplotype: a member it is read from fails one of those gates at
-   * its ROI, in the family page's words (`useUncalledEmbryos`); null when none does. */
+  /** Why the tracks read no disease haplotype at it: a member it is read from fails a QC gate at
+   * its ROI, in the family page's words, or the PGT analysis that says whether one does is not
+   * read (`useUncalledEmbryos`); null when neither holds. */
   diseaseHaplotypeWithheld: string | null;
 }
 
@@ -123,25 +124,46 @@ const WORST_FIRST: readonly HaplotypeRiskState[] = [
   'unaffected_non_carrier',
 ];
 
-/** The state the track's border shows: the worst of its indications', as the family page
- * combines an embryo's calls; null when it reads none. */
-export const worstIndicationState = (risks: readonly IndicationRisk[]): HaplotypeRiskState | null =>
-  WORST_FIRST.find((state) => risks.some((risk) => risk.state === state)) ?? null;
+/** The indications the family page calls no embryo at, and the tracks read nowhere: no ROI on the
+ * assembly shown, or no model the haplotypes trace (`riskLocus`). */
+const notCalled = (indications: readonly TrackIndication[]): TrackIndication[] =>
+  indications.filter((indication) => !riskLocus(indication.region, indication.inheritanceModel));
+
+/** The state the track's border shows: the worst of its indications', as the family page reads an
+ * embryo's calls together (backend/app/services/pgt_analysis.py, `combined_call`): an indication it
+ * calls no embryo at counts as uninformative beside those read, so the border is never carrier or
+ * unaffected where the family page's call is uninformative. Null when it reads none. */
+export const worstIndicationState = (
+  risks: readonly IndicationRisk[],
+  indications: readonly TrackIndication[],
+): HaplotypeRiskState | null => {
+  if (!risks.length) return null;
+  const states = new Set(risks.map((risk) => risk.state));
+  if (notCalled(indications).length) states.add('uninformative');
+  return WORST_FIRST.find((state) => states.has(state)) ?? null;
+};
 
 /** The family page's warnings for the indications whose QC gates leave the member uncalled:
  * the track says them too. */
 export const uncalledWarnings = (risks: readonly IndicationRisk[]): string[] =>
   risks.flatMap((risk) => (risk.uncalledWarning ? [risk.uncalledWarning] : []));
 
-/** The risk the track's accessible name gives: each indication's state at its ROI, named. */
-export const describeIndicationRisks = (risks: readonly IndicationRisk[]): string =>
+/** The risk the track's accessible name gives: each indication's state at its ROI, named, and, as
+ * the border reads them (`worstIndicationState`), each indication called nowhere. */
+export const describeIndicationRisks = (
+  risks: readonly IndicationRisk[],
+  indications: readonly TrackIndication[],
+): string =>
   risks.length
-    ? risks
-        .map(
+    ? [
+        ...risks.map(
           ({ indication, region, state }) =>
             `risk state at ${indication.label} (${formatChromosomeLabel(String(region.chr))}:` +
             `${region.start.toLocaleString()}–${region.end.toLocaleString()}): ` +
             segregationStateLabel(state).toLowerCase(),
-        )
-        .join('; ')
+        ),
+        ...notCalled(indications).map(
+          ({ label }) => `${label}: not called (no region of interest or inheritance model), read as uninformative`,
+        ),
+      ].join('; ')
     : 'risk state: not assessed';

@@ -206,8 +206,9 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
 
   // A failed load has no risk state — not "uninformative", which is a real outcome — and
   // without an indication read on the chromosomes drawn none was assessed. With several, the
-  // border shows the worst, as the family page reads an embryo's calls together.
-  const shownRiskState = isError ? 'unavailable' : (worstIndicationState(risks) ?? 'not_assessed');
+  // border shows the worst, as the family page reads an embryo's calls together: an indication it
+  // calls no embryo at counts as uninformative.
+  const shownRiskState = isError ? 'unavailable' : (worstIndicationState(risks, indications) ?? 'not_assessed');
   const uncalledNotes = uncalledWarnings(risks);
 
   // The accessible name: whose haplotypes, where, and each indication's risk state at its ROI.
@@ -218,10 +219,10 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
     if (isError) return `${subject}: failed to load; risk state: unavailable`;
     if (isLoading || !layout) return `${subject}: loading`;
     const shown = `${subject}${segments.length ? '' : ': no data'}`;
-    if (!risks.length) return `${shown}; ${describeIndicationRisks(risks)}`;
+    if (!risks.length) return `${shown}; ${describeIndicationRisks(risks, indications)}`;
     const outdatedNote = blocksOutdated ? `; ${BLOCKS_OUTDATED_WARNING}` : '';
     const uncalledNote = uncalledNotes.map((warning) => `; ${warning}`).join('');
-    return `${shown}; ${describeIndicationRisks(risks)}${outdatedNote}${uncalledNote}`;
+    return `${shown}; ${describeIndicationRisks(risks, indications)}${outdatedNote}${uncalledNote}`;
   })();
 
   return (

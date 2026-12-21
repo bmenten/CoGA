@@ -21,8 +21,9 @@ const NO_UNCALLED: ReadonlyMap<string, string> = new Map();
 
 /**
  * The family's indications, in order, each with its members' statuses for its disorder, the
- * embryos its calls leave uncalled for markers mixing both of a parent's homologs or off their
- * block, and whether a member its disease haplotype is read from fails one of those gates.
+ * embryos its calls leave uncalled for their phasing QC at its ROI, and whether a member its
+ * disease haplotype is read from fails one of the QC gates. While the PGT analysis that says so
+ * loads, or after it failed, no indication's disease haplotype is read (`useUncalledEmbryos`).
  */
 export const useViewerIndications = (
   familyId: string,
@@ -44,8 +45,9 @@ export const useViewerIndications = (
         inheritanceModel: indication.inheritance_model ?? null,
         region: roiOnAssembly(indication.roi, assemblyId),
         members: membersForIndication(members, indication),
-        uncalled: gates.get(indication.position)?.uncalled ?? NO_UNCALLED,
-        diseaseHaplotypeWithheld: gates.get(indication.position)?.diseaseHaplotypeWithheld ?? null,
+        uncalled: gates.byIndication.get(indication.position)?.uncalled ?? NO_UNCALLED,
+        diseaseHaplotypeWithheld:
+          gates.unread ?? gates.byIndication.get(indication.position)?.diseaseHaplotypeWithheld ?? null,
       })),
     [assemblyId, indications, members, gates],
   );
