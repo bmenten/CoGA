@@ -620,8 +620,10 @@ async def test_every_catalogue_metric_takes_a_limit_stored_with_its_own_failing_
     from app.services.qc_threshold_service import set_qc_threshold
 
     for metric in QC_METRICS:
-        # A pair the right way round for the metric's side.
+        # A pair the right way round for the metric's side, of the sign its cut-offs must have.
         warn_value, error_value = (20.0, 10.0) if metric.direction == "lower_is_worse" else (10.0, 20.0)
+        if metric.sign == "negative":
+            warn_value, error_value = -error_value, -warn_value
         session = _RecordingThresholdSession(previous=None)
         await set_qc_threshold(
             session,

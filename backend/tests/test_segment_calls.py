@@ -98,9 +98,16 @@ def test_an_autosomal_segment_beyond_a_bound_is_a_dup_or_a_del() -> None:
 def test_a_segment_at_a_bound_is_not_called() -> None:
     # The views colour a gain above +0.35 and a loss below −0.35; the calls compare alike.
     assert _called(_bins("1", 0, 2, 0.35) + _bins("2", 0, 2, -0.35)) == []
+    # Against an XY sample's −1 on chrX too: −1.35 less −1 is the bound, not just past it in
+    # floating point.
+    chr_y = _bins("Y", 0, 4, -1.1)
+    assert _called(_bins("X", 6, 6, -1.35) + chr_y) == []
+    assert _called(_bins("X", 6, 6, -0.65) + chr_y) == []
+    assert _called(_bins("X", 6, 6, -1.36) + chr_y) == [("X", 3 * MB + 1, 6 * MB, "DEL")]
 
 
 def test_a_segment_shorter_than_the_minimum_length_is_not_called() -> None:
+    # Its length by the SV list's rule, END − POS, as the list shows the call's.
     rows = [_segment("1", 100_000, 109_999, -1.0), _segment("2", 100_000, 110_000, -1.0)]
     assert _called(rows, source=WISECONDORX_SOURCE) == [("2", 100_000, 110_000, "DEL")]
 
