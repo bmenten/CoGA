@@ -295,8 +295,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     reads from the call: the caller's copy number; a segment call's log2 ratio, within 0.2 copy
     of a whole number as that number and otherwise as a range (`x1~2`); another call's
     genotype, a male's X and Y outside the PAR on one copy; no number where the carriers differ
-    or none can be read. An SV from its chromosome's first band holding unique sequence to its
-    last is written as the whole chromosome (`seq[GRCh38] (21)x3`).
+    or none can be read. An SV from within 1 Mb of the first base of its chromosome's unique
+    sequence to within 1 Mb of its last is written as the whole chromosome
+    (`seq[GRCh38] (21)x3`).
   - The known CNV regions an SV's loss or gain matches (owner's decision of 16 December 2026):
     ClinGen's recurrent CNV regions either way, its regions of HI score 3 for a loss and TS
     score 3 for a gain, each with the share of it the SV covers; none for an SV that changes no

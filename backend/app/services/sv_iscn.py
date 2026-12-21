@@ -4,8 +4,8 @@ ISCN writes a copy-number change found by sequencing as it writes one found by m
 ``seq[GRCh38] 16p12.1p11.2(21512000_29567296)x1``, the assembly, the chromosome with the bands
 of the SV's first base and its last, its coordinates as its caller gives them (the card's locus)
 and the copies its carriers have of it. An SV that spans its chromosome
-(``cytoband_labels.spans_chromosome``: from its first band that holds unique sequence to its
-last) is the whole chromosome, which ISCN writes without bands or coordinates:
+(``cytoband_labels.spans_chromosome``: within ``WHOLE_CHROMOSOME_MARGIN``, 1 Mb, of each end of
+its unique sequence) is the whole chromosome, which ISCN writes without bands or coordinates:
 ``seq[GRCh38] (21)x3``.
 
 The copies are read from each carrier's call, never assumed:

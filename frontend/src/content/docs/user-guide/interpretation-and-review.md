@@ -119,11 +119,13 @@ and HPO for them) and the other annotations: each population's frequency, the co
 rest.
 
 The ISCN code is written as for a sequenced CNV, `seq[GRCh38] 16p12.1p11.2(start_end)xN`, for an SV
-that gains or loses a copy. Its coordinates are the caller's, as the locus shows them. An SV that runs
-from its chromosome's first band with unique sequence to its last is the whole chromosome, written
-without bands or coordinates: `seq[GRCh38] (21)x3`. The short arm and centromere of chromosomes 13, 14,
-15, 21 and 22 hold no unique sequence and are not read, so a trisomy 21 read from 21q11.2 on is
-written `(21)x3`. The number of
+that gains or loses a copy. Its coordinates are the caller's, as the locus shows them. An SV that
+starts within 1 Mb of the start of its chromosome's unique sequence and ends within 1 Mb of its end
+is the whole chromosome, written without bands or coordinates: `seq[GRCh38] (21)x3`. The short arm and
+centromere of chromosomes 13, 14, 15, 21 and 22 hold no unique sequence and are not read, so a
+trisomy 21 read from 21q11.2 on is written `(21)x3`. An SV that leaves out more than 1 Mb at an end
+is written with its bands and coordinates, even when it lies in the chromosome's first and last
+band. The number of
 copies is the one the caller states; a QDNAseq or WisecondorX segment's is read from its log2 ratio,
 shown beside the code, and written as a range (`x1~2`) where the ratio lies between two whole numbers,
 as a mosaic does; another call's is read from its genotype. Where the carriers differ, or no number
