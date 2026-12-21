@@ -1,15 +1,17 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../../../lib/api';
 import type { ImportDeliveryOut } from '../../../lib/apiSchema.generated';
+import { createAppQueryClient } from '../../../lib/queryClient';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import DeliveryCorrectionDialog from '../DeliveryCorrectionDialog';
 import { PackageFileDialog } from '../DeliveryPackageFiles';
@@ -123,7 +125,7 @@ describe('changesBetween', () => {
   it('turns each edited field into one change, set or removed', () => {
     const form = toForm(pkg);
     form.project = ' PGT2 ';
-    form.indications[0] = { roi: 'CFTR', inheritance_model: '', affected_parents: ['MOTHER'], indexes: [] };
+    form.indications[0] = { key: 0, roi: 'CFTR', inheritance_model: '', affected_parents: ['MOTHER'], indexes: [] };
     form.members[2].clinical_status = 'affected';
     form.members[2].sex = 'male';
     form.members[0].role = '';
@@ -211,8 +213,8 @@ describe('changesBetween', () => {
     };
     const form = toForm(withTwo);
     expect(form.indications).toEqual([
-      indications[0],
-      { roi: 'HTT', inheritance_model: 'AD', affected_parents: [], indexes: [] },
+      { key: 0, ...indications[0] },
+      { key: 1, roi: 'HTT', inheritance_model: 'AD', affected_parents: [], indexes: [] },
     ]);
     // An unset list and lists in another order are no change.
     form.indications[0].indexes = ['FATHER1', 'MOTHER'];
@@ -279,7 +281,7 @@ describe('changesBetween', () => {
 
   it('adds an indication, and leaves out one added and not filled', () => {
     const form = toForm(pkg);
-    form.indications.push(newIndication());
+    form.indications.push(newIndication(form.indications));
     expect(changesBetween(pkg, form)).toEqual([]);
     form.indications[1].roi = 'HTT';
     expect(sent(pkg, form)).toEqual([{ inheritance_model: 'AR' }, { roi: 'HTT' }]);
@@ -299,6 +301,18 @@ describe('changesBetween', () => {
       { path: ['members', 'MOTHER'], value: null },
       { path: ['members', 'EMB1', 'mother'], value: null },
     ]);
+    // Added back, the member has its statuses for each indication again.
+    const back = withoutMember(toForm(listed), 'MOTHER');
+    back.members.push(newMember('MOTHER'));
+    expect(sent(listed, back)).toEqual([
+      { roi: 'CFTR', members: { MOTHER: carrier, FATHER1: carrier } },
+      { roi: 'HTT', members: { MOTHER: carrier } },
+    ]);
+  });
+
+  it('does not take the spaces around a region for a change', () => {
+    const spaced = withIndications([{ roi: ' CFTR', inheritance_model: 'AR' }, { roi: ' ' }]);
+    expect(changesBetween(spaced, toForm(spaced))).toEqual([]);
   });
 
   it('adds a member whole, removes one, and changes whom a member is related to', () => {
@@ -651,6 +665,75 @@ describe('DeliveryCorrectionDialog', () => {
         })
       )
     );
+  });
+
+  it('reads the package anew each time it opens, and never under an open form', async () => {
+    const roi = { name: 'Region of interest (indication 1)' };
+    const holding = (region: string) => ({
+      data: {
+        ...packageOut,
+        package: {
+          ...pkg,
+          family: { family_id: 'FAM001', indications: [{ roi: region }] },
+        },
+      },
+    });
+    const client = createAppQueryClient();
+    const open = () =>
+      render(
+        <QueryClientProvider client={client}>
+          <DeliveryCorrectionDialog
+            delivery={delivery}
+            onCancel={onCancel}
+            onSaved={onSaved}
+          />
+        </QueryClientProvider>
+      );
+    vi.mocked(api.get).mockResolvedValue(holding('CFTR'));
+    const first = open();
+    expect(await screen.findByRole('textbox', roi)).toHaveValue('CFTR');
+
+    // The connection comes back a minute later: the package the open form was made from stays.
+    vi.mocked(api.get).mockResolvedValue(holding('HTT'));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    await act(async () => {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    clock.mockRestore();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    first.unmount();
+    await waitFor(() =>
+      expect(client.getQueryCache().getAll()).toHaveLength(0)
+    );
+
+    open();
+    expect(screen.queryByRole('textbox', roi)).not.toBeInTheDocument();
+    expect(await screen.findByRole('textbox', roi)).toHaveValue('HTT');
+  });
+
+  it('gives the pressed remove button to no other indication', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        ...packageOut,
+        package: {
+          ...pkg,
+          family: {
+            family_id: 'FAM001',
+            indications: [{ roi: 'CFTR' }, { roi: 'HTT' }, { roi: 'DMD' }],
+          },
+        },
+      },
+    });
+    renderDialog();
+    const pressed = await screen.findByRole('button', {
+      name: 'Remove indication 2',
+    });
+    fireEvent.click(pressed);
+    expect(pressed).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: 'Region of interest (indication 2)' })
+    ).toHaveValue('DMD');
   });
 
   it('adds a sample the package files name as a member, related to a parent, as the PGT index', async () => {

@@ -20,11 +20,11 @@ import {
   PackageDocument,
   ROLES,
   changesBetween,
-  namedInIndication,
   newIndication,
   newMember,
   packageJson,
   parsePackage,
+  strangersIn,
   toForm,
   withoutMember,
   withoutName,
@@ -251,15 +251,8 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
           <h3 className="eyebrow-label">Indications</h3>
           {current.indications.map((indication, position) => {
             const name = `indication ${position + 1}`;
-            // Whom the indication names and the package does not list; a package without members
-            // takes them from its files, so there none is known to be wrong.
-            const strangers = pkg.members
-              ? namedInIndication(indication).filter(
-                  (id) => !memberIds.includes(id)
-                )
-              : [];
             return (
-              <div key={position} className="delivery-correction-grid">
+              <div key={indication.key} className="delivery-correction-grid">
                 <label className="field-label">
                   Region of interest ({name})
                   <input
@@ -288,7 +281,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                 </div>
                 <div className="space-y-1 text-sm">
                   {indication.label ? <div>{indication.label}</div> : null}
-                  {strangers.map((id) => (
+                  {strangersIn(indication, pkg, current).map((id) => (
                     <div key={id}>
                       It names <span className="font-mono">{id}</span>, who is no
                       member.{' '}
@@ -331,7 +324,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
               disabled={current.indications.length >= MAX_INDICATIONS}
               onClick={() =>
                 update((draft) => {
-                  draft.indications.push(newIndication());
+                  draft.indications.push(newIndication(draft.indications));
                 })
               }
             >
