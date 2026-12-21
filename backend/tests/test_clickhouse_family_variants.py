@@ -247,6 +247,10 @@ def test_small_variant_out_serves_each_call_the_qual_of_its_own_record() -> None
             per_sample_call("MOTHER", {"QUAL": 523.5}),
             # Mutect2 writes no QUAL: its call has none, not another sample's.
             per_sample_call("FATHER1", {"TLOD": 12.0}),
+            # A record with no QUAL, FILTER or metric keeps nothing, and neither does a sample
+            # whose file lacks the variant: no QUAL either, not the site's.
+            _small_call("FATHER2", "0/1"),
+            _small_call("SIBLING", "0/0"),
         ],
     )
     merged.qual = 523.5
@@ -255,6 +259,8 @@ def test_small_variant_out_serves_each_call_the_qual_of_its_own_record() -> None
         "PROBAND": 48.25,
         "MOTHER": 523.5,
         "FATHER1": None,
+        "FATHER2": None,
+        "SIBLING": None,
     }
 
     # A multi-sample VCF's call keeps neither: its record is the site's, with the site's QUAL.
