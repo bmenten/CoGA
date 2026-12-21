@@ -845,8 +845,9 @@ Paraphase results are replaced.
   warns (`manifest_roi_unresolved`) and names the region it cleared: set it on the family page. The dry
   run gives the same warning ahead; with no project and no existing family to look it up in, it says
   the region was not checked (`manifest_roi_not_checked`). A family that holds another analysis keeps
-  its indications: a package gives them only to a family without a region, and one naming another
-  locus is refused before anything is written (`package_roi_conflict`).
+  its indications: a package gives them only to a family without a region, and one whose indication
+  states another locus, inheritance model, or member status or role, or an indication the family does
+  not hold, is refused before anything is written (`package_indication_conflict`).
 - A dataset type CoGA does not know is an error. A missing small-variant or structural-variant dataset is
   a warning; other missing datasets are simply absent.
 - A data file with nothing after its header, that the import would refuse for holding no record, is a

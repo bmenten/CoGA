@@ -60,7 +60,7 @@ from .family_package_provenance import (
     shared_with_another_analysis,
 )
 from .family_package_registration import _existing_package_entity_warnings
-from .family_package_roi import ROI_CONFLICT, manifest_roi_issues, roi_conflict_message
+from .family_package_roi import INDICATION_CONFLICT, indication_conflict_message, manifest_roi_issues
 from .import_watcher_common import (
     DeliveryAssessment,
     DeliveryIssue,
@@ -415,12 +415,12 @@ async def assess_content(
             issues.extend([issue] if issue is not None else [])
             warnings.extend([warning] if warning is not None else [])
         if bundle is not None:
-            # A package of one of a family's analyses does not change the region another holds.
-            roi_conflict = await roi_conflict_message(
+            # A package of one of a family's analyses does not change the indications another holds.
+            indication_conflict = await indication_conflict_message(
                 session, family_id=validation.family_id, bundle=bundle, project_id=project_id
             )
-            if roi_conflict is not None:
-                issues.append(_issue(ROI_CONFLICT, roi_conflict))
+            if indication_conflict is not None:
+                issues.append(_issue(INDICATION_CONFLICT, indication_conflict))
         if bundle is not None and validation.family_id:
             # Nor does it store data under another analysis's source, or list another pregnancy's
             # plasma or fetus: named here, before an approver approves what the import refuses.

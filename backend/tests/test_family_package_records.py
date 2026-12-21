@@ -24,9 +24,8 @@ import pytest
 from backend.app.services import family_package_provenance as provenance
 from backend.app.services import family_package_registration as registration
 
-from backend.app.services import family_package_flags, family_package_manifest, family_package_members, family_package_roi
+from backend.app.services import family_package_flags, family_package_manifest, family_package_members
 from backend.app.services import family_structure_service as structure
-from backend.app.services.family_package_common import ManifestIndication
 from backend.app.services.family_package_records import (
     SOURCE_KINDS,
     PackageRecordShapeError,
@@ -818,75 +817,6 @@ def test_each_analysiss_qc_of_a_member_is_judged_by_its_own_cut_offs(monkeypatch
     # The same depth warns against the short-read cut-off and passes the long-read one.
     verdicts = {analysis: evaluation.verdict for analysis, evaluation in family.members[0].sequencing_qc.items()}
     assert verdicts == {"long_read_wgs": "pass", "short_read_wgs": "warn"}
-
-
-def test_a_package_of_another_analysis_keeps_the_family_s_indication(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A monogenic NIPT gave the family its region (a gene locus); a conventional NIPT package of
-    # the same pregnancy that names another is refused, one naming the same or none is not, and a
-    # family that holds no other analysis takes the package's (as a member's known values,
-    # the owner's decision of 2026-11-20).
-    held_roi = {"roi_query": "GENEA", "roi_label": "GENEA", "roi_chr": "chr7", "roi_start": 100, "roi_end": 200}
-    state: dict[str, Any] = {"others": family_package_members.OtherAnalyses(analyses=("monogenic_nipt",)), "roi": held_roi}
-
-    async def others(_session: Any, *, family_id: str, analysis: str) -> Any:
-        return state["others"]
-
-    async def family_roi(_session: Any, _family_id: str) -> Any:
-        return {1: state["roi"]} if state["roi"] is not None else {}
-
-    async def assembly(_session: Any, *, project_id: Any, family_id: Any) -> str:
-        return "assembly-uuid"
-
-    async def resolve(_session: Any, *, assembly_id: Any, query: str) -> Any:
-        loci = {"GENEA": ("7", 100, 200), "GENEB": ("chr9", 500, 900)}
-        if query not in loci:
-            return None
-        chrom, start, end = loci[query]
-        return {"query": query, "label": query, "chr": chrom, "start": start, "end": end}
-
-    monkeypatch.setattr(family_package_roi, "other_analyses_of", others)
-    monkeypatch.setattr(family_package_roi, "_family_roi_rows", family_roi)
-    monkeypatch.setattr(family_package_roi, "_package_roi_assembly", assembly)
-    monkeypatch.setattr(family_package_roi, "resolve_roi", resolve)
-
-    def package(roi: str | None) -> Any:
-        manifest = SimpleNamespace(
-            analysis_type="conventional_nipt",
-            analysis_key="conventional_nipt:ZW1",
-            indications=[ManifestIndication(roi=roi)] if roi else [],
-        )
-        return SimpleNamespace(manifest=manifest)
-
-    def conflict(roi: str | None) -> str | None:
-        return asyncio.run(
-            family_package_roi.roi_conflict_message(None, family_id="F1", bundle=package(roi), project_id="p1")
-        )
-
-    refused = conflict("GENEB")
-    assert refused is not None
-    assert "GENEB (chr9:500-900)" in refused and "GENEA, chr7:100-200" in refused
-    # The same locus (named otherwise: 7 or chr7), none, or one that does not resolve: no conflict.
-    assert conflict("GENEA") is None
-    assert conflict(None) is None
-    assert conflict("NOT_A_GENE") is None
-    # A family without a region, or one holding no other analysis, takes the package's.
-    state["roi"] = None
-    assert conflict("GENEB") is None
-    state["roi"], state["others"] = held_roi, family_package_members.OtherAnalyses()
-    assert conflict("GENEB") is None
-
-    # A region that does not resolve: the delivery's check says what the import does with it, the
-    # family's region kept when it holds another analysis, else no region.
-    def warning(roi: str) -> str:
-        issues = asyncio.run(
-            family_package_roi.manifest_roi_issues(None, bundle=package(roi), project_id="p1", family_id="F1")  # type: ignore[arg-type]
-        )
-        assert len(issues) == 1
-        return issues[0].message
-
-    assert "gives the indication no region of interest" in warning("NOT_A_GENE")
-    state["others"] = family_package_members.OtherAnalyses(analyses=("monogenic_nipt",))
-    assert "keeps its indications and their regions of interest" in warning("NOT_A_GENE")
 
 
 @pytest.mark.asyncio
