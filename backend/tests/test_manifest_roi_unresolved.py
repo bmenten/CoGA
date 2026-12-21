@@ -177,8 +177,8 @@ def test_an_roi_the_import_does_not_find_leaves_the_indication_without_one_and_n
 
     [issue] = _apply(session, "NOT_A_GENE")
 
-    # The family's earlier indication is replaced: its region is no longer read by the PGT calls
-    # or the coverage check.
+    # The import replaces the family's earlier indication, so the PGT calls and the coverage check
+    # have no region to read.
     assert session.deletes() == [{"family_uuid": FAMILY_UUID}]
     assert session.indications() == [_indication(label="NOT_A_GENE", roi_query="NOT_A_GENE")]
     assert session.commits == 1

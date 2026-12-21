@@ -136,6 +136,8 @@ and what changed (before → after). It lists:
   partner, each time the pair is recorded, changed or broken up;
 - in a family of several analyses, each review change names the analysis whose review it changed;
 - a change to the pedigree or its members (below);
+- each change of the family's indications, by the editor, an import or a PED upload;
+- each change of an analysis's diagnostic gene panel;
 - each sign-out;
 - each replacement of the pipeline versions;
 - each change to the family's phenotypes: an HPO term added, changed or removed, in the member dialog

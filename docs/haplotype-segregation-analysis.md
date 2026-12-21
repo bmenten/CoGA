@@ -206,10 +206,11 @@ dominant model the affected members, the obligate carriers and those recorded as
 under a recessive one the affected members; under X-linked recessive the affected males, else the
 affected females) are held to both gates too, on the sides the disease haplotype rests on, with
 their phasing QC counted as an embryo's. A child of the couple has one; a parent has none, as its
-blocks follow its own phase, and is not judged. Where one fails either gate, its block may name the
-wrong homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved,
-and no embryo is called at that indication (`PgtIndicationOut.gated_members`, with each such
-member's QC and the gates it fails). The family page, the haplotype tracks and the signed record
+blocks follow its own phase, and is not judged. Nor has any other relative, such as an affected
+grandparent, who is not judged either. Where one fails either gate, its block may name the wrong
+homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved, and no
+embryo is called at that indication (`PgtIndicationOut.gated_members`, with each such member's QC
+and the gates it fails). The family page, the haplotype tracks and the signed record
 name the member and why.
 
 `embryo_qc_verdict` makes the verdict: `pass`; `warning`, with each measure outside its threshold

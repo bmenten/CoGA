@@ -137,7 +137,7 @@ def compute_phased_markers(
     carry or a call of two different alleles, and he gets maternal markers only. A
     daughter is checked against her father's one X and her mother's two. Without
     ``chrom`` and ``assembly_name``, and for a member whose sex is not recorded, every
-    member is read as two copies, as before."""
+    member is read as two copies."""
     # A donor (single-parent) family has only one known parent; the other side is a
     # donor whose lane stays blank. Both `father` and `mother` may be passed; a falsy
     # one means that side is absent.

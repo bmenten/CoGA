@@ -55,7 +55,7 @@ EVIDENCE_FREQUENCY_FIELDS: tuple[str, ...] = (
     "gnomad_genomes_af",
     "gnomad_popmax_af",
     # VEP's MAX_AF, which the popmax frequency ceiling reads where gnomAD has no popmax
-    # (``clickhouse_variant_rows._popmax_column``). Frozen as gnomAD's popmax before.
+    # (``clickhouse_variant_rows._popmax_column``).
     "max_af",
     # gnomAD's filtering allele frequency, which BA1 and BS1 read where it is annotated (the
     # owner's choice of 2026-11-06).

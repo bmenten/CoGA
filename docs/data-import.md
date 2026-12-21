@@ -1982,7 +1982,7 @@ family_id: FAM001          # defaults to the folder name
 analysis_type: monogenic_nipt   # optional
 reference: GRCh38_no_alt_analysis_set.fasta   # optional: the FASTA the pipeline aligned to
 
-indications:               # optional: what the family is analysed for, at most one
+indications:               # optional: what the family is analysed for, at most five
   - label: Cystic fibrosis # optional: its name; without one, its region's
     roi: CFTR              # optional region of interest
     inheritance_model: AR  # AD, AR, XLD, XLR or mitochondrial
@@ -2098,9 +2098,9 @@ its inheritance model asks, which the haplotype analysis reads to find the risk 
 | XLR | mother: proven carrier; father: affected | male: affected; female: proven carrier; sex not recorded: none |
 | mitochondrial | none | none |
 
-- A status recorded for the parent or the index wins: under the indication's `members`, and for
-  indication 1 also under `family.members` or in the PED (for the index also a `clinical_status`
-  given in `family.add_members`). Where it contradicts the model, validation warns.
+- A status recorded for the parent or the index wins: under the indication's `members`, and for a
+  manifest's only indication also under `family.members` or in the PED (for the index also a
+  `clinical_status` given in `family.add_members`). Where it contradicts the model, validation warns.
 - Without an inheritance model the indication derives no status, and validation says the model is
   missing.
 - Validation lists each status it derives as a warning, and says when an index gets none. A
@@ -2109,7 +2109,7 @@ its inheritance model asks, which the haplotype analysis reads to find the risk 
   names must be a member of the family too.
 - The statuses an indication states or derives are the indication's alone: the members' own
   statuses, which the pedigree and the members table show, stay as the package gives them.
-  Indication 1 starts from the members' own; the embryo calls read the indication's.
+  A manifest's only indication starts from the members' own; the embryo calls read the indication's.
 
 Under AR both parents of an affected child are obligate carriers. Where the index is the
 embryos' parents' child and affected (derived or recorded), the parent the run did not trace is

@@ -447,6 +447,7 @@ parent's homologs, and its markers near the ROI off its block. Where one fails e
 haplotype is resolved and no embryo is called at that indication: every embryo reads *Uninformative*
 with **⚠ reference markers**, the page says which member and why above the table, and the haplotype
 tracks draw no risk lane there. A parent's own blocks follow its phase and are not checked this way.
+Another relative, such as an affected grandparent, has no phasing QC and is not checked either.
 Read that member's phased markers at the ROI. **Sign out report** freezes the member, its QC at the ROI
 and the checks it failed.
 
