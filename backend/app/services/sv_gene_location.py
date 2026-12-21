@@ -4,7 +4,8 @@ and how many (``exonic``), only in introns (``intronic``), or outside every gene
 
 Read from the assembly's stored transcripts (``genes``) when the SV is shown, as its cytoband
 is (``cytoband_labels``): the SV's own gene list is its caller's annotation, which can name the
-genes beside it as well.
+genes beside it as well. A segment call, which no caller annotates, takes its gene list from here
+when it is made (``family_package_datasets_copy_number._replace_segment_calls``).
 
 * The genes read are the protein-coding ones, by the gene type the reference states (GENCODE's
   ``gene_type``). A reference that states no gene types (a RefSeq-derived GTF, T2T's; a text

@@ -15,8 +15,10 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas import SvGeneOverlapBase
 from backend.app.services import family_package_common, family_package_datasets_copy_number, segment_calls
 from backend.app.services.family_package_dataset_job import DatasetImportJob
+from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.app.services.segment_calls import (
     GAIN_BOUND,
     LOSS_BOUND,
@@ -223,6 +225,7 @@ async def test_the_bounds_are_the_admins_where_set_and_provisional_elsewhere(
 
 class _FamilyContext:
     family_uuid = "fam-uuid"
+    assembly_id = "assembly-uuid"
     assembly_name = "GRCh38"
     project_ids = ["p1"]
     sample_uuid_to_name = {"uuid-MOTHER": "MOTHER"}
@@ -253,8 +256,8 @@ def _job(conflict_mode: str = "overwrite") -> DatasetImportJob:
 @pytest.fixture
 def store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The stores the import's calls read and write, faked: every family sample's segments, the
-    family's stored calls, the lock and the replace."""
-    state: dict[str, Any] = {"stored_calls": 0, "replaced": None, "locked": None, "fetched": None}
+    family's stored calls, the lock, the assembly's transcripts (none) and the replace."""
+    state: dict[str, Any] = {"stored_calls": 0, "replaced": None, "locked": None, "fetched": None, "genes": {}}
 
     async def count(*_args: Any, **kwargs: Any) -> int:
         return state["stored_calls"]
@@ -272,16 +275,32 @@ def store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         state["bounds_for"] = (family_uuid, analysis)
         return BOUNDS
 
+    async def locations(_session: Any, *, assembly_id: str, records: Any) -> dict[str, SvGeneLocation]:
+        state["located"] = (assembly_id, [record.variant_id for record in records])
+        return {
+            record.variant_id: SvGeneLocation("exonic", [_overlap(gene) for gene in state["genes"][record.chr]])
+            for record in records
+            if record.chr in state["genes"]
+        }
+
     async def replace(assembly: str, family_uuid: str, project_ids: Any, records: Any, *, source: str) -> None:
         state["replaced"] = (family_uuid, list(project_ids), [(r.chr, r.sv_type) for r in records], source)
+        state["gene_symbols"] = [record.gene_symbols for record in records]
 
     module = family_package_datasets_copy_number
     monkeypatch.setattr(module, "count_family_structural_variants", count)
     monkeypatch.setattr(module, "lock_family_variant_writes", lock)
     monkeypatch.setattr(module, "fetch_interval_track_rows", fetch)
     monkeypatch.setattr(module, "resolve_segment_call_bounds", bounds)
+    monkeypatch.setattr(module, "fetch_sv_gene_locations", locations)
     monkeypatch.setattr(module, "replace_family_structural_variants", replace)
     return state
+
+
+def _overlap(gene: str) -> SvGeneOverlapBase:
+    return SvGeneOverlapBase(
+        gene=gene, transcript_id=f"{gene}-201", mane_select=True, exon_count=3, exons=[1, 2, 3], whole_transcript=True
+    )
 
 
 @pytest.mark.asyncio
@@ -295,6 +314,20 @@ async def test_an_import_calls_every_family_samples_stored_segments(store: dict[
     assert store["replaced"] == ("fam-uuid", ["p1"], [("21", "DUP")], QDNASEQ_SOURCE)
     # With the bounds of the analysis the package is of.
     assert store["bounds_for"] == ("fam-uuid", _job().analysis)
+
+
+@pytest.mark.asyncio
+async def test_a_call_names_the_genes_the_assemblys_transcripts_place_it_over(store: dict[str, Any]) -> None:
+    # A segment caller annotates no gene: without the genes, the CNV classification would read a
+    # trisomy as overlapping none (ClinGen 1B).
+    store["genes"] = {"21": ["APP", "SOD1"]}
+    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE) == 1
+    assert store["located"][0] == "assembly-uuid"
+    assert store["gene_symbols"] == [["APP", "SOD1"]]
+    # An assembly that holds no transcripts names none.
+    store["genes"] = {}
+    assert await family_package_datasets_copy_number._replace_segment_calls(_job(), source=QDNASEQ_SOURCE) == 1
+    assert store["gene_symbols"] == [[]]
 
 
 @pytest.mark.asyncio

@@ -430,8 +430,9 @@ class VariantOut(ApiDocumentModel):
     # Structural variants on the family's SV page and in its export: where the SV lies against
     # the assembly's stored transcripts (`sv_gene_location`), its genes ranked for reading
     # (`sv_gene_ranking`); the first heads its card. `gene` and `gene_symbols` stay its
-    # annotation's, which the table, the export, the CNV classification and the report read; the
-    # signed record freezes both. None for a small variant, on a track, and on an assembly that
+    # annotation's (a segment call's, which no caller annotates, are read from the stored
+    # transcripts when it is made), which the table, the export, the CNV classification and the
+    # report read; the signed record freezes both. None for a small variant, on a track, and on an assembly that
     # holds no transcripts, where no SV can be called intergenic.
     gene_location: Optional[SvGeneLocationOut] = None
     # Structural variants on the family's SV page: the known CNV regions its loss or gain matches
