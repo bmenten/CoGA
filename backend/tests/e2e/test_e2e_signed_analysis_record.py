@@ -328,6 +328,10 @@ def test_each_reported_variant_is_described_as_reviewed(signed) -> None:
     assert genotypes["PROBAND"]["dp"] == 30 and genotypes["PROBAND"]["ad"] == [15, 15]
     [sv] = [entry for entry in descriptions["structural"] if entry["variant_id"] == STRUCTURAL_VARIANT]
     assert (sv["sv_type"], sv["copy_change"], sv["annotated_genes"], sv["source"]) == ("DEL", "loss", ["BRCA2"], "needlr")
+    # What its card showed beside, frozen as served: no ISCN code without the assembly's bands, no
+    # known region without a clinical CNV knowledgebase (neither seeded here), and no segment's
+    # support for a caller's own call.
+    assert (sv["iscn"], sv["segment_calls"], sv["segment_call_bounds"], sv["known_cnv_regions"]) == (None, [], None, None)
     # The transcript seeded inside it: the gene it overlaps, read as its card read it.
     assert signed["seeded_transcripts"] == 1
     assert sv["gene_location"] == {

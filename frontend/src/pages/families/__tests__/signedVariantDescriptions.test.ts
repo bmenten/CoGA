@@ -7,6 +7,7 @@ import {
   describeSmallVariantLocus,
   describeStructuralVariantDescription,
   describeStructuralVariantGenes,
+  describeStructuralVariantSupport,
 } from '../signedVariantDescriptions';
 
 // The reported variants as the signed record describes them (signed_record_variants.py).
@@ -60,6 +61,39 @@ describe('the reported variants as described', () => {
     // An assembly without transcripts gives no location, which says nothing of the genes.
     expect(describeStructuralVariantGenes({ ...sv, gene_location: null, annotated_genes: [] })).toBe(
       'No gene location: the assembly holds no transcripts · the annotation names no gene',
+    );
+  });
+
+  it('words what an SV’s card showed beside its genes: its ISCN code, a segment call’s support, the known regions', () => {
+    const [sv] = SIGNED_VARIANT_DESCRIPTIONS.structural;
+    expect(describeStructuralVariantSupport(sv)).toEqual([
+      'ISCN seq[GRCh38] 2p25.3(1000_50000)x1',
+      'Known CNV regions: 2p25.3 region (ClinGen dosage-curated region, HI 3, 83 % of the region)',
+    ]);
+    // A QDNAseq call: each embryo's segment against its level, the bounds with their profiles; on
+    // an assembly without a clinical CNV knowledgebase no region could be matched.
+    const segmentCall = {
+      ...sv,
+      source: 'qdnaseq',
+      iscn: 'seq[GRCh38] 2p25.3(1000_50000)x1~2',
+      segment_calls: ['EMB1: log2 ratio -0.98 against 0', 'EMB2: log2 ratio 0.10 against 0'],
+      segment_call_bounds: 'DUP above +0.35 (provisional); DEL below -0.35 (provisional); at least 10 kb (provisional)',
+      known_cnv_regions: null,
+      genotypes: [{ sample: 'EMB1', gt: './1', cn: null, read_support: null, qual: null, filter: null, log2_ratio: -0.98 }],
+    };
+    expect(describeStructuralVariantSupport(segmentCall)).toEqual([
+      'ISCN seq[GRCh38] 2p25.3(1000_50000)x1~2',
+      'Segments: EMB1: log2 ratio -0.98 against 0; EMB2: log2 ratio 0.10 against 0',
+      'Call bounds: DUP above +0.35 (provisional); DEL below -0.35 (provisional); at least 10 kb (provisional)',
+      'Known CNV regions: none read, the assembly has no clinical CNV knowledgebase',
+    ]);
+    expect(segmentCall.genotypes.map(describeGenotype)).toEqual(['EMB1 ./1 (log2 ratio -0.98)']);
+    // A loss matching no known region says so; an SV that changes no copy names none.
+    expect(describeStructuralVariantSupport({ ...sv, iscn: null, known_cnv_regions: [] })).toEqual([
+      'Known CNV regions: it matches none',
+    ]);
+    expect(describeStructuralVariantSupport({ ...sv, iscn: null, copy_change: null, known_cnv_regions: [] })).toEqual(
+      [],
     );
   });
 });

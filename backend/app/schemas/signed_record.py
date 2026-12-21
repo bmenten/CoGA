@@ -438,6 +438,25 @@ class SnapshotStructuralGenotype(SnapshotModel):
     read_support: Optional[int]
     qual: Optional[Number]
     filter: Optional[str]
+    # A segment call's: the log2 ratio of the sample's segment it was made of; null for another
+    # caller's.
+    log2_ratio: Optional[Number]
+
+
+class SnapshotKnownCnvRegion(SnapshotModel):
+    """A known CNV region of the clinical CNV knowledgebase an SV's loss or gain matches, as its
+    card served it (``KnownCnvRegionOut``)."""
+
+    id: str
+    label: str
+    chr: str
+    start: int
+    end: int
+    cytoband: Optional[str]
+    recurrent: bool
+    hi_score: Optional[int]
+    ts_score: Optional[int]
+    covered: Number
 
 
 class SnapshotSvGeneOverlap(SnapshotModel):
@@ -479,6 +498,18 @@ class SnapshotStructuralVariantDescription(SnapshotModel):
     # assembly holds none, which says nothing of the genes.
     gene_location: Optional[SnapshotSvGeneLocation]
     cytoband: Optional[str]
+    # The ISCN code its card named it by (``sv_iscn``); null for an SV that changes no copy or
+    # whose bands are not known.
+    iscn: Optional[str]
+    # A segment call's support as its card showed it (``segment_calls.segment_call_extra``): each
+    # sample's log2 ratio against the level it was read at, with the sex read on chrX or chrY; and
+    # the bounds that made the call, each with the profile it came from (an admin's or
+    # provisional). Empty and null for another caller's SV.
+    segment_calls: List[str]
+    segment_call_bounds: Optional[str]
+    # The known CNV regions its loss or gain matches, the most covered first; empty for an SV that
+    # changes no copy, null on an assembly without a clinical CNV knowledgebase.
+    known_cnv_regions: Optional[List[SnapshotKnownCnvRegion]]
     genotypes: List[SnapshotStructuralGenotype]
 
 

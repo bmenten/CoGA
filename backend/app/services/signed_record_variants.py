@@ -29,6 +29,7 @@ from ..schemas import SvGeneLocationOut, VariantOut
 from ..schemas.signed_record import (
     SnapshotSmallVariantDescription,
     SnapshotSmallVariantGenotype,
+    SnapshotKnownCnvRegion,
     SnapshotStructuralGenotype,
     SnapshotStructuralVariantDescription,
     SnapshotSvGeneLocation,
@@ -134,6 +135,15 @@ def _structural_description(variant: VariantOut) -> SnapshotStructuralVariantDes
         annotated_genes=list(variant.gene_symbols or ([variant.gene] if variant.gene else [])),
         gene_location=_frozen_gene_location(variant.gene_location),
         cytoband=_text(variant.cytoband or extra.get("cytoband")),
+        iscn=variant.iscn,
+        # The card's lines, as ``segment_call_extra`` wrote them: both or neither.
+        segment_calls=list(extra.get("segment_calls", [])),
+        segment_call_bounds=extra.get("segment_call_bounds"),
+        known_cnv_regions=(
+            None
+            if variant.known_cnv_regions is None
+            else [SnapshotKnownCnvRegion(**region.model_dump()) for region in variant.known_cnv_regions]
+        ),
         genotypes=sorted(
             (
                 SnapshotStructuralGenotype(
@@ -143,6 +153,7 @@ def _structural_description(variant: VariantOut) -> SnapshotStructuralVariantDes
                     read_support=genotype.read_support,
                     qual=jsonb_float(genotype.qual),
                     filter=genotype.filter,
+                    log2_ratio=jsonb_float(genotype.log2_ratio),
                 )
                 for genotype in variant.genotypes
             ),

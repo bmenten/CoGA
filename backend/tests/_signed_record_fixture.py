@@ -821,8 +821,20 @@ SNAPSHOT_BODY: dict[str, Any] = {
                     ],
                 },
                 "cytoband": "7q31.2",
+                "iscn": "seq[GRCh38] 7q31.2(117480000_117520000)x1",
+                "segment_calls": [],
+                "segment_call_bounds": None,
+                "known_cnv_regions": [],
                 "genotypes": [
-                    {"sample": "PROBAND", "gt": "0/1", "cn": 1, "read_support": 14, "qual": 60.0, "filter": "PASS"}
+                    {
+                        "sample": "PROBAND",
+                        "gt": "0/1",
+                        "cn": 1,
+                        "read_support": 14,
+                        "qual": 60.0,
+                        "filter": "PASS",
+                        "log2_ratio": None,
+                    }
                 ],
             }
         ],
