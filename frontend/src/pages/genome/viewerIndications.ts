@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { personOfSamples } from '../../lib/acmg';
 import type { ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
 import { indicationNames, membersForIndication } from '../../lib/familyIndication';
 import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
@@ -20,18 +21,19 @@ const NO_MEMBERS: ApiFamilyMember[] = [];
 const NO_UNCALLED: ReadonlyMap<string, string> = new Map();
 
 /**
- * The family's indications, in order, each with its members' statuses for its disorder, the
- * embryos its calls leave uncalled for their phasing QC at its ROI, and whether a member its
- * disease haplotype is read from fails one of the QC gates. While the PGT analysis that says so
+ * The family's indications, in order, each with its members' statuses for its disorder and the
+ * person each is a sample of, the embryos its calls leave uncalled for their phasing QC at its
+ * ROI, and whether a member its disease haplotype is read from fails one of the QC gates. While the PGT analysis that says so
  * loads, or after it failed, no indication's disease haplotype is read (`useUncalledEmbryos`).
  */
 export const useViewerIndications = (
   familyId: string,
-  family: Pick<ApiFamilyRecord, 'indications' | 'members'> | undefined,
+  family: Pick<ApiFamilyRecord, 'indications' | 'members' | 'relationships'> | undefined,
   assemblyId: string | undefined,
 ): ViewerIndication[] => {
   const indications = family?.indications ?? NO_INDICATIONS;
   const members = family?.members ?? NO_MEMBERS;
+  const personOf = useMemo(() => personOfSamples(family?.relationships), [family?.relationships]);
   const gates = useUncalledEmbryos(
     familyId,
     indications.some((indication) => roiOnAssembly(indication.roi, assemblyId)) &&
@@ -44,12 +46,15 @@ export const useViewerIndications = (
         label: indication.label,
         inheritanceModel: indication.inheritance_model ?? null,
         region: roiOnAssembly(indication.roi, assemblyId),
-        members: membersForIndication(members, indication),
+        members: membersForIndication(members, indication).map((member) => ({
+          ...member,
+          person_id: personOf[member.sample_id] ?? member.sample_id,
+        })),
         uncalled: gates.byIndication.get(indication.position)?.uncalled ?? NO_UNCALLED,
         diseaseHaplotypeWithheld:
           gates.unread ?? gates.byIndication.get(indication.position)?.diseaseHaplotypeWithheld ?? null,
       })),
-    [assemblyId, indications, members, gates],
+    [assemblyId, indications, members, personOf, gates],
   );
 };
 

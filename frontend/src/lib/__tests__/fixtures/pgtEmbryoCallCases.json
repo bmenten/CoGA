@@ -64,6 +64,29 @@
       }
     },
     {
+      "name": "dominant: two samples of one affected child are one person, and resolve no haplotype",
+      "inheritance_model": "AD",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "MOTHER", "person_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier"},
+        {"sample_id": "PROBAND", "person_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "PROBAND_2", "person_id": "PROBAND", "role": "sibling", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO1", "person_id": "EMBRYO1", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
+      ],
+      "samples": [
+        {"sample": "MOTHER", "segments": [{"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}]},
+        {"sample": "PROBAND", "segments": [{"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "0"}]},
+        {"sample": "PROBAND_2", "segments": [{"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "0"}]},
+        {"sample": "EMBRYO1", "segments": [{"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "1"}]}
+      ],
+      "model": {"mode": "dominant", "informative": false, "signatures": []},
+      "calls": {
+        "PROBAND": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null},
+        "PROBAND_2": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null},
+        "EMBRYO1": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
       "name": "recessive: an affected child resolves paternal 1 and maternal 0",
       "inheritance_model": "AR",
       "region": {"chr": "1", "start": 40, "end": 60},
