@@ -101,18 +101,26 @@ counted as `SWITCH_PENALTY` disagreeing sites (`haplotype_segmentation.py`, a tw
 path). A switch lies at the first site read on the other homolog. A stray site, or a short run of
 them, neither moves a switch nor stops one being read.
 
+A switch within `SWITCH_PENALTY` sites of either end of a chromosome, or of a stretch of chrX, is
+not read: the sites past it do not outweigh a switch, so the reading keeps the homolog of the sites
+before it up to the end. Where, from an end on, the sites that name the other homolog lead those
+that name the end's own by `UNREAD_END_MIN_SITES` or more, the child's blocks leave that end unread
+(`?`; `haplotype_segmentation.unread_ends`), for every child of the couple. An embryo call that
+reads it is uninformative, as for missing data (`roi_not_covered`), never read on the wrong
+homolog; an affected child's block there gives no disease haplotype. A crossover closer to the end
+than that is not seen: an ROI past it has few markers on that flank, which the QC's
+`MIN_MARKERS_PER_FLANK` warning names when they are fewer than six.
+
 | Constant | Value | Role |
 | --- | --- | --- |
 | `SWITCH_PENALTY` | 100 | the disagreeing sites a switch counts as |
+| `UNREAD_END_MIN_SITES` | 6 | how many more of an end's sites must name the other homolog than the end's own for the end to be left unread; sites that name it by error lead by that many, from the end on, at a rate of (e / (1 − e))⁶ for a share e of them: under two ends in a million at 10%, the share above which the marker gate leaves an embryo uncalled (`MAX_MARKER_DISCORDANCE`) |
 
 The penalty was calibrated on two PGT families' embryos (five each) against the per-site reading
 of the laboratory's PGT pipeline, over every autosome, in the 250 kb bins where at least 10 of its
 sites read one homolog by 80% or more. Over both families, a penalty of 100 to 200 read the fewest
 of those bins on the other homolog (0.84 to 0.89%); 20 read 1.4% and 500 read 1.5%. Of 100 to 200,
-100 reads the family whose embryos are clean best (0.50%). Switching only after a run of 50 agreeing
-sites over 500 kb, which one stray site restarts, read 6.2% on the other homolog: stray sites after
-a real switch delayed it by up to megabases, which left one embryo's block on the wrong homolog at
-its ROI.
+100 reads the family whose embryos are clean best (0.50%).
 
 ### How a parent's phase switch is read
 
@@ -190,6 +198,17 @@ in-app reference lists them for the lab (*Phasing QC at the ROI*):
 | `MAX_MARKER_DISCORDANCE` | 0.10 | the share of a side's markers in the window off the best reading of them as one homolog, or two with one crossover between (`marker_discordance`); above it, over at least `MIN_DISCORDANCE_MARKERS` (20) markers on a side the call reads, the markers mix both of that parent's homologs and the embryo is **not called** (`mixed_homolog_sides`; `PgtEmbryoOut.mixed_homologs`): the first gate, the owner's decision of 2026-10-30, since an embryo that carries both of a parent's homologs (a trisomy) gets blocks of one of them |
 | `MAX_MARKER_DISCORDANCE`, near the ROI | 0.10 | the share of a side's markers within `ROI_RECOMBINATION_FLANK` (250 kb) of the ROI off the homolog the embryo's block over each names (`block_discordance`, so a crossover the blocks show there does not count); above it, over at least `MIN_DISCORDANCE_MARKERS` (20) markers on a side the call reads, the block may name the wrong homolog at the ROI and the embryo is **not called** (`off_block_sides`; `PgtEmbryoOut.markers_off_block`): the second gate, the owner's decision of 2026-12-18 |
 
+The members the disease haplotype is read from (`pgt_embryo_calls.reference_members`: under a
+dominant model the affected members, the obligate carriers and those recorded as not carriers;
+under a recessive one the affected members; under X-linked recessive the affected males, else the
+affected females) are held to both gates too, on the sides the disease haplotype rests on, with
+their phasing QC counted as an embryo's. A child of the couple has one; a parent has none, as its
+blocks follow its own phase, and is not judged. Where one fails either gate, its block may name the
+wrong homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved,
+and no embryo is called at that indication (`PgtIndicationOut.gated_members`, with each such
+member's QC and the gates it fails). The family page, the haplotype tracks and the signed record
+name the member and why.
+
 `embryo_qc_verdict` makes the verdict: `pass`; `warning`, with each measure outside its threshold
 (and, for a parent's markers, the `flank`); or `not_counted` when no QC was counted. `pgt_analysis`
 adds it to each called embryo and serves the thresholds in `rules.qc_thresholds`; a sign-out freezes
@@ -252,7 +271,11 @@ both.
   the family's indications: at its ROI, under its model and with its members' statuses
   (`readIndicationRisks` in `frontend/src/lib/haplotypeIndicationRisk.ts`), and nowhere else. On
   another chromosome, or without a model the haplotypes trace, an indication draws no risk haplotype
-  and assesses no risk state (`riskLocus`). A track's border shows the worst of a member's states, in
+  and assesses no risk state (`riskLocus`). Where the analysis leaves an embryo uncalled for its
+  markers, or withholds an indication's disease haplotype for a member's markers
+  (`useUncalledEmbryos`), the tracks read that embryo, or at that indication every member, as
+  uninformative with the family page's reason, and draw no risk haplotype where it is withheld.
+  A track's border shows the worst of a member's states, in
   the order `combined_call` reads an embryo's calls (`worstIndicationState`), and its name gives the
   state at each indication. The rules are in
   `frontend/src/lib/haplotypeRisk.ts` (`inferDiseaseHaplotypes`, `assessSampleHaplotypeRisk`,

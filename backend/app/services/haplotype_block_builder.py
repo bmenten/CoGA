@@ -43,7 +43,7 @@ from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .haplotype_lineage_service import build_pedigree, identify_core
 from .haplotype_phase_correction import PHASE_SWAP_MIN_SITES, PhaseCorrection, find_phase_swaps, find_phase_switches
-from .haplotype_segmentation import SWITCH_PENALTY, homolog_segments, read_through_stretches
+from .haplotype_segmentation import SWITCH_PENALTY, homolog_segments, read_through_stretches, unread_ends
 from .pgt_embryo_calls import normalize_sex
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
 
@@ -55,6 +55,10 @@ PHASE_SWITCH_MIN_CHILD_MARKERS = SWITCH_PENALTY + 1
 
 # The bytearray code of a site where no homolog was read on a side.
 _NO_HAPLOTYPE = 2
+
+# A lane's homolog where none is read: a lane not yet read, and an end the reading leaves unread
+# (``haplotype_segmentation.unread_ends``). The calls read it as missing data.
+_UNREAD = "?"
 
 # A daughter's paternal side outside the PARs: her father's one X, the homolog his own blocks
 # show there (``pgt_embryo_calls.renderable_lanes`` reads a father's one X on ``hap1``).
@@ -780,8 +784,15 @@ class HaplotypeBlockBuilder:
                     # orient his labels.
                     lanes[run[0]] = {"hap1": _FATHER_ONE_X}
                 for lane, sites, homologs in (("hap1", paternal_sites, paternal), ("hap2", maternal_sites, maternal)):
-                    for offset, homolog in homolog_segments(homologs):
+                    segments = homolog_segments(homologs)
+                    for offset, homolog in segments:
                         lanes.setdefault(sites[offset], {})[lane] = str(homolog)
+                    # An end a crossover too close to it may have put on the other homolog is
+                    # unread; past an unread start the lane takes its first segment's homolog.
+                    for first, after in unread_ends(homologs, segments):
+                        lanes.setdefault(sites[first], {})[lane] = _UNREAD
+                        if after < len(sites):
+                            lanes.setdefault(sites[after], {}).setdefault(lane, str(segments[0][1]))
                 self._add_child_blocks(
                     sample_name,
                     chrom=chrom,
@@ -895,7 +906,7 @@ class HaplotypeBlockBuilder:
         split it), else ``?``."""
         state = self.states[sample_name]
         open_block = state["chr"] == chrom and state["start"] is not None
-        haplotypes = {lane: str(state[lane]) if open_block else "?" for lane in ("hap1", "hap2")}
+        haplotypes = {lane: str(state[lane]) if open_block else _UNREAD for lane in ("hap1", "hap2")}
         for index in sorted(lanes):
             haplotypes.update(lanes[index])
             _update_haplotype_state(

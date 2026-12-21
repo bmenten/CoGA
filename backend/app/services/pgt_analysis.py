@@ -11,7 +11,9 @@ Mendelian errors and markers the ROI marker review counts over the same window, 
 and right of the ROI apart, REQ-PGT-004), that QC's verdict against the thresholds of
 ``pgt_embryo_qc`` (a warning beside the call, never a gate), whether each side's markers there mix
 both of a parent's homologs (then the embryo is not called: it may carry both, as in a trisomy,
-which its blocks cannot show), and a digest of the blocks read. It then reads each embryo's calls
+which its blocks cannot show), and a digest of the blocks read. The members the disease
+haplotype is read from are held to the same two gates at the ROI: where one fails, no disease
+haplotype is resolved, and no embryo is called (``gated_members``). It then reads each embryo's calls
 at the indications together, the worst winning (``combined_call``), and names the haplotype files
 each member's blocks were built from.
 
@@ -45,7 +47,7 @@ from ..schemas import (
     PgtSexDependentCallOut,
     PgtWindowOut,
 )
-from ..schemas.pgt import PgtCombinedCallOut, PgtIndicationOut, PgtRiskState
+from ..schemas.pgt import PgtCombinedCallOut, PgtGatedMemberOut, PgtIndicationOut, PgtRiskState
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
@@ -56,13 +58,16 @@ from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
     ROI_RECOMBINATION_FLANK,
     ROI_WINDOW_FLANK,
+    DiseaseModel,
     EmbryoCall,
     Region,
     call_embryos,
+    infer_disease_haplotypes,
     is_embryo,
     SegmentMap,
     normalize_inheritance,
     phase_corrections_near,
+    reference_members,
     segment_map,
 )
 from .pgt_embryo_qc import (
@@ -259,6 +264,30 @@ def _embryo(
     )
 
 
+def _gated_members(
+    model: DiseaseModel, members: Sequence[Mapping[str, Any]], qc_by_sample: Mapping[str, PgtEmbryoQcOut]
+) -> list[PgtGatedMemberOut]:
+    """The members the disease haplotype is read from whose markers at the ROI, on a side it
+    rests on, mix both of that parent's homologs or disagree with the member's block, as an
+    embryo's would leave it uncalled: the haplotype read from that block may be the wrong one.
+    A member without a phasing QC (a parent, whose blocks follow its own phase) is not judged."""
+    sides = tuple(dict.fromkeys(signature.origin for signature in model.signatures))
+    gated: list[PgtGatedMemberOut] = []
+    for member in reference_members(members, model.mode):
+        qc = qc_by_sample.get(str(member.get("sample_id")))
+        if qc is None:
+            continue
+        gate = PgtGatedMemberOut(
+            sample=str(member.get("sample_id")),
+            qc=qc,
+            mixed_homologs=mixed_homolog_sides(qc, sides, RULES.qc_thresholds),
+            markers_off_block=off_block_sides(qc, sides, RULES.qc_thresholds),
+        )
+        if gate.mixed_homologs or gate.markers_off_block:
+            gated.append(gate)
+    return gated
+
+
 async def _embryo_qc(
     context: FamilyMetadataContext, roi: PgtRegionOfInterestOut, window: PgtWindowOut, blocks: SegmentMap
 ) -> tuple[dict[str, PgtEmbryoQcOut], bool]:
@@ -385,10 +414,16 @@ async def _indication_analysis(
         {**row, "person_id": person_by_sample.get(str(row.get("sample_id")), str(row.get("sample_id")))}
         for row in rows
     ]
-    model, calls = call_embryos(
-        members=members_with_person, samples=samples, inheritance_model=indication.inheritance_model, region=region
+    model = infer_disease_haplotypes(
+        samples=samples, members=members_with_person, inheritance_model=indication.inheritance_model, region=region
     )
     qc_by_sample, truncated = await _embryo_qc(context, roi, window, segment_map(samples))
+    analysis.gated_members = _gated_members(model, members_with_person, qc_by_sample)
+    if analysis.gated_members:
+        # The disease haplotype rests on a block its member's markers bear out no better than an
+        # uncalled embryo's: none is resolved, so no embryo is called.
+        model = DiseaseModel(model.mode, (), False)
+    calls = call_embryos(model=model, members=members_with_person, samples=samples, region=region)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
     analysis.disease_haplotypes = [

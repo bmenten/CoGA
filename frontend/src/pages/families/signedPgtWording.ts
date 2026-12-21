@@ -24,6 +24,7 @@ import {
   combinedCallBasis,
   describeQcFindings,
   describeQcSides,
+  diseaseHaplotypeWithheldWarning,
   formatQcRate,
   gatedSides,
   qcGateWarnings,
@@ -92,6 +93,8 @@ export const describeNoCall = (
 ): string | null => {
   if (embryo.call !== 'uninformative') return null;
   if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
+  const withheld = diseaseHaplotypeWithheldWarning(analysis, indication);
+  if (withheld) return withheld;
   const gates = qcGateWarnings({
     mixedHomologs: gatedSides(embryo, 'mixed_homologs'),
     markersOffBlock: gatedSides(embryo, 'markers_off_block'),
@@ -153,14 +156,16 @@ export const describeQcThresholds = (thresholds: PgtQcThresholdsOut): string =>
  * "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off
  * one homolog (or two either side of one crossover), over at least 20 of them, was not called: …
  * Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its
- * haplotype block there, over at least 20 of them: …"
+ * haplotype block there, over at least 20 of them: … The members the disease haplotype was read
+ * from were held to both: …"
  */
 export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_flank: flank }: PgtRulesOut): string => {
   const maximum = formatQcRate(thresholds.max_marker_discordance);
   const markers = thresholds.min_discordance_markers.toLocaleString();
   return (
     `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${maximum} off one homolog (or two either side of one crossover), over at least ${markers} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. ` +
-    `Nor was one whose markers within ${(flank / 1000).toLocaleString()} kb of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI.`
+    `Nor was one whose markers within ${(flank / 1000).toLocaleString()} kb of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI. ` +
+    'The members the disease haplotype was read from were held to both, on the sides it rests on: where one failed either, no disease haplotype was resolved and no embryo was called.'
   );
 };
 

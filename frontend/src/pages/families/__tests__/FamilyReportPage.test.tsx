@@ -2820,6 +2820,37 @@ describe('FamilyReportPage', () => {
       expect(pgt).not.toHaveTextContent('No disease haplotype could be resolved');
     });
 
+    // A member the disease haplotype is read from failed a QC gate at the ROI: the record says
+    // which, and why no embryo was called.
+    it('says no disease haplotype was resolved where a member it is read from mixed both homologs', async () => {
+      const [first] = SIGNED_PGT_INDICATION.embryos;
+      const withheld = {
+        ...SIGNED_PGT_ANALYSIS,
+        indications: [
+          {
+            ...SIGNED_PGT_INDICATION,
+            disease_haplotype_resolved: false,
+            disease_haplotypes: [],
+            gated_members: [
+              { sample: 'INDEX', qc: { ...first.qc!, paternal_discordance: 0.3 }, mixed_homologs: ['paternal' as const], markers_off_block: [] },
+            ],
+            embryos: SIGNED_PGT_INDICATION.embryos.map((embryo) => ({ ...embryo, call: 'uninformative' as const })),
+          },
+        ],
+      };
+      mockSignedCase({
+        snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, sample_qc: PGT_SAMPLE_QC, pgt_analysis: withheld },
+      });
+      renderPage();
+
+      const pgt = await pgtSection();
+      expect(pgt).toHaveTextContent(
+        "Inheritance model: AD. No disease haplotype is resolved at the ROI, so no embryo is called: INDEX's markers at the ROI mix both of the father's homologs (30% of 22 markers off one homolog",
+      );
+      expect(pgt).toHaveTextContent('E1 (female): Uninformative.');
+      expect(pgt).not.toHaveTextContent('No disease haplotype could be resolved');
+    });
+
     // The owner's decision of 2026-10-20: an embryo call whose phasing QC at the ROI does not meet
     // its thresholds carries a warning; the record freezes the verdict and the thresholds in force.
     it("shows each embryo's QC verdict and the thresholds the record froze, and prints them", async () => {

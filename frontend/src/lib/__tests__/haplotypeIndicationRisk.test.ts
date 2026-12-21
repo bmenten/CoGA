@@ -49,6 +49,7 @@ const trackIndications = (family: IndicationCase): TrackIndication[] =>
       members: indication.members,
     }),
     uncalled: new Map(),
+    diseaseHaplotypeWithheld: null,
   }));
 
 const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
@@ -119,6 +120,29 @@ describe('readIndicationRisks', () => {
       'affected_or_at_risk',
       'uninformative',
     ]);
+  });
+
+  // The analysis withheld the disease haplotype: a member it is read from fails a QC gate at the
+  // ROI. The track resolves none either, so no lane carries it and every member is uninformative,
+  // with the family page's warning.
+  it('reads no disease haplotype at an indication that withholds it, and every member uninformative', () => {
+    const [family] = families;
+    const [first] = trackIndications(family);
+    const read = (indication: TrackIndication, sample_id: string) =>
+      readIndicationRisks({
+        indications: [indication],
+        chroms: ['1', '2'],
+        samples: family.samples,
+        member: { sample_id, role: 'embryo', sex: 'female' },
+        hasSegments: true,
+        blocksOutdated: false,
+      });
+
+    const [resolved] = read(first, 'E1');
+    expect(resolved.model.signatures.length).toBeGreaterThan(0);
+    const [withheld] = read({ ...first, diseaseHaplotypeWithheld: 'withheld' }, 'E1');
+    expect(withheld).toMatchObject({ state: 'uninformative', uncalledWarning: 'withheld' });
+    expect(withheld.model.signatures).toEqual([]);
   });
 });
 

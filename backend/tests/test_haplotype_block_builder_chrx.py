@@ -214,8 +214,9 @@ def _analysis(
     blocks: list[dict[str, Any]],
     *,
     model: str,
+    roi: dict[str, Any] = ROI,
 ):
-    """``family_pgt_analysis`` at the family's one indication, with the stores answering from
+    """``family_pgt_analysis`` at the family's one indication (at ``roi``), with the stores answering from
     the blocks and genotypes: the haplotype view, its lineage tags and one-copy marks, the calls
     and the marker QC run as they do for the family page."""
 
@@ -237,7 +238,7 @@ def _analysis(
     monkeypatch.setattr(phased_marker_service, "fetch_interval_track_rows", fetch_blocks)
     monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", fetch_genotypes)
     patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch_genotypes)
-    session = AnsweringSession(indication_answers(ROI, model=model, members=context.sample_rows))
+    session = AnsweringSession(indication_answers(roi, model=model, members=context.sample_rows))
     [indication] = asyncio.run(pgt_analysis.family_pgt_analysis(session, context)).indications  # type: ignore[arg-type]
     return indication
 
@@ -580,6 +581,52 @@ def test_x_linked_dominant_from_the_mother_is_called_at_the_roi_not_in_par1(monk
     assert _calls(analysis) == {"E_SON": "unaffected_non_carrier", "E_DAUGHTER": "unaffected_non_carrier"}
     son = next(embryo for embryo in analysis.embryos if embryo.sample == "E_SON")
     assert all(homolog.homolog != disease.homolog for homolog in son.inherited if homolog.origin == "maternal")
+
+
+# --- A crossover too close to a stretch's end ---------------------------------------------
+
+# An ROI 6 kb from the end of the X between the PARs.
+END_ROI = {"roi_query": "GENE_END", "roi_label": "GENE_END", "roi_source": "gene", "roi_chr": "X",
+           "roi_start": 155_685_000, "roi_end": 155_695_000}
+END_SITES = list(range(154_600_000, PAR2_FIRST, 1_000))
+
+
+def _maternal_homologs(genotypes: list[tuple[int, list[str], list[str]]], son: str, first: int, last: int) -> list[int]:
+    """The mother's homolog the son's allele names at each site in ``[first, last]`` where she is
+    heterozygous."""
+    homologs = []
+    for pos, names, gts in genotypes:
+        mother = gts[names.index("MOTHER")].split("|")
+        if first <= pos <= last and mother[0] != mother[1]:
+            homologs.append(mother.index(gts[names.index(son)][0]))
+    return homologs
+
+
+@pytest.mark.parametrize("written", ["once", "twice"])
+def test_an_embryo_crossing_over_too_close_to_a_stretch_end_is_not_called_past_it(monkeypatch, written: str) -> None:
+    # The son crosses over onto his mother's homolog 1, the disease haplotype, 21 kb before the
+    # X ends at PAR2: the dozen sites after it do not outweigh a switch, so a reading to the end
+    # keeps homolog 0 over the ROI there and calls him unaffected.
+    children = {
+        "INDEX": Child("male", maternal=1, role="proband", affected=True),
+        "E_SON": Child("male", maternal=0, crossover=155_680_000),
+    }
+    context = _context(_member_rows(children, mother={"carrier_status": "carrier", "carrier_type": "obligate"}))
+    genotypes = _genotypes(children, written=written, sites=END_SITES)
+    blocks = _build(context, genotypes)
+    analysis = _analysis(monkeypatch, context, genotypes, blocks, model="XLR", roi=END_ROI)
+
+    # Too few of his markers near the ROI name homolog 1 for the marker gate to see a block
+    # that names homolog 0 there.
+    near = _maternal_homologs(genotypes, "E_SON", END_ROI["roi_start"] - 250_000, END_ROI["roi_end"] + 250_000)
+    assert sum(near) / len(near) <= 0.10
+    # His blocks leave the end unread from his first site read after the crossover, over the
+    # ROI, and keep homolog 0 before it.
+    assert _homologs(blocks, "E_SON", END_ROI["roi_start"], PAR2_FIRST - 1) == (set(), set())
+    assert _homologs(blocks, "E_SON", END_SITES[0], 155_679_000) == (set(), {"0"})
+    assert [(d.origin, d.homolog) for d in analysis.disease_haplotypes] == [("maternal", "1")]
+    [son] = [embryo for embryo in analysis.embryos if embryo.sample == "E_SON"]
+    assert (son.call, son.roi_not_covered, son.markers_off_block) == ("uninformative", True, [])
 
 
 # --- The responses mark where a man has one copy -------------------------------------------

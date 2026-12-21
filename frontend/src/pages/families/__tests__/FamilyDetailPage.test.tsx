@@ -808,6 +808,7 @@ describe('FamilyDetailPage', () => {
           members: [],
           disease_haplotype_resolved: true,
           disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+          gated_members: [],
           phase_corrections: [],
           embryos: called,
           blocks_read: 0,
@@ -946,6 +947,61 @@ describe('FamilyDetailPage', () => {
         within(e1).getByRole('button', { name: /disagree with its haplotype block on the father's side \(90% of 50 markers off the block; above 10%\)/ }),
       ).toHaveTextContent('⚠ markers off block');
       expect(within(e1).queryByText('⚠ both homologs')).not.toBeInTheDocument();
+      expect(within(e1).queryByText('⚠ uninformative')).not.toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it('calls no embryo where a member the disease haplotype is read from is off its block, and says why', async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' },
+      { sample_id: 'INDEX', role: 'proband', affected: true, sex: 'female' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([{ sample: 'E1', call: 'uninformative' }], {
+        disease_haplotype_resolved: false,
+        disease_haplotypes: [],
+        gated_members: [
+          {
+            sample: 'INDEX',
+            qc: {
+              informative_sites: 300,
+              mendel_errors: 0,
+              mendel_rate: 0,
+              paternal_markers: 120,
+              maternal_markers: 110,
+              paternal_markers_left: 60,
+              paternal_markers_right: 60,
+              maternal_markers_left: 55,
+              maternal_markers_right: 55,
+              paternal_discordance: 0.02,
+              maternal_discordance: 0.01,
+              paternal_block_markers: 50,
+              maternal_block_markers: 45,
+              paternal_block_discordance: 0.9,
+              maternal_block_discordance: 0,
+            },
+            mixed_homologs: [],
+            markers_off_block: ['paternal'],
+          },
+        ],
+      }),
+    );
+    try {
+      const reason = /^No disease haplotype is resolved at the ROI, so no embryo is called: INDEX's markers near the ROI disagree with its haplotype block on the father's side \(90% of 50 markers off the block; above 10%\)/;
+      // Said once for the indication, and on each embryo's call there.
+      expect(
+        await screen.findByText(
+          (_, node) => node?.tagName === 'P' && /^⚠ GENE1: No disease haplotype is resolved/.test(node.textContent ?? ''),
+        ),
+      ).toHaveAttribute('role', 'note');
+      const e1 = await callAt('E1');
+      expect(within(e1).getByText('Uninformative')).toHaveClass('segregation-badge--uninformative');
+      expect(within(e1).getByRole('button', { name: reason })).toHaveTextContent('⚠ reference markers');
+      // The reason is the member's markers: no second, generic reason.
       expect(within(e1).queryByText('⚠ uninformative')).not.toBeInTheDocument();
     } finally {
       restore();
