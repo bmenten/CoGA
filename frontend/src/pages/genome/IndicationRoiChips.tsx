@@ -1,7 +1,6 @@
 import React from 'react';
 import type { ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
-import type { ViewerIndication } from './viewerIndications';
-import { formatRoiCoordinates } from './viewerShared';
+import { roiTitle, type ViewerIndication } from './viewerIndications';
 
 interface IndicationRoiChipsProps {
   indications: readonly ViewerIndication[];
@@ -10,7 +9,7 @@ interface IndicationRoiChipsProps {
 }
 
 /** The family's regions of interest to jump to: one chip per indication with a region on the
- * assembly shown, named by its indication. */
+ * assembly shown, named as `roiTitle` names it. */
 const IndicationRoiChips: React.FC<IndicationRoiChipsProps> = ({ indications, onJump }) => (
   <>
     {indications.map(({ position, label, region }) =>
@@ -22,7 +21,7 @@ const IndicationRoiChips: React.FC<IndicationRoiChipsProps> = ({ indications, on
           onClick={() => onJump(region)}
           title={`Go to the region of interest of ${label}`}
         >
-          {label} · ROI {region.label} · {formatRoiCoordinates(region)}
+          {roiTitle(label, region)}
         </button>
       ) : null,
     )}

@@ -4,7 +4,7 @@ import type {
   FamilyIndicationsUpdate,
   FamilyIndicationUpdate,
 } from './apiSchema.generated';
-import type { ApiFamilyIndication, ApiFamilyMember } from './apiTypes';
+import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRegionOfInterest } from './apiTypes';
 
 export type InheritanceModel = NonNullable<FamilyIndicationOut['inheritance_model']>;
 export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdate, 'sample_id'>>;
@@ -13,6 +13,21 @@ export const INHERITANCE_MODELS: readonly InheritanceModel[] = ['AD', 'AR', 'XLD
 
 /** The most indications a family has (`family_indications.MAX_INDICATIONS`). */
 export const MAX_INDICATIONS = 5;
+
+/**
+ * What names an indication beside its region's coordinates, each name once: its `label`, and the
+ * `genes` its region names or lies in (the region's own name, `roi_gene_lookup`) where the label
+ * is not already them. A name that is only the region as written is null: the coordinates show it.
+ */
+export const indicationNames = (
+  label: string,
+  roi: ApiFamilyRegionOfInterest | null,
+): { label: string | null; genes: string | null } => {
+  const named = (name: string | undefined) => (name && !(roi?.source === 'region' && name === roi.query) ? name : null);
+  const shown = named(label);
+  const genes = named(roi?.label);
+  return { label: shown, genes: genes === shown ? null : genes };
+};
 
 /**
  * The members with their statuses for the indication's disorder in place of their own, as the
@@ -113,13 +128,14 @@ const heldEntry = (indication: ApiFamilyIndication): FamilyIndicationUpdate => (
   })),
 });
 
-/** The draft as a save gives it: the trimmed region, an unlabelled indication named by it, and no
- * carrier type for a member who is no carrier. */
+/** The draft as a save gives it: the trimmed label and region (an unlabelled indication is named
+ * by its region's name when it is saved, `indication_label`), and no carrier type for a member who
+ * is no carrier. */
 const draftEntry = (draft: IndicationDraft): FamilyIndicationUpdate => {
   const roiQuery = draft.roiQuery.trim();
   return {
     position: draft.position,
-    label: draft.label.trim() || roiQuery || 'Indication',
+    label: draft.label.trim(),
     roi_query: roiQuery || null,
     inheritance_model: draft.inheritanceModel || null,
     members: Object.entries(draft.members).map(([sampleId, statuses]) => ({

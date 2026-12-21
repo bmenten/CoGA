@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   indicationDraft,
+  indicationNames,
   indicationsWith,
   indicationsWithout,
   membersForIndication,
@@ -110,12 +111,25 @@ describe('familyIndication', () => {
 
   // With more than one indication none takes the members' own statuses (the owner's decision of
   // 2026-12-18): the father's own carrier status need not be that of the new disorder.
+  it("names an indication by its label, then its region's genes, each once and none as the region is written", () => {
+    const region = (label: string) =>
+      ({ query: 'chr1:100-200', label, source: 'region', assembly_id: null, chr: '1', start: 100, end: 200 }) as const;
+    const gene = { query: 'gene1', label: 'GENE1', source: 'gene', assembly_id: null, chr: '1', start: 1, end: 9 } as const;
+
+    expect(indicationNames('GENE1', region('GENE1'))).toEqual({ label: 'GENE1', genes: null });
+    expect(indicationNames('Disorder', region('GENE1, GENE2'))).toEqual({ label: 'Disorder', genes: 'GENE1, GENE2' });
+    expect(indicationNames('chr1:100-200', region('chr1:100-200'))).toEqual({ label: null, genes: null });
+    expect(indicationNames('Disorder', gene)).toEqual({ label: 'Disorder', genes: 'GENE1' });
+    expect(indicationNames('GENE1', gene)).toEqual({ label: 'GENE1', genes: null });
+    expect(indicationNames('Disorder', null)).toEqual({ label: 'Disorder', genes: null });
+  });
+
   it('starts an indication beside others with every member unknown', () => {
     const unknown = { clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, pgt_role: null };
     expect(newIndicationDraft([MOTHER, FATHER], 1).members).toEqual({ MOTHER: unknown, FATHER: unknown });
   });
 
-  it('saves the trimmed region, names an unlabelled indication by it, and drops the carrier type of a non-carrier', () => {
+  it('saves the trimmed region, leaves an unlabelled indication for the save to name, and drops the carrier type of a non-carrier', () => {
     const draft = newIndicationDraft([FATHER], 0);
     draft.roiQuery = ' GENEX ';
     draft.members.FATHER = { ...draft.members.FATHER, carrier_status: 'not_carrier' };
@@ -125,7 +139,7 @@ describe('familyIndication', () => {
       indications: [
         {
           position: null,
-          label: 'GENEX',
+          label: '',
           roi_query: 'GENEX',
           inheritance_model: null,
           members: [
@@ -142,7 +156,7 @@ describe('familyIndication', () => {
     });
     expect(indicationsWith([], { ...draft, roiQuery: '' }, undefined)).toMatchObject({
       project_id: null,
-      indications: [{ label: 'Indication', roi_query: null }],
+      indications: [{ label: '', roi_query: null }],
     });
   });
 

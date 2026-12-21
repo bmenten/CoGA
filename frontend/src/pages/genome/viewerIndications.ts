@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import type { ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
-import { membersForIndication } from '../../lib/familyIndication';
+import { indicationNames, membersForIndication } from '../../lib/familyIndication';
 import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
 import { useUncalledEmbryos } from '../../lib/useUncalledEmbryos';
 import type { ViewerRoi } from './ViewerTrackBlock';
-import { roiOnAssembly } from './viewerShared';
+import { formatRoiCoordinates, roiOnAssembly } from './viewerShared';
 
 /**
  * One of the family's indications as the genome overview and the chromosome view show it: its
@@ -50,15 +50,23 @@ export const useViewerIndications = (
   );
 };
 
+/** How a view names an indication's region of interest: by the indication's label, then as the
+ * ROI with its genes and coordinates, each name once (`indicationNames`). */
+export const roiTitle = (label: string, region: ApiFamilyRegionOfInterest): string => {
+  const names = indicationNames(label, region);
+  const roi = ['ROI', names.genes, formatRoiCoordinates(region)].filter(Boolean).join(' ');
+  return names.label ? `${names.label} · ${roi}` : roi;
+};
+
 /** The indications' regions of interest as a view shades them: each placed on the track by
- * `place` (null where the track does not draw it), and named by its indication. */
+ * `place` (null where the track does not draw it), and named as `roiTitle` names it. */
 export const viewerRois = (
   indications: readonly ViewerIndication[],
   place: (roi: ApiFamilyRegionOfInterest) => { startX: number; endX: number } | null,
 ): ViewerRoi[] =>
   indications.flatMap(({ label, region }) => {
     const placed = region && place(region);
-    return placed ? [{ ...placed, title: `${label}: ROI ${region.label}` }] : [];
+    return placed ? [{ ...placed, title: roiTitle(label, region) }] : [];
   });
 
 /** The models whose risk colours the haplotype legend explains: those of the indications with a

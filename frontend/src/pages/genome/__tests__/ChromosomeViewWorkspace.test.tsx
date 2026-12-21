@@ -516,16 +516,16 @@ describe('ChromosomeViewWorkspace', () => {
 
       const chips = screen.getAllByRole('button', { name: /· ROI / });
       expect(chips.map((chip) => chip.textContent)).toEqual([
-        'Disorder A · ROI GENE1 · chr1:30,500,000-30,600,000',
-        'Disorder B · ROI GENE2 · chr7:117,500,000-117,600,000',
+        'Disorder A · ROI GENE1 chr1:30,500,000-30,600,000',
+        'Disorder B · ROI GENE2 chr7:117,500,000-117,600,000',
       ]);
       fireEvent.click(chips[1]);
       expect(onRoiZoom).toHaveBeenCalledWith(INDICATIONS[1].region);
     });
 
     it('shades the regions on the whole chromosome and in the window', () => {
-      const chromosomeRois = [{ startX: 10, endX: 12, title: 'Disorder A: ROI GENE1' }];
-      const regionRois = [{ startX: 0, endX: 1200, title: 'Disorder A: ROI GENE1' }];
+      const chromosomeRois = [{ startX: 10, endX: 12, title: 'Disorder A · ROI GENE1 chr1:30,500,000-30,600,000' }];
+      const regionRois = [{ startX: 0, endX: 1200, title: 'Disorder A · ROI GENE1 chr1:30,500,000-30,600,000' }];
       renderWorkspace({ indications: INDICATIONS, chromosomeRois, regionRois });
 
       expect(roisByTrack.get('Ideogram')).toBe(chromosomeRois);

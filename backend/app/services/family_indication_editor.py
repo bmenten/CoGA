@@ -23,6 +23,7 @@ from .family_indications import (
     MAX_INDICATIONS,
     Indication,
     IndicationMember,
+    indication_label,
     read_family_indications,
     write_family_indications,
 )
@@ -88,7 +89,8 @@ async def save_family_indications(
     (``FamilyIndicationUpdate.position``). An indication whose query the save leaves as it was
     keeps its region as it was looked up, found or not; any other region is looked up on
     ``assembly_id``, and one that does not resolve is refused, so the editor never saves a region
-    it cannot show. Each member is one of ``member_ids``, the family's members; one whose statuses
+    it cannot show. An indication saved without a label is named by its region
+    (``indication_label``). Each member is one of ``member_ids``, the family's members; one whose statuses
     and role the save leaves as they were in that indication keeps the evidence recorded for them
     (what the import derived them from). The family's clinical audit trail records the indications
     before and after. Commits."""
@@ -116,7 +118,7 @@ async def save_family_indications(
             seen.add(member.sample_id)
         indications.append(
             Indication(
-                label=entry.label.strip(),
+                label=entry.label.strip() or indication_label(query, roi),
                 roi_query=query,
                 roi=roi,
                 inheritance_model=entry.inheritance_model,

@@ -77,6 +77,35 @@ describe('FamilyIndicationCard with several indications', () => {
     expect(screen.getByRole('button', { name: 'Remove indication 1' })).toBeInTheDocument();
   });
 
+  it("shows a region's genes beside its coordinates, once: not where the label is already its gene", () => {
+    const written = (label: string): ApiFamilyIndication => ({
+      ...indication(1, label, '7'),
+      roi_query: 'chr7:1000-2000',
+      roi: { query: 'chr7:1000-2000', label: 'GENE7', source: 'region', assembly_id: null, chr: '7', start: 1_000, end: 2_000 },
+    });
+
+    const { unmount } = renderCard([written('Disorder')]);
+    expect(screen.getByRole('link', { name: 'GENE7 chr7:1,000-2,000' })).toBeInTheDocument();
+    unmount();
+
+    renderCard([written('GENE7')]);
+    expect(screen.getByText('GENE7')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'chr7:1,000-2,000' })).toBeInTheDocument();
+  });
+
+  it('names the label, region and model of the form above their fields', () => {
+    renderCard([indication(1, 'GENE1', '7')]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit indication 1' }));
+
+    expect(['Label', 'Region of interest', 'Inheritance model'].map((name) => screen.getByText(name).tagName)).toEqual([
+      'LABEL',
+      'LABEL',
+      'LABEL',
+    ]);
+    expect(screen.getByLabelText<HTMLInputElement>('Region of interest gene or locus').value).toBe('GENE1');
+  });
+
   it('saves an edit of one indication with the others unchanged, each with the position it had', async () => {
     renderCard([indication(1, 'GENE1', '7'), indication(2, 'GENE2', 'X')]);
 

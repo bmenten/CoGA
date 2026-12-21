@@ -8,7 +8,8 @@ const PGT_ROLE_LABELS: Record<NonNullable<IndicationMemberStatuses['pgt_role']>,
 
 /**
  * The form of one indication (`FamilyIndicationCard`): its label, region of interest and
- * inheritance model, and each member's statuses for its disorder and role in its PGT analysis.
+ * inheritance model side by side, each named above its field, then each member's statuses for its
+ * disorder and role in its PGT analysis. A label left blank is the region's gene once saved.
  */
 export default function IndicationEditForm({
   draft,
@@ -30,37 +31,49 @@ export default function IndicationEditForm({
 
   return (
     <>
-      <div className="family-roi-edit">
-        <input
-          type="text"
-          value={draft.label}
-          onChange={(e) => onChange({ ...draft, label: e.target.value })}
-          placeholder="Label (e.g. the disorder)"
-          disabled={busy}
-          aria-label="Indication label"
-        />
-        <input
-          type="text"
-          value={draft.roiQuery}
-          onChange={(e) => onChange({ ...draft, roiQuery: e.target.value })}
-          placeholder="Gene or locus (e.g. BRCA1)"
-          disabled={busy}
-          aria-label="Region of interest gene or locus"
-        />
-        <select
-          value={draft.inheritanceModel}
-          onChange={(e) => onChange({ ...draft, inheritanceModel: e.target.value as IndicationDraft['inheritanceModel'] })}
-          disabled={busy}
-          aria-label="Inheritance model"
-        >
-          <option value="">No inheritance model</option>
-          {INHERITANCE_MODELS.map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </select>
+      <div className="family-indication-fields">
+        <label className="field-label">
+          Label
+          <input
+            type="text"
+            value={draft.label}
+            onChange={(e) => onChange({ ...draft, label: e.target.value })}
+            placeholder="The disorder; blank: the region's gene"
+            disabled={busy}
+            aria-label="Indication label"
+          />
+        </label>
+        <label className="field-label">
+          Region of interest
+          <input
+            type="text"
+            value={draft.roiQuery}
+            onChange={(e) => onChange({ ...draft, roiQuery: e.target.value })}
+            placeholder="A gene, or chr17:43044295-43125482"
+            disabled={busy}
+            aria-label="Region of interest gene or locus"
+          />
+        </label>
+        <label className="field-label">
+          Inheritance model
+          <select
+            value={draft.inheritanceModel}
+            onChange={(e) =>
+              onChange({ ...draft, inheritanceModel: e.target.value as IndicationDraft['inheritanceModel'] })
+            }
+            disabled={busy}
+            aria-label="Inheritance model"
+          >
+            <option value="">None</option>
+            {INHERITANCE_MODELS.map((model) => (
+              <option key={model} value={model}>
+                {model}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+      <span className="field-label">{"Each member's statuses for this indication's disorder"}</span>
       <div className="data-table-shell data-table-shell--fit">
         <table>
           <thead>

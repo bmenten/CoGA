@@ -1254,7 +1254,7 @@ export interface FamilyIndicationOut {
  */
 export interface FamilyIndicationUpdate {
   position?: number | null;
-  label: string;
+  label?: string;
   roi_query?: string | null;
   inheritance_model?: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   members?: FamilyIndicationMemberUpdate[];

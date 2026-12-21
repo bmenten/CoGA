@@ -16,7 +16,7 @@ The mitochondrion is missing from the overview, as it is from the Circos plot: 1
 
 **Chromosome view** (`ChromosomeViewPage.tsx` with `ChromosomeViewWorkspace.tsx`). At the top is the full ideogram, with the window shown in red. Below it come the sample tracks of each member (coverage, APCAD, SVs, small variants, haplotypes, repeats). At the bottom are the reference tracks (genes, clinical CNVs, DGV, blacklist, segmental duplications) and a zoomed ideogram of the window. Buttons zoom and pan; a field jumps to a gene or locus.
 
-Each of the family's indications with a region of interest (ROI) on the assembly shown lies across the tracks in both views as a light red band with edges (`RoiMarkerOverlay.tsx`). At the top, a button per indication gives its name, its ROI and the coordinates: the genome overview opens the chromosome view at that ROI with it, the chromosome view zooms to it (`IndicationRoiChips.tsx`).
+Each of the family's indications with a region of interest (ROI) on the assembly shown lies across the tracks in both views as a light red band with edges (`RoiMarkerOverlay.tsx`). At the top, a button per indication gives its name, its ROI's gene and the coordinates, each name once (where the indication is named after the gene, it is not repeated; a region in no gene is named by its coordinates): the genome overview opens the chromosome view at that ROI with it, the chromosome view zooms to it (`IndicationRoiChips.tsx`).
 
 **Which tracks a member gets.** The frontend first asks which tracks a sample has (`GET /api/families/{family_id}/track-availability`), so that no empty strip appears for data the family does not have. With a gene panel, availability follows the lists of chapter 8:
 

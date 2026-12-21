@@ -216,5 +216,6 @@ async def write_family_indications(session: AsyncSession, family_uuid: str, indi
 
 def indication_label(roi_query: str | None, roi: Mapping[str, Any] | None) -> str:
     """The label an indication gets from its region of interest when nothing names it otherwise:
-    the gene or region it resolved to, else the query as given."""
+    its region's name (its gene, or the genes a region lies in, ``roi_gene_lookup``), else the
+    query as given."""
     return text_or_none((roi or {}).get("label")) or text_or_none(roi_query) or "Indication"
