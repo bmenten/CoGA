@@ -65,7 +65,8 @@ async def _fetch_internal_cohort_map(
     if not normalized_ids or not context.assembly_name or not context.project_ids:
         return {}
     carriers_table = _small_table_name(context.assembly_name, CARRIERS_SUFFIX)
-    project_ids = tuple(context.project_ids)
+    # A list: ``hasAny`` takes an array, and a tuple binds as a tuple, or as one string.
+    project_ids = list(context.project_ids)
     result: dict[str, VariantInternalCohortOut] = {}
     for chunk in batched(normalized_ids, _INTERNAL_COHORT_CHUNK_SIZE):
         chunk_ids = tuple(chunk)

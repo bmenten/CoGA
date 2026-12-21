@@ -378,6 +378,37 @@ def test_the_summary_counts_what_the_families_rows_count(cohort: dict[str, Any],
     _compare(cohort, filters)
 
 
+def test_a_family_page_counts_the_cohort_of_its_projects_as_the_explorer_does(cohort: dict[str, Any]) -> None:
+    # The family page's cohort column (``_fetch_internal_cohort_map``) reads the summary of the
+    # family's projects, imputed calls included: in one project as in two, the counts the
+    # explorer's reference gives with imputed calls.
+    from types import SimpleNamespace
+
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.clickhouse_family_annotations import _fetch_internal_cohort_map
+    from backend.app.services.variant_explorer_service import GlobalVariantFilters
+
+    async def _run() -> list[tuple[Any, ...]]:
+        await _up_to_date(cohort)
+        outcomes = []
+        async with get_postgres_sessionmaker()() as session:
+            for projects in _SCOPES:
+                scope = _scope(cohort, *projects)
+                expected = await _reference(session, scope, GlobalVariantFilters(include_imputed=True))
+                context = SimpleNamespace(assembly_name=_ASSEMBLY, project_ids=scope.project_ids)
+                counted = await _fetch_internal_cohort_map(context, list(expected))  # type: ignore[arg-type]
+                observed = {
+                    variant_id: (count.families, count.samples, count.het, count.hom)
+                    for variant_id, count in counted.items()
+                }
+                outcomes.append((projects, expected, observed))
+        return outcomes
+
+    for projects, expected, observed in run_closing_stores(_run):
+        assert expected, projects
+        assert observed == expected, projects
+
+
 def test_the_cohort_holds_each_kind_of_row(cohort: dict[str, Any]) -> None:
     # The cases the module docstring names are in the summary: aggregate rows, the carrier
     # rows of a variant of two classes and of a sample two families show, and imputed rows.
