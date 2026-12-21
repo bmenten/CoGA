@@ -5536,6 +5536,23 @@ export interface SnapshotIntakeDelivery {
   corrections: SnapshotIntakeCorrection[];
 }
 
+/**
+ * A known CNV region of the clinical CNV knowledgebase an SV's loss or gain matches, as its
+ * card served it (``KnownCnvRegionOut``).
+ */
+export interface SnapshotKnownCnvRegion {
+  id: string;
+  label: string;
+  chr: string;
+  start: number;
+  end: number;
+  cytoband: string | null;
+  recurrent: boolean;
+  hi_score: number | null;
+  ts_score: number | null;
+  covered: number;
+}
+
 /** A member whose sample the analysis read, as the family held it at sign-out. */
 export interface SnapshotMember {
   sample_id: string;
@@ -6355,6 +6372,7 @@ export interface SnapshotStructuralGenotype {
   read_support: number | null;
   qual: number | null;
   filter: string | null;
+  log2_ratio: number | null;
 }
 
 export interface SnapshotStructuralVariantDescription {
@@ -6371,6 +6389,10 @@ export interface SnapshotStructuralVariantDescription {
   annotated_genes: string[];
   gene_location: SnapshotSvGeneLocation | null;
   cytoband: string | null;
+  iscn: string | null;
+  segment_calls: string[];
+  segment_call_bounds: string | null;
+  known_cnv_regions: SnapshotKnownCnvRegion[] | null;
   genotypes: SnapshotStructuralGenotype[];
 }
 

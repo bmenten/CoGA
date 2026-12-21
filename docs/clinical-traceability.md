@@ -583,7 +583,14 @@ them (`review_tag=report`), one entry per callset or caller that calls it.
   and its `genes`, `sv_gene_ranking`, the first one or two heading the card; null on an assembly
   without transcripts), each with the transcript it was read on and the exons or the intron it overlaps
   there, cytoband and caller, and each sample's genotype, copy number, supporting reads, quality
-  and filter. A transcript whose gene the reference does not name is named by its Ensembl gene
+  and filter. What its card showed beside: its ISCN code (`iscn`, null for an SV that changes no
+  copy or whose bands are not known), the known CNV regions its loss or gain matches
+  (`known_cnv_regions`, the most covered first, each with its ClinGen scores and the share the SV
+  covers; null on an assembly without a clinical CNV knowledgebase), and for a WisecondorX or
+  QDNAseq segment call what supports it: each sample's log2 ratio (`log2_ratio` on its genotype),
+  the card's lines of each sample's segment against the level it was read at, with the sex read on
+  chrX or chrY (`segment_calls`), and the bounds that made the call, each with the profile it came
+  from, an admin's or provisional (`segment_call_bounds`). A transcript whose gene the reference does not name is named by its Ensembl gene
   ID, else by its own ID (`sv_gene_location`), and the reference data lists such a name among the
   genes it has no record of. The sign-out check compares the section whole, so a reload of the
   gene reference or the transcripts that reorders an SV's genes, or changes which genes it
