@@ -63,7 +63,9 @@ A call's card lists, under *Other annotations*, each sample's log2 ratio, the le
 against and, on chrX or chrY, the sex read for the sample, with the three bounds and where each comes
 from. An administrator sets the bounds as QC thresholds; until then the values above apply, marked
 *provisional* ([Administration](#administration)). An import makes the calls with the bounds of that
-moment, so a new bound applies to the next import. As for the other callers but NeedlR, these SVs have
+moment, every time it stores segments: an update that adds an embryo of a next IVF cycle makes every
+sample's calls anew, and one that stores no segments leaves them. A new bound thus applies to the next
+import that stores segments. As for the other callers but NeedlR, these SVs have
 no inheritance.
 
 **Save current** keeps your filters as a saved search: for this family, or, with *Every family I open

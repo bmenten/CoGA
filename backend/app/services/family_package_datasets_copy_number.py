@@ -139,7 +139,14 @@ async def _import_bins_and_segments(
         for sample_id, roles in sample_results.items()
         for role, stats in roles.items()
     ]
-    calls = await _replace_segment_calls(job, source=source)
+    calls = await _replace_segment_calls(
+        job,
+        source=source,
+        segments_stored=any(
+            role == "segments" and not _is_update_skip(sample_results[sample_id][role])
+            for sample_id, _context, role, _track_type, _importer in tracks
+        ),
+    )
     calls_clause = "" if calls is None else f", and {calls} gain or loss call(s) from the segments"
     return _sample_by_sample_outcome(
         summary,
@@ -152,20 +159,22 @@ async def _import_bins_and_segments(
     )
 
 
-async def _replace_segment_calls(job: DatasetImportJob, *, source: str) -> int | None:
+async def _replace_segment_calls(job: DatasetImportJob, *, source: str, segments_stored: bool) -> int | None:
     """Make the family's gain and loss calls from every sample's stored ``source`` segments
     (``segment_calls``), with the bounds of the import's analysis, and store them in place of the
     family's earlier ``source`` calls; how many it stored. None where it left them: the family has
-    no single assembly, or an update finds calls of ``source`` stored. The calls are made from the
-    stored segments of every sample, not only of the samples this package delivered, so they stay
-    the calls of the segments the genome and chromosome views draw. A call names the genes it
+    no single assembly, or the import stored no segments (``segments_stored``: an update that
+    found every sample's stored) and the family holds calls of ``source``. The calls are made from
+    the stored segments of every sample, not only of the samples this package delivered, so they
+    stay the calls of the segments the genome and chromosome views draw: an update that adds a
+    sample's segments makes them anew. A call names the genes it
     overlaps, read from the assembly's stored transcripts (``sv_gene_location``) as its card places
     it: a segment caller annotates none, and every reader of an SV's genes (the table, the export,
     the CNV classification, the signed record) reads the ones it names."""
     session, family_context = job.session, job.family_context
     if not family_context.assembly_name:
         return None
-    if job.conflict_mode == "update" and await count_family_structural_variants(
+    if not segments_stored and await count_family_structural_variants(
         family_context.assembly_name,
         family_context.family_uuid,
         project_ids=family_context.project_ids,

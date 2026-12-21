@@ -425,12 +425,14 @@ async def test_an_update_of_wisecondorx_reads_each_track_from_the_store(
         stores.track(sample_context.sample_id, track_type, "wisecondorx", rows=4)
         return {"processed": 4, "inserted": 4, "skipped": 0}
 
-    async def calls_stored(*_args: Any, **_kwargs: Any) -> int:
-        return 1
+    calls_made: list[bool] = []
+
+    async def make_calls(_job: Any, *, source: str, segments_stored: bool) -> int:
+        calls_made.append(segments_stored)
+        return 2
 
     monkeypatch.setattr(family_package_datasets_copy_number, "_import_wisecondorx_track", import_track)
-    # The family's WisecondorX calls are stored, so the update leaves them as they are.
-    monkeypatch.setattr(family_package_datasets_copy_number, "count_family_structural_variants", calls_stored)
+    monkeypatch.setattr(family_package_datasets_copy_number, "_replace_segment_calls", make_calls)
     stores.track("S1", "coverage", "wisecondorx", rows=9)
     stores.track("S1", "segments", "wisecondorx", rows=0)  # recorded, the rows gone
     dataset = ManifestDataset(
@@ -442,10 +444,14 @@ async def test_an_update_of_wisecondorx_reads_each_track_from_the_store(
     job = _job(stores, tmp_path, "wisecondorx", dataset)
     result = await _run(job)
 
-    # The segments are imported again, their stale record cleared first;
-    # the bins are left, so S1 is not imported again whole.
+    # The segments are imported again, their stale record cleared first, and the calls are made
+    # anew from them; the bins are left, so S1 is not imported again whole.
     assert stores.rows[(_uuid("S1"), "segments", "wisecondorx")] == 4
-    assert result.message == "Imported WisecondorX data; skipped existing tracks in update mode: S1:bins"
+    assert calls_made == [True]
+    assert result.message == (
+        "Imported WisecondorX data, and 2 gain or loss call(s) from the segments; "
+        "skipped existing tracks in update mode: S1:bins"
+    )
     assert (result.status, job.skipped_samples) == ("imported", {"S1"})
 
     # Both stored: skipped whole.
@@ -454,6 +460,48 @@ async def test_an_update_of_wisecondorx_reads_each_track_from_the_store(
     assert result.status == "skipped"
     assert result.message == (
         "Skipped WisecondorX import in update mode because these tracks already exist: S1:bins, S1:segments"
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_update_that_adds_a_samples_wisecondorx_segments_makes_the_calls_anew(
+    stores: _Stores, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # S1's bins and segments are stored, with the family's calls; an update brings S2, an embryo
+    # of a next IVF cycle. Its segments are stored, so the calls are made anew; an update that
+    # stores none leaves them.
+    async def import_track(
+        _session: Any, *, sample_context: Any, track_type: str, check_only: bool = False, **_kwargs: Any
+    ) -> dict[str, int]:
+        if check_only:
+            return {}
+        stores.track(sample_context.sample_id, track_type, "wisecondorx", rows=4)
+        return {"processed": 4, "inserted": 4, "skipped": 0}
+
+    calls_made: list[bool] = []
+
+    async def make_calls(_job: Any, *, source: str, segments_stored: bool) -> int | None:
+        calls_made.append(segments_stored)
+        return 3 if segments_stored else None
+
+    monkeypatch.setattr(family_package_datasets_copy_number, "_import_wisecondorx_track", import_track)
+    monkeypatch.setattr(family_package_datasets_copy_number, "_replace_segment_calls", make_calls)
+    stores.track("S1", "coverage", "wisecondorx", rows=9)
+    stores.track("S1", "segments", "wisecondorx", rows=9)
+    dataset = ManifestDataset(
+        per_sample={
+            sample: {"bins": _file(tmp_path, f"wcx/{sample}_bins.bed"), "segments": _file(tmp_path, f"wcx/{sample}_segments.bed")}
+            for sample in ("S1", "S2")
+        }
+    )
+
+    result = await _run(_job(stores, tmp_path, "wisecondorx", dataset))
+
+    assert stores.rows[(_uuid("S2"), "segments", "wisecondorx")] == 4
+    assert calls_made == [True]
+    assert result.message == (
+        "Imported WisecondorX data, and 3 gain or loss call(s) from the segments; "
+        "skipped existing tracks in update mode: S1:bins, S1:segments"
     )
 
 
