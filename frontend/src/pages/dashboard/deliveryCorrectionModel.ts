@@ -26,8 +26,8 @@ interface PackageMember {
 }
 
 // One indication: what the family is analysed for (backend coga_package.PackageIndication). The
-// form edits each one's region, model, affected parents and indexes; its label and its members'
-// statuses are kept.
+// form adds and removes one, and edits its region, model, affected parents and indexes; its label and
+// its members' statuses are kept.
 interface PackageIndication {
   label?: string | null;
   roi?: string | null;
@@ -63,7 +63,7 @@ interface MemberForm {
   related_to: string[];
 }
 
-interface IndicationForm {
+interface IndicationForm extends PackageIndication {
   roi: string;
   inheritance_model: string;
   affected_parents: string[];
@@ -76,7 +76,6 @@ export interface CorrectionForm {
   project: string;
   analysis_type: string;
   pregnancy_id: string;
-  // Never empty: a package that names no indication is offered its first.
   indications: IndicationForm[];
   members: MemberForm[];
   enabled: Record<string, boolean>;
@@ -108,21 +107,22 @@ const same = (left: unknown, right: unknown) =>
 const isEnabled = (entry: Record<string, unknown>) => entry.enabled !== false;
 
 const toIndicationForm = (indication: PackageIndication): IndicationForm => ({
+  ...indication,
   roi: text(indication.roi),
   inheritance_model: text(indication.inheritance_model),
   affected_parents: [...(indication.affected_parents ?? [])],
   indexes: [...(indication.indexes ?? [])],
 });
 
+/** An indication the form adds. */
+export const newIndication = (): IndicationForm => toIndicationForm({});
+
 /** The form a package is corrected in, filled from the package as the import would read it. */
 export const toForm = (pkg: PackageDocument): CorrectionForm => ({
   project: text(pkg.project),
   analysis_type: text(pkg.analysis_type),
   pregnancy_id: text(pkg.pregnancy_id),
-  indications: (pkg.family?.indications?.length
-    ? pkg.family.indications
-    : [{}]
-  ).map(toIndicationForm),
+  indications: (pkg.family?.indications ?? []).map(toIndicationForm),
   members: (pkg.members ?? []).map((member) => ({
     sample_id: member.sample_id,
     sex: member.sex,
@@ -159,40 +159,50 @@ const setFields = (indication: PackageIndication): PackageIndication =>
       .map(([key, value]) => [key, Array.isArray(value) ? sorted(value) : value])
   );
 
-/** Indications as the format reads them, one that holds nothing left out. */
-const statedIndications = (
-  indications: PackageIndication[]
-): PackageIndication[] =>
-  indications.map(setFields).filter((indication) => !isUnset(indication));
+const packageIndication = (edited: IndicationForm): PackageIndication =>
+  setFields({ ...edited, roi: edited.roi.trim() });
 
-/** The package's indications as the form gives them, each with its label and with its members'
- * statuses, but those of a member the form removes. */
-const indicationsAfter = (
-  pkg: PackageDocument,
-  form: CorrectionForm
-): PackageIndication[] => {
-  const kept = new Set(form.members.map((member) => member.sample_id));
-  const removed = new Set(
-    (pkg.members ?? [])
-      .map((member) => member.sample_id)
-      .filter((sampleId) => !kept.has(sampleId))
-  );
-  return statedIndications(
-    form.indications.map((edited, index) => {
-      const indication = pkg.family?.indications?.[index];
-      return {
-        ...indication,
-        ...edited,
-        roi: edited.roi.trim(),
-        members: Object.fromEntries(
-          Object.entries(indication?.members ?? {}).filter(
-            ([sampleId]) => !removed.has(sampleId)
-          )
-        ),
-      };
-    })
-  );
-};
+/** Whom an indication names: its affected parents, its indexes and the members it states statuses
+ * of, each once. */
+export const namedInIndication = (indication: IndicationForm): string[] => [
+  ...new Set([
+    ...indication.affected_parents,
+    ...indication.indexes,
+    ...Object.keys(indication.members ?? {}),
+  ]),
+];
+
+/** An indication that no longer names a sample, in its lists or with a status. */
+export const withoutName = (
+  indication: IndicationForm,
+  sampleId: string
+): IndicationForm => ({
+  ...indication,
+  affected_parents: indication.affected_parents.filter((id) => id !== sampleId),
+  indexes: indication.indexes.filter((id) => id !== sampleId),
+  members: Object.fromEntries(
+    Object.entries(indication.members ?? {}).filter(([id]) => id !== sampleId)
+  ),
+});
+
+/** The form without a member, and without every place it names it. */
+export const withoutMember = (
+  form: CorrectionForm,
+  sampleId: string
+): CorrectionForm => ({
+  ...form,
+  members: form.members
+    .filter((member) => member.sample_id !== sampleId)
+    .map((member) => ({
+      ...member,
+      father: member.father === sampleId ? '' : member.father,
+      mother: member.mother === sampleId ? '' : member.mother,
+      related_to: member.related_to.filter((id) => id !== sampleId),
+    })),
+  indications: form.indications.map((indication) =>
+    withoutName(indication, sampleId)
+  ),
+});
 
 const hpoValue = (present: string[], absent: string[]) =>
   present.length || absent.length ? { present, absent } : null;
@@ -250,8 +260,13 @@ export const changesBetween = (
   field(['project'], pkg.project, form.project.trim() || null);
   field(['analysis_type'], pkg.analysis_type, form.analysis_type || null);
   field(['pregnancy_id'], pkg.pregnancy_id, form.pregnancy_id.trim() || null);
-  const after = indicationsAfter(pkg, form);
-  if (!same(statedIndications(pkg.family?.indications ?? []), after)) {
+  const before = (pkg.family?.indications ?? []).map(setFields);
+  const edited = form.indications.map(packageIndication);
+  // A list the form changes holds no indication left with nothing.
+  const after = same(before, edited)
+    ? before
+    : edited.filter((indication) => !isUnset(indication));
+  if (!same(before, after)) {
     changes.push({
       path: ['family', 'indications'],
       value: after.length ? after : null,
