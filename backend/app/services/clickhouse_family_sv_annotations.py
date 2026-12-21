@@ -7,6 +7,7 @@ import asyncio
 from dataclasses import replace
 from itertools import zip_longest
 from typing import Any, Sequence
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
@@ -15,7 +16,7 @@ from ..schemas import SmallVariantReviewOut, SvRecurrenceOut, SvSecondHitOut, Va
 from .cytoband_labels import CytobandSpan, fetch_cytoband_spans
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
-from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts
+from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts, uncounted_carrier
 from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
@@ -55,18 +56,34 @@ async def _fetch_structural_cytoband_map(
     )
 
 
+async def _uncounted_carriers(session: AsyncSession) -> list[str]:
+    """The samples whose calls count for no family in the recurrence: every family's embryos
+    (``sv_cohort_recurrence.uncounted_carrier``)."""
+    rows = await session.execute(
+        text(
+            "SELECT fm.family_id::text, s.sample_id FROM family_members fm"
+            " JOIN samples s ON s.id = fm.sample_id WHERE fm.role = 'embryo'"
+        )
+    )
+    return [uncounted_carrier(family, sample) for family, sample in rows.all()]
+
+
 async def _recurrent_structural_variant_keys(
-    context: FamilyMetadataContext, filters: StructuralVariantQueryFilters
+    session: AsyncSession, context: FamilyMetadataContext, filters: StructuralVariantQueryFilters
 ) -> frozenset[int]:
     """The SVs of the family's scope (``_structural_variant_scope_clauses``) that more other
     families in CoGA carry than the search's ``max_other_families`` allows, by key
-    (``sv_cohort_recurrence``): what that filter leaves out, read once per search and left out
-    of each of its queries. None without the filter."""
+    (``sv_cohort_recurrence``, embryos not counted): what that filter leaves out, read once per
+    search and left out of each of its queries. None without the filter."""
     if filters.max_other_families is None or not context.assembly_name:
         return frozenset()
     scope_clauses, params = _structural_variant_scope_clauses(context, filters)
     keys = recurrent_structural_variant_keys(
-        context.assembly_name, scope_clauses, filters.max_other_families, params=params
+        context.assembly_name,
+        scope_clauses,
+        filters.max_other_families,
+        uncounted=await _uncounted_carriers(session),
+        params=params,
     )
     return frozenset(int(key) for (key,) in await _execute_clickhouse(keys, params))
 
@@ -74,16 +91,17 @@ async def _recurrent_structural_variant_keys(
 async def _fetch_structural_recurrence_map(
     context: FamilyMetadataContext,
     records: Sequence[StructuralVariantRecord],
+    uncounted: Sequence[str],
 ) -> dict[str, SvRecurrenceOut]:
     """How many other families in CoGA carry each of these SVs of the family, by its variant
-    id (``sv_cohort_recurrence``): none when no other family does. Two callers' rows of one
-    id hold one SV, so they count alike."""
+    id (``sv_cohort_recurrence``), none of the samples ``uncounted`` names counted: none when no
+    other family does. Two callers' rows of one id hold one SV, so they count alike."""
     variant_ids = {record.variant_key: record.variant_id for record in records if record.variant_key is not None}
     if not variant_ids or not context.assembly_name:
         return {}
     params: dict[str, Any] = {"family_guid": context.family_uuid, "sv_recurrence_keys": sorted(variant_ids)}
     family_rows = ["e.family_guid = %(family_guid)s", "e.sign = 1", "e.key IN %(sv_recurrence_keys)s"]
-    counts = structural_recurrence_counts(context.assembly_name, family_rows, params=params)
+    counts = structural_recurrence_counts(context.assembly_name, family_rows, uncounted=uncounted, params=params)
     rows = await _execute_clickhouse(
         f"SELECT key, other_families, other_samples FROM ({counts})", params
     )
@@ -188,14 +206,16 @@ async def _structural_page_variants(
         known_regions = await fetch_known_cnv_regions(session, assembly_id=context.assembly_id)
         return reviews, cytobands, gene_locations, references, known_regions
 
-    # The recurrence and the annotations are read from ClickHouse while Postgres answers the rest.
+    # The recurrence and the annotations are read from ClickHouse while Postgres answers the rest;
+    # the samples the recurrence leaves out are read first, the session serving one query at once.
+    uncounted = await _uncounted_carriers(session)
     (
         (review_map, cytoband_map, gene_locations, references, known_regions),
         recurrence_map,
         annotated,
     ) = await asyncio.gather(
         postgres_lookups(),
-        _fetch_structural_recurrence_map(context, records),
+        _fetch_structural_recurrence_map(context, records, uncounted),
         _with_structural_annotations(context, records),
     )
 

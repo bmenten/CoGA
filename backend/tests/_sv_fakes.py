@@ -22,7 +22,7 @@ Import as ``from backend.tests._sv_fakes import …``. The records and the famil
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 import pytest
@@ -216,8 +216,19 @@ def proband_family() -> FamilyMetadataContext:
     )
 
 
-def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Postgres holds no SV reviews, cytobands, transcripts or phenotypes for the SV search."""
+def count_embryos_of(monkeypatch: pytest.MonkeyPatch, embryos: Sequence[str] = ()) -> None:
+    """Of every family's samples, ``embryos`` alone (``sv_cohort_recurrence.uncounted_carrier``
+    keys) are embryos, whose calls the SV recurrence does not count: none by default."""
+
+    async def uncounted(*_args: Any, **_kwargs: Any) -> list[str]:
+        return list(embryos)
+
+    patch_family_variant_name(monkeypatch, "_uncounted_carriers", uncounted)
+
+
+def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch, *, embryos: Sequence[str] = ()) -> None:
+    """Postgres holds no SV reviews, cytobands, transcripts or phenotypes for the SV search, and
+    of the samples the recurrence leaves out, ``embryos`` alone (``count_embryos_of``)."""
 
     async def no_review_ids(*_args: Any, **_kwargs: Any) -> set[str]:
         return set()
@@ -232,6 +243,7 @@ def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", no_phenotypes)
+    count_embryos_of(monkeypatch, embryos)
     place_svs_in_genes(monkeypatch, {})
 
 

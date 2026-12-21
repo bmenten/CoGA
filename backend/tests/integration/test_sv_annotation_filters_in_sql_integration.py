@@ -336,7 +336,7 @@ def test_the_sv_search_answers_every_filter_and_sort_as_it_did_decoding_every_ca
     async def resolve(_session: Any, _panel_id: str, *, assembly_id: str | None = None) -> PanelFilterConstraints:
         return panel
 
-    async def no_counts(_context: Any, _records: Any) -> dict:
+    async def no_counts(_context: Any, _records: Any, _uncounted: Any) -> dict:
         return {}
 
     patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", resolve)
