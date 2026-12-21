@@ -29,9 +29,9 @@ import pytest
 from backend.tests._package_dataset_fakes import patch_import_modules
 
 from backend.app.core.config import settings
-from backend.app.schemas import FamilyImportValidationIssue
+from backend.app.schemas import FamilyImportValidationIssue, FamilyIndicationOut
 from backend.app.services import family_package_import as package_import
-from backend.app.services import family_package_roi
+from backend.app.services import family_indication_writer, family_package_roi
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_package_common import PackageManifest
 from backend.app.services.family_package_manifest import _parse_ped_text_strict
@@ -113,22 +113,43 @@ def _context(assembly_id: str | None = ASSEMBLY) -> Any:
     return types.SimpleNamespace(family_uuid=FAMILY_UUID, family_id="FAM001", assembly_id=assembly_id)
 
 
-# The region of interest of the family's indication before the import.
+# The family's indication before the import, as the family's indications are read, with its
+# region of interest; and the statement that reads them.
 _EARLIER = {
+    "id": "indication-1",
     "position": 1,
+    "label": "CFTR",
     "roi_query": "CFTR",
     "roi_label": "CFTR",
+    "roi_source": "gene",
+    "roi_assembly_id": ASSEMBLY,
     "roi_chr": "7",
     "roi_start": 117480025,
     "roi_end": 117668665,
+    "inheritance_model": "AR",
 }
+_READ_INDICATIONS = "FROM family_indications WHERE"
+
+
+@pytest.fixture(autouse=True)
+def audit_events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The clinical audit events the import records of the indications it sets."""
+    events: list[dict[str, Any]] = []
+
+    async def record(_session: Any, **event: Any) -> None:
+        events.append(event)
+
+    monkeypatch.setattr(family_indication_writer, "record_clinical_event", record)
+    return events
 
 
 def _apply(
     session: _Session, roi: str | None, *, assembly_id: str | None = ASSEMBLY, **bundle: Any
 ) -> list[FamilyImportValidationIssue]:
     return asyncio.run(
-        family_package_roi._apply_manifest_indications(session, bundle=_bundle(roi, **bundle), context=_context(assembly_id))
+        family_package_roi._apply_manifest_indications(
+            session, bundle=_bundle(roi, **bundle), context=_context(assembly_id), actor="admin", actor_id="admin-1"
+        )
     )
 
 
@@ -152,7 +173,7 @@ def _indication(**region: Any) -> dict[str, Any]:
 
 
 def test_an_roi_the_import_does_not_find_leaves_the_indication_without_one_and_names_the_one_cleared() -> None:
-    session = _Session({"FROM genes": [], "FROM family_indications i": [dict(_EARLIER)]})
+    session = _Session({"FROM genes": [], _READ_INDICATIONS: [dict(_EARLIER)]})
 
     [issue] = _apply(session, "NOT_A_GENE")
 
@@ -170,6 +191,38 @@ def test_an_roi_the_import_does_not_find_leaves_the_indication_without_one_and_n
     )
     # Nothing goes into the family's metadata.
     assert "UPDATE families" not in session.sql() and "unresolved_roi" not in session.sql()
+
+
+def test_the_import_records_the_change_and_names_an_indication_it_removed(
+    monkeypatch: pytest.MonkeyPatch, audit_events: list[dict[str, Any]]
+) -> None:
+    # The family held two indications and the manifest names one: the import removes the second,
+    # says so in its result, and the family's clinical audit trail records the indications before
+    # and after as the import's change.
+    second = {**_EARLIER, "id": "indication-2", "position": 2, "label": "Disorder B", "roi_query": None, "roi_chr": None}
+    gene = {"hgnc_symbol": "CFTR", "gene_id": "ENST1", "chr": "chr7", "start": 10, "end": 20}
+    session = _Session({"FROM genes": [gene], _READ_INDICATIONS: [dict(_EARLIER), second]})
+
+    async def written(_session: Any, _family_uuid: str) -> list[FamilyIndicationOut]:
+        return [FamilyIndicationOut(position=1, label="CFTR", roi_query="CFTR")]
+
+    monkeypatch.setattr(family_indication_writer, "read_family_indications", written)
+
+    [issue] = _apply(session, "CFTR")
+
+    assert issue.code == family_package_roi.MANIFEST_INDICATION_REMOVED
+    assert issue.message == (
+        "The family's indication 2 (Disorder B) is not among the package's indications: the import "
+        "removes it. Set it again on the family page if the family is still analysed for it."
+    )
+    [event] = audit_events
+    assert (event["action"], event["family_identifier"], event["actor"], event["actor_id"]) == (
+        "family_indications_set", "FAM001", "admin", "admin-1",
+    )
+    assert event["summary"].startswith("Indications set by an import: ")
+    assert [item["label"] for item in event["before"]] == ["CFTR", "Disorder B"]
+    assert [item["label"] for item in event["after"]] == ["CFTR"]
+    assert event["metadata"] == {"source": "import"}
 
 
 def test_an_roi_the_import_does_not_find_for_a_family_without_one_says_so() -> None:
@@ -262,7 +315,7 @@ def test_the_indication_gives_the_familys_its_model_and_its_members_statuses_and
 
 def test_an_indication_without_an_roi_clears_the_region_the_family_had_and_says_so() -> None:
     # The indication is the manifest's whole: an earlier region is not kept beside its model.
-    session = _Session({"FROM family_indications i": [dict(_EARLIER)]})
+    session = _Session({_READ_INDICATIONS: [dict(_EARLIER)]})
 
     [issue] = _apply(session, None, indication={"inheritance_model": "AD"})
 
@@ -339,7 +392,11 @@ def test_beside_another_indication_none_takes_the_members_own_statuses() -> None
 
     issues = asyncio.run(
         family_package_roi._apply_manifest_indications(
-            session, bundle=types.SimpleNamespace(manifest=manifest, ped=ped), context=_context()
+            session,
+            bundle=types.SimpleNamespace(manifest=manifest, ped=ped),
+            context=_context(),
+            actor="admin",
+            actor_id="admin-1",
         )
     )
 
@@ -405,7 +462,9 @@ def _check(
 ) -> FamilyImportValidationIssue | None:
     """The warning of the check of a manifest naming one indication with ``roi`` (or none)."""
     issues = asyncio.run(
-        family_package_roi.manifest_roi_issues(session, bundle=_bundle(roi), project_id=project_id, family_id=family_id)
+        family_package_roi.manifest_indication_issues(
+            session, bundle=_bundle(roi), project_id=project_id, family_id=family_id
+        )
     )
     assert len(issues) <= 1
     return issues[0] if issues else None

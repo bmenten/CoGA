@@ -304,6 +304,8 @@ async def _ensure_family_from_ped(
             session,
             bundle=bundle,
             context=context,
+            actor=audit_actor(user),
+            actor_id=user.id,
             keep_family_roi=await _keeps_family_roi(session, family_id=context.family_id, bundle=bundle),
         )
     except Exception:

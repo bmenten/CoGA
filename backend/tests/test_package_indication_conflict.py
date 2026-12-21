@@ -67,13 +67,6 @@ def family(monkeypatch: pytest.MonkeyPatch) -> _Family:
     async def others(_session: Any, *, family_id: str, analysis: str) -> Any:
         return family_package_members.OtherAnalyses(analyses=state.others)
 
-    async def family_roi(_session: Any, _family_id: str) -> Any:
-        return {
-            item.position: {"roi_query": item.roi_query, "roi_chr": item.roi.chr}
-            for item in state.indications
-            if item.roi is not None
-        }
-
     async def existing(_session: Any, *, family_id: str) -> Any:
         return {"family_uuid": "fam-uuid"}
 
@@ -90,7 +83,6 @@ def family(monkeypatch: pytest.MonkeyPatch) -> _Family:
         return {"query": query, "label": query, "chr": chrom, "start": start, "end": end}
 
     monkeypatch.setattr(family_package_roi, "other_analyses_of", others)
-    monkeypatch.setattr(family_package_roi, "_family_roi_rows", family_roi)
     monkeypatch.setattr(family_package_roi, "_fetch_existing_family", existing)
     monkeypatch.setattr(family_package_roi, "read_family_indications", held)
     monkeypatch.setattr(family_package_roi, "_package_roi_assembly", assembly)
@@ -171,7 +163,7 @@ def test_the_delivery_check_says_what_the_import_does_with_a_region_it_does_not_
     # The family's region kept when it holds another analysis, else no region.
     def warning() -> str:
         issues = asyncio.run(
-            family_package_roi.manifest_roi_issues(
+            family_package_roi.manifest_indication_issues(
                 None,  # type: ignore[arg-type]
                 bundle=_bundle(ManifestIndication(roi="NOT_A_GENE")),
                 project_id="p1",
@@ -184,3 +176,30 @@ def test_the_delivery_check_says_what_the_import_does_with_a_region_it_does_not_
     assert "keeps its indications and their regions of interest" in warning()
     family.others = ()
     assert "gives the indication no region of interest" in warning()
+
+
+def test_the_delivery_check_names_an_indication_of_the_family_s_the_import_removes(family: _Family) -> None:
+    # A family's indication beyond the package's: kept by a family that holds another analysis and
+    # a region, removed from one that does not, which the check says ahead of the import.
+    family.indications.append(FamilyIndicationOut(position=2, label="Disorder B"))
+
+    def warnings() -> list[tuple[str, str]]:
+        issues = asyncio.run(
+            family_package_roi.manifest_indication_issues(
+                None,  # type: ignore[arg-type]
+                bundle=_bundle(ManifestIndication(roi="GENEA")),
+                project_id="p1",
+                family_id="F1",
+            )
+        )
+        return [(issue.code, issue.message) for issue in issues]
+
+    assert warnings() == []
+    family.others = ()
+    assert warnings() == [
+        (
+            family_package_roi.MANIFEST_INDICATION_REMOVED,
+            "The family's indication 2 (Disorder B) is not among the package's indications: the import "
+            "removes it. Set it again on the family page if the family is still analysed for it.",
+        )
+    ]

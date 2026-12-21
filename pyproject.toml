@@ -99,6 +99,7 @@ files = [
     "backend/app/services/family_analysis_types.py",
     "backend/app/services/family_identifiers.py",
     "backend/app/services/family_indication_editor.py",
+    "backend/app/services/family_indication_writer.py",
     "backend/app/services/family_indications.py",
     "backend/app/services/family_metadata_context.py",
     "backend/app/services/family_package_apcad.py",

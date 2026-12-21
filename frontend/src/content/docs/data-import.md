@@ -847,7 +847,9 @@ Paraphase results are replaced.
   the region was not checked (`manifest_roi_not_checked`). A family that holds another analysis keeps
   its indications: a package gives them only to a family without a region, and one whose indication
   states another locus, inheritance model, or member status or role, or an indication the family does
-  not hold, is refused before anything is written (`package_indication_conflict`).
+  not hold, is refused before anything is written (`package_indication_conflict`). Otherwise an
+  indication of the family beyond the package's is removed, with a warning the dry run gives ahead
+  (`manifest_indication_removed`).
 - A dataset type CoGA does not know is an error. A missing small-variant or structural-variant dataset is
   a warning; other missing datasets are simply absent.
 - A data file with nothing after its header, that the import would refuse for holding no record, is a

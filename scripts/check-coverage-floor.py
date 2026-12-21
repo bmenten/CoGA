@@ -103,9 +103,11 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/event_pipeline.py": 95.0,
     "backend/app/services/family_analysis_types.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_identifiers.py": 97.0,  # (100.0)
-    # (100.0 and 100.0 measured locally: what a family is analysed for, its region and model and
-    # each member's statuses for it, and the editor that sets it)
+    # (100.0, 100.0 and 100.0 measured locally: what a family is analysed for, its region and model
+    # and each member's statuses for it, the editor that sets it, and the writer that records each
+    # change of it on the clinical audit trail)
     "backend/app/services/family_indication_editor.py": 97.0,
+    "backend/app/services/family_indication_writer.py": 97.0,
     "backend/app/services/family_indications.py": 97.0,
     "backend/app/services/family_metadata_context.py": 94.0,
     # (95.2 measured locally: a package's APCAD files stored as the samples' apcad tracks)

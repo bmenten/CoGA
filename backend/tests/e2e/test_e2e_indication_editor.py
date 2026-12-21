@@ -19,7 +19,11 @@ family of four built with the Family Builder (synthetic IDs):
 * a second save made from the family as it was read before that one is refused (409);
 * the sibling is removed (``PUT /api/families/{family}/structure``);
 * the family's indication then lists the father and the proband only, and saving the list the
-  family page read stores it (200), leaving no row of the sibling's.
+  family page read stores it (200), leaving no row of the sibling's;
+* the family's clinical audit trail holds one event for each change of its indications, each
+  naming what made it (``family_indication_writer.set_family_indications``): the editor's first
+  save, not the one that stores the list as it reads, and for a second family the indication a PED
+  upload sets.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
 """
@@ -38,6 +42,27 @@ pytestmark = pytest.mark.integration
 # IDs no other test uses: a sample ID is unique across families.
 FAMILY = "FAMINDREM01"
 FATHER, MOTHER, PROBAND, SIBLING = "INDREMFATHER01", "INDREMMOTHER01", "INDREMPROBAND01", "INDREMSIB01"
+PED_FAMILY = "FAMINDPED01"
+PED_TEXT = "FAMINDPED01 INDPEDFATHER01 0 0 1 2\nFAMINDPED01 INDPEDCHILD01 INDPEDFATHER01 0 2 2\n"
+
+
+async def _indication_events(family_id: str) -> list[tuple[str, str, int, int]]:
+    """Each change of the family's indications on its clinical audit trail, in order: what made it,
+    its summary, and how many indications it held before and after."""
+    from backend.app.core.postgres import get_postgres_sessionmaker
+
+    async with get_postgres_sessionmaker()() as session:
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT metadata ->> 'source', summary, jsonb_array_length(before), jsonb_array_length(after) "
+                    "FROM clinical_audit_events WHERE family_identifier = :family_id "
+                    "AND action = 'family_indications_set' ORDER BY created_at, id"
+                ),
+                {"family_id": family_id},
+            )
+        ).all()
+    return [(str(source), str(summary), int(before), int(after)) for source, summary, before, after in rows]
 
 
 async def _rows() -> list[tuple[str, bool]]:
@@ -142,6 +167,17 @@ async def _collect() -> dict[str, Any]:
         out["read"] = family["indications"]
         out["saved"] = capture(await ac.put(indications, json=_saved(family)))
         out["rows_after_save"] = await _rows()
+        out["events"] = await _indication_events(FAMILY)
+
+        out["ped"] = capture(
+            await ac.post(
+                "/api/ped/upload",
+                params={"project_id": project_id, "overwrite": "true"},
+                files={"file": (f"{PED_FAMILY}.ped", PED_TEXT.encode(), "text/plain")},
+                data={"inheritance_model": "AD"},
+            )
+        )
+        out["ped_events"] = await _indication_events(PED_FAMILY)
     return out
 
 
@@ -175,3 +211,11 @@ def test_the_editor_saves_the_list_it_read_after_a_member_s_removal(snap: dict[s
     (indication,) = snap["saved"]["json"]["indications"]
     statuses = {member["sample_id"]: (member["clinical_status"], member["pgt_role"]) for member in indication["members"]}
     assert statuses == {FATHER: ("affected", "affected_parent"), PROBAND: ("affected", "index")}
+
+
+def test_each_change_of_the_indications_is_on_the_clinical_audit_trail(snap: dict[str, Any]) -> None:
+    # The first save. The refused one changes nothing, and the save after the sibling's removal
+    # stores the list as it reads: neither is a change.
+    assert snap["events"] == [("editor", "Indications set by the indication editor: Disorder", 0, 1)]
+    assert snap["ped"]["status"] == 200, snap["ped"]["text"]
+    assert snap["ped_events"] == [("ped_upload", "Indications set by a PED upload: Indication", 0, 1)]

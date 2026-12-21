@@ -14,7 +14,8 @@ from .clickhouse_family_cleanup import delete_family_clickhouse_data
 from .clinical_audit_service import audit_actor
 from .family_identifiers import visible
 from .family_indication_editor import resolve_indication_roi
-from .family_indications import Indication, IndicationMember, indication_label, write_family_indications
+from .family_indication_writer import set_family_indications
+from .family_indications import Indication, IndicationMember, indication_label
 from .family_structure_audit import (
     FAMILY_CREATED,
     PEDIGREE_REPLACED,
@@ -843,7 +844,16 @@ async def _create_family(
             {"family_uuid": family_row["family_uuid"], "project_id": project_id},
         )
     if indication is not None:
-        await write_family_indications(session, family_row["family_uuid"], [indication])
+        await set_family_indications(
+            session,
+            family_uuid=family_row["family_uuid"],
+            family_identifier=family_id,
+            before=[],
+            indications=[indication],
+            source="ped_upload",
+            actor=actor or "unknown",
+            actor_id=created_by,
+        )
     await _record_family_structure_version(
         session,
         family_uuid=family_row["family_uuid"],
