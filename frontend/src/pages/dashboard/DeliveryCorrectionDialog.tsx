@@ -7,7 +7,7 @@ import { getErrorMessage } from '../../lib/errorMessage';
 import ModalDialog from '../../components/ModalDialog';
 import QueryFailure from '../../components/QueryFailure';
 import { analysisTypeLabel } from './analysisTypes';
-import { INHERITANCE_MODELS } from '../../lib/familyIndication';
+import { INHERITANCE_MODELS, MAX_INDICATIONS } from '../../lib/familyIndication';
 import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 import { History, PackageJson, ProposedFiles, Select, usePackage } from './DeliveryPackageFiles';
 import {
@@ -20,10 +20,14 @@ import {
   PackageDocument,
   ROLES,
   changesBetween,
+  namedInIndication,
+  newIndication,
   newMember,
   packageJson,
   parsePackage,
   toForm,
+  withoutMember,
+  withoutName,
 } from './deliveryCorrectionModel';
 
 // The members an indication lists, each a checkbox on the member's row.
@@ -103,25 +107,6 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
   const addMember = (sampleId: string) =>
     update((draft) => {
       draft.members.push(newMember(sampleId));
-    });
-  // A member removed, and every place the form names it.
-  const removeMember = (sampleId: string) =>
-    update((draft) => {
-      draft.members = draft.members
-        .filter((member) => member.sample_id !== sampleId)
-        .map((member) => ({
-          ...member,
-          father: member.father === sampleId ? '' : member.father,
-          mother: member.mother === sampleId ? '' : member.mother,
-          related_to: member.related_to.filter((id) => id !== sampleId),
-        }));
-      draft.indications = draft.indications.map((indication) => ({
-        ...indication,
-        affected_parents: indication.affected_parents.filter(
-          (id) => id !== sampleId
-        ),
-        indexes: indication.indexes.filter((id) => id !== sampleId),
-      }));
     });
   const canSave =
     !saveMutation.isPending &&
@@ -261,10 +246,22 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                 />
               </label>
             ) : null}
-            {current.indications.map((indication, position) => (
-              <React.Fragment key={position}>
+          </div>
+
+          <h3 className="eyebrow-label">Indications</h3>
+          {current.indications.map((indication, position) => {
+            const name = `indication ${position + 1}`;
+            // Whom the indication names and the package does not list; a package without members
+            // takes them from its files, so there none is known to be wrong.
+            const strangers = pkg.members
+              ? namedInIndication(indication).filter(
+                  (id) => !memberIds.includes(id)
+                )
+              : [];
+            return (
+              <div key={position} className="delivery-correction-grid">
                 <label className="field-label">
-                  Region of interest (indication {position + 1})
+                  Region of interest ({name})
                   <input
                     value={indication.roi}
                     placeholder="A gene or chr7:1000-2000"
@@ -276,9 +273,9 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                   />
                 </label>
                 <div className="field-label">
-                  Inheritance model (indication {position + 1})
+                  Inheritance model ({name})
                   <Select
-                    label={`Inheritance model (indication ${position + 1})`}
+                    label={`Inheritance model (${name})`}
                     value={indication.inheritance_model}
                     options={INHERITANCE_MODELS}
                     blank="Not set"
@@ -289,8 +286,57 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                     }
                   />
                 </div>
-              </React.Fragment>
-            ))}
+                <div className="space-y-1 text-sm">
+                  {indication.label ? <div>{indication.label}</div> : null}
+                  {strangers.map((id) => (
+                    <div key={id}>
+                      It names <span className="font-mono">{id}</span>, who is no
+                      member.{' '}
+                      <button
+                        type="button"
+                        className="button-secondary"
+                        aria-label={`Remove ${id} from ${name}`}
+                        onClick={() =>
+                          update((draft) => {
+                            draft.indications[position] = withoutName(
+                              draft.indications[position],
+                              id
+                            );
+                          })
+                        }
+                      >
+                        Remove {id}
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    onClick={() =>
+                      update((draft) => {
+                        draft.indications.splice(position, 1);
+                      })
+                    }
+                  >
+                    Remove {name}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          <div className="inline-actions">
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={current.indications.length >= MAX_INDICATIONS}
+              onClick={() =>
+                update((draft) => {
+                  draft.indications.push(newIndication());
+                })
+              }
+            >
+              Add an indication
+            </button>
           </div>
 
           <h3 className="eyebrow-label">Members</h3>
@@ -481,7 +527,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                             type="button"
                             className="button-secondary"
                             aria-label={`Remove ${id}`}
-                            onClick={() => removeMember(id)}
+                            onClick={() => setForm(withoutMember(current, id))}
                           >
                             Remove
                           </button>
