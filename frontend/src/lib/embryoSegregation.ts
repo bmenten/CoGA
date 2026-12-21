@@ -374,6 +374,20 @@ export const qcGateWarnings = (
   ...(embryo.markersOffBlock.length ? [markersOffBlockWarning(embryo.markersOffBlock, embryo.maxMarkerDiscordance)] : []),
 ];
 
+/** The family page's warnings for an embryo its phasing QC at the ROI leaves uncalled, as the
+ * analysis leaves it (backend/app/services/pgt_analysis.py, `_embryo`): the QC gates' warnings
+ * (`qcGateWarnings`), and the QC's own where it was not counted, which no gate can then rule out. */
+export const qcHoldWarnings = (
+  embryo: Pick<
+    EmbryoClassification,
+    'mixedHomologs' | 'markersOffBlock' | 'maxMarkerDiscordance' | 'qcVerdict' | 'qcNotCountedReason'
+  >,
+): string[] => {
+  const notCounted =
+    embryo.qcVerdict?.status === 'not_counted' ? qcVerdictWarning(embryo.qcVerdict, embryo.qcNotCountedReason) : null;
+  return [...qcGateWarnings(embryo), ...(notCounted ? [notCounted] : [])];
+};
+
 /** The warning on an embryo whose call depends on its unrecorded sex: both calls. */
 export const sexUnknownWarning = ({ ifMale, ifFemale }: SexDependentCalls): string => {
   const call = (state: HaplotypeRiskState): string => segregationStateLabel(state).toLowerCase();

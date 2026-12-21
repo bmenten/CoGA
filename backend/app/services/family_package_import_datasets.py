@@ -55,6 +55,7 @@ from .family_package_import_messages import (
 )
 from .family_package_marks import (
     _end_family_import_unfinished,
+    _end_import_failed_before_datasets,
     _record_family_import_finished,
     unfinished_entry_writer,
 )
@@ -83,18 +84,19 @@ logger = logging.getLogger(__name__)
 
 async def _put_back_before_datasets(
     session: AsyncSession, family_context: FamilyMetadataContext, bundle: FamilyPackageBundle
-) -> None:
+) -> bool:
     """Put back the package record of the analysis an import of an existing family registered and
     the keys it wrote of the family's samples (``put_back_family_package_record``): the import
-    failed before its first dataset. Best-effort: a record left names the import's delivery while
-    the family is flagged import-incomplete, the safe side."""
+    failed before its first dataset. Best-effort: a record left names the import's delivery, so
+    the caller then flags the family import-incomplete, the safe side. True when it was put back."""
     try:
         with suppress(Exception):
             await session.rollback()
         await put_back_family_package_record(
             session, family_context.family_uuid, bundle.manifest.analysis_key
         )
-    except Exception:  # the flag still marks the family
+        return True
+    except Exception:  # the caller flags the family
         logger.warning(
             "Could not put back the package record of family %s after its import failed before "
             "its first dataset",
@@ -103,6 +105,7 @@ async def _put_back_before_datasets(
         )
         with suppress(Exception):
             await session.rollback()
+        return False
 
 
 async def _import_family_datasets(
@@ -215,10 +218,17 @@ async def _import_family_datasets(
                 )
                 logs.append(snapshot_error)
                 # None of its datasets ran: the package record of the analysis goes back, so it
-                # does not name a delivery whose data was never imported.
-                await _put_back_before_datasets(session, family_context, bundle)
-                if import_key is not None:
-                    await _end_family_import_unfinished(session, family_context, import_key=import_key)
+                # does not name a delivery whose data was never imported, and the import's entry
+                # goes. A record that could not be put back still names it: then the entry becomes
+                # the import_incomplete flag, as for any import that failed before its first dataset.
+                put_back = await _put_back_before_datasets(session, family_context, bundle)
+                if import_mark is not None:
+                    if put_back:
+                        await _end_family_import_unfinished(session, family_context, import_key=import_mark.key)
+                    else:
+                        await _end_import_failed_before_datasets(
+                            session, family_id=family_context.family_id, mark=import_mark
+                        )
                 if progress is not None:
                     await progress(validation, datasets, logs, family_context.family_id)
                 return PackageExecutionResult(

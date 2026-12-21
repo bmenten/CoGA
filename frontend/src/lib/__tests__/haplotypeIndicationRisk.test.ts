@@ -81,7 +81,9 @@ describe('readIndicationRisks', () => {
 
     const expected = family.indications.map((indication) => indication.calls[sample].state);
     expect(risks.map((read) => read.state)).toEqual(expected);
-    expect(worstIndicationState(risks)).toBe(WORST_FIRST.find((state) => expected.includes(state)));
+    expect(worstIndicationState(risks, trackIndications(family))).toBe(
+      WORST_FIRST.find((state) => expected.includes(state)),
+    );
   });
 
   it('reads only the indications whose ROI is on a chromosome the track draws', () => {
@@ -147,29 +149,51 @@ describe('readIndicationRisks', () => {
 });
 
 describe('worstIndicationState', () => {
+  const states = (...list: HaplotypeRiskState[]) => list.map((state) => risk({ state }));
+  const read = trackIndication({ region: { chr: '1', start: 400, end: 600 } });
+
   it("is the worst of the indications' states, in the backend's order, and none without any", () => {
-    const states = (...list: HaplotypeRiskState[]) => list.map((state) => risk({ state }));
-    expect(worstIndicationState(states('unaffected_non_carrier', 'carrier'))).toBe('carrier');
-    expect(worstIndicationState(states('carrier', 'uninformative'))).toBe('uninformative');
-    expect(worstIndicationState(states('uninformative', 'affected_or_at_risk'))).toBe('affected_or_at_risk');
-    expect(worstIndicationState([])).toBeNull();
+    expect(worstIndicationState(states('unaffected_non_carrier', 'carrier'), [read])).toBe('carrier');
+    expect(worstIndicationState(states('carrier', 'uninformative'), [read])).toBe('uninformative');
+    expect(worstIndicationState(states('uninformative', 'affected_or_at_risk'), [read])).toBe('affected_or_at_risk');
+    expect(worstIndicationState([], [read])).toBeNull();
+  });
+
+  // As combined_call: an indication the family page calls no embryo at (no ROI, or no model the
+  // haplotypes trace) counts as uninformative beside those read, never as unaffected; with none
+  // read, there is no state.
+  it('reads an indication called nowhere as uninformative beside those read', () => {
+    const noRoi = trackIndication({ position: 2, region: null });
+    const noModel = trackIndication({ position: 3, inheritanceModel: 'mitochondrial' });
+    expect(worstIndicationState(states('unaffected_non_carrier'), [read, noRoi])).toBe('uninformative');
+    expect(worstIndicationState(states('carrier'), [read, noModel])).toBe('uninformative');
+    expect(worstIndicationState(states('affected_or_at_risk'), [read, noRoi])).toBe('affected_or_at_risk');
+    expect(worstIndicationState([], [noRoi])).toBeNull();
   });
 });
 
 describe('describeIndicationRisks', () => {
   it('names each indication, its ROI and its state, and none assessed without any', () => {
     expect(
-      describeIndicationRisks([
-        risk({ state: 'carrier' }),
-        risk({
-          indication: trackIndication({ position: 2, label: 'Disorder B' }),
-          region: { chr: 'chrX', start: 1_000, end: 2_000 },
-          state: 'affected_or_at_risk',
-        }),
-      ]),
+      describeIndicationRisks(
+        [
+          risk({ state: 'carrier' }),
+          risk({
+            indication: trackIndication({ position: 2, label: 'Disorder B' }),
+            region: { chr: 'chrX', start: 1_000, end: 2_000 },
+            state: 'affected_or_at_risk',
+          }),
+        ],
+        [
+          trackIndication({ region: { chr: '1', start: 400, end: 600 } }),
+          trackIndication({ position: 2, label: 'Disorder B', region: { chr: 'chrX', start: 1_000, end: 2_000 } }),
+          trackIndication({ position: 3, label: 'Disorder C', region: null }),
+        ],
+      ),
     ).toBe(
-      'risk state at Disorder A (chr1:400–600): carrier; risk state at Disorder B (chrX:1,000–2,000): affected / at risk',
+      'risk state at Disorder A (chr1:400–600): carrier; risk state at Disorder B (chrX:1,000–2,000): affected / at risk; ' +
+        'Disorder C: not called (no region of interest or inheritance model), read as uninformative',
     );
-    expect(describeIndicationRisks([])).toBe('risk state: not assessed');
+    expect(describeIndicationRisks([], [trackIndication({ region: null })])).toBe('risk state: not assessed');
   });
 });

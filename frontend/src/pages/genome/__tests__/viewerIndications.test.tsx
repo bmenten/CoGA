@@ -1,6 +1,7 @@
 // The family's indications as the genome overview and the chromosome view show them: each with its
 // region of interest on the assembly shown, its members' statuses for its disorder, and the
-// embryos its calls leave uncalled for markers mixing both of a parent's homologs.
+// embryos its calls leave uncalled for markers mixing both of a parent's homologs; until the PGT
+// analysis that says so is read, no disease haplotype at any of them.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -12,6 +13,7 @@ import { indicationsAt } from '../../../test/familyIndication';
 import { familyMember } from '../../../test/familyMember';
 import { pgtAnalysis, pgtEmbryo, pgtIndication } from '../../../test/pgtAnalysis';
 import { trackIndication } from '../../../test/trackIndication';
+import { ANALYSIS_FAILED_WARNING, ANALYSIS_LOADING_WARNING } from '../../../lib/useUncalledEmbryos';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
@@ -107,6 +109,27 @@ describe('useViewerIndications', () => {
     expect(result.current[0].uncalled.size).toBe(0);
     expect(result.current[2].uncalled.size).toBe(0);
     expect(apiMock.get).toHaveBeenCalledWith('/families/F1/pgt-analysis');
+  });
+
+  // It fails closed: the tracks read no disease haplotype, and so no risk state, at any indication
+  // while the analysis loads or after it failed, so they never give a call the family page does not.
+  it('withholds every disease haplotype while the PGT analysis loads, and after it failed', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    apiMock.get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const indications = [indication(1, '1', 'asm1', 'FATHER1'), indication(2, '7', 'asm1', 'EMB1')];
+    const loading = renderIndications([FATHER, MOTHER, EMBRYO], indications);
+
+    expect(loading.result.current.map((item) => item.diseaseHaplotypeWithheld)).toEqual([
+      ANALYSIS_LOADING_WARNING,
+      ANALYSIS_LOADING_WARNING,
+    ]);
+    answer({ data: pgtAnalysis([pgtEmbryo({ sample: 'EMB1', call: 'carrier' })]) });
+    await waitFor(() => expect(loading.result.current[0].diseaseHaplotypeWithheld).toBeNull());
+
+    apiMock.get.mockRejectedValueOnce(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
+    const failed = renderIndications([FATHER, MOTHER, EMBRYO], indications);
+    await waitFor(() => expect(failed.result.current[0].diseaseHaplotypeWithheld).toBe(ANALYSIS_FAILED_WARNING));
+    expect(failed.result.current[1].diseaseHaplotypeWithheld).toBe(ANALYSIS_FAILED_WARNING);
   });
 
   // The PGT analysis is read only where a track can use it: an embryo, and a region to read at.

@@ -1,8 +1,9 @@
-// The embryos the PGT analysis leaves uncalled at an indication because a QC gate at its ROI holds
-// them back (their markers mix both of a parent's homologs, a possible trisomy, or name another
-// homolog than their block), and the disease haplotype it withholds when a member it is read from
-// fails such a gate: the genome views read no risk state from the haplotype blocks there, with the
-// family page's warnings, so the tracks and the family page give the same call.
+// The embryos the PGT analysis leaves uncalled at an indication because their phasing QC at its ROI
+// holds them back (their markers mix both of a parent's homologs, a possible trisomy, or name
+// another homolog than their block, or the QC was not counted), and the disease haplotype it
+// withholds when a member it is read from fails such a gate: the genome views read no risk state
+// from the haplotype blocks there, with the family page's warnings, so the tracks and the family
+// page give the same call. Until the analysis is read, the tracks read none at all.
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -10,12 +11,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestQueryClient } from '../../test/createTestQueryClient';
 import { pgtAnalysis, pgtEmbryo, pgtIndication } from '../../test/pgtAnalysis';
-import { diseaseHaplotypeWithheldWarning, markersOffBlockWarning, mixedHomologsWarning } from '../embryoSegregation';
+import {
+  diseaseHaplotypeWithheldWarning,
+  markersOffBlockWarning,
+  mixedHomologsWarning,
+  qcNotCountedReason,
+  qcVerdictWarning,
+} from '../embryoSegregation';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../api', () => ({ default: apiMock }));
 
-import { useUncalledEmbryos } from '../useUncalledEmbryos';
+import { ANALYSIS_FAILED_WARNING, ANALYSIS_LOADING_WARNING, useUncalledEmbryos } from '../useUncalledEmbryos';
 
 const renderUncalled = (familyId: string, enabled = true, client = createTestQueryClient()) => {
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -60,11 +67,11 @@ describe('useUncalledEmbryos', () => {
 
     const { result } = renderUncalled('F/1');
 
-    await waitFor(() => expect(result.current.get(1)?.uncalled.size).toBe(1));
-    expect(result.current.get(1)?.uncalled.get('EMB2')).toBe(
+    await waitFor(() => expect(result.current.byIndication.get(1)?.uncalled.size).toBe(1));
+    expect(result.current.byIndication.get(1)?.uncalled.get('EMB2')).toBe(
       mixedHomologsWarning([{ side: 'maternal', discordance: 0.475, markers: 80 }], 0.1),
     );
-    expect(result.current.get(1)?.uncalled.has('EMB1')).toBe(false);
+    expect(result.current.byIndication.get(1)?.uncalled.has('EMB1')).toBe(false);
     // The family ID is one encoded path segment.
     expect(apiMock.get).toHaveBeenCalledWith('/families/F%2F1/pgt-analysis');
   });
@@ -86,10 +93,10 @@ describe('useUncalledEmbryos', () => {
 
     const { result } = renderUncalled('F1');
 
-    await waitFor(() => expect(result.current.get(1)?.uncalled.size).toBe(2));
+    await waitFor(() => expect(result.current.byIndication.get(1)?.uncalled.size).toBe(2));
     const offBlock = markersOffBlockWarning([{ side: 'maternal', discordance: 0.955, markers: 88 }], 0.1);
-    expect(result.current.get(1)?.uncalled.get('EMB1')).toBe(offBlock);
-    expect(result.current.get(1)?.uncalled.get('EMB2')).toBe(
+    expect(result.current.byIndication.get(1)?.uncalled.get('EMB1')).toBe(offBlock);
+    expect(result.current.byIndication.get(1)?.uncalled.get('EMB2')).toBe(
       `${mixedHomologsWarning([{ side: 'maternal', discordance: 0.475, markers: 80 }], 0.1)} ${offBlock}`,
     );
   });
@@ -105,13 +112,13 @@ describe('useUncalledEmbryos', () => {
 
     const { result } = renderUncalled('F1');
 
-    await waitFor(() => expect(result.current.has(1)).toBe(true));
-    expect(result.current.get(1)?.diseaseHaplotypeWithheld).toBe(diseaseHaplotypeWithheldWarning(served, served.indications[0]));
-    expect(result.current.get(1)?.diseaseHaplotypeWithheld).toContain(
+    await waitFor(() => expect(result.current.byIndication.has(1)).toBe(true));
+    expect(result.current.byIndication.get(1)?.diseaseHaplotypeWithheld).toBe(diseaseHaplotypeWithheldWarning(served, served.indications[0]));
+    expect(result.current.byIndication.get(1)?.diseaseHaplotypeWithheld).toContain(
       "INDEX's markers at the ROI mix both of the mother's homologs (47.5% of 80 markers off one homolog",
     );
     // No embryo's own markers hold it back.
-    expect(result.current.get(1)?.uncalled.size).toBe(0);
+    expect(result.current.byIndication.get(1)?.uncalled.size).toBe(0);
   });
 
   it("reads the analysis again when the family's PGT analysis is marked stale by an edit", async () => {
@@ -121,7 +128,7 @@ describe('useUncalledEmbryos', () => {
     // As the app's client: an answer stays fresh, so only the invalidation asks again.
     const client = createTestQueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
     const { result } = renderUncalled('F1', true, client);
-    await waitFor(() => expect(result.current.get(1)?.uncalled.size).toBe(1));
+    await waitFor(() => expect(result.current.byIndication.get(1)?.uncalled.size).toBe(1));
 
     // The members, the pedigree or an indication changed: the family page invalidates this key.
     apiMock.get.mockResolvedValueOnce({
@@ -131,7 +138,7 @@ describe('useUncalledEmbryos', () => {
       await client.invalidateQueries({ queryKey: ['pgt-analysis', 'F1'] });
     });
 
-    await waitFor(() => expect(result.current.get(1)?.uncalled.size).toBe(0));
+    await waitFor(() => expect(result.current.byIndication.get(1)?.uncalled.size).toBe(0));
     expect(apiMock.get).toHaveBeenCalledTimes(2);
   });
 
@@ -149,33 +156,61 @@ describe('useUncalledEmbryos', () => {
 
     const { result } = renderUncalled('F1');
 
-    await waitFor(() => expect(result.current.get(2)?.uncalled.size).toBe(1));
-    expect(result.current.get(1)?.uncalled.size).toBe(0);
-    expect(result.current.get(2)?.uncalled.has('EMB2')).toBe(true);
+    await waitFor(() => expect(result.current.byIndication.get(2)?.uncalled.size).toBe(1));
+    expect(result.current.byIndication.get(1)?.uncalled.size).toBe(0);
+    expect(result.current.byIndication.get(2)?.uncalled.has('EMB2')).toBe(true);
   });
 
-  it('asks for nothing while disabled or without a family, and names no embryo', async () => {
+  // As the analysis leaves an embryo uncalled whose QC at the ROI was not counted (truncated
+  // markers, or not the couple's child): the family page's warning says why.
+  it('names an embryo whose QC at the ROI was not counted, with the family page\'s warning', async () => {
+    const notCounted = { status: 'not_counted' as const, sides: ['paternal' as const], findings: [] };
+    apiMock.get.mockResolvedValue({
+      data: pgtAnalysis([pgtEmbryo({ sample: 'EMB1', call: 'uninformative', qc_verdict: notCounted })], {
+        markers_truncated: true,
+      }),
+    });
+
+    const { result } = renderUncalled('F1');
+
+    await waitFor(() => expect(result.current.byIndication.get(1)?.uncalled.size).toBe(1));
+    expect(result.current.byIndication.get(1)?.uncalled.get('EMB1')).toBe(
+      qcVerdictWarning(notCounted, qcNotCountedReason(true)),
+    );
+  });
+
+  it('asks for nothing while disabled or without a family, and holds nothing back', async () => {
     const disabled = renderUncalled('F1', false);
     const noFamily = renderUncalled('', true);
 
     await settled();
     expect(apiMock.get).not.toHaveBeenCalled();
-    expect(disabled.result.current.size).toBe(0);
-    expect(noFamily.result.current.size).toBe(0);
+    expect(disabled.result.current).toEqual({ byIndication: new Map(), unread: null });
+    expect(noFamily.result.current).toEqual({ byIndication: new Map(), unread: null });
   });
 
-  it('names no embryo while the analysis fails or holds no embryos', async () => {
-    apiMock.get.mockRejectedValueOnce(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
-    const failed = renderUncalled('F1');
+  // It fails closed: until the analysis is read, the tracks read no risk state, so they never give
+  // a call the family page does not.
+  it('says why no risk state is read while the analysis loads, and when it fails', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    apiMock.get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const loading = renderUncalled('F1');
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(1));
-    await settled();
-    expect(failed.result.current.size).toBe(0);
+    expect(loading.result.current.unread).toBe(ANALYSIS_LOADING_WARNING);
+    await act(async () => answer({ data: pgtAnalysis([]) }));
+    await waitFor(() => expect(loading.result.current.unread).toBeNull());
 
-    // A family without an indication: the analysis holds no calls to read.
+    apiMock.get.mockRejectedValueOnce(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
+    const failed = renderUncalled('F2');
+    await waitFor(() => expect(failed.result.current.unread).toBe(ANALYSIS_FAILED_WARNING));
+    expect(failed.result.current.byIndication.size).toBe(0);
+  });
+
+  it('holds nothing back for a family without an indication', async () => {
     apiMock.get.mockResolvedValueOnce({ data: { ...pgtAnalysis([]), indications: [] } });
     const empty = renderUncalled('F2');
-    await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(1));
     await settled();
-    expect(empty.result.current.size).toBe(0);
+    expect(empty.result.current).toEqual({ byIndication: new Map(), unread: null });
   });
 });

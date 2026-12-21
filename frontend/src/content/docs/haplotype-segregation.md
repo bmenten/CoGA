@@ -245,7 +245,11 @@ call](#the-combined-call)). The server works out each indication's calls from th
 blocks over its ROI and 1 Mb on each side, with that indication's model and statuses. The tracks' risk
 lane and risk state follow the same rules at each indication's ROI, with that indication's statuses; a
 track's border shows the worst of a member's states, as **Combined** reads an embryo's calls, and its
-name gives the state at each indication. **Sign out report**
+name gives the state at each indication. An indication called nowhere (no ROI, or no model the
+haplotypes trace) counts as uninformative on the border, as in **Combined**. While the PGT analysis
+loads, or if it could not be read, the tracks show no risk state, nor for an embryo the analysis leaves
+uninformative because its QC at the ROI was not counted: they never show a call the family page does
+not give. **Sign out report**
 freezes the same calls into the signed version, each with:
 
 - the haplotypes it carries at the ROI;

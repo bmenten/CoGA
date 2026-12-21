@@ -82,7 +82,9 @@ class PhaseCorrection:
 
 @dataclass(slots=True, frozen=True)
 class PhaseSwitch:
-    """A cluster read as a phase switch: the children's switches lie in ``[position, end]``."""
+    """A cluster read as a phase switch from ``position`` on: the children's switches lie in
+    ``[position, end]``. Where a short swap ends, the phase switches back after the last site
+    its children read through, ``position`` and ``end`` alike (:func:`find_phase_swaps`)."""
 
     position: int
     end: int
@@ -206,7 +208,7 @@ def find_phase_swaps(
     """The short swaps in one parent's phase on a chromosome, each as the two phase switches
     that bound it, from the stretches each informative child's blocks read through on that
     parent's side (``haplotype_segmentation.read_through_stretches``, as the position of a
-    stretch's first site and of the first site after it).
+    stretch's first site and one past its last).
 
     Where the swap is shorter than two switches' penalty, no child's blocks switch there, so
     :func:`find_phase_switches` does not see it: each child's blocks keep their homolog over
@@ -214,11 +216,13 @@ def find_phase_swaps(
     (see :func:`required_switching_children`), the parent's phase is read as swapped there; a
     stretch of one child (a run of noise, or two crossovers close together) is its own. The
     stretch overlapping the most children's is taken first, one per child (the one that
-    overlaps it most), and the swap runs from the earliest of their starts to the earliest of
-    their ends, as :func:`find_phase_switches` places a switch at the earliest of its
-    children's; then the next. One as likely to arise by chance from the children's other
-    stretches as ``PHASE_SWITCH_MAX_CHANCE_CLUSTERS`` is not read
-    (:func:`expected_chance_clusters`, on the stretches' starts)."""
+    overlaps it most), and the swap covers all of theirs, from the earliest start to the
+    latest end; then the next. A child that crossed over inside the swap reads through only
+    the part on one side of its crossover, so its stretch starts later or ends earlier than
+    the others': the swap still covers the whole, and that child's crossover stays where it
+    is. One as likely to arise by chance from the children's other stretches as
+    ``PHASE_SWITCH_MAX_CHANCE_CLUSTERS`` is not read (:func:`expected_chance_clusters`, on
+    the stretches' starts)."""
     needed = required_switching_children(informative_children)
     if needed is None or not any(stretches_by_child.values()):
         return []
@@ -261,14 +265,14 @@ def find_phase_swaps(
         if len(chosen) < needed:
             break
         firsts = sorted(stretches[index][0] for index in chosen)
-        afters = sorted(stretches[index][1] for index in chosen)
+        end = max(stretches[index][1] for index in chosen)
         chance = expected_chance_clusters(
             starts_by_child, extents_by_child, children_switching=len(chosen), spread=firsts[-1] - firsts[0]
         )
         if chance < PHASE_SWITCH_MAX_CHANCE_CLUSTERS:
             found += [
                 PhaseSwitch(position=firsts[0], end=firsts[-1], children_switching=len(chosen)),
-                PhaseSwitch(position=afters[0], end=afters[-1], children_switching=len(chosen)),
+                PhaseSwitch(position=end, end=end, children_switching=len(chosen)),
             ]
         taken.update(chosen)
     return sorted(found, key=lambda switch: switch.position)

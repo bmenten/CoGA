@@ -659,11 +659,11 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
   // A failed load has no risk state — not "uninformative", which is a real outcome — and a view
   // with no width asks for nothing, so it assessed none; nor does one without an indication read
   // on this chromosome. With several, the border shows the worst, as the family page reads an
-  // embryo's calls together.
+  // embryo's calls together: an indication it calls no embryo at counts as uninformative.
   const shownRiskState = haplotypeError
     ? 'unavailable'
     : hasRegion
-      ? (worstIndicationState(risks) ?? 'not_assessed')
+      ? (worstIndicationState(risks, indications) ?? 'not_assessed')
       : 'not_assessed';
   const uncalledNotes = uncalledWarnings(risks);
 
@@ -674,7 +674,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     if (haplotypeError) return `${subject}: failed to load; risk state: unavailable`;
     if (!hasRegion) return `${subject}: ${NO_REGION_IN_VIEW}; risk state: not assessed`;
     if (isLoading) return `${subject}: loading`;
-    const risk = describeIndicationRisks(risks);
+    const risk = describeIndicationRisks(risks, indications);
     const markerNote = !showMarkers
       ? ''
       : markersError
