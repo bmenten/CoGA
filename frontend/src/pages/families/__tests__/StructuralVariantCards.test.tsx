@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type React from 'react';
 import { MemoryRouter } from 'react-router';
@@ -598,13 +598,14 @@ describe('StructuralVariantCards anatomy', () => {
   it('shows its score alone, its breakdown on hover and in its detail', async () => {
     const { container } = renderCards({ variants: [{ ...variant, priority: PRIORITY }] });
     const card = theCard(container);
-    const badge = within(card).getByRole('button', { name: /^Priority 0.50/ });
+    const badge = within(card).getByText('0.50', { selector: '.variant-priority-score' });
     expect(badge.parentElement).toHaveTextContent('Priority0.50');
     expect(card.querySelector('.variant-card-priority')).toBeNull();
 
     await userEvent.hover(badge);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('#1');
     await userEvent.unhover(badge);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
 
     const section = await detailSection(card, 'Prioritisation');
     expect(section).toHaveTextContent('#1');

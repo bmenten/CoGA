@@ -90,14 +90,13 @@
   /* Definite width so the breakdown text always wraps inside the tooltip; no
      height cap / inner scrollbar (a tooltip can't be scrolled) so it grows to
      fit the phenotype list. useHoverPopover measures it and flips it to stay
-     on-screen. */
+     on-screen. It takes the pointer, so the pointer can rest on it. */
   width: min(340px, 90vw);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: 0 6px 20px rgba(16, 18, 20, 0.16);
   padding: 0.375rem 0.5rem;
-  pointer-events: none;
   /* Backstop: nothing can paint past the box even if a child misbehaves. */
   overflow: hidden;
 }

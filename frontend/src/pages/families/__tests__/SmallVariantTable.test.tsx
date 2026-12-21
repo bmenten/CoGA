@@ -224,8 +224,8 @@ describe('SmallVariantTable', () => {
     );
 
     expect(geneOrder()).toEqual(['NOVG', 'TOPG']);
-    expect(screen.getByRole('button', { name: /^Variant score 0\.60/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Variant score 0\.50/ })).toBeInTheDocument();
+    expect(screen.getByText('0.60', { selector: '.variant-priority-score' })).toBeInTheDocument();
+    expect(screen.getByText('0.50', { selector: '.variant-priority-score' })).toBeInTheDocument();
     expect(screen.queryByText('0.92')).not.toBeInTheDocument();
     expect(screen.getByText(/^Score/).closest('th')).toHaveAttribute(
       'title',
@@ -280,7 +280,7 @@ describe('SmallVariantTable', () => {
 
     // No breakdown until hovered.
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    await userEvent.hover(screen.getByRole('button', { name: /priority 0.92/i }));
+    await userEvent.hover(screen.getByText('0.92'));
     const tooltip = await screen.findByRole('tooltip');
     expect(tooltip).toHaveTextContent(/Priority 0.92/);
     expect(tooltip).toHaveTextContent(/Inheritance: de novo/i);

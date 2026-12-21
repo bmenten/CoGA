@@ -1,6 +1,6 @@
 import { familyMember } from '../../../test/familyMember';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -141,6 +141,7 @@ describe('SmallVariantCards', () => {
     expect(within(tooltip).getByText('reviewed by expert panel')).toBeInTheDocument();
     expect(within(tooltip).getByText('Synthetic disorder 1')).toBeInTheDocument();
     await userEvent.unhover(chip);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     expect(document.querySelectorAll('.variant-card-chip-key')).toHaveLength(1);
     expect(screen.queryByText(/ClinVar \(|VEP cache/)).not.toBeInTheDocument();
     // The same ClinVar section under More annotations & detail.
@@ -427,7 +428,7 @@ describe('SmallVariantCards', () => {
   });
 
   // The genotype table's numbers are right-aligned under right-aligned headings.
-  it('right-aligns the genotype quality and allele fraction, with the reads behind the AF on hover', () => {
+  it('right-aligns the genotype quality and allele fraction, with the reads behind the AF on hover', async () => {
     const { container } = renderCards(
       <SmallVariantCards
         variants={[
@@ -479,8 +480,9 @@ describe('SmallVariantCards', () => {
     expect(reads).toHaveClass('variant-detail-popover');
     expect(within(reads).getByText('Depth (DP)').nextSibling).toHaveTextContent('30');
     expect(within(reads).getByText('Allelic depth (AD: ref, alt)').nextSibling).toHaveTextContent('15,15');
+    // It stays a moment after the pointer leaves, so the pointer can move onto it.
     fireEvent.mouseLeave(fraction);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
 
   it('shows CCDS and RefSeq without a note for the same transcript version', async () => {
@@ -2032,7 +2034,7 @@ describe('SmallVariantCards', () => {
         />,
     );
 
-    const badge = screen.getByRole('button', { name: new RegExp(`^${label} ${score}`) });
+    const badge = screen.getByText(score, { selector: '.variant-priority-score' });
     expect(badge).toHaveTextContent(`${score}✦`);
     expect(badge.parentElement).toHaveTextContent(`${label}${score}`);
     expect(container.querySelector('.variant-card-priority')).not.toBeInTheDocument();
@@ -2047,6 +2049,7 @@ describe('SmallVariantCards', () => {
     expect(within(tooltip).getByText(/Inheritance: homozygous recessive/i)).toBeInTheDocument();
     expect(within(tooltip).getByText(/Congenital hypothyroidism/)).toBeInTheDocument();
     await userEvent.unhover(badge);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
 
     await userEvent.click(screen.getByText('More annotations & detail'));
     const section = screen.getByText('Prioritisation').parentElement as HTMLElement;
