@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import re
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Sequence
 
@@ -39,6 +40,19 @@ from .sample_integrity_qc import Status
 # shorter reads, worse quality, fewer bases). The exceptions are spread/one-sided-high
 # measures, which are called out individually below.
 Direction = Literal["lower_is_worse", "higher_is_worse"]
+# The sign a metric's cut-offs must have, where its meaning fixes one: a gain's log2 bound above 0,
+# a loss's below, a length at least 0.
+CutoffSign = Literal["positive", "negative", "not_negative"]
+_SIGN_HOLDS: dict[CutoffSign, Callable[[float], bool]] = {
+    "positive": lambda value: value > 0,
+    "negative": lambda value: value < 0,
+    "not_negative": lambda value: value >= 0,
+}
+_SIGN_WORDS: dict[CutoffSign, str] = {
+    "positive": "above 0",
+    "negative": "below 0",
+    "not_negative": "0 or more",
+}
 
 # The repo already has one QC status vocabulary — sample_integrity_qc.Status — and the
 # frontend types it as QcStatus. Reuse it rather than adding a third spelling: "skip" is
@@ -73,6 +87,8 @@ class QcMetric:
     path: tuple[str, ...]
     help_text: str
     source: MetricSource = "sequencing_qc"
+    #: The sign its cut-offs must have; None where any finite number is one.
+    sign: CutoffSign | None = None
 
 
 def _metric(
@@ -82,6 +98,7 @@ def _metric(
     direction: Direction,
     help_text: str,
     source: MetricSource = "sequencing_qc",
+    sign: CutoffSign | None = None,
 ) -> QcMetric:
     return QcMetric(
         key=key,
@@ -91,6 +108,7 @@ def _metric(
         path=tuple(key.split(".")),
         help_text=help_text,
         source=source,
+        sign=sign,
     )
 
 
@@ -373,6 +391,7 @@ QC_METRICS: tuple[QcMetric, ...] = (
         "structural-variant table. Its warning bound is not read. A change applies to the imports "
         "after it. Provisional: error 0.35.",
         source="segment_calls",
+        sign="positive",
     ),
     _metric(
         "segment_calls.loss_log2",
@@ -384,6 +403,7 @@ QC_METRICS: tuple[QcMetric, ...] = (
         "structural-variant table. Its warning bound is not read. A change applies to the imports "
         "after it. Provisional: error -0.35.",
         source="segment_calls",
+        sign="negative",
     ),
     _metric(
         "segment_calls.min_length_kb",
@@ -393,6 +413,7 @@ QC_METRICS: tuple[QcMetric, ...] = (
         "A WisecondorX or QDNAseq segment shorter than the error bound is not called. Its warning "
         "bound is not read. A change applies to the imports after it. Provisional: error 10.",
         source="segment_calls",
+        sign="not_negative",
     ),
 )
 
@@ -752,6 +773,14 @@ async def set_qc_threshold(
     # value is below NaN, every value below infinity) without anything saying so.
     if any(value is not None and not math.isfinite(value) for value in (warn_value, error_value)):
         raise HTTPException(status_code=400, detail="A QC cut-off must be a finite number.")
+    # A gain bound at or below 0 would call every segment a gain, a loss bound at or above 0 every
+    # one a loss; the gain bound then always lies above the loss bound.
+    if metric.sign is not None and any(
+        value is not None and not _SIGN_HOLDS[metric.sign](value) for value in (warn_value, error_value)
+    ):
+        raise HTTPException(
+            status_code=400, detail=f"A cut-off of '{metric.label}' must be {_SIGN_WORDS[metric.sign]}."
+        )
     clearing = warn_value is None and error_value is None
     profile_id = (
         await session.execute(

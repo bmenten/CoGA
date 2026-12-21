@@ -164,6 +164,33 @@ def test_a_limit_that_is_not_a_finite_number_is_refused_at_the_route(signed_in, 
     assert session.commits == 0
 
 
+@pytest.mark.parametrize(
+    ("metric_key", "value", "detail"),
+    [
+        # A gain bound at or below 0 would call every segment a gain, a loss bound at or above 0
+        # every one a loss; a length is not negative.
+        ("segment_calls.gain_log2", 0.0, "A cut-off of 'Segment calls: gain above' must be above 0."),
+        ("segment_calls.gain_log2", -0.3, "A cut-off of 'Segment calls: gain above' must be above 0."),
+        ("segment_calls.loss_log2", 0.0, "A cut-off of 'Segment calls: loss below' must be below 0."),
+        ("segment_calls.loss_log2", 0.3, "A cut-off of 'Segment calls: loss below' must be below 0."),
+        ("segment_calls.min_length_kb", -1.0, "A cut-off of 'Segment calls: shortest segment' must be 0 or more."),
+    ],
+)
+@pytest.mark.parametrize("bound", ["warn_value", "error_value"])
+def test_a_segment_call_bound_of_the_wrong_sign_is_refused(
+    signed_in, metric_key: str, value: float, detail: str, bound: str
+) -> None:
+    client, session, _sign_in = signed_in
+    body = {**_BODY, "metric_key": metric_key, "warn_value": None, "error_value": None, bound: value}
+
+    response = client.put("/api/admin/qc-thresholds/default", json=body)
+
+    assert response.status_code == 400, response.text
+    assert response.json() == {"detail": detail}
+    assert session.statements == []
+    assert session.commits == 0
+
+
 def test_a_limit_an_admin_sets_records_the_admin_and_the_catalogues_failing_side(signed_in) -> None:
     client, session, _sign_in = signed_in
 

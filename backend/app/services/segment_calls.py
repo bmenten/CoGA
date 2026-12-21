@@ -203,8 +203,16 @@ def read_pieces(
     return pieces
 
 
-def segment_sv_type(relative_log2: float, bounds: SegmentCallBounds) -> str | None:
-    """DUP above the gain bound, DEL below the loss bound, None between them."""
+# The decimals a segment's log2 ratio less its level is read to: far below any a caller writes, so
+# that the subtraction's float error does not carry a ratio at a bound past it (−1.35 against −1
+# reads −0.35, not −0.3500000000000001).
+RELATIVE_LOG2_DECIMALS = 9
+
+
+def segment_sv_type(log2_ratio: float, level: float, bounds: SegmentCallBounds) -> str | None:
+    """DUP where ``log2_ratio`` less ``level`` is above the gain bound, DEL where it is below the
+    loss bound, None between them and at either."""
+    relative_log2 = round(log2_ratio - level, RELATIVE_LOG2_DECIMALS)
     if relative_log2 > bounds.gain_log2:
         return "DUP"
     if relative_log2 < bounds.loss_log2:
@@ -283,9 +291,10 @@ def segment_calls(
             for piece in read_pieces(segment, reference=reference, sex=sex, x_pars=x_pars, bin_length=bin_length)
         )
         for segment, level in pieces:
+            # Its length by the SV list's rule (END − POS), as the list shows the call's.
             if segment.end - segment.start < min_length:
                 continue
-            sv_type = segment_sv_type(segment.log2_ratio - level, bounds)
+            sv_type = segment_sv_type(segment.log2_ratio, level, bounds)
             if sv_type is None:
                 continue
             records.append(
