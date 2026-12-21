@@ -278,6 +278,8 @@ The card's columns:
   VEP's (its HGVSg) where the annotation has it; otherwise it is written from the VCF record and is
   not HGVS-normalised. Hover the label to see which. Under them, **QUAL** is the call's quality in
   the callset; for a callset merged from per-sample files it is the highest of the samples' records.
+  Each member's genotype gives the QUAL of their own record; from per-sample files a member whose
+  record has none, or whose file lacks the variant, shows none.
   The gene's Ensembl ID, the alleles (REF → ALT) and the dbSNP IDs are under **More annotations &
   detail**.
 - **Genotypes**: each member's call, its **GQ** (genotype quality) and its **AF** (allele fraction).

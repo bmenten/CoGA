@@ -112,17 +112,19 @@ def _small_filter_transcript_out(annotation: dict[str, Any]) -> SmallVariantFilt
     )
 
 
-def _small_call_qual(call: SmallVariantCall, record_qual: float | None) -> float | None:
+def _small_call_qual(call: SmallVariantCall, record: SmallVariantRecord) -> float | None:
     """A small-variant call's QUAL: that of the VCF record it was read from.
 
     A per-sample VCF's call keeps its own record's FILTER and caller metrics, QUAL among them
     (``vcf_call_metrics.single_sample_call_metrics``); its site's ``qual`` is the highest of the
     samples' records, which is no one call's. A multi-sample VCF's call keeps neither: its record
-    is the site's, whose QUAL is every sample's alike.
+    is the site's, whose QUAL is every sample's alike. A site any call of which keeps either is
+    read from per-sample VCFs, so a call of it that keeps none (a record with no QUAL, FILTER or
+    metric, or none in the sample's file) has no QUAL of its own, never another sample's.
     """
-    if call.metrics or call.filters:
+    if any(other.metrics or other.filters for other in record.calls):
         return call.metrics.get("QUAL")
-    return record_qual
+    return record.qual
 
 
 def _small_variant_out(
@@ -219,7 +221,7 @@ def _small_variant_out(
                 sample=call.sample,
                 gt=call.gt,
                 gq=int(call.gq) if call.gq is not None else None,
-                qual=_small_call_qual(call, record.qual),
+                qual=_small_call_qual(call, record),
                 dp=call.dp,
                 ad=call.ad or None,
                 af=call.af or None,
