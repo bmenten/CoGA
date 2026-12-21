@@ -6,6 +6,9 @@ version it read (``FamilyOut.indications_version``):
 * A save made from another version is refused (409) and changes nothing: another save or an
   import changed the indications since the list was read, and the save would put back what they
   changed.
+* A save that adds an indication to a family with one is refused (400) unless the administrator
+  confirms that indication 1's statuses, which a PED upload took from the members' own, are those
+  of its disorder (``first_indication_confirmed``); confirmed, indication 1 keeps them.
 * A member's removal leaves its row inactive (``family_members.active``), and its statuses for an
   indication (``family_indication_members``) with it. A save names only the family's active
   members, so the family's indications list only those (``family_indications._READ_MEMBERS``):
@@ -23,7 +26,9 @@ family of four built with the Family Builder (synthetic IDs):
 * the family's clinical audit trail holds one event for each change of its indications, each
   naming what made it (``family_indication_writer.set_family_indications``): the editor's first
   save, not the one that stores the list as it reads, and for a second family the indication a PED
-  upload sets.
+  upload sets;
+* on that second family, a save adding a second indication is refused without the confirmation of
+  indication 1's statuses and stored with it.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
 """
@@ -180,6 +185,14 @@ async def _collect() -> dict[str, Any]:
             )
         )
         out["ped_events"] = await _indication_events(PED_FAMILY)
+
+        ped_family = capture(await ac.get(f"/api/families/{PED_FAMILY}"))["json"]
+        out["ped_read"] = ped_family["indications"]
+        held = _saved(ped_family)
+        added = {**held, "indications": [*held["indications"], {"label": "Disorder B", "members": []}]}
+        ped_indications = f"/api/families/{PED_FAMILY}/indications"
+        out["unconfirmed"] = capture(await ac.put(ped_indications, json=added))
+        out["confirmed"] = capture(await ac.put(ped_indications, json={**added, "first_indication_confirmed": True}))
     return out
 
 
@@ -226,3 +239,17 @@ def test_each_change_of_the_indications_is_on_the_clinical_audit_trail(snap: dic
     assert [item["label"] for item in served["after"]["indications"]] == ["Disorder"]
     assert snap["ped"]["status"] == 200, snap["ped"]["text"]
     assert snap["ped_events"] == [("ped_upload", "Indications set by a PED upload: Indication", 0, 1)]
+
+
+def test_a_second_indication_needs_the_confirmation_of_indication_1_s_statuses(snap: dict[str, Any]) -> None:
+    from backend.app.services.family_indication_editor import FIRST_INDICATION_UNCONFIRMED
+
+    assert snap["unconfirmed"]["status"] == 400, snap["unconfirmed"]["text"]
+    assert snap["unconfirmed"]["json"]["detail"] == FIRST_INDICATION_UNCONFIRMED
+    assert snap["confirmed"]["status"] == 200, snap["confirmed"]["text"]
+    (read,) = snap["ped_read"]
+    first, second = snap["confirmed"]["json"]["indications"]
+    # Indication 1 keeps the statuses the PED gave it; the new one lists no member.
+    assert first["members"] == read["members"]
+    assert any(member["clinical_status"] == "affected" for member in first["members"])
+    assert (second["label"], second["members"]) == ("Disorder B", [])

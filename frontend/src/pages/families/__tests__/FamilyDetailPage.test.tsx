@@ -2155,6 +2155,8 @@ describe('FamilyDetailPage', () => {
       project_id: 'p1',
       // The version of the indications the page read: a save from an older one is refused.
       indications_version: 'v1',
+      // Only a second indication beside the family's one confirms indication 1's statuses.
+      first_indication_confirmed: false,
       indications: [
         {
           position: 1,

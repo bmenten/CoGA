@@ -151,13 +151,17 @@ class FamilyIndicationsUpdate(BaseModel):
     them). ``indications_version``: the version of the family's indications the list was made
     from (``FamilyOut.indications_version``); a save made from another is refused, so that it
     never puts back what another save or an import changed since. ``project_id``: the project
-    whose assembly the regions are looked up on, when the family is in several."""
+    whose assembly the regions are looked up on, when the family is in several.
+    ``first_indication_confirmed``: the administrator confirms that indication 1's statuses are
+    those of its disorder, which a save that adds an indication to a family with one needs
+    (``family_indication_editor``)."""
 
     model_config = ConfigDict(extra="forbid")
 
     indications: List[FamilyIndicationUpdate] = Field(default_factory=list)
     indications_version: str = Field(min_length=1, max_length=64)
     project_id: Optional[str] = None
+    first_indication_confirmed: bool = False
 
 
 def indications_version(indications: Sequence[FamilyIndicationOut]) -> str:

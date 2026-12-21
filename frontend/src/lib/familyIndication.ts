@@ -53,6 +53,26 @@ export const membersForIndication = (
   });
 };
 
+/** An indication's members' statuses for its disorder, as the confirmation of indication 1's
+ * lists them: "PROBAND: affected, proven carrier, index; MOTHER: unknown". */
+export const describeIndicationStatuses = (indication: ApiFamilyIndication): string =>
+  indication.members.length
+    ? indication.members
+        .map((member) => {
+          const statuses = [
+            member.clinical_status === 'unknown' ? null : member.clinical_status,
+            member.carrier_status === 'carrier'
+              ? `${member.carrier_type ? `${member.carrier_type} ` : ''}carrier`
+              : member.carrier_status === 'not_carrier'
+                ? 'not a carrier'
+                : null,
+            member.pgt_role === 'affected_parent' ? 'affected parent' : member.pgt_role,
+          ].filter((status): status is string => Boolean(status));
+          return `${member.sample_id}: ${statuses.length ? statuses.join(', ') : 'unknown'}`;
+        })
+        .join('; ')
+    : 'no member listed';
+
 /** The indication editor's form: the indication it edits (`position`, null for a new one), its
  * label, region, model and each member's statuses. */
 export interface IndicationDraft {

@@ -19,7 +19,9 @@ and each embryo's call are **computed** from the phased genotypes and the pedigr
 - the family's **indications**, one per disorder tested for and at most five, which an administrator
   sets on the family page, each with its own **Edit** and **Remove** (an import or a PED upload sets
   them too). The family's only indication starts from the members' own statuses; one added beside
-  another starts with every member unknown, and none then takes the members' own statuses. A save
+  another starts with every member unknown, and none then takes the members' own statuses.
+  Indication 1 keeps the statuses it has, which may be the members' own: adding a second lists
+  them, and the save waits until you confirm that they are those of its disorder. A save
   is made from the indications as the page read them: when another save or an import changed them
   since, it is refused, and the page asks you to reload it and make the change again. Each change
   of the indications, by a save, an import or a PED upload, is on the family's audit trail, and an

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  describeIndicationStatuses,
   indicationDraft,
   indicationNames,
   indicationsWith,
@@ -7,6 +8,7 @@ import {
   membersForIndication,
   newIndicationDraft,
 } from '../familyIndication';
+import type { ApiFamilyIndication } from '../apiTypes';
 import { familyMember } from '../../test/familyMember';
 import { indicationsAt } from '../../test/familyIndication';
 
@@ -203,5 +205,28 @@ describe('familyIndication', () => {
       indications_version: 'v1',
       indications: [kept(SECOND)],
     });
+  });
+
+  it('lists an indication’s members’ statuses for the confirmation of indication 1’s', () => {
+    const member = (sample_id: string, statuses: Partial<ApiFamilyIndication['members'][number]>) => ({
+      sample_id,
+      clinical_status: 'unknown' as const,
+      carrier_status: 'unknown' as const,
+      carrier_type: null,
+      carrier_evidence: {},
+      pgt_role: null,
+      ...statuses,
+    });
+    const [indication] = indicationsAt({ chr: '7', start: 1, end: 2, label: 'CFTR', query: 'CFTR' }, 'AR', [
+      member('FATHER1', { clinical_status: 'affected', pgt_role: 'affected_parent' }),
+      member('MOTHER', { carrier_status: 'carrier', carrier_type: 'proven' }),
+      member('PROBAND', { clinical_status: 'unaffected', carrier_status: 'not_carrier', pgt_role: 'index' }),
+      member('EMB1', {}),
+    ]);
+
+    expect(describeIndicationStatuses(indication)).toBe(
+      'FATHER1: affected, affected parent; MOTHER: proven carrier; PROBAND: unaffected, not a carrier, index; EMB1: unknown',
+    );
+    expect(describeIndicationStatuses({ ...indication, members: [] })).toBe('no member listed');
   });
 });

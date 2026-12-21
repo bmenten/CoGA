@@ -15,6 +15,7 @@ export default function IndicationEditForm({
   draft,
   members,
   busy,
+  canSave,
   onChange,
   onSave,
   onCancel,
@@ -22,6 +23,8 @@ export default function IndicationEditForm({
   draft: IndicationDraft;
   members: ApiFamilyMember[];
   busy: boolean;
+  /** False while a confirmation the save needs is not given. */
+  canSave: boolean;
   onChange: (draft: IndicationDraft) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -169,7 +172,7 @@ export default function IndicationEditForm({
         </table>
       </div>
       <div className="family-roi-edit">
-        <button type="button" onClick={onSave} disabled={busy}>
+        <button type="button" onClick={onSave} disabled={busy || !canSave}>
           Save
         </button>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={busy}>

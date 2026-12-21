@@ -1266,11 +1266,15 @@ export interface FamilyIndicationUpdate {
  * from (``FamilyOut.indications_version``); a save made from another is refused, so that it
  * never puts back what another save or an import changed since. ``project_id``: the project
  * whose assembly the regions are looked up on, when the family is in several.
+ * ``first_indication_confirmed``: the administrator confirms that indication 1's statuses are
+ * those of its disorder, which a save that adds an indication to a family with one needs
+ * (``family_indication_editor``).
  */
 export interface FamilyIndicationsUpdate {
   indications?: FamilyIndicationUpdate[];
   indications_version: string;
   project_id?: string | null;
+  first_indication_confirmed?: boolean;
 }
 
 export interface FamilyInventoryDetailOut {
