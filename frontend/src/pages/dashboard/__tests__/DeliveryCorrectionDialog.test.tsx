@@ -15,15 +15,19 @@ import DeliveryCorrectionDialog from '../DeliveryCorrectionDialog';
 import { PackageFileDialog } from '../DeliveryPackageFiles';
 import {
   changesBetween,
+  newIndication,
   newMember,
   packageJson,
   toForm,
+  withoutMember,
   type PackageDocument,
 } from '../deliveryCorrectionModel';
 
 vi.mock('../../../lib/api', () => ({
   default: { get: vi.fn(), post: vi.fn() },
 }));
+
+type PackageIndications = NonNullable<PackageDocument['family']>['indications'];
 
 // A synthetic PGT package as CoGA keeps it.
 const pkg: PackageDocument = {
@@ -207,12 +211,7 @@ describe('changesBetween', () => {
     };
     const form = toForm(withTwo);
     expect(form.indications).toEqual([
-      {
-        roi: 'CFTR',
-        inheritance_model: 'AR',
-        affected_parents: [],
-        indexes: ['MOTHER', 'FATHER1'],
-      },
+      indications[0],
       { roi: 'HTT', inheritance_model: 'AD', affected_parents: [], indexes: [] },
     ]);
     // An unset list and lists in another order are no change.
@@ -238,46 +237,67 @@ describe('changesBetween', () => {
     ]);
   });
 
-  it('removes only the indication cleared, and does not count an empty one as a change', () => {
-    const second = { roi: 'HTT', inheritance_model: 'AD' };
-    const withFamily = (indications: object[]): PackageDocument => ({
-      ...pkg,
-      family: { family_id: 'FAM001', indications },
-    });
-    const two = withFamily([{ roi: 'CFTR', inheritance_model: 'AR' }, second]);
-    const form = toForm(two);
-    form.indications[1] = { roi: ' ', inheritance_model: '', affected_parents: [], indexes: [] };
-    expect(changesBetween(two, form)).toEqual([
-      {
-        path: ['family', 'indications'],
-        value: [{ roi: 'CFTR', inheritance_model: 'AR' }],
-      },
-    ]);
+  const withIndications = (indications: PackageIndications): PackageDocument => ({
+    ...pkg,
+    family: { family_id: 'FAM001', indications },
+  });
+  const sent = (from: PackageDocument, form: ReturnType<typeof toForm>) =>
+    changesBetween(from, form).find((change) => change.path[1] === 'indications')?.value;
 
-    const emptyFirst = withFamily([{}, second]);
-    expect(changesBetween(emptyFirst, toForm(emptyFirst))).toEqual([]);
+  it('removes an indication whole, with its label and statuses, and keeps one only cleared of its label', () => {
+    const first = { roi: 'CFTR', inheritance_model: 'AR' };
+    const labelled = {
+      label: 'Huntington',
+      roi: 'HTT',
+      inheritance_model: 'AD',
+      members: { FATHER1: { clinical_status: 'affected' } },
+    };
+    const two = withIndications([first, labelled]);
+    const removed = toForm(two);
+    removed.indications.splice(1, 1);
+    expect(sent(two, removed)).toEqual([first]);
+
+    // Cleared of all it states, an indication is removed; one with a label still states that.
+    const cleared = toForm(two);
+    cleared.indications[0] = { ...cleared.indications[0], roi: ' ', inheritance_model: '' };
+    expect(sent(two, cleared)).toEqual([labelled]);
   });
 
-  it("removes a member's statuses in every indication with the member", () => {
+  it('removes an empty indication the package holds, and does not count it as a change by itself', () => {
+    const second = { roi: 'HTT', inheritance_model: 'AD' };
+    const emptyFirst = withIndications([{}, second]);
+    const form = toForm(emptyFirst);
+    expect(changesBetween(emptyFirst, form)).toEqual([]);
+    form.indications.splice(0, 1);
+    expect(sent(emptyFirst, form)).toEqual([second]);
+
+    const onlyEmpty = withIndications([{}]);
+    expect(changesBetween(onlyEmpty, { ...toForm(onlyEmpty), indications: [] })).toEqual([
+      { path: ['family', 'indications'], value: null },
+    ]);
+  });
+
+  it('adds an indication, and leaves out one added and not filled', () => {
+    const form = toForm(pkg);
+    form.indications.push(newIndication());
+    expect(changesBetween(pkg, form)).toEqual([]);
+    form.indications[1].roi = 'HTT';
+    expect(sent(pkg, form)).toEqual([{ inheritance_model: 'AR' }, { roi: 'HTT' }]);
+  });
+
+  it('removes a member with every place the package names it', () => {
     const carrier = { carrier_status: 'carrier' };
-    const listed: PackageDocument = {
-      ...pkg,
-      family: {
-        family_id: 'FAM001',
-        indications: [
-          { roi: 'CFTR', members: { MOTHER: carrier, EMB1: carrier } },
-          { roi: 'HTT', members: { EMB1: carrier } },
-        ],
-      },
-    };
-    const form = toForm(listed);
-    form.members = form.members.filter((member) => member.sample_id !== 'EMB1');
-    expect(changesBetween(listed, form)).toEqual([
+    const listed = withIndications([
+      { roi: 'CFTR', affected_parents: ['MOTHER'], members: { MOTHER: carrier, FATHER1: carrier } },
+      { roi: 'HTT', indexes: ['MOTHER'], members: { MOTHER: carrier } },
+    ]);
+    expect(changesBetween(listed, withoutMember(toForm(listed), 'MOTHER'))).toEqual([
       {
         path: ['family', 'indications'],
-        value: [{ roi: 'CFTR', members: { MOTHER: carrier } }, { roi: 'HTT' }],
+        value: [{ roi: 'CFTR', members: { FATHER1: carrier } }, { roi: 'HTT' }],
       },
-      { path: ['members', 'EMB1'], value: null },
+      { path: ['members', 'MOTHER'], value: null },
+      { path: ['members', 'EMB1', 'mother'], value: null },
     ]);
   });
 
@@ -325,7 +345,7 @@ describe('changesBetween', () => {
       project: '',
       analysis_type: '',
       pregnancy_id: '',
-      indications: [{ roi: '', inheritance_model: '', affected_parents: [], indexes: [] }],
+      indications: [],
       members: [],
       enabled: {},
     });
@@ -570,6 +590,62 @@ describe('DeliveryCorrectionDialog', () => {
                   affected_parents: ['FATHER1'],
                 },
               ],
+            },
+          ],
+        })
+      )
+    );
+  });
+
+  it('shows whom an indication names that is no member, and removes a name, an indication, and adds one', async () => {
+    const withTwo = {
+      ...pkg,
+      family: {
+        family_id: 'FAM001',
+        indications: [
+          { roi: 'CFTR', inheritance_model: 'AR', indexes: ['GHOST'] },
+          { label: 'Huntington', roi: 'HTT', inheritance_model: 'AD' },
+        ],
+      },
+    };
+    vi.mocked(api.get).mockResolvedValue({
+      data: { ...packageOut, package: withTwo },
+    });
+    vi.mocked(api.post).mockResolvedValue({
+      data: { delivery, package: packageOut },
+    });
+    renderDialog();
+    expect(await screen.findByText('Huntington')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove GHOST from indication 1' })
+    );
+    expect(screen.queryByText('GHOST')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove indication 2' }));
+    expect(screen.queryByText('Huntington')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add an indication' }));
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Region of interest (indication 2)' }),
+      { target: { value: 'DMPK' } }
+    );
+    for (let added = 0; added < 3; added += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'Add an indication' }));
+    }
+    // A family has at most five.
+    expect(screen.getByRole('button', { name: 'Add an indication' })).toBeDisabled();
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Reason for the correction' }),
+      { target: { value: 'The indications as the request states them.' } }
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save the correction' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/family-imports/deliveries/id-FAM001/revisions',
+        expect.objectContaining({
+          changes: [
+            {
+              path: ['family', 'indications'],
+              value: [{ roi: 'CFTR', inheritance_model: 'AR' }, { roi: 'DMPK' }],
             },
           ],
         })
