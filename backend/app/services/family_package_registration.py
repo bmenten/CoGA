@@ -65,7 +65,7 @@ from .family_package_provenance import (
 from .family_package_roi import (
     _apply_manifest_indications,
     _keeps_family_roi,
-    roi_conflict_message,
+    indication_conflict_message,
 )
 from .family_package_flags import (
     IMPORT_UNFINISHED_KEY,
@@ -216,11 +216,11 @@ async def _ensure_family_from_ped(
         shared = shared_with_another_analysis(existing.get("metadata"), bundle)
         if shared is not None:
             raise ImportRefused(shared)
-        roi_conflict = await roi_conflict_message(
+        indication_conflict = await indication_conflict_message(
             session, family_id=family_id, bundle=bundle, project_id=resolved_project_id
         )
-        if roi_conflict is not None:
-            raise ImportRefused(roi_conflict)
+        if indication_conflict is not None:
+            raise ImportRefused(indication_conflict)
         # A member the package adds whose sample ID another family holds: refused here, before
         # the family is marked, not when the pedigree takes the members (which would leave the
         # import's datasets flagged as failed).

@@ -10,6 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import canonical_uuid
 from ..schemas import (
     FamilyImportValidationIssue,
+    FamilyIndicationMemberOut,
+    FamilyIndicationOut,
+    FamilyRegionOfInterestOut,
 )
 from .data_scope import normalize_chromosome
 from .family_identifiers import identifier_problem, visible
@@ -21,6 +24,7 @@ from .family_indications import (
     Indication,
     IndicationMember,
     indication_label,
+    read_family_indications,
     takes_members_own_statuses,
     write_family_indications,
 )
@@ -154,9 +158,9 @@ async def manifest_roi_issues(
     return [_issue(MANIFEST_ROI_UNRESOLVED, f"{_roi_not_found(query, number)} {outcome}") for number, query in unresolved]
 
 
-# The issue of a package that names another region of interest than the one a family holding
-# another analysis has (``roi_conflict_message``).
-ROI_CONFLICT = "package_roi_conflict"
+# The issue of a package whose indication states what the indication of that number of a family
+# holding another analysis does not hold (``indication_conflict_message``).
+INDICATION_CONFLICT = "package_indication_conflict"
 
 
 async def _family_roi_rows(session: AsyncSession, family_id: str) -> dict[int, dict[str, Any]]:
@@ -181,7 +185,7 @@ async def _family_roi_rows(session: AsyncSession, family_id: str) -> dict[int, d
 
 async def _keeps_family_roi(session: AsyncSession, *, family_id: str, bundle: FamilyPackageBundle) -> bool:
     """Whether an import of ``bundle`` leaves the family's indications as they are: the family
-    holds another analysis and an indication with a region (``roi_conflict_message``)."""
+    holds another analysis and an indication with a region (``indication_conflict_message``)."""
     if not bundle.manifest.indications:
         return False
     if not await other_analyses_of(session, family_id=family_id, analysis=bundle.manifest.analysis_key):
@@ -189,45 +193,115 @@ async def _keeps_family_roi(session: AsyncSession, *, family_id: str, bundle: Fa
     return bool(await _family_roi_rows(session, family_id))
 
 
-async def roi_conflict_message(
+def _member_differences(
+    indication: ManifestIndication, derived: Mapping[str, Mapping[str, Any]], held: FamilyIndicationOut
+) -> list[str]:
+    """What the package's ``indication`` states or derives (``derived``) for a member that the
+    family's indication ``held`` does not hold: its status, its carrier status, its role (the
+    affected parent, an index). Read as the import would give them (``_indication_members``),
+    over no status of the member's own, so that only what the package itself says is compared."""
+    named = {*indication.members, *derived, *indication.affected_parents, *indication.indexes}
+    held_members = {member.sample_id: member for member in held.members}
+    differences: list[str] = []
+    for stated in _indication_members(indication, base={sample_id: {} for sample_id in sorted(named)}, derived=derived):
+        own = held_members.get(stated.sample_id, FamilyIndicationMemberOut(sample_id=stated.sample_id))
+        name = visible(stated.sample_id)
+        if stated.clinical_status != "unknown" and stated.clinical_status != own.clinical_status:
+            differences.append(f"{name} {stated.clinical_status}, the family's {own.clinical_status}")
+        if stated.carrier_status != "unknown" and (stated.carrier_status, stated.carrier_type) != (
+            own.carrier_status,
+            own.carrier_type,
+        ):
+            differences.append(
+                f"{name} {_carrier_text(stated.carrier_status, stated.carrier_type)}, "
+                f"the family's {_carrier_text(own.carrier_status, own.carrier_type)}"
+            )
+        if stated.pgt_role is not None and stated.pgt_role != own.pgt_role:
+            differences.append(f"{name} {_role_text(stated.pgt_role)}, the family's {_role_text(own.pgt_role)}")
+    return differences
+
+
+def _carrier_text(carrier_status: str, carrier_type: str | None) -> str:
+    return f"{carrier_type} {carrier_status}" if carrier_type else carrier_status
+
+
+def _role_text(role: str | None) -> str:
+    return {"affected_parent": "the affected parent", "index": "an index"}.get(role or "", "no role")
+
+
+def _region_differences(roi: Mapping[str, Any] | None, held: FamilyRegionOfInterestOut | None) -> list[str]:
+    """The region of interest the package's indication names (``roi``, as ``resolve_roi`` found
+    it; None when it names none or it does not resolve), when it is another locus than the family's
+    indication's ``held``."""
+    if roi is None:
+        return []
+    locus = (normalize_chromosome(str(roi["chr"])), int(roi["start"]), int(roi["end"]))
+    if held is not None and locus == (normalize_chromosome(held.chr), held.start, held.end):
+        return []
+    family = "none" if held is None else f"{visible(held.label)}, {held.chr}:{held.start}-{held.end}"
+    return [
+        f"the region of interest {visible(str(roi['query']))} ({roi['chr']}:{roi['start']}-{roi['end']}), "
+        f"the family's {family}"
+    ]
+
+
+def _indication_differences(
+    indication: ManifestIndication,
+    derived: Mapping[str, Mapping[str, Any]],
+    roi: Mapping[str, Any] | None,
+    held: FamilyIndicationOut,
+) -> list[str]:
+    """What the package's ``indication`` states that the family's indication ``held`` does not
+    hold: its region of interest (``_region_differences``), its inheritance model, and its
+    members' statuses and roles (``_member_differences``)."""
+    model = (
+        [f"the inheritance model {indication.inheritance_model}, the family's {held.inheritance_model or 'none'}"]
+        if indication.inheritance_model is not None and indication.inheritance_model != held.inheritance_model
+        else []
+    )
+    return [*_region_differences(roi, held.roi), *model, *_member_differences(indication, derived, held)]
+
+
+async def indication_conflict_message(
     session: AsyncSession, *, family_id: str | None, bundle: FamilyPackageBundle, project_id: str | None
 ) -> str | None:
     """Why a package cannot be imported into the family ``family_id`` that holds another
-    analysis: one of its indications names a region of interest that resolves to another locus
-    than the one the family's indication of that number holds. As a member's known values (the
-    owner's decision of 2026-11-20), a family holding another analysis keeps the indications it
-    has, and a package only gives them to a family without; a package that states another region
-    is refused before anything is written.
-    None when the family holds no other analysis or no region, or the package names none, the
-    same ones, or ones that do not resolve (the import keeps the family's; a delivery's check and
-    a dry run say so, ``manifest_roi_issues``)."""
-    queries = _roi_queries(bundle)
-    if not queries or not family_id or identifier_problem(family_id) is not None:
+    analysis and a region (``_keeps_family_roi``): one of its indications states what the family's
+    indication of that number does not hold, or the family holds no indication of that number. As
+    a member's known values (the owner's decision of 2026-11-20), a family holding another
+    analysis keeps the indications it has, and a package only gives them to a family without; a
+    package that states otherwise is refused before anything is written (the owner's decision of
+    2026-12-21), so that the calls never read an indication other than the one its package states.
+    Compared is what the package states or derives: a region of interest that resolves, an
+    inheritance model, and each member's status, carrier status and role (``_member_differences``);
+    a region that does not resolve is left to the delivery's check and a dry run
+    (``manifest_roi_issues``), and a member the package names no status for is not compared.
+    None when there is no such difference."""
+    if not family_id or identifier_problem(family_id) is not None:
         return None
-    if not await other_analyses_of(session, family_id=family_id, analysis=bundle.manifest.analysis_key):
+    if not await _keeps_family_roi(session, family_id=family_id, bundle=bundle):
         return None
-    held = await _family_roi_rows(session, family_id)
-    if not held:
+    existing = await _fetch_existing_family(session, family_id=family_id)
+    if existing is None:
         return None
+    held = {item.position: item for item in await read_family_indications(session, str(existing["family_uuid"]))}
     assembly_id = await _package_roi_assembly(session, project_id=project_id, family_id=family_id)
-    for number, query in queries:
-        row = held.get(number)
-        if row is None:
-            continue
-        roi = await resolve_roi(session, assembly_id=assembly_id, query=query)
-        if roi is None or (normalize_chromosome(str(roi["chr"])), int(roi["start"]), int(roi["end"])) == (
-            normalize_chromosome(str(row["roi_chr"])),
-            int(row["roi_start"]),
-            int(row["roi_end"]),
-        ):
-            continue
-        return (
-            f"The package names the region of interest {visible(query)} ({roi['chr']}:{roi['start']}-{roi['end']}) "
-            f"for indication {number}, but family '{visible(family_id)}' holds another analysis and the region "
-            f"of its indication {number} is {_roi_text(row)}. A package of one of its analyses does not change "
-            "the family's indications: correct the package's indication (Correct…), or change the indication on "
-            "the family page first."
-        )
+    derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
+    for number, (indication, statuses) in enumerate(zip(bundle.manifest.indications, derived, strict=True), start=1):
+        ours = held.get(number)
+        if ours is None:
+            differences = [f"an indication {number}, which the family does not hold"]
+        else:
+            query = (indication.roi or "").strip()
+            roi = await resolve_roi(session, assembly_id=assembly_id, query=query) if query else None
+            differences = _indication_differences(indication, statuses, roi, ours)
+        if differences:
+            return (
+                f"The package's indication {number} states {'; '.join(differences)}, but family "
+                f"'{visible(family_id)}' holds another analysis and keeps its indications. A package of one of "
+                "its analyses does not change the family's indications: correct the package's indication "
+                "(Correct…), or change the indication on the family page first."
+            )
     return None
 
 
@@ -352,8 +426,8 @@ async def _apply_manifest_indications(
     then say so and name each region cleared (``_region_left_out``); the import puts them in its
     result. A manifest that names no indication leaves the family's indications as they are, as
     does ``keep_family_roi``: the family holds another analysis and a region
-    (``_keeps_family_roi``), which it keeps whatever the manifest names (``roi_conflict_message``
-    refused one that states another before the import began)."""
+    (``_keeps_family_roi``), which it keeps whatever the manifest names (``indication_conflict_message``
+    refused one that states otherwise before the import began)."""
     if keep_family_roi or not bundle.manifest.indications:
         return []
     held = await _family_roi_rows(session, context.family_id)
