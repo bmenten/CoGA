@@ -123,7 +123,7 @@ def test_an_indication_change_refreshes_the_lineage(admin_client) -> None:
     monkeypatch.setattr(families_router, "update_family_indications_for_admin", fake_save)
 
     response = client.put(
-        "/api/families/FAM1/indications", json={"indications": [{"label": "CFTR", "roi_query": "CFTR"}]}
+        "/api/families/FAM1/indications", json={"indications": [{"label": "CFTR", "roi_query": "CFTR"}], "indications_version": "v1"}
     )
 
     assert response.status_code == 200
@@ -139,7 +139,7 @@ def test_an_indication_change_that_fails_schedules_nothing(admin_client) -> None
     monkeypatch.setattr(families_router, "update_family_indications_for_admin", refused)
 
     response = client.put(
-        "/api/families/FAM1/indications", json={"indications": [{"label": "X", "roi_query": "NOTAGENE"}]}
+        "/api/families/FAM1/indications", json={"indications": [{"label": "X", "roi_query": "NOTAGENE"}], "indications_version": "v1"}
     )
 
     assert response.status_code == 404

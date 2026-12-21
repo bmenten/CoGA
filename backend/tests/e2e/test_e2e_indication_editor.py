@@ -1,0 +1,177 @@
+"""The indication editor saves the list it read, and only that (E2E).
+
+The editor saves the family's whole list of indications as the family page read it, with the
+version it read (``FamilyOut.indications_version``):
+
+* A save made from another version is refused (409) and changes nothing: another save or an
+  import changed the indications since the list was read, and the save would put back what they
+  changed.
+* A member's removal leaves its row inactive (``family_members.active``), and its statuses for an
+  indication (``family_indication_members``) with it. A save names only the family's active
+  members, so the family's indications list only those (``family_indications._READ_MEMBERS``):
+  the editor never sends the removed member back, and its next save drops the member's row.
+
+Over the real API (an in-process ``httpx.ASGITransport`` client), Postgres and ClickHouse, on a
+family of four built with the Family Builder (synthetic IDs):
+
+* an indication lists the father as its affected parent, the proband as its index and the sibling
+  as unaffected (``PUT /api/families/{family}/indications``);
+* a second save made from the family as it was read before that one is refused (409);
+* the sibling is removed (``PUT /api/families/{family}/structure``);
+* the family's indication then lists the father and the proband only, and saving the list the
+  family page read stores it (200), leaving no row of the sibling's.
+
+Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+
+from backend.tests.e2e._harness import capture, ensure_postgres_schema
+
+pytestmark = pytest.mark.integration
+
+# IDs no other test uses: a sample ID is unique across families.
+FAMILY = "FAMINDREM01"
+FATHER, MOTHER, PROBAND, SIBLING = "INDREMFATHER01", "INDREMMOTHER01", "INDREMPROBAND01", "INDREMSIB01"
+
+
+async def _rows() -> list[tuple[str, bool]]:
+    """Each member a row of the family's indications names, and whether the family holds it."""
+    from backend.app.core.postgres import get_postgres_sessionmaker
+
+    async with get_postgres_sessionmaker()() as session:
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT s.sample_id, fm.active FROM family_indication_members m "
+                    "JOIN samples s ON s.id = m.sample_id "
+                    "JOIN family_members fm ON fm.family_id = m.family_id AND fm.sample_id = m.sample_id "
+                    "JOIN families f ON f.id = m.family_id WHERE f.family_id = :family_id ORDER BY 1"
+                ),
+                {"family_id": FAMILY},
+            )
+        ).all()
+    return [(str(sample_id), bool(active)) for sample_id, active in rows]
+
+
+def _saved(family: dict[str, Any]) -> dict[str, Any]:
+    """The family's indications as the editor saves them unchanged (``heldEntry``)."""
+    keys = ("sample_id", "clinical_status", "carrier_status", "carrier_type", "pgt_role")
+    return {
+        "indications_version": family["indications_version"],
+        "indications": [
+            {
+                "position": indication["position"],
+                "label": indication["label"],
+                "roi_query": indication["roi_query"],
+                "inheritance_model": indication["inheritance_model"],
+                "members": [{key: member[key] for key in keys} for member in indication["members"]],
+            }
+            for indication in family["indications"]
+        ]
+    }
+
+
+async def _collect() -> dict[str, Any]:
+    from httpx import ASGITransport, AsyncClient
+
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.main import app
+    from backend.tests.e2e import _harness
+
+    await ensure_postgres_schema()
+    async with get_postgres_sessionmaker()() as session:
+        _admin, project_id, _assembly_id = await _harness.ensure_e2e_project(session)
+
+    out: dict[str, Any] = {}
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://e2e") as ac:
+        token = await _harness.login_admin_token(ac)
+        ac.headers["Authorization"] = f"Bearer {token}"
+        # overwrite: a second run against the same database starts from the same family.
+        out["created"] = capture(
+            await ac.post(
+                "/api/ped/manual",
+                params={"overwrite": "true"},
+                json={
+                    "family_id": FAMILY,
+                    "project_id": project_id,
+                    "members": [
+                        {"sample_id": FATHER, "sex": "male"},
+                        {"sample_id": MOTHER, "sex": "female"},
+                        {"sample_id": PROBAND, "sex": "female", "father_id": FATHER, "mother_id": MOTHER, "is_proband": True},
+                        {"sample_id": SIBLING, "sex": "male", "father_id": FATHER, "mother_id": MOTHER},
+                    ],
+                },
+            )
+        )
+        indications = f"/api/families/{FAMILY}/indications"
+        read_before = capture(await ac.get(f"/api/families/{FAMILY}"))["json"]
+        out["set"] = capture(
+            await ac.put(
+                indications,
+                json={
+                    "indications_version": read_before["indications_version"],
+                    "indications": [
+                        {
+                            "label": "Disorder",
+                            "inheritance_model": "AD",
+                            "members": [
+                                {"sample_id": FATHER, "clinical_status": "affected", "pgt_role": "affected_parent"},
+                                {"sample_id": PROBAND, "clinical_status": "affected", "pgt_role": "index"},
+                                {"sample_id": SIBLING, "clinical_status": "unaffected"},
+                            ],
+                        }
+                    ]
+                },
+            )
+        )
+        # Another editor opened before the save above: its list is the one that save replaced.
+        out["stale"] = capture(await ac.put(indications, json={**_saved(read_before), "indications": []}))
+        out["after_stale"] = capture(await ac.get(f"/api/families/{FAMILY}"))["json"]["indications"]
+        out["removed"] = capture(
+            await ac.put(f"/api/families/{FAMILY}/structure", json={"remove_members": [SIBLING]})
+        )
+        out["rows_after_removal"] = await _rows()
+        family = capture(await ac.get(f"/api/families/{FAMILY}"))["json"]
+        out["read"] = family["indications"]
+        out["saved"] = capture(await ac.put(indications, json=_saved(family)))
+        out["rows_after_save"] = await _rows()
+    return out
+
+
+@pytest.fixture(scope="module")
+def snap() -> dict[str, Any]:
+    from backend.tests.e2e import _harness
+
+    return _harness.run_async(_collect)
+
+
+def test_a_save_made_from_indications_another_save_changed_since_is_refused(snap: dict[str, Any]) -> None:
+    assert snap["set"]["status"] == 200, snap["set"]["text"]
+    assert snap["stale"]["status"] == 409, snap["stale"]["text"]
+    assert "changed since they were read" in snap["stale"]["json"]["detail"]
+    # The refused save cleared nothing.
+    assert snap["after_stale"] == snap["set"]["json"]["indications"]
+
+
+def test_the_family_s_indication_lists_only_the_members_it_holds(snap: dict[str, Any]) -> None:
+    for name in ("created", "set", "removed"):
+        assert snap[name]["status"] == 200, (name, snap[name]["text"])
+    # The removed member's row is still there, its member inactive: the reader leaves it out.
+    assert (SIBLING, False) in snap["rows_after_removal"]
+    (indication,) = snap["read"]
+    assert [member["sample_id"] for member in indication["members"]] == [FATHER, PROBAND]
+
+
+def test_the_editor_saves_the_list_it_read_after_a_member_s_removal(snap: dict[str, Any]) -> None:
+    assert snap["saved"]["status"] == 200, snap["saved"]["text"]
+    assert snap["rows_after_save"] == [(FATHER, True), (PROBAND, True)]
+    (indication,) = snap["saved"]["json"]["indications"]
+    statuses = {member["sample_id"]: (member["clinical_status"], member["pgt_role"]) for member in indication["members"]}
+    assert statuses == {FATHER: ("affected", "affected_parent"), PROBAND: ("affected", "index")}

@@ -1,9 +1,11 @@
 """Families, members, relationships, pedigree structure and family statuses."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+import hashlib
+import json
+from typing import Any, Dict, List, Literal, Optional, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from .auth import (
     UserRefOut,
@@ -146,13 +148,22 @@ class FamilyIndicationUpdate(BaseModel):
 
 class FamilyIndicationsUpdate(BaseModel):
     """The family's whole list of indications, saved in one transaction (an empty list removes
-    them). ``project_id``: the project whose assembly the regions are looked up on, when the
-    family is in several."""
+    them). ``indications_version``: the version of the family's indications the list was made
+    from (``FamilyOut.indications_version``); a save made from another is refused, so that it
+    never puts back what another save or an import changed since. ``project_id``: the project
+    whose assembly the regions are looked up on, when the family is in several."""
 
     model_config = ConfigDict(extra="forbid")
 
     indications: List[FamilyIndicationUpdate] = Field(default_factory=list)
+    indications_version: str = Field(min_length=1, max_length=64)
     project_id: Optional[str] = None
+
+
+def indications_version(indications: Sequence[FamilyIndicationOut]) -> str:
+    """The version of a family's indications as they are read: the SHA-256 of their JSON."""
+    payload = json.dumps([indication.model_dump(mode="json") for indication in indications], sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 class FamilyStatusRef(BaseModel):
@@ -243,6 +254,12 @@ class FamilyOut(ApiDocumentModel):
     # records (package_changed_after_import.py). Empty: each as imported, or the family was not
     # imported from a delivery.
     package_source_changes: List[FamilyPackageSourceChangeOut] = Field(default_factory=list)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def indications_version(self) -> str:
+        """The version of ``indications`` an indication save names (``FamilyIndicationsUpdate``)."""
+        return indications_version(self.indications)
 
 
 # The orders the family catalogue lists families in (``GET /families``): by family ID, by the

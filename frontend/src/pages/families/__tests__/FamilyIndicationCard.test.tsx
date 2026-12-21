@@ -34,10 +34,13 @@ const indication = (position: number, label: string, chr: string): ApiFamilyIndi
   position,
 });
 
-const family = (indications: ApiFamilyIndication[]): Pick<ApiFamilyRecord, 'family_id' | 'members' | 'indications'> => ({
+const family = (
+  indications: ApiFamilyIndication[],
+): Pick<ApiFamilyRecord, 'family_id' | 'members' | 'indications' | 'indications_version'> => ({
   family_id: 'F1',
   members: [MOTHER, FATHER],
   indications,
+  indications_version: 'v1',
 });
 
 const renderCard = (indications: ApiFamilyIndication[]) =>
@@ -117,7 +120,7 @@ describe('FamilyIndicationCard with several indications', () => {
     expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
     expect(savedList()).toEqual([
       expect.objectContaining({ position: 1, label: 'GENE1', inheritance_model: 'AR' }),
-      expect.objectContaining({ position: 2, label: 'GENE2', inheritance_model: 'XLR' }),
+      expect.objectContaining({ position: 2, label: '', inheritance_model: 'XLR' }),
     ]);
   });
 

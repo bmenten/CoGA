@@ -19,8 +19,11 @@ and each embryo's call are **computed** from the phased genotypes and the pedigr
 - the family's **indications**, one per disorder tested for and at most five, which an administrator
   sets on the family page, each with its own **Edit** and **Remove** (an import or a PED upload sets
   them too). The family's only indication starts from the members' own statuses; one added beside
-  another starts with every member unknown, and none then takes the members' own statuses. Each
-  indication has:
+  another starts with every member unknown, and none then takes the members' own statuses. A save
+  is made from the indications as the page read them: when another save or an import changed them
+  since, it is refused, and the page asks you to reload it and make the change again. A member
+  removed from the family is no longer listed. A label left blank is the region's gene, and a label
+  that is the region's gene follows the region when you change it. Each indication has:
   - the **affected and carrier status** of the members for the indication's disorder, which can
     differ from the statuses in the *Family members* table: a member the indication does not list is
     unknown for it;

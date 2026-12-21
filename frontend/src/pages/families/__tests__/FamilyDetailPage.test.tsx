@@ -78,6 +78,7 @@ vi.mock('../../../lib/api', () => ({
               start: 43044295,
               end: 43125482,
             }),
+            indications_version: 'v1',
           },
         });
       }
@@ -2152,10 +2153,13 @@ describe('FamilyDetailPage', () => {
     expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
     expect(api.put).toHaveBeenCalledWith('/families/F1/indications', {
       project_id: 'p1',
+      // The version of the indications the page read: a save from an older one is refused.
+      indications_version: 'v1',
       indications: [
         {
           position: 1,
-          label: 'GENE1',
+          // GENE1 was the label its region gave it: the save names it by the new region.
+          label: '',
           roi_query: 'BRCA2',
           inheritance_model: 'AR',
           members: [

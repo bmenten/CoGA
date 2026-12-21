@@ -80,11 +80,15 @@ _READ_INDICATIONS = text(
     """
 )
 
+# The members an indication lists are the family's active ones: a member the family no longer
+# holds (``family_members.active`` false) is not listed, so the indication editor, which saves
+# the list it read, never names it, and its next save drops its row.
 _READ_MEMBERS = text(
     """
     SELECT m.indication_id::text AS indication_id, s.sample_id, m.clinical_status, m.carrier_status,
            m.carrier_type, m.carrier_evidence, m.pgt_role
     FROM family_indication_members m
+    JOIN family_members fm ON fm.family_id = m.family_id AND fm.sample_id = m.sample_id AND fm.active
     JOIN samples s ON s.id = m.sample_id
     WHERE m.family_id = CAST(:family_uuid AS uuid)
     ORDER BY s.sample_id

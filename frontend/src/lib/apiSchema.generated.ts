@@ -1262,11 +1262,14 @@ export interface FamilyIndicationUpdate {
 
 /**
  * The family's whole list of indications, saved in one transaction (an empty list removes
- * them). ``project_id``: the project whose assembly the regions are looked up on, when the
- * family is in several.
+ * them). ``indications_version``: the version of the family's indications the list was made
+ * from (``FamilyOut.indications_version``); a save made from another is refused, so that it
+ * never puts back what another save or an import changed since. ``project_id``: the project
+ * whose assembly the regions are looked up on, when the family is in several.
  */
 export interface FamilyIndicationsUpdate {
   indications?: FamilyIndicationUpdate[];
+  indications_version: string;
   project_id?: string | null;
 }
 
@@ -1394,6 +1397,8 @@ export interface FamilyOut {
   read_only: boolean;
   can_sign_out: boolean;
   package_source_changes: FamilyPackageSourceChangeOut[];
+  /** The version of ``indications`` an indication save names (``FamilyIndicationsUpdate``). */
+  indications_version: string;
 }
 
 /** A package folder under the import roots that can be added to Deliveries by hand. */
