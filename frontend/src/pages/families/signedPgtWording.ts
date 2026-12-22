@@ -162,7 +162,7 @@ export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_f
     `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${maximum} off one homolog (or two either side of one crossover), over at least ${markers} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. ` +
     `Nor was one whose markers within ${(flank / 1000).toLocaleString()} kb of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI. ` +
     "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
-    'The members the disease haplotype was read from were held to the same, on the sides it rests on: where one failed, no disease haplotype was resolved and no embryo was called.'
+    'The members the disease haplotype was read from were held to the same, each on the side where it was read from them: where one failed, no disease haplotype was resolved and no embryo was called.'
   );
 };
 
@@ -217,14 +217,23 @@ export const describePgtInputs = (analysis: PgtAnalysisOut): string => {
 export const describeRoiSpan = (roi: Pick<PgtRegionOfInterestOut, 'chrom' | 'start' | 'end'>): string =>
   `${roi.chrom}:${roi.start.toLocaleString()}–${roi.end.toLocaleString()}`;
 
-/** The members' statuses the disease haplotype was inferred from: "FATHER (father, affected)". */
+/** The members' statuses the disease haplotype was inferred from: "FATHER (the embryos’ father, affected)".
+ * What is not recorded of a parent counts for the calls too, so it is said. */
 export const describePgtMembers = (members: PgtMemberOut[]): string | null =>
   members.length
     ? members
         .map((member) => {
           const status = [
-            member.role,
-            member.affected ? 'affected' : null,
+            member.parent_side
+              ? `the embryos’ ${member.parent_side === 'paternal' ? 'father' : 'mother'}`
+              : member.role,
+            member.affected
+              ? 'affected'
+              : member.parent_side
+                ? member.clinical_status === 'unaffected'
+                  ? 'unaffected'
+                  : 'status not recorded'
+                : null,
             member.carrier_status === 'carrier'
               ? `${member.carrier_type ? `${member.carrier_type} ` : ''}carrier`
               : member.carrier_status === 'not_carrier'

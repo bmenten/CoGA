@@ -13,6 +13,7 @@ import {
   type HaplotypeSampleLike,
   type HaplotypeSegmentLike,
 } from './haplotypeRisk';
+import type { HaplotypeSample } from './apiSchema.generated';
 import { segregationStateLabel } from './embryoSegregation';
 import { formatChromosomeLabel } from './chromosomes';
 
@@ -53,7 +54,8 @@ export interface IndicationRisk {
  * The member's risk at each indication whose ROI lies on a chromosome the track draws, each read
  * at its own ROI under its own model, with its own members' statuses. An indication without an
  * ROI, or without a model the haplotypes trace, is read nowhere (`riskLocus`). A member the
- * indication does not list is unknown for it.
+ * indication does not list is unknown for it. The samples name the embryos' parents, whose
+ * statuses count for the homologs of their side.
  *
  * The state is uninformative where the track has no blocks of the member, where the blocks are
  * outdated or the disease haplotype is withheld (no disease haplotype is resolved from them: the
@@ -71,25 +73,27 @@ export const readIndicationRisks = ({
   indications: readonly TrackIndication[];
   /** The chromosomes the track draws. */
   chroms: readonly string[];
-  samples: HaplotypeSampleLike[];
+  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side'>)[];
   /** The track's member: its sample, role and sex. */
   member: HaplotypeMemberLike;
   hasSegments: boolean;
   blocksOutdated: boolean;
 }): IndicationRisk[] => {
   const drawn = new Set(chroms.map(normalizeHaplotypeChrom));
+  const parentSides = new Map(samples.map(({ sample, parent_side }) => [sample, parent_side]));
   return indications.flatMap((indication) => {
     const region = riskLocus(indication.region, indication.inheritanceModel);
     if (!region || !drawn.has(normalizeHaplotypeChrom(region.chr))) return [];
     const withheld = indication.diseaseHaplotypeWithheld;
+    const members = indication.members.map((listed) => ({ ...listed, parent_side: parentSides.get(listed.sample_id) }));
     const model = inferDiseaseHaplotypes({
       samples: blocksOutdated || withheld !== null ? [] : samples,
-      members: indication.members,
+      members,
       inheritanceModel: indication.inheritanceModel,
       region,
     });
     const uncalledWarning = withheld ?? indication.uncalled.get(member.sample_id) ?? null;
-    const assessed = indication.members.find((listed) => listed.sample_id === member.sample_id) ?? member;
+    const assessed = members.find((listed) => listed.sample_id === member.sample_id) ?? member;
     const state =
       hasSegments && !blocksOutdated && !uncalledWarning
         ? interpretSampleHaplotypeRisk({ model, samples, member: assessed, region })

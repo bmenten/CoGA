@@ -44,10 +44,15 @@ class PgtWindowOut(BaseModel):
 
 
 class PgtMemberOut(BaseModel):
-    """A member as the disease-haplotype inference read it: its role, sex and statuses."""
+    """A member as the disease-haplotype inference read it: its role, sex and statuses, and
+    whether it is the embryos' father or mother."""
 
     sample: str
     role: Optional[str] = None
+    # The side whose homologs are this member's own: paternal for the embryos' father, maternal
+    # for their mother (each sample of theirs). None for everyone else: a grandparent's role is
+    # father or mother too.
+    parent_side: Optional[PgtParentSide]
     sex: Optional[str] = None
     affected: bool = False
     clinical_status: Optional[str] = None
@@ -159,6 +164,12 @@ class PgtEmbryoOut(BaseModel):
     # Uninformative because the embryo's own haplotype does not cover the ROI on a parental
     # side the call needs (missing data), not because no disease haplotype was resolved.
     roi_not_covered: bool = False
+    # Uninformative because the call needs these parental sides clear of the disease, and nothing
+    # says that a homolog there other than the disease haplotype is: under a recessive model a side
+    # no disease haplotype was resolved on; under X-linked recessive also the mother's with one,
+    # where she is affected or it was read from affected females only
+    # (``pgt_embryo_calls.DiseaseModel.undecided_sides``).
+    undecided_sides: List[PgtParentSide] = Field(default_factory=list)
     sex_dependent: Optional[PgtSexDependentCallOut] = None
     inherited: List[PgtInheritedHaplotypeOut] = Field(default_factory=list)
     # Where the embryo's blocks change inside the ROI or within the recombination flank.
@@ -195,7 +206,7 @@ class PgtGatedMemberOut(BaseModel):
     sample: str
     # The member's phasing QC at the ROI, counted as an embryo's.
     qc: PgtEmbryoQcOut
-    # As ``PgtEmbryoOut``'s, on the sides the disease haplotype rests on.
+    # As ``PgtEmbryoOut``'s, on the sides where the disease haplotype is read from the member.
     mixed_homologs: List[PgtParentSide] = Field(default_factory=list)
     markers_off_block: List[PgtParentSide] = Field(default_factory=list)
     sides_without_markers: List[PgtParentSide] = Field(default_factory=list)

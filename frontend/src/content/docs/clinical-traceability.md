@@ -233,7 +233,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - for each indication: its ROI, the inheritance model, the members' statuses it lists and the
     disease haplotype;
   - for each embryo there: its call, the haplotypes it inherited at the ROI, and its warnings (missing
-    data, an unrecorded sex, a recombination or a parent's phase correction near the ROI);
+    data, a parent's homolog the statuses leave open, an unrecorded sex, a recombination or a parent's
+    phase correction near the ROI);
   - its QC over the ROI and 1 Mb on each side (informative sites, Mendelian error rate and the markers
     on each flank), and that QC's verdict against the thresholds in force: met; not met, with each
     measure, its value and its threshold; or not counted. The thresholds are recorded with it;

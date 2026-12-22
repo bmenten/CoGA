@@ -678,6 +678,7 @@ describe('a negative call needs the member\'s own haplotype across the ROI', () 
           state: 'affected_or_at_risk',
           roiNotCovered: false,
           sexDependent: { ifMale: 'affected_or_at_risk', ifFemale: 'carrier' },
+          undecidedSides: [],
         });
       });
 
@@ -696,10 +697,25 @@ describe('a negative call needs the member\'s own haplotype across the ROI', () 
 
       it('is uninformative, not a carrier or unaffected, when the calls differ and neither is at risk', () => {
         // An affected father's X: a daughter inherits it (a carrier), a son does not.
-        const father: HaplotypeMemberLike = { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' };
+        const father: HaplotypeMemberLike = {
+          sample_id: 'FATHER',
+          role: 'father',
+          parent_side: 'paternal',
+          affected: true,
+          sex: 'male',
+        };
+        // Recorded as no carrier, so that her side is clear.
+        const mother: HaplotypeMemberLike = {
+          sample_id: 'MOTHER',
+          role: 'mother',
+          parent_side: 'maternal',
+          clinical_status: 'unaffected',
+          carrier_status: 'not_carrier',
+          sex: 'female',
+        };
         const fromAffectedFather = (segments: Seg[]) =>
           assess(
-            [father, embryo],
+            [father, mother, embryo],
             [
               { sample: 'FATHER', segments: [xBlock(0, 100, '1', '0')] },
               { sample: 'EMBRYO', segments },
@@ -709,12 +725,14 @@ describe('a negative call needs the member\'s own haplotype across the ROI', () 
           state: 'uninformative',
           roiNotCovered: false,
           sexDependent: { ifMale: 'unaffected_non_carrier', ifFemale: 'carrier' },
+          undecidedSides: [],
         });
         // No paternal X seen: a daughter's call has no data, a son's needs none.
         expect(fromAffectedFather([xBlock(0, 100, '?', '0')])).toEqual({
           state: 'uninformative',
           roiNotCovered: false,
           sexDependent: { ifMale: 'unaffected_non_carrier', ifFemale: 'uninformative' },
+          undecidedSides: [],
         });
       });
 
@@ -847,6 +865,8 @@ interface ParityCall {
   state: HaplotypeRiskState;
   roi_not_covered: boolean;
   sex_dependent: { if_male: HaplotypeRiskState; if_female: HaplotypeRiskState } | null;
+  /** Left out where there is none, as the model's. */
+  undecided_sides?: string[];
 }
 
 /** What a case, or an indication of one, answers: the disease haplotypes and each call. */
@@ -855,7 +875,12 @@ interface ParityAnswer {
   region: HaplotypeRiskRegion;
   /** Members called but not read by the disease-haplotype inference. */
   assessed_only?: HaplotypeMemberLike[];
-  model: { mode: string; informative: boolean; signatures: { origin: string; value: string; kind: string }[] };
+  model: {
+    mode: string;
+    informative: boolean;
+    signatures: { origin: string; value: string; kind: string }[];
+    undecided_sides?: string[];
+  };
   calls: Record<string, ParityCall>;
 }
 
@@ -876,7 +901,12 @@ interface ParityIndicationCase {
 
 const expectAnswers = (samples: HaplotypeSampleLike[], members: HaplotypeMemberLike[], entry: ParityAnswer) => {
   const model = inferDiseaseHaplotypes({ samples, members, inheritanceModel: entry.inheritance_model, region: entry.region });
-  expect({ mode: model.mode, informative: model.informative, signatures: model.signatures }).toEqual(entry.model);
+  expect({
+    mode: model.mode,
+    informative: model.informative,
+    signatures: model.signatures,
+    undecided_sides: model.undecidedSides,
+  }).toEqual({ undecided_sides: [], ...entry.model });
   const bySample = new Map([...members, ...(entry.assessed_only ?? [])].map((member) => [member.sample_id, member]));
   Object.entries(entry.calls).forEach(([sample, expected]) => {
     const member = bySample.get(sample);
@@ -887,9 +917,10 @@ const expectAnswers = (samples: HaplotypeSampleLike[], members: HaplotypeMemberL
         state: out.state,
         roi_not_covered: out.roiNotCovered,
         sex_dependent: out.sexDependent ? { if_male: out.sexDependent.ifMale, if_female: out.sexDependent.ifFemale } : null,
+        undecided_sides: out.undecidedSides,
       },
       sample,
-    ).toEqual(expected);
+    ).toEqual({ undecided_sides: [], ...expected });
   });
 };
 

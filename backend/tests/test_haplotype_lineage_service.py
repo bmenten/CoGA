@@ -13,6 +13,7 @@ import pytest
 
 from backend.app.services import bed_service, haplotype_lineage_service, haplotype_view_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, IndicationLocus
+from backend.app.services.haplotype_pedigree import core_parent_sides
 from backend.app.services.haplotype_lineage_service import (
     GREY,
     MATERNAL,
@@ -183,6 +184,15 @@ def test_identify_core_of_a_mother_sampled_twice_reads_the_sample_holding_the_da
     # Neither or both hold data: the sample most embryos name.
     assert identify_core(pedigree).mother == "M"
     assert identify_core(pedigree, holding={"F", "M", "M2"}).mother == "M"
+
+
+def test_the_core_parents_sides_name_each_sample_of_theirs_and_no_grandparent():
+    members, rels = _mother_sampled_twice()
+    grandparent = [*members, _member("GM", "mother")], [*rels, _parent_child("GM", "F", "mother")]
+    assert core_parent_sides(build_pedigree(*grandparent)) == {"F": "paternal", "M": "maternal", "M2": "maternal"}
+    # The embryos' mother is a donor nobody recorded.
+    donor = build_pedigree([_member("F", "father"), _member("E1", "embryo")], [_parent_child("F", "E1", "father")])
+    assert core_parent_sides(donor) == {"F": "paternal"}
 
 
 def test_identify_core_reads_the_sample_holding_the_data_though_no_embryo_names_it():

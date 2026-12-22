@@ -679,20 +679,21 @@ analysis at each of the family's indications, the object the family page reads i
     side);
   - its inheritance model (none is assumed: without one, or with one the haplotypes do not trace,
     mitochondrial, no embryo is called);
-  - each member's role, sex, and affected and carrier status for the indication, from which the
-    disease haplotype is inferred (a member the indication does not list is unknown, never read
-    from `family_members`), and the disease haplotype(s) found at the ROI (side, homolog, kind) or
-    that none was;
-  - the members the disease haplotype is read from whose markers at the ROI, on a side it rests
-    on, fail a gate below (`gated_members`, each with its phasing QC and the gates it fails):
+  - each member's role, sex, whether it is the embryos' father or mother (`parent_side`), and
+    affected and carrier status for the indication, from which the disease haplotype is inferred (a
+    member the indication does not list is unknown, never read from `family_members`), and the
+    disease haplotype(s) found at the ROI (side, homolog, kind) or that none was;
+  - the members the disease haplotype is read from whose markers at the ROI, on the side where it is
+    read from them, fail a gate below (`gated_members`, each with its phasing QC and the gates it fails):
     with any, no disease haplotype is resolved and no embryo is called;
   - the parents' phase corrections near the ROI;
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
     uninformative; none when the indication has no ROI or no blocks were read there); whether an
-    uninformative call is due to its own missing data at the ROI; both calls when an X-linked
-    recessive call depends on an unrecorded sex; the homologs it carries at the ROI with their
-    blocks' extent; and the block boundaries inside the ROI or within 250 kb of it
-    (recombinations);
+    uninformative call is due to its own missing data at the ROI; the parents' sides on which the
+    statuses do not say that its homolog is free of the disease (`undecided_sides`), which leave it
+    uninformative; both calls when an X-linked recessive call depends on an unrecorded sex; the
+    homologs it carries at the ROI with their blocks' extent; and the block boundaries inside the
+    ROI or within 250 kb of it (recombinations);
   - per embryo, its phasing QC at the ROI, counted over the same window as the ROI marker review:
     informative sites, Mendelian errors and their rate, the sites read on each parent's side (in
     all and on each ROI flank), the share of each side's markers off one homolog, or two either
@@ -1755,9 +1756,9 @@ anchors can be deleted without trace unless a copy is kept outside the database.
     judge there. On a father's one X, which no marker can show, his daughter's informative sites
     count instead. Nor is an embryo called whose QC was not counted.
   - **Gate: the members the disease haplotype is read from.** Each child it is read from is held to
-    these gates, on the sides it rests on (`pgt_analysis._gated_members`). Where one fails any,
-    no disease haplotype is resolved and no embryo is called at that indication: the record names
-    the member and why.
+    these gates, each on the side where it is read from them (`pgt_analysis._gated_members`). Where
+    one fails any, no disease haplotype is resolved and no embryo is called at that indication: the
+    record names the member and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of
     `services/pgt_embryo_qc.py` (at least 50 informative sites, a Mendelian error rate of at most
     2 %, at least 6 markers on each flank of the ROI on each parental side the call reads) carries

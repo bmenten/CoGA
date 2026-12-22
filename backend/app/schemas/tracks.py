@@ -43,6 +43,10 @@ class HaplotypeSegment(BaseModel):
 
 class HaplotypeSample(BaseModel):
     sample: str
+    # The side whose homologs the lanes name after this member: paternal for the father of the
+    # family's children (a PGT family's embryos), maternal for their mother, each sample of
+    # theirs. None for everyone else: a grandparent's role is father or mother too.
+    parent_side: Optional[Literal["paternal", "maternal"]]
     segments: List[HaplotypeSegment] = Field(default_factory=list)
 
 

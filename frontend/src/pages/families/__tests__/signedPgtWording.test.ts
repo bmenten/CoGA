@@ -49,7 +49,12 @@ describe('the PGT embryo results as worded', () => {
       "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.",
     );
     expect(describePgtMembers(indication.members)).toBe(
-      'E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier)',
+      'E1 (embryo), E2 (embryo), E3 (embryo), FATHER (the embryos’ father, affected), INDEX (proband, affected), MOTHER (the embryos’ mother, unaffected, not a carrier)',
+    );
+    // A parent's status counts for the calls where none is recorded too.
+    const mother = indication.members.find((member) => member.parent_side === 'maternal')!;
+    expect(describePgtMembers([{ ...mother, clinical_status: 'unknown', carrier_status: null }])).toBe(
+      'MOTHER (the embryos’ mother, status not recorded)',
     );
     expect(describePgtInputs(analysis)).toBe(
       'the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER)',
@@ -105,7 +110,7 @@ describe('the PGT embryo results as worded', () => {
       "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. " +
         'Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI. ' +
         "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
-        'The members the disease haplotype was read from were held to the same, on the sides it rests on: where one failed, no disease haplotype was resolved and no embryo was called.',
+        'The members the disease haplotype was read from were held to the same, each on the side where it was read from them: where one failed, no disease haplotype was resolved and no embryo was called.',
     );
   });
 

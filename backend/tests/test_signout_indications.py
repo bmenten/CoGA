@@ -47,8 +47,22 @@ def _indication(position: int, label: str, *, region: bool = True, model: str | 
         ),
         "inheritance_model": model,
         "members": [
-            {"sample": "MOTHER", "role": "mother", "sex": "female", "affected": True, "clinical_status": "affected"},
-            {"sample": "EMB1", "role": "embryo", "sex": None, "affected": False, "clinical_status": "unknown"},
+            {
+                "sample": "MOTHER",
+                "role": "mother",
+                "parent_side": "maternal",
+                "sex": "female",
+                "affected": True,
+                "clinical_status": "affected",
+            },
+            {
+                "sample": "EMB1",
+                "role": "embryo",
+                "parent_side": None,
+                "sex": None,
+                "affected": False,
+                "clinical_status": "unknown",
+            },
         ],
         "embryos": [],
     }

@@ -5028,11 +5028,13 @@
   "title": "Haplotype segregation (PGT)",
   "summary": "Follow the parental haplotypes through the family to see which embryos inherited the disease haplotype — and when not to trust the call.",
   "quickLinks": [],
-  "text": "TheHaplotypestrack(chromosomeviewandgenomeoverview)isCoGA'sPGTtool.Itcolourseachperson'stwohaplotypesbytheparentalhomologtheydescendfrom,findsthehaplotypethatcarriesthediseaseallele,andcallseachembryofromit.WhatthefamilyneedsPhasedimputedgenotypes(GLIMPSE2)forthecouple,theembryosandtherelativesyouwantcoloured.Acorrectpedigree,includingthegrandparents,whoanchorthediseasehaplotype.Anaffectedauntorunclehelpsfindadominantonewhenbothgrandparentsareinthephasedfile,orwhenlinkedasRelatedtotheparentinsteadofunderagrandparent.Everymember'ssex,recordedbeforethephasedgenotypesareimported.OnchrXamanhasoneXoutsidethepseudo-autosomalregions,andthehaplotypestherearebuiltwiththesexesrecordedattheimport.Twosamplesofoneparent,orofonechildofthecouple(anembryo,orachildalreadyborn),linkedastheSameindividual,alsobeforetheimport:CoGAthenreadstheparentfromthesamplethefileholds,andcountsthechildonce.Afterachangeofasexorofsuchalink,thephasedgenotypesagain:anadministratoruploadsthephasedVCFontheUploadfamilyandsampledatapage,replacingthestoredcalls.Apackage'sUpdateskipsthem.Affectedandcarrierstatusonthemembersthatdefinethediseasehaplotype.Aninheritancemodelandaregionofinterestatthediseaselocus.CoGAassumesnomodel:withoutanROI,orwithoutamodelthehaplotypestrace(mitochondrial),therearenoembryocallsandnorisklane.ReadingthetrackP1andP2(blue-violets)arethefather'shomologs,M1andM2(greens)themother's.Untransmitted(grey)isarelative'shomologthatwasnotpasseddown,oroneCoGAcouldnotplace.Thelaneofthediseasehaplotypeishighlighted:tintedandedgedinred,withsolidedges(Affected),foradominantorX-linkedmodel,andinorange,withdashededges(Carrier),forarecessiveone.Thebandinthelanekeepsitshomolog'scolour.OnthegenomeoverviewandinthechromosomeviewtheedgesappearonlyontheROI'schromosome.Themarkerdotsaretherawphasedmarkers.Usethemtocheckthatacolourchangeisarealrecombinationandnotphasingnoise.Theyaredrawninawindowof5Mborless;inawideronethetrack'sheadsaystozoomin.Nexttothetrack'sname,achild'sheadgivesitsinformativesitesinthewindow.WhenitsMendelianerrorspointtoasampleswaporawrongpedigree,itgivestheminstead,inred.TheembryocallsEachembryo'scallisabadgeintheEmbryoresultstableonthefamilypage:Affected/atrisk,Carrier,UnaffectedorUninformative.Tocallanembryofreeofadiseasehaplotype,CoGAneedstheembryo'sownhaplotypeacrosstheROI;withoutittheembryoreadsUninformative.Theserverworksthecallsoutfromthestoredhaplotypes.Signoutreportfreezesthesamecallsintothesignedversion(PGTembryoresults),eachwiththehaplotypesitrestson,itswarnings,itsQCattheROIandthatQC'sverdictagainstthethresholds.Nexttothebadgemaybe:⚠phasingQC—theembryo'sphasingQCattheROIdoesnotmeetitsthresholds,countedovertheROIand1Mboneachside:atleast50informativesites,aMendelianerrorrateofatmost2%,andatleast6markersoneachflankoftheROIoneachparent'ssidethecallreads.Thetooltipnameseachmeasure,itsvalueanditsthreshold.Thecallstands:checkitintheROImarkersbeforeyourelyonit.Thesethresholdsareprovisional,tobeconfirmedbythelaboratorydirectorandQA.AtanX-linkedlocusamaniscountedwithhisoneX:asonagainsthismotheralone.⚠bothhomologs—theembryo'smarkersattheROImixbothofaparent'shomologs,aswhereitcarriesboth(atrisomyofthatchromosome).Itshaplotypeblocksshowonlyoneofthem,sotheembryoisnotcalled:itreadsUninformative,anditshaplotypetracksshownoriskstate.Thetooltipgivestheshareofmarkersoffonehomolog.Readitscopy-numberandAPCADtracks.Thethreshold(morethan10%,overatleast20markers,onaparent'ssidethecallreads)isprovisionaltoo.⚠markersoffblock—theembryo'smarkerswithin250kboftheROIdisagreewithitshaplotypeblockthere,sotheblockmaynamethewronghomologattheROI.Theembryoisnotcalled:itreadsUninformative,anditshaplotypetracksshownoriskstate.Thetooltipgivestheshareofmarkersofftheblock.ReaditsphasedmarkersattheROI.Thethresholdisthesame,andprovisionaltoo.⚠nomarkers—theembryohasnomarkeratallattheROIorwithin1Mbofitonaparent'ssidethecallreads,sonothingbearsoutitshaplotypeblockthere.Theembryoisnotcalled:itreadsUninformative,anditshaplotypetracksshownoriskstate.CheckthatthephasedgenotypesholdtheembryoanditsparentsattheROI.⚠referencemarkers—achildthediseasehaplotypeisreadfrom(anaffectedsibling,say)failsoneofthosethreemarkerchecksattheROI,soitsblockmaynamethewronghomologthere.Nodiseasehaplotypeisresolvedandnoembryoiscalledatthatindication:eachreadsUninformative,andthepagenamesthememberandwhy.Readthatmember'sphasedmarkersattheROI.⚠QCnotcounted—nophasingQCwascountedattheROI,sonothingchecksacallthereandnoneismade;thetooltipsayswhy.⚠recombination—ahaplotypechangeinsidetheROIorwithin250kbofit;thecallmaynotholdacrossthelocus.⚠phasecorrected—CoGAundidaphaseswitchinaparent'shaplotypesinsideorclosetotheROI.Wherethephaseswitchedisknownonlyroughly,sothecallacrossthelocusislesscertain:reviewtheROImarkers.⚠uninformative—nocallismade:nodiseasehaplotypecouldberesolved,ortheembryo'shaplotypedoesnotcovertheROI.Nearachromosome'sendacrossovertooclosetoittobereadleavestheendoftheblockgrey,andacallthereisuninformativetoo.Withoneknownparentnoendisleftgrey:reviewtheROImarkersthere.⚠sexunknown—anX-linkedrecessivecalldependsontheembryo'ssex,whichisnotrecorded.TheembryothenreadsAffected/atriskorUninformative,andthewarninggivesthecallforasonandforadaughter.Recordthesextoresolveit.ReviewROImarkers→showsthephasedgenotypesofeverymemberacrossanindication'sROI,witheachchild'sMendelian-errorrate;withseveralindications,pickanotheratthetop.Useittore-checkasurprisingcall.Asinglemarkerthatdisagreeswithitsneighboursisnoise,notacrossover.AclearlyraisedMendelian-errorratepointstoaswaporawrongpedigree.Inasingle-parent(donor)familythedonorlanestaysgrey,andarecessivecallisuninformativebecausethedonorsideisunknown.In-depthreferenceHaplotypesegregationreference(colours,inferencerules,embryocalls)→",
+  "text": "TheHaplotypestrack(chromosomeviewandgenomeoverview)isCoGA'sPGTtool.Itcolourseachperson'stwohaplotypesbytheparentalhomologtheydescendfrom,findsthehaplotypethatcarriesthediseaseallele,andcallseachembryofromit.WhatthefamilyneedsPhasedimputedgenotypes(GLIMPSE2)forthecouple,theembryosandtherelativesyouwantcoloured.Acorrectpedigree,includingthegrandparents,whoanchorthediseasehaplotype.Anaffectedauntorunclehelpsfindadominantonewhenbothgrandparentsareinthephasedfile,orwhenlinkedasRelatedtotheparentinsteadofunderagrandparent.Everymember'ssex,recordedbeforethephasedgenotypesareimported.OnchrXamanhasoneXoutsidethepseudo-autosomalregions,andthehaplotypestherearebuiltwiththesexesrecordedattheimport.Twosamplesofoneparent,orofonechildofthecouple(anembryo,orachildalreadyborn),linkedastheSameindividual,alsobeforetheimport:CoGAthenreadstheparentfromthesamplethefileholds,andcountsthechildonce.Afterachangeofasexorofsuchalink,thephasedgenotypesagain:anadministratoruploadsthephasedVCFontheUploadfamilyandsampledatapage,replacingthestoredcalls.Apackage'sUpdateskipsthem.Affectedandcarrierstatusonthemembersthatdefinethediseasehaplotype,andonbothparents.Underarecessivemodelaparentnotrecordedasaffectedisreadasunaffected;underX-linkedrecessiveamissingstatuscanleaveembryosUninformative.Aninheritancemodelandaregionofinterestatthediseaselocus.CoGAassumesnomodel:withoutanROI,orwithoutamodelthehaplotypestrace(mitochondrial),therearenoembryocallsandnorisklane.ReadingthetrackP1andP2(blue-violets)arethefather'shomologs,M1andM2(greens)themother's.Untransmitted(grey)isarelative'shomologthatwasnotpasseddown,oroneCoGAcouldnotplace.Thelaneofthediseasehaplotypeishighlighted:tintedandedgedinred,withsolidedges(Affected),foradominantorX-linkedmodel,andinorange,withdashededges(Carrier),forarecessiveone.Thebandinthelanekeepsitshomolog'scolour.OnthegenomeoverviewandinthechromosomeviewtheedgesappearonlyontheROI'schromosome.Themarkerdotsaretherawphasedmarkers.Usethemtocheckthatacolourchangeisarealrecombinationandnotphasingnoise.Theyaredrawninawindowof5Mborless;inawideronethetrack'sheadsaystozoomin.Nexttothetrack'sname,achild'sheadgivesitsinformativesitesinthewindow.WhenitsMendelianerrorspointtoasampleswaporawrongpedigree,itgivestheminstead,inred.TheembryocallsEachembryo'scallisabadgeintheEmbryoresultstableonthefamilypage:Affected/atrisk,Carrier,UnaffectedorUninformative.Tocallanembryofreeofadiseasehaplotype,CoGAneedstheembryo'sownhaplotypeacrosstheROI;withoutittheembryoreadsUninformative.Theserverworksthecallsoutfromthestoredhaplotypes.Signoutreportfreezesthesamecallsintothesignedversion(PGTembryoresults),eachwiththehaplotypesitrestson,itswarnings,itsQCattheROIandthatQC'sverdictagainstthethresholds.Nexttothebadgemaybe:⚠phasingQC—theembryo'sphasingQCattheROIdoesnotmeetitsthresholds,countedovertheROIand1Mboneachside:atleast50informativesites,aMendelianerrorrateofatmost2%,andatleast6markersoneachflankoftheROIoneachparent'ssidethecallreads.Thetooltipnameseachmeasure,itsvalueanditsthreshold.Thecallstands:checkitintheROImarkersbeforeyourelyonit.Thesethresholdsareprovisional,tobeconfirmedbythelaboratorydirectorandQA.AtanX-linkedlocusamaniscountedwithhisoneX:asonagainsthismotheralone.⚠bothhomologs—theembryo'smarkersattheROImixbothofaparent'shomologs,aswhereitcarriesboth(atrisomyofthatchromosome).Itshaplotypeblocksshowonlyoneofthem,sotheembryoisnotcalled:itreadsUninformative,anditshaplotypetracksshownoriskstate.Thetooltipgivestheshareofmarkersoffonehomolog.Readitscopy-numberandAPCADtracks.Thethreshold(morethan10%,overatleast20markers,onaparent'ssidethecallreads)isprovisionaltoo.⚠markersoffblock—theembryo'smarkerswithin250kboftheROIdisagreewithitshaplotypeblockthere,sotheblockmaynamethewronghomologattheROI.Theembryoisnotcalled:itreadsUninformative,anditshaplotypetracksshownoriskstate.Thetooltipgivestheshareofmarkersofftheblock.ReaditsphasedmarkersattheROI.Thethresholdisthesame,andprovisionaltoo.⚠nomarkers—theembryohasnomarkeratallattheROIorwithin1Mbofitonaparent'ssidethecallreads,sonothingbearsoutitshaplotypeblockthere.Theembryoisnotcalled:itreadsUninformative,anditshaplotypetracksshownoriskstate.CheckthatthephasedgenotypesholdtheembryoanditsparentsattheROI.⚠referencemarkers—achildthediseasehaplotypeisreadfrom(anaffectedsibling,say)failsoneofthosethreemarkerchecksattheROI,soitsblockmaynamethewronghomologthere.Nodiseasehaplotypeisresolvedandnoembryoiscalledatthatindication:eachreadsUninformative,andthepagenamesthememberandwhy.Readthatmember'sphasedmarkersattheROI.⚠QCnotcounted—nophasingQCwascountedattheROI,sonothingchecksacallthereandnoneismade;thetooltipsayswhy.⚠recombination—ahaplotypechangeinsidetheROIorwithin250kbofit;thecallmaynotholdacrossthelocus.⚠phasecorrected—CoGAundidaphaseswitchinaparent'shaplotypesinsideorclosetotheROI.Wherethephaseswitchedisknownonlyroughly,sothecallacrossthelocusislesscertain:reviewtheROImarkers.⚠uninformative—nocallismade:nodiseasehaplotypecouldberesolved,theembryo'shaplotypedoesnotcovertheROI,ortherecordedstatusesdonotsaythatitshomologisfreeofthedisease(below).Nearachromosome'sendacrossovertooclosetoittobereadleavestheendoftheblockgrey,andacallthereisuninformativetoo.Withoneknownparentnoendisleftgrey:reviewtheROImarkersthere.⚠sexunknown—anX-linkedrecessivecalldependsontheembryo'ssex,whichisnotrecorded.TheembryothenreadsAffected/atriskorUninformative,andthewarninggivesthecallforasonandforadaughter.Recordthesextoresolveit.ReviewROImarkers→showsthephasedgenotypesofeverymemberacrossanindication'sROI,witheachchild'sMendelian-errorrate;withseveralindications,pickanotheratthetop.Useittore-checkasurprisingcall.Asinglemarkerthatdisagreeswithitsneighboursisnoise,notacrossover.AclearlyraisedMendelian-errorratepointstoaswaporawrongpedigree.Aparentrecordedasaffectedchangeswhatanembryo'shomologsmean:Recessive,anaffectedparent:bothofthatparent'shomologscarrythedisease.AnembryothatiscalledreadsAffected/atriskorCarrier,neverUnaffected.X-linkedrecessive,anaffectedfather:hisXtellsnothingaboutthemother's.Withoutanaffectedrelativeonherside,everyembryoreadsUninformativeuntiltheindicationrecordsherasunaffectedandnotacarrier.X-linkedrecessive,anaffectedmother:heraffectedsontellsoneofherdiseasehaplotypes.AnembryothathasherotherXreadsUninformative.UnderX-linkedrecessiveanaffectedfemalemaybeacarrierwithsymptoms:Onlyfemalesaffected:anembryothathasthemother'sotherX,nottheonetheysharewithher,readsUninformative.Recordthemotherasnotacarrieror,foranaffecteddaughter,herfatherasunaffected,iftheyare.Anaffectedsonanddaughter,thefather'sstatusnotrecorded:nodaughteriscalleduntilheisrecordedasaffectedorunaffected.Inasingle-parent(donor)familythedonorlanestaysgrey,andarecessivecallisuninformativebecausethedonorsideisunknown.In-depthreferenceHaplotypesegregationreference(colours,inferencerules,embryocalls)→",
   "paragraphs": [
    "The Haplotypes track (chromosome view and genome overview) is CoGA's PGT tool. It colours each person's two haplotypes by the parental homolog they descend from, finds the haplotype that carries the disease allele, and calls each embryo from it.",
    "Each embryo's call is a badge in the Embryo results table on the family page: Affected / at risk, Carrier, Unaffected or Uninformative. To call an embryo free of a disease haplotype, CoGA needs the embryo's own haplotype across the ROI; without it the embryo reads Uninformative. The server works the calls out from the stored haplotypes. Sign out report freezes the same calls into the signed version (PGT embryo results), each with the haplotypes it rests on, its warnings, its QC at the ROI and that QC's verdict against the thresholds. Next to the badge may be:",
    "Review ROI markers → shows the phased genotypes of every member across an indication's ROI, with each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong pedigree.",
+   "A parent recorded as affected changes what an embryo's homologs mean:",
+   "Under X-linked recessive an affected female may be a carrier with symptoms:",
    "In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative because the donor side is unknown."
   ],
   "blocks": [
@@ -5062,7 +5064,7 @@
    ],
    [
     "li",
-    "Affected and carrier status on the members that define the disease haplotype."
+    "Affected and carrier status on the members that define the disease haplotype, and on both parents. Under a recessive model a parent not recorded as affected is read as unaffected; under X-linked recessive a missing status can leave embryos Uninformative."
    ],
    [
     "li",
@@ -5126,11 +5128,31 @@
    ],
    [
     "li",
-    "⚠ uninformative — no call is made: no disease haplotype could be resolved, or the embryo's haplotype does not cover the ROI. Near a chromosome's end a crossover too close to it to be read leaves the end of the block grey, and a call there is uninformative too. With one known parent no end is left grey: review the ROI markers there."
+    "⚠ uninformative — no call is made: no disease haplotype could be resolved, the embryo's haplotype does not cover the ROI, or the recorded statuses do not say that its homolog is free of the disease (below). Near a chromosome's end a crossover too close to it to be read leaves the end of the block grey, and a call there is uninformative too. With one known parent no end is left grey: review the ROI markers there."
    ],
    [
     "li",
     "⚠ sex unknown — an X-linked recessive call depends on the embryo's sex, which is not recorded. The embryo then reads Affected / at risk or Uninformative, and the warning gives the call for a son and for a daughter. Record the sex to resolve it."
+   ],
+   [
+    "li",
+    "Recessive, an affected parent: both of that parent's homologs carry the disease. An embryo that is called reads Affected / at risk or Carrier, never Unaffected."
+   ],
+   [
+    "li",
+    "X-linked recessive, an affected father: his X tells nothing about the mother's. Without an affected relative on her side, every embryo reads Uninformative until the indication records her as unaffected and not a carrier."
+   ],
+   [
+    "li",
+    "X-linked recessive, an affected mother: her affected son tells one of her disease haplotypes. An embryo that has her other X reads Uninformative."
+   ],
+   [
+    "li",
+    "Only females affected: an embryo that has the mother's other X, not the one they share with her, reads Uninformative. Record the mother as not a carrier or, for an affected daughter, her father as unaffected, if they are."
+   ],
+   [
+    "li",
+    "An affected son and daughter, the father's status not recorded: no daughter is called until he is recorded as affected or unaffected."
    ]
   ],
   "inline": [
@@ -5153,6 +5175,10 @@
    [
     "em",
     "Update"
+   ],
+   [
+    "em",
+    "Uninformative"
    ],
    [
     "strong",
@@ -5305,6 +5331,74 @@
    [
     "strong",
     "Review ROI markers →"
+   ],
+   [
+    "strong",
+    "Recessive, an affected parent"
+   ],
+   [
+    "em",
+    "Affected / at risk"
+   ],
+   [
+    "em",
+    "Carrier"
+   ],
+   [
+    "em",
+    "Unaffected"
+   ],
+   [
+    "strong",
+    "X-linked recessive, an affected father"
+   ],
+   [
+    "em",
+    "Uninformative"
+   ],
+   [
+    "em",
+    "unaffected"
+   ],
+   [
+    "em",
+    "not a carrier"
+   ],
+   [
+    "strong",
+    "X-linked recessive, an affected mother"
+   ],
+   [
+    "em",
+    "Uninformative"
+   ],
+   [
+    "strong",
+    "Only females affected"
+   ],
+   [
+    "em",
+    "Uninformative"
+   ],
+   [
+    "em",
+    "not a carrier"
+   ],
+   [
+    "em",
+    "unaffected"
+   ],
+   [
+    "strong",
+    "An affected son and daughter, the father's status not recorded"
+   ],
+   [
+    "em",
+    "affected"
+   ],
+   [
+    "em",
+    "unaffected"
    ],
    [
     "a",

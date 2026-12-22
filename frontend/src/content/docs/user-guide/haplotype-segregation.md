@@ -17,7 +17,9 @@ disease allele, and calls each embryo from it.
 - After a change of a sex or of such a link, the phased genotypes again: an administrator uploads the
   phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
   *Update* skips them.
-- Affected and carrier status on the members that define the disease haplotype.
+- Affected and carrier status on the members that define the disease haplotype, and on both parents.
+  Under a recessive model a parent not recorded as affected is read as unaffected; under X-linked
+  recessive a missing status can leave embryos *Uninformative*.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
   and no risk lane.
@@ -77,8 +79,9 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
 - **⚠ phase corrected** — CoGA undid a phase switch in a parent's haplotypes inside or close to the ROI.
   Where the phase switched is known only roughly, so the call across the locus is less certain: review
   the ROI markers.
-- **⚠ uninformative** — no call is made: no disease haplotype could be resolved, or the embryo's
-  haplotype does not cover the ROI. Near a chromosome's end a crossover too close to it to be read
+- **⚠ uninformative** — no call is made: no disease haplotype could be resolved, the embryo's
+  haplotype does not cover the ROI, or the recorded statuses do not say that its homolog is free of the
+  disease (below). Near a chromosome's end a crossover too close to it to be read
   leaves the end of the block grey, and a call there is uninformative too. With one known parent no end
   is left grey: review the ROI markers there.
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. The
@@ -89,6 +92,24 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
 neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong
 pedigree.
+
+A parent recorded as affected changes what an embryo's homologs mean:
+
+- **Recessive, an affected parent**: both of that parent's homologs carry the disease. An embryo
+  that is called reads *Affected / at risk* or *Carrier*, never *Unaffected*.
+- **X-linked recessive, an affected father**: his X tells nothing about the mother's. Without an
+  affected relative on her side, every embryo reads *Uninformative* until the indication records her as
+  *unaffected* and *not a carrier*.
+- **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
+  embryo that has her other X reads *Uninformative*.
+
+Under X-linked recessive an affected female may be a carrier with symptoms:
+
+- **Only females affected**: an embryo that has the mother's other X, not the one they share with her,
+  reads *Uninformative*. Record the mother as *not a carrier* or, for an affected daughter, her father as
+  *unaffected*, if they are.
+- **An affected son and daughter, the father's status not recorded**: no daughter is called until he is
+  recorded as *affected* or *unaffected*.
 
 In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative
 because the donor side is unknown.

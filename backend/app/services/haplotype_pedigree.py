@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from typing import Any, Callable, Collection, Iterable
+from typing import Any, Callable, Collection, Iterable, Literal
 
 from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .same_individual import person_of, same_individual_pairs
@@ -309,6 +309,19 @@ def identify_core(pedigree: Pedigree, holding: Collection[str] | None = None) ->
             most,
         )
     return couples[counts.index(most)]
+
+
+def core_parent_sides(pedigree: Pedigree) -> dict[str, Literal["paternal", "maternal"]]:
+    """The side whose homologs the blocks' lanes name after each sample of the core's father and
+    mother (:func:`identify_core`): a PGT family's embryos' parents. No other member is on it: a
+    grandparent's role is father or mother too."""
+    core = identify_core(pedigree)
+    sides: dict[str, Literal["paternal", "maternal"]] = {}
+    if core.father:
+        sides |= dict.fromkeys(pedigree.samples_of(core.father), "paternal")
+    if core.mother:
+        sides |= dict.fromkeys(pedigree.samples_of(core.mother), "maternal")
+    return sides
 
 
 # --- founder shade recovery ---------------------------------------------------

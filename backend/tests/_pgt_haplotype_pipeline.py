@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -33,10 +34,16 @@ class _Call:
 
 
 def pgt_context(
-    members: Mapping[str, tuple[str, str]], links: list[dict[str, Any]], *, affected: Collection[str]
+    members: Mapping[str, tuple[str, str]],
+    links: list[dict[str, Any]],
+    *,
+    affected: Collection[str],
+    carrier_status: Mapping[str, str] | None = None,
 ) -> FamilyMetadataContext:
-    """A family of ``members`` (each one's role and sex), its relationship rows ``links``, and the
-    members recorded as affected; every other status is unknown."""
+    """A family of ``members`` (each one's role and sex), its relationship rows ``links``, the
+    members recorded as affected, and the ``carrier_status`` recorded of some; every other status
+    is unknown."""
+    carriers = carrier_status or {}
     return FamilyMetadataContext(
         family_uuid="11111111-1111-1111-1111-111111111111",
         family_id="FAM_PGT",
@@ -44,7 +51,7 @@ def pgt_context(
         sample_rows=[
             {"sample_id": name, "role": role, "sex": sex,
              "clinical_status": "affected" if name in affected else "unknown",
-             "carrier_status": "unknown", "carrier_type": None}
+             "carrier_status": carriers.get(name, "unknown"), "carrier_type": None}
             for name, (role, sex) in members.items()
         ],
         sample_uuid_to_name={f"u-{name}": name for name in members},
@@ -54,6 +61,19 @@ def pgt_context(
         assembly_name="GRCh38",
         relationship_rows=links,
     )
+
+
+def phased_genotypes(homologs: Mapping[str, tuple[str, ...]], *, start: int, end: int, step: int) -> Genotypes:
+    """The phased file of members who each hold the named ``homologs`` (one where a man has one X):
+    at each site every homolog has an allele of its own, by chance."""
+    rng = random.Random(13)
+    names = list(homologs)
+    drawn = sorted({homolog for held in homologs.values() for homolog in held})
+    rows: Genotypes = []
+    for pos in range(start, end, step):
+        allele = {homolog: rng.randint(0, 1) for homolog in drawn}
+        rows.append((pos, names, ["|".join(str(allele[homolog]) for homolog in homologs[name]) for name in names]))
+    return rows
 
 
 def fed_builder(

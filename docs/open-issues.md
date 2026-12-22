@@ -46,7 +46,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
-| CLIN-85 | P2 | Call no embryo clear of a parent's homolog that the recorded statuses say may carry the disease: an affected father with a carrier mother (X-linked recessive), an affected parent (recessive), related parents, a child recorded with one parent | developer, owner, lab director | validation |
+| CLIN-85 | P2 | Call no embryo clear of a parent's homolog that may carry the disease where the pedigree does not tell: related parents, a child recorded with one parent | developer, owner, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Confirm against Riggs et al. 2020 whether CNV scoring caps section totals | QA | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -153,10 +153,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 ### CLIN-85 · What a PGT call takes a parent's homolog for
 
-A call reads a homolog that is not the disease haplotype as clear, also where the recorded statuses or the pedigree say it may not be:
+A call reads a homolog that is not the disease haplotype as clear, also where the pedigree says it may not be:
 
-- **X-linked recessive, an affected father and a carrier mother.** The haplotype is found on the father's X alone. An affected son, who has only his mother's X, is then called unaffected, and a daughter with both disease haplotypes a carrier.
-- **Recessive, an affected parent.** Both homologs of that parent carry the disease, and one is found. An embryo with the other one and the other parent's disease haplotype is called a carrier.
 - **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded. So it is with a cousin recorded with one parent when the other, not recorded, is of the couple's family too.
 - **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
 

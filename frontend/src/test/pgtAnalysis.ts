@@ -12,6 +12,7 @@ export const pgtEmbryo = (overrides: Partial<PgtEmbryoOut>): PgtEmbryoOut => ({
   sex: 'female',
   call: 'unaffected_non_carrier',
   roi_not_covered: false,
+  undecided_sides: [],
   sex_dependent: null,
   inherited: [],
   recombinations: [],
