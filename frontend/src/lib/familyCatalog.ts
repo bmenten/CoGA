@@ -23,8 +23,8 @@ export const FAMILY_CATALOG_FILTER_PARAMS = {
 } as const;
 
 /**
- * What the catalogue is narrowed to: a search (part of a family ID, a sample ID or a project
- * name), a purpose, a status (by key), an assignee (a user ID, `me` or `nobody`), a reviewer (a user ID), an
+ * What the catalogue is narrowed to: a search (part of a family ID, a sample ID, a request
+ * number or a project name), a purpose, a status (by key), an assignee (a user ID, `me` or `nobody`), a reviewer (a user ID), an
  * analysis type, whether an analysis (of that type) is `signed` or `unsigned`, and the families
  * whose last import did not complete (`true`). Unset, a filter lets every family through.
  */

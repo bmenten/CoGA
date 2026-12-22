@@ -30,7 +30,8 @@ from ..schemas import (
     PhenotypeTermRefOut,
     UserRefOut,
 )
-from ..schemas.families import FamilyPurpose
+from ..schemas.families import AnalysisRequestUpdate, FamilyPurpose
+from ..services.analysis_request import update_analysis_request_for_user
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_assignment_mail import notify_family_assignment
 from ..services.family_metadata_context import build_family_metadata_context
@@ -81,7 +82,9 @@ def _assignee(assigned_to: str | None, user: CurrentUser) -> str | None:
 async def list_families(
     page: int = Query(1, ge=1, le=100_000),
     page_size: int = Query(50, ge=1, le=FAMILY_CATALOG_MAX_PAGE_SIZE),
-    search: str = Query("", max_length=200, description="Part of a family ID, a sample ID or a project name."),
+    search: str = Query(
+        "", max_length=200, description="Part of a family ID, a sample ID, a request number or a project name."
+    ),
     project_id: Optional[str] = Query(None, description="Only the families of this project."),
     unassigned: bool = Query(False, description="Only the families linked to no project."),
     purpose: Optional[FamilyPurpose] = Query(None, description="Only the families of this purpose."),
@@ -154,6 +157,16 @@ async def update_family_metadata(
             notify_family_assignment, assignment
         ),
     )
+
+
+@router.put("/{family_id}/request", response_model=FamilyOut)
+async def update_analysis_request(
+    family_id: str,
+    update: AnalysisRequestUpdate,
+    session: AsyncSession = Depends(get_postgres_session),
+    user: CurrentUser = Depends(get_current_user),
+) -> FamilyOut:
+    return await update_analysis_request_for_user(session, family_id=family_id, update=update, user=user)
 
 
 # The users the family's "Assigned to" and "Reviewed by" pickers offer: its projects' active

@@ -48,7 +48,7 @@ CoGA never modifies a pipeline's package folder (it may be mounted read-only). C
 | `pipeline_used_pedigree` | optional | List of dataset keys computed using pedigree or sex (e.g. `["apcad", "haplotypes"]`, phased family VCFs). Guards against post-run pedigree edits contradicting computed outputs. |
 | `files` | `complete` | Non-empty list of `{ "path": "relative/path", "size": <bytes>, "sha256": "<64-hex>" }` (`md5` accepted if SHA-256 unavailable; omitting checksum warns `package_files_without_checksum`). Relative `/`-separated paths only, no `..`, no `~`, never list `coga-package.json` itself. |
 | `qc` | optional | `{ "status": "pass" \| "warn" \| "fail", "report": "relative/qc.html" }` |
-| `request_id` | optional | Laboratory request identifier |
+| `request_id` | optional | The laboratory's request number this analysis answers: one word, at most 64 characters. The analysis takes it and its signed record holds it; leaving it out keeps the number the analysis has. |
 | `reference` | optional | Alignment reference FASTA name (recorded in annotation manifest) |
 | `notes` / `extra` | optional | Free text (`notes`); arbitrary pipeline metadata ignored by CoGA (`extra`) |
 

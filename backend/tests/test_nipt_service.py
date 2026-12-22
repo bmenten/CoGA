@@ -317,6 +317,7 @@ async def test_run_family_nipt_analysis_rejects_non_nipt_family(
 ) -> None:
     family = FamilyOut(
         purpose="patient",
+        requests=[],
         id="family-uuid",
         family_id="FAM001",
         created_at=datetime.now(timezone.utc),
@@ -348,6 +349,7 @@ async def test_run_family_nipt_analysis_says_why_a_nipt_familys_trio_is_not_reso
     # Two untagged mothers (a mother sampled twice) and no package naming one: not guessed.
     family = FamilyOut(
         purpose="patient",
+        requests=[],
         id="family-uuid",
         family_id="FAM001",
         created_at=datetime.now(timezone.utc),

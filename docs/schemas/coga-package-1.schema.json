@@ -779,7 +779,9 @@
     "request_id": {
       "anyOf": [
         {
+          "maxLength": 64,
           "minLength": 1,
+          "pattern": "^\\S+$",
           "type": "string"
         },
         {

@@ -567,6 +567,7 @@ def test_the_version_of_a_case_is_its_purpose_its_status_key_and_the_ids_of_its_
             family_id="FAM1",
             created_at=datetime(2026, 11, 3, tzinfo=timezone.utc),
             purpose="patient",
+            requests=[],
             status={"key": "solved", "label": status_label, "color": DEFAULT_COLOUR},
             assigned_to={"id": ANA_ID, "username": "ana", "email": "ana@example.org", "first_name": first_name},
         )

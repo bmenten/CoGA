@@ -58,6 +58,22 @@ export interface AnalysisAnnotationManifestOut {
   modules: AnnotationModuleOut[];
 }
 
+/** The laboratory's request one of the family's analyses answers. */
+export interface AnalysisRequestOut {
+  analysis: string | null;
+  request_id: string;
+}
+
+/**
+ * Set, correct or clear (null) the request number of one of the family's analyses.
+ * ``replaces`` is the number the change was made from: a save made from another is refused.
+ */
+export interface AnalysisRequestUpdate {
+  analysis: string | null;
+  request_id: string | null;
+  replaces: string | null;
+}
+
 export interface AncestryAnalysisOut {
   run_id: string;
   reference_sha256: string;
@@ -1190,6 +1206,7 @@ export interface FamilyAncestryOut {
  */
 export interface FamilyCatalogAnalysisOut {
   analysis: string | null;
+  request_id: string | null;
   signed_version: number | null;
   signed_at: string | null;
 }
@@ -1536,6 +1553,7 @@ export interface FamilyOut {
   indications: FamilyIndicationOut[];
   projects: string[];
   purpose: "patient" | "control" | "eqa" | "training";
+  requests: AnalysisRequestOut[];
   status: FamilyStatusRef | null;
   assigned_to: UserRefOut | null;
   reviewed_by: UserRefOut | null;
@@ -3859,7 +3877,7 @@ export interface NiptVariantOut {
   kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
-  copy_change: "gain" | "loss" | null;
+  copy_change: "loss" | "gain" | null;
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;
@@ -5094,6 +5112,7 @@ export interface ReportSnapshot {
   family_id: string;
   family_purpose: "patient" | "control" | "eqa" | "training";
   analysis_type: string | null;
+  request_id: string | null;
   assembly: string | null;
   modules: SnapshotModule[];
   software: SnapshotSoftware;
@@ -7362,7 +7381,7 @@ export interface VariantOut {
   kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
-  copy_change: "gain" | "loss" | null;
+  copy_change: "loss" | "gain" | null;
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;

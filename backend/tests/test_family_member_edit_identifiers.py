@@ -93,6 +93,7 @@ def _family(child: str = CHILD, *, parents: tuple[str, ...] = ("father", "mother
 
     return FamilyOut(
         purpose="patient",
+        requests=[],
         id="fam-uuid",
         family_id=FAMILY,
         created_at=datetime.now(timezone.utc),

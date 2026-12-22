@@ -26,6 +26,7 @@ const mockedGet = vi.mocked(api.get);
 
 const NIPT_FAMILY = {
   family_id: 'F1',
+  requests: [],
   pedigree: 'F1 FETUS FATHER PLASMA 0 2\nF1 FATHER 0 0 1 1\nF1 PLASMA 0 0 2 1',
   metadata: { analyses: ['monogenic_nipt'] },
   members: [

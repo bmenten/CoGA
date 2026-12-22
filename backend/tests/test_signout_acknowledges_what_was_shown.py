@@ -29,6 +29,7 @@ from backend.app.schemas.signed_record import SnapshotPackageSourceChange
 from backend.app.services.signed_record_sections import RecordSections
 from backend.tests._signed_record_fixture import (
     a_patients_family,
+    the_labs_request,
     built,
     clinvar_coga,
     drift_entry,
@@ -181,6 +182,7 @@ def family(monkeypatch) -> _Family:
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "family_purpose", a_patients_family)
+    monkeypatch.setattr(rss, "analysis_request", the_labs_request)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
     monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)

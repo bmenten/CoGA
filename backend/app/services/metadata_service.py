@@ -23,6 +23,7 @@ from ..schemas import (
     SampleSequencingQcEvaluationOut,
     UserRefOut,
 )
+from ..schemas.families import AnalysisRequestOut
 from .access_control import (
     CurrentUser,
     RecordNotVisible,
@@ -273,6 +274,7 @@ def _family_out_from_mapping(
         ),
         projects=[ApiId(project_id) for project_id in project_ids],
         purpose=family_mapping["purpose"],
+        requests=[AnalysisRequestOut.model_validate(request) for request in family_mapping["requests"]],
         status=family_status_ref_from_mapping(family_mapping),
         assigned_to=user_ref_from_mapping(family_mapping, "assigned_to_"),
         reviewed_by=user_ref_from_mapping(family_mapping, "reviewed_by_"),
@@ -330,6 +332,18 @@ async def _fetch_family_rows(
             f.created_at,
             f.metadata,
             f.purpose,
+            -- The laboratory's request of each analysis that has one (analysis_request.py).
+            COALESCE(
+                (
+                    SELECT jsonb_agg(
+                        jsonb_build_object('analysis', NULLIF(r.analysis, ''), 'request_id', r.request_id)
+                        ORDER BY r.analysis
+                    )
+                    FROM family_analysis_requests r
+                    WHERE r.family_id = f.id
+                ),
+                '[]'::jsonb
+            ) AS requests,
             fs.key AS status_key,
             fs.label AS status_label,
             fs.color AS status_color,

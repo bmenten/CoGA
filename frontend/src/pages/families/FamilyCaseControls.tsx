@@ -12,6 +12,7 @@ import { NOT_ASSIGNABLE_HINT, NOT_ASSIGNABLE_MARK, READ_ONLY_HINT } from '../../
 import { getErrorMessage, type ApiErrorLike } from '../../lib/errorMessage';
 import { Link } from 'react-router';
 import type { FamilyDataPresence } from './familyDataPresence';
+import FamilyRequestNumbers from './FamilyRequestNumbers';
 import { familyQueryKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const PURPOSE_HINT =
@@ -22,7 +23,8 @@ type CasePatch = Omit<FamilyMetadataUpdate, 'case_version'>;
 
 /**
  * The case's fields, in the top card of every family page: what the family is in CoGA for, its
- * status, who it is assigned to and who reviewed it, each saved as it is picked. A reader in the family's projects changes
+ * status, who it is assigned to and who reviewed it, each saved as it is picked, and the request
+ * number of each of its analyses (`FamilyRequestNumbers`). A reader in the family's projects changes
  * nothing: the server refuses it, and the controls say so. A save names the version of the case
  * it was made from (`case_version`), and one made from a case a colleague has changed since is
  * refused: the pickers then show the case as it is, with the server's message.
@@ -219,6 +221,7 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
             ) : null}
           </select>
         </div>
+        {family ? <FamilyRequestNumbers familyId={familyId} family={family} /> : null}
         {(busy || metadataStatus) && (
           <span
             className={`family-workspace-metadata-status${

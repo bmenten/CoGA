@@ -161,10 +161,10 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
       ) : (
         <section className="surface-card-flat family-catalog-toolbar">
           <label className="field-label family-catalog-search">
-            Search projects, families, or samples
+            Search projects, families, samples, or requests
             <input
               type="text"
-              placeholder="Search projects, families, or samples..."
+              placeholder="Search projects, families, samples, or requests..."
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
             />

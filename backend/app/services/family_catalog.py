@@ -76,8 +76,9 @@ _IMPORT_INCOMPLETE = "(f.metadata -> 'import_incomplete' IS NOT NULL OR f.metada
 # - the caller's projects (NULL for a superuser, who sees every family);
 # - one project the caller can see;
 # - only the families linked to no project;
-# - the search: a family ID, an active member's sample ID or the name of one of the family's
-#   projects the caller can see holds the term, in any case;
+# - the search: a family ID, an active member's sample ID, the request number of one of the
+#   family's analyses or the name of one of its projects the caller can see holds the term, in
+#   any case;
 # - the family's status (by key), its assignee, or that it has none, and its reviewer;
 # - one of its analyses is of a type, and has a signed version or none;
 # - its last import did not complete.
@@ -108,6 +109,10 @@ _FAMILY_FILTER = f"""
             JOIN samples ss ON ss.id = sm.sample_id
             WHERE sm.family_id = f.id AND sm.active
               AND ss.sample_id ILIKE CAST(:pattern AS text) ESCAPE '!'
+        )
+        OR EXISTS (
+            SELECT 1 FROM family_analysis_requests rq
+            WHERE rq.family_id = f.id AND rq.request_id ILIKE CAST(:pattern AS text) ESCAPE '!'
         )
         OR EXISTS (
             SELECT 1 FROM family_projects pp
@@ -190,12 +195,15 @@ _PAGE_SELECT = f"""
             SELECT jsonb_agg(
                 jsonb_build_object(
                     'analysis', NULLIF(analysis.name, ''),
+                    'request_id', request.request_id,
                     'signed_version', latest.version,
                     'signed_at', latest.signed_out_at
                 )
                 ORDER BY analysis.name
             )
             FROM ({_ANALYSES}) AS analysis
+            LEFT JOIN family_analysis_requests request
+              ON request.family_id = f.id AND request.analysis = analysis.name
             LEFT JOIN LATERAL (
                 SELECT signed.version, signed.signed_out_at {_SIGNED_VERSIONS}
                 ORDER BY signed.version DESC

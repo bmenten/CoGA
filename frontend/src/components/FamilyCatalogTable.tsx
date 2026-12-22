@@ -40,13 +40,14 @@ export const FamilyCatalogPager: React.FC<{ catalog: FamilyCatalogPage }> = ({ c
   );
 };
 
-/** A family's analyses, each with its latest signed version, and whether its import completed. */
+/** A family's analyses, each with its request number and latest signed version, and whether its import completed. */
 const FamilyAnalyses: React.FC<{ family: FamilyCatalogRowOut }> = ({ family }) => (
   <>
-    {family.analyses.map(({ analysis, signed_version, signed_at }) => (
+    {family.analyses.map(({ analysis, request_id, signed_version, signed_at }) => (
       <div key={analysis ?? ''}>
         {analysis === null ? 'No analysis named' : analysisName(analysis)}{' '}
         <span className="table-subtle">
+          {request_id === null ? '' : `request ${request_id}, `}
           {signed_version === null ? 'not signed' : `signed v${signed_version}, ${formatShortDate(signed_at)}`}
         </span>
       </div>

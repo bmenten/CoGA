@@ -53,6 +53,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/acmg_points.py": 97.0,  # (100.0)
     # (100.0 measured locally: which review of a variant a reading for one of a family's
     # analyses reads, and which review a save in it writes)
+    "backend/app/services/analysis_request.py": 95,
     "backend/app/services/analysis_reviews.py": 97.0,
     "backend/app/services/annotation_manifest_service.py": 94.0,  # (97.1, 2026-11-03)
     "backend/app/services/assembly_lengths.py": 97.0,

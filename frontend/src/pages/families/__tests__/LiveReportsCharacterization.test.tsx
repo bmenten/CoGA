@@ -101,7 +101,7 @@ const serve = (familyId: string, { family, latest = null, changed }: Serve, rest
   apiMock.get.mockReset();
   apiMock.get.mockImplementation((url: string) => {
     if (url === `/families/${familyId}`) {
-      return Promise.resolve({ data: { family_id: familyId, projects: [], ...family } });
+      return Promise.resolve({ data: { family_id: familyId, requests: [], projects: [], ...family } });
     }
     if (url === `/families/${familyId}/report/sign-outs`) {
       return Promise.resolve({

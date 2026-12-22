@@ -60,6 +60,7 @@ describe('FamilyRepeatExpansionsPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
+            requests: [],
             members: [
               { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'male' },
               { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
@@ -272,6 +273,7 @@ describe('FamilyRepeatExpansionsPage — review status', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
+            requests: [],
             members: [{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'male' }],
             projects: [],
           },
@@ -341,6 +343,7 @@ describe('FamilyRepeatExpansionsPage — review status', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
+            requests: [],
             members: [{ sample_id: 'SON', role: 'proband', affected: true, sex: 'male' }],
             projects: [],
           },
@@ -402,6 +405,7 @@ describe('FamilyRepeatExpansionsPage — review status', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
+            requests: [],
             members: [{ sample_id: 'SON', role: 'proband', affected: true, sex: 'male' }],
             projects: [],
           },
@@ -464,6 +468,7 @@ describe('FamilyRepeatExpansionsPage — FMR1 premutation', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
+            requests: [],
             members: [
               { sample_id: 'MOTHER1', role: 'mother', affected: false, sex: 'female' },
               { sample_id: 'FATHER1', role: 'father', affected: false, sex: 'male' },
@@ -591,7 +596,7 @@ describe('FamilyRepeatExpansionsPage — a locus without thresholds', () => {
   const renderWith = (loci: unknown[]) => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members, projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
       }
       if (url === '/families/F1/repeat-expansions') {
         return Promise.resolve({ data: { samples: members, loci } });
@@ -815,7 +820,7 @@ describe('FamilyRepeatExpansionsPage — a count near a boundary', () => {
   const renderWith = (loci: unknown[]) => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members, projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
       }
       if (url === '/families/F1/repeat-expansions') {
         return Promise.resolve({ data: { samples: members, loci } });
@@ -1027,7 +1032,7 @@ describe('FamilyRepeatExpansionsPage — failed requests', () => {
         return serverError();
       }
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [] } });
       }
       return Promise.resolve({ data: [] });
     });
@@ -1085,7 +1090,7 @@ describe('FamilyRepeatExpansionsPage — the narrow locus column', () => {
   const renderWith = (loci: unknown[]) => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members, projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
       }
       if (url === '/families/F1/repeat-expansions') {
         return Promise.resolve({ data: { samples: members, loci } });

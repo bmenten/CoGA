@@ -67,6 +67,7 @@ It refers to exactly one signed version: the one it rests on.
 version also holds what the analysis looked at:
 
 - what the family is in CoGA for (its purpose);
+- the laboratory's request number of the analysis;
 - the members whose samples the analysis read: each one's role, sex, affected status and tissue, and
   the other samples of the same person;
 - each reported variant's description as you reviewed it;

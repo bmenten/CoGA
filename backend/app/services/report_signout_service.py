@@ -64,6 +64,7 @@ from ..schemas.signed_record import (
     SnapshotStructuralDrift,
     SnapshotUnfinishedImport,
 )
+from .analysis_request import analysis_request
 from .analysis_scope import analysis_scope
 from .annotation_manifest_service import (
     analysis_annotation_manifest,
@@ -527,6 +528,7 @@ async def _report_snapshot(
         family_purpose=await family_purpose(session, context.family_uuid),
         # The analysis it closes (None: a family that holds none, whose record covers it whole).
         analysis_type=analysis,
+        request_id=await analysis_request(session, context.family_uuid, analysis),
         assembly=manifest["assembly"],
         modules=[SnapshotModule.model_validate(module) for module in manifest["modules"]],
         # Build identity of the software that produced this snapshot, frozen into the

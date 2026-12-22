@@ -53,6 +53,7 @@ files = [
     "backend/app/schemas/signout_submissions.py",
     "backend/app/services/access_control.py",
     "backend/app/services/acmg_points.py",
+    "backend/app/services/analysis_request.py",
     "backend/app/services/analysis_reviews.py",
     "backend/app/services/annotation_manifest_service.py",
     "backend/app/services/assembly_lengths.py",

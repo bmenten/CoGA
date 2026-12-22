@@ -648,6 +648,7 @@ async def test_a_structure_edit_records_what_it_changed_with_the_members_it_rena
     async def family_record(*_args: Any, **_kwargs: Any) -> FamilyOut:
         return FamilyOut(
             purpose="patient",
+            requests=[],
             id="fam-uuid", family_id=FAMILY, created_at=datetime.now(timezone.utc),
             members=[], relationships=[], projects=[], metadata={},
         )
@@ -722,6 +723,7 @@ async def test_a_structure_edit_holds_the_pedigree_lock_before_it_reads_the_pedi
     async def family_record(*_args: Any, **_kwargs: Any) -> FamilyOut:
         return FamilyOut(
             purpose="patient",
+            requests=[],
             id="fam-uuid", family_id=FAMILY, created_at=datetime.now(timezone.utc),
             members=[], relationships=[], projects=[], metadata={},
         )
@@ -796,6 +798,7 @@ async def test_a_member_edit_that_renames_tells_the_structure_edit_the_old_id(mo
     def family(child: str) -> FamilyOut:
         return FamilyOut(
             purpose="patient",
+            requests=[],
             id="fam-uuid",
             family_id=FAMILY,
             created_at=datetime.now(timezone.utc),
@@ -890,7 +893,7 @@ async def test_a_package_imports_status_refresh_is_checked_for_a_pedigree_change
     bundle = SimpleNamespace(
         manifest=SimpleNamespace(
             schema_version=1, metadata={}, analysis_type=None, analysis_key="unspecified", pregnancy=None,
-            samples={}, relationships=[],
+            request_id=None, samples={}, relationships=[],
             carriers={}, members={}, datasets={},
         ),
         ped=SimpleNamespace(members=[], text=""),

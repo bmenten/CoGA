@@ -54,6 +54,7 @@ def _served(stored: str | None, members: list[FamilyMemberOut], relationships: l
         "id": "family-uuid",
         "family_id": FAMILY,
         "purpose": "patient",
+        "requests": [],
         "created_at": datetime(2026, 10, 21, tzinfo=timezone.utc),
         "pedigree": stored,
     }

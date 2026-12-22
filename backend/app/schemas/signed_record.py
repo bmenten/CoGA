@@ -732,6 +732,8 @@ class ReportSnapshotBody(SnapshotModel):
     # The analysis the record closes; null for a family that holds none (its record covers it
     # whole).
     analysis_type: Optional[str]
+    # The laboratory's request that analysis answers; null when CoGA holds none.
+    request_id: Optional[str]
     assembly: Optional[str]
     modules: List[SnapshotModule]
     software: SnapshotSoftware

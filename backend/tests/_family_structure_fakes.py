@@ -81,6 +81,7 @@ def fake_structure_reads(
     async def family_record(*_args, **_kwargs):
         return FamilyOut(
             purpose="patient",
+            requests=[],
             id=family_uuid,
             family_id=family_id,
             created_at=datetime.now(timezone.utc),

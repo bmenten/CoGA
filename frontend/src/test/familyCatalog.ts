@@ -22,7 +22,7 @@ export function catalogFamily(
     reviewed_by: null,
     sample_ids: sampleIds,
     project_ids: projectIds,
-    analyses: [{ analysis: 'short_read_wgs', signed_version: null, signed_at: null }],
+    analyses: [{ analysis: 'short_read_wgs', request_id: null, signed_version: null, signed_at: null }],
     import_incomplete: false,
     ...extra,
   };
@@ -56,8 +56,8 @@ export function catalogProject(
 
 /**
  * The answer `GET /families?…` gives over `families`, as the server finds them: the page asked
- * for of those in the project asked for (or in none), whose family ID, sample ID or project
- * name (`projectNames`) holds the search, that pass the filters asked for (`me` is the user
+ * for of those in the project asked for (or in none), whose family ID, sample ID, request number
+ * or project name (`projectNames`) holds the search, that pass the filters asked for (`me` is the user
  * `me`), in the order asked for (family ID by default), family ID breaking ties. Null for any
  * other URL.
  */
@@ -113,6 +113,7 @@ export function answerFamilyCatalog(
         (!term ||
           holds(family.family_id) ||
           family.sample_ids.some(holds) ||
+          family.analyses.some(({ request_id }) => holds(request_id ?? '')) ||
           family.project_ids.some((id) => holds(projectNames[id] ?? ''))),
     )
     .sort(

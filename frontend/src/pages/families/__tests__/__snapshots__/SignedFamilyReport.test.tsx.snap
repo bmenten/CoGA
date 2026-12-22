@@ -249,7 +249,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         <strong>
           F1
         </strong>
-        .
+        , whose analysis had no request number.
       </p>
       <p
         class="report-disclaimer"

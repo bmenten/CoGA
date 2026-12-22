@@ -530,6 +530,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
     "record_statement": STATEMENT,
     "family_id": "FAM001",
     "family_purpose": "patient",
+    "request_id": "REQ-1",
     "analysis_type": "monogenic_nipt:ZW1",
     "assembly": "GRCh38",
     "modules": [
@@ -1497,6 +1498,11 @@ def built(type_: Any, value: Any) -> Any:
 async def a_patients_family(_session: Any, _family_uuid: str) -> str:
     """The purpose of the family a sign-out reads, for a session that answers no query."""
     return "patient"
+
+
+async def the_labs_request(_session: Any, _family_uuid: str, _analysis: str | None) -> str:
+    """The request number of the analysis a sign-out reads, for a session that answers no query."""
+    return "REQ-1"
 
 
 def json_of(value: Any) -> Any:

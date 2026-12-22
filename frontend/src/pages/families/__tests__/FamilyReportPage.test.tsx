@@ -119,6 +119,7 @@ const mockApi = () => {
       return Promise.resolve({
         data: {
           family_id: 'F1',
+          requests: [],
           members: [
             { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' },
             { sample_id: 'FATHER', role: 'father', affected: false, sex: 'male' },
@@ -444,7 +445,7 @@ describe('FamilyReportPage', () => {
   it('shows an empty state when no variants are tagged for reporting', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -553,7 +554,7 @@ describe('FamilyReportPage', () => {
   it('warns when a classification’s evidence has drifted since it was made', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -610,7 +611,7 @@ describe('FamilyReportPage', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -672,7 +673,7 @@ describe('FamilyReportPage', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -723,7 +724,7 @@ describe('FamilyReportPage', () => {
   it('names a moved consequence, LoF call or gene missense Z since a classification', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -802,7 +803,7 @@ describe('FamilyReportPage', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -868,7 +869,7 @@ describe('FamilyReportPage', () => {
   it('renders the immutable clinical audit trail', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -930,7 +931,7 @@ describe('FamilyReportPage', () => {
     const mockAuditTrail = (olderPage: () => Promise<unknown>) => {
       apiMock.get.mockImplementation((url: string) => {
         if (url === '/families/F1') {
-          return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+          return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
         }
         if (url.startsWith('/families/F1/small-variants')) {
           return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -1016,7 +1017,7 @@ describe('FamilyReportPage', () => {
   function mockUnsignedFamily() {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -1256,7 +1257,7 @@ describe('FamilyReportPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
         return Promise.resolve({
-          data: { family_id: 'F1', members: [], projects: [], read_only: false, can_sign_out: false },
+          data: { family_id: 'F1', requests: [], members: [], projects: [], read_only: false, can_sign_out: false },
         });
       }
       if (url.startsWith('/families/F1/small-variants')) {
@@ -1285,7 +1286,7 @@ describe('FamilyReportPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       asked.push(url);
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], read_only: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], read_only: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -1481,7 +1482,7 @@ describe('FamilyReportPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
         return Promise.resolve({
-          data: { family_id: 'F1', members: [], projects: [], can_sign_out: true, metadata: { analyses: ['conventional_nipt'] } },
+          data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true, metadata: { analyses: ['conventional_nipt'] } },
         });
       }
       if (url === '/families/F1/cnipt') return Promise.resolve({ data: result });
@@ -1630,6 +1631,7 @@ describe('FamilyReportPage', () => {
     ...SIGNED_ANALYSIS,
     family_id: 'F1',
     family_purpose: 'patient' as const,
+    request_id: null,
     analysis_type: null,
     assembly: 'GRCh38',
     modules: [
@@ -1976,6 +1978,16 @@ describe('FamilyReportPage', () => {
       renderPage();
       const note = (await screen.findByText('External quality assessment (EQA) family.')).closest('p')!;
       expect(note).toHaveTextContent('External quality assessment (EQA) family. This record is of no patient.');
+    });
+
+    it('names the request its analysis answers, or says that it had none', async () => {
+      mockSignedCase({ snapshot: { ...SIGNED_SNAPSHOT, request_id: 'REQ-1' } });
+      const { unmount } = renderPage();
+      expect((await screen.findByText('REQ-1')).closest('p')).toHaveTextContent('for request REQ-1.');
+      unmount();
+      mockSignedCase();
+      renderPage();
+      expect(await screen.findByText(/whose analysis had no request number\./)).toBeInTheDocument();
     });
 
     it('says what the signed record does not hold, for the report and for each variant', async () => {
@@ -4555,6 +4567,7 @@ describe('FamilyReportPage', () => {
           ? Promise.resolve({
               data: {
                 family_id: 'F1',
+                requests: [],
                 members: [],
                 projects: [],
                 can_sign_out: true,
@@ -4740,6 +4753,7 @@ describe('FamilyReportPage', () => {
           ? Promise.resolve({
               data: {
                 family_id: 'F1',
+                requests: [],
                 members: [],
                 projects: [],
                 can_sign_out: true,
@@ -5668,6 +5682,7 @@ describe('FamilyReportPage', () => {
           return Promise.resolve({
             data: {
               family_id: 'F1',
+              requests: [],
               projects: ['missing-proj'],
               members: [],
               metadata: {},
@@ -5909,6 +5924,7 @@ describe('FamilyReportPage', () => {
           return Promise.resolve({
             data: {
               family_id: 'F1',
+              requests: [],
               members: [],
               projects: [],
               can_sign_out: true,

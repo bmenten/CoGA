@@ -38,6 +38,7 @@ def _family_record() -> FamilyOut:
     now = datetime.now(timezone.utc)
     return FamilyOut(
         purpose="patient",
+        requests=[],
         id="fam-uuid-xyz",
         family_id="FAM1",
         created_at=now,

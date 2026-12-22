@@ -49,6 +49,7 @@ from backend.app.services.nipt_target_coverage import TargetCoverageRow
 from backend.app.services.sample_integrity_qc import evaluate_nipt_category_qc
 from backend.tests._signed_record_fixture import (
     a_patients_family,
+    the_labs_request,
     built,
     json_of,
     nipt_section,
@@ -177,6 +178,7 @@ _ROI_ROW = {"roi_query": "chr7:1-1000", "roi_label": "GENEA locus", "roi_chr": "
 def _family(roi: FamilyRegionOfInterestOut | None = None, *, fetuses: tuple[str, ...] = ("FETUS1",)) -> FamilyOut:
     return FamilyOut(
         purpose="patient",
+        requests=[],
         id=FAMILY_UUID,
         family_id="NIPTFAM1",
         created_at=datetime.now(timezone.utc),
@@ -1365,6 +1367,7 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", nipt_callset)
     monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", no_sites)
     monkeypatch.setattr(rss, "family_purpose", a_patients_family)
+    monkeypatch.setattr(rss, "analysis_request", the_labs_request)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", manifest)
     monkeypatch.setattr(rss, "classification_drift", no_drift)
     monkeypatch.setattr(rss, "reported_variants", reported)

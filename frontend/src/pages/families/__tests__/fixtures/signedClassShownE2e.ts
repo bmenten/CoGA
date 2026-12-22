@@ -78,6 +78,7 @@ const SIGNED_SNAPSHOT = {
   },
   family_id: "FAM_TRIO",
   family_purpose: "patient",
+  request_id: null,
   paraphase: {
     genes: [
       {
@@ -1140,6 +1141,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
   },
   family_id: "FAM_TRIO",
   family_purpose: "patient",
+  request_id: null,
   paraphase: {
     genes: [
       {
