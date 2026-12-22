@@ -11,6 +11,8 @@ import asyncio
 import hashlib
 import json
 import logging
+from collections.abc import Iterator
+from itertools import pairwise
 from typing import Any
 
 from fastapi import HTTPException
@@ -38,7 +40,7 @@ from .haplotype_lineage_service import (
 from .haplotype_pedigree import build_pedigree, member_places
 from .haplotype_phase_correction import corrected_genotype_rows
 from .pgt_embryo_calls import normalize_sex
-from .sex_chromosomes import hemizygous_interval
+from .sex_chromosomes import hemizygous_interval, x_stretches
 
 logger = logging.getLogger(__name__)
 
@@ -133,19 +135,27 @@ def _mark_hemizygous_blocks(
     chrom: str | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Mark each block where a male carries one copy: chrX or chrY outside the PARs of the
-    family's assembly, from the PAR table the variant queries use."""
-    for segments in segments_by_uuid.values():
-        for segment in segments:
-            segment["hemizygous_in_males"] = (
-                hemizygous_interval(
-                    assembly_name,
-                    segment.get("chr") or chrom,
-                    int(segment["start"]),
-                    int(segment["end"]),
-                )
-                is not None
-            )
-    return segments_by_uuid
+    family's assembly, from the PAR table the variant queries use. A block over a PAR edge of chrX
+    (one no lineage cuts there) is cut at it, so that each block is one or the other."""
+    return {
+        sample_uuid: [
+            piece
+            for segment in segments
+            for piece in _cut_at_par_edges(segment, assembly_name, segment.get("chr") or chrom)
+        ]
+        for sample_uuid, segments in segments_by_uuid.items()
+    }
+
+
+def _cut_at_par_edges(
+    segment: dict[str, Any], assembly_name: str | None, chrom: str | None
+) -> Iterator[dict[str, Any]]:
+    start, end = int(segment["start"]), int(segment["end"])
+    edges = [first for first, _last in x_stretches(assembly_name, chrom) or () if start < first < end]
+    for piece_start, piece_end in pairwise([start, *edges, end]):
+        # A block of the lineage ends one past its last position.
+        one_copy = hemizygous_interval(assembly_name, chrom, piece_start, max(piece_start, piece_end - 1))
+        yield {**segment, "start": piece_start, "end": piece_end, "hemizygous_in_males": one_copy is not None}
 
 
 def _haplotype_segment(row: dict[str, Any]) -> dict[str, Any]:
@@ -191,6 +201,7 @@ def _build_haplotype_response(
     end: int | None = None,
 ) -> HaplotypeResponse:
     places = member_places(build_pedigree(context.sample_rows, context.relationship_rows))
+    with_blocks = {str(row["sample"]) for row in sources}
     return HaplotypeResponse(
         chr=chr,
         start=start,
@@ -198,7 +209,12 @@ def _build_haplotype_response(
         blocks_outdated=blocks_outdated(context, sources),
         samples=[
             HaplotypeSample.model_validate(
-                {"sample": sample, **places[sample], "segments": segments.get(sample_uuid, [])}
+                {
+                    "sample": sample,
+                    **places[sample],
+                    "has_blocks": sample in with_blocks,
+                    "segments": segments.get(sample_uuid, []),
+                }
             )
             for sample_uuid in sample_ids
             for sample in [context.sample_uuid_to_name[sample_uuid]]

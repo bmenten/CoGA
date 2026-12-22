@@ -19,7 +19,7 @@ from typing import Any
 
 from ..schemas import FamilyImportValidationIssue
 from .clinical_status import is_affected
-from .family_indications import takes_members_own_statuses
+from .family_indications import takes_clear_donor, takes_members_own_statuses
 from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue
 from .family_package_manifest import (
     _manifest_member_overrides,
@@ -106,6 +106,14 @@ def _indication_derived_statuses(
         )
         for sample_id in sorted(set(indication.members) - set(ped.sample_ids))
     ]
+    if indication.clear_donor is not None and not takes_clear_donor(indication.inheritance_model):
+        errors.append(
+            _issue(
+                "manifest_clear_donor_model",
+                f"{where}.clear_donor states that the {indication.clear_donor} donor is without the disorder, "
+                "which only an indication with the inheritance_model XLR does",
+            )
+        )
     if not parents and not indexes:
         return {}, errors, []
     members = {member.iid: member for member in ped.members}

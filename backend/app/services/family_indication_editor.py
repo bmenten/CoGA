@@ -26,6 +26,7 @@ from .family_indications import (
     IndicationMember,
     indication_label,
     read_family_indications,
+    takes_clear_donor,
 )
 from .roi_gene_lookup import resolve_roi
 from .stored_values import text_or_none
@@ -109,7 +110,8 @@ async def save_family_indications(
     it cannot show. A save that adds an indication to a family with one needs the confirmation
     that indication 1's statuses are those of its disorder
     (``_require_first_indication_confirmed``). An indication saved without a label is named by its region
-    (``indication_label``). Each member is one of ``member_ids``, the family's members; one whose statuses
+    (``indication_label``). Only an X-linked recessive one states a donor to be without the disease
+    (``takes_clear_donor``). Each member is one of ``member_ids``, the family's members; one whose statuses
     and role the save leaves as they were in that indication keeps the evidence recorded for them
     (what the import derived them from). A save made from another version of the family's
     indications than it holds (``indications_version``: another save or an import changed them
@@ -137,6 +139,8 @@ async def save_family_indications(
             if assembly_id is None:
                 raise HTTPException(status_code=400, detail="Family does not define an assembly")
             roi = await resolve_indication_roi(session, assembly_id=assembly_id, query=query)
+        if entry.clear_donor is not None and not takes_clear_donor(entry.inheritance_model):
+            raise HTTPException(status_code=400, detail="Only an XLR indication states a donor's status")
         seen: set[str] = set()
         for member in entry.members:
             if member.sample_id not in known:
@@ -150,6 +154,7 @@ async def save_family_indications(
                 roi_query=query,
                 roi=roi,
                 inheritance_model=entry.inheritance_model,
+                clear_donor=entry.clear_donor,
                 members=tuple(_edited_member(member, held.get(member.sample_id)) for member in entry.members),
             )
         )
