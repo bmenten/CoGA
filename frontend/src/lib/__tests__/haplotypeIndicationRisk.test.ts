@@ -35,22 +35,22 @@ const WORST_FIRST: HaplotypeRiskState[] = ['affected_or_at_risk', 'uninformative
 
 // The family's indications as the genome views hand them to a track.
 const trackIndications = (family: IndicationCase): TrackIndication[] =>
-  family.indications.map((indication) => ({
-    position: indication.position,
-    label: `Indication ${indication.position}`,
-    inheritanceModel: indication.inheritance_model,
-    region: indication.region,
-    members: membersForIndication(family.members, {
+  family.indications.map((indication) =>
+    trackIndication({
       position: indication.position,
       label: `Indication ${indication.position}`,
-      roi_query: null,
-      roi: null,
-      inheritance_model: indication.inheritance_model as ApiFamilyIndication['inheritance_model'],
-      members: indication.members,
+      inheritanceModel: indication.inheritance_model,
+      region: indication.region,
+      members: membersForIndication(family.members, {
+        position: indication.position,
+        label: `Indication ${indication.position}`,
+        roi_query: null,
+        roi: null,
+        inheritance_model: indication.inheritance_model as ApiFamilyIndication['inheritance_model'],
+        members: indication.members,
+      }),
     }),
-    uncalled: new Map(),
-    diseaseHaplotypeWithheld: null,
-  }));
+  );
 
 const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
   indication: trackIndication(),

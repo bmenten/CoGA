@@ -222,7 +222,7 @@ GRCh38, GRCh37 and T2T-CHM13v2.0.
 
 | Model | How CoGA finds it | Needs |
 | --- | --- | --- |
-| Dominant, X-linked dominant | The one haplotype that every affected member and obligate carrier shares at the ROI. | At least 2 affected members or obligate carriers. |
+| Dominant, X-linked dominant | The one haplotype that every affected member and obligate carrier shares at the ROI. | At least 2 people, each affected or an obligate carrier, with a haplotype read at the ROI. Two samples linked as the same individual are one person. |
 | Recessive | On each parent's side, the haplotype shared by the affected members at the ROI. | At least 1 affected member. Carriers are not used. |
 | X-linked recessive | The haplotype the affected males share; without affected males, the affected females' haplotype on each side. | Affected members. |
 

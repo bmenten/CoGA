@@ -15,9 +15,9 @@ change to one side that the other does not follow fails.
 The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
 
 * the disease haplotype: under a dominant model the one homolog every affected member and
-  obligate carrier carries at the ROI (at least two of them), less any a member recorded as
-  not a carrier carries; under a recessive model, on each parent's side the one homolog the
-  affected members share; under X-linked recessive the homolog the affected males share, or
+  obligate carrier carries at the ROI (at least two people: two samples of one person, by
+  ``person_id``, are one), less any a member recorded as not a carrier carries; under a
+  recessive model, on each parent's side the one homolog the affected members share; under X-linked recessive the homolog the affected males share, or
   without one the affected females' on each side. Anything other than exactly one candidate
   (one per side for recessive) resolves none, and every call is then uninformative;
 * a call that a member carries a disease haplotype needs it seen anywhere at the ROI; a call

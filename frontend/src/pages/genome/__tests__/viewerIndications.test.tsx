@@ -7,7 +7,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApiFamilyIndication, ApiFamilyMember } from '../../../lib/apiTypes';
+import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRelationship } from '../../../lib/apiTypes';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { indicationsAt } from '../../../test/familyIndication';
 import { familyMember } from '../../../test/familyMember';
@@ -68,12 +68,17 @@ const TRI_QC = {
   maternal_block_discordance: 0,
 };
 
-const renderIndications = (members: ApiFamilyMember[], indications: ApiFamilyIndication[], assemblyId = 'asm1') => {
+const renderIndications = (
+  members: ApiFamilyMember[],
+  indications: ApiFamilyIndication[],
+  assemblyId = 'asm1',
+  relationships: ApiFamilyRelationship[] = [],
+) => {
   const client = createTestQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useViewerIndications('F1', { members, indications }, assemblyId), { wrapper });
+  return renderHook(() => useViewerIndications('F1', { members, indications, relationships }, assemblyId), { wrapper });
 };
 
 describe('useViewerIndications', () => {
@@ -90,6 +95,35 @@ describe('useViewerIndications', () => {
         ],
       }),
     });
+  });
+
+  // The dominant rule needs two people: two samples of one person are one, as the PGT analysis
+  // counts them (backend/app/services/pgt_analysis.py).
+  it('gives each member the person it is a sample of, by the same-individual links', () => {
+    const second = familyMember({ sample_id: 'MOTHER_2', role: 'relative', affected: true, sex: 'female' });
+    const { result } = renderIndications(
+      [FATHER, MOTHER, second, EMBRYO],
+      [indication(1, '1', 'asm1', 'MOTHER')],
+      'asm1',
+      [
+        {
+          id: 'link',
+          relationship_type: 'same_individual',
+          sample_id_a: 'MOTHER_2',
+          sample_id_b: 'MOTHER',
+          role_a: null,
+          role_b: null,
+          source: 'manual',
+          metadata: {},
+        },
+      ],
+    );
+    expect(result.current[0].members.map((member) => [member.sample_id, member.person_id])).toEqual([
+      ['FATHER1', 'FATHER1'],
+      ['MOTHER', 'MOTHER'],
+      ['MOTHER_2', 'MOTHER'],
+      ['EMB1', 'EMB1'],
+    ]);
   });
 
   it("gives each indication its members' statuses for its disorder, its region on the assembly, and its uncalled embryos", async () => {

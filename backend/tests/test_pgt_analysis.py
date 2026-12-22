@@ -575,6 +575,28 @@ def test_the_calls_read_the_indications_statuses_never_the_members_own(monkeypat
     assert by_sample["INDEX"].affected is False
 
 
+def test_two_samples_of_one_affected_person_resolve_no_dominant_haplotype(monkeypatch) -> None:
+    """The dominant rule needs two people: INDEX and INDEX_2 share the father's homolog 1, and
+    linked as the same individual they are one person; without the link they are two."""
+    statuses = {"FATHER": {"clinical_status": "unknown"}, "MOTHER": {"carrier_status": "not_carrier"}}
+    members = [{**row, **statuses.get(row["sample_id"], {})} for row in MEMBERS]
+    members.append({**members[-1], "sample_id": "INDEX_2", "role": "sibling"})
+    haplotypes = _haplotypes()
+    index = next(sample for sample in haplotypes.samples if sample.sample == "INDEX")
+    haplotypes.samples.append(index.model_copy(update={"sample": "INDEX_2"}))
+    _patch_reads(monkeypatch, haplotypes=haplotypes)
+    link = {"relationship_type": "same_individual", "sample_id_a": "INDEX", "sample_id_b": "INDEX_2"}
+
+    def resolved(relationship_rows: list[dict[str, Any]]) -> bool | None:
+        context = _context(sample_rows=members, relationship_rows=relationship_rows)
+        return _only(
+            asyncio.run(pgt_analysis.family_pgt_analysis(_session(members=members), context))
+        ).disease_haplotype_resolved
+
+    assert resolved([]) is True
+    assert resolved([link]) is False
+
+
 def test_a_family_without_an_indication_calls_no_embryo_and_reads_no_blocks(monkeypatch) -> None:
     asked = _patch_reads(monkeypatch)
     session = AnsweringSession({"FROM sample_interval_track_sources": SOURCES})

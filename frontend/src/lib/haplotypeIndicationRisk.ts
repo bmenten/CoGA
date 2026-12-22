@@ -27,8 +27,9 @@ export interface TrackIndication {
   inheritanceModel: string | null;
   /** Its region of interest on the family's assembly. */
   region: HaplotypeRiskRegion | null;
-  /** The family's members with their statuses for its disorder (`membersForIndication`). */
-  members: HaplotypeMemberLike[];
+  /** The family's members with their statuses for its disorder (`membersForIndication`), each with
+   * the person it is a sample of: the dominant rule needs two people, not two samples. */
+  members: (HaplotypeMemberLike & { person_id: string })[];
   /** The embryos its calls leave uncalled for their phasing QC at its ROI (markers mixing both of
    * a parent's homologs, markers off their block, QC not counted), with the family page's
    * warnings, by sample (`useUncalledEmbryos`). */
