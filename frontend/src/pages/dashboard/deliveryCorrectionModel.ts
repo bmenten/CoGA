@@ -26,12 +26,13 @@ interface PackageMember {
 }
 
 // One indication: what the family is analysed for (backend coga_package.PackageIndication). The
-// form adds and removes one, and edits its region, model, affected parents and indexes; its label and
-// its members' statuses are kept.
+// form adds and removes one, and edits its region, model, donor, affected parents and indexes; its
+// label and its members' statuses are kept.
 interface PackageIndication {
   label?: string | null;
   roi?: string | null;
   inheritance_model?: string | null;
+  clear_donor?: string | null;
   affected_parents?: string[];
   indexes?: string[];
   members?: Record<string, Record<string, string>>;
@@ -68,6 +69,7 @@ interface IndicationForm extends PackageIndication {
   key: number;
   roi: string;
   inheritance_model: string;
+  clear_donor: string;
   affected_parents: string[];
   indexes: string[];
 }
@@ -116,6 +118,7 @@ const toIndicationForm = (
   key,
   roi: text(indication.roi),
   inheritance_model: text(indication.inheritance_model),
+  clear_donor: text(indication.clear_donor),
   affected_parents: [...(indication.affected_parents ?? [])],
   indexes: [...(indication.indexes ?? [])],
 });

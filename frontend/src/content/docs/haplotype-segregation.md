@@ -33,6 +33,9 @@ and each embryo's call are **computed** from the phased genotypes and the pedigr
     unknown for it;
   - the **inheritance model**. CoGA assumes none: without one, or with one the haplotypes do not
     trace (mitochondrial), no disease haplotype is marked and no embryo is called;
+  - under X-linked recessive inheritance, what is known of an **egg or sperm donor**: nothing stated,
+    *Egg donor: not a carrier* or *Sperm donor: unaffected* (see [A donor without the
+    disease](#a-donor-without-the-disease));
 - the **region of interest (ROI)** of the indication: the disease locus. The embryo calls on the family page and the
   risk lane need an ROI; without one the embryos are not called and no risk lane is drawn. The risk lane
   is read at the ROI only: no other region stands in for the locus.
@@ -209,6 +212,8 @@ CoGA supports embryos with one known parent (a single woman, or a couple using a
 disorder runs in the known parent's family. The known parent's two homologs are the founders, named by
 their order in the phased file. Each child has the known parent's homolog on that parent's lane, as in a
 couple's family, and the donor lane is grey. The marker checks at the ROI read the known parent's side.
+A donor is not a member of the family. For an X-linked recessive disorder, what is known of the donor is
+stated on the indication (see [A donor without the disease](#a-donor-without-the-disease)).
 
 ### Relatives on chrX
 
@@ -307,7 +312,7 @@ freezes the same calls into the signed version, each with:
 | --- | --- |
 | **Affected / at risk** | Carries the disease haplotype as the model requires: the dominant haplotype, both recessive haplotypes, or the X-linked combination for its sex. |
 | **Carrier** | Recessive: carries one of the two carrier haplotypes, and its other homolog, seen across the ROI, is not the other one. X-linked, female: carries it on one side. |
-| **Unaffected** | Carries none of the disease haplotypes, and its own haplotype is seen across the ROI. |
+| **Unaffected** | Carries none of the disease haplotypes, and its own haplotype is seen across the ROI (but for an egg donor's son: [What a call rests on](#what-a-call-rests-on)). |
 | **Uninformative** | No call is made: the disease haplotype could not be resolved, the embryo's own haplotype does not cover the ROI, it has a homolog that may carry the disease ([A side the statuses leave open](#a-side-the-statuses-leave-open)), or a check of its markers there holds the call back or could not be made ([Phasing QC at the ROI](#phasing-qc-at-the-roi)). |
 
 ### What a call rests on
@@ -320,6 +325,11 @@ open](#a-side-the-statuses-leave-open). So in a single-parent family a dominant 
 donor side, while a recessive one does and is not made. On chrX outside the PARs a male is called on
 his one X, from his mother.
 
+One embryo is called with nothing of it seen at the ROI: the son of an egg donor whom an X-linked
+recessive indication states is not a carrier. No haplotype shows his X. He reads *Unaffected* on that
+statement, once any haplotype of his was read, with the warning **⚠ donor's statement** (see [A donor
+without the disease](#a-donor-without-the-disease)).
+
 #### A side the statuses leave open
 
 A homolog other than the disease haplotype is taken as free of the disease only where the family tells
@@ -330,8 +340,9 @@ the ⚠ warning says why:
 - **X-linked recessive, the mother's not found.** She may carry the disease on either X. So with an
   affected father and no affected relative of hers, no embryo is called until the indication records her
   as *not a carrier* (the owner's decision of 2026-12-22). A carrier status that is not recorded counts
-  as open too, and so does a mother who is not among the members (an egg donor). Once she is recorded as
-  not a carrier, a son of an affected father reads *Unaffected* and a daughter *Carrier*.
+  as open too, and so does a mother who is not among the members, unless the indication states that the
+  egg donor is not a carrier (see [A donor without the disease](#a-donor-without-the-disease)). Once she
+  is recorded as not a carrier, a son of an affected father reads *Unaffected* and a daughter *Carrier*.
 - **X-linked recessive, an affected mother.** An affected son tells one of her disease haplotypes. Her
   other X may carry the disease too, or she may be a carrier with symptoms. An embryo with the son's X
   reads *Affected / at risk* (a daughter with a healthy X from her father *Carrier*), and one with her
@@ -348,13 +359,22 @@ the ⚠ warning says why:
   *unaffected*; sons are (the owner's decision of 2026-12-22). The same goes for any other affected
   female, who may have his X too, but for those of the mother's family: everyone the recorded relations
   join to her other than through her children with him, unless they join her to him as well. A child of
-  hers without another father recorded counts as his. So in a family with the mother as the one known
-  parent such an affected daughter may have the donor's X, and no daughter is called. A child with
-  another father recorded does not count as his, also where the embryos have no father recorded.
-- **X-linked recessive, an affected daughter against an affected male.** The daughter of a father recorded
-  as *unaffected* or *not a carrier* can have the disease from her mother alone. When she shows another
-  X of her mother's than the affected males do, an embryo with it reads *Uninformative*, unless the mother
-  is recorded as *not a carrier*.
+  hers without another father recorded counts as his. Where the embryos have no father recorded, so does
+  every child of hers, whoever is recorded as its father: an affected daughter may then have the X of the
+  embryos' father, and no daughter is called until he is recorded, or the indication states that the sperm
+  donor is unaffected (the owner's decision of 2026-12-22). An affected man who may be the embryos' father
+  holds the daughters' calls back the same way: one recorded with their mother as a parent of another
+  child, or a member with the role *father* whom no recorded relation joins to her.
+- **X-linked recessive, only females affected, and a daughter's X from her father not seen.** An embryo
+  with the same two X's as an affected daughter of the couple (of the mother, where the embryos have no
+  father recorded) may be affected too. Where the X she has from her father is not seen at the ROI, no
+  daughter is called, also where the father is recorded as *unaffected* or *not a carrier*, or the sperm
+  donor is stated to be unaffected.
+- **X-linked recessive, an affected daughter against an affected male.** Where the embryos' father is
+  recorded as *unaffected* or *not a carrier*, an affected daughter of the couple is taken to have the
+  disease from her mother. So is any affected daughter of the mother where the sperm donor is stated to be
+  unaffected. When she shows another X of her mother's than the affected males do, an embryo with it reads
+  *Uninformative*, unless the mother is recorded as *not a carrier*.
 - **X-linked recessive, a side that cannot be told**: the affected relatives read there share no single
   haplotype, or no member shows an affected father's X at the ROI (where he has no block it is read from
   his daughters), or in a pseudo-autosomal region two homologs of his are shown.
@@ -365,8 +385,8 @@ the ⚠ warning says why:
 **X-linked recessive, a daughter.** An unaffected father's X is taken as not at risk: an unaffected man
 does not carry a fully penetrant X-linked recessive disorder, so a daughter inherits a healthy X from
 him. So is the X of a father recorded as *not a carrier*, and of one without a recorded status, unless
-an affected female may have it (above). A father recorded as a *carrier* has the disease on his one X
-and is read as an affected one.
+an affected female may have it or an affected man may be him (above). A father recorded as a *carrier*
+has the disease on his one X and is read as an affected one.
 
 With his X not at risk, a daughter's call rests on her maternal X: *Carrier* with the mother's
 risk haplotype, *Unaffected* with the mother's other X seen across the ROI. This is the owner's
@@ -376,6 +396,13 @@ The exception is a family with an affected daughter and no affected male. CoGA t
 X as a disease haplotype too, whatever his status, so an embryo with the same two X's as she has reads
 *Affected / at risk*, unless his X explains her disease: he is recorded as a *carrier*, and the mother as
 *not a carrier*.
+
+**X-linked recessive, an affected female relative of a parent recorded as clear.** Where no male and no
+daughter of the couple is affected, the haplotype she shares with that parent is still taken as the
+disease haplotype. So an embryo with it reads *Affected / at risk* or *Carrier*, also when the parent is
+recorded as *unaffected* or *not a carrier* (the owner's decision of 2026-12-22). A daughter with such a
+haplotype of her father's reads *Carrier* once her mother is recorded as *not a carrier*, and
+*Uninformative* until then: her mother's X may carry the disease too.
 
 **Males in the pseudo-autosomal regions.** In PAR1 and PAR2 a male has two copies: his mother's, and
 his father's from the father's X or Y. There he is called like any other embryo, on both lanes, so a
@@ -416,6 +443,9 @@ These warnings can sit next to the badge:
   ROI, so no disease haplotype is resolved and no embryo is called at that indication (see [Markers of
   a member the disease haplotype is read from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
   Its tooltip names the member and the check, with the share of its markers off where there is one.
+- **⚠ donor's statement** — the call of an egg donor's son rests on his recorded sex and on what the
+  indication states of the donor: no haplotype or marker shows his X (see [A donor without the
+  disease](#a-donor-without-the-disease)).
 - **⚠ uninformative** — no call is made. Its tooltip says why: no disease haplotype could be resolved
   at the ROI, or only one parent's for a recessive disorder, the statuses leave the embryo's homolog
   open (see [A side the statuses leave open](#a-side-the-statuses-leave-open)), the embryo's own
@@ -430,6 +460,40 @@ card says so.
 
 If the embryo calls cannot be loaded, the **Embryo results** card says so and shows no table: the
 calls and their warnings are then unknown, not absent.
+
+### A donor without the disease
+
+A donor is not a member of the family, so no member's status says that a donor is free of the disease.
+Under X-linked recessive inheritance the indication can state it: *Egg donor: not a carrier* or *Sperm
+donor: unaffected*, under **Egg or sperm donor** in the indication's editor (`clear_donor` in a
+package). CoGA then reads the parent the embryos have no record of as recorded so (the owner's decision
+of 2026-12-22):
+
+- **Egg donor: not a carrier.** Neither of her X's has the disease. Without the statement no embryo is
+  called: either X may have it. With it and an affected father a son reads *Unaffected* and a daughter
+  *Carrier*. A son's one X is the donor's, and no haplotype or marker of the family shows it: his call
+  rests on the statement and on his recorded sex. It says so (**⚠ donor's statement**). Check his sex in
+  the Sample QC. It has **⚠ phasing QC** too, as he has no informative site outside the pseudo-autosomal
+  regions. Where the ROI lies within 1 Mb of one, his sites there are counted and that warning may be
+  absent: they say nothing of the donor's X.
+- **Sperm donor: unaffected.** His X does not have the disease, so a daughter's call rests on her maternal
+  X. Without the statement a sperm donor is read as a father without a recorded status: his X is taken as
+  not at risk, unless a member suggests that it is. The statement matters beside an affected daughter of
+  the mother or an affected man who may be the embryos' father: no daughter is called without it. Where
+  the mother's daughter is the only one affected, no daughter is called with it either: her X from her own
+  father cannot be compared with the donor's.
+
+State it only when the laboratory knows it of this donor. Three rules hold:
+
+- It is read only where the embryos have no parent recorded on that side. With the mother or the father
+  among the members, that parent's own status counts, and the page says that the statement is not read.
+- It holds for every embryo of the indication, as the indication's other statuses do.
+- Only X-linked recessive inheritance takes it. A recessive call needs the disease haplotype of both
+  parents, so a donor who has none leaves it *Uninformative*, as a partner recorded as *not a carrier*
+  does. A dominant call does not need the donor's side.
+
+Where the calls read the statement, the signer confirms it with the indication and the signed version
+holds it. Each change of it is on the family's audit trail.
 
 ### The combined call
 
@@ -640,8 +704,9 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
 - **Recessive single-parent families are uninformative at the ROI.** A recessive call needs both
   parental risk haplotypes, and the donor side is unknown. The known parent's risk haplotype is still
   coloured.
-- **An affected father and an egg donor, X-linked recessive.** No embryo is called: a donor's carrier
-  status cannot be recorded, as she is not a member.
+- **An egg donor's son, X-linked recessive.** CoGA cannot check his call: it rests on his recorded sex
+  and on the statement that the donor is not a carrier (see [A donor without the
+  disease](#a-donor-without-the-disease)).
 - **One known parent and a sparse phased file.** An embryo's block switches only after 50 markers over
   500 kb on the other homolog, and a chromosome's end is not left unread. With a site every 3 to 10 kb a
   crossover within about 700 kb of the ROI, or near a chromosome's end, can be missed, and the call then

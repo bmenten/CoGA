@@ -439,6 +439,7 @@ _PGT = {
             "region_of_interest": {"query": "CFTR", "label": "CFTR", "source": "gene", "chrom": "7", "start": 117480025, "end": 117668665},
             "window": {"chrom": "7", "start": 116480025, "end": 118668665},
             "inheritance_model": "AR",
+            "clear_donor": None,
             "members": [
                 {
                     "sample": "EMB1",
