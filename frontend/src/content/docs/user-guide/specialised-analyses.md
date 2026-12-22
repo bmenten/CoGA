@@ -8,11 +8,12 @@ Mitochondrial DNA | mtDNA variants and large chrM deletions and duplications, ea
 ### Structural variants
 
 The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1%, at
-most 3 other families in CoGA carrying the SV, and the affected members as carriers. A PGT family's page opens without
+most 3 other families in CoGA carrying the SV (a known CNV syndrome stays however common it is), and the
+affected members as carriers. A PGT family's page opens without
 filters, so that no embryo's gain or loss is hidden because a parent is affected or other families' embryos carry it
 too. Its filters sit under **Advanced filters**, closed when the page
 opens and laid out as on the small-variant page: **Phenotype**, **Inheritance and support**,
-**Locations**, **Class and breakpoints**, **Needlr annotations**, **Recurrence in CoGA** and
+**Locations**, **Class and breakpoints**, **Needlr annotations**, **Recurrence and known CNVs** and
 **Review**; the presets are
 *Mendeliome*, *Dominant*, *Recessive-like* and *Any affected*. **Phenotype prioritization** ranks SVs by
 the same phenotype score as small variants, and **Rank by** *Variant score* orders them by the variant
@@ -132,10 +133,19 @@ A deletion's types (*DEL*, *DEL:ME*, *LOSS*, *CNV_LOSS*) are one kind, a duplica
 caller counts, and every family on the assembly, in every project, including projects you cannot open:
 only the counts are shown, never which families. A family carries the SV when one of its samples has
 an alt call of it; this family does not count, and neither does an embryo: an embryo's aneuploidy or
-CNV says nothing about an SV being common, and would otherwise hide a patient's matching call. Under **Recurrence in CoGA**, *Leave out an SV that more
+CNV says nothing about an SV being common, and would otherwise hide a patient's matching call. Under **Recurrence and known CNVs**, *Leave out an SV that more
 than … other families carry* drops the SVs more families carry. Every preset, and the page as it opens, sets it to 3; clear it to
 see the SVs however many families carry them. The
 CSV has the two counts as *Other families (CoGA)* and *Other samples (CoGA)*.
+
+**Keep known CNV syndromes**, in the same section, keeps an SV above the maximum population frequency and
+the maximum number of other families when its loss or gain covers at least half of a known CNV region: one
+of ClinGen's recurrent CNV regions, or one ClinGen scores 3 for that change (haploinsufficiency for a loss,
+triplosensitivity for a gain). Such a CNV recurs by nature, so its being common does not speak against it.
+Every other filter still holds, the gene panel and the genotypes included. Every preset, and the page as it
+opens, turns it on. An SV kept this way reads *Kept although common* on its card beside the region, and *Kept:
+known CNV* in the table; the CSV has the regions as *Known CNV regions* and *yes* under *Kept as known CNV*.
+Where CoGA holds no known CNV regions for the assembly, the page says that none could be kept.
 
 **Min length** and **Exact length**, under **Class and breakpoints**, measure an SV by the **Length**
 the list shows, without a deletion's minus sign. That length is:

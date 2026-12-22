@@ -443,6 +443,9 @@ class VariantOut(ApiDocumentModel):
     # None for a small variant, on a track, and on an assembly without a clinical CNV
     # knowledgebase, where no SV can be said to match no known region.
     known_cnv_regions: Optional[List[KnownCnvRegionOut]] = None
+    # Structural variants: too common for the search's rarity filters, and kept as a known CNV
+    # (``keep_known_cnvs``).
+    kept_as_known_cnv: bool = False
     review: Optional[SmallVariantReviewOut] = None
     internal_cohort: Optional[VariantInternalCohortOut] = None
     priority: Optional[VariantPriorityOut] = None
@@ -695,6 +698,9 @@ class VariantPage(BaseModel):
     variant_groups: List[SmallVariantResultGroupOut] = Field(default_factory=list)
     # True when the structural-variant second-hit overlay could not be loaded for this page.
     sv_second_hit_unavailable: bool = False
+    # True when the SV search asks to keep the known CNVs its rarity filters leave out, on an
+    # assembly whose known CNV regions CoGA does not hold: none was kept.
+    known_cnvs_unavailable: bool = False
     summary: Optional[Dict[str, Dict[str, int]]] = None
     small_variant_summary: Optional[SmallVariantSummaryOut] = None
     # The family small-variant list's members without calls in the callsets it reads, of the

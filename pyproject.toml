@@ -65,6 +65,7 @@ files = [
     "backend/app/services/clickhouse_family_small_prioritized.py",
     "backend/app/services/clickhouse_family_small_reads.py",
     "backend/app/services/clickhouse_family_sv_annotations.py",
+    "backend/app/services/clickhouse_family_sv_rarity.py",
     "backend/app/services/clickhouse_family_sv_search.py",
     "backend/app/services/clickhouse_family_variants.py",
     "backend/app/services/clickhouse_variant_ddl.py",

@@ -24,6 +24,9 @@ from .sv_copy_change import COPY_LOSS, CopyChange
 # ClinGen's score for sufficient evidence of dosage sensitivity: an established region, as the
 # ClinGen CNV criteria 2A and 2B name it.
 ESTABLISHED_DOSAGE_SCORE = 3
+# The share of a region a loss or gain covers, at least, for the SV search to keep it as that
+# known CNV however common it is (``keep_known_cnvs``): half, the owner's choice of 2026-12-22.
+KNOWN_CNV_SHARE = (1, 2)
 
 
 @dataclass(frozen=True)

@@ -316,6 +316,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     unticking none itself; 1A or 1B and the section 3 gene count ticked, 2H (one predictor)
     and a de novo SV's 5A marked, not ticked, nothing suggested in section 5 for an inherited
     SV.
+  - The known CNV syndromes the SV presets and the default view keep above their population
+    frequency and other-families cut-offs: the share of the region asked for (half), and the
+    low-penetrance regions it adds to the list.
   - Two events on one position are two SVs, by an order of the events, in an upload as in a
     NeedlR import. NeedlR calls are stored one SV per event, named by its coordinates as an
     uploaded call is; two calls under one record ID are never one SV; each sample keeps its own

@@ -374,7 +374,11 @@ function StructuralVariantCard({
             <SvGeneSummaryLine variant={variant} location={location} onShowAll={() => onShowGenes(variant)} />
           ) : null}
           {/* The known microdeletion and microduplication regions its loss or gain matches. */}
-          <SvKnownCnvRegions regions={variant.known_cnv_regions} copyChange={variant.copy_change} />
+          <SvKnownCnvRegions
+            regions={variant.known_cnv_regions}
+            copyChange={variant.copy_change}
+            kept={variant.kept_as_known_cnv}
+          />
 
           {/* The score alone; its breakdown on hover and under "More annotations & detail". */}
           {variant.priority ? (

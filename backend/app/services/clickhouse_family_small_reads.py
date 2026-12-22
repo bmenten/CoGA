@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any, Collection, Iterator, Sequence
+from typing import Any, Iterator, Sequence
 
 from ..schemas import SmallVariantSampleSummaryOut, SmallVariantSummaryOut
 from .data_scope import normalize_chromosome
@@ -27,7 +27,7 @@ from .small_variant_inheritance_conditions import (
     _SEGREGATION_FLAG_MODES,
     _small_segregation_flag_columns,
 )
-from .structural_variant_sql_filters import _structural_variant_where_clauses
+from .structural_variant_sql_filters import NO_RARITY_KEYS, SvRarityKeys, _structural_variant_where_clauses
 from .variant_query_common import (
     IMPUTED_SMALL_VARIANT_SOURCES,
     _SMALL_COUNT_LIMIT,
@@ -147,12 +147,12 @@ async def _family_has_structural_variants(context: FamilyMetadataContext) -> boo
 async def _fetch_structural_variant_summary(
     context: FamilyMetadataContext,
     filters: StructuralVariantQueryFilters,
-    recurrent_keys: Collection[int] = (),
+    rarity: SvRarityKeys = NO_RARITY_KEYS,
 ) -> tuple[int, dict[str, dict[str, int]]]:
     if not context.assembly_name:
         return 0, {}
     entries_table = _structural_table_name(context.assembly_name, "entries")
-    where_clauses, params = _structural_variant_where_clauses(context, filters, recurrent_keys=recurrent_keys)
+    where_clauses, params = _structural_variant_where_clauses(context, filters, rarity=rarity)
     rows = await _execute_clickhouse(
         f"""
         SELECT sv_type, source_value, count()

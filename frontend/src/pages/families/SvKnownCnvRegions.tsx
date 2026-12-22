@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { KnownCnvRegionOut } from '../../lib/apiSchema.generated';
 import { formatRegionSize } from '../../lib/format';
 import { routePath } from '../../lib/routePath';
+import { KEPT_KNOWN_CNV_HINT } from './structuralVariantRecurrence';
 import type { StructuralVariant } from './structuralVariantSearch';
 
 // The regions named on the line; the rest are counted, and named in the count's tooltip.
@@ -47,16 +48,19 @@ const regionsByName = (regions: KnownCnvRegionOut[]): KnownCnvRegionOut[][] => {
 /**
  * The known CNV regions an SV's loss or gain matches (sv_known_cnv_regions), one line under its
  * heading: each region's name (`regionsByName`), to its page in the CNV explorer, and how much of
- * it the SV covers, red for the whole region. Nothing for an SV that matches none; for a loss or
+ * it the SV covers, red for the whole region; and, for an SV `kept` as one, that the search would
+ * have left it out for being common. Nothing for an SV that matches none; for a loss or
  * gain on an assembly without a clinical CNV knowledgebase it says so, as no region could be
  * matched.
  */
 export default function SvKnownCnvRegions({
   regions,
   copyChange,
+  kept,
 }: {
   regions: StructuralVariant['known_cnv_regions'];
   copyChange: StructuralVariant['copy_change'];
+  kept: StructuralVariant['kept_as_known_cnv'];
 }) {
   if (!regions) {
     return copyChange ? (
@@ -100,6 +104,11 @@ export default function SvKnownCnvRegions({
           title={rest.map((region) => `${region.label}: ${knownRegionCoverage(region.covered)}`).join('\n')}
         >
           +{rest.length} more
+        </span>
+      ) : null}
+      {kept ? (
+        <span className="variant-card-empty-note" title={KEPT_KNOWN_CNV_HINT}>
+          Kept although common
         </span>
       ) : null}
     </div>

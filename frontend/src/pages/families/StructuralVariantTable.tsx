@@ -27,7 +27,7 @@ import {
 import { SV_IGV_FLANK_BP, buildStructuralVariantNavigation } from './structuralVariantNavigation';
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import VariantScoreCell from './VariantScoreCell';
-import { SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
+import { KEPT_KNOWN_CNV_HINT, SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
 import { useFamilyReadOnly } from '../../lib/familyAccess';
 import { raw, routePath } from '../../lib/routePath';
 import { formatStructuralLengthText } from './reportNarrative';
@@ -228,7 +228,14 @@ export default function StructuralVariantTable({
                   </td>
                 )}
                 {visible.recurrence && (
-                  <td className="whitespace-nowrap">{formatSvRecurrence(variant.sv_recurrence)}</td>
+                  <td className="whitespace-nowrap">
+                    {formatSvRecurrence(variant.sv_recurrence)}
+                    {variant.kept_as_known_cnv ? (
+                      <p className="table-subtle" title={KEPT_KNOWN_CNV_HINT}>
+                        Kept: known CNV
+                      </p>
+                    ) : null}
+                  </td>
                 )}
                 {visible.phenotype && (
                   <td className="sv-table-phenotype">

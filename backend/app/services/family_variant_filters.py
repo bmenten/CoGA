@@ -93,6 +93,9 @@ class StructuralVariantQueryFilters:
     min_pli: float | None = None
     # At most this many other families in CoGA carry the SV (``sv_cohort_recurrence``).
     max_other_families: int | None = None
+    # A known CNV syndrome's loss or gain stays above ``max_population_af`` and
+    # ``max_other_families`` (``clickhouse_family_sv_rarity``). No effect without either.
+    keep_known_cnvs: bool = False
     review_classifications: List[str] = field(default_factory=list)
     review_tags: List[str] = field(default_factory=list)
     exclude_review_tags: List[str] = field(default_factory=list)

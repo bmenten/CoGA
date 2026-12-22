@@ -443,8 +443,9 @@ describe('FamilyStructuralVariantsPage', () => {
     expect(screen.getByRole('button', { name: /Over exons only/ })).toBeInTheDocument();
   });
 
-  // A search that read only part of the callset says so above the table.
-  describe('when the search read only part of the callset', () => {
+  // A search that read only part of the callset, or could not keep what it should, says so above
+  // the table.
+  describe('when the search is not complete', () => {
     const get = api.get as unknown as Mock;
     let workingGet: ((url: string) => Promise<unknown>) | undefined;
 
@@ -484,10 +485,18 @@ describe('FamilyStructuralVariantsPage', () => {
       );
     });
 
+    it('says that no known CNV syndrome could be kept without the assembly\'s known regions', async () => {
+      renderWithSearch({ known_cnvs_unavailable: true });
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The known CNV syndromes could not be kept: CoGA holds no known CNV regions for this assembly.',
+      );
+    });
+
     it('shows no notice for a complete search', async () => {
       renderWithSearch({});
       await waitFor(() => expect(screen.getByText(factText('Showing 1'))).toBeInTheDocument());
       expect(screen.queryByTestId('candidate-cap-notice')).not.toBeInTheDocument();
+      expect(screen.queryByText(/known CNV syndromes could not be kept/)).not.toBeInTheDocument();
     });
   });
 

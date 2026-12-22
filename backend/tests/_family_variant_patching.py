@@ -17,6 +17,7 @@ FAMILY_VARIANT_MODULES = (
     "clickhouse_family_shared",
     "clickhouse_family_panels",
     "clickhouse_family_sv_annotations",
+    "clickhouse_family_sv_rarity",
     "clickhouse_family_annotations",
     "clickhouse_family_cfdna",
     "clickhouse_family_small_reads",

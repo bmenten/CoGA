@@ -38,6 +38,7 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
     await waitFor(() => expect(result.current.filters.panel_id).toBe('mendel-1'));
     expect(result.current.filters.max_population_af).toBe('0.01');
     expect(result.current.filters.max_other_families).toBe('3');
+    expect(result.current.filters.keep_known_cnvs).toBe('true');
     // Affected individual is required to carry the SV (het/hom, not reference-only).
     const probandGt = result.current.sampleFilters.PROBAND?.gt ?? [];
     expect(probandGt.length).toBeGreaterThan(0);
@@ -109,7 +110,7 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
 // Every preset asks for a rare SV: below 1% in the population, in at most 3 other families of CoGA.
 describe('the SV presets', () => {
   it.each(['dominant', 'recessive', 'any_affected', 'mendeliome'] as const)(
-    '%s leaves out an SV more than 3 other families carry',
+    '%s leaves out an SV more than 3 other families carry, but no known CNV syndrome',
     async (preset) => {
       const { result } = renderHook(() =>
         useStructuralVariantSearchState({
@@ -124,6 +125,7 @@ describe('the SV presets', () => {
       act(() => result.current.applyPreset(preset));
       expect(result.current.draftFilters.max_other_families).toBe('3');
       expect(result.current.draftFilters.max_population_af).toBe('0.01');
+      expect(result.current.draftFilters.keep_known_cnvs).toBe('true');
     },
   );
 });
@@ -254,6 +256,7 @@ describe('buildStructuralVariantQueryParams', () => {
   it('sends the most other families in CoGA that may carry an SV', () => {
     expect(query({ max_other_families: '1' })).toBe('page=1&page_size=100&max_other_families=1&prioritize=true');
     expect(query({ max_other_families: '0' })).toBe('page=1&page_size=100&max_other_families=0&prioritize=true');
+    expect(query({ keep_known_cnvs: 'true' })).toBe('page=1&page_size=100&keep_known_cnvs=true&prioritize=true');
   });
 
   // The ranking's order: sent for a prioritised search ranked by the variant score only.

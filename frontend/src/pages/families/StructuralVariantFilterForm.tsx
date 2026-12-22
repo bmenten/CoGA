@@ -238,7 +238,7 @@ const StructuralVariantFilterForm = ({
       draftFilters.max_population_af,
       draftFilters.min_pli,
     ) + parseCommaSeparatedValues(draftFilters.region_flags).length;
-  const recurrenceFilterCount = countNonEmpty(draftFilters.max_other_families);
+  const recurrenceFilterCount = countNonEmpty(draftFilters.max_other_families, draftFilters.keep_known_cnvs);
   const reviewFilterCount =
     parseCommaSeparatedValues(draftFilters.classification).length +
     parseCommaSeparatedValues(draftFilters.review_tags).length +
@@ -737,7 +737,7 @@ const StructuralVariantFilterForm = ({
       </FilterSection>
 
       <FilterSection
-        title="Recurrence in CoGA"
+        title="Recurrence and known CNVs"
         open={openSections.recurrence}
         onToggle={handleSectionToggle('recurrence')}
         active={recurrenceFilterCount > 0}
@@ -759,6 +759,22 @@ const StructuralVariantFilterForm = ({
             />
           </label>
           <p className="table-subtle">{SV_RECURRENCE_HINT}</p>
+          <label className="analysis-checkbox">
+            <input
+              type="checkbox"
+              checked={draftFilters.keep_known_cnvs === 'true'}
+              onChange={(event) =>
+                setDraftFilterValue('keep_known_cnvs', event.target.checked ? 'true' : '')
+              }
+            />
+            <span>Keep known CNV syndromes</span>
+          </label>
+          <p className="table-subtle">
+            A loss or gain over at least half of a ClinGen region that is recurrent, or that
+            ClinGen scores 3 for that change, stays above the maximum population AF and the
+            maximum number of other families: such a CNV recurs by nature. Every other filter
+            still applies.
+          </p>
         </div>
       </FilterSection>
 
