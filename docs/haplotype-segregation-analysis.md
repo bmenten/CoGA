@@ -125,7 +125,14 @@ of those bins on the other homolog (0.84 to 0.89%); 20 read 1.4% and 500 read 1.
 ### How a parent's phase switch is read
 
 A parent's phase switch (`haplotype_phase_correction.py`) is read from the couple's children
-(`couple_children`: the pedigree's core children), one chromosome at a time. The constants are in
+(`couple_children`: the children of both, whichever samples of a parent or child the pedigree links,
+`Pedigree.children_of_person`; where it names none, as when only the roles name the couple, everyone
+in the file but the couple), one chromosome at a time. A child counts once however often it was
+sampled: samples linked as the same individual show one child's crossovers. On each parent's side the child is read from the sample whose sites bear their reading out
+best (`haplotype_segmentation.reading_support`: the sites that name the homolog read, less those that
+name the other, less `SWITCH_PENALTY` a switch). The number of sites would not tell: allele dropout
+makes more of a sample's sites readable, some of them on the wrong homolog. The correction is applied
+to all the child's samples. The constants are in
 `haplotype_phase_correction.py`, except `PHASE_SWITCH_MIN_CHILD_MARKERS`, which is in
 `haplotype_block_builder.py`:
 
@@ -314,15 +321,15 @@ both.
   both. The per-child QC and the block builder read the same table site by site
   (`is_one_copy_x_site`).
 - **chrX in the blocks** — `haplotype_block_builder.py` reads chrX outside the PARs by the phasing
-  QC's rule, with its helpers (`_one_copy_alleles`, `_transmitted_single_parent_haplotype`, which
-  `phased_marker_service.py` imports from it):
+  QC's rule, with the same helpers (`genotypes.one_copy_alleles`, and
+  `_transmitted_single_parent_haplotype`, which `phased_marker_service.py` imports from it):
   - A parent recorded as male is one allele, written once or twice; a call of two different alleles
     is no call (`_parent_alleles`, which keeps his own blocks there whichever way his calls are
     written).
   - A son's maternal homolog is read against his mother alone, where she is heterozygous; he has no
     paternal side.
   - A daughter's maternal homolog is read with her father's one allele, and her paternal side is his
-    one X (`_FATHER_ONE_X`, his `hap1`). It is set in `_enter_stretch` rather than read, so it does
+    one X (`_FATHER_ONE_X`, his `hap1`). It is set in `_build_child_blocks` rather than read, so it does
     not count towards orienting his labels by the affected child.
   - Unrecorded sex is read as two copies.
 
@@ -340,13 +347,16 @@ both.
   The blocks are built at import with the sexes recorded then. A sex recorded or corrected later
   needs the phased genotypes imported again (a package import also refreshes the genome-overview
   precompute).
-- **Outdated blocks** — beside each member's blocks, the loader keeps what they were built
-  for besides the genotypes: the index couple, which of the file's samples are the couple's children,
-  and each sample's recorded sex (`haplotype_block_builder.haplotype_block_basis`, kept as
-  `pedigree_basis` in the haplotype track's `sample_interval_track_sources.metadata`). The PGT
-  analysis compares it with the family's pedigree (`pgt_analysis.blocks_outdated`).
+- **Outdated blocks** — beside each member's blocks, the loader keeps what they were built for
+  besides the genotypes: the index couple, the couple's children in the file (each child as its
+  samples, from the same-individual links), and each sample's recorded sex
+  (`haplotype_block_builder.haplotype_block_basis`, kept as `pedigree_basis` in the haplotype
+  track's `sample_interval_track_sources.metadata`). The PGT analysis compares it with the family's
+  pedigree (`pgt_analysis.blocks_outdated`).
   - Blocks built for another couple, other children or other sexes, or whose record cannot be
-    read, are outdated.
+    read, are outdated. Linking two of the children's samples as the same individual, or removing
+    such a link, makes them other children. Without both parents no phase switch is read and no
+    children are recorded, so such a link changes nothing.
   - The analysis then reads them for the inputs' digest only: it calls every embryo
     *Uninformative* and says why (`inputs.blocks_outdated`), as the family page and the signed
     record do, until the phased genotypes are imported again (the owner's choice of 2026-10-27).

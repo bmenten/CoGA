@@ -111,6 +111,21 @@ class Pedigree:
         """The members ``name`` is related to by an unknown degree."""
         return set(self.relatives_of.get(name, set()))
 
+    def samples_of(self, name: str) -> set[str]:
+        """Every sample of the person ``name`` is a sample of."""
+        person = self.person.get(name, name)
+        return {name} | {sample for sample, other in self.person.items() if other == person}
+
+    def children_of_person(self, name: str) -> set[str]:
+        """Every sample of the children of the person ``name`` is a sample of, whichever samples
+        of the parent and of the child the parent-child links name."""
+        return {
+            sample
+            for parent in self.samples_of(name)
+            for child in self.children_of.get(parent, set())
+            for sample in self.samples_of(child)
+        }
+
 
 def build_pedigree(
     sample_rows: Iterable[dict[str, Any]],

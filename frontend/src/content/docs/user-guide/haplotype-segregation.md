@@ -8,7 +8,12 @@ disease allele, and calls each embryo from it.
 - A correct pedigree, including the grandparents, who anchor the disease haplotype.
 - Every member's sex, recorded before the phased genotypes are imported. On chrX a man has one X
   outside the pseudo-autosomal regions, and the haplotypes there are built with the sexes recorded
-  at the import. After recording or correcting a sex, import the phased genotypes again.
+  at the import.
+- Two samples of one child of the couple (an embryo, or a child already born) linked as the **Same
+  individual**, also before the import: CoGA then counts them as one child.
+- After a change of a sex or of such a link, the phased genotypes again: an administrator uploads the
+  phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
+  *Update* skips them.
 - Affected and carrier status on the members that define the disease haplotype.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls

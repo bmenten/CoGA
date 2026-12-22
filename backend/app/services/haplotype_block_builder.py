@@ -43,8 +43,15 @@ from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .haplotype_lineage_service import build_pedigree, identify_core
 from .haplotype_phase_correction import PHASE_SWAP_MIN_SITES, PhaseCorrection, find_phase_swaps, find_phase_switches
-from .haplotype_segmentation import SWITCH_PENALTY, homolog_segments, read_through_stretches, unread_ends
+from .haplotype_segmentation import (
+    SWITCH_PENALTY,
+    homolog_segments,
+    read_through_stretches,
+    reading_support,
+    unread_ends,
+)
 from .pgt_embryo_calls import normalize_sex
+from .same_individual import persons, same_individual_pairs
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
 
 
@@ -335,32 +342,40 @@ def _role_first_parent_names(
     return father_name, mother_name
 
 
-def _couple_children(context: FamilyMetadataContext, holding: Collection[str] | None = None) -> set[str]:
-    """The children of the couple by the pedigree, who alone tell a parent's phase switch
-    from crossovers; empty when the pedigree does not name the couple. ``holding``: the samples
-    whose phased genotypes are read (``identify_core``)."""
-    if not context.relationship_rows:
-        return set()
-    core = identify_core(build_pedigree(context.sample_rows, context.relationship_rows), holding)
-    return set(core.children) if core.father and core.mother else set()
+def _couple_children(
+    context: FamilyMetadataContext, father: str | None, mother: str | None, holding: Collection[str]
+) -> list[list[str]]:
+    """The children of the couple ``father`` and ``mother`` (``_parent_sample_names``) among the
+    samples ``holding`` (those whose phased genotypes are read), who alone tell a parent's phase
+    switch from crossovers. Each child is given as its samples: samples linked as the same
+    individual show one child's crossovers. Where the pedigree names no child of both (the couple
+    is known by its roles only), everyone but the couple is taken as a child. None without both
+    parents."""
+    if father is None or mother is None:
+        return []
+    pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
+    children = pedigree.children_of_person(father) & pedigree.children_of_person(mother) or (
+        set(holding) - pedigree.samples_of(father) - pedigree.samples_of(mother)
+    )
+    return persons(sorted(children & set(holding)), same_individual_pairs(context.relationship_rows))
 
 
 def haplotype_block_basis(context: FamilyMetadataContext, samples: Iterable[str]) -> dict[str, Any]:
     """What blocks built from the phased genotypes of ``samples`` rest on besides those
-    genotypes: the index couple, which of the samples are the couple's children, and each
-    sample's recorded sex. The blocks are built when the genotypes are imported, and
-    the loader keeps this beside them (``pedigree_basis``). A later edit of the pedigree or of
-    a sex changes it, and the blocks no longer match the pedigree until the genotypes are
-    imported again (``pgt_analysis.blocks_outdated``). The affected statuses are not in it:
-    the embryo calls read them when they are made, and they only orient the parents' labels."""
+    genotypes: the index couple, the couple's children among the samples (each child as its
+    samples), and each sample's recorded sex. The blocks are built when the genotypes are
+    imported, and the loader keeps this beside them (``pedigree_basis``). A later edit of the
+    pedigree or of a sex changes it, and the blocks no longer match the pedigree until the
+    genotypes are imported again (``pgt_analysis.blocks_outdated``). The affected statuses are
+    not in it: the embryo calls read them when they are made, and they only orient the parents'
+    labels."""
     names = sorted({str(name) for name in samples})
     father, mother = _parent_sample_names(context, set(names))
-    children = _couple_children(context, set(names))
     sexes = {str(row.get("sample_id")): normalize_sex(row.get("sex")) for row in context.sample_rows}
     return {
         "father": father,
         "mother": mother,
-        "children": [name for name in names if name in children],
+        "children": _couple_children(context, father, mother, set(names)),
         "sexes": {name: sexes.get(name, "unknown") for name in names},
     }
 
@@ -619,7 +634,7 @@ class HaplotypeBlockBuilder:
         self.use_segregation = (
             self.father_name in self.sample_contexts and self.mother_name in self.sample_contexts
         )
-        self.couple_children = _couple_children(self.context, set(self.states))
+        self.couple_children = _couple_children(self.context, self.father_name, self.mother_name, set(self.states))
 
     def add_sample(self, name: str) -> None:
         self.states[name] = _empty_haplotype_state()
@@ -866,26 +881,32 @@ class HaplotypeBlockBuilder:
         """For each of the couple's children with ``PHASE_SWITCH_MIN_CHILD_MARKERS`` sites on
         ``side``, as its blocks read the homolog it inherited there: where it switches, the
         stretches it reads through (``read_through_stretches``, as the position of a
-        stretch's first site and one past its last), and the stretch its sites cover."""
+        stretch's first site and one past its last), and the stretch its sites cover. A child
+        counts once, under its first sample's name, however often it was sampled: it is read
+        from the sample whose sites bear their reading out best (``reading_support``)."""
         switches: dict[str, list[int]] = {}
         stretches: dict[str, list[tuple[int, int]]] = {}
         extents: dict[str, int] = {}
-        for sample_name, record in transmissions.items():
-            if self.couple_children and sample_name not in self.couple_children:
+        for samples in self.couple_children:
+            readings = []
+            for record in (transmissions[name] for name in samples if name in transmissions):
+                values = record.paternal if side == "father" else record.maternal
+                sites, homologs = _read_homologs(record, values, range(len(record.positions)), ())
+                if len(sites) >= PHASE_SWITCH_MIN_CHILD_MARKERS:
+                    segments = homolog_segments(homologs)
+                    positions = [record.positions[index] for index in sites]
+                    readings.append((reading_support(homologs, segments), positions, homologs, segments))
+            if not readings:
                 continue
-            values = record.paternal if side == "father" else record.maternal
-            sites, homologs = _read_homologs(record, values, range(len(record.positions)), ())
-            if len(sites) < PHASE_SWITCH_MIN_CHILD_MARKERS:
-                continue
-            last = record.positions[sites[-1]]
-            segments = homolog_segments(homologs)
+            child = samples[0]
+            _support, positions, homologs, segments = max(readings, key=lambda reading: reading[0])
             # The first segment is the chromosome's first homolog, not a switch.
-            switches[sample_name] = [record.positions[sites[offset]] for offset, _ in segments[1:]]
-            stretches[sample_name] = [
-                (record.positions[sites[first]], record.positions[sites[stop - 1]] + 1)
+            switches[child] = [positions[offset] for offset, _ in segments[1:]]
+            stretches[child] = [
+                (positions[first], positions[stop - 1] + 1)
                 for first, stop in read_through_stretches(homologs, segments, min_sites=PHASE_SWAP_MIN_SITES)
             ]
-            extents[sample_name] = last - record.positions[sites[0]]
+            extents[child] = positions[-1] - positions[0]
         return switches, stretches, extents
 
     def _add_child_blocks(

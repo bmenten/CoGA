@@ -5,8 +5,8 @@ at the same place on that parent's side; the haplotype blocks undo it, the famil
 where, and the views that read the parents' phase from the genotypes swap that parent's
 alleles there. These tests pin the reading (enough children, together, not by chance),
 the swap, and the blocks of a simulated family; and a short swap in a parent's phase, which
-every child's blocks read through at the same place, read and swapped back. Every identifier
-and number is synthetic.
+every child's blocks read through at the same place, read and swapped back. A child sampled
+twice is one child in both. Every identifier and number is synthetic.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import random
 from dataclasses import dataclass
+from typing import Mapping, Sequence
 
 import pytest
 
@@ -225,6 +226,7 @@ def test_only_well_formed_corrections_are_read_from_the_family() -> None:
 # ---------------------------------------------------------------------------
 
 EMBRYOS = ["E1", "E2", "E3", "E4", "E5"]
+SAMPLES_OF = {embryo: [embryo] for embryo in EMBRYOS}
 
 
 @dataclass
@@ -234,8 +236,11 @@ class _Call:
     ps: int | None = None
 
 
-def _builder() -> HaplotypeBlockBuilder:
-    names = ["F", "M", *EMBRYOS]
+def _builder(samples_of: Mapping[str, Sequence[str]] = SAMPLES_OF) -> HaplotypeBlockBuilder:
+    """A builder for the couple and its embryos, ``samples_of`` naming each embryo's samples: all
+    linked to the parents, an embryo's second sample as the same individual as its first."""
+    embryo_samples = [sample for samples in samples_of.values() for sample in samples]
+    names = ["F", "M", *embryo_samples]
     context = FamilyMetadataContext(
         family_uuid="family-uuid",
         family_id="FAM1",
@@ -251,8 +256,13 @@ def _builder() -> HaplotypeBlockBuilder:
         assembly_name="GRCh38",
         relationship_rows=[
             {"relationship_type": "parent_child", "sample_id_a": parent, "sample_id_b": child, "role_a": role}
-            for child in EMBRYOS
+            for child in embryo_samples
             for parent, role in (("F", "father"), ("M", "mother"))
+        ]
+        + [
+            {"relationship_type": "same_individual", "sample_id_a": samples[0], "sample_id_b": other}
+            for samples in samples_of.values()
+            for other in samples[1:]
         ],
     )
     sample_contexts = {
@@ -280,32 +290,42 @@ def _simulate(
     builder: HaplotypeBlockBuilder,
     *,
     phase_switch_at: int | None,
-    crossover: tuple[str, int] | None,
+    crossovers: Mapping[str, int],
     split_at: int | None = None,
     phase_swap: tuple[int, int] | None = None,
+    samples_of: Mapping[str, Sequence[str]] = SAMPLES_OF,
+    uncalled: Mapping[str, float] = {},
+    dropout: Mapping[str, float] = {},
 ) -> None:
     """Feed a 60 Mb chromosome: the father's genotypes swap their phase from
     ``phase_switch_at`` on (a switch error of his phasing), and over the stretch
-    ``phase_swap`` (two switch errors close together), and the embryo ``crossover`` names
-    crosses over on the father's side there; one call in 200 is wrong. With ``split_at``,
-    the records from there on come after another chromosome's, as in an unsorted file."""
+    ``phase_swap`` (two switch errors close together), and each embryo ``crossovers`` names
+    crosses over on the father's side there. ``samples_of`` names each embryo's samples, which
+    show the same homologs; one call in 200 is wrong, a sample ``uncalled`` names misses that
+    share of its calls, and one ``dropout`` names loses one allele of that share of them, so that
+    a heterozygous call shows the other allele twice. With ``split_at``, the records from there on come after another
+    chromosome's, as in an unsorted file."""
     rng = random.Random(4)
-    paternal = {embryo: rng.randint(0, 1) for embryo in EMBRYOS}
-    maternal = {embryo: rng.randint(0, 1) for embryo in EMBRYOS}
-    names = ["F", "M", *EMBRYOS]
+    paternal = {embryo: rng.randint(0, 1) for embryo in samples_of}
+    maternal = {embryo: rng.randint(0, 1) for embryo in samples_of}
+    names = ["F", "M", *(sample for samples in samples_of.values() for sample in samples)]
     later: list[tuple[int, list[_Call]]] = []
     for pos in range(5_000, 60 * MB, 5_000):
         father = (rng.randint(0, 1), rng.randint(0, 1))
         mother = (rng.randint(0, 1), rng.randint(0, 1))
         gts = {}
-        for embryo in EMBRYOS:
+        for embryo, samples in samples_of.items():
             homolog = paternal[embryo]
-            if crossover and embryo == crossover[0] and pos >= crossover[1]:
+            if pos >= crossovers.get(embryo, 60 * MB):
                 homolog = 1 - homolog
-            alleles = [father[homolog], mother[maternal[embryo]]]
-            if rng.random() < 0.005:
-                alleles[0] = 1 - alleles[0]
-            gts[embryo] = f"{alleles[0]}|{alleles[1]}"
+            for sample in samples:
+                alleles = [father[homolog], mother[maternal[embryo]]]
+                if rng.random() < 0.005:
+                    alleles[0] = 1 - alleles[0]
+                if sample in dropout and rng.random() < dropout[sample]:
+                    alleles = [rng.choice(alleles)] * 2
+                missing = sample in uncalled and rng.random() < uncalled[sample]
+                gts[sample] = ".|." if missing else f"{alleles[0]}|{alleles[1]}"
         switched = phase_switch_at is not None and pos >= phase_switch_at
         swapped = phase_swap is not None and phase_swap[0] <= pos < phase_swap[1]
         shown_father = father[::-1] if switched != swapped else father
@@ -324,13 +344,15 @@ def _simulate(
 
 
 def _paternal_switches(rows: list[dict], embryo: str) -> list[int]:
-    blocks = sorted((row for row in rows if row["sample_id"] == f"{embryo}-uuid"), key=lambda row: row["start"])
+    """Where ``embryo``'s blocks change the father's homolog, once one is read (``?`` before)."""
+    read = (row for row in rows if row["sample_id"] == f"{embryo}-uuid" and row["hap1"] != "?")
+    blocks = sorted(read, key=lambda row: row["start"])
     return [right["start"] for left, right in zip(blocks, blocks[1:]) if left["hap1"] != right["hap1"]]
 
 
 def test_a_phase_switch_in_the_father_is_undone_and_a_real_crossover_kept() -> None:
     builder = _builder()
-    _simulate(builder, phase_switch_at=30 * MB, crossover=("E3", 45 * MB))
+    _simulate(builder, phase_switch_at=30 * MB, crossovers={"E3": 45 * MB})
 
     rows = builder.finish()
 
@@ -348,7 +370,7 @@ def test_a_phase_switch_in_the_father_is_undone_and_a_real_crossover_kept() -> N
 
 def test_a_chromosome_an_unsorted_file_splits_keeps_its_phase_corrections() -> None:
     builder = _builder()
-    _simulate(builder, phase_switch_at=30 * MB, crossover=None, split_at=40 * MB)
+    _simulate(builder, phase_switch_at=30 * MB, crossovers={}, split_at=40 * MB)
 
     rows = builder.finish()
 
@@ -364,7 +386,7 @@ def test_a_short_swap_in_the_fathers_phase_is_swapped_back_and_the_blocks_read_t
     # 1 Mb holds about 100 sites read on the father's side per embryo: fewer than two switches
     # cost, so no embryo's blocks switch there, and the switch detector alone does not see it.
     builder = _builder()
-    _simulate(builder, phase_switch_at=None, crossover=("E3", 45 * MB), phase_swap=(20 * MB, 21 * MB))
+    _simulate(builder, phase_switch_at=None, crossovers={"E3": 45 * MB}, phase_swap=(20 * MB, 21 * MB))
 
     rows = builder.finish()
 
@@ -381,7 +403,7 @@ def test_an_embryo_that_crossed_over_inside_a_short_swap_keeps_its_crossover_the
     # costs fewer sites, and read through only the part before its crossover. The swap is
     # swapped back over its whole length all the same, so E3's crossover is read where it is.
     builder = _builder()
-    _simulate(builder, phase_switch_at=None, crossover=("E3", 20 * MB + 300_000), phase_swap=(20 * MB, 21 * MB))
+    _simulate(builder, phase_switch_at=None, crossovers={"E3": 20 * MB + 300_000}, phase_swap=(20 * MB, 21 * MB))
 
     rows = builder.finish()
 
@@ -393,15 +415,121 @@ def test_an_embryo_that_crossed_over_inside_a_short_swap_keeps_its_crossover_the
     assert all(_paternal_switches(rows, embryo) == [] for embryo in EMBRYOS if embryo != "E3")
 
 
+def test_an_embryo_with_too_few_sites_to_show_a_switch_does_not_count() -> None:
+    builder = _builder()
+    _simulate(builder, phase_switch_at=30 * MB, crossovers={}, uncalled={"E1": 0.99})
+
+    builder.finish()
+
+    [correction] = builder.phase_corrections
+    assert (correction.children_switching, correction.children) == (4, 4)
+
+
 def test_without_a_phase_switch_the_embryos_keep_their_own_crossovers() -> None:
     builder = _builder()
-    _simulate(builder, phase_switch_at=None, crossover=("E3", 45 * MB))
+    _simulate(builder, phase_switch_at=None, crossovers={"E3": 45 * MB})
 
     rows = builder.finish()
 
     assert builder.phase_corrections == []
     assert len(_paternal_switches(rows, "E3")) == 1
     assert all(_paternal_switches(rows, embryo) == [] for embryo in EMBRYOS if embryo != "E3")
+
+
+# ---------------------------------------------------------------------------
+# A child sampled twice is one child
+# ---------------------------------------------------------------------------
+
+
+def _assert_only_crossover(rows: list[dict], sample: str, position: int) -> None:
+    [switch] = _paternal_switches(rows, sample)
+    assert abs(switch - position) < 500_000, (sample, switch)
+
+
+def test_the_crossovers_of_two_of_three_children_are_not_read_as_a_phase_switch() -> None:
+    # E1 was sampled twice. It and E2 crossed over within 2 Mb of each other, E3 did not: three
+    # of four samples switch together, but two of three children, which is no phase switch.
+    samples_of = {"E1": ["E1", "E1B"], "E2": ["E2"], "E3": ["E3"]}
+    crossovers = {"E1": 30 * MB, "E2": 30 * MB + 200_000}
+    builder = _builder(samples_of)
+    _simulate(builder, phase_switch_at=None, crossovers=crossovers, samples_of=samples_of)
+
+    rows = builder.finish()
+
+    assert builder.phase_corrections == []
+    for sample, position in (("E1", 30 * MB), ("E1B", 30 * MB), ("E2", 30 * MB + 200_000)):
+        _assert_only_crossover(rows, sample, position)
+    assert _paternal_switches(rows, "E3") == []
+
+
+def test_a_phase_switch_counts_a_child_sampled_twice_once_and_is_undone_in_both_samples() -> None:
+    samples_of = {"E1": ["E1", "E1B"], "E2": ["E2"], "E3": ["E3"]}
+    builder = _builder(samples_of)
+    _simulate(builder, phase_switch_at=30 * MB, crossovers={"E1": 45 * MB}, samples_of=samples_of)
+
+    rows = builder.finish()
+
+    [correction] = builder.phase_corrections
+    assert (correction.children_switching, correction.children) == (3, 3)
+    _assert_only_crossover(rows, "E1", 45 * MB)
+    _assert_only_crossover(rows, "E1B", 45 * MB)
+    assert _paternal_switches(rows, "E2") == _paternal_switches(rows, "E3") == []
+
+
+def test_the_one_child_that_crossed_over_at_a_phase_switch_may_be_sampled_twice() -> None:
+    # E1 crossed over where the father's phase switched, so neither of its samples shows a
+    # switch there: three of four children do, though only three of five samples.
+    samples_of = {"E1": ["E1", "E1B"], "E2": ["E2"], "E3": ["E3"], "E4": ["E4"]}
+    builder = _builder(samples_of)
+    _simulate(builder, phase_switch_at=30 * MB, crossovers={"E1": 30 * MB}, samples_of=samples_of)
+
+    rows = builder.finish()
+
+    [correction] = builder.phase_corrections
+    assert (correction.children_switching, correction.children) == (3, 4)
+    _assert_only_crossover(rows, "E1", 30 * MB)
+    _assert_only_crossover(rows, "E1B", 30 * MB)
+
+
+@pytest.mark.parametrize("sparse", ["E1", "E1B"])
+def test_a_child_one_of_whose_samples_has_too_few_sites_is_read_from_the_other(sparse: str) -> None:
+    samples_of = {"E1": ["E1", "E1B"], "E2": ["E2"], "E3": ["E3"]}
+    builder = _builder(samples_of)
+    _simulate(builder, phase_switch_at=30 * MB, crossovers={}, samples_of=samples_of, uncalled={sparse: 0.99})
+
+    builder.finish()
+
+    [correction] = builder.phase_corrections
+    assert (correction.children_switching, correction.children) == (3, 3)
+
+
+@pytest.mark.parametrize("noisy", ["E1", "E1B"])
+def test_a_child_is_read_from_the_better_of_its_samples_not_the_one_with_the_most_sites(noisy: str) -> None:
+    # Seven in ten of the noisy sample's calls lost an allele. That gives it more sites than the
+    # other sample has, many of them wrong: a short swap in the father's phase does not stand out
+    # in it.
+    samples_of = {"E1": ["E1", "E1B"], "E2": ["E2"], "E3": ["E3"]}
+    builder = _builder(samples_of)
+    _simulate(
+        builder, phase_switch_at=None, crossovers={}, phase_swap=(20 * MB, 20 * MB + 360_000),
+        samples_of=samples_of, dropout={noisy: 0.7},
+    )
+    sites = {sample: sum(homolog != 2 for homolog in builder.transmissions[sample].paternal) for sample in ("E1", "E1B")}
+
+    builder.finish()
+
+    assert max(sites, key=lambda sample: sites[sample]) == noisy
+    assert [(c.children_switching, c.children) for c in builder.phase_corrections] == [(3, 3), (3, 3)]
+
+
+def test_a_short_swap_counts_a_child_sampled_twice_once() -> None:
+    samples_of = {"E1": ["E1", "E1B"], "E2": ["E2"], "E3": ["E3"]}
+    builder = _builder(samples_of)
+    _simulate(builder, phase_switch_at=None, crossovers={}, phase_swap=(20 * MB, 21 * MB), samples_of=samples_of)
+
+    builder.finish()
+
+    assert [(c.children_switching, c.children) for c in builder.phase_corrections] == [(3, 3), (3, 3)]
 
 
 # ---------------------------------------------------------------------------

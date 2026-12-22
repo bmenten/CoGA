@@ -69,6 +69,16 @@ def homolog_segments(homologs: Sequence[int]) -> list[tuple[int, int]]:
     return starts[::-1]
 
 
+def reading_support(homologs: Sequence[int], segments: Sequence[tuple[int, int]]) -> int:
+    """How well ``homologs`` bear their reading ``segments`` (``homolog_segments``) out: the sites
+    that name its homolog, less those that name the other, less ``SWITCH_PENALTY`` a switch. Of two
+    samples of one child, the better one has more. The number of sites alone does not tell: allele
+    dropout makes a site readable that is not, as often as not on the wrong homolog."""
+    stops = [offset for offset, _homolog in segments[1:]] + [len(homologs)]
+    agreeing = sum(homologs[first:stop].count(homolog) for (first, homolog), stop in zip(segments, stops))
+    return 2 * agreeing - len(homologs) - SWITCH_PENALTY * (len(segments) - 1)
+
+
 def read_through_stretches(
     homologs: Sequence[int], segments: Sequence[tuple[int, int]], *, min_sites: int
 ) -> list[tuple[int, int]]:

@@ -6,7 +6,8 @@ under two sample IDs, or the plasmas of two pregnancies of one woman, say. One p
 pregnancy: the analyses of two pregnancies keep their results apart, and Sample QC never compares a
 plasma, a mixture of the mother's and a fetus's DNA, for identity (``PedigreeSpec.mixtures``). The links join samples into people, directly or through another
 sample (A with B and B with C: A, B and C are one person). What reads the pedigree per person
-(the structure checks, Sample QC, the carrier screen, the mtDNA maternal line) reads it here.
+(the structure checks, Sample QC, the carrier screen, the mtDNA maternal line, the children the
+haplotype blocks rest on) reads it here.
 """
 
 from __future__ import annotations
