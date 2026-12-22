@@ -89,6 +89,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   cytoband: null,
   transcripts: [],
   filter_transcript: null,
+  kept_by_spliceai: false,
   genotypes: [],
   hemizygous_in_males: false,
   copy_change: null,

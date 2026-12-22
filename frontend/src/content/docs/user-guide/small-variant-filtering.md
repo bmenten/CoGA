@@ -9,6 +9,8 @@ The page opens with the **Phenotype priority (Exomiser-style)** preset on the **
 - gnomAD exome, genome and popmax frequency 1% or below, and at most 10 homozygotes and 10 hemizygotes;
 - a ClinVar pathogenic or likely pathogenic record overrides the impact and frequency cut-offs, so a
   pathogenic synonymous or splice-region variant and a common founder variant stay in;
+- a variant SpliceAI scores 0.2 or more passes the impact cut-off, so an intronic, synonymous or
+  splice-region variant that may alter splicing stays in (the *splice rescue*);
 - ClinVar benign and likely benign left out;
 - carried (het or hom) by each affected member, with genotype quality (GQ) 20, depth 10, allele
   balance 0.2 and 4 alt reads or more;
@@ -154,6 +156,14 @@ its MANE transcript is left out.
 - Under **In silico**, one of the predictors you set is enough; the SpliceAI minimum is one of them.
   A SpliceAI score at that minimum also passes the impact and consequence filter under
   **Annotations**.
+- The **splice rescue** (*Splice rescue: also keep SpliceAI ≥*, under **In silico**) keeps a variant
+  SpliceAI scores that much or more past the impact, consequence and in-silico filters, and leaves the
+  other variants to those filters: unlike the SpliceAI minimum, it never drops a missense variant for
+  want of a splice score. Every other filter still applies to the variant: frequency, callset
+  recurrence, ClinVar, genotypes, *Canonical only*, *MANE only* and *LoF only*. A variant the rescue
+  alone kept says **Kept by SpliceAI**, on its card, in the table and in the CSV. The scores are the
+  pipeline's: a variant it gave no SpliceAI score, such as most larger insertions and deletions, is not
+  kept this way.
 - A SIFT or PolyPhen choice keeps a transcript whose prediction is exactly that one, whatever score VEP
   wrote after it. *deleterious* keeps `deleterious(0.01)` but not `deleterious_low_confidence(0.03)`,
   which is a choice of its own; *tolerated* leaves out `tolerated_low_confidence`.
@@ -186,7 +196,7 @@ In that case:
   the transcript the filters held on and its consequence, LoF and in-silico predictions that differ
   from the row's. The row's own values stay as they are;
 - the card's transcript list marks that transcript *Filters met*;
-- the CSV gives it in its last columns, *Filter-matched transcript* to *Filter-matched PolyPhen*.
+- the CSV gives it in its columns *Filter-matched transcript* to *Filter-matched PolyPhen*.
 
 **Filters met on** names a transcript whose own impact, consequence and scores meet the filters: a
 variant that only the ClinVar override keeps names none. The ranking and **ACMG classify** read the
@@ -199,7 +209,8 @@ transcript the row describes.
 The built-in presets are *Phenotype priority*, *Dominant strict*, *Dominant relaxed*, *Expanded carrier
 screening*, *Compound het*, *Recessive hom*, *Recessive broad*, *Any affected* and *ClinVar review*.
 All but *ClinVar review* leave out a variant two other families carry in the same callset and turn
-the ClinVar override on. A preset saves the recipe, not the result; save your own to standardise a search. Compound-heterozygous
+the ClinVar override on. All but *Expanded carrier screening* and *ClinVar review* set the splice
+rescue to SpliceAI 0.2. A preset saves the recipe, not the result; save your own to standardise a search. Compound-heterozygous
 candidates, also under *All, compound het grouped*, and the findings of *Expanded carrier screening*
 are listed by gene. Results show as cards, however many there are; *Table* above the list switches to
 the table, and *Cards* back. A gene counts as one result.

@@ -111,6 +111,7 @@ _EVERY_TRANSCRIPT_FILTER: dict[str, Any] = {
     "min_cadd": 20.0,
     "min_revel": 0.5,
     "min_spliceai": 0.2,
+    "keep_spliceai": 0.2,
     "sift": "deleterious",
     "polyphen": "probably_damaging",
     "exclude_clinvar": ["benign"],

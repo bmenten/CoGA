@@ -149,6 +149,7 @@ def test_family_export_names_the_transcript_the_filters_held_on() -> None:
                 sift="deleterious(0.02)",
                 polyphen="probably_damaging(0.95)",
             ),
+            "kept_by_spliceai": True,
         }
     )
     labels = [label for _field, label in _FAMILY_EXPORT_COLUMNS]
@@ -179,6 +180,8 @@ def test_family_export_names_the_transcript_the_filters_held_on() -> None:
         "Filter-matched SpliceAI": "0.02",
         "Filter-matched SIFT": "deleterious(0.02)",
         "Filter-matched PolyPhen": "probably_damaging(0.95)",
+        # The SpliceAI score alone kept it, against its consequence or its in-silico scores.
+        "Kept by SpliceAI": "yes",
     }
 
 

@@ -41,7 +41,10 @@ def _small_annotation_filter_condition(
     (the impacts, the consequences and the SpliceAI minimum), the in-silico filter (CADD, REVEL,
     SIFT, PolyPhen and SpliceAI) and the frequency filter (the population frequencies and the
     gnomAD counts) are lifted, the others alone stay (the transcript, HGVS, *Canonical only*,
-    *MANE only* and *LoF only*), or None when the search asks no other."""
+    *MANE only* and *LoF only*), or None when the search asks no other.
+
+    The splice rescue (``keep_spliceai``) is one more way to pass the consequence block and the
+    in-silico block, where the search sets them; it is no filter of its own."""
     conditions: list[str] = []
 
     if filters.transcript:
@@ -72,6 +75,11 @@ def _small_annotation_filter_condition(
         if condition:
             conditions.append(condition)
 
+    splice_rescue: list[str] = []
+    if filters.keep_spliceai is not None:
+        params["detail_keep_spliceai"] = filters.keep_spliceai
+        splice_rescue.append("ifNull(a.spliceai_max, -1) >= toFloat32(%(detail_keep_spliceai)s)")
+
     # The consequence block: a transcript of one of the impacts, with one of the
     # consequences, or with a SpliceAI score at the minimum.
     impact_effect_conditions: list[str] = []
@@ -98,7 +106,7 @@ def _small_annotation_filter_condition(
         params["detail_min_spliceai"] = filters.min_spliceai
         impact_effect_conditions.append("ifNull(a.spliceai_max, -1) >= toFloat32(%(detail_min_spliceai)s)")
     if impact_effect_conditions and not lifted:
-        conditions.append(f"({' OR '.join(impact_effect_conditions)})")
+        conditions.append(f"({' OR '.join([*impact_effect_conditions, *splice_rescue])})")
 
     if filters.canonical_only:
         conditions.append("a.canonical")
@@ -155,7 +163,7 @@ def _small_annotation_filter_condition(
     if filters.min_spliceai is not None:
         in_silico_conditions.append("ifNull(a.spliceai_max, -1) >= toFloat32(%(detail_min_spliceai)s)")
     if in_silico_conditions and not lifted:
-        conditions.append(f"({' OR '.join(in_silico_conditions)})")
+        conditions.append(f"({' OR '.join([*in_silico_conditions, *splice_rescue])})")
 
     return f"({' AND '.join(conditions)})" if conditions else None
 

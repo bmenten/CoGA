@@ -284,6 +284,7 @@ class GlobalVariantFilters:
     min_cadd: float | None = None
     min_revel: float | None = None
     min_spliceai: float | None = None
+    keep_spliceai: float | None = None
     sift: str | None = None
     polyphen: str | None = None
     classifications: list[str] = field(default_factory=list)
@@ -412,6 +413,7 @@ def _family_search_filters(filters: GlobalVariantFilters, scope: ExplorerScope) 
         min_cadd=filters.min_cadd,
         min_revel=filters.min_revel,
         min_spliceai=filters.min_spliceai,
+        keep_spliceai=filters.keep_spliceai,
         sift=filters.sift,
         polyphen=filters.polyphen,
     )

@@ -235,6 +235,9 @@ export type SmallFilterState = {
   min_cadd: string;
   min_revel: string;
   min_spliceai: string;
+  // The splice rescue: a transcript SpliceAI scores this or more passes the impact,
+  // consequence and in-silico filters. It narrows nothing by itself.
+  keep_spliceai: string;
   sift: string;
   polyphen: string;
   panel_id: string;

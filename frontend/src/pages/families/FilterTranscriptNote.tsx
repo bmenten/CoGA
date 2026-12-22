@@ -14,19 +14,32 @@ interface FilterTranscriptNoteProps {
   idClassName: string;
 }
 
+const SPLICE_RESCUE_TITLE =
+  "None of the variant's transcripts meets the impact, consequence and in silico filters; its " +
+  'SpliceAI score reaches the splice rescue set under In silico.';
+
 /**
- * The transcript the search's annotation filters held on, when the primary transcript the
- * variant's values describe does not meet them, with those of its values that
+ * Why the search kept the variant where its own values do not say so: that the splice rescue
+ * alone kept it, and the transcript the search's annotation filters held on, when the primary
+ * transcript the variant's values describe does not meet them, with those of its values that
  * read otherwise. Nothing when the filters held on the variant's own transcript.
  */
 export default function FilterTranscriptNote({ variant, className, idClassName }: FilterTranscriptNoteProps) {
   const summary = describeFilterTranscript(variant);
-  if (!summary) return null;
   return (
-    <p className={className} title={FILTER_TRANSCRIPT_TITLE}>
-      Filters met on <span className={idClassName}>{summary.transcriptId ?? 'another annotation'}</span>
-      {summary.gene ? ` (${summary.gene})` : ''}
-      {summary.details.length ? `: ${summary.details.join(' · ')}` : ''}
-    </p>
+    <>
+      {variant.kept_by_spliceai ? (
+        <p className={className} title={SPLICE_RESCUE_TITLE}>
+          Kept by SpliceAI
+        </p>
+      ) : null}
+      {summary ? (
+        <p className={className} title={FILTER_TRANSCRIPT_TITLE}>
+          Filters met on <span className={idClassName}>{summary.transcriptId ?? 'another annotation'}</span>
+          {summary.gene ? ` (${summary.gene})` : ''}
+          {summary.details.length ? `: ${summary.details.join(' · ')}` : ''}
+        </p>
+      ) : null}
+    </>
   );
 }

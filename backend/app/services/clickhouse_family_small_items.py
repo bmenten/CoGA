@@ -36,11 +36,10 @@ from .small_variant_inheritance_pairs import (
     _filter_expanded_carrier_screening,
 )
 from .variant_query_common import _RECESSIVE_INHERITANCE, _parse_interval_regions, _split_gene_terms
-from .variant_record_builders import _group_review_for_pair, _small_variant_out
+from .variant_record_builders import _group_review_for_pair
 from .clickhouse_family_annotations import (
-    _filter_transcript_matches,
     _hydrate_small_variant_outs,
-    _matched_annotation_hashes,
+    _small_variant_writer,
 )
 from .clickhouse_family_panels import _fetch_gene_regions, _fetch_panel_constraints
 
@@ -246,19 +245,14 @@ async def _small_item_outs(
     """A page's items as the response carries them: the single variants, each
     compound-het gene as a group of its variants with its pairs (each with its phase and
     pair review) and the parent each variant traces to, and each carrier screen's gene as a
-    group of its variants with the partner who carries each. In a ranked search each variant carries its priority. Each variant names the
-    transcript the search's ``filters`` held on, when its primary one does not meet them.
-    Hydrated like every page."""
+    group of its variants with the partner who carries each. In a ranked search each variant
+    carries its priority. Each is written as every page writes it (``_small_variant_writer``)
+    and hydrated like every page."""
 
-    # Which transcripts the filters held on, as the SQL decides it: one query for the page.
-    matches = await _filter_transcript_matches(context, filters, _item_records(items))
+    write = await _small_variant_writer(context, filters, _item_records(items))
 
     def variant_out(record: SmallVariantRecord) -> VariantOut:
-        variant = _small_variant_out(
-            record,
-            assembly_name=context.assembly_name,
-            filter_annotation_hashes=_matched_annotation_hashes(matches, record),
-        )
+        variant = write(record)
         priority = priorities.get(record.variant_id) if priorities is not None else None
         if priority is not None:
             variant.priority = priority.model_copy(deep=True)

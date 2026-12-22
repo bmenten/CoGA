@@ -164,6 +164,7 @@ def _family_small_variant_filters(
     min_cadd: FiniteThreshold = None,
     min_revel: FiniteThreshold = None,
     min_spliceai: FiniteThreshold = None,
+    keep_spliceai: FiniteThreshold = None,
     sift: str | None = None,
     polyphen: str | None = None,
     panel_id: str | None = None,
@@ -219,6 +220,7 @@ def _family_small_variant_filters(
         min_cadd=min_cadd,
         min_revel=min_revel,
         min_spliceai=min_spliceai,
+        keep_spliceai=keep_spliceai,
         sift=sift,
         polyphen=polyphen,
         panel_id=panel_id,
@@ -375,6 +377,7 @@ _FAMILY_EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("filter_transcript.spliceai_max", "Filter-matched SpliceAI"),
     ("filter_transcript.sift", "Filter-matched SIFT"),
     ("filter_transcript.polyphen", "Filter-matched PolyPhen"),
+    ("kept_by_spliceai", "Kept by SpliceAI"),
     # The members of the analysis read whose samples hold no call in the callsets the file is
     # read from (family_members_without_calls), the same on every row: an inheritance filter
     # read their missing calls as no ALT allele, so the file says so wherever it is sent.
@@ -424,6 +427,8 @@ def _family_export_cell(variant: VariantOut, field: str, members_without_calls: 
         return (variant.review.classification or "") if variant.review else ""
     if field == "tags":
         return "; ".join(variant.review.tags) if variant.review else ""
+    if field == "kept_by_spliceai":
+        return "yes" if variant.kept_by_spliceai else ""
     if field == "genotypes":
         return "; ".join(f"{gt.sample}={gt.gt}" for gt in variant.genotypes)
     value = getattr(variant, field, None)

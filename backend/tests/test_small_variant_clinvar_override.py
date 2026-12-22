@@ -194,6 +194,39 @@ def test_the_in_silico_block_is_strict_without_the_override() -> None:
     assert "clinvar_override_terms" not in params
 
 
+# --- The splice rescue --------------------------------------------------------------------
+
+_RESCUE = "ifNull(a.spliceai_max, -1) >= toFloat32(%(detail_keep_spliceai)s)"
+
+
+def test_the_splice_rescue_passes_the_consequence_and_the_in_silico_block() -> None:
+    # A transcript SpliceAI scores high passes both blocks, and an ordinary missense variant
+    # still passes on its CADD score alone: the rescue asks nothing of it.
+    sql, params = _sql(
+        max_gnomad_af=None, max_gnomad_popmax_af=None, impact=["HIGH", "MODERATE"], min_cadd=15, keep_spliceai=0.2
+    )
+    assert sql == _own(
+        f"((a.impact IN %(detail_impact_terms)s OR {_RESCUE})"
+        f" AND (ifNull(a.cadd_phred, -1) >= toFloat32(%(detail_min_cadd)s) OR {_RESCUE}))"
+    )
+    assert params["detail_keep_spliceai"] == 0.2
+
+
+def test_the_splice_rescue_alone_filters_nothing() -> None:
+    sql, _params = _sql(max_gnomad_af=None, max_gnomad_popmax_af=None, keep_spliceai=0.2)
+    assert sql == ""
+
+
+def test_the_splice_rescue_leaves_every_other_filter_strict() -> None:
+    sql, _params = _sql(
+        max_gnomad_af=0.01, max_gnomad_popmax_af=None, impact=["HIGH"], canonical_only=True, keep_spliceai=0.2
+    )
+    assert sql == _own(
+        f"((a.impact IN %(detail_impact_terms)s OR {_RESCUE}) AND a.canonical"
+        " AND ifNull(a.gnomad_af, 0) <= toFloat32(%(detail_max_gnomad_af)s))"
+    )
+
+
 # --- What the override leaves strict -----------------------------------------------------
 
 

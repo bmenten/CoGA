@@ -616,6 +616,21 @@ CASES: dict[str, _Case] = {
     "SpliceAI at the value": _case({HOMOZYGOUS}, min_spliceai=0.35),
     "SpliceAI from 0": _case({DE_NOVO_MISSENSE, HOMOZYGOUS}, min_spliceai=0.0),
     "SpliceAI or HIGH": _case({HOMOZYGOUS}, min_spliceai=0.35, impact=["HIGH"]),
+    # --- the splice rescue: past impact, consequence and the predictors, and nothing else ---
+    "splice rescue past the impact": _case(
+        {HIGH_OFF_MANE, MATERNAL_INSERTION, LONG_DELETION, HOMOZYGOUS}, impact=["HIGH"], keep_spliceai=0.35
+    ),
+    "splice rescue past the impact and CADD": _case(
+        {HIGH_OFF_MANE, HOMOZYGOUS}, impact=["HIGH"], min_cadd=30, keep_spliceai=0.35
+    ),
+    "splice rescue above the score": _case(
+        {HIGH_OFF_MANE, MATERNAL_INSERTION, LONG_DELETION}, impact=["HIGH"], keep_spliceai=0.36
+    ),
+    "splice rescue, not past the frequency": _case(
+        {HIGH_OFF_MANE, MATERNAL_INSERTION, LONG_DELETION},
+        impact=["HIGH"], keep_spliceai=0.35, max_gnomad_exomes_af=0.001,
+    ),
+    "splice rescue alone": _case(ALL, keep_spliceai=0.35),
     "SIFT": _case({DE_NOVO_MISSENSE}, sift="deleterious"),
     "PolyPhen": _case({HOMOZYGOUS}, polyphen="benign"),
     # --- the panel ---
@@ -1074,6 +1089,38 @@ def test_every_filter_field_is_exercised() -> None:
     exercised = {name for case in CASES.values() for name in case.filters}
     fields = {item.name for item in dataclasses.fields(SmallVariantQueryFilters)} - {"page", "page_size", "sort"}
     assert fields <= exercised, sorted(fields - exercised)
+
+
+@pytest.mark.parametrize(
+    ("filters", "rescued"),
+    [
+        # Of the kept variants, the one no transcript of which is HIGH; a HIGH variant without a
+        # splice score keeps its own reason.
+        ({"impact": ["HIGH"], "keep_spliceai": 0.35}, {HOMOZYGOUS}),
+        # It meets the filter without the rescue, however high its score.
+        ({"impact": ["MODERATE"], "keep_spliceai": 0.35}, set()),
+        ({"impact": ["HIGH"], "min_spliceai": 0.35}, set()),
+        ({"keep_spliceai": 0.35}, set()),
+    ],
+    ids=["past the impact", "met without it", "a SpliceAI minimum", "alone"],
+)
+def test_a_variant_says_when_the_splice_rescue_alone_kept_it(
+    stored_family: dict[str, str], filters: dict[str, Any], rescued: set[str]
+) -> None:
+    from backend.app.services.clickhouse_family_annotations import _small_variant_outs
+    from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+
+    context = _context(stored_family["family_uuid"], stored_family["project"], stored_family["assembly_id"])
+    search = SmallVariantQueryFilters(page=1, page_size=100, **filters)
+
+    async def _run() -> list[Any]:
+        try:
+            rows = await clickhouse_family_small_reads._fetch_small_variant_rows(context, search)
+            return await _small_variant_outs(context, search, rows)
+        finally:
+            await _close_stores()
+
+    assert {variant.id for variant in asyncio.run(_run()) if variant.kept_by_spliceai} == rescued
 
 
 def _page_ids(page: Any) -> frozenset[str]:

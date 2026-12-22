@@ -270,6 +270,10 @@ class SmallVariantQueryFilters:
     min_cadd: float | None = None
     min_revel: float | None = None
     min_spliceai: float | None = None
+    # The splice rescue: a transcript SpliceAI scores this or more passes the consequence block
+    # and the in-silico block whatever its impact and its other scores, and every other filter
+    # still holds on it. Unlike ``min_spliceai``, it asks nothing of the other transcripts.
+    keep_spliceai: float | None = None
     sift: str | None = None
     polyphen: str | None = None
     panel_id: str | None = None
