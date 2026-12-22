@@ -42,6 +42,7 @@ from .access_control import CurrentUser
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, is_maternal_plasma, nipt_analysis_in_scope, resolve_nipt_trio
 from .pgt_embryo_calls import normalize_sex
 from .family_package_records import UNSPECIFIED_ANALYSIS
+from .pedigree_relationships import SAME_INDIVIDUAL_RELATION, pair_key, pedigree_relationships, sample_pairs
 from .same_individual import persons, same_individual_pairs
 from .signout_scope import WHOLE_FAMILY, SignoutScope
 from .small_variant_callsets import callset_preference
@@ -229,6 +230,9 @@ def _build_pedigree_spec(context: FamilyMetadataContext) -> PedigreeSpec:
         parents_of=pedigree.parents_of,
         roles=pedigree.roles,
         same_individual=same_individual_pairs(context.relationship_rows),
+        relatives=sorted(
+            {pair_key(member, other) for member, others in pedigree.relatives_of.items() for other in others}
+        ),
         mixtures=frozenset(
             str(row["sample_id"])
             for row in context.sample_rows
@@ -439,10 +443,16 @@ def _qc_plan(context: FamilyMetadataContext, analyses: Sequence[str]) -> _QcPlan
     spec = _build_pedigree_spec(context)
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
     samples = sorted(name for name in context.sample_name_to_uuid if name not in context.scope.left_out_members)
+    expected = pedigree_relationships(spec.parents_of, spec.relatives, spec.same_individual).expected
     application = resolve_application(
         analysis_types={analysis_type_of(key) for key in analyses},
         roles=pedigree.roles,
         parents_of=pedigree.parents_of,
+        # The pairs of two of the people checked that the pedigree relates, as the relatedness
+        # check reads it: a link to a member the analysis leaves out relates the two it joins.
+        related=[
+            pair for pair in sample_pairs(samples) if expected.get(pair) not in (None, SAME_INDIVIDUAL_RELATION)
+        ],
         person_count=len(persons(samples, spec.same_individual)),
     )
     return _QcPlan(spec=spec, samples=samples, profile=profile_for(application))

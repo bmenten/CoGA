@@ -1159,9 +1159,13 @@ changed, without the review's time), and the message says how many.
 
 - a QC fail (a detected sample or pedigree swap);
 - a check that could not run for lack of data where it is what confirms the pedigree or a sample's
-  identity: a relationship or Mendelian check the pedigree asserts (two samples it records as the
-  same individual included), NIPT paternity or maternal lineage, or the sex of a sample no
-  relatedness check covers, such as a NIPT parent;
+  identity: a relationship the pedigree asserts (parent and child, siblings, a second- or
+  third-degree relative, a relative of unknown degree, two samples it records as the same
+  individual) or a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no
+  relatedness check covers, such as a NIPT parent. A sample is covered by a recorded relationship
+  an unrelated person in its place fails: parent and child, siblings, the second degree, the same
+  individual. A third-degree relative or one of unknown degree can read as unrelated, so it covers
+  no sample (`signout_gate_messages.py`, `_ANCHORING_RELATIONSHIPS`);
 - in a conventional NIPT family, from the record's `cnipt` section under the same acknowledgement: a
   maternal plasma without a result, with its reasons ("Sample X (cNIPT maternal plasma): no result
   — the fetal fraction (3.1%) is below 4.0%."), a result that rests on bounds QA has not set,
