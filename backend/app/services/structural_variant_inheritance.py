@@ -32,7 +32,7 @@ call that says neither may be the sample that carries it. From those:
 Only NeedlR's SVs are read so: another caller's no-call does not mean "not found", and an
 SV of another caller has no inheritance. The SV list's inheritance
 (``annotation_extra.inheritance``), its inheritance filter, the ranking's segregation, the
-report's sentence, the CNV classification's 5B and 5F suggestions and the evidence a CNV
+report's sentence, the CNV classification's de novo suggestion (5A) and the evidence a CNV
 classification freezes all read it here.
 """
 

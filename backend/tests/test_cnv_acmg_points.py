@@ -1,8 +1,152 @@
-"""Tests for the ClinGen 2019 CNV classification point system."""
+"""Tests for the ClinGen CNV classification point system."""
+
+import math
 
 import pytest
 
 from backend.app.services import cnv_acmg_points as p
+
+# The published tables (Riggs et al., 2020, Tables 1 and 2, with the correction of 2021 that gives
+# the loss table's 5H a default of 0.15), written here a second time on purpose: a value of the
+# catalogue changes only together with this table. Code -> (default, minimum, maximum). A row
+# the table gives one value is fixed at it. A row it scores per proband, per family or per study
+# runs to that evidence's maximum, and a row that names several values (a PVS1 strength, a
+# confirmed or an assumed de novo occurrence) or refers to another row starts at 0.
+_PUBLISHED_SECTIONS_4_AND_5 = {
+    "4A": (0.0, 0.0, 0.90),
+    "4B": (0.0, 0.0, 0.90),
+    "4C": (0.0, 0.0, 0.90),
+    "4D": (0.0, -0.30, 0.0),
+    "4E": (0.10, 0.0, 0.30),
+    "4F": (0.15, 0.15, 0.15),
+    "4G": (0.30, 0.30, 0.30),
+    "4H": (0.45, 0.45, 0.45),
+    "4I": (-0.45, -0.90, 0.0),
+    "4J": (-0.30, -0.90, 0.0),
+    "4K": (-0.15, -0.30, 0.0),
+    "4L": (0.45, 0.0, 0.45),
+    "4M": (0.30, 0.0, 0.45),
+    "4N": (-0.90, -0.90, 0.0),
+    "4O": (-1.0, -1.0, 0.0),
+    "5A": (0.0, -0.30, 0.45),
+    "5B": (-0.30, -0.45, 0.0),
+    "5C": (-0.15, -0.30, 0.0),
+    "5D": (0.0, 0.0, 0.45),
+    "5E": (0.0, -0.45, 0.0),
+    "5F": (0.0, 0.0, 0.0),
+    "5G": (0.10, 0.0, 0.15),
+    "5H": (0.15, 0.0, 0.30),
+}
+_PUBLISHED = {
+    "loss": {
+        "1A": (0.0, 0.0, 0.0),
+        "1B": (-0.60, -0.60, -0.60),
+        "2A": (1.0, 1.0, 1.0),
+        "2B": (0.0, 0.0, 0.0),
+        "2C-1": (0.90, 0.45, 1.0),
+        "2C-2": (0.0, 0.0, 0.45),
+        "2D-1": (0.0, 0.0, 0.0),
+        "2D-2": (0.90, 0.45, 0.90),
+        "2D-3": (0.30, 0.0, 0.45),
+        "2D-4": (0.90, 0.45, 1.0),
+        "2E": (0.0, 0.0, 0.90),
+        "2F": (-1.0, -1.0, -1.0),
+        "2G": (0.0, 0.0, 0.0),
+        "2H": (0.15, 0.15, 0.15),
+        "3A": (0.0, 0.0, 0.0),
+        "3B": (0.45, 0.45, 0.45),
+        "3C": (0.90, 0.90, 0.90),
+        **_PUBLISHED_SECTIONS_4_AND_5,
+    },
+    "gain": {
+        "1A": (0.0, 0.0, 0.0),
+        "1B": (-0.60, -0.60, -0.60),
+        "2A": (1.0, 1.0, 1.0),
+        "2B": (0.0, 0.0, 0.0),
+        "2C": (-1.0, -1.0, -1.0),
+        "2D": (-1.0, -1.0, -1.0),
+        "2E": (0.0, 0.0, 0.0),
+        "2F": (-1.0, -1.0, 0.0),
+        "2G": (0.0, 0.0, 0.0),
+        "2H": (0.0, 0.0, 0.0),
+        "2I": (0.0, 0.0, 0.90),
+        "2J": (0.0, 0.0, 0.0),
+        "2K": (0.45, 0.45, 0.45),
+        "2L": (0.0, 0.0, 0.0),
+        "3A": (0.0, 0.0, 0.0),
+        "3B": (0.45, 0.45, 0.45),
+        "3C": (0.90, 0.90, 0.90),
+        **_PUBLISHED_SECTIONS_4_AND_5,
+    },
+}
+
+
+def _catalogue(kind: str) -> dict[str, dict]:
+    return p.CNV_GAIN_CRITERIA if kind == "gain" else p.CNV_LOSS_CRITERIA
+
+
+@pytest.mark.parametrize("kind", ["loss", "gain"])
+def test_the_catalogue_holds_every_row_of_the_published_table_at_its_points(kind: str) -> None:
+    catalogue = _catalogue(kind)
+    assert {code: (spec["default"], spec["min"], spec["max"]) for code, spec in catalogue.items()} == _PUBLISHED[kind]
+    # In the table's order, 40 rows a kind, each in the section its code names.
+    assert list(catalogue) == list(_PUBLISHED[kind]) and len(catalogue) == 40
+    assert all(spec["section"] == code[0] for code, spec in catalogue.items())
+
+
+@pytest.mark.parametrize("kind", ["loss", "gain"])
+def test_every_criterion_has_its_own_label_and_a_default_within_its_range(kind: str) -> None:
+    catalogue = _catalogue(kind)
+    labels = [spec["name"] for spec in catalogue.values()]
+    assert all(labels) and len(set(labels)) == len(labels)
+    assert all(spec["min"] <= spec["default"] <= spec["max"] for spec in catalogue.values())
+    # The dialog steps a value by 0.05: every published value lies on that step.
+    for spec in catalogue.values():
+        for value in (spec["default"], spec["min"], spec["max"]):
+            assert round(value * 20, 9) == round(value * 20), spec["name"]
+
+
+def test_sections_4_and_5_read_alike_for_a_loss_and_a_gain() -> None:
+    shared = set(_PUBLISHED_SECTIONS_4_AND_5)
+    assert {code: p.CNV_LOSS_CRITERIA[code] for code in shared} == {code: p.CNV_GAIN_CRITERIA[code] for code in shared}
+
+
+# --- the maxima several criteria share ------------------------------------------
+
+
+def test_the_shared_maxima_are_the_de_novo_and_the_segregation_rows_of_both_kinds() -> None:
+    assert p.GROUP_MAXIMA == ((("4A", "4B", "4C"), 0.90), (("4F", "4G", "4H"), 0.45))
+    for codes, maximum in p.GROUP_MAXIMA:
+        for catalogue in (p.CNV_LOSS_CRITERIA, p.CNV_GAIN_CRITERIA):
+            # No row's own range passes the maximum it shares.
+            assert all(0.0 <= catalogue[code]["min"] and catalogue[code]["max"] <= maximum for code in codes)
+
+
+@pytest.mark.parametrize(
+    ("accepted", "over"),
+    [
+        pytest.param([("4A", 0.45), ("4B", 0.45)], [], id="at-the-maximum"),
+        pytest.param([("4A", 0.45), ("4B", 0.45), ("4C", 0.10)], [("4A", "4B", "4C")], id="de-novo-over"),
+        pytest.param([("4G", 0.30), ("4H", 0.45)], [("4F", "4G", "4H")], id="segregation-over"),
+        pytest.param([("4F", 0.15), ("4G", 0.30)], [], id="segregation-at-the-maximum"),
+        pytest.param(
+            [("4A", 0.90), ("4B", 0.30), ("4H", 0.45), ("4F", 0.15)],
+            [("4A", "4B", "4C"), ("4F", "4G", "4H")],
+            id="both-in-the-tables-order",
+        ),
+        # A row outside a group never counts toward it.
+        pytest.param([("4A", 0.90), ("4E", 0.30), ("4L", 0.45), ("2A", 1.0)], [], id="rows-outside-a-group"),
+        # 0.34 + 0.56 is 0.9000000000000001 in binary: the maximum, not past it.
+        pytest.param([("4A", 0.34), ("4B", 0.56)], [], id="compared-to-two-decimals"),
+        pytest.param([("4A", 0.34), ("4B", 0.57)], [("4A", "4B", "4C")], id="a-cent-over"),
+        pytest.param([], [], id="nothing-accepted"),
+    ],
+)
+def test_criteria_that_pass_the_maximum_they_share_are_named(
+    accepted: list[tuple[str, float]], over: list[tuple[str, ...]]
+) -> None:
+    assert sum([0.34, 0.56]) > 0.9
+    assert [codes for codes, _maximum in p.groups_over_maximum(accepted)] == over
 
 
 def test_class_thresholds() -> None:
@@ -46,8 +190,20 @@ def test_unaccepted_criteria_do_not_score() -> None:
 
 
 def test_points_are_clamped_to_allowed_range() -> None:
-    # 2H allows at most 0.15; a client over-value must not inflate the score.
+    # 2H is worth 0.15; a client over-value must not inflate the score.
     assert p.clamp_points("loss", "2H", 5.0) == 0.15
+    # A value below a range is raised to it, one above lowered: 2C-1 takes 0.45 to 1.00.
+    assert (p.clamp_points("loss", "2C-1", 0.0), p.clamp_points("loss", "2C-1", 3.0)) == (0.45, 1.0)
+    # Points are whole hundredths, the tables' precision, and never -0.0.
+    assert (p.clamp_points("loss", "2C-1", 0.985), p.clamp_points("loss", "4I", -0.895)) == (0.98, -0.9)
+    assert (p.clamp_points("loss", "5A", 0.123), p.clamp_points("loss", "5A", 0.456)) == (0.12, 0.45)
+    assert math.copysign(1.0, p.clamp_points("loss", "5A", -0.004)) == 1.0
+    # An exact half rounds away from zero, as the dialog's toFixed(2) rounds it, where Python's
+    # round would go to the even digit (0.12, -0.12, 0.62).
+    assert [p.clamp_points("loss", "5A", value) for value in (0.125, -0.125)] == [0.13, -0.13]
+    assert p.clamp_points("loss", "4A", 0.625) == 0.63
+    # The inconsistent-phenotype cases (4D) take at most -0.30.
+    assert (p.clamp_points("gain", "4D", -0.90), p.clamp_points("gain", "4D", 0.30)) == (-0.30, 0.0)
     total, _key, _ = p.compute_classification(
         "loss", [{"code": "2H", "points": 5.0, "accepted": True}]
     )
@@ -88,8 +244,8 @@ def test_summed_evidence_reaches_pathogenic() -> None:
     [
         pytest.param("loss", [("2C-1", 0.90)], 0.90, "cnv_class_4", id="likely-pathogenic"),
         pytest.param("loss", [("3B", 0.45), ("5A", 0.45)], 0.90, "cnv_class_4", id="likely-pathogenic-summed"),
-        pytest.param("gain", [("4D", -0.90)], -0.90, "cnv_class_2", id="likely-benign"),
-        pytest.param("loss", [("5D", -0.45), ("4G", -0.45)], -0.90, "cnv_class_2", id="likely-benign-summed"),
+        pytest.param("gain", [("4N", -0.90)], -0.90, "cnv_class_2", id="likely-benign"),
+        pytest.param("loss", [("5B", -0.45), ("4I", -0.45)], -0.90, "cnv_class_2", id="likely-benign-summed"),
     ],
 )
 def test_summed_evidence_reaches_the_likely_classes(
@@ -134,9 +290,9 @@ def test_criteria_missing_the_accepted_flag_are_ignored() -> None:
     [
         # 2A allows exactly 1.0: the unreadable value, read as 0, is clamped up to it.
         pytest.param({"code": "2A", "points": "not-a-number"}, 1.0, "cnv_class_5", id="fixed-range"),
-        # 2B allows 0 to 0.90: the unreadable value scores nothing.
-        pytest.param({"code": "2B", "points": "not-a-number"}, 0.0, "cnv_class_3", id="range-from-zero"),
-        pytest.param({"code": "2B", "points": None}, 0.0, "cnv_class_3", id="none"),
+        # 2C-2 allows 0 to 0.45: the unreadable value scores nothing.
+        pytest.param({"code": "2C-2", "points": "not-a-number"}, 0.0, "cnv_class_3", id="range-from-zero"),
+        pytest.param({"code": "2C-2", "points": None}, 0.0, "cnv_class_3", id="none"),
     ],
 )
 def test_malformed_points_value_does_not_crash_the_classifier(criterion: dict, total: float, key: str) -> None:

@@ -1,15 +1,18 @@
 """The server's ACMG and CNV criterion tables match the classification dialogs'.
 
 The small-variant dialog offers each ACMG criterion only the strengths of its
-``allowedStrengths``, and the CNV dialog each ClinGen criterion only the points of its range.
-The server keeps its own copy of both tables: it refuses a strength a criterion does not take
-(``acmg_points.ALLOWED_STRENGTHS``) and keeps a point value within the criterion's range
-(``cnv_acmg_points``). These tests read the TypeScript catalogues and fail when the two
-differ: a strength the dialog offers that the server refused would make a classification
-impossible to save, and one the server took that the dialog does not offer could be stored
-only by a client calling the API. The pairs of criteria the dialog never applies together are
-the pairs the server refuses to save together, and a group whose points are capped is the
-group the server holds within its cap.
+``allowedStrengths``. The server keeps its own copy of that table: it refuses a strength a
+criterion does not take (``acmg_points.ALLOWED_STRENGTHS``). These tests read the TypeScript
+catalogue and fail when the two differ: a strength the dialog offers that the server refused
+would make a classification impossible to save, and one the server took that the dialog does
+not offer could be stored only by a client calling the API. The pairs of criteria the dialog
+never applies together are the pairs the server refuses to save together, and a group whose
+points are capped is the group the server holds within its cap.
+
+The CNV dialog offers each ClinGen criterion only the points of its range, and its tables are
+not a second copy: ``scripts/generate-cnv-criteria.py`` writes them from the server's catalogue
+(``cnv_acmg_points``), labels included, and a test here fails when the written file is out of
+date.
 
 The missense Z the dialog's PP2 suggestion reads is frozen by the server with the
 classification: the dialog's sources and their order are the server's.
@@ -28,6 +31,7 @@ SV review's class by the same rule, and the SV search's filter keeps an SV by it
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -50,12 +54,13 @@ from backend.app.services.small_variant_review_acmg import (
 from backend.app.services.structural_variant_review_pg import _normalize_cnv_acmg_payload
 from backend.app.services.variant_annotation_parser import GNOMAD_DATASETS
 
-FRONTEND_LIB = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib"
+ROOT = Path(__file__).resolve().parents[2]
+FRONTEND_LIB = ROOT / "frontend" / "src" / "lib"
 ACMG_CRITERIA_TS = FRONTEND_LIB / "acmg" / "criteria.ts"
 ACMG_EVALUATE_TS = FRONTEND_LIB / "acmg" / "evaluate.ts"
 ACMG_IN_SILICO_TS = FRONTEND_LIB / "acmg" / "inSilico.ts"
 ACMG_POPULATION_TS = FRONTEND_LIB / "acmg" / "population.ts"
-CNV_CRITERIA_TS = FRONTEND_LIB / "cnvAcmg" / "criteria.ts"
+CNV_GENERATOR = ROOT / "scripts" / "generate-cnv-criteria.py"
 
 _QUOTED = r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\""
 _NUMBER = r"-?\d+(?:\.\d+)?"
@@ -110,21 +115,6 @@ def _dialog_strength_points() -> dict[str, int]:
     body = re.search(r"export const STRENGTH_POINTS: Record<AcmgStrength, number> = \{([^}]*)\}", source)
     assert body, "STRENGTH_POINTS not found in criteria.ts"
     return {name: int(points) for name, points in re.findall(rf"(\w+):\s*({_NUMBER})", body.group(1))}
-
-
-def _dialog_cnv_criteria(kind: str) -> dict[str, tuple[str, float, float, float]]:
-    """code → (section, default, min, max) of the CNV loss or gain catalogue in criteria.ts."""
-    source = CNV_CRITERIA_TS.read_text(encoding="utf-8")
-    body = _array_body(source, f"export const CNV_{kind.upper()}_CRITERIA: CnvCriterionDef[]")
-    calls = re.findall(
-        rf"\bc\(\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*(?:{_QUOTED})\s*,"
-        rf"\s*({_NUMBER})\s*,\s*({_NUMBER})\s*,\s*({_NUMBER})\s*,?\s*\)",
-        body,
-    )
-    assert len(calls) == len(re.findall(r"\bc\(", body)), f"a {kind} criterion in criteria.ts could not be read"
-    criteria = {code: (section, float(default), float(low), float(high)) for code, section, default, low, high in calls}
-    assert len(criteria) == len(calls), f"a {kind} criterion is defined twice in criteria.ts"
-    return criteria
 
 
 # --- small variants (ACMG/AMP 2015) -----------------------------------------------------------
@@ -280,20 +270,24 @@ def test_the_gnomad_datasets_pm2_reads_are_the_ones_the_import_names() -> None:
 # --- copy-number variants (ClinGen 2019) ------------------------------------------------------
 
 
-def _server_cnv_criteria(kind: str) -> dict[str, tuple[str, float, float, float]]:
-    catalogue = cnv_acmg_points.CNV_GAIN_CRITERIA if kind == "gain" else cnv_acmg_points.CNV_LOSS_CRITERIA
-    return {code: (spec["section"], spec["default"], spec["min"], spec["max"]) for code, spec in catalogue.items()}
+def test_the_dialogs_cnv_tables_are_the_ones_written_from_the_servers_catalogue() -> None:
+    # Codes, sections, labels, default points, ranges, shared maxima and class labels: the file
+    # the dialog and the signed view read is the generator's output, to the byte.
+    spec = importlib.util.spec_from_file_location("generate_cnv_criteria", CNV_GENERATOR)
+    assert spec is not None and spec.loader is not None
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
 
-
-@pytest.mark.parametrize("kind", ["loss", "gain"])
-def test_the_cnv_catalogues_match_the_dialog_s(kind: str) -> None:
-    assert _dialog_cnv_criteria(kind) == _server_cnv_criteria(kind)
+    assert generator.OUTPUT.read_text(encoding="utf-8") == generator.render(), (
+        "Run python scripts/generate-cnv-criteria.py"
+    )
 
 
 @pytest.mark.parametrize("kind", ["loss", "gain"])
 def test_a_save_keeps_every_point_value_the_dialog_offers(kind: str) -> None:
-    for code, (_section, default, low, high) in _dialog_cnv_criteria(kind).items():
-        for points in sorted({default, low, high}):
+    catalogue = cnv_acmg_points.CNV_GAIN_CRITERIA if kind == "gain" else cnv_acmg_points.CNV_LOSS_CRITERIA
+    for code, spec in catalogue.items():
+        for points in sorted({spec["default"], spec["min"], spec["max"]}):
             payload = CnvAcmgClassificationPayload(
                 kind=kind, criteria=[CnvAcmgCriterion(code=code, points=points, accepted=True)]
             )
@@ -338,9 +332,7 @@ def test_the_class_labels_and_the_classification_tags_are_in_sentence_case_as_th
     assert acmg_points.CLASS_LABELS == _ts_record(
         ACMG_CRITERIA_TS, "export const ACMG_CLASS_LABELS: Record<AcmgClassKey, string>"
     )
-    assert cnv_acmg_points.CLASS_LABELS == _ts_record(
-        CNV_CRITERIA_TS, "export const CNV_CLASS_LABELS: Record<string, string>"
-    )
+    # The CNV dialog's labels are written from the server's (the test of the generated file).
     # A review's class tag reads as its class: the tag's label is the class label.
     from backend.app.services.small_variant_review_tags import DEFAULT_SMALL_VARIANT_TAGS
 

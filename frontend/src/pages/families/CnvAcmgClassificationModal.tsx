@@ -4,16 +4,21 @@ import { useModalDialog } from '../../lib/useModalDialog';
 import {
   buildInitialCnvSelections,
   cnvCriteriaForKind,
+  cnvCriterionMap,
   cnvGeneCountHint,
+  cnvGroupsOverMaximum,
   cnvKindForType,
+  CNV_GROUP_MAXIMA,
   CNV_SECTION_TITLES,
   computeCnvClassification,
+  describeCnvGroupMaximum,
   evaluateCnv,
   formatCnvPoints,
   type CnvKind,
   type CnvSelection,
   type CnvVariantInput,
 } from '../../lib/cnvAcmg';
+import CnvPointsInput from './CnvPointsInput';
 import CnvScaleBar from './CnvScaleBar';
 import { ACMG_CLASSIFICATION_TAG_KEYS } from './smallVariantTags';
 import { svReportedAsGene } from './svGeneLocation';
@@ -63,15 +68,20 @@ export default function CnvAcmgClassificationModal({
     savedKind ?? variant.copy_change ?? cnvKindForType(variant.type),
   );
 
+  // What CoGA suggests for the SV, per kind.
+  const suggestions = useMemo(() => {
+    const input = suggestionInput(variant);
+    return { loss: evaluateCnv(input, 'loss'), gain: evaluateCnv(input, 'gain') };
+  }, [variant]);
+
   // One set of selections per kind, each seeded from the suggestions for that kind
   // and from the saved criteria when the saved classification is of that kind. Switching kind
   // shows the other kind's set: what was changed by hand stays with the kind it was changed in,
   // and only the set shown is saved.
   const [selectionsByKind, setSelectionsByKind] = useState<Record<CnvKind, CnvSelection[]>>(() => {
-    const input = suggestionInput(variant);
     const saved = variant.review?.cnv_acmg?.criteria;
     const seed = (k: CnvKind) =>
-      buildInitialCnvSelections(k, evaluateCnv(input, k), savedKind === k ? saved : undefined);
+      buildInitialCnvSelections(k, suggestions[k], savedKind === k ? saved : undefined);
     return { loss: seed('loss'), gain: seed('gain') };
   });
 
@@ -80,6 +90,13 @@ export default function CnvAcmgClassificationModal({
     () => computeCnvClassification(kind, selections),
     [kind, selections],
   );
+  // Criteria that share one maximum and pass it together: the server refuses such a save, so
+  // the dialog says so beside Save and does not offer it.
+  const overMaximum = useMemo(() => cnvGroupsOverMaximum(kind, selections), [kind, selections]);
+  const overMaximumNote =
+    overMaximum.length > 0
+      ? `${overMaximum.map(describeCnvGroupMaximum).join('; ')}: lower their points or untick one before you save.`
+      : null;
 
   const updateSelection = (code: string, patch: Partial<CnvSelection>) => {
     setSelectionsByKind((current) => ({
@@ -100,6 +117,17 @@ export default function CnvAcmgClassificationModal({
     });
     return Array.from(grouped.entries());
   }, [kind]);
+
+  // What to keep in mind per section: how section 3 counts genes for this SV, and the maxima
+  // several criteria of a section share.
+  const sectionHints = useMemo(() => {
+    const criteria = cnvCriterionMap(kind);
+    const hints: Record<string, string[]> = { '3': [cnvGeneCountHint(variant.type)] };
+    CNV_GROUP_MAXIMA.forEach((group) => {
+      (hints[criteria[group.codes[0]].section] ??= []).push(`${describeCnvGroupMaximum(group)}.`);
+    });
+    return hints;
+  }, [kind, variant.type]);
 
   const selectionMap = useMemo(
     () => Object.fromEntries(selections.map((selection) => [selection.code, selection])),
@@ -210,9 +238,11 @@ export default function CnvAcmgClassificationModal({
               <p className="variant-card-section-title">
                 {CNV_SECTION_TITLES[section] || `Section ${section}`}
               </p>
-              {section === '3' ? (
-                <p className="cnv-section-hint">{cnvGeneCountHint(variant.type)}</p>
-              ) : null}
+              {(sectionHints[section] ?? []).map((hint) => (
+                <p key={hint} className="cnv-section-hint">
+                  {hint}
+                </p>
+              ))}
               <div className="cnv-criteria-list">
                 {defs.map((def) => {
                   const selection = selectionMap[def.code];
@@ -222,6 +252,8 @@ export default function CnvAcmgClassificationModal({
                     ? `allowed ${formatCnvPoints(def.minPoints)} … ${formatCnvPoints(def.maxPoints)}`
                     : `fixed ${formatCnvPoints(def.defaultPoints)}`;
                   const tipText = `${def.code} — ${def.name} (${rangeLabel})`;
+                  // What a marked suggestion still asks of the evaluator: shown, never saved.
+                  const asks = suggestions[kind].find((suggestion) => suggestion.code === def.code)?.asks;
                   return (
                     <div
                       key={def.code}
@@ -250,23 +282,12 @@ export default function CnvAcmgClassificationModal({
                           </span>
                         ) : null}
                       </label>
-                      <input
-                        className="cnv-points-input"
-                        type="number"
-                        step={0.05}
-                        min={def.minPoints}
-                        max={def.maxPoints}
-                        value={selection.points}
-                        disabled={!adjustable}
+                      <CnvPointsInput
+                        key={kind}
+                        def={def}
+                        points={selection.points}
                         title={rangeLabel}
-                        onChange={(event) =>
-                          updateSelection(def.code, {
-                            points: Math.max(
-                              def.minPoints,
-                              Math.min(def.maxPoints, Number(event.target.value)),
-                            ),
-                          })
-                        }
+                        onCommit={(points) => updateSelection(def.code, { points })}
                       />
                       <input
                         className="cnv-evidence-field"
@@ -276,6 +297,7 @@ export default function CnvAcmgClassificationModal({
                           updateSelection(def.code, { evidence: event.target.value })
                         }
                       />
+                      {asks ? <p className="cnv-section-hint">{asks}</p> : null}
                     </div>
                   );
                 })}
@@ -286,6 +308,11 @@ export default function CnvAcmgClassificationModal({
         </div>
 
         {readOnly ? <ReadOnlyNote /> : null}
+        {overMaximumNote ? (
+          <div className="variant-workspace-feedback variant-workspace-feedback--warning" role="alert">
+            {overMaximumNote}
+          </div>
+        ) : null}
         <div className="variant-search-actions variant-review-modal-actions">
           <button type="button" className="button-secondary" onClick={dialog.requestClose}>
             Cancel
@@ -293,8 +320,8 @@ export default function CnvAcmgClassificationModal({
           <button
             type="button"
             className="form-button"
-            disabled={readOnly || isPending}
-            title={readOnly ? READ_ONLY_HINT : undefined}
+            disabled={readOnly || isPending || overMaximumNote !== null}
+            title={readOnly ? READ_ONLY_HINT : (overMaximumNote ?? undefined)}
             onClick={handleSave}
           >
             {isPending ? 'Saving…' : 'Save classification'}

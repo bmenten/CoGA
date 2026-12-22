@@ -34,7 +34,7 @@ parent carries the SV with an ALT call; a parent's `./.` with no read supporting
 do, and *De novo* when neither does and the child is heterozygous, or a son with one copy of chrX
 or chrY there. A homozygous call that both parents lack is not de novo. Only NeedlR's SVs have an
 inheritance: another caller's no-call does not mean *not found*. The filter, the ranking, the report
-and the CNV classification's 5B and 5F suggestions read the same value.
+and the CNV classification's de novo suggestion (5A) read the same value.
 
 The inheritance reads people, not samples, as the small-variant inheritance models do. Samples linked
 as the same individual (a patient's blood and a muscle biopsy, say) are one person, so an SV called

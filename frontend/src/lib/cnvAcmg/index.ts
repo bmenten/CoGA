@@ -8,11 +8,13 @@ export {
   CNV_CLASS_LABELS,
   CNV_LOSS_CRITERIA,
   CNV_GAIN_CRITERIA,
+  CNV_GROUP_MAXIMA,
   CNV_SECTION_TITLES,
   cnvCriteriaForKind,
   cnvCriterionMap,
+  describeCnvGroupMaximum,
 } from './criteria';
-export { computeCnvClassification, classKeyForPoints } from './score';
+export { computeCnvClassification, classKeyForPoints, cnvGroupsOverMaximum, cnvPointsInRange } from './score';
 export { formatCnvPoints } from './format';
 export {
   evaluateCnv,
@@ -35,8 +37,9 @@ interface SavedCnvCriterion {
 /**
  * Build the modal's working selection list for every criterion of the given kind.
  * Saved selections take precedence over fresh auto-suggestions; criteria with
- * neither are present but unaccepted at their default points. The suggestions are
- * those for this kind (`evaluateCnv(input, kind)`): another kind's would bring its
+ * neither are present but unaccepted at their default points. A suggestion opens ticked
+ * when it asks nothing more of the evaluator (`asks`), marked and with its note either way. The suggestions
+ * are those for this kind (`evaluateCnv(input, kind)`): another kind's would bring its
  * section-3 tier, its 2H and their notes.
  */
 export const buildInitialCnvSelections = (
@@ -62,7 +65,7 @@ export const buildInitialCnvSelections = (
       return {
         code: def.code,
         points: suggestion.points,
-        accepted: true,
+        accepted: suggestion.asks === null,
         evidence: suggestion.evidence,
         autoSuggested: true,
       };

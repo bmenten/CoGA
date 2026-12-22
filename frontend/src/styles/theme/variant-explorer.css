@@ -472,6 +472,11 @@
   font-size: var(--fs-xs);
 }
 
+/* What a marked suggestion still asks of the evaluator: a line under the row's three cells. */
+.cnv-criterion-row .cnv-section-hint {
+  grid-column: 1 / -1;
+}
+
 .cnv-criterion-row--active {
   border-color: var(--color-accent);
   background: rgba(130, 147, 163, 0.12);
