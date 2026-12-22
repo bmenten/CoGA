@@ -205,6 +205,7 @@ files = [
     "backend/app/services/panel_use_audit.py",
     "backend/app/services/paraphase_pg.py",
     "backend/app/services/ped_parser.py",
+    "backend/app/services/pedigree_relationships.py",
     "backend/app/services/pgt_analysis.py",
     "backend/app/services/pgt_embryo_calls.py",
     "backend/app/services/pgt_embryo_qc.py",

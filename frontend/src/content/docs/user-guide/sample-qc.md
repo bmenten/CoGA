@@ -51,7 +51,13 @@ of sites). A genotype with a quality (GQ) below 20 counts as a no-call.
   never compared: it is a mixture of the mother's DNA and a fetus's, so two plasmas of one woman are one
   person but are never expected identical. What the pedigree
   records of a person (its parents, children, siblings, co-parent) is expected of each of its samples,
-  with each sample of the other person.
+  with each sample of the other person. Further relatives are compared by their degree, read from
+  the recorded parents: a grandparent, half-sibling, aunt or uncle as second degree, a first cousin
+  or great-grandparent as third. A recorded second-degree relative passes when it looks second or
+  third degree, is a warning when it looks like a sibling and fails when it looks unrelated. A
+  recorded third-degree relative passes when it looks third or second degree and is a warning when
+  it looks unrelated. The message names the reading. A member joined by `related_to=` passes as any
+  relative up to the third degree and is a warning when unrelated.
 - **Paternity**, **Fetal sex** and **cfDNA category QC** — for a cfDNA family.
 - **Sequencing & embryo QC** — under its own heading in the per-sample table: each sample's sequencing
   QC as its pipeline reported it, one column per measure. These are mean depth (over the targets for

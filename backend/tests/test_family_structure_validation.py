@@ -7,7 +7,7 @@ from backend.app.services.family_structure_service import (
     _relationship_key,
     _relationship_rows_from_payload,
     _validate_relationship_graph,
-    refuse_package_same_individual_conflicts,
+    refuse_new_family_conflicts,
     same_individual_groups,
 )
 
@@ -297,12 +297,56 @@ def test_a_new_family_from_a_package_is_refused_a_link_between_samples_that_disa
         {"sample_id": "PLASMA1", "sex": "female", "clinical_status": "unknown", "carrier_status": "unknown"},
         {"sample_id": "PLASMA2", "sex": "male", "clinical_status": "unknown", "carrier_status": "unknown"},
     ]
-    refuse_package_same_individual_conflicts(members[:1], [_same("PLASMA1", "ELSEWHERE")])
+    refuse_new_family_conflicts(members[:1], [_same("PLASMA1", "ELSEWHERE")])
 
     with pytest.raises(HTTPException) as exc:
-        refuse_package_same_individual_conflicts(members, [_same("PLASMA1", "PLASMA2")])
+        refuse_new_family_conflicts(members, [_same("PLASMA1", "PLASMA2")])
 
     assert "their sex differs (female, male)" in str(exc.value.detail)
+
+
+def test_a_new_family_is_refused_a_parent_cycle_whether_or_not_it_links_samples_of_one_person() -> None:
+    # PROBAND's father is FATHER1, whose father is PROBAND.
+    members = [
+        {"sample_id": sample_id, "sex": "male", "clinical_status": "unknown", "carrier_status": "unknown"}
+        for sample_id in ("PROBAND", "FATHER1")
+    ]
+    refuse_new_family_conflicts(members, [_parent_child("FATHER1", "PROBAND", "father")])
+
+    with pytest.raises(HTTPException) as exc:
+        refuse_new_family_conflicts(
+            members, [_parent_child("FATHER1", "PROBAND", "father"), _parent_child("PROBAND", "FATHER1", "father")]
+        )
+
+    assert (exc.value.status_code, exc.value.detail) == (400, "Parent-child relationships contain a cycle near PROBAND")
+
+
+def test_a_new_family_is_refused_a_member_who_is_their_own_parent() -> None:
+    members = [{"sample_id": "PROBAND", "sex": "male", "clinical_status": "unknown", "carrier_status": "unknown"}]
+
+    with pytest.raises(HTTPException) as exc:
+        refuse_new_family_conflicts(members, [_parent_child("PROBAND", "PROBAND", "father")])
+
+    assert (exc.value.status_code, exc.value.detail) == (400, "A member cannot be their own parent")
+
+
+def test_a_new_familys_sample_ids_that_differ_in_case_are_two_members() -> None:
+    # A new family's IDs are stored as written: EMB1 and emb1 are two members, so a grandfather
+    # emb1 of EMB1 is no cycle, and each a parent of the other is one.
+    members = [
+        {"sample_id": sample_id, "sex": "male", "clinical_status": "unknown", "carrier_status": "unknown"}
+        for sample_id in ("EMB1", "FATHER1", "emb1")
+    ]
+    refuse_new_family_conflicts(
+        members, [_parent_child("FATHER1", "EMB1", "father"), _parent_child("emb1", "FATHER1", "father")]
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        refuse_new_family_conflicts(
+            members, [_parent_child("emb1", "EMB1", "father"), _parent_child("EMB1", "emb1", "father")]
+        )
+
+    assert (exc.value.status_code, exc.value.detail) == (400, "Parent-child relationships contain a cycle near EMB1")
 
 
 def _from(source: str, link: dict[str, object]) -> dict[str, object]:
@@ -400,7 +444,7 @@ def test_a_new_family_from_a_package_is_refused_samples_of_one_person_recorded_a
         for sample_id in ("PLASMA1", "PLASMA2", "PLASMA3")
     ]
     with pytest.raises(HTTPException) as exc:
-        refuse_package_same_individual_conflicts(
+        refuse_new_family_conflicts(
             members,
             [_same("PLASMA1", "PLASMA3"), _same("PLASMA3", "PLASMA2"), _parent_child("PLASMA1", "PLASMA2", "mother")],
         )
@@ -446,7 +490,7 @@ def test_a_parent_role_the_persons_known_sex_contradicts_is_refused_whichever_co
     # A package that makes a new family is checked as an edit is.
     package_members = [{**member, "clinical_status": "unknown", "carrier_status": "unknown"} for member in members.values()]
     with pytest.raises(HTTPException) as exc:
-        refuse_package_same_individual_conflicts(package_members, linked)
+        refuse_new_family_conflicts(package_members, linked)
     assert exc.value.detail == detail
 
 

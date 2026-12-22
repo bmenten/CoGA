@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import itertools
 import logging
@@ -13,6 +14,7 @@ from clickhouse_connect.driver.exceptions import DatabaseError
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from backend.app.services import sample_integrity_service
+from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.nipt_analysis import PaternalTransmissionEvidence
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.report_signout_service import _canonical_sample_qc
@@ -507,6 +509,68 @@ def test_service_nipt_parent_sex_that_could_not_be_read_warns_and_gates_sign_out
         "Sample FATHER: the genotypes could not be loaded, so the sex could not be checked.",
         "Sample MOTHER: the genotypes could not be loaded, so the sex could not be checked.",
     ]
+
+
+def test_the_pedigree_read_for_the_qc_holds_each_link_of_unknown_degree_once() -> None:
+    # A member related by an unknown degree (the PED's ``related_to=``): Sample QC expects a
+    # relative there, where a pair the pedigree does not relate is expected unrelated.
+    context = _context()
+    context.sample_rows.append({"sample_id": "INDEX", "role": "relative", "sex": "female"})
+    context.relationship_rows.append({"relationship_type": "relative", "sample_id_a": "MOTHER", "sample_id_b": "INDEX"})
+
+    spec = sample_integrity_service._build_pedigree_spec(context)
+
+    assert spec.relatives == [("INDEX", "MOTHER")]
+    assert spec.parents_of == {"CHILD": {"father": "FATHER", "mother": "MOTHER"}}
+
+
+def test_two_members_joined_by_a_link_of_unknown_degree_get_the_family_profile() -> None:
+    # Two people the pedigree does not relate are a couple, expected unrelated; two it links are not.
+    context = _context()
+    del context.sample_rows[2:]
+    context.relationship_rows[:] = [{"relationship_type": "relative", "sample_id_a": "MOTHER", "sample_id_b": "FATHER"}]
+    del context.sample_uuid_to_name[context.sample_name_to_uuid.pop("CHILD")]
+
+    assert sample_integrity_service._qc_plan(context, []).profile.application == "unknown"
+    context.relationship_rows.clear()
+    assert sample_integrity_service._qc_plan(context, []).profile.application == "couple"
+
+
+def test_a_couple_with_a_linked_relative_the_analysis_leaves_out_stays_a_couple() -> None:
+    # CHILD here is the mother's relative of unknown degree, a member of another analysis alone:
+    # the link says nothing of the two people checked, who stay a couple.
+    context = _context()
+    context.relationship_rows[:] = [{"relationship_type": "relative", "sample_id_a": "MOTHER", "sample_id_b": "CHILD"}]
+    left_out = dataclasses.replace(context, scope=AnalysisScope(left_out_members=frozenset({"CHILD"})))
+
+    plan = sample_integrity_service._qc_plan(left_out, [])
+
+    assert (plan.samples, plan.profile.application) == (["FATHER", "MOTHER"], "couple")
+    # With the relative among the people checked the three are a family.
+    assert sample_integrity_service._qc_plan(context, []).profile.application == "unknown"
+
+    # Both partners linked to that relative may be related through them: the relatedness check
+    # expects nothing of the pair, so they are no couple, whose summary says "expected unrelated".
+    context.relationship_rows.append({"relationship_type": "relative", "sample_id_a": "FATHER", "sample_id_b": "CHILD"})
+    plan = sample_integrity_service._qc_plan(left_out, [])
+
+    assert (plan.samples, plan.profile.application) == (["FATHER", "MOTHER"], "unknown")
+
+
+def test_a_couple_with_a_partner_sampled_twice_stays_a_couple() -> None:
+    # Two samples of one person are one of the two people, and no pair the pedigree relates.
+    context = _context()
+    context.sample_rows[2] = {"sample_id": "MOTHER2", "role": "relative", "sex": "female"}
+    del context.sample_uuid_to_name[context.sample_name_to_uuid.pop("CHILD")]
+    context.sample_name_to_uuid["MOTHER2"] = "uuid-MOTHER2"
+    context.sample_uuid_to_name["uuid-MOTHER2"] = "MOTHER2"
+    context.relationship_rows[:] = [
+        {"relationship_type": "same_individual", "sample_id_a": "MOTHER2", "sample_id_b": "MOTHER"}
+    ]
+
+    plan = sample_integrity_service._qc_plan(context, [])
+
+    assert (plan.samples, plan.profile.application) == (["FATHER", "MOTHER", "MOTHER2"], "couple")
 
 
 def test_service_a_nipt_father_sampled_twice_has_his_two_samples_compared(monkeypatch) -> None:

@@ -217,6 +217,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/paraphase_pg.py": 91.0,
     # (85.8 measured locally: shared PED file parser and relationship validation)
     "backend/app/services/ped_parser.py": 82.0,
+    # (100.0 measured locally: the relationship the recorded pedigree expects of each pair of
+    # samples, which Sample QC grades the genotypes against)
+    "backend/app/services/pedigree_relationships.py": 97.0,
     # (100.0 measured locally: the PGT embryo calls the family page
     # shows and a sign-out freezes)
     "backend/app/services/pgt_analysis.py": 97.0,

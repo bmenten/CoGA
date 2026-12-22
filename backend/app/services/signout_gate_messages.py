@@ -40,11 +40,11 @@ from .signout_gates import (
     UNREVIEWED_GATE_SPEC,
     GateEvaluationInput,
 )
+from .pedigree_relationships import SAME_INDIVIDUAL_RELATION
 from .sample_integrity_qc import (
     MIN_MATERNAL_TRANSMISSION_SITES,
     MIN_MENDEL_SITES,
     MIN_RELATEDNESS_SITES,
-    SAME_INDIVIDUAL_RELATION,
     SampleIntegrityReport,
     paternity_unverifiable,
 )
@@ -54,7 +54,13 @@ from .signed_record_sections import record_section_gaps
 from .signout_scope import SignoutScope
 
 _QC_BLOCKING_STATUSES = {"fail"}
-_ASSERTED_RELATIONSHIPS = frozenset({"parent-child", "sibling", "second-degree", SAME_INDIVIDUAL_RELATION})
+# The recorded relationships whose reading confirms who a sample is: an unrelated person in
+# the sample's place fails each of them.
+_ANCHORING_RELATIONSHIPS = frozenset({"parent-child", "sibling", "second-degree", SAME_INDIVIDUAL_RELATION})
+# The relationships the pedigree asserts, which gate when they could not be read. A true
+# third-degree relative, or one of unknown degree, can read as unrelated: there an unrelated
+# reading warns, and the pair anchors no sample.
+_ASSERTED_RELATIONSHIPS = _ANCHORING_RELATIONSHIPS | {"third-degree", "relative"}
 
 
 def _signout_chain_payload(row: dict[str, Any]) -> dict[str, Any]:
@@ -276,14 +282,16 @@ def _unverifiable_swap_checks(qc: SnapshotSampleQc) -> list[str]:
             "sites) — possible wrong mother."
         )
 
-    # Samples anchored by an asserted relatedness/Mendelian edge have their identity
-    # covered there. Sex is the ONLY identity signal for a sample with no asserted edge
-    # (the single/couple profiles, or an added relative), so a sex call that could not be
-    # made for such a sample — the sample absent from its callset, or no usable chrX — is
-    # an otherwise-ungated swap gap. (A sex MISmatch already rolls up to "fail".)
+    # Samples anchored by a relatedness edge an unrelated person fails
+    # (``_ANCHORING_RELATIONSHIPS``) or by a Mendelian edge have their identity covered
+    # there. Sex is the ONLY identity signal for a sample with no such edge (the
+    # single/couple profiles, or a relative of the third or of unknown degree), so a sex
+    # call that could not be made for such a sample — the sample absent from its callset,
+    # or no usable chrX — is an otherwise-ungated swap gap. (A sex MISmatch already rolls
+    # up to "fail".)
     anchored: set[str] = set()
     for relatedness in qc.relatedness_checks:
-        if relatedness.expected_relationship in _ASSERTED_RELATIONSHIPS:
+        if relatedness.expected_relationship in _ANCHORING_RELATIONSHIPS:
             anchored.update((relatedness.sample_a, relatedness.sample_b))
     for mendelian in qc.mendelian_checks:
         anchored.add(mendelian.child)
