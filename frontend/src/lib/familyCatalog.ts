@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
 import api from './api';
 import { apiPath, raw } from './apiPath';
@@ -10,39 +10,49 @@ export type FamilyCatalogSort = 'family_id' | 'created_at' | 'samples';
 /** Families on one page of the catalogue. */
 export const FAMILY_CATALOG_PAGE_SIZE = 50;
 
-/** How long the catalogue waits after the last keystroke before it searches. */
-export const FAMILY_SEARCH_DEBOUNCE_MS = 300;
+/** Each filter's parameter, the same in `GET /families` and in the dashboard's own address. */
+export const FAMILY_CATALOG_FILTER_PARAMS = {
+  search: 'search',
+  status: 'status',
+  assignedTo: 'assigned_to',
+  reviewedBy: 'reviewed_by',
+  analysisType: 'analysis_type',
+  signout: 'signout',
+  importIncomplete: 'import_incomplete',
+} as const;
 
 /**
- * What the catalogue's filters narrow it to: a status (by key), an assignee and a reviewer (by
- * user ID). Unset, a filter lets every family through.
+ * What the catalogue is narrowed to: a search (part of a family ID, a sample ID or a project
+ * name), a status (by key), an assignee (a user ID, `me` or `nobody`), a reviewer (a user ID), an
+ * analysis type, whether an analysis (of that type) is `signed` or `unsigned`, and the families
+ * whose last import did not complete (`true`). Unset, a filter lets every family through.
  */
-export interface FamilyCatalogFilters {
-  status?: string;
-  assignedTo?: string;
-  reviewedBy?: string;
-}
+export type FamilyCatalogFilters = Partial<Record<keyof typeof FAMILY_CATALOG_FILTER_PARAMS, string>>;
 
-/**
- * Which families a catalogue list reads: those matching `search` (a family ID, a sample ID or a
- * project name) and the filters, of one project, or linked to none; in `sort` order.
- */
+/** Which families a catalogue list reads: those the filters let through, of one project, or
+ *  linked to none; in `sort` order. */
 export interface FamilyCatalogScope extends FamilyCatalogFilters {
-  search?: string;
   projectId?: string;
   unassigned?: boolean;
   sort?: FamilyCatalogSort;
   descending?: boolean;
 }
 
+/** Sets each filter `filters` names on `params`, and takes an empty one off. */
+export function setCatalogFilters(params: URLSearchParams, filters: FamilyCatalogFilters): void {
+  for (const filter of Object.keys(FAMILY_CATALOG_FILTER_PARAMS) as (keyof FamilyCatalogFilters)[]) {
+    if (!(filter in filters)) continue;
+    const value = filters[filter];
+    if (value) params.set(FAMILY_CATALOG_FILTER_PARAMS[filter], value);
+    else params.delete(FAMILY_CATALOG_FILTER_PARAMS[filter]);
+  }
+}
+
 function catalogParams(scope: FamilyCatalogScope, page: number, pageSize: number): URLSearchParams {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
-  if (scope.search) params.set('search', scope.search);
   if (scope.projectId) params.set('project_id', scope.projectId);
   if (scope.unassigned) params.set('unassigned', 'true');
-  if (scope.status) params.set('status', scope.status);
-  if (scope.assignedTo) params.set('assigned_to', scope.assignedTo);
-  if (scope.reviewedBy) params.set('reviewed_by', scope.reviewedBy);
+  setCatalogFilters(params, scope);
   if (scope.sort) params.set('sort', scope.sort);
   if (scope.descending) params.set('descending', 'true');
   return params;
@@ -64,7 +74,7 @@ export function familyCatalogQuery(scope: FamilyCatalogScope, page: number, page
 
 /**
  * What the catalogue's filters offer (`GET /family-catalog/filters`): each status, assignee and
- * reviewer set on a family the caller can see. Under `['families', …]`, so a family's changed
+ * reviewer set on a family the caller can see, and each analysis type one of them holds. Under `['families', …]`, so a family's changed
  * status or assignee refreshes it with the lists.
  */
 export const familyCatalogFiltersQuery = queryOptions({
@@ -99,14 +109,4 @@ export function useFamilyCatalogPage(scope: FamilyCatalogScope, enabled = true):
     page,
     setPage: (next: number) => setPaged({ scopeKey, page: next }),
   };
-}
-
-/** `value`, once it has stayed the same for `delayMs`. */
-export function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
 }

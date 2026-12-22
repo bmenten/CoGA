@@ -14,6 +14,7 @@ import {
   type StatusTone,
 } from './dataManagementTypes';
 import { apiPath } from '../../lib/apiPath';
+import { useFamilyCatalogView } from '../../lib/familyCatalogView';
 import { projectSummariesQuery } from '../../lib/reference';
 import { saveBlob } from '../../lib/saveBlob';
 import { familyQueryKey } from '../../lib/useFamilyRecord';
@@ -21,7 +22,7 @@ import { familyQueryKey } from '../../lib/useFamilyRecord';
 const DataManagementPage: React.FC = () => {
   const queryClient = useQueryClient();
 
-  const [catalogSearch, setCatalogSearch] = useState('');
+  const catalogView = useFamilyCatalogView();
   const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
   const [familyProjectDrafts, setFamilyProjectDrafts] = useState<Record<string, string[]>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -246,8 +247,7 @@ const DataManagementPage: React.FC = () => {
           </p>
         </div>
         <ProjectCatalogWorkspace
-          searchTerm={catalogSearch}
-          onSearchTermChange={setCatalogSearch}
+          view={catalogView}
           onSelectFamily={setSelectedFamilyId}
           selectedFamilyId={selectedFamilyId}
         />

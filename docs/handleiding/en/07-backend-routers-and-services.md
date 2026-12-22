@@ -97,7 +97,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | `health.py` | `/health`, `/health/ready`, `/version` | Availability and version; without login |
 | `auth.py` | `/auth` | Login, token, registration, profile, user management (chapter 5) |
 | `ped.py` | `/ped` | Upload a pedigree or enter it by hand |
-| `families.py` | `/families` | The family catalogue (`GET /families`: a page of families, searched, filtered by status, assignee and reviewer, and sorted in SQL), family, members, structure, HPO, phenotype matching, region of interest, who can be assigned a family or review it (`/families/{id}/assignable-users`) |
+| `families.py` | `/families` | The family catalogue (`GET /families`: a page of families, searched, filtered by status, assignee (also the user or nobody), reviewer, analysis type, signed or not and incomplete import, and sorted in SQL; each row names the analyses with their latest signed version), family, members, structure, HPO, phenotype matching, region of interest, who can be assigned a family or review it (`/families/{id}/assignable-users`) |
 | `families_small_variants.py` | `/families` (part) | Small variants: pages, export, compound het, presets, tags, review and ACMG, and the statistics of the variant summary (chapter 8) |
 | `families_structural_variants.py` | `/families` (part) | Structural variants of a family |
 | `families_nipt.py` | `/families` (part) | Monogenic NIPT: summary with the quality checks, variants with the inheritance views, coverage (also per capture target), one pregnancy at a time (`analysis`) (chapter 8) |

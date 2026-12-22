@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { FamilyCatalogRowOut } from '../lib/apiSchema.generated';
 import { getErrorMessage } from '../lib/errorMessage';
+import { analysisName } from '../lib/familyAnalyses';
 import type { FamilyCatalogPage } from '../lib/familyCatalog';
 import { formatShortDate } from '../lib/format';
 import { formatUserRef } from '../lib/users';
@@ -37,6 +38,21 @@ export const FamilyCatalogPager: React.FC<{ catalog: FamilyCatalogPage }> = ({ c
     </div>
   );
 };
+
+/** A family's analyses, each with its latest signed version, and whether its import completed. */
+const FamilyAnalyses: React.FC<{ family: FamilyCatalogRowOut }> = ({ family }) => (
+  <>
+    {family.analyses.map(({ analysis, signed_version, signed_at }) => (
+      <div key={analysis ?? ''}>
+        {analysis === null ? 'No analysis named' : analysisName(analysis)}{' '}
+        <span className="table-subtle">
+          {signed_version === null ? 'not signed' : `signed v${signed_version}, ${formatShortDate(signed_at)}`}
+        </span>
+      </div>
+    ))}
+    {family.import_incomplete && <span className="badge-chip badge-chip--danger">Import incomplete</span>}
+  </>
+);
 
 interface FamilyCatalogTableProps {
   catalog: FamilyCatalogPage;
@@ -75,6 +91,7 @@ const FamilyCatalogTable: React.FC<FamilyCatalogTableProps> = ({
           <col className="family-catalog-family-column" />
           {projectNames && <col className="family-catalog-projects-column" />}
           <col className="family-catalog-samples-column" />
+          <col className="family-catalog-analyses-column" />
           <col className="family-catalog-status-column" />
           <col className="family-catalog-assigned-column" />
           <col className="family-catalog-reviewed-column" />
@@ -85,6 +102,7 @@ const FamilyCatalogTable: React.FC<FamilyCatalogTableProps> = ({
             <th>Family ID</th>
             {projectNames && <th>Projects</th>}
             <th>Samples</th>
+            <th>Analyses</th>
             <th>Status</th>
             <th>Assigned to</th>
             <th>Reviewed by</th>
@@ -110,6 +128,9 @@ const FamilyCatalogTable: React.FC<FamilyCatalogTableProps> = ({
                 >
                   {family.sample_ids.length}
                 </span>
+              </td>
+              <td>
+                <FamilyAnalyses family={family} />
               </td>
               <td className="family-catalog-status-cell">
                 <FamilyStatusBadge status={family.status} />

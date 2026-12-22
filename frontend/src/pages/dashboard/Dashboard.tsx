@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { hasSuperuserRights, isAdmin } from '../../lib/auth';
+import { useFamilyCatalogView } from '../../lib/familyCatalogView';
 import ProjectCatalogWorkspace from '../../components/ProjectCatalogWorkspace';
 
 const Dashboard: React.FC = () => {
   const userIsAdmin = isAdmin();
   // A superuser has the admin dashboard too, with its own workspaces there.
   const userHasAdminDashboard = hasSuperuserRights();
-  const [catalogSearch, setCatalogSearch] = useState('');
+  const catalogView = useFamilyCatalogView();
   // A family's breadcrumb leads back here with its project (`?project_id=`) shown open.
   const [searchParams] = useSearchParams();
   const openProjectId = searchParams.get('project_id') || undefined;
@@ -28,8 +29,8 @@ const Dashboard: React.FC = () => {
             <input
               type="text"
               placeholder="Search projects, families, or samples..."
-              value={catalogSearch}
-              onChange={(event) => setCatalogSearch(event.target.value)}
+              value={catalogView.searchText}
+              onChange={(event) => catalogView.setSearchText(event.target.value)}
             />
           </label>
         </div>
@@ -54,12 +55,7 @@ const Dashboard: React.FC = () => {
           </Link>
         </div>
         <div className="dashboard-top-card-catalog">
-          <ProjectCatalogWorkspace
-            embedded
-            openProjectId={openProjectId}
-            searchTerm={catalogSearch}
-            onSearchTermChange={setCatalogSearch}
-          />
+          <ProjectCatalogWorkspace embedded openProjectId={openProjectId} view={catalogView} />
         </div>
       </section>
 

@@ -492,6 +492,11 @@ CREATE TABLE report_signouts (
 CREATE UNIQUE INDEX uq_report_signouts_family_identifier_version
     ON report_signouts (family_identifier, version);
 
+-- The latest signed version of each analysis of a family, as the family catalogue reads and
+-- filters on it: found without reading the snapshots ('' for a sign-out of no analysis).
+CREATE INDEX idx_report_signouts_family_analysis
+    ON report_signouts (family_id, (COALESCE(snapshot->>'analysis_type', '')), version DESC);
+
 CREATE INDEX idx_report_signouts_signed_out_by_id
     ON report_signouts (signed_out_by_id) WHERE (signed_out_by_id IS NOT NULL);
 

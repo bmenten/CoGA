@@ -433,7 +433,8 @@ Backend, under `backend/app/`:
 - `services/metadata_service.py` — families, samples and projects;
   `services/family_catalog.py` — the catalogue the dashboard and the Projects page read: the
   projects with their family and sample counts, and the families a page at a time, searched,
-  scoped to the user's projects and ordered in SQL.
+  filtered, scoped to the user's projects and ordered in SQL, each with its analyses and their
+  latest signed version.
 - `services/clickhouse_family_variants.py` (the family variant pages and exports), the
   `services/clickhouse_family_*.py` modules it calls (panels, annotations, ranking, cfDNA, small
   reads, SV search and the rest), `services/clickhouse_variant_queries.py` (the assembly) and the filter modules it builds on

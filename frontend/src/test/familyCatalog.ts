@@ -4,6 +4,7 @@ import type {
   FamilyCatalogRowOut,
   ProjectCatalogOut,
 } from '../lib/apiSchema.generated';
+import { analysisTypeOf } from '../lib/familyAnalyses';
 
 /** A family's catalogue row (`GET /families`), with synthetic defaults for what a test leaves out. */
 export function catalogFamily(
@@ -20,6 +21,8 @@ export function catalogFamily(
     reviewed_by: null,
     sample_ids: sampleIds,
     project_ids: projectIds,
+    analyses: [{ analysis: 'short_read_wgs', signed_version: null, signed_at: null }],
+    import_incomplete: false,
     ...extra,
   };
 }
@@ -53,13 +56,15 @@ export function catalogProject(
 /**
  * The answer `GET /families?…` gives over `families`, as the server finds them: the page asked
  * for of those in the project asked for (or in none), whose family ID, sample ID or project
- * name (`projectNames`) holds the search, with the status, assignee and reviewer asked for, in
- * the order asked for (family ID by default), family ID breaking ties. Null for any other URL.
+ * name (`projectNames`) holds the search, that pass the filters asked for (`me` is the user
+ * `me`), in the order asked for (family ID by default), family ID breaking ties. Null for any
+ * other URL.
  */
 export function answerFamilyCatalog(
   url: string,
   families: readonly FamilyCatalogRowOut[],
   projectNames: Readonly<Record<string, string>> = {},
+  me: string | null = null,
 ): FamilyCatalogPageOut | null {
   if (!url.startsWith('/families?')) return null;
   const params = new URLSearchParams(url.slice('/families?'.length));
@@ -69,6 +74,13 @@ export function answerFamilyCatalog(
   const status = params.get('status');
   const assignedTo = params.get('assigned_to');
   const reviewedBy = params.get('reviewed_by');
+  const analysisType = params.get('analysis_type');
+  const signout = params.get('signout');
+  const importIncomplete = params.get('import_incomplete') === 'true';
+  const assigned = (family: FamilyCatalogRowOut) =>
+    assignedTo === 'nobody'
+      ? !family.assigned_to
+      : family.assigned_to?.id === (assignedTo === 'me' ? me : assignedTo);
   const page = Number(params.get('page'));
   const pageSize = Number(params.get('page_size'));
   const holds = (value: string) => value.toLowerCase().includes(term);
@@ -87,8 +99,14 @@ export function answerFamilyCatalog(
         (!projectId || family.project_ids.includes(projectId)) &&
         (!unassigned || family.project_ids.length === 0) &&
         (!status || family.status?.key === status) &&
-        (!assignedTo || family.assigned_to?.id === assignedTo) &&
+        (!assignedTo || assigned(family)) &&
         (!reviewedBy || family.reviewed_by?.id === reviewedBy) &&
+        family.analyses.some(
+          ({ analysis, signed_version }) =>
+            (!analysisType || analysisTypeOf(analysis) === analysisType) &&
+            (!signout || (signed_version !== null) === (signout === 'signed')),
+        ) &&
+        (!importIncomplete || family.import_incomplete) &&
         (!term ||
           holds(family.family_id) ||
           family.sample_ids.some(holds) ||
@@ -110,7 +128,7 @@ export function answerFamilyCatalog(
 
 /**
  * The answer `GET /family-catalog/filters` gives over `families`: each status, assignee and
- * reviewer set on one of them, once. Null for any other URL.
+ * reviewer set on one of them and each analysis type, once. Null for any other URL.
  */
 export function answerFamilyCatalogFilters(
   url: string,
@@ -124,5 +142,9 @@ export function answerFamilyCatalogFilters(
     statuses: unique(families.map((family) => family.status), (status) => status.key),
     assigned_to: unique(families.map((family) => family.assigned_to), (user) => user.id),
     reviewed_by: unique(families.map((family) => family.reviewed_by), (user) => user.id),
+    analysis_types: unique(
+      families.flatMap((family) => family.analyses.map(({ analysis }) => analysis && analysisTypeOf(analysis))),
+      (type) => type,
+    ),
   };
 }
