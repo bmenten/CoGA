@@ -1,7 +1,7 @@
 # Open issues
 
 What still has to be done: P1 blocks the release candidate (RC), P2 is due before the RC, P3 after it.
-Status 2026-11-18, `origin/main` at `701d5e2c`. Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
+Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 
 | ID | Pri | What has to happen | Who | Blocks |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ Status 2026-11-18, `origin/main` at `701d5e2c`. Ideas that are not defects are i
 | REG-8 | P1 | Confirm QA's per-release review; record the first before the RC tag | QA | RC |
 | CLIN-70 | P2 | Enter each QC profile's sequencing-QC cut-offs: all ship empty, so nothing is judged (TF-06 H14) | lab director, QA | go-live |
 | CLIN-68 | P2 | Add gnomAD's hom, hemi and AC counts to the lab's VEP run; meanwhile decide whether presets rely on them | lab director, owner | validation |
-| CLIN-61 | P2 | Confirm or change the provisional PGT phasing-QC thresholds and window | lab director, QA | validation |
+| CLIN-61 | P2 | Confirm or change the provisional PGT phasing-QC thresholds and window, and the constants the blocks are read with | lab director, QA | validation |
 | SEC-6 | P2 | Confirm the retention terms of the request audit (10 years) and the UI-event log (6 months), the settings' defaults (TF-14 §3, INPUTS E5) | DPO, QA | go-live |
 | REG-12 | P2 | Confirm or reverse the choices the fix PRs left for the owner or QA | QA, owner | RC |
 | REG-14 | P2 | Decide which browser journeys back a TF-09d claim | owner, QA | RC |
@@ -140,6 +140,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 - Warning: under 50 informative sites, Mendelian errors above 2 %, or under 6 markers on a flank, over the ROI ± 1 Mb.
 - Gate: an embryo more than 10 % off one homolog, or more than 10 % of its markers within 250 kb of the ROI off its block, over at least 20 markers, is uninformative. A child the disease haplotype is read from that fails either leaves the indication without one.
 - A chromosome's end is left unread where at least 6 more of its sites name the other homolog than the end's own (`UNREAD_END_MIN_SITES`).
+- A switch in a block counts as 100 disagreeing sites (`SWITCH_PENALTY`, calibrated on two families' embryos), and a short swap in a parent's phase is read where, in all of three children or all but one of four or more, at least 20 more sites name the other homolog than the block's (`PHASE_SWAP_MIN_SITES`, checked on nine families).
 - At exactly 2 % the Sample QC warns and the haplotype track does not.
 - Validate with an X-linked locus, trisomies of the ROI chromosome, mosaics and an ROI near a chromosome's end.
 

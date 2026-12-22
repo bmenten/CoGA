@@ -153,7 +153,7 @@ inheritance; the drift check compares it with that caller's row.
 ### Clinical audit trail
 
 Written in the same transaction as the change it records, so it cannot drift from the data. Each
-family has its own chain; three system chains hold what belongs to no family.
+family has its own chain; five system chains hold what belongs to no family.
 
 | Action | Written by |
 | --- | --- |
@@ -165,10 +165,13 @@ family has its own chain; three system chains hold what belongs to no family.
 | `family_deleted` | a family's deletion |
 | `annotation_manifest` | an admin's manifest replacement, with the old and the new manifest |
 | `panel_applied` | a gene-panel version's first use (*Gene panels applied*, below) |
+| `diagnostic_panel_set` | every change of an analysis's diagnostic gene panel, with the panel, its version and its gene list's digest before and after, and the analysis (`metadata.analysis`) |
 | `sign_out` | a sign-out (*Sign-out*) |
 | `nipt_artifact_added`, `nipt_artifact_updated`, `nipt_artifact_removed`, `nipt_artifacts_auto_seeded`, `nipt_artifacts_imported` | every NIPT artifact-list change, on its own chain (`system:nipt-artifacts`); an import of the NIPT-M pipeline's recurrent table names the file and every allele it listed |
 | `repeat_count_correction_recorded` | every record of a repeat locus's count correction, on another (`system:repeat-loci`): the locus, and the record before and after (its count correction, `count_offset`, and its reason) |
 | `import_delivery_incomplete`, `import_delivery_ready`, `import_delivery_needs_attention`, `import_delivery_checked_again`, `import_delivery_superseded`, `import_delivery_gone`, `import_delivery_added`, `import_delivery_revised`, `import_delivery_dry_run`, `import_delivery_queued`, `import_delivery_refused`, `import_delivery_imported`, `import_delivery_failed`, `import_delivery_offered_again`, `import_delivery_reopened`, `import_delivery_overwrite_failed`, `import_delivery_changed_after_import`, `import_delivery_archived`, `import_delivery_change_resolved` | every change of a delivery's state and every correction of its package, on the third (`system:import-inbox`): the watcher's by `system:import-watcher`, an addition by hand, a correction and a decision by the person who made it ([data-import.md](data-import.md#watched-import-folders)) |
+| `clinvar_release_current` | a ClinVar release made the current one of an assembly, on the fourth (`system:clinvar-releases`), with the release before and after |
+| `event_log_month_removed` | a month of `audit_log_events` or `ui_events` removed after its export, on the fifth (`system:event-log-retention`): the table, the month, its rows, and the export file and its SHA-256 |
 
 An unchanged re-save writes no event; a save that clears or deletes a review is recorded like any
 other change.

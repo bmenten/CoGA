@@ -1070,7 +1070,7 @@ describe('FamilyDetailPage', () => {
       const [, e2Combined] = within(await embryoRow('E2')).getAllByRole('cell');
       expect(within(e2Combined).getByText('Unaffected')).toHaveClass('segregation-badge--unaffected_non_carrier');
       expect(within(e2Combined).getByText('1 of 1')).toBeInTheDocument();
-      // The calls are no longer in the Family members table.
+      // The calls are in the Embryo results table alone, not in the Family members table.
       const members = screen.getByRole('heading', { name: 'Family members' }).closest('section') as HTMLElement;
       expect(within(members).queryByText('Carrier')).not.toBeInTheDocument();
     } finally {

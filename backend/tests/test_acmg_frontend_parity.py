@@ -373,9 +373,8 @@ REVIEW_CLASS_CASES = SMALL_VARIANT_TAGS_TS.parent / "__tests__" / "fixtures" / "
 
 def test_a_review_shows_the_class_the_family_page_reads_from_its_text_and_its_tags() -> None:
     # The family page reads a review's class with normalizeReviewClassification: a class word in
-    # the text as its label, else the most severe class tag, else the text. The Variant Explorer
-    # read the text alone, so a review classified by its class tag showed no class there.
-    # The server's rule is review_class_label; smallVariantSearch.test.ts reads the same cases.
+    # the text as its label, else the most severe class tag, else the text. The server's rule is
+    # review_class_label; smallVariantTags.test.ts reads the same cases.
     from backend.app.services.review_pg_utils import CLASS_WORD_TAG_KEYS, review_class_label
 
     cases = json.loads(REVIEW_CLASS_CASES.read_text(encoding="utf-8"))["cases"]

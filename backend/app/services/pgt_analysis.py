@@ -270,7 +270,8 @@ def _gated_members(
     """The members the disease haplotype is read from whose markers at the ROI, on a side it
     rests on, mix both of that parent's homologs or disagree with the member's block, as an
     embryo's would leave it uncalled: the haplotype read from that block may be the wrong one.
-    A member without a phasing QC (a parent, whose blocks follow its own phase) is not judged."""
+    A member without a phasing QC (a parent, whose blocks follow its own phase, or a relative who
+    is no child of the couple) is not judged."""
     sides = tuple(dict.fromkeys(signature.origin for signature in model.signatures))
     gated: list[PgtGatedMemberOut] = []
     for member in reference_members(members, model.mode):

@@ -53,10 +53,11 @@ RiskState = Literal["affected_or_at_risk", "carrier", "unaffected_non_carrier", 
 # A block boundary within the ROI, or within this flank of either edge, is close enough to
 # the ROI to undermine the call at the locus.
 ROI_RECOMBINATION_FLANK = 250_000
-# How far before a phase correction the parent's phase may already have switched: each
-# child's switch is read at its own first site on the other homolog, which noise moves, and the
-# correction lies at the earliest of them, up to ``PHASE_SWITCH_CLUSTER_SPAN`` before the last
-# (``haplotype_phase_correction``).
+# How far before a phase correction the parent's phase may already have switched. A child's
+# switch is read at its first site on the other homolog, so the phase switched before that site:
+# after the site before it, or further back where noise delays the reading. How far is not
+# measured. It is taken as far as the children's switches at one phase switch may lie apart
+# (``haplotype_phase_correction.PHASE_SWITCH_CLUSTER_SPAN``), a cautious bound.
 PHASE_SWITCH_UNCERTAINTY = 2_000_000
 # The haplotypes are read over the ROI and this much on each side, so that the relatives'
 # lineage resolves; the calls are made at the ROI itself.

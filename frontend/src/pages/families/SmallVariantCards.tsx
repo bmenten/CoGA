@@ -65,7 +65,7 @@ const CARD_CONSUMED_EXTRA_KEYS = new Set([
 ]);
 
 // annotation_extra keys the disclosure names in words rather than by the raw key. The VCF's own
-// MISSENSE_Z is stored under the annotation's gene_missense_z: as a raw key it read like the gene
+// MISSENSE_Z is stored under the annotation's gene_missense_z: as a raw key it would read like the gene
 // profile's Missense Z in the In silico column, which PP2 reads first.
 const EXTRA_KEY_LABELS: Record<string, string> = {
   gene_missense_z: 'Missense Z (gnomAD, from the VCF)',

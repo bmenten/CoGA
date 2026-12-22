@@ -163,7 +163,7 @@ function strongerOf(a: AcmgStrength, b: AcmgStrength | null): AcmgStrength {
 export function inSilicoSuggestions(variant: AcmgVariantInput): AcmgSuggestion[] {
   const { revel } = variant;
   // BP4 needs SpliceAI to predict no splice impact. Without a score it predicts nothing:
-  // BP4 is then offered for review, never applied. A missing score read as 0 applied BP4
+  // BP4 is then offered for review, never applied. Read as 0, a missing score would apply BP4
   // with "SpliceAI 0.00" as its evidence.
   const spliceScored = variant.spliceai_max != null;
   const splice = variant.spliceai_max ?? 0;
