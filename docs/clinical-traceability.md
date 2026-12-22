@@ -734,6 +734,11 @@ analysis at each of the family's indications, the object the family page reads i
   (`pgt_analysis.combined_call`): affected / at risk at one, else uninformative or not called at one,
   else carrier at one, else unaffected at all; with the positions of the indications whose call it
   is. None when no indication called the embryo;
+- `pipeline_reading`: the PGT pipeline's own reading of the affected parent's haplotypes, where the
+  package held one: the parent, how many sites each haplotype shares with the index's affected and
+  normal ones, and the pipeline's sentence. It is evidence beside the calls, read from the same phased
+  genotypes: no call reads it, its haplotype names are not matched to CoGA's homologs, and a
+  difference does not hold the sign-out back;
 - `inputs`: the haplotype file each member's blocks were built from and its load time, and whether
   the blocks were built for another pedigree or other sexes than the family's (`blocks_outdated`:
   every embryo is then uninformative at every indication, and the signed version says why);
@@ -1580,7 +1585,8 @@ results). It shows:
 - in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, the
   disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
-  checked against, and the haplotype file read;
+  checked against, the PGT pipeline's own reading of the parent's haplotypes, and the haplotype file
+  read;
 - in a monogenic NIPT family, its NIPT results (*NIPT results*): the fetal fraction and the quality
   checks with their verdicts; the coverage; without a per-target table, the coverage check's notes
   on each coverage track it did not read as depth, word for word, with what the check ran for

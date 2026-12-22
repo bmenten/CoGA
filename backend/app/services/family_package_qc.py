@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .family_metadata_context import SampleMetadataContext
 from .family_package_common import _jsonb_safe
+from .haplotype_block_storage import PIPELINE_READING_KEY
 from .stored_values import dict_or_empty
 from .vcf_fields import field_float, field_int
 
@@ -322,21 +323,19 @@ def parse_haplotype_origin_text(text_value: str) -> list[dict[str, Any]]:
     if not rows:
         return []
     header = [cell.lower() for cell in rows[0]]
-    if "haplotype" not in header:
-        logger.warning("Haplotype-origin table has no 'haplotype' column; skipping it")
+    if not {"haplotype", "affected", "normal"} <= set(header):
+        logger.warning("Haplotype-origin table lacks its haplotype, affected or normal column; skipping it")
         return []
-    result: list[dict[str, Any]] = []
-    for row in rows[1:]:
-        entry: dict[str, Any] = {}
-        for name, cell in zip(header, row):
-            if name == "haplotype":
-                entry["haplotype"] = cell
-                continue
-            value = field_int(cell)
-            entry[name] = value if value is not None else cell
-        if entry.get("haplotype"):
-            result.append(entry)
-    return result
+    entries = (dict(zip(header, row)) for row in rows[1:])
+    return [
+        {
+            "haplotype": entry["haplotype"],
+            "affected": field_int(entry.get("affected", "")),
+            "normal": field_int(entry.get("normal", "")),
+        }
+        for entry in entries
+        if entry.get("haplotype")
+    ]
 
 
 # A process heading in software_versions.yaml: an all-caps Nextflow process name (or
@@ -722,10 +721,10 @@ async def record_family_haplotype_origin(
     haplotype_origin: dict[str, Any],
 ) -> None:
     """Store the pipeline's reading of the affected parent's affected haplotype under
-    ``families.metadata["pipeline_haplotype_origin"]``. It is evidence the report can
-    cite; CoGA's own risk-haplotype inference does not read it."""
+    ``families.metadata["pipeline_haplotype_origin"]``. The PGT analysis shows it beside the
+    embryo calls and a sign-out freezes it; CoGA's own risk-haplotype inference does not read it."""
     await _set_family_metadata_key(
-        session, family_uuid=family_uuid, key="pipeline_haplotype_origin", value=haplotype_origin
+        session, family_uuid=family_uuid, key=PIPELINE_READING_KEY, value=haplotype_origin
     )
 
 

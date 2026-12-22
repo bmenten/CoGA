@@ -4228,6 +4228,7 @@ _PGT_ANALYSIS = {
         }
     ],
     "combined": [{"sample": "E1", "sex": "female", "call": "affected_or_at_risk", "indications": [1]}],
+    "pipeline_reading": None,
     "inputs": {"haplotype_sources": [], "blocks_outdated": False},
     "rules": {
         "window_flank": 1_000_000,

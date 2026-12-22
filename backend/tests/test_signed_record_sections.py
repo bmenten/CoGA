@@ -331,6 +331,7 @@ def _analysis() -> PgtAnalysisOut:
             )
         ],
         combined=[PgtCombinedCallOut(sample="E1", sex="female", call="affected_or_at_risk", indications=[1])],
+        pipeline_reading=None,
         inputs=PgtInputsOut(),
         rules=PgtRulesOut(
             window_flank=1_000_000,

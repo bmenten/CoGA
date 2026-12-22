@@ -18,6 +18,7 @@ import {
   describeQcGateRules,
   describePgtInputs,
   describePgtMembers,
+  describePipelineReading,
   describeRoiSpan,
   describeQcThresholds,
   describeSignedPhaseCorrections,
@@ -140,6 +141,9 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
           {analysis.indications.map((indication) => (
             <IndicationResults key={indication.position} indication={indication} analysis={analysis} version={version} />
           ))}
+          {analysis.pipeline_reading ? (
+            <p className="report-paragraph">{describePipelineReading(analysis.pipeline_reading)}</p>
+          ) : null}
           <h4 className="report-subheading">Combined</h4>
           <p className="report-paragraph">
             Each embryo’s calls at the indications read together, the worst winning: at risk at one, else uninformative or

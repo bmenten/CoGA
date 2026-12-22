@@ -2,7 +2,7 @@
 
 A PGT family of an affected father, the mother, their affected child as the index and two
 embryos: a phased GLIMPSE2 family VCF of twenty sites on chr1, the inheritance model AD and an
-ROI on chr1. ``test_e2e_signed_pgt_analysis.py`` reads the embryo calls of this family and
+ROI on chr1, with the pipeline's own reading of the father's haplotypes. ``test_e2e_signed_pgt_analysis.py`` reads the embryo calls of this family and
 signs them out; ``test_e2e_outdated_haplotype_blocks.py`` corrects a member's record after
 its haplotype blocks were built. ``SIGN_OUT_BODY`` acknowledges the drift and Sample-QC gates the package raises, and
 confirms the family's indication as the request's (``_signout_dialogs.CONFIRM``).
@@ -64,6 +64,8 @@ def write_pgt_package(root: Path, family_id: str) -> dict[str, str]:
         "datasets:\n"
         "  haplotypes:\n"
         "    family_vcf: haplotypes/family.glimpse2.vcf\n"
+        f"    haplotype_origin: haplotypes/{father}_affected_normal_haplotype.csv\n"
+        f"    haplotype_conclusion: haplotypes/{father}_haplotype_conclusion.txt\n"
         "    source_format: glimpse2\n",
         encoding="utf-8",
     )
@@ -93,4 +95,10 @@ def write_pgt_package(root: Path, family_id: str) -> dict[str, str]:
     vcf = root / "haplotypes" / "family.glimpse2.vcf"
     vcf.parent.mkdir(parents=True, exist_ok=True)
     vcf.write_text("\n".join(header + rows) + "\n", encoding="utf-8")
+    (vcf.parent / f"{father}_affected_normal_haplotype.csv").write_text(
+        '"haplotype","affected","normal"\n"H1",0,10\n"H2",10,0\n', encoding="utf-8"
+    )
+    (vcf.parent / f"{father}_haplotype_conclusion.txt").write_text(
+        f"{father}: H1 is normal haplotype and H2 is affected haplotype.\n", encoding="utf-8"
+    )
     return names

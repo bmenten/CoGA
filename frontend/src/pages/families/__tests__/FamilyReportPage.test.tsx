@@ -2759,6 +2759,9 @@ describe('FamilyReportPage', () => {
       );
       expect(pgt).toHaveTextContent('E3 (female): Unaffected. Inherited at the ROI: M2 and P1 (29,000,000–32,000,000).');
       expect(pgt).toHaveTextContent(
+        'The PGT pipeline read the haplotypes of FATHER itself. Its conclusion: “FATHER: H1 is normal haplotype and H2 is affected haplotype.”',
+      );
+      expect(pgt).toHaveTextContent(
         'The members’ roles and statuses for this indication, as its calls read them: E1 (embryo), E2 (embryo), E3 (embryo), FATHER (the embryos’ father, affected), INDEX (proband, affected), MOTHER (the embryos’ mother, unaffected, not a carrier).',
       );
       expect(pgt).toHaveTextContent('6 blocks read over the ROI and its flanks, digest abcdef012345.');

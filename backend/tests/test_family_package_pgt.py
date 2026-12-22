@@ -2319,6 +2319,25 @@ async def test_the_pipelines_haplotype_origin_is_recorded_on_the_family(
     assert recorded == [origin]
 
 
+def test_a_haplotype_origin_table_is_read_by_its_columns_or_not_at_all() -> None:
+    parse = family_package_datasets_small_variants.parse_haplotype_origin_text
+    assert parse("sites,haplotype,normal,affected\n900,H1,500,0\n400,H2,,400\n") == [
+        {"haplotype": "H1", "affected": 0, "normal": 500},
+        {"haplotype": "H2", "affected": 400, "normal": None},
+    ]
+    assert parse("haplotype,affected\nH1,0\n") == []
+    assert parse("") == []
+
+
+@pytest.mark.asyncio
+async def test_a_package_whose_haplotype_origin_files_say_nothing_records_none(tmp_path: Path) -> None:
+    root = _write_copgtm_package(tmp_path / FAMILY)
+    _write(root / f"phasing/haplotype_origin/{MOTHER}_affected_normal_haplotype.csv", "")
+    _write(root / f"phasing/haplotype_origin/{MOTHER}_haplotype_conclusion.txt", "\n")
+
+    assert await family_package_datasets_small_variants._record_pipeline_haplotype_origin(_job(root, "haplotypes")) is None
+
+
 @pytest.mark.asyncio
 async def test_a_qc_dataset_without_files_records_nothing(tmp_path: Path) -> None:
     root = tmp_path / FAMILY

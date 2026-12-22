@@ -495,6 +495,14 @@ _PGT = {
         }
     ],
     "combined": [{"sample": "EMB1", "sex": "female", "call": "carrier", "indications": [1]}],
+    "pipeline_reading": {
+        "parent": "MOTHER",
+        "haplotypes": [
+            {"haplotype": "H1", "affected": 0, "normal": 500},
+            {"haplotype": "H2", "affected": 400, "normal": 0},
+        ],
+        "conclusion": "MOTHER: H1 is normal haplotype and H2 is affected haplotype.",
+    },
     "inputs": {
         "haplotype_sources": [
             {"sample": "EMB1", "source": "glimpse2", "filename": "EMB1.haplotypes.bed", "blocks": 1200, "loaded_at": "2026-11-18T09:00:00+00:00"}

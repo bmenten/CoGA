@@ -310,6 +310,28 @@ class PgtCombinedCallOut(BaseModel):
     indications: List[int]
 
 
+class PgtPipelineHaplotypeOut(BaseModel):
+    """One haplotype of the affected parent, by the pipeline's own name for it, and how many
+    sites it shares with the index's affected and normal haplotypes; None for a count the
+    pipeline's table does not give as a number."""
+
+    haplotype: str
+    affected: Optional[int]
+    normal: Optional[int]
+
+
+class PgtPipelineReadingOut(BaseModel):
+    """The PGT pipeline's own reading of which haplotype of the affected parent carries the
+    disease, as its files state it: evidence beside the calls, which do not read it. It is read
+    from the same phased genotypes as CoGA's, and its haplotype names are not matched to CoGA's
+    homologs."""
+
+    # The parent, as the pipeline names its files; None when they name none.
+    parent: Optional[str]
+    haplotypes: List[PgtPipelineHaplotypeOut]
+    conclusion: Optional[str]
+
+
 class PgtAnalysisOut(BaseModel):
     """The PGT analysis: each indication's calls, in their order, and each embryo's calls at them
     read together."""
@@ -317,5 +339,7 @@ class PgtAnalysisOut(BaseModel):
     indications: List[PgtIndicationOut]
     # One per embryo, in the order of ``PgtIndicationOut.embryos``.
     combined: List[PgtCombinedCallOut]
+    # None when the haplotypes' import held none (a run with a sibling as its index writes none).
+    pipeline_reading: Optional[PgtPipelineReadingOut]
     inputs: PgtInputsOut
     rules: PgtRulesOut

@@ -1111,9 +1111,41 @@ describe('FamilyDetailPage', () => {
       const [, e2Combined] = within(await embryoRow('E2')).getAllByRole('cell');
       expect(within(e2Combined).getByText('Unaffected')).toHaveClass('segregation-badge--unaffected_non_carrier');
       expect(within(e2Combined).getByText('1 of 1')).toBeInTheDocument();
+      // The haplotype the column's calls were made against; no reading of the pipeline's was imported.
+      expect(
+        within(within(table).getByRole('row', { name: /^Disease haplotype/ })).getAllByRole('cell')[0],
+      ).toHaveTextContent('P2 (dominant)');
+      expect(screen.queryByText(/The PGT pipeline read/)).not.toBeInTheDocument();
       // The calls are in the Embryo results table alone, not in the Family members table.
       const members = screen.getByRole('heading', { name: 'Family members' }).closest('section') as HTMLElement;
       expect(within(members).queryByText('Carrier')).not.toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it("shows the PGT pipeline's own reading of the parent's haplotypes under the calls", async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis({
+      ...pgtAnalysis([{ sample: 'E1', call: 'uninformative' }], {
+        disease_haplotype_resolved: false,
+        disease_haplotypes: [],
+      }),
+      pipeline_reading: {
+        parent: 'FATHER',
+        haplotypes: [{ haplotype: 'H1', affected: 0, normal: 500 }],
+        conclusion: 'FATHER: H1 is normal haplotype and H2 is affected haplotype.',
+      },
+    });
+    try {
+      expect(await screen.findByRole('row', { name: 'Disease haplotype none resolved' })).toBeInTheDocument();
+      expect(screen.getByText(/^The PGT pipeline read/)).toHaveTextContent(
+        'Its conclusion: “FATHER: H1 is normal haplotype and H2 is affected haplotype.” Sites shared with the index’s affected and normal haplotype: H1 0 and 500. This is a second reading of the same genotypes, not independent proof.',
+      );
     } finally {
       restore();
     }

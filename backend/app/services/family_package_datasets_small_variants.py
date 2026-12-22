@@ -569,7 +569,9 @@ async def _record_pipeline_haplotype_origin(job: DatasetImportJob) -> dict[str, 
     as evidence: CoGA infers the risk haplotype itself, from the members' states."""
     extra = job.dataset.model_extra or {}
     root = job.bundle.root
-    record: dict[str, Any] = {}
+    parent: str | None = None
+    haplotypes: list[dict[str, Any]] = []
+    conclusion: str | None = None
     files: dict[str, str] = {}
     for role in HAPLOTYPE_ORIGIN_ROLES:
         path = _resolve_package_path(root, extra.get(role))
@@ -578,19 +580,15 @@ async def _record_pipeline_haplotype_origin(job: DatasetImportJob) -> dict[str, 
         files[role] = _display_path(root, path)
         text_value = read_path_text_bounded(path, kind="Haplotype origin")
         if role == "haplotype_origin":
-            rows = parse_haplotype_origin_text(text_value)
-            if rows:
-                record["haplotypes"] = rows
+            haplotypes = parse_haplotype_origin_text(text_value)
         else:
-            conclusion = text_value.strip()[:_HAPLOTYPE_CONCLUSION_MAX_CHARS]
-            if conclusion:
-                record["conclusion"] = conclusion
+            conclusion = text_value.strip()[:_HAPLOTYPE_CONCLUSION_MAX_CHARS] or None
         for suffix in _HAPLOTYPE_ORIGIN_SUFFIXES:
-            if path.name.endswith(suffix) and len(path.name) > len(suffix):
-                record.setdefault("parent", path.name[: -len(suffix)])
-    if not record:
+            if path.name.endswith(suffix):
+                parent = parent or path.name.removesuffix(suffix) or None
+    if not haplotypes and conclusion is None:
         return None
-    record["files"] = files
+    record = {"parent": parent, "haplotypes": haplotypes, "conclusion": conclusion, "files": files}
     await _record_family_haplotype_origin(
         job.session,
         family_uuid=job.family_context.family_uuid,
