@@ -48,8 +48,9 @@ counts as a match.
 
 ## In the family: ranked candidate genes
 
-The family page has a **Phenotype match (Monarch)** panel. **Find candidate genes** sends the family's
-observed HPO terms — every member's, not only the affected members' — to Monarch's similarity service.
+The family page has a **Phenotype match (Monarch)** panel. **Find candidate genes** sends the observed
+HPO terms of the affected members to Monarch's similarity service: the terms the ranking reads, and no
+term of an unaffected relative. When no member is marked affected, it sends every member's.
 Monarch returns up to 50 genes, ranked by how well each gene's phenotype profile matches those terms.
 
 - Genes that exist in CoGA link to their gene profile.
@@ -58,8 +59,6 @@ Monarch returns up to 50 genes, ranked by how well each gene's phenotype profile
   same terms is reused for a while, so a re-run on unchanged terms gives the same ranking.
 - A failed match (for example, Monarch cannot be reached) shows as a failure with its reason, and no
   ranking; **Re-run match** tries again.
-- HPO terms of unaffected relatives are part of the query too. Keep that in mind when you read the
-  ranking.
 
 ---
 

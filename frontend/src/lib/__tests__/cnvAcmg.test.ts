@@ -83,7 +83,8 @@ describe('cnvAcmg evaluate', () => {
     expect(cnvKindForType('dup:tandem')).toBe('gain');
     expect(cnvKindForType('INS:ME')).toBe('gain');
     expect(cnvKindForType('DEL:ME')).toBe('loss');
-    // A CNV names no direction in its type: the dialog opens it on loss, as before.
+    // A CNV names no direction in its type: by its type alone it reads as a loss. The dialog
+    // opens it on the copy change the server reads from its copy numbers.
     expect(cnvKindForType('CNV')).toBe('loss');
     expect(cnvGeneCountMode('DUP:TANDEM')).toBe('all');
     expect(cnvGeneCountMode('DEL:ME')).toBe('all');

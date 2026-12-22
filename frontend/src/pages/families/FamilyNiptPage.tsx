@@ -15,7 +15,6 @@ import { getErrorMessage } from '../../lib/errorMessage';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import type {
   ApiNiptCoverageSummary,
-  ApiNiptSummary,
   ApiSmallVariantReviewSummary,
 } from '../../lib/apiTypes';
 import {
@@ -75,6 +74,7 @@ import FilterCollapseToggle from './FilterCollapseToggle';
 import SmallVariantResults from './SmallVariantResults';
 import NiptQcPanel from './NiptQcPanel';
 import NiptDiagnosticPanel, { niptDiagnosticPanelKey } from './NiptDiagnosticPanel';
+import { useNiptSummary } from './useNiptSummary';
 import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import AnalysisSelect from './AnalysisSelect';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
@@ -353,14 +353,7 @@ const FamilyNiptPage: React.FC = () => {
     isError: summaryFailed,
     error: summaryError,
     refetch: refetchSummary,
-  } = useQuery<ApiNiptSummary>({
-    queryKey: ['family', familyId, 'nipt', 'summary', niptAnalysis],
-    enabled: Boolean(familyId && isMonogenicNipt),
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}/nipt/summary`, { params: analysisParams });
-      return res.data as ApiNiptSummary;
-    },
-  });
+  } = useNiptSummary(familyId, niptAnalysis, analysisParams, Boolean(familyId && isMonogenicNipt));
 
   const { data: tags = [] } = useFamilyReviewTags(familyId, projectId, Boolean(familyId && isMonogenicNipt));
 

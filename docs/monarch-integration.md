@@ -54,9 +54,10 @@ Both are in Postgres (baseline `backend/db/schema/postgres/02_reference.sql`); c
 - **Candidate-gene panel** — `monarch_semsim.py` calls Monarch's `POST /v3/api/semsim/search` (group
   `Human Genes`, ancestor information content) with a 25 s timeout and a 1 h in-memory cache keyed by the
   sorted term set. A failure raises `MonarchSemsimError`; the endpoint turns it into a 502, which the
-  panel shows as "unavailable". `GET /api/families/{family_id}/phenotype-match` sends the family's present
-  HPO terms (all members unless `sample_id` is given) and flags genes that exist in CoGA. Monarch returns
-  at most 50 results.
+  panel shows as "unavailable". `GET /api/families/{family_id}/phenotype-match` sends the present
+  HPO terms the local phenotype score reads (`phenotype_match_terms`: the affected members', every
+  member's when none is marked affected; one member's with `sample_id`) and flags genes that exist in
+  CoGA. Monarch returns at most 50 results.
 - **Local phenotype score** — `monarch_phenotype_score.py`: a Resnik best-match average between the
   affected members' present HPO terms and each gene's phenotype profile, normalised to 0–1, with
   information content derived from `monarch_disease_phenotype` through `hpo_closure` (cached

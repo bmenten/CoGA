@@ -61,7 +61,7 @@ from ..services.monarch_semsim import (
 )
 from ..services.access_control import CurrentUser
 from ..services.bed_service import precompute_family_lineage_safe
-from ..services.clickhouse_family_phenotype import family_gene_phenotype_score
+from ..services.clickhouse_family_phenotype import family_gene_phenotype_score, phenotype_match_terms
 from ..services.clickhouse_family_small_prioritized import precompute_family_ranking_safe
 
 router = APIRouter(prefix="/families", tags=["families"])
@@ -295,8 +295,9 @@ async def family_phenotype_match(
 ) -> FamilyPhenotypeMatchOut:
     """Rank candidate genes/diseases by phenotypic similarity to observed HPO terms.
 
-    Uses the Monarch Initiative semsim service against the family's (or a single
-    member's) `present` HPO annotations. Genes are linkable to the gene profile,
+    Uses the Monarch Initiative semsim service against the `present` HPO annotations of the
+    family's affected members, the terms the ranking reads (``phenotype_match_terms``), or of
+    the one member ``sample_id`` names. Genes are linkable to the gene profile,
     closing the loop with the gene->disease and disease->phenotype views.
     """
     if group not in SEMSIM_GROUPS:
@@ -309,14 +310,7 @@ async def family_phenotype_match(
         family_identifier=family_id,
         user=user,
     )
-    annotations = await list_family_hpo_annotations(
-        session,
-        family_uuid=context.family_uuid,
-        sample_id=sample_id,
-    )
-    present = sorted(
-        {row["hpo_id"] for row in annotations if row.get("status") == "present"}
-    )
+    present = await phenotype_match_terms(session, context, sample_id=sample_id)
     if not present:
         return FamilyPhenotypeMatchOut(
             group=group, sample_id=sample_id, query_hpo_ids=[], results=[]

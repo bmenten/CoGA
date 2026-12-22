@@ -1,4 +1,5 @@
-"""The phenotype score of a gene in a family and its candidate limit."""
+"""The phenotype score of a gene in a family, its candidate limit, and the HPO terms the family's
+phenotype is read from."""
 
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import FamilyGenePhenotypeScoreOut, PhenotypeTermRefOut
 from .family_metadata_context import FamilyMetadataContext
+from .hpo_service import list_family_hpo_annotations
 from .monarch_phenotype_score import score_genes_for_hpo
 
 
@@ -53,6 +55,23 @@ async def _affected_present_hpo(
         if row["label"]:
             labels[row["hpo_id"]] = row["label"]
     return terms, labels
+
+
+async def phenotype_match_terms(
+    session: AsyncSession, context: FamilyMetadataContext, *, sample_id: str | None = None
+) -> list[str]:
+    """The present HPO terms the family's phenotype match is asked on (``GET /phenotype-match``),
+    sorted: the terms the ranking reads (``_affected_present_hpo``), so the candidate genes answer
+    the phenotype the ranking scores and an unaffected relative's own findings are not sent to the
+    matching service. With ``sample_id``, that member's present terms alone.
+    """
+    if not sample_id:
+        terms, _labels = await _affected_present_hpo(session, context)
+        return sorted(set(terms))
+    annotations = await list_family_hpo_annotations(
+        session, family_uuid=context.family_uuid, sample_id=sample_id
+    )
+    return sorted({row["hpo_id"] for row in annotations if row["status"] == "present"})
 
 
 async def family_gene_phenotype_score(

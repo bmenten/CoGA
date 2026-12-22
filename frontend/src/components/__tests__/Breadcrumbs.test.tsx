@@ -1,5 +1,5 @@
-import { act, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '../../test/createTestQueryClient';
 import { beforeEach, vi } from 'vitest';
@@ -215,4 +215,64 @@ test('the reference crumb of a reference doc leads to the user guide', () => {
 
   expect(screen.getByText('Reference').closest('a')).toHaveAttribute('href', '/docs');
   expect(screen.getByText('Sample QC')).toBeInTheDocument();
+});
+
+// The browser tab is named by the trail, the family first: two families open side by side, or
+// two pages of one family, are told apart by their tabs.
+test.each([
+  ['/families/PROBAND_FAM/small-variants', 'PROBAND_FAM · Small variants · CoGA'],
+  ['/families/TRIO_FAM/small-variants', 'TRIO_FAM · Small variants · CoGA'],
+  ['/families/PROBAND_FAM/structural-variants?gene=GENE1', 'PROBAND_FAM · Structural variants · CoGA'],
+  ['/families/PROBAND_FAM', 'PROBAND_FAM · CoGA'],
+  ['/families/PROBAND_FAM/nipt/report', 'PROBAND_FAM · NIPT · Report · CoGA'],
+  ['/families/PROBAND_FAM/chromosome/chrX', 'PROBAND_FAM · Chromosome · chrX · CoGA'],
+  // A report code is an identifier: it reads as it is written, hyphens and all.
+  ['/report-codes/0A1B2C-3D4E', 'Report codes · 0A1B2C-3D4E · CoGA'],
+  ['/dashboard', 'Dashboard · CoGA'],
+  ['/admin/variants/tags', 'Admin · Variants · Tags · CoGA'],
+])('titles the tab of %s "%s"', (route, title) => {
+  renderAt(route);
+
+  expect(document.title).toBe(title);
+});
+
+test('titles a panel\'s tab with its name once its page has read it', () => {
+  const panelId = '6f1c2a40-1111-4222-8333-944455556666';
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(['panel', panelId], { id: panelId, name: 'Cardiomyopathy', genes: [], regions: [] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[`/panels/${panelId}`]}>
+        <Breadcrumbs />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(document.title).toBe('Panels · Cardiomyopathy · CoGA');
+});
+
+test('retitles the tab when the page changes, and leaves no family in the title of a sign-in page', () => {
+  const Go = () => {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate('/login?logged_out=1')}>
+        Logout
+      </button>
+    );
+  };
+  const queryClient = createTestQueryClient();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/families/UNLINKED_FAM/report']}>
+        <Breadcrumbs />
+        <Go />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(document.title).toBe('UNLINKED_FAM · Report · CoGA');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
+
+  expect(document.title).toBe('CoGA');
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
 });

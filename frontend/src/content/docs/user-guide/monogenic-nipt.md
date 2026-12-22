@@ -125,7 +125,10 @@ its data, reviews and sign-out are its own.
   panel and genes you selected (every target without a selection) and how many genes have a weak
   target: a mean below 300× or a base without coverage, where a fetal variant can be missed.
   **Coverage details** opens the coverage page: the genes below target and above it, each opening to
-  its targets and their depth. **Back to NIPT** returns to the NIPT page with your filters.
+  its targets and their depth. Between them it lists the genes **too thin at this fetal fraction**:
+  they pass the target depth, but a target of theirs is below the depth this plasma needs for the QC
+  gate's expected fetal reads. Open a gene to see which target that is. **Back to NIPT** returns to the
+  NIPT page with your filters.
 
 The built-in presets **De novo** and **Paternal, inherited** set a view with high or moderate impact and a
 gnomAD frequency of 1% or less (a ClinVar pathogenic or likely pathogenic record overrides both); **De

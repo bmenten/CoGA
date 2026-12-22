@@ -56,7 +56,8 @@ diseases and HPO phenotypes.
   disease with its relationship, source and number of expected phenotypes. Opened from a family, it also
   says how many the family shows (*"3 observed in family"*).
 - **On the family page**, the **Phenotype match (Monarch)** panel ranks candidate genes when you press
-  **Find candidate genes**. It sends the HPO terms of every family member, not only the affected ones.
+  **Find candidate genes**. It sends the observed HPO terms of the affected members, as the ranking
+  reads them (every member's when none is marked affected).
   **Re-run match** runs it again on the phenotypes recorded now, for example after you add one.
 - **In the variant list**, the *Phenotype priority* preset ranks variants partly by how well their gene
   matches the affected members' phenotypes (see [Small-variant prioritisation](#small-variant-filtering)).

@@ -162,10 +162,6 @@ describe('GeneInfoPage', () => {
                 },
               ],
               panels: [{ panel_id: 'panel-1', name: 'Breast cancer', gene_count: 12 }],
-              family_counts: {
-                small_variants: 4,
-                structural_variants: 1,
-              },
               gene_annotation_source: 'gencode v50 (Ensembl 116)',
               gene_annotation_imported_at: '2026-08-10T20:30:00Z',
               source_status: {
@@ -598,6 +594,24 @@ describe('GeneInfoPage', () => {
     );
     expect(screen.getByText(/latest refresh:/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /refresh gene/i })).not.toBeInTheDocument();
+  });
+
+  it('names the family it was opened from and links to that family’s variants in the gene', async () => {
+    renderPage('/genes?gene=BRCA1&family_id=PROBAND_FAM');
+
+    expect(await screen.findByRole('heading', { name: 'BRCA1' })).toBeInTheDocument();
+    expect(screen.getByText(/Family context is active for/)).toHaveTextContent('PROBAND_FAM');
+    const links = screen.getByText('Family links').closest('.gene-compact-detail-row') as HTMLElement;
+    expect(within(links).getByRole('link', { name: 'Small variants' })).toHaveAttribute(
+      'href',
+      '/families/PROBAND_FAM/small-variants?gene=BRCA1',
+    );
+    expect(within(links).getByRole('link', { name: 'Structural variants' })).toHaveAttribute(
+      'href',
+      '/families/PROBAND_FAM/structural-variants?gene=BRCA1',
+    );
+    // Nothing on the page says otherwise of a family it names.
+    expect(screen.queryByText(/No family context/)).not.toBeInTheDocument();
   });
 
   // A failed gene profile is said as such, never as "Select a human gene", as if none had

@@ -1,9 +1,10 @@
 // The plasma's on-target coverage page, opened from the NIPT page (REQ-NIPT-006): the genes
 // below the target depth, where a fetal variant can be missed, and those above it, each with
-// its targets.
+// its targets; and of the genes that pass, those with a target below the depth this plasma's
+// fetal reads need.
 
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -76,20 +77,62 @@ const GENEA_TARGETS = {
   ],
 };
 
+// GENEB's two targets pass the target depth; the first is below a fetal-read depth of 1000x.
+const GENEB_TARGETS = {
+  family_id: 'NIPT001',
+  gene: 'GENEB',
+  critical_mean_depth: 300,
+  targets: [
+    { ...target('GENEB', 1000, 900), weak: false },
+    { ...target('GENEB', 2000, 1100), weak: false },
+  ],
+};
+
 const FAMILY = { family_id: 'NIPT001', members: [], metadata: { analyses: ['monogenic_nipt'] } };
 
-const respond = (coverage: unknown) =>
-  apiMock.get.mockImplementation((url: string) => {
+// The coverage as the endpoint counts it against a fetal-read depth of 1000x: GENEA's weak
+// target and one of GENEB's two passing targets (lowest mean 900x) are below it.
+const THIN_COVERAGE = {
+  ...COVERAGE,
+  targets: {
+    ...TARGET_COVERAGE,
+    fetal_read_depth: 1000,
+    below_fetal_read_depth: 2,
+    genes: TARGET_COVERAGE.genes.map((gene) => ({
+      ...gene,
+      below_fetal_read_depth: { GENEA: 1, GENEB: 1 }[gene.gene] ?? 0,
+    })),
+  },
+};
+
+// The summary of the pregnancy's NIPT, of which the page reads the fetal-read depth alone.
+const summaryWithDepth = (fetalReadDepth: number | null) => ({
+  qc: { target_coverage: { fetal_read_depth: fetalReadDepth } },
+});
+
+const SUMMARY_FAILURE = () => Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
+
+// `summary` answers the summary request: a summary, or a function that fails it.
+const respond = (coverage: unknown, summary: unknown = summaryWithDepth(null)) =>
+  apiMock.get.mockImplementation((url: string, config?: { params?: Record<string, string> }) => {
     if (url === '/families/NIPT001') return Promise.resolve({ data: FAMILY });
+    if (url === '/families/NIPT001/nipt/summary') {
+      return typeof summary === 'function' ? summary() : Promise.resolve({ data: summary });
+    }
     if (url === '/families/NIPT001/nipt/coverage') return Promise.resolve({ data: coverage });
-    if (url === '/families/NIPT001/nipt/coverage/targets') return Promise.resolve({ data: GENEA_TARGETS });
+    if (url === '/families/NIPT001/nipt/coverage/targets') {
+      return Promise.resolve({ data: config?.params?.gene === 'GENEB' ? GENEB_TARGETS : GENEA_TARGETS });
+    }
     if (url === '/panels') return Promise.resolve({ data: [{ id: 'panel-1', name: 'Skeletal dysplasia', version: 3 }] });
     return Promise.resolve({ data: [] });
   });
 
-const renderPage = (entry: string | { pathname: string; search?: string; state?: unknown }) =>
+const renderPage = (
+  entry: string | { pathname: string; search?: string; state?: unknown },
+  queryClient = createTestQueryClient(),
+) =>
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/families/:familyId/nipt/coverage" element={<FamilyNiptCoveragePage />} />
@@ -127,6 +170,94 @@ describe('FamilyNiptCoveragePage', () => {
     const aboveRows = within(above).getAllByRole('row').slice(1);
     // Alphabetical.
     expect(aboveRows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['GENEB', 'GENEC']);
+    // Without a fetal-read depth of the plasma, no gene is said to be too thin for it.
+    expect(screen.queryByText(/too thin at this fetal fraction/i)).not.toBeInTheDocument();
+  });
+
+  it('lists apart the passing genes with a target below the depth this plasma’s fetal reads need', async () => {
+    respond(THIN_COVERAGE, summaryWithDepth(1000));
+    renderPage('/families/NIPT001/nipt/coverage?analysis=monogenic_nipt%3AZW1');
+
+    expect(await screen.findByRole('heading', { name: 'On-target coverage · Family NIPT001' })).toBeInTheDocument();
+    // The summary of the pregnancy the link names gives the depth, which the coverage is counted against.
+    expect(apiMock.get).toHaveBeenCalledWith('/families/NIPT001/nipt/summary', {
+      params: { analysis: 'monogenic_nipt:ZW1' },
+    });
+    expect(apiMock.get).toHaveBeenCalledWith('/families/NIPT001/nipt/coverage', {
+      params: { all_genes: 'true', analysis: 'monogenic_nipt:ZW1', fetal_read_depth: '1000' },
+    });
+    // Never counted without the depth first: one coverage request, after the summary.
+    expect(apiMock.get.mock.calls.filter(([url]) => url === '/families/NIPT001/nipt/coverage')).toHaveLength(1);
+
+    expect(screen.getByText('targets below 1000x, too thin at this fetal fraction').previousSibling).toHaveTextContent('2');
+
+    const geneRows = (name: string) =>
+      within(screen.getByRole('table', { name }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent));
+    // GENEB passes the target depth with a target below 1000x: too thin, not above target.
+    expect(geneRows('Genes too thin at this fetal fraction')).toEqual([['GENEB', '2', '1', '900x', '1000x']]);
+    expect(geneRows('Genes above target')).toEqual([['GENEC', '2', '1100x', '1200x']]);
+    // A gene below target says how many of its targets are below the plasma's depth too.
+    expect(geneRows('Genes below target')).toEqual([
+      ['GENEA', '3', '1', '1', '250x', '800x'],
+      ['GENEZ', 'not a target', '—', '—', '—', '—'],
+    ]);
+    expect(
+      screen.getByText(/with a target below 1000x, the depth that gives the QC gate's expected fetal reads/),
+    ).toBeInTheDocument();
+    // Above target is above both depths: the higher one is named.
+    expect(screen.getByText(/Genes whose every target reaches 1000x and is covered/)).toBeInTheDocument();
+  });
+
+  // A gene's targets say which of them put it in the section: the thin one is marked, not "above".
+  it('marks in a gene’s targets the one too thin at this fetal fraction', async () => {
+    respond(THIN_COVERAGE, summaryWithDepth(1000));
+    renderPage('/families/NIPT001/nipt/coverage');
+
+    const thin = await screen.findByRole('table', { name: 'Genes too thin at this fetal fraction' });
+    fireEvent.click(within(thin).getByRole('button', { name: 'GENEB' }));
+
+    const rows = within(await screen.findByRole('table', { name: 'Targets of GENEB' })).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByText('below 1000x · too thin at this fetal fraction')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('above')).toBeInTheDocument();
+
+    // A weak target keeps its own reason, and a passing one at 1200x stays above.
+    fireEvent.click(screen.getByRole('button', { name: 'GENEA' }));
+    const weakRows = within(await screen.findByRole('table', { name: 'Targets of GENEA' })).getAllByRole('row').slice(1);
+    expect(within(weakRows[0]).getByText('above')).toBeInTheDocument();
+    expect(within(weakRows[1]).getByText('below · mean below 300x')).toBeInTheDocument();
+  });
+
+  // A summary that failed gives no depth: said, never read as no gene too thin.
+  it('says the plasma’s depth could not be read, and shows the coverage without it', async () => {
+    respond(COVERAGE, SUMMARY_FAILURE);
+    renderPage('/families/NIPT001/nipt/coverage');
+
+    expect(
+      await screen.findByText(/Could not load the depth this plasma's fetal reads need — this is not an empty result/),
+    ).toHaveTextContent('The targets too thin at this fetal fraction are not counted.');
+    expect(apiMock.get).toHaveBeenCalledWith('/families/NIPT001/nipt/coverage', { params: { all_genes: 'true' } });
+    expect(screen.getByRole('table', { name: 'Genes below target' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Genes too thin at this fetal fraction' })).not.toBeInTheDocument();
+  });
+
+  // The summary the NIPT page read is still held when its reload fails: its depth is applied,
+  // and nothing says the thin targets are not counted.
+  it('keeps the depth of a summary it holds when reading it again fails', async () => {
+    const queryClient = createTestQueryClient();
+    const summaryKey = ['family', 'NIPT001', 'nipt', 'summary', 'monogenic_nipt'];
+    queryClient.setQueryData(summaryKey, summaryWithDepth(1000));
+    respond(THIN_COVERAGE, SUMMARY_FAILURE);
+    renderPage('/families/NIPT001/nipt/coverage', queryClient);
+
+    expect(await screen.findByRole('table', { name: 'Genes too thin at this fetal fraction' })).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.getQueryState(summaryKey)?.status).toBe('error'));
+    expect(apiMock.get).toHaveBeenCalledWith('/families/NIPT001/nipt/coverage', {
+      params: { all_genes: 'true', fetal_read_depth: '1000' },
+    });
+    expect(screen.queryByText(/Could not load the depth this plasma's fetal reads need/)).not.toBeInTheDocument();
   });
 
   it('opens a gene to its targets, each above or below target and why', async () => {

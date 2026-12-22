@@ -763,7 +763,6 @@ async def build_gene_profile(
         assembly_locations=assembly_locations,
         homologs=[GeneHomologOut(**entry) for entry in (cached_mapping.get("homologs") or [])],
         panels=panels,
-        family_counts=None,
         source_status=info_source_status,
         external_links=external_links,
         monarch_associations=monarch_associations,

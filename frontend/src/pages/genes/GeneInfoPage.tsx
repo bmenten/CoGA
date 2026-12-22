@@ -328,19 +328,6 @@ const GeneInfoPage: React.FC = () => {
                     </dd>
                   </div>
                   <div className="gene-compact-detail-row">
-                    <dt>Family overlap</dt>
-                    <dd>
-                      {profile.family_counts ? (
-                        <>
-                          {profile.family_counts.small_variants} small variants ·{' '}
-                          {profile.family_counts.structural_variants} structural variants
-                        </>
-                      ) : (
-                        'No family context open'
-                      )}
-                    </dd>
-                  </div>
-                  <div className="gene-compact-detail-row">
                     <dt>Family links</dt>
                     <dd>
                       {familyLinks ? (

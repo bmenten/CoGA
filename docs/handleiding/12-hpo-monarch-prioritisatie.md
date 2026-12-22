@@ -132,9 +132,9 @@ Waarom: voor het Mendeliome (5300 genen en, met één rij per transcript, zo'n 4
 
 ## Kandidaatgenen op de familiepagina
 
-Het paneel `MonarchPhenotypeMatchPanel.tsx` roept Monarch pas aan na een klik op *Find candidate genes* (`GET /api/families/{family_id}/phenotype-match`). Zo wordt de externe dienst niet bij elke paginalading aangesproken. Elke klik, ook op *Re-run match*, stelt de vraag opnieuw, met de termen van dat moment. De backend hergebruikt het antwoord van Monarch voor dezelfde termen een uur lang (`monarch_semsim.py`). Tijdens een vraag toont het paneel geen vorig resultaat; een mislukte vraag verschijnt als fout met de reden.
+Het paneel `MonarchPhenotypeMatchPanel.tsx` roept Monarch pas aan na een klik op *Find candidate genes* (`GET /api/families/{family_id}/phenotype-match`). Zo wordt de externe dienst niet bij elke paginalading aangesproken. Elke klik, ook op *Re-run match*, stelt de vraag opnieuw, met de termen van dat moment: de aanwezige termen van de aangedane leden, dezelfde die de rangschikking leest (`phenotype_match_terms`; die van elk lid als niemand als aangedaan is gemarkeerd). De backend hergebruikt het antwoord van Monarch voor dezelfde termen een uur lang (`monarch_semsim.py`). Tijdens een vraag toont het paneel geen vorig resultaat; een mislukte vraag verschijnt als fout met de reden.
 
-Het endpoint verzamelt de `present`-termen van de familie (of van één lid) en verrijkt elk gevonden gen:
+Het endpoint verzamelt die `present`-termen (of die van één lid) en verrijkt elk gevonden gen:
 
 - Bestaat het gen in CoGA? Dan linkt de UI naar het genprofiel (hoofdstuk 13).
 - Welke fenotypes van het gen heeft de familie wel of niet? De ontologie telt mee: een algemeen genfenotype telt ook als de patiënt een specifieker subtype heeft.

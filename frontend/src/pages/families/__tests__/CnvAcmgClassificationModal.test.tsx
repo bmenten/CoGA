@@ -103,6 +103,34 @@ describe('CnvAcmgClassificationModal', () => {
     expect(screen.queryByDisplayValue(/supports haploinsufficiency/)).not.toBeInTheDocument();
   });
 
+  it('opens a CNV on the copy change the server reads from its copy numbers', () => {
+    // A CNV names no direction in its type: three copies in its carrier are a gain, and a loss's
+    // 2H is not suggested for it.
+    const cnv = { ...variant, id: 'CNV-1', type: 'CNV', gene_pli: 0.99 };
+    const { unmount } = render(
+      <CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'gain' }} onClose={vi.fn()} onSave={noop} />,
+    );
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('gain');
+    expect(screen.getByRole('checkbox', { name: /^2H:/ })).not.toBeChecked();
+    unmount();
+
+    render(<CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'loss' }} onClose={vi.fn()} onSave={noop} />);
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('loss');
+    expect(screen.getByRole('checkbox', { name: /^2H:/ })).toBeChecked();
+  });
+
+  it('opens a saved classification on the kind it was scored as, whatever the copy change', () => {
+    const saved = review({ variant_id: 'CNV-2', cnv_acmg: { kind: 'loss', criteria: [] } });
+    render(
+      <CnvAcmgClassificationModal
+        variant={{ ...variant, id: 'CNV-2', type: 'CNV', copy_change: 'gain', review: saved }}
+        onClose={vi.fn()}
+        onSave={noop}
+      />,
+    );
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('loss');
+  });
+
   it("scores a deletion switched to gain with the gain's own suggestions", async () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
     render(
