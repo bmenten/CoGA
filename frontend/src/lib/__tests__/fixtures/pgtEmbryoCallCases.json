@@ -1074,7 +1074,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "E1", "role": "embryo", "sex": "unknown", "clinical_status": "unaffected"},
         {"sample_id": "E2", "role": "embryo", "sex": "unknown", "clinical_status": "unaffected"}
       ],
@@ -1442,7 +1442,7 @@
       "inheritance_model": "XLR",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "E_F", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
         {"sample_id": "E_F2", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
@@ -1581,7 +1581,7 @@
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "CHILD", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "E_00", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_01", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -1654,7 +1654,7 @@
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "E_00", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_01", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_10", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -1721,7 +1721,7 @@
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "E_00", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_01", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_10", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -1787,7 +1787,7 @@
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "CHILD", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "E_00", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_01", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -1856,7 +1856,7 @@
       "members": [
         {"sample_id": "GRANDMOTHER", "role": "mother", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "CHILD", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "E_00", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_01", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -1935,7 +1935,7 @@
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
         {"sample_id": "FATHER2", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "CHILD", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "E_00", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
         {"sample_id": "E_01", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -2009,7 +2009,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -2073,7 +2073,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -2138,7 +2138,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "unknown", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "unknown", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -2203,7 +2203,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2275,7 +2275,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2348,7 +2348,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2419,7 +2419,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2486,7 +2486,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2553,7 +2553,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2634,7 +2634,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2712,7 +2712,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2786,84 +2786,12 @@
       }
     },
     {
-      "name": "X-linked recessive: an affected daughter alone, her father recorded as unaffected: her homolog of each side counts",
-      "inheritance_model": "XLR",
-      "region": {"chr": "X", "start": 40, "end": 60},
-      "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
-        {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
-        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
-        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
-        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
-        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
-      ],
-      "samples": [
-        {
-          "sample": "FATHER",
-          "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
-          ]
-        },
-        {
-          "sample": "MOTHER",
-          "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
-          ]
-        },
-        {
-          "sample": "DAUGHTER",
-          "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
-          ]
-        },
-        {
-          "sample": "S_0",
-          "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
-          ]
-        },
-        {
-          "sample": "S_1",
-          "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
-          ]
-        },
-        {
-          "sample": "D_0",
-          "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
-          ]
-        },
-        {
-          "sample": "D_1",
-          "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
-          ]
-        }
-      ],
-      "model": {
-        "mode": "x_linked_recessive",
-        "informative": true,
-        "signatures": [
-          {"origin": "paternal", "value": "0", "kind": "x-linked"},
-          {"origin": "maternal", "value": "1", "kind": "x-linked"}
-        ]
-      },
-      "calls": {
-        "S_0": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
-        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
-        "D_0": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null},
-        "D_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null}
-      }
-    },
-    {
       "name": "X-linked recessive: an affected father, and affected sons with different homologs of the mother: her side is undecided, whatever she is recorded as",
       "inheritance_model": "XLR",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON1", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "SON2", "role": "sibling", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -2942,7 +2870,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "GRANDFATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3014,7 +2942,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unknown", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unknown", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "E_0", "role": "embryo", "sex": "unknown", "clinical_status": "unknown"},
         {"sample_id": "E_NO_PATERNAL", "role": "embryo", "sex": "unknown", "clinical_status": "unknown"}
       ],
@@ -3063,7 +2991,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "E_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"}
       ],
@@ -3109,7 +3037,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_00", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3218,7 +3146,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unknown", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unknown", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_00", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3327,7 +3255,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3401,9 +3329,9 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
-        {"sample_id": "AUNT", "role": "aunt", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "aunt", "sex": "female", "clinical_status": "affected", "mothers_family": true},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -3431,7 +3359,7 @@
         {
           "sample": "AUNT",
           "segments": [
-            {"chr": "X", "start": 0, "end": 100, "hap1": "1", "hap2": "0", "hap1_lineage": "maternal", "hap2_lineage": "untransmitted", "hemizygous_in_males": true}
+            {"chr": "X", "start": 0, "end": 100, "hap1": "1", "hap2": "?", "hap1_lineage": "maternal", "hap2_lineage": "unknown", "hemizygous_in_males": true}
           ]
         },
         {
@@ -3479,7 +3407,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3558,7 +3486,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3631,7 +3559,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3703,7 +3631,7 @@
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "carrier_status": "not_carrier", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3782,7 +3710,7 @@
       "members": [
         {"sample_id": "GRANDMOTHER", "role": "mother", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
@@ -3854,7 +3782,7 @@
       "members": [
         {"sample_id": "GRANDMOTHER", "role": "mother", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
         {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
         {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
         {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
@@ -3924,6 +3852,911 @@
         "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
         "D_0": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null},
         "D_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive in a pseudo-autosomal region: an affected father's two copies name no one X",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "S_00", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_11", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "S_00",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0"}
+          ]
+        },
+        {
+          "sample": "D_11",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "1", "hap2": "1"}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": false,
+        "signatures": [],
+        "undecided_sides": ["paternal"]
+      },
+      "calls": {
+        "S_00": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null},
+        "D_11": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive: an affected mother and son, the father's status not recorded: she tells nothing of his X",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ],
+        "undecided_sides": ["maternal"]
+      },
+      "calls": {
+        "S_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "D_1": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive: an affected son and the mother's affected mother, who has no blocks, the father's status not recorded: she tells nothing of his X",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "GRANDMOTHER", "role": "mother", "sex": "female", "clinical_status": "affected", "mothers_family": true},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {"sample": "GRANDMOTHER", "segments": []},
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ]
+      },
+      "calls": {
+        "S_0": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
+        "D_1": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive: an affected son and the father's affected sister, who has no blocks, his status not recorded: no daughter is called",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal"},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "aunt", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {"sample": "AUNT", "segments": []},
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ],
+        "undecided_sides": ["paternal"]
+      },
+      "calls": {
+        "S_0": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["paternal"]},
+        "D_1": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["paternal"]}
+      }
+    },
+    {
+      "name": "X-linked recessive: the mother the one known parent, an affected son and daughter: she may have the donor's X, so no daughter is called",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hap1_lineage": "untransmitted", "hap2_lineage": "maternal", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "DAUGHTER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hap1_lineage": "untransmitted", "hap2_lineage": "maternal", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ],
+        "undecided_sides": ["paternal"]
+      },
+      "calls": {
+        "S_0": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["paternal"]},
+        "D_1": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["paternal"]}
+      }
+    },
+    {
+      "name": "X-linked recessive: an unaffected father recorded as a carrier has the disease haplotype on his one X",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "paternal", "value": "0", "kind": "x-linked"},
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ]
+      },
+      "calls": {
+        "S_0": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null},
+        "D_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive: an affected daughter of a father recorded as a carrier: the mother's other X may carry the disease",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "DAUGHTER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "paternal", "value": "0", "kind": "x-linked"},
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ],
+        "undecided_sides": ["maternal"]
+      },
+      "calls": {
+        "S_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "D_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive: an affected child whose sex is not recorded, beside an affected son: no disease haplotype",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "CHILD", "role": "sibling", "sex": "unknown", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "CHILD",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": false,
+        "signatures": [],
+        "undecided_sides": ["paternal", "maternal"]
+      },
+      "calls": {
+        "S_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null},
+        "S_1": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null},
+        "D_1": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive: the affected daughter of an unaffected father shows the mother's other X than the affected son: an embryo with it is not called",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "DAUGHTER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ],
+        "undecided_sides": ["maternal"]
+      },
+      "calls": {
+        "S_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "D_1": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "X-linked recessive: an affected father, the mother sampled twice and recorded as not a carrier on one sample",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unknown", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "MOTHER_2", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {"sample": "MOTHER_2", "segments": []},
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "paternal", "value": "0", "kind": "x-linked"}
+        ]
+      },
+      "calls": {
+        "S_0": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
+        "S_1": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null},
+        "D_1": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "recessive: the affected child's crossover between the father's homologs inside the region of interest: his side names none",
+      "inheritance_model": "AR",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "CHILD", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "E_00", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "E_10", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "E_11", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "CHILD",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 50, "hap1": "0", "hap2": "0"},
+            {"chr": "1", "start": 51, "end": 100, "hap1": "1", "hap2": "0"}
+          ]
+        },
+        {
+          "sample": "E_00",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "0"}
+          ]
+        },
+        {
+          "sample": "E_10",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "0"}
+          ]
+        },
+        {
+          "sample": "E_11",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "1"}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "0", "kind": "recessive-maternal"}
+        ],
+        "undecided_sides": ["paternal"]
+      },
+      "calls": {
+        "E_00": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["paternal"]},
+        "E_10": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["paternal"]},
+        "E_11": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["paternal"]}
+      }
+    },
+    {
+      "name": "X-linked recessive, sex not recorded, an affected son and daughter and the father's status not recorded: held open as a daughter",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unknown", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_0", "role": "embryo", "sex": "unknown", "clinical_status": "unknown"},
+        {"sample_id": "E_1", "role": "embryo", "sex": "unknown", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "DAUGHTER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "E_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "E_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ],
+        "undecided_sides": ["paternal"]
+      },
+      "calls": {
+        "E_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": {"if_male": "unaffected_non_carrier", "if_female": "uninformative"}, "undecided_sides": ["paternal"]},
+        "E_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": {"if_male": "affected_or_at_risk", "if_female": "uninformative"}, "undecided_sides": ["paternal"]}
+      }
+    },
+    {
+      "name": "X-linked recessive: an affected mother whose sex is not recorded, and her affected son: the pedigree tells she is the mother",
+      "inheritance_model": "XLR",
+      "region": {"chr": "X", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "role": "mother", "sex": "unknown", "clinical_status": "affected", "parent_side": "maternal", "mothers_family": true},
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "S_0", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "S_1", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
+        {"sample_id": "D_0", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+        {"sample_id": "D_1", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "MOTHER",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "SON",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "S_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "?", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_0",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hemizygous_in_males": true}
+          ]
+        },
+        {
+          "sample": "D_1",
+          "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": "1", "hemizygous_in_males": true}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "x_linked_recessive",
+        "informative": true,
+        "signatures": [
+          {"origin": "maternal", "value": "1", "kind": "x-linked"}
+        ],
+        "undecided_sides": ["maternal"]
+      },
+      "calls": {
+        "S_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "S_1": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "D_0": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null, "undecided_sides": ["maternal"]},
+        "D_1": {"state": "carrier", "roi_not_covered": false, "sex_dependent": null}
       }
     }
   ],

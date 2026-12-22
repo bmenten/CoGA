@@ -54,7 +54,7 @@ describe('the PGT embryo results as worded', () => {
     // A parent's status counts for the calls where none is recorded too.
     const mother = indication.members.find((member) => member.parent_side === 'maternal')!;
     expect(describePgtMembers([{ ...mother, clinical_status: 'unknown', carrier_status: null }])).toBe(
-      'MOTHER (the embryos’ mother, status not recorded)',
+      'MOTHER (the embryos’ mother, affected status not recorded, carrier status not recorded)',
     );
     expect(describePgtInputs(analysis)).toBe(
       'the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER)',
@@ -177,8 +177,17 @@ describe('the PGT embryo results as worded', () => {
       'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.',
     );
     const sexDependent = { ...e3, call: 'uninformative' as const, sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'carrier' as const } };
-    expect(describeNoCall(sexDependent, unresolved, withUnresolved)).toBe(
-      "This embryo's sex is not recorded, and the call depends on it: unaffected if male, carrier if female. Record the sex to resolve it.",
+    const eitherCall =
+      "This embryo's sex is not recorded, and the call depends on it: unaffected if male, carrier if female. Record the sex to know which applies.";
+    expect(describeNoCall(sexDependent, indication, analysis)).toBe(eitherCall);
+    // A daughter's call held open for a side the statuses leave undecided: the sex alone does not settle it.
+    const heldOpen = {
+      ...sexDependent,
+      sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'uninformative' as const },
+      undecided_sides: ['paternal' as const],
+    };
+    expect(describeNoCall(heldOpen, indication, analysis)).toMatch(
+      /^This embryo's sex is not recorded, .*unaffected if male, uninformative if female\. Record the sex to know which applies\. .+ so no call can be made\.$/,
     );
     expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
     expect(describePgtInputs({ ...analysis, inputs: { ...analysis.inputs, haplotype_sources: [] } })).toBe(

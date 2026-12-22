@@ -32,6 +32,7 @@ ROLES = {
     "MOTHER": ("mother", "female"),
     "SON": ("proband", "male"),
     "DAUGHTER": ("sibling", "female"),
+    "GRANDMOTHER": ("mother", "female"),
     # On chrX an embryo of each sex with each of the mother's homologs.
     "EMB_SON_M0": ("embryo", "male"),
     "EMB_SON_M1": ("embryo", "male"),
@@ -53,16 +54,24 @@ def _context(
     *,
     affected: Collection[str],
     carrier_status: Mapping[str, str] | None = None,
+    grandmother_of: str | None = None,
 ) -> FamilyMetadataContext:
-    """The couple and their children, each with the two as parents."""
+    """The couple and their children, each with the two as parents, and with ``grandmother_of`` that
+    parent's mother, who is not in the phased file."""
     links: list[dict[str, Any]] = [
         {"relationship_type": "parent_child", "sample_id_a": parent, "sample_id_b": child, "role_a": parent.lower()}
         for child in homologs
         if child not in ("FATHER", "MOTHER")
         for parent in ("FATHER", "MOTHER")
     ]
+    members = [*homologs]
+    if grandmother_of:
+        members.append("GRANDMOTHER")
+        links.append(
+            {"relationship_type": "parent_child", "sample_id_a": "GRANDMOTHER", "sample_id_b": grandmother_of, "role_a": "mother"}
+        )
     return pgt_context(
-        {name: ROLES.get(name, ("embryo", "female")) for name in homologs},
+        {name: ROLES.get(name, ("embryo", "female")) for name in members},
         links,
         affected=affected,
         carrier_status=carrier_status,
@@ -76,9 +85,10 @@ def _indication(
     *,
     affected: Collection[str],
     carrier_status: Mapping[str, str] | None = None,
+    grandmother_of: str | None = None,
 ) -> PgtIndicationOut:
     chrom = "X" if model == "XLR" else "1"
-    context = _context(homologs, affected=affected, carrier_status=carrier_status)
+    context = _context(homologs, affected=affected, carrier_status=carrier_status, grandmother_of=grandmother_of)
     genotypes = phased_genotypes(homologs, start=4 * MB, end=30 * MB, step=4_000)
     return analysed_indication(
         monkeypatch,
@@ -179,6 +189,21 @@ def test_x_linked_recessive_reads_each_parent_s_side_from_who_tells_it(
     assert calls == dict(zip(embryos, expected, strict=True))
 
 
+@pytest.mark.parametrize(
+    ("grandmother_of", "daughters"), [("MOTHER", [UNAFFECTED, CARRIER]), ("FATHER", [WITHHELD, WITHHELD])]
+)
+def test_an_affected_grandmother_who_is_not_read_holds_back_the_daughters_only_as_the_father_s_mother(
+    monkeypatch, grandmother_of: str, daughters: list[str]
+) -> None:
+    # The father's status is not recorded, and only his own relatives may have his X.
+    indication = _indication(
+        monkeypatch, "XLR", {**CHR_X, **SON_M1}, affected=["SON", "GRANDMOTHER"],
+        carrier_status={"MOTHER": "carrier"}, grandmother_of=grandmother_of,
+    )
+    embryos = ["EMB_SON_M0", "EMB_SON_M1", "EMB_DAUGHTER_M0", "EMB_DAUGHTER_M1"]
+    assert _calls(indication) == dict(zip(embryos, [UNAFFECTED, AT_RISK, *daughters], strict=True))
+
+
 def test_the_analysis_and_the_haplotype_views_name_the_same_parents(monkeypatch) -> None:
     # The browser's haplotype tracks read the parents' statuses for the samples the views name.
     sides = {"FATHER": "paternal", "MOTHER": "maternal"}
@@ -194,9 +219,10 @@ def test_the_analysis_and_the_haplotype_views_name_the_same_parents(monkeypatch)
     monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", no_rows)
     monkeypatch.setattr(haplotype_view_service, "haplotype_source_rows", no_rows)
     monkeypatch.setattr(haplotype_view_service, "_fetch_precomputed_lineage", none_stored)
-    context = _context(AUTOSOMES, affected=["MOTHER", "SON"])
+    context = _context(AUTOSOMES, affected=["MOTHER", "SON"], grandmother_of="MOTHER")
     region = asyncio.run(get_family_haplotypes_response(None, context=context, chr="1"))
     genome = asyncio.run(get_family_haplotypes_batch_response(None, context=context, chromosomes=["1"]))
     for response in (region, genome):
-        assert {sample.sample for sample in response.samples} == set(AUTOSOMES)
+        assert {sample.sample for sample in response.samples} == {*AUTOSOMES, "GRANDMOTHER"}
+        assert {sample.sample for sample in response.samples if sample.mothers_family} == {"MOTHER", "GRANDMOTHER"}
         assert {sample.sample: sample.parent_side for sample in response.samples if sample.parent_side} == sides

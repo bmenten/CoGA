@@ -86,7 +86,7 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   is left grey: review the ROI markers there.
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. The
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
-  for a daughter. Record the sex to resolve it.
+  for a daughter. Record the sex to know which applies.
 
 **Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
@@ -97,19 +97,23 @@ A parent recorded as affected changes what an embryo's homologs mean:
 
 - **Recessive, an affected parent**: both of that parent's homologs carry the disease. An embryo
   that is called reads *Affected / at risk* or *Carrier*, never *Unaffected*.
-- **X-linked recessive, an affected father**: his X tells nothing about the mother's. Without an
-  affected relative on her side, every embryo reads *Uninformative* until the indication records her as
-  *unaffected* and *not a carrier*.
+- **X-linked recessive, an affected father** (or one recorded as a carrier): his X tells nothing about
+  the mother's. Without an affected relative on her side, every embryo reads *Uninformative* until the
+  indication records her as *not a carrier*. With only an affected daughter, see below.
 - **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
   embryo that has her other X reads *Uninformative*.
 
 Under X-linked recessive an affected female may be a carrier with symptoms:
 
-- **Only females affected**: an embryo that has the mother's other X, not the one they share with her,
-  reads *Uninformative*. Record the mother as *not a carrier* or, for an affected daughter, her father as
-  *unaffected*, if they are.
+- **The mother's disease haplotype read from affected females only**, as from the daughter of an affected
+  father: an embryo that has the mother's other X, not the one they share with her, reads *Uninformative*.
+  An affected male relative of hers in the phased file tells which X it is. So does recording her as *not
+  a carrier* or, for an affected daughter, the father as *unaffected*, if they are.
 - **An affected son and daughter, the father's status not recorded**: no daughter is called until he is
   recorded as *affected* or *unaffected*.
+
+An affected relative whose sex is not recorded leaves every embryo of an X-linked recessive disorder
+*Uninformative*: record it and import the phased genotypes again.
 
 In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative
 because the donor side is unknown.

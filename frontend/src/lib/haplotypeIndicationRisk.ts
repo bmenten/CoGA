@@ -73,19 +73,21 @@ export const readIndicationRisks = ({
   indications: readonly TrackIndication[];
   /** The chromosomes the track draws. */
   chroms: readonly string[];
-  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side'>)[];
+  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side' | 'mothers_family'>)[];
   /** The track's member: its sample, role and sex. */
   member: HaplotypeMemberLike;
   hasSegments: boolean;
   blocksOutdated: boolean;
 }): IndicationRisk[] => {
   const drawn = new Set(chroms.map(normalizeHaplotypeChrom));
-  const parentSides = new Map(samples.map(({ sample, parent_side }) => [sample, parent_side]));
+  const kinship = new Map(
+    samples.map(({ sample, parent_side, mothers_family }) => [sample, { parent_side, mothers_family }]),
+  );
   return indications.flatMap((indication) => {
     const region = riskLocus(indication.region, indication.inheritanceModel);
     if (!region || !drawn.has(normalizeHaplotypeChrom(region.chr))) return [];
     const withheld = indication.diseaseHaplotypeWithheld;
-    const members = indication.members.map((listed) => ({ ...listed, parent_side: parentSides.get(listed.sample_id) }));
+    const members = indication.members.map((listed) => ({ ...listed, ...kinship.get(listed.sample_id) }));
     const model = inferDiseaseHaplotypes({
       samples: blocksOutdated || withheld !== null ? [] : samples,
       members,

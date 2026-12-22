@@ -13,7 +13,7 @@ import pytest
 
 from backend.app.services import bed_service, haplotype_lineage_service, haplotype_view_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, IndicationLocus
-from backend.app.services.haplotype_pedigree import core_parent_sides
+from backend.app.services.haplotype_pedigree import core_parent_sides, mothers_family
 from backend.app.services.haplotype_lineage_service import (
     GREY,
     MATERNAL,
@@ -193,6 +193,39 @@ def test_the_core_parents_sides_name_each_sample_of_theirs_and_no_grandparent():
     # The embryos' mother is a donor nobody recorded.
     donor = build_pedigree([_member("F", "father"), _member("E1", "embryo")], [_parent_child("F", "E1", "father")])
     assert core_parent_sides(donor) == {"F": "paternal"}
+
+
+def test_the_mother_s_family_holds_her_relatives_and_none_who_may_have_a_homolog_of_the_father():
+    members = [
+        _member(name, role)
+        for name, role in {
+            "F": "father", "M": "mother", "M2": "mother", "E1": "embryo", "HALF": "sibling", "HALF2": "sibling", "EX": "father",
+            "GM": "mother", "GF": "father", "AUNT": "aunt", "COUSIN": "cousin", "PGM": "mother", "PAUNT": "aunt",
+        }.items()
+    ]
+    rels = [
+        _parent_child("F", "E1", "father"), _parent_child("M", "E1", "mother"),
+        {"relationship_type": "same_individual", "sample_id_a": "M2", "sample_id_b": "M"},
+        # Her child, whose father is not recorded: he may be the embryos'. And one of another man.
+        _parent_child("M2", "HALF", "mother"),
+        _parent_child("M", "HALF2", "mother"), _parent_child("EX", "HALF2", "father"),
+        _parent_child("GM", "M", "mother"), _parent_child("GF", "M", "father"), _parent_child("GM", "AUNT", "mother"),
+        _parent_child("AUNT", "COUSIN", "mother"),
+        _parent_child("PGM", "F", "mother"), _parent_child("PGM", "PAUNT", "mother"),
+    ]
+    family = {"M", "M2", "HALF2", "GM", "GF", "AUNT", "COUSIN"}
+    assert mothers_family(build_pedigree(members, rels)) == family
+    # Without the father among the members they are still hers.
+    unrecorded = [rel for rel in rels if rel["sample_id_a"] not in ("F", "PGM")]
+    assert mothers_family(build_pedigree([m for m in members if m["sample_id"] != "F"], unrecorded)) == family
+    # A link between the two families, by blood or of an unknown degree: only she is certain.
+    for link in (
+        _parent_child("GM", "PGM", "mother"),
+        {"relationship_type": "relative", "sample_id_a": "PAUNT", "sample_id_b": "COUSIN"},
+    ):
+        assert mothers_family(build_pedigree(members, [*rels, link])) == {"M", "M2"}
+    # The embryos' mother is a donor nobody recorded.
+    assert mothers_family(build_pedigree(members, [_parent_child("F", "E1", "father")])) == set()
 
 
 def test_identify_core_reads_the_sample_holding_the_data_though_no_embryo_names_it():

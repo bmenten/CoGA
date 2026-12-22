@@ -262,7 +262,7 @@ def test_no_embryo_is_called_from_outdated_blocks(monkeypatch: pytest.MonkeyPatc
     async def haplotypes(session: Any, *, context: Any, chr: str, start: Any = None, end: Any = None) -> HaplotypeResponse:
         return HaplotypeResponse.model_validate(
             {"chr": "7", "start": start, "end": end, "samples": [
-                {"sample": name, "parent_side": None, "segments": [block]} for name in _CALLSET
+                {"sample": name, "parent_side": None, "mothers_family": False, "segments": [block]} for name in _CALLSET
             ]}
         )
 

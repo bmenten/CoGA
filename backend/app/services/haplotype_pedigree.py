@@ -324,6 +324,26 @@ def core_parent_sides(pedigree: Pedigree) -> dict[str, Literal["paternal", "mate
     return sides
 
 
+def mothers_family(pedigree: Pedigree) -> set[str]:
+    """The core's mother (:func:`identify_core`), her ancestors and their other descendants: the
+    members who can have no homolog of the father. A child of hers is one only with another
+    father recorded. She alone is where a link says that the two families are kin."""
+    core = identify_core(pedigree)
+    if not core.mother:
+        return set()
+    mother = pedigree.samples_of(core.mother)
+    father = pedigree.samples_of(core.father) if core.father else set()
+    descendants = pedigree.kin_of(
+        child
+        for child in pedigree.children_of_person(core.mother)
+        if pedigree.parents_of_person(child) <= mother | father
+    )
+    family = pedigree.kin_of(pedigree.line_of(mother, frozenset())) - descendants
+    fathers = pedigree.kin_of(pedigree.line_of(father, frozenset()))
+    related = {other for name in fathers - descendants for other in pedigree.relatives(name)}
+    return family if family.isdisjoint(fathers | related) else mother
+
+
 # --- founder shade recovery ---------------------------------------------------
 
 def _segment_value_on_lane(segments: list[dict[str, Any]], lane: str) -> int | None:

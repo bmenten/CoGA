@@ -164,11 +164,9 @@ class PgtEmbryoOut(BaseModel):
     # Uninformative because the embryo's own haplotype does not cover the ROI on a parental
     # side the call needs (missing data), not because no disease haplotype was resolved.
     roi_not_covered: bool = False
-    # Uninformative because the call needs these parental sides clear of the disease, and nothing
-    # says that a homolog there other than the disease haplotype is: under a recessive model a side
-    # no disease haplotype was resolved on; under X-linked recessive also the mother's with one,
-    # where she is affected or it was read from affected females only
-    # (``pgt_embryo_calls.DiseaseModel.undecided_sides``).
+    # The call, or one of the two of an embryo whose sex is not recorded, is uninformative because
+    # it needs these parental sides clear of the disease, and nothing says that a homolog there
+    # other than the disease haplotype is (``pgt_embryo_calls``, "a side may be undecided").
     undecided_sides: List[PgtParentSide] = Field(default_factory=list)
     sex_dependent: Optional[PgtSexDependentCallOut] = None
     inherited: List[PgtInheritedHaplotypeOut] = Field(default_factory=list)

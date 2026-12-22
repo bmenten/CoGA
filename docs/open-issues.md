@@ -159,6 +159,11 @@ A call reads a homolog that is not the disease haplotype as clear, also where th
 - **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded. So it is with a cousin recorded with one parent when the other, not recorded, is of the couple's family too.
 - **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
 
+Under X-linked recessive inheritance two rules are cautious where the owner may want another:
+
+- **An affected female relative of a parent recorded as clear**, without an affected male or daughter: the haplotype she shares with that parent is still taken as the disease haplotype, so embryos with it read as at risk or as carriers. Decide whether none is resolved then.
+- **An affected father and an egg donor**: no embryo is called, as the donor is no member and her carrier status cannot be recorded. Decide whether an indication can state that a donor is not a carrier.
+
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 
 - An embryo without a recorded sex (PED sex `0`) passes the sex check with the sex its data indicate (the owner's decision of 2026-11-18). The owner also wants a warning when its sex chromosomes look abnormal: monosomy X, XXY, or another anomaly.

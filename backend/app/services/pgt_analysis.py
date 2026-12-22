@@ -54,7 +54,7 @@ from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
 from .family_indications import read_family_indications
 from .family_metadata_context import FamilyMetadataContext
-from .haplotype_pedigree import build_pedigree, core_parent_sides
+from .haplotype_pedigree import build_pedigree, core_parent_sides, mothers_family
 from .hash_chain import canonical_hash, canonical_json
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
@@ -155,15 +155,23 @@ def _with_indication_statuses(
 
 
 def _with_pedigree(rows: Sequence[Mapping[str, Any]], context: FamilyMetadataContext) -> list[dict[str, Any]]:
-    """The members with what the calls read of the pedigree: the person each sample is of, and
-    which are the embryos' father and mother (each sample of theirs), whose homologs the blocks'
-    lanes name (``core_parent_sides``)."""
+    """The members with what the calls read of the pedigree: the person each sample is of, which are
+    the embryos' father and mother (each sample of theirs), whose homologs the blocks' lanes name
+    (``core_parent_sides``), and which can have none of his (``mothers_family``)."""
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
     sides = core_parent_sides(pedigree)
+    maternal = mothers_family(pedigree)
     members: list[dict[str, Any]] = []
     for row in rows:
         sample = str(row.get("sample_id"))
-        members.append({**row, "person_id": pedigree.person.get(sample, sample), "parent_side": sides.get(sample)})
+        members.append(
+            {
+                **row,
+                "person_id": pedigree.person.get(sample, sample),
+                "parent_side": sides.get(sample),
+                "mothers_family": sample in maternal,
+            }
+        )
     return members
 
 

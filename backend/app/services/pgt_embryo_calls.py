@@ -19,22 +19,27 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
   ``person_id``, are one), less any a member recorded as not a carrier carries. Under the
   recessive models each parent's side is read apart. Recessive: the one homolog the affected
   members share there, or with an affected parent each of that parent's homologs, since both
-  carry the disease (the owner's decision of 2026-12-22). X-linked recessive: an affected
-  father's one X; else the homolog the affected males with an X of that side share; where no
-  affected male has one, the affected females', but beside an affected male not on the father's
-  side, nor on the mother's where she is recorded as not a carrier. None where an affected male
-  has a homolog of each side (a PAR): no one X of his tells it. Without a disease haplotype on
-  any side every call is uninformative;
+  carry the disease (the owner's decision of 2026-12-22). X-linked recessive: the one X of a
+  father recorded as affected or as a carrier; else the homolog the affected males with an X of
+  that side share; where no affected male has one, the affected females', but beside an affected
+  male not on the father's side, nor on the mother's where she is recorded as not a carrier.
+  None where an affected male has a homolog of each side (a PAR), or an affected relative no
+  recorded sex: no one X tells it. Without a disease haplotype on any side every call is
+  uninformative;
 * a side may be undecided (``DiseaseModel.undecided_sides``): the recorded statuses do not say
   that a homolog there other than its disease haplotype is free of the disease, so no member is
-  called clear on it. Recessive: a side without a disease haplotype. X-linked recessive (the
-  owner's decisions of 2026-12-22), for an affected female may be a carrier of one X with
-  symptoms: the mother's, with none, until she is recorded as not a carrier; with one, where she
-  is herself affected, and where it is read from affected females only, unless she is recorded
-  as not a carrier or a daughter shows it whose father is recorded as without the disease. The
-  father's, where he is affected and his X is not read, and where he is recorded as neither
-  affected nor without the disease and an affected female may have his X. And a side whose
-  affected members share no one homolog;
+  called clear on it. Recessive: a side without a disease haplotype. X-linked recessive (an
+  affected female may be a carrier of one X with symptoms), by the owner's decisions of
+  2026-12-22: the mother's side without a disease haplotype, until she is recorded as not a
+  carrier; an affected mother's, and that of a mother whose disease haplotype is read from the
+  affected daughter of an affected father; and the father's, where a son and a daughter are
+  affected and his status is not recorded. Read alike: every affected female the mother's is
+  read from, unless the mother is recorded as not a carrier, or the couple's daughter shows it
+  and her father is recorded as without the disease; such a daughter who shows the mother's other
+  X beside an affected male; and every affected female who is not of the mother's family, for
+  she may have the father's X. Undecided too: the side of a father recorded as affected or as a
+  carrier where his X is not read, a side whose affected members share no one homolog, and both
+  sides where an affected member tells of neither (``_tells_no_x``);
 * a lane of unknown lineage may hold any homolog of the parents (an aunt read from one
   grandparent has it on the side of the other). Under a dominant model, whose haplotype is on
   one of a member's two homologs, a member with one is not counted; under the recessive models
@@ -49,9 +54,11 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
 * the embryos' father and mother are the members with a ``parent_side``: the role does not tell
   them, as a grandparent is a father or a mother too;
 * X-linked recessive, an unaffected father's X is not at risk (the owner's confirmed rule of
-  2026-10-14); a member whose sex is not recorded is called as a son and as a
-  daughter, and where the two calls differ, as neither: at risk when either is, else
-  uninformative, with both calls (``sex_dependent``);
+  2026-10-14), but where only females are affected a daughter's homologs of both sides are
+  disease haplotypes: an embryo with the same two is at risk;
+* X-linked recessive, a member whose sex is not recorded is called as a son and as a daughter,
+  and where the two calls differ, as neither: at risk when either is, else uninformative, with
+  both calls (``sex_dependent``);
 * an embryo's block boundary within ``ROI_RECOMBINATION_FLANK`` of the ROI is a
   recombination near it, and a parent's phase correction whose switch may lie that close
   (``PHASE_SWITCH_UNCERTAINTY`` before it to its children's last switch) is one too.
@@ -153,7 +160,8 @@ class Assessment:
     roi_not_covered: bool = False
     # X-linked recessive, the sex not recorded, and a son's call differs from a daughter's.
     sex_dependent: SexDependentCall | None = None
-    # Uninformative because the call needs the member clear on these sides, which are undecided
+    # The call, or one of the two of a member whose sex is not recorded, is uninformative because
+    # it needs the member clear on these sides, which are undecided
     # (``DiseaseModel.undecided_sides``).
     undecided_sides: tuple[Origin, ...] = ()
 
@@ -427,16 +435,21 @@ def _embryos_parent(members: Sequence[Member], origin: Origin) -> list[Member]:
 
 def _every_homolog_diseased(members: Sequence[Member], mode: Mode, origin: Origin) -> bool:
     """Whether each homolog the embryos' parent has on this side carries the disease: both of an
-    affected parent's under a recessive model, an affected father's one X under X-linked
-    recessive. An affected mother may be a carrier of one X with symptoms."""
-    return (mode == "recessive" or origin == "paternal") and any(
-        is_affected_member(parent) for parent in _embryos_parent(members, origin)
+    affected parent's under a recessive model; under X-linked recessive the one X of a father
+    recorded as affected or as a carrier. An affected mother may be a carrier with symptoms."""
+    parents = _embryos_parent(members, origin)
+    if mode == "recessive":
+        return any(is_affected_member(parent) for parent in parents)
+    return origin == "paternal" and any(
+        is_affected_member(parent) or is_carrier_status(parent.get("carrier_status")) for parent in parents
     )
 
 
 def _recorded_clear(members: Sequence[Member], origin: Origin) -> bool:
     """X-linked recessive: whether the embryos' parent on this side is recorded as without the
-    disease on any X: as not a carrier, or a father, who cannot carry it unseen, as unaffected."""
+    disease on any X: as not a carrier, or a father, unless he is a carrier, as unaffected."""
+    if _every_homolog_diseased(members, "x_linked_recessive", origin):
+        return False
     return any(
         _is_unaffected_non_carrier(parent)
         or (origin == "paternal" and parent.get("clinical_status") == "unaffected")
@@ -444,17 +457,8 @@ def _recorded_clear(members: Sequence[Member], origin: Origin) -> bool:
     )
 
 
-def _may_have_fathers_x(female: Member, segments: SegmentMap, region: Region) -> bool:
-    """Whether a female may have the X of the embryos' father: not their mother, nor a relative
-    whose lanes at the region are all seen to be the mother's homologs or neither parent's."""
-    lineages = {
-        _lane_lineage(segment, lane)
-        for segment in segments.get(str(female.get("sample_id")), [])
-        if _overlaps(segment, region)
-        for lane in renderable_lanes(female, segment, region.chr)
-    }
-    seen_without = bool(lineages) and lineages <= {"maternal", "untransmitted"}
-    return female.get("parent_side") != "maternal" and not seen_without
+def _carries_both_sides(member: Member, segments: SegmentMap, region: Region) -> bool:
+    return all(_carried(member, segments, region, origin) for origin in _SIDES)
 
 
 def reference_members(
@@ -504,31 +508,32 @@ def _x_undecided(
     region: Region,
     origin: Origin,
     readers: Sequence[Member],
-    *,
-    resolved: bool,
+    homologs: set[Signature],
 ) -> bool:
-    """X-linked recessive: whether a side is undecided, but for an affected father's, given the
-    members read there (:func:`reference_members`) and whether they show a disease haplotype."""
+    """X-linked recessive: whether a side is undecided, but for that of a father with the disease on
+    his X, given the members read there (:func:`reference_members`) and the disease haplotype they
+    show (empty: none)."""
     if any(is_affected_member(parent) for parent in _embryos_parent(members, origin)):
         return True  # The mother's other X.
-    if not resolved and any(_carried(member, segments, region, origin) for member in readers):
+    if not homologs and any(_carried(member, segments, region, origin) for member in readers):
         return True  # They share no one homolog.
     if _recorded_clear(members, origin):
         return False
     if origin == "paternal":
-        # He has one X: with the disease haplotype read on it there is no other.
-        return not resolved and any(
-            _may_have_fathers_x(female, segments, region) for female in _affected_of_sex(members, "female")
+        # He has one X: with the disease haplotype read on it there is no other. An affected female
+        # may have it, unless she is of the mother's family.
+        return not homologs and any(
+            not female.get("mothers_family") for female in _affected_of_sex(members, "female")
         )
     # Her other X, unless an affected male shows which of hers carries the disease, or a daughter
-    # who cannot have it from the father. Any other affected female may have it on her other X.
-    return not resolved or not (
-        _affected_of_sex(readers, "male")
-        or (
-            _recorded_clear(members, "paternal")
-            and any(all(_carried(female, segments, region, side) for side in _SIDES) for female in readers)
-        )
-    )
+    # who cannot have it from the father, and no such daughter shows the other one. Any other
+    # affected female may have it on the X she does not share with her.
+    daughters = [
+        _carried(female, segments, region, origin)
+        for female in _affected_of_sex(members, "female")
+        if _recorded_clear(members, "paternal") and _carries_both_sides(female, segments, region)
+    ]
+    return not (daughters or _affected_of_sex(readers, "male")) or any(shown != homologs for shown in daughters)
 
 
 def _recessive_side(
@@ -548,7 +553,17 @@ def _recessive_side(
     homologs = shared if len(shared) == 1 else set()
     if mode == "recessive":
         return homologs, not homologs
-    return homologs, _x_undecided(members, segments, region, origin, readers, resolved=bool(homologs))
+    return homologs, _x_undecided(members, segments, region, origin, readers, homologs)
+
+
+def _tells_no_x(affected: Member, segments: SegmentMap, region: Region) -> bool:
+    """X-linked recessive: whether an affected member leaves neither parent's side told: a male with a
+    homolog of each (a PAR), who may have the disease on either, or a relative whose sex is not
+    recorded, who is read otherwise as a male than as a female."""
+    sex = normalize_sex(affected.get("sex"))
+    if sex == "male":
+        return _carries_both_sides(affected, segments, region)
+    return sex == "unknown" and affected.get("parent_side") is None
 
 
 def _recessive(
@@ -557,10 +572,8 @@ def _recessive(
     """The disease haplotypes under a recessive model, each parent's side read apart, and the
     undecided sides."""
     if mode == "x_linked_recessive" and any(
-        all(_carried(male, segments, region, origin) for origin in _SIDES)
-        for male in _affected_of_sex(members, "male")
+        _tells_no_x(member, segments, region) for member in members if is_affected_member(member)
     ):
-        # Two copies (a PAR): the disease may be on either, so neither parent's side is told.
         return [], _SIDES
     signatures: list[DiseaseSignature] = []
     undecided: list[Origin] = []
@@ -657,19 +670,19 @@ def assess_member(
         if_female = assess_member(
             model=model, samples=sample_list, region=region, member={**member, "sex": "female"}
         )
+        # A daughter is read on the sides a son is and on the father's.
+        undecided = if_female.undecided_sides
         if if_male.state == if_female.state:
             return Assessment(
                 if_female.state,
                 roi_not_covered=if_male.roi_not_covered and if_female.roi_not_covered,
-                sex_dependent=if_female.sex_dependent,
-                undecided_sides=tuple(
-                    side for side in _SIDES if side in (*if_male.undecided_sides, *if_female.undecided_sides)
-                ),
+                undecided_sides=undecided,
             )
         at_risk = "affected_or_at_risk" in (if_male.state, if_female.state)
         return Assessment(
             "affected_or_at_risk" if at_risk else "uninformative",
             sex_dependent=SexDependentCall(if_male.state, if_female.state),
+            undecided_sides=undecided,
         )
     segments = segment_map(sample_list)
     homologs = homologs_in_region(member, segments, region)

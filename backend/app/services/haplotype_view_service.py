@@ -35,7 +35,7 @@ from .haplotype_lineage_service import (
     relative_link_matches,
     relative_links,
 )
-from .haplotype_pedigree import build_pedigree, core_parent_sides
+from .haplotype_pedigree import build_pedigree, core_parent_sides, mothers_family
 from .haplotype_phase_correction import corrected_genotype_rows
 from .pgt_embryo_calls import normalize_sex
 from .sex_chromosomes import hemizygous_interval
@@ -190,7 +190,9 @@ def _build_haplotype_response(
     start: int | None = None,
     end: int | None = None,
 ) -> HaplotypeResponse:
-    parent_sides = core_parent_sides(build_pedigree(context.sample_rows, context.relationship_rows))
+    pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
+    parent_sides = core_parent_sides(pedigree)
+    maternal = mothers_family(pedigree)
     return HaplotypeResponse(
         chr=chr,
         start=start,
@@ -199,12 +201,14 @@ def _build_haplotype_response(
         samples=[
             HaplotypeSample.model_validate(
                 {
-                    "sample": context.sample_uuid_to_name[sample_uuid],
-                    "parent_side": parent_sides.get(context.sample_uuid_to_name[sample_uuid]),
+                    "sample": sample,
+                    "parent_side": parent_sides.get(sample),
+                    "mothers_family": sample in maternal,
                     "segments": segments.get(sample_uuid, []),
                 }
             )
             for sample_uuid in sample_ids
+            for sample in [context.sample_uuid_to_name[sample_uuid]]
         ],
     )
 

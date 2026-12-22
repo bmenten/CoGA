@@ -101,10 +101,10 @@ export const describeNoCall = (
     maxMarkerDiscordance: analysis.rules.qc_thresholds.max_marker_discordance,
   });
   if (gates.length) return gates.join(' ');
-  if (embryo.sex_dependent) {
-    return sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female });
-  }
-  return noCallReason(embryo, indication, analysis);
+  const reason = noCallReason(embryo, indication, analysis);
+  if (!embryo.sex_dependent) return reason;
+  const { if_male: ifMale, if_female: ifFemale } = embryo.sex_dependent;
+  return [sexUnknownWarning({ ifMale, ifFemale }), reason].filter(Boolean).join(' ');
 };
 
 /** A parent's markers, with those left and right of the ROI. */
@@ -217,8 +217,20 @@ export const describePgtInputs = (analysis: PgtAnalysisOut): string => {
 export const describeRoiSpan = (roi: Pick<PgtRegionOfInterestOut, 'chrom' | 'start' | 'end'>): string =>
   `${roi.chrom}:${roi.start.toLocaleString()}–${roi.end.toLocaleString()}`;
 
-/** The members' statuses the disease haplotype was inferred from: "FATHER (the embryos’ father, affected)".
- * What is not recorded of a parent counts for the calls too, so it is said. */
+// What is not recorded of a parent counts for the calls too, so it is said.
+const describeAffectedStatus = (member: PgtMemberOut): string | null => {
+  if (member.affected) return 'affected';
+  if (!member.parent_side) return null;
+  return member.clinical_status === 'unaffected' ? 'unaffected' : 'affected status not recorded';
+};
+
+const describeCarrierStatus = (member: PgtMemberOut): string | null => {
+  if (member.carrier_status === 'carrier') return `${member.carrier_type ? `${member.carrier_type} ` : ''}carrier`;
+  if (member.carrier_status === 'not_carrier') return 'not a carrier';
+  return member.parent_side && !member.affected ? 'carrier status not recorded' : null;
+};
+
+/** The members' statuses the disease haplotype was inferred from: "FATHER (the embryos’ father, affected)". */
 export const describePgtMembers = (members: PgtMemberOut[]): string | null =>
   members.length
     ? members
@@ -227,18 +239,8 @@ export const describePgtMembers = (members: PgtMemberOut[]): string | null =>
             member.parent_side
               ? `the embryos’ ${member.parent_side === 'paternal' ? 'father' : 'mother'}`
               : member.role,
-            member.affected
-              ? 'affected'
-              : member.parent_side
-                ? member.clinical_status === 'unaffected'
-                  ? 'unaffected'
-                  : 'status not recorded'
-                : null,
-            member.carrier_status === 'carrier'
-              ? `${member.carrier_type ? `${member.carrier_type} ` : ''}carrier`
-              : member.carrier_status === 'not_carrier'
-                ? 'not a carrier'
-                : null,
+            describeAffectedStatus(member),
+            describeCarrierStatus(member),
           ].filter((part): part is string => Boolean(part));
           return `${member.sample}${status.length ? ` (${status.join(', ')})` : ''}`;
         })

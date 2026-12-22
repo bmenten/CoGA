@@ -20,7 +20,7 @@ import { trackIndication } from '../../test/trackIndication';
 interface IndicationCase {
   name: string;
   members: ApiFamilyMember[];
-  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side'>)[];
+  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side' | 'mothers_family'>)[];
   indications: (Pick<ApiFamilyIndication, 'position' | 'members'> & {
     inheritance_model: string | null;
     region: HaplotypeRiskRegion;
@@ -46,7 +46,7 @@ const { indication_cases, cases } = parityCases as unknown as {
 // The families of several indications name no parent's side.
 const families: IndicationCase[] = indication_cases.map((family) => ({
   ...family,
-  samples: family.samples.map((sample) => ({ ...sample, parent_side: null })),
+  samples: family.samples.map((sample) => ({ ...sample, parent_side: null, mothers_family: false })),
 }));
 
 // The backend's order (pgt_analysis._WORST_FIRST): the first state one of the calls is, is the
@@ -114,11 +114,12 @@ describe('readIndicationRisks', () => {
       const indication = trackIndication({
         inheritanceModel: inheritance_model,
         region,
-        members: members.map((member) => ({ ...member, parent_side: undefined })),
+        members: members.map((member) => ({ ...member, parent_side: undefined, mothers_family: undefined })),
       });
       const named = samples.map((sample) => ({
         ...sample,
         parent_side: members.find((member) => member.sample_id === sample.sample)?.parent_side ?? null,
+        mothers_family: members.find((member) => member.sample_id === sample.sample)?.mothers_family ?? false,
       }));
       Object.entries(calls).forEach(([sample, expected]) => {
         const [read] = readIndicationRisks({

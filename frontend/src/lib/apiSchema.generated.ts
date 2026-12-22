@@ -2310,6 +2310,7 @@ export interface HaplotypeResponse {
 export interface HaplotypeSample {
   sample: string;
   parent_side: "paternal" | "maternal" | null;
+  mothers_family: boolean;
   segments: HaplotypeSegment[];
 }
 

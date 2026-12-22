@@ -347,8 +347,10 @@ both.
   the rules is made on both sides and in that file.
 - **X-linked recessive, a female embryo** — `assess_member` (and `assessSampleHaplotypeRisk`) reads
   her only on the sides a disease haplotype was found on and those left undecided (*A parent's status*,
-  below). With an unaffected father his side is neither, so his X is taken as not at risk and her call rests on her maternal X: *Carrier* with the
-  mother's risk haplotype, *Unaffected* with the mother's other X seen across the ROI. This is the
+  below). An unaffected father's side is neither: his X is taken as not at risk and her call rests on
+  her maternal X, *Carrier* with the mother's risk haplotype and *Unaffected* with the mother's other X
+  seen across the ROI. The exception is a family with an affected daughter and no affected male: both
+  her homologs are disease haplotypes there, her father's X too. The rule for an unaffected father is the
   owner's confirmed rule for a fully penetrant X-linked recessive disorder (2026-10-14; TF-09a
   REQ-PGT-005). It is pinned by `haplotypeRisk.test.ts` (*still calls a son from his maternal X
   alone, and a daughter carrier from hers*) and by the parity case *X-linked recessive from an
@@ -358,15 +360,20 @@ both.
   an affected parent's homologs mean:
   - recessive: both homologs of an affected parent carry the disease, so `DiseaseModel.signatures`
     holds each one a member shows on that side;
-  - X-linked recessive: an affected father's one X tells his side alone, and the affected males with an
-    X of the mother's hers, or where none has one the affected females. In a PAR an affected male with a
-    homolog of each side tells neither;
+  - X-linked recessive: the one X of a father recorded as affected, or as a carrier, tells his side
+    alone, and the affected males with an X of the mother's hers, or where none has one the affected
+    females. In a PAR an affected male with a
+    homolog of each side tells neither, and no more does an affected relative whose sex is not recorded
+    (`_tells_no_x`);
   - X-linked recessive, an affected female may be a carrier with symptoms (`_x_undecided`). So an
     affected mother's other X stays open. So does the mother's other X where hers was read from the
-    affected daughter of an affected father; CoGA reads any affected female alike, unless she is a
-    daughter whose father is recorded as without the disease. And beside an affected male, the father's
-    side is undecided until he is recorded as affected or unaffected, where an affected female may have
-    his X (`_may_have_fathers_x`);
+    affected daughter of an affected father; CoGA reads any affected female alike, unless the mother is
+    recorded as not a carrier, or the couple's daughter shows it and her father is recorded as unaffected
+    or not a carrier. And with an affected son and daughter the father's side is undecided until his
+    status is recorded; so it is for any other affected female who is not of the mother's family
+    (`haplotype_pedigree.mothers_family`: she, her ancestors, their other descendants, and a child of
+    hers with another father recorded). An affected daughter of a father recorded as unaffected or not a
+    carrier who shows another X of the mother's than the affected males keeps that X open;
   - `DiseaseModel.undecided_sides` names each side on which a homolog other than the disease haplotype
     may still carry the disease. `assess_member` calls no member clear there: where the side has a
     disease haplotype, one whose own homolog is seen to be the other, else every member. An embryo whose
@@ -377,7 +384,8 @@ both.
   (`haplotype_pedigree.core_parent_sides`): the role does not tell them, as a grandparent is a father or
   a mother too. The haplotype response names it on each sample (`HaplotypeSample.parent_side`), from
   which the tracks read it, and the PGT analysis on each member of an indication
-  (`PgtMemberOut.parent_side`). Under a recessive model a parent not recorded as affected is read as
+  (`PgtMemberOut.parent_side`). `HaplotypeSample.mothers_family` serves the tracks the mother's family.
+  Under a recessive model a parent not recorded as affected is read as
   unaffected.
   `test_pgt_parent_status.py` goes from the genotypes to the calls; the parity cases hold each rule.
 - **Phase switches in a parent** — `backend/app/services/haplotype_phase_correction.py`

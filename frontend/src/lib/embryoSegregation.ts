@@ -49,7 +49,9 @@ import type {
 
 type PgtParentSide = 'paternal' | 'maternal';
 import {
+  everyHomologDiseased,
   isRecordedClear,
+  isRelativeOfUnknownSex,
   normalizeHaplotypeInheritance,
   type HaplotypeRiskAssessment,
   type HaplotypeRiskState,
@@ -144,7 +146,10 @@ export const BLOCKS_OUTDATED_WARNING =
  */
 export const noCallReason = (
   embryo: Pick<PgtEmbryoOut, 'call' | 'roi_not_covered' | 'undecided_sides'>,
-  indication: Pick<PgtIndicationOut, 'disease_haplotype_resolved' | 'disease_haplotypes' | 'members'>,
+  indication: Pick<
+    PgtIndicationOut,
+    'disease_haplotype_resolved' | 'disease_haplotypes' | 'inheritance_model' | 'members'
+  >,
   analysis: Pick<PgtAnalysisOut, 'inputs'>,
 ): string | null => {
   if (embryo.call !== 'uninformative') return null;
@@ -153,10 +158,13 @@ export const noCallReason = (
     return "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.";
   }
   if (!indication.disease_haplotype_resolved) {
+    const unknownSex = indication.members.filter((member) => isAffectedMember(member) && isRelativeOfUnknownSex(member));
+    if (unknownSex.length && normalizeHaplotypeInheritance(indication.inheritance_model) === 'x_linked_recessive') {
+      return `The sex of an affected member is not recorded (${unknownSex.map(({ sample }) => sample).join(', ')}). An affected son and an affected daughter tell different things of an X-linked disease haplotype, so no call can be made. Record the sex and import the phased genotypes again.`;
+    }
     return 'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.';
   }
-  const [undecided] = embryo.undecided_sides;
-  return undecided ? undecidedSideReason(undecided, indication) : null;
+  return embryo.undecided_sides.map((side) => undecidedSideReason(side, indication)).join(' ') || null;
 };
 
 /** Why no embryo is called clear on a side the recorded statuses leave undecided
@@ -173,15 +181,15 @@ const undecidedSideReason = (
   if (diseaseHaplotypes.some(({ origin }) => origin === side)) {
     return affected
       ? "This embryo has the mother's other haplotype at the ROI, and she is recorded as affected: it may carry the disease too, or she may be a carrier with symptoms, so no call can be made."
-      : "This embryo has the mother's other haplotype at the ROI. Which of hers carries the disease was read from affected females only, who may be ill through their other X alone, so this one may carry it and no call can be made.";
+      : "This embryo has the mother's other haplotype at the ROI. The affected members do not settle that it is free of the disease, as an affected female may be ill through it, so no call can be made.";
   }
-  if (side === 'paternal' && affected) {
-    return "The father is recorded as affected, and his X could not be told at the ROI from the haplotypes read there, so no call can be made.";
+  if (everyHomologDiseased(members, 'x_linked_recessive', side)) {
+    return "The father is recorded as affected or as a carrier, and his X could not be told at the ROI from the haplotypes read there, so no call can be made.";
   }
   if (!isRecordedClear(members, side)) {
     return side === 'paternal'
-      ? "The father is recorded neither as affected nor as unaffected, and an affected relative may have the disease from his side, so no call can be made."
-      : "No disease haplotype could be resolved at the ROI on the mother's side, and she is not recorded as clear (unaffected and not a carrier), so no call can be made.";
+      ? 'No father is recorded as affected or as unaffected, and an affected relative may have his X, so no call can be made.'
+      : "No disease haplotype could be resolved at the ROI on the mother's side, and no mother is recorded as not a carrier, so no call can be made.";
   }
   return `The affected members' haplotypes at the ROI on ${parent(side)} side do not single out the disease haplotype there, so no call can be made.`;
 };
@@ -481,6 +489,6 @@ export const sexUnknownWarning = ({ ifMale, ifFemale }: SexDependentCalls): stri
   const call = (state: HaplotypeRiskState): string => segregationStateLabel(state).toLowerCase();
   return (
     `This embryo's sex is not recorded, and the call depends on it: ${call(ifMale)} if male, ` +
-    `${call(ifFemale)} if female. Record the sex to resolve it.`
+    `${call(ifFemale)} if female. Record the sex to know which applies.`
   );
 };

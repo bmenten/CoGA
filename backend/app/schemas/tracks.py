@@ -47,6 +47,9 @@ class HaplotypeSample(BaseModel):
     # family's children (a PGT family's embryos), maternal for their mother, each sample of
     # theirs. None for everyone else: a grandparent's role is father or mother too.
     parent_side: Optional[Literal["paternal", "maternal"]]
+    # Whether the pedigree says this member can have no homolog of that father: that mother, her
+    # ancestors and their other descendants.
+    mothers_family: bool
     segments: List[HaplotypeSegment] = Field(default_factory=list)
 
 
