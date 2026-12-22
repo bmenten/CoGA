@@ -22,6 +22,7 @@ const ROUTE_WORDS: Record<string, string> = {
 
 /** The pages whose name is not what their route's words read as. */
 const ROUTE_LABELS: Record<string, string> = {
+  reanalysis: 'Re-analysis signals',
   'sign-out-queue': 'Sign-out queue',
 };
 

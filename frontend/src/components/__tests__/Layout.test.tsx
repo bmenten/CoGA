@@ -251,9 +251,9 @@ describe('Layout main menu', () => {
       'href',
       '/report-codes',
     );
-    expect(within(nav).getByRole('link', { name: 'ClinVar reclassifications' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Re-analysis signals' })).toHaveAttribute(
       'href',
-      '/clinvar-reanalysis',
+      '/reanalysis',
     );
     expect(within(nav).getByRole('link', { name: 'User guide' })).toHaveAttribute('href', '/docs');
     // Not an admin: no way into the admin pages from the menu.

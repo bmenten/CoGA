@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.postgres import get_postgres_session
@@ -9,6 +9,7 @@ from ..dependencies import get_current_admin_user, get_current_user
 from ..schemas import (
     ClinvarNewPathogenicOut,
     ClinvarReanalysisOut,
+    NewGeneCandidatesOut,
     ProjectCreate,
     ProjectCatalogOut,
     ProjectOut,
@@ -24,6 +25,7 @@ from ..services.access_control import CurrentUser
 from ..services.clinvar_new_pathogenic import clinvar_new_pathogenic_list
 from ..services.clinvar_reanalysis import clinvar_reanalysis_list
 from ..services.family_catalog import list_project_catalog
+from ..services.new_gene_candidates import new_gene_candidates
 from ..services.project_summaries import list_project_summaries
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -126,6 +128,18 @@ async def get_project_clinvar_new_pathogenic(
     """The project's signed analyses with an allele ClinVar classifies (likely) pathogenic since
     their sign-out, that a member carries and nobody reviewed; read only."""
     return await clinvar_new_pathogenic_list(session, project_id=project_id, user=user)
+
+
+@router.get("/{project_id}/new-gene-candidates", response_model=NewGeneCandidatesOut)
+async def get_project_new_gene_candidates(
+    project_id: str,
+    offset: int = Query(0, ge=0, le=1_000_000),
+    session: AsyncSession = Depends(get_postgres_session),
+    user: CurrentUser = Depends(get_current_user),
+) -> NewGeneCandidatesOut:
+    """The next batch of the project's signed analyses, searched for variants in genes linked to a
+    disease since their sign-out; read only."""
+    return await new_gene_candidates(session, project_id=project_id, user=user, offset=offset)
 
 
 @router.delete("/{project_id}", status_code=204)

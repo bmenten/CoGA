@@ -2332,7 +2332,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>projects.py</code></td>
 <td><code>/projects</code></td>
-<td>Projecten, de eenheid van toegang, met hun aantal families en samples; de ClinVar-herclassificaties na de sign-out en de varianten die sindsdien pathogenic werden (hoofdstuk 11)</td>
+<td>Projecten, de eenheid van toegang, met hun aantal families en samples; de signalen voor heranalyse na de sign-out (hoofdstuk 11)</td>
 </tr>
 <tr>
 <td><code>species.py</code> · <code>assemblies.py</code></td>
@@ -4358,14 +4358,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>De tekens zijn Crockfords base 32 (cijfers en hoofdletters zonder I, L, O en U). Hoofd- of kleine letters, koppeltekens en spaties maken niet uit; een I of L leest als 1, een O als 0. Een code telt 13 tekens voor de versies 1 tot 9, en hoogstens 16 tot versie 9999.</p>
 <p><strong>Opzoeken.</strong> <code>GET /api/report-codes/{code}</code> geeft de familie, de versie, de ondertekenaar, het tijdstip en de inhoudshash van het record. Een tekst die geen rapportcode is, krijgt <code>422</code> (<code>report_code_invalid</code>) met de reden; dat volgt uit de tekst alleen. Een geldige code zonder record, een code van een familie buiten de projecten van de gebruiker en een code van een verwijderde familie krijgen allemaal dezelfde <code>404</code>; alleen de auditrij noemt de verborgen familie (REQ-SEC-001). In de app staat het opzoeken onder <strong>Report codes</strong> in het hoofdmenu (<code>/report-codes</code>, en <code>/report-codes/&lt;code&gt;</code> als link vanuit het EPD).</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>report_code.py</code>; <code>find_report_signout_by_code</code> en de uniciteit in <code>sign_out_report</code> (<code>report_signout_service.py</code>); <code>backend/app/routers/report_codes.py</code>; <code>frontend/src/pages/reports/ReportCodeLookupPage.tsx</code>.</p>
-<h3>ClinVar-herclassificaties na de sign-out</h3>
+<h3>Signalen voor heranalyse na de sign-out</h3>
 <p>Een ondertekende versie verandert nooit; CoGA's ClinVar-release wel (hoofdstuk 15). <code>GET /api/projects/{project_id}/clinvar-reanalysis</code> geeft per project de ondertekende analyses met een small variant die de huidige release anders classificeert dan de ondertekende versie zag (beslissing B10 van de eigenaar). Elke analyse van een familie van het project wordt gelezen in haar laatste ondertekende versie (de nieuwste versie van elke <code>analysis_type</code>), en daarin:</p>
 <ul>
 <li>elke gerapporteerde variant, met de ClinVar-waarde die de ondertekende versie zag: die welke haar driftsectie noemt als de classificatie bij de sign-out gedrift of genoteerd was (<code>clinvar_coga_to</code>), anders die bevroren met haar classificatie. Een gerapporteerde variant zonder bevroren bewijs heeft niets om te vergelijken en valt weg;</li>
 <li>elke variant die de review van de analyse classificeert en het record niet rapporteert, met de waarde die de ondertekende versie zag, op dezelfde manier gelezen. De review is die welke de analyse leest: haar eigen, anders de gedeelde (<code>effective_reviews</code>), gekozen uit alle reviews van de variant zoals de driftcontrole ze kiest. Een eigen review zonder ACMG-classificatie verbergt de gedeelde. Een review waarvan de classificatie na de sign-out bevroren werd (<code>captured_at</code>), hoort niet bij de ondertekende versie en valt weg: de volgende sign-out controleert ze.</li>
 </ul>
 <p>Een variant staat op de lijst als de huidige release van de assembly een ALT een andere classificatie geeft, gelezen op haar termen zoals de driftcontrole ze leest (<code>clinvar_coga_move</code>). Een andere reviewstatus of andere sterren van dezelfde classificatie staat er niet op (B5). Een assembly zonder release geeft niets; het antwoord noemt de release van elke assembly. Elk item noemt de familie, de analyse, de ondertekende versie met haar tijdstip en rapportcode, de variant, of het record ze rapporteert, haar klasse, en per ALT de waarde bevroren en nu.</p>
-<p>De lijst leest alleen: CoGA verandert niets aan de analyse, en een heranalyse is een nieuwe sign-out. Wie de lijst opvolgt en hoe, bepaalt de labo-procedure; er gaat geen mail uit. Een project buiten die van de gebruiker krijgt dezelfde <code>404</code> als een onbekend project. In de app staat de lijst onder <strong>ClinVar reclassifications</strong> in het hoofdmenu (<code>/clinvar-reanalysis?project=&lt;id&gt;</code>), elk item met een link naar zijn ondertekende versie.</p>
+<p>De lijst leest alleen: CoGA verandert niets aan de analyse, en een heranalyse is een nieuwe sign-out. Wie de lijst opvolgt en hoe, bepaalt de labo-procedure; er gaat geen mail uit. Een project buiten die van de gebruiker krijgt dezelfde <code>404</code> als een onbekend project. In de app staat de lijst onder <strong>Re-analysis signals</strong> in het hoofdmenu (<code>/reanalysis?project=&lt;id&gt;</code>), elk item met een link naar zijn ondertekende versie.</p>
 <p>Dezelfde pagina toont daaronder de varianten die niemand beoordeelde (<strong>Newly pathogenic, not reviewed</strong>; <code>GET /api/projects/{project_id}/clinvar-new-pathogenic</code>; beslissing van de eigenaar van 2026-12-22). Een allel staat op die lijst als:</p>
 <ul>
 <li>de huidige release het (likely) pathogenic noemt met minstens twee sterren, en dat pas sinds een release na die waarmee de versie ondertekend werd (<code>pathogenic_since</code>, hoofdstuk 15);</li>
@@ -4373,7 +4373,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>het record de variant niet rapporteert en de review van de analyse ze niet classificeert. Wie ze classificeert, ook na de sign-out, haalt ze van de lijst.</li>
 </ul>
 <p>Ligt het gen buiten de genpanels die de versie bevroor, dan telt CoGA het allel alleen, per analyse. Zonder bevroren panel, of als CoGA een panelversie niet meer heeft, telt elk gen. Dragers van één heterozygote variant in een gen dat alleen voor recessieve ziekte bekend is, staan apart (<code>recessive_carrier</code>); een tweede variant die niemand beoordeelde, wordt niet gezocht. Een filter waarvoor de call faalde, wordt genoemd en niet toegepast.</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>, <code>clinvar_new_pathogenic.py</code> en <code>signed_analyses.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ClinvarReanalysisPage.tsx</code>.</p>
+<p>De derde lijst van de pagina toont de varianten in genen die pas sinds de sign-out aan een aandoening gekoppeld zijn (<strong>In genes linked to a disease since</strong>; <code>GET /api/projects/{project_id}/new-gene-candidates</code>; beslissingen van de eigenaar van 2026-12-22). CoGA vergelijkt het huidige Mendeliome (hoofdstuk 15) met de versie die gold bij de sign-out, met welk panel de analyse ook ondertekend werd. Een gen dat de vroegere versie al had, onder zijn Ensembl-gen-ID of zijn symbool, is niet nieuw. In de nieuwe genen zoekt de zoekfunctie van de familie zelf, in de stamboom zoals die nu is. Een variant staat op die lijst als:</p>
+<ul>
+<li>ze de grenzen van de preset <em>Phenotype priority</em> haalt op een transcript van het nieuwe gen, niet op dat van een gen dat ermee overlapt;</li>
+<li>ze past bij een overervingswijze waarmee het gen gecureerd is: één kopie die geen niet-aangetast lid draagt voor een dominant gen, beide kopieën of een compound-heterozygoot paar voor een recessief gen. Een gen zonder gecureerde overerving aanvaardt beide;</li>
+<li>het record ze niet rapporteert, en de review van de variant of van haar paar in de analyse geen klasse of tag heeft. Wie een kandidaat verwerpt, geeft ze de tag <em>Excluded</em>, met een notitie.</li>
+</ul>
+<p>Een NIPT, een PGT-analyse en een familie zonder aangetast lid worden niet doorzocht. Eén request doorzoekt 20 analyses; de pagina vraagt de volgende tot ze er alle heeft en zegt hoever ze is.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>, <code>clinvar_new_pathogenic.py</code>, <code>new_gene_candidates.py</code> en <code>signed_analyses.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ReanalysisPage.tsx</code>.</p>
 <h3>Toont de rapportpagina het ondertekende rapport?</h3>
 <p>Alleen de ondertekende versie is het ondertekende rapport. De rapportpagina heeft twee weergaven:</p>
 <ul>
@@ -4552,6 +4559,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/clinvar_new_pathogenic.py</code></td>
 <td>De varianten die sinds de sign-out pathogenic werden en die niemand beoordeelde</td>
+</tr>
+<tr>
+<td><code>backend/app/services/new_gene_candidates.py</code></td>
+<td>De varianten in genen die sinds de sign-out aan een aandoening gekoppeld zijn</td>
 </tr>
 <tr>
 <td><code>backend/app/services/structural_variant_evidence.py</code></td>
@@ -7589,7 +7600,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>projects.py</code></td>
 <td><code>/projects</code></td>
-<td>Projects, the unit of access, with their numbers of families and samples; the ClinVar reclassifications after sign-out and the variants that became pathogenic since (chapter 11)</td>
+<td>Projects, the unit of access, with their numbers of families and samples; the re-analysis signals after sign-out (chapter 11)</td>
 </tr>
 <tr>
 <td><code>species.py</code> · <code>assemblies.py</code></td>
@@ -9615,14 +9626,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>The characters are Crockford's base 32 (digits and capital letters without I, L, O and U). Upper or lower case, hyphens and spaces do not matter; an I or L reads as 1, an O as 0. A code has 13 characters for versions 1 to 9, and at most 16 up to version 9999.</p>
 <p><strong>Lookup.</strong> <code>GET /api/report-codes/{code}</code> returns the family, the version, the signer, the time and the content hash of the record. A text that is not a report code gets <code>422</code> (<code>report_code_invalid</code>) with the reason; that follows from the text alone. A valid code without a record, a code of a family outside the user's projects and a code of a deleted family all get the same <code>404</code>; only the audit row names the hidden family (REQ-SEC-001). In the app, the lookup is under <strong>Report codes</strong> in the main menu (<code>/report-codes</code>, and <code>/report-codes/&lt;code&gt;</code> as a link from the EPD).</p>
 <p class="waar"><strong>Where in the code:</strong> <code>report_code.py</code>; <code>find_report_signout_by_code</code> and the uniqueness in <code>sign_out_report</code> (<code>report_signout_service.py</code>); <code>backend/app/routers/report_codes.py</code>; <code>frontend/src/pages/reports/ReportCodeLookupPage.tsx</code>.</p>
-<h3>ClinVar reclassifications after sign-out</h3>
+<h3>Re-analysis signals after sign-out</h3>
 <p>A signed version never changes; CoGA's ClinVar release does (chapter 15). <code>GET /api/projects/{project_id}/clinvar-reanalysis</code> gives per project the signed analyses with a small variant that the current release classifies otherwise than the signed version saw (the owner's decision B10). Each analysis of a family of the project is read in its latest signed version (the newest version of each <code>analysis_type</code>), and in it:</p>
 <ul>
 <li>each reported variant, with the ClinVar value the signed version saw: the one its drift section names if the classification had drifted or been noted at sign-out (<code>clinvar_coga_to</code>), else the one frozen with its classification. A reported variant without frozen evidence has nothing to compare and drops out;</li>
 <li>each variant the analysis's review classifies and the record does not report, with the value the signed version saw, read the same way. The review is the one the analysis reads: its own, else the shared one (<code>effective_reviews</code>), chosen from all reviews of the variant as the drift check chooses them. An own review without an ACMG classification hides the shared one. A review whose classification was frozen after the sign-out (<code>captured_at</code>) does not belong to the signed version and drops out: the next sign-out checks it.</li>
 </ul>
 <p>A variant is on the list if the assembly's current release gives an ALT another classification, read on its terms as the drift check reads them (<code>clinvar_coga_move</code>). Another review status or other stars of the same classification is not on it (B5). An assembly without a release gives nothing; the answer names the release of each assembly. Each item names the family, the analysis, the signed version with its time and report code, the variant, whether the record reports it, its class, and per ALT the value frozen and now.</p>
-<p>The list only reads: CoGA changes nothing of the analysis, and a re-analysis is a new sign-out. Who follows up the list and how is decided by the laboratory procedure; no mail goes out. A project outside the user's gets the same <code>404</code> as an unknown project. In the app the list is under <strong>ClinVar reclassifications</strong> in the main menu (<code>/clinvar-reanalysis?project=&lt;id&gt;</code>), each item with a link to its signed version.</p>
+<p>The list only reads: CoGA changes nothing of the analysis, and a re-analysis is a new sign-out. Who follows up the list and how is decided by the laboratory procedure; no mail goes out. A project outside the user's gets the same <code>404</code> as an unknown project. In the app the list is under <strong>Re-analysis signals</strong> in the main menu (<code>/reanalysis?project=&lt;id&gt;</code>), each item with a link to its signed version.</p>
 <p>The same page shows below it the variants nobody reviewed (<strong>Newly pathogenic, not reviewed</strong>; <code>GET /api/projects/{project_id}/clinvar-new-pathogenic</code>; the owner's decision of 2026-12-22). An allele is on that list if:</p>
 <ul>
 <li>the current release calls it (likely) pathogenic with at least two stars, and only since a release after the one the version was signed with (<code>pathogenic_since</code>, chapter 15);</li>
@@ -9630,7 +9641,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>the record does not report the variant and the analysis's review does not classify it. Whoever classifies it, also after the sign-out, takes it off the list.</li>
 </ul>
 <p>If the gene lies outside the gene panels the version froze, CoGA only counts the allele, per analysis. Without a frozen panel, or if CoGA no longer has a panel version, every gene counts. Carriers of one heterozygous variant in a gene known for recessive disease only are listed apart (<code>recessive_carrier</code>); a second variant nobody reviewed is not looked for. A filter the call failed is named and not applied.</p>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>, <code>clinvar_new_pathogenic.py</code> and <code>signed_analyses.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ClinvarReanalysisPage.tsx</code>.</p>
+<p>The page's third list shows the variants in genes linked to a disease only since the sign-out (<strong>In genes linked to a disease since</strong>; <code>GET /api/projects/{project_id}/new-gene-candidates</code>; the owner's decisions of 2026-12-22). CoGA compares the current Mendeliome (chapter 15) with the version that was current at the sign-out, whatever panel the analysis was signed with. A gene the earlier version already held, under its Ensembl gene ID or its symbol, is not new. In the new genes the family's own search looks, in the pedigree as it is now. A variant is on that list if:</p>
+<ul>
+<li>it meets the cut-offs of the <em>Phenotype priority</em> preset on a transcript of the new gene, not on that of a gene that overlaps it;</li>
+<li>it fits a mode of inheritance the gene is curated with: one copy that no unaffected member carries for a dominant gene, both copies or a compound-heterozygous pair for a recessive gene. A gene without a curated inheritance accepts both;</li>
+<li>the record does not report it, and the review of the variant or of its pair in the analysis has no class or tag. Whoever dismisses a candidate gives it the tag <em>Excluded</em>, with a note.</li>
+</ul>
+<p>A NIPT, a PGT analysis and a family without an affected member are not searched. One request searches 20 analyses; the page asks for the next ones until it has them all and says how far it is.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>, <code>clinvar_new_pathogenic.py</code>, <code>new_gene_candidates.py</code> and <code>signed_analyses.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ReanalysisPage.tsx</code>.</p>
 <h3>Does the report page show the signed report?</h3>
 <p>Only the signed version is the signed report. The report page has two views:</p>
 <ul>
@@ -9809,6 +9827,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/clinvar_new_pathogenic.py</code></td>
 <td>The variants that became pathogenic since the sign-out and nobody reviewed</td>
+</tr>
+<tr>
+<td><code>backend/app/services/new_gene_candidates.py</code></td>
+<td>The variants in genes linked to a disease since the sign-out</td>
 </tr>
 <tr>
 <td><code>backend/app/services/structural_variant_evidence.py</code></td>

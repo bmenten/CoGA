@@ -1402,6 +1402,7 @@ submitted and evaluates none.
 | `GET /report-codes/{code}` | the family and version of the signed record a report code names (*The report code*) |
 | `GET /projects/{project_id}/clinvar-reanalysis` | the project's signed analyses with a small variant CoGA's current ClinVar release classifies otherwise than the signed version saw (*ClinVar reclassifications since sign-out*) |
 | `GET /projects/{project_id}/clinvar-new-pathogenic` | the project's signed analyses with an allele ClinVar classifies (likely) pathogenic since their sign-out, carried and not reviewed (*Newly pathogenic, not reviewed*) |
+| `GET /projects/{project_id}/new-gene-candidates?offset=…` | a batch of the project's signed analyses searched for variants in genes linked to a disease since their sign-out (*In genes linked to a disease since*) |
 
 ### The report code
 
@@ -1480,7 +1481,7 @@ whether its record reports it, its class, and each ALT's value frozen and now.
 The list is read only: CoGA changes nothing of the analysis, and a re-analysis is a new
 sign-out. Who follows the list up, and how, is the laboratory's procedure; no mail goes out. A
 project outside the caller's answers 404, as an unknown one does. In the interface it is
-*ClinVar reclassifications* in the main menu (`/clinvar-reanalysis?project=<id>`), each item
+*Re-analysis signals* in the main menu (`/reanalysis?project=<id>`), each item
 linked to its signed version.
 
 ### Newly pathogenic, not reviewed
@@ -1514,6 +1515,40 @@ filters its call failed, its ClinVar now and since which release it is pathogeni
 autosomal recessive disease only (GenCC, ClinGen), with no other item and no reviewed variant of
 the analysis in the gene; the page lists them apart. A second variant nobody reviewed is not
 looked for. The list is read only and follows the same procedure as the one above.
+
+### In genes linked to a disease since
+
+An analysis's filters find a variant only in a gene known for a disease at that time.
+`GET /projects/{project_id}/new-gene-candidates` (`services/new_gene_candidates.py`; the owner's
+decisions of 2026-12-22) looks for the variants of the same signed analyses in genes linked to a
+disease since:
+
+- **The genes.** CoGA's Mendeliome holds every gene Monarch links to a Mendelian disease, and
+  `gene_panel_versions` keeps each of its versions. The current one is compared with the one that
+  was current at the sign-out, whatever panel the analysis was signed with; an analysis signed
+  before the first version is compared with that one. A gene the earlier version held by its
+  Ensembl gene ID or by its symbol is not new, so a renamed gene is not one.
+- **The analyses.** Rare-disease analyses with an affected member. A NIPT and a PGT analysis answer
+  another question.
+- **The search.** The family search itself, on those genes, at the cut-offs of the small-variant
+  page's *Phenotype priority* preset, in the pedigree as it is now. The variant must meet them on a
+  transcript of the newly linked gene, not of a gene that overlaps it; one that the ClinVar
+  pathogenic override alone keeps meets them on none, and counts on each gene it is annotated with.
+- **The inheritance.** The variant fits a mode the gene is curated with (GenCC, ClinGen), as the
+  ranking reads the modes: one copy no unaffected member carries for a dominant gene, both copies or
+  a compound-heterozygous pair for a recessive one, and for an X-linked gene either of these or a
+  hemizygous copy in an affected male. A gene without a curated mode is met by any of them.
+- **The review.** A variant the record reports is left out, and so is one whose review, or whose
+  pair's, holds a class or a tag in the analysis. Tagging a candidate *Excluded*, with a note, is
+  how it is dismissed.
+
+Each item names the family, the analysis, the signed version with its report code, the gene, the
+variant with its consequence, the modes it fits and the affected carriers with their genotypes;
+`genes` gives each gene's diseases and curated inheritance, and `mendeliome` the version and the
+Monarch release compared with. A search costs a few reads per analysis, so one request searches 20
+of them (`analyses` says how many there are, `next` where the following batch starts), and the page
+asks for the next batch until it has them all, saying how far it is. The list is read only and
+follows the same procedure as the two above.
 
 ## The report page and the signed record
 

@@ -139,17 +139,24 @@ signed version and its report code: quote that code in the EPD report. A mistype
 typo, never taken for another record's. **Report codes** in the main menu finds the signed version a
 code names.
 
-**ClinVar reclassifications** in the main menu lists, for a project, the signed analyses with a small
-variant that CoGA's current ClinVar release classifies otherwise than the signed version saw: a
-reported variant, or one the analysis classified and did not report. Another review status or other
-stars of the same classification is not listed. Each line links to its signed version. The list
-changes nothing of the analysis; follow it up as the laboratory's procedure says.
+**Re-analysis signals** in the main menu shows what has changed for a project's signed analyses. Its
+first list, **ClinVar reclassifications**, holds those with a small variant that CoGA's current ClinVar
+release classifies otherwise than the signed version saw: a reported variant, or one the analysis
+classified and did not report. Another review status or other stars of the same classification is not
+listed. Each line links to its signed version. The lists change nothing of the analysis; follow them up
+as the laboratory's procedure says.
 
 Below it, **Newly pathogenic, not reviewed** lists the variants nobody reported or classified that
 became pathogenic or likely pathogenic in ClinVar (two stars or more) since the analysis was signed, and
 that an affected member carries. Carriers of one recessive variant are listed apart, and variants outside
 the gene panels the analysis was signed with are only counted. Open the gene to see and classify the
 variant; a classified variant leaves the list.
+
+**In genes linked to a disease since** lists the rare, damaging variants in genes that were linked to no
+Mendelian disease when the analysis was signed, and that fit the gene's inheritance in the family. The
+search uses the cut-offs of the *Phenotype priority* preset and runs in batches: wait until the page says
+that it has searched every analysis. A class or a tag takes a variant off this list; tag one you dismiss
+*Excluded*.
 
 **A family of several analyses.** A family that holds more than one analysis (the monogenic and the
 conventional NIPT of each pregnancy of one woman, or short-read and then long-read WGS) signs each out

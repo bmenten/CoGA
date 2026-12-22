@@ -2846,6 +2846,13 @@ export interface MendeliomeRegenerateResponse {
   missing_genes: string[];
 }
 
+/** A version of the Mendeliome, with the Monarch release it was built from. */
+export interface MendeliomeVersionOut {
+  version: number;
+  monarch_release: string | null;
+  created_at: string;
+}
+
 /** What the browser needs to sign a user in with Microsoft (MSAL): none of it is secret. */
 export interface MicrosoftSignInOut {
   client_id: string;
@@ -3034,6 +3041,50 @@ export interface MonarchStatusOut {
   phenotype_diseases: number;
   phenotypes: number;
   last_updated_at: string | null;
+}
+
+/**
+ * A variant of a signed analysis in a gene linked to a disease since: rare, damaging, fitting
+ * the gene's inheritance in the family, and not reviewed.
+ */
+export interface NewGeneCandidateOut {
+  family_id: string;
+  analysis: string | null;
+  version: number;
+  signed_out_at: string;
+  report_code: string;
+  gene: string;
+  variant_id: string;
+  consequence: string | null;
+  hgvsc: string | null;
+  hgvsp: string | null;
+  inheritance: string[];
+  carriers: SignedVariantCarrierOut[];
+}
+
+/**
+ * A batch of a project's signed analyses searched for variants in genes linked to a disease
+ * since their sign-out; read only. ``mendeliome``: the current one (None: none built).
+ * ``analyses``: how many there are to search in all. ``next``: the ``offset`` the following
+ * batch starts at (None: this was the last). ``genes``: those of ``items``.
+ */
+export interface NewGeneCandidatesOut {
+  project_id: string;
+  mendeliome: MendeliomeVersionOut | null;
+  analyses: number;
+  next: number | null;
+  genes: NewGeneOut[];
+  items: NewGeneCandidateOut[];
+}
+
+/**
+ * A gene the Mendeliome holds now and did not at a sign-out: the diseases Monarch links it to
+ * and its curated modes of inheritance (GenCC, ClinGen; empty: none curated).
+ */
+export interface NewGeneOut {
+  symbol: string;
+  diseases: string[];
+  inheritance: ("AD" | "AR" | "SD" | "XLD" | "XLR" | "XL" | "MT" | "YL")[];
 }
 
 /**
