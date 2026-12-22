@@ -73,7 +73,8 @@ switch in the parent when the couple's children switch together within 2 Mb — 
 or all but one of four or more — and their other switches make that unlikely by chance. It then swaps
 that parent's haplotypes back from there. The spurious crossovers disappear, and a child that did not
 switch there turns out to have crossed over there. The swap applies to every child, so no embryo's call
-changes. The raw dots follow the corrected phase too; the genotypes in their tooltip stay as called.
+changes. A child sampled twice (two samples linked as the same individual) counts once. The raw dots
+follow the corrected phase too; the genotypes in their tooltip stay as called.
 CoGA looks for phase switches on the autosomes only: on chrX a parent's phase switch is not undone, and
 every embryo still seems to cross over there.
 
@@ -508,12 +509,13 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   parents and so anchor the disease haplotype. On chrX the blocks are made with the sexes recorded
   when the phased genotypes are imported (see [The blocks on chrX](#the-blocks-on-chrx)).
 - **Blocks built for the pedigree as it is.** The haplotype blocks are built when the phased genotypes
-  are imported, from the couple, the couple's children and each member's sex as the pedigree then
-  records them. If any of these changes afterwards, the blocks are outdated until the phased genotypes
-  are imported again: the family page warns, every embryo reads *Uninformative*, the haplotype tracks
-  of the genome overview and the chromosome view show *Outdated blocks: no risk state* and draw no risk
-  haplotype, and a sign-out records why. A change of affected status does not outdate them, as the
-  calls read it when they are made; nor does a member added who is not in the phased file.
+  are imported, from the couple, the couple's children (with any of their samples linked as the same
+  individual) and each member's sex as the pedigree then records them. If any of these changes
+  afterwards, the blocks are outdated until the phased genotypes are imported again: the family page
+  warns, every embryo reads *Uninformative*, the haplotype tracks of the genome overview and the
+  chromosome view show *Outdated blocks: no risk state* and draw no risk haplotype, and a sign-out
+  records why. A change of affected status does not outdate them, as the calls read it when they are
+  made; nor does a member added who is not in the phased file.
 - The **affected and carrier status** of the members that define the disease haplotype.
 - The **inheritance model** and the **ROI**.
 

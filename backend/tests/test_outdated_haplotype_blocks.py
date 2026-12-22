@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -76,7 +77,7 @@ def test_the_basis_is_the_couple_their_children_and_the_samples_sexes() -> None:
     assert basis == {
         "father": "FATHER",
         "mother": "MOTHER",
-        "children": ["E1", "E2"],
+        "children": [["E1"], ["E2"]],
         "sexes": {"E1": "female", "E2": "male", "FATHER": "male", "MOTHER": "female"},
     }
 
@@ -88,7 +89,7 @@ def test_the_builder_keeps_the_basis_of_the_samples_its_file_held() -> None:
 
     # E2 is a child of the couple but not in the file: not part of what these blocks rest on.
     assert builder.basis() == haplotype_block_basis(_context(), ["FATHER", "MOTHER", "E1"])
-    assert builder.basis()["children"] == ["E1"]
+    assert builder.basis()["children"] == [["E1"]]
 
 
 def test_of_a_mother_sampled_twice_the_builder_reads_the_sample_its_file_holds() -> None:
@@ -111,10 +112,45 @@ def test_of_a_mother_sampled_twice_the_builder_reads_the_sample_its_file_holds()
     for name in ("FATHER", "MOTHER2", "E2"):
         builder.add_sample(name)
 
-    assert (builder.father_name, builder.mother_name, builder.couple_children) == ("FATHER", "MOTHER2", {"E2"})
+    assert (builder.father_name, builder.mother_name, builder.couple_children) == ("FATHER", "MOTHER2", [["E2"]])
     assert builder.use_segregation
     assert builder.basis() == haplotype_block_basis(context, ["FATHER", "MOTHER2", "E2"])
-    assert (builder.basis()["mother"], builder.basis()["children"]) == ("MOTHER2", ["E2"])
+    assert (builder.basis()["mother"], builder.basis()["children"]) == ("MOTHER2", [["E2"]])
+
+
+def _linked_as_one(context: FamilyMetadataContext, first: str, second: str) -> FamilyMetadataContext:
+    link = {"relationship_type": "same_individual", "sample_id_a": first, "sample_id_b": second}
+    return replace(context, relationship_rows=[*context.relationship_rows, link])
+
+
+@pytest.mark.parametrize("children", [("E1", "E2"), ("E1",)], ids=["both record the parents", "one records them"])
+def test_two_samples_of_one_embryo_are_one_child_of_the_basis(children: tuple[str, ...]) -> None:
+    context = _linked_as_one(_context(children=children), "E1", "E2")
+
+    assert haplotype_block_basis(context, _CALLSET)["children"] == [["E1", "E2"]]
+    # The sample that records the parents need not be the one the file holds.
+    assert haplotype_block_basis(context, ["FATHER", "MOTHER", "E2"])["children"] == [["E2"]]
+
+
+def test_where_only_the_roles_name_the_couple_everyone_else_is_a_child() -> None:
+    members = [*_MEMBERS, {"sample_id": "BLOOD2", "role": "father", "sex": "male", "clinical_status": "affected"}]
+    context = _linked_as_one(_context(members, relationship_rows=[]), "FATHER", "BLOOD2")
+
+    # BLOOD2 is the father's second sample, no child.
+    assert haplotype_block_basis(context, [*_CALLSET, "BLOOD2"])["children"] == [["E1"], ["E2"]]
+
+
+def test_of_one_parent_no_children_are_named() -> None:
+    # Without both parents no phase switch is read, so the blocks rest on no children.
+    mother_only = [row for row in _context().relationship_rows if row["role_a"] == "mother"]
+
+    assert haplotype_block_basis(_context(relationship_rows=mother_only), _CALLSET)["children"] == []
+
+
+def test_a_relative_is_no_child_of_a_couple_whose_children_the_file_does_not_hold() -> None:
+    members = [*_MEMBERS, {"sample_id": "GRANDMOTHER", "role": "mother", "sex": "female", "clinical_status": "affected"}]
+
+    assert haplotype_block_basis(_context(members), ["FATHER", "MOTHER", "GRANDMOTHER"])["children"] == []
 
 
 @pytest.mark.asyncio
@@ -177,8 +213,10 @@ def test_blocks_built_for_the_pedigree_as_it_is_are_current(now: FamilyMetadataC
         _context(_with("E1", sex=None)),
         # E2 is no longer a child of the couple.
         _context(children=("E1",)),
+        # E1 and E2 are two samples of one embryo: a parent's phase switch was read counting two.
+        _linked_as_one(_context(), "E1", "E2"),
     ],
-    ids=["a sex corrected", "a sex removed", "a child unlinked"],
+    ids=["a sex corrected", "a sex removed", "a child unlinked", "two samples linked as one embryo"],
 )
 def test_blocks_built_for_another_pedigree_are_outdated(now: FamilyMetadataContext) -> None:
     assert pgt_analysis.blocks_outdated(now, _sources(haplotype_block_basis(_context(), _CALLSET))) is True

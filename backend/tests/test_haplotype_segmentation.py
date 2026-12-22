@@ -1,7 +1,8 @@
 """The homolog a child inherited from a parent, read from its sites as the reading that
 disagrees with the fewest of them, each switch counting as ``SWITCH_PENALTY`` disagreeing
 sites (``haplotype_segmentation.homolog_segments``), the stretches that reading reads
-through (``read_through_stretches``), and the ends it leaves unread (``unread_ends``)."""
+through (``read_through_stretches``), the ends it leaves unread (``unread_ends``), and how well
+the sites bear it out (``reading_support``)."""
 
 from __future__ import annotations
 
@@ -15,8 +16,17 @@ from backend.app.services.haplotype_segmentation import (
     UNREAD_END_MIN_SITES,
     homolog_segments,
     read_through_stretches,
+    reading_support,
     unread_ends,
 )
+
+
+def test_the_support_of_a_reading_weighs_its_sites_and_its_switches() -> None:
+    clean = [0] * 300 + [1] * 300
+    assert reading_support(clean, homolog_segments(clean)) == 600 - SWITCH_PENALTY
+    # More sites, a fifth of them on the other homolog, bear their reading out less.
+    noisy = [0, 0, 0, 0, 1] * 150
+    assert reading_support(noisy, homolog_segments(noisy)) == 750 - 2 * 150
 
 
 def test_no_sites_read_no_homolog() -> None:
