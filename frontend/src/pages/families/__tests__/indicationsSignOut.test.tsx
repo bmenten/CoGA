@@ -20,6 +20,7 @@ const INDICATIONS = [
     label: 'Disorder A',
     region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 1_000, end: 2_000 },
     inheritance_model: 'AD',
+    clear_donor: null,
     members: [{ sample: 'MOTHER', role: 'mother', sex: 'female', affected: true, clinical_status: 'affected' }],
   },
   {
@@ -27,6 +28,7 @@ const INDICATIONS = [
     label: 'Disorder B',
     region_of_interest: { query: 'GENE2', label: 'GENE2', source: 'gene', chrom: 'X', start: 5_000, end: 6_000 },
     inheritance_model: 'XLR',
+    clear_donor: 'egg',
     members: [],
   },
 ];
@@ -78,7 +80,7 @@ describe('the sign-out of a PGT family’s embryo calls', () => {
     const items = within(within(dialog).getByRole('list', { name: 'Indications' })).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
       'Indication 1: Disorder A — region of interest GENE1 (7:1,000–2,000), inheritance model AD. Members and their statuses for it: MOTHER (mother, affected).',
-      'Indication 2: Disorder B — region of interest GENE2 (X:5,000–6,000), inheritance model XLR. It lists no member’s status.',
+      'Indication 2: Disorder B — region of interest GENE2 (X:5,000–6,000), inheritance model XLR. Egg donor: not a carrier, as stated on the indication. It lists no member’s status.',
     ]);
     expect(posted()[0].indications_confirmation_fingerprint).toBeUndefined();
 

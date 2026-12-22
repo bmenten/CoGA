@@ -418,6 +418,10 @@ indication, the status it asks:
 - the index: affected under AD, XLD or AR, or as a male index under XLR; a proven carrier as a female
   index under XLR.
 
+Under XLR, an indication tested for with an egg or sperm donor can state that the donor is without the
+disorder (`clear_donor`: `egg`, not a carrier, or `sperm`, unaffected). A package that states it under
+another model is refused.
+
 Under AR, when the index is the couple's affected child, the other parent is recorded as a proven
 carrier too: both parents of an affected child are obligate carriers. Validation lists each status it
 derived. A status the indication records for the member (its `members`), or, for the package's only
@@ -555,8 +559,8 @@ with the delivery.
   it again after the list showed it and its warnings changed, the approval is refused: look at
   them again.
 - **Correct…** completes or corrects what the package says, before you approve it: the project,
-  the analysis, a NIPT's pregnancy, each indication's region of interest, inheritance model, affected parent and index, each
-  member's sex, parents, **Related to**, role, clinical status, carrier status and HPO terms, and
+  the analysis, a NIPT's pregnancy, each indication's region of interest, inheritance model, egg or sperm donor (XLR), affected
+  parent and index, each member's sex, parents, **Related to**, role, clinical status, carrier status and HPO terms, and
   which datasets are in the import. Give a reason and save: the pipeline's file stays as it was, the correction is
   kept beside it on the audit trail, and the delivery is checked again at once. The list then says
   *Corrected (revision …)*, and an approval imports the package as corrected; the family's record
@@ -871,8 +875,10 @@ Paraphase results are replaced.
   run gives the same warning ahead; with no project and no existing family to look it up in, it says
   the region was not checked (`manifest_roi_not_checked`). A family that holds another analysis keeps
   its indications: a package gives them only to a family without a region, and one whose indication
-  states another locus, inheritance model, or member status or role, or an indication the family does
-  not hold, is refused before anything is written (`package_indication_conflict`). Otherwise an
+  states another locus, inheritance model, donor, or member status or role, or an indication the family
+  does not hold, is refused before anything is written (`package_indication_conflict`). A donor an
+  indication it keeps states and the package does not is named in a warning (`manifest_clear_donor_kept`):
+  check that it holds for this package's embryos. Otherwise an
   indication of the family beyond the package's is removed, with a warning the dry run gives ahead
   (`manifest_indication_removed`).
 - A dataset type CoGA does not know is an error. A missing small-variant or structural-variant dataset is

@@ -66,6 +66,7 @@ const kept = (indication: typeof INDICATION) => ({
   label: indication.label,
   roi_query: indication.roi_query,
   inheritance_model: indication.inheritance_model,
+  clear_donor: indication.clear_donor,
   members: indication.members.map(({ sample_id, clinical_status, carrier_status, carrier_type, pgt_role }) => ({
     sample_id,
     clinical_status,
@@ -91,6 +92,7 @@ describe('familyIndication', () => {
       label: '',
       roiQuery: '',
       inheritanceModel: '',
+      clearDonor: '',
       members: {
         MOTHER: { clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, pgt_role: null },
         FATHER: { clinical_status: 'unaffected', carrier_status: 'carrier', carrier_type: 'reported', pgt_role: null },
@@ -158,6 +160,7 @@ describe('familyIndication', () => {
           label: '',
           roi_query: 'GENEX',
           inheritance_model: null,
+          clear_donor: null,
           members: [
             {
               sample_id: 'FATHER',
@@ -194,6 +197,22 @@ describe('familyIndication', () => {
     ]);
   });
 
+  it('saves the donor’s status under an X-linked recessive model alone, and keeps it for the others', () => {
+    const stated = { ...SECOND, clear_donor: 'egg' as const };
+    const draft = indicationDraft([MOTHER, FATHER], stated);
+    expect(draft.clearDonor).toBe('egg');
+    const saved = (changes: Partial<typeof draft>) =>
+      indicationsWith(held(INDICATION, stated), { ...draft, ...changes }, 'p1').indications?.[1].clear_donor;
+    expect(saved({})).toBe('egg');
+    expect(saved({ clearDonor: 'sperm' })).toBe('sperm');
+    expect(saved({ clearDonor: '' })).toBeNull();
+    for (const inheritanceModel of ['', 'AD', 'AR', 'XLD', 'mitochondrial'] as const) {
+      expect(saved({ inheritanceModel })).toBeNull();
+    }
+    const other = indicationDraft([MOTHER, FATHER], INDICATION);
+    expect(indicationsWith(held(INDICATION, stated), other, 'p1').indications).toEqual([expect.anything(), kept(stated)]);
+  });
+
   it('removes an indication: the later ones move up, each with the position it had', () => {
     expect(indicationsWithout(held(INDICATION, SECOND), 1, undefined)).toEqual({
       project_id: null,
@@ -223,5 +242,8 @@ describe('familyIndication', () => {
       'FATHER1: affected, affected parent; MOTHER: proven carrier; PROBAND: unaffected, not a carrier, index; EMB1: unknown',
     );
     expect(describeIndicationStatuses({ ...indication, members: [] })).toBe('no member listed');
+    expect(describeIndicationStatuses({ ...indication, members: [member('FATHER1', {})], clear_donor: 'egg' })).toBe(
+      'FATHER1: unknown; Egg donor: not a carrier',
+    );
   });
 });

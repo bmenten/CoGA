@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PgtAnalysisOut, PgtEmbryoOut, PgtEmbryoQcVerdictOut, PgtIndicationOut } from '../apiSchema.generated';
 import { pgtAnalysis as analysis, pgtEmbryo as embryo, pgtIndication } from '../../test/pgtAnalysis';
 import {
+  donorNotReadNote,
   combinedCallBasis,
   describeQcFinding,
   describeQcSides,
@@ -82,6 +83,7 @@ describe('embryoClassificationsAt', () => {
       uninformative: false,
       noCallReason: null,
       sexDependent: null,
+      restsOnDonor: false,
       phaseCorrectionsNearRoi: [correction],
       qcVerdict: null,
       qcNotCountedReason: 'the embryo is not recorded as a child of the couple',
@@ -168,7 +170,7 @@ describe('embryoClassificationsAt', () => {
     const affected = { clinical_status: 'affected', carrier_status: null };
     const clear = { clinical_status: 'unaffected', carrier_status: 'not_carrier' };
     const unrecorded = { clinical_status: 'unknown', carrier_status: null };
-    for (const mothers of [[carrier], [null], [clear, unrecorded], [clear, carrier]]) {
+    for (const mothers of [[carrier], [clear, unrecorded], [clear, carrier]]) {
       expect(reason([x('paternal')], ['maternal'], ...mothers)).toMatch(
         /^No disease haplotype could be resolved at the ROI on the mother's side, and the recorded statuses do not rule out that the mother carries the disease, so no call can be made\.$/,
       );
@@ -185,11 +187,18 @@ describe('embryoClassificationsAt', () => {
     expect(reason([x('paternal'), x('maternal')], ['maternal'], carrier)).toMatch(
       /^This embryo has the mother's other haplotype at the ROI\. The affected members do not settle which of hers carries the disease/,
     );
-    for (const fathers of [[unrecorded], [null], [clear, unrecorded]]) {
+    for (const fathers of [[unrecorded], [clear, unrecorded]]) {
       expect(reason([x('maternal')], ['paternal'], ...fathers)).toMatch(
         /^The recorded statuses do not say whether the embryos' father is affected, and an affected relative may have his X, so no call can be made\.$/,
       );
     }
+    // No parent is recorded there: record one, or state the donor's status.
+    expect(reason([x('paternal')], ['maternal'], null)).toBe(
+      'The embryos have no mother recorded, and nothing rules out that she carries the disease, so no call can be made. Record her, or state on the indication that the egg donor is not a carrier.',
+    );
+    expect(reason([x('maternal')], ['paternal'], null)).toBe(
+      'The embryos have no father recorded, and an affected member may be him or have his X, so no call can be made. Record him, or state on the indication that the sperm donor is unaffected.',
+    );
     // Both sides open: each gives its reason.
     expect(reason([], ['paternal', 'maternal'], unrecorded)).toMatch(/^The recorded statuses do not say .* on the mother's side, /);
     // The parent is recorded as clear: the affected members' haplotypes contradict each other.
@@ -199,6 +208,66 @@ describe('embryoClassificationsAt', () => {
     expect(reason([x('maternal')], ['paternal'], clear)).toMatch(
       /^The affected members' haplotypes at the ROI on the father's side do not single out the disease haplotype/,
     );
+  });
+
+  it('says why a sperm donor stated to be unaffected still leaves a daughter without a call', () => {
+    const daughter = embryo({ call: 'uninformative', undecided_sides: ['paternal'] });
+    const stated = analysis([daughter], {
+      inheritance_model: 'XLR',
+      clear_donor: 'sperm',
+      disease_haplotypes: [{ origin: 'maternal', homolog: '0', kind: 'x-linked' }],
+    });
+    expect(classify(stated).get('E1')?.noCallReason).toBe(
+      "The X an affected female has from her father could not be compared with the sperm donor's: an embryo with the same two X's as she has may be affected too, so no call can be made.",
+    );
+  });
+
+  it("says when nothing of an egg donor's son was read", () => {
+    const unread = (sides: ('paternal' | 'maternal')[], clear_donor: PgtIndicationOut['clear_donor']) =>
+      classify(
+        analysis(
+          [
+            embryo({
+              call: 'uninformative',
+              roi_not_covered: true,
+              qc_verdict: { status: 'warning', sides, findings: [] },
+            }),
+          ],
+          { inheritance_model: 'XLR', clear_donor },
+        ),
+      ).get('E1')?.noCallReason;
+    expect(unread([], 'egg')).toBe(
+      'No haplotype of this embryo was read, at the ROI or elsewhere (missing data), so no call can be made.',
+    );
+    // Another embryo has a side to read at the ROI, and only a stated egg donor leaves a son none.
+    for (const told of [unread(['paternal'], 'egg'), unread([], null)]) {
+      expect(told).toMatch(/^This embryo's haplotype does not cover the ROI on the parental side the call needs/);
+    }
+  });
+
+  it("says a son's call rests on what the indication states of his egg donor, and of no other embryo", () => {
+    const verdict = (sides: ('paternal' | 'maternal')[]) => ({ status: 'warning' as const, sides, findings: [] });
+    const embryos = [
+      embryo({ sample: 'SON', sex: 'male', qc_verdict: verdict([]) }),
+      embryo({ sample: 'DAUGHTER', call: 'carrier', qc_verdict: verdict(['paternal']) }),
+      embryo({ sample: 'UNREAD', sex: 'male', call: 'uninformative', roi_not_covered: true, qc_verdict: verdict([]) }),
+    ];
+    const resting = (clear_donor: PgtIndicationOut['clear_donor']) =>
+      [...classify(analysis(embryos, { inheritance_model: 'XLR', clear_donor })).values()]
+        .filter(({ restsOnDonor }) => restsOnDonor)
+        .map(({ sampleId }) => sampleId);
+    expect(resting('egg')).toEqual(['SON']);
+    expect(resting('sperm')).toEqual([]);
+    expect(resting(null)).toEqual([]);
+  });
+
+  it('says when the calls do not read what the indication states of a donor', () => {
+    expect(donorNotReadNote('egg', { clear_donor: null })).toBe(
+      '“Egg donor: not a carrier” is not read: the embryos have a mother recorded, whose own statuses count.',
+    );
+    expect(donorNotReadNote('sperm', { clear_donor: null })).toMatch(/^“Sperm donor: unaffected” .* a father recorded/);
+    expect(donorNotReadNote('sperm', { clear_donor: 'sperm' })).toBeNull();
+    expect(donorNotReadNote(null, { clear_donor: null })).toBeNull();
   });
 
   it('names the affected relatives whose sex an X-linked recessive disorder needs', () => {

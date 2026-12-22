@@ -1,3 +1,4 @@
+import type { FamilyIndicationOut } from './apiSchema.generated';
 import { isAffectedMember, isCarrierStatus } from './familyMembers';
 
 export type HaplotypeLane = 'hap1' | 'hap2';
@@ -36,6 +37,8 @@ export interface HaplotypeSegmentLike {
 
 export interface HaplotypeSampleLike {
   sample: string;
+  /** Whether haplotype blocks of the sample are stored, on any chromosome. */
+  has_blocks?: boolean;
   segments: HaplotypeSegmentLike[];
 }
 
@@ -46,8 +49,13 @@ export interface HaplotypeMemberLike {
   /** Paternal for the embryos' father, maternal for their mother, as the haplotype response names
    * them (`readIndicationRisks`): a grandparent's role is father or mother too. */
   parent_side?: HaplotypeOrigin | null;
+  /** One who may be the embryos' father, where none is recorded: the father of another child of their
+   * mother, or a father by his role whom no recorded link joins to her. */
+  may_be_father?: boolean;
   /** The embryos' mother, or one of her family: one who can have no homolog of their father. */
   mothers_family?: boolean;
+  /** The embryos' donor, who has no sample (`withClearDonor`). */
+  donor?: boolean;
   affected?: boolean | null;
   sex?: string | null;
   clinical_status?: string | null;
@@ -77,9 +85,16 @@ export interface DiseaseHaplotypeModel {
   /** The sides where a homolog that is no disease haplotype may still carry the disease, as the
    * statuses are recorded: no member is called clear there. */
   undecidedSides: readonly HaplotypeOrigin[];
+  /** The side of a donor stated to be without the disease (`withClearDonor`). */
+  clearDonorSide: HaplotypeOrigin | null;
 }
 
+/** The embryos' donor an X-linked recessive indication states to be without its disease: an egg donor
+ * who is not a carrier, or a sperm donor who is unaffected. */
+export type ClearDonor = NonNullable<FamilyIndicationOut['clear_donor']>;
+
 const SIDES: readonly HaplotypeOrigin[] = ['paternal', 'maternal'];
+const DONOR_SIDES: Record<ClearDonor, HaplotypeOrigin> = { egg: 'maternal', sperm: 'paternal' };
 
 export const normalizeHaplotypeChrom = (chrom?: string | null): string =>
   String(chrom || '')
@@ -308,6 +323,8 @@ const coversRegionOnSide = (
   return false;
 };
 
+const isEmbryo = (member: HaplotypeMemberLike): boolean => normalizeRole(member.role) === 'embryo';
+
 /** The one X a male member has, as the colouring labels it: his mother's, or, for the father
  * himself, the family's paternal side. */
 const maleXOrigin = (member: HaplotypeMemberLike): HaplotypeOrigin =>
@@ -400,6 +417,20 @@ const embryosParent = <Member extends Pick<HaplotypeMemberLike, 'parent_side'>>(
 ): Member[] =>
   members.filter((member) => member.parent_side === origin);
 
+/** The members the rules read: with them, as the embryos' parent on that side, the donor the
+ * indication states to be without the disease (`with_clear_donor` in pgt_embryo_calls.py). None where
+ * a parent is recorded there. */
+export const withClearDonor = <Member extends Pick<HaplotypeMemberLike, 'parent_side'>>(
+  members: readonly Member[],
+  clearDonor: ClearDonor | null,
+): (Member | HaplotypeMemberLike)[] =>
+  !clearDonor || embryosParent(members, DONOR_SIDES[clearDonor]).length
+    ? [...members]
+    : [
+        ...members,
+        { sample_id: '', parent_side: DONOR_SIDES[clearDonor], carrier_status: 'not_carrier', donor: true },
+      ];
+
 type StatusLike = Omit<HaplotypeMemberLike, 'sample_id' | 'person_id'>;
 
 /** A member told by its person, or by its sample where that is the only one of its person. */
@@ -475,6 +506,21 @@ const recessiveReaders = (
   return affectedOfSex(members, 'female');
 };
 
+/** X-linked recessive: whether the X of the embryos' father, which no member tells, may be a disease
+ * haplotype. An affected female who is not of the mother's family may have it, and a man with the
+ * disease on his may be him (`may_be_father`). Of a father recorded as without the disease, only
+ * where the disease haplotype is read from her (`readers`): an embryo with the same two X's as she
+ * has is at risk whatever his status. */
+const mayHaveARiskX = (members: HaplotypeMemberLike[], readers: HaplotypeMemberLike[]): boolean => {
+  const suspects = isRecordedClear(members, 'paternal')
+    ? readers
+    : [
+        ...affectedOfSex(members, 'female'),
+        ...members.filter((man) => man.may_be_father && hasTheDiseaseOnAnX(man)),
+      ];
+  return suspects.some((suspect) => !suspect.mothers_family);
+};
+
 /** X-linked recessive: whether a side is undecided, but for that of a father with the disease on his
  * X, given the members read there (`recessiveReaders`) and the disease haplotype they show (null:
  * none). */
@@ -495,20 +541,21 @@ const isXUndecided = (
   ) {
     return true;
   }
+  // The father has one X: with the disease haplotype read on it there is no other.
+  if (origin === 'paternal') return !homolog && mayHaveARiskX(members, readers);
   if (isRecordedClear(members, origin)) return false;
-  if (origin === 'paternal') {
-    // He has one X: with the disease haplotype read on it there is no other. An affected female may
-    // have it, unless she is of the mother's family.
-    return !homolog && affectedOfSex(members, 'female').some((female) => !female.mothers_family);
-  }
-  // Her other X, unless an affected male shows which of hers carries the disease, or a daughter who
-  // cannot have it from the father, and no such daughter shows the other one. Any other affected
-  // female may have it on the X she does not share with her.
+  // Her other X, unless an affected male shows which of hers carries the disease, or a daughter of the
+  // couple who cannot have it from the father, and no such daughter shows the other one, nor any child
+  // of hers who may be his. An affected female of her family may have it on the X she does not share
+  // with her.
   const daughters = isRecordedClear(members, 'paternal')
-    ? affectedOfSex(members, 'female').filter((female) => carriesBothSides(female, segmentsBySample, region))
+    ? affectedOfSex(members, 'female').filter((female) => !female.mothers_family)
     : [];
+  const told =
+    affectedOfSex(readers, 'male').length > 0 ||
+    daughters.some((daughter) => carriesBothSides(daughter, segmentsBySample, region));
   return (
-    !(daughters.length || affectedOfSex(readers, 'male').length) ||
+    !told ||
     daughters.some((daughter) =>
       [...carriedSignatureKeysForMember(daughter, segmentsBySample, region, origin)].some((key) => key !== homolog),
     )
@@ -617,6 +664,7 @@ export const inferDiseaseHaplotypes = ({
     signatures,
     informative: signatures.length > 0,
     undecidedSides,
+    clearDonorSide: members.find((member) => member.donor)?.parent_side ?? null,
   };
 };
 
@@ -650,6 +698,24 @@ export interface HaplotypeRiskAssessment {
   undecidedSides: readonly HaplotypeOrigin[];
 }
 
+/** The side a male with one X at the region is read on: his mother's, or none for an embryo whose
+ * mother is a donor stated not to be a carrier. Null for a member with two: only a male whose blocks
+ * over the region are all one-copy has one, or, where he has none there, whose family's are. */
+const readOneXSides = (
+  model: DiseaseHaplotypeModel,
+  member: HaplotypeMemberLike,
+  segmentsBySample: Map<string, HaplotypeSegmentLike[]>,
+  region: HaplotypeRiskRegion,
+): HaplotypeOrigin[] | null => {
+  const atRegion = (segments: HaplotypeSegmentLike[]) =>
+    segments.filter((segment) => segmentOverlapsRegion(segment, region));
+  const own = atRegion(segmentsBySample.get(member.sample_id) || []);
+  const read = own.length ? own : atRegion([...segmentsBySample.values()].flat());
+  if (!read.length || !read.every((segment) => isMaleWithOneX(member, segment, region.chr))) return null;
+  const origin = maleXOrigin(member);
+  return isEmbryo(member) && origin === model.clearDonorSide ? [] : [origin];
+};
+
 /**
  * The member's risk state at the region, and whether an uninformative call is down to the
  * member's own missing data there.
@@ -663,7 +729,9 @@ export interface HaplotypeRiskAssessment {
  * On an undecided side (`undecidedSides`) no homolog is known to be clear, so a call that needs
  * one is uninformative too. The sides a call needs are those a risk haplotype was resolved on and
  * the undecided ones; a male is called on his one X where all his blocks over the region are
- * one-copy (outside the PARs), since a son cannot inherit his father's X.
+ * one-copy (outside the PARs), since a son cannot inherit his father's X. The one X of an egg
+ * donor's son, where she is stated not to be a carrier, needs nothing seen: no block names it, and
+ * his blocks elsewhere (`has_blocks`) tell that he was read.
  * In a PAR he has both copies and is called like any other member.
  *
  * X-linked recessive with the sex not recorded, the member is called both as a son and as a
@@ -710,11 +778,7 @@ export const assessSampleHaplotypeRisk = ({
   const segmentsBySample = buildSegmentMap(samples);
   const homologs = homologsInRegion(member, segmentsBySample, region);
   const carried = new Set(homologs.map(({ signature }) => signatureKey(signature)));
-  const blocksAtRegion = (segmentsBySample.get(member.sample_id) || []).filter((segment) =>
-    segmentOverlapsRegion(segment, region),
-  );
-  const oneXAtRegion =
-    blocksAtRegion.length > 0 && blocksAtRegion.every((segment) => isMaleWithOneX(member, segment, region.chr));
+  const oneXSides = readOneXSides(model, member, segmentsBySample, region);
   // The sides the call needs: under a recessive model both; else a male's one X (his mother's,
   // whatever his father has), or the sides with a disease haplotype and the undecided ones. A side
   // with neither (an unaffected father's X under X-linked recessive) is not at risk: the owner's
@@ -722,7 +786,7 @@ export const assessSampleHaplotypeRisk = ({
   // REQ-PGT-005).
   let sides: readonly HaplotypeOrigin[];
   if (model.mode === 'recessive') sides = SIDES;
-  else if (oneXAtRegion) sides = [maleXOrigin(member)];
+  else if (oneXSides) sides = oneXSides;
   else sides = [...model.signatures.map(({ origin }) => origin), ...model.undecidedSides];
   const carriedOn = new Set(
     model.signatures.filter((signature) => carried.has(signatureKey(signature))).map(({ origin }) => origin),
@@ -731,6 +795,11 @@ export const assessSampleHaplotypeRisk = ({
   const bothNeeded =
     model.mode === 'recessive' || (model.mode === 'x_linked_recessive' && normalizeSex(member.sex) !== 'male');
   if (carriedOn.size >= (bothNeeded ? 2 : 1)) return call('affected_or_at_risk');
+  if (!sides.length) {
+    // The son of an egg donor without the disease: no block names his X.
+    const read = samples.some(({ sample, has_blocks }) => sample === member.sample_id && has_blocks);
+    return read ? call('unaffected_non_carrier') : { ...call('uninformative'), roiNotCovered: true };
+  }
   // Otherwise the member must be seen clear on the sides left.
   const clearSides = sides.filter((side) => !carriedOn.has(side));
   const covered = new Set(clearSides.filter((side) => coversRegionOnSide(homologs, region, side)));
@@ -756,4 +825,5 @@ export const defaultDiseaseHaplotypeModel = (inheritanceModel?: string | null): 
   signatures: [],
   informative: false,
   undecidedSides: [],
+  clearDonorSide: null,
 });
