@@ -1,19 +1,30 @@
 import type { ApiFamilyMember } from '../../lib/apiTypes';
-import { INHERITANCE_MODELS, type IndicationDraft, type IndicationMemberStatuses } from '../../lib/familyIndication';
+import {
+  CLEAR_DONOR_LABELS,
+  INHERITANCE_MODELS,
+  takesClearDonor,
+  type IndicationDraft,
+  type IndicationMemberStatuses,
+} from '../../lib/familyIndication';
 
 const PGT_ROLE_LABELS: Record<NonNullable<IndicationMemberStatuses['pgt_role']>, string> = {
   affected_parent: 'Affected parent',
   index: 'Index',
 };
 
+export const CLEAR_DONOR_NOTE =
+  'A donor is no member of the family. State one only from the donor’s own record: where the embryos have no parent recorded on that side, their calls then take that parent as free of this disorder. A recorded parent’s own status counts instead.';
+
 /**
  * The form of one indication (`FamilyIndicationCard`): its label, region of interest and
- * inheritance model side by side, each named above its field, then each member's statuses for its
- * disorder and role in its PGT analysis. A label left blank is the region's gene once saved.
+ * inheritance model side by side, each named above its field, with the embryos' donor under a model
+ * that takes one, then each member's statuses for its disorder and role in its PGT analysis. A label
+ * left blank is the region's gene once saved.
  */
 export default function IndicationEditForm({
   draft,
   members,
+  hasEmbryos,
   busy,
   canSave,
   onChange,
@@ -22,6 +33,7 @@ export default function IndicationEditForm({
 }: {
   draft: IndicationDraft;
   members: ApiFamilyMember[];
+  hasEmbryos: boolean;
   busy: boolean;
   /** False while a confirmation the save needs is not given. */
   canSave: boolean;
@@ -31,6 +43,8 @@ export default function IndicationEditForm({
 }) {
   const setMember = (sampleId: string, change: Partial<IndicationMemberStatuses>) =>
     onChange({ ...draft, members: { ...draft.members, [sampleId]: { ...draft.members[sampleId], ...change } } });
+  // A donor is the embryos'; one a package stated for a family without them is shown until it is cleared.
+  const takesDonor = (hasEmbryos || draft.clearDonor !== '') && takesClearDonor(draft.inheritanceModel);
 
   return (
     <>
@@ -75,7 +89,26 @@ export default function IndicationEditForm({
             ))}
           </select>
         </label>
+        {takesDonor && (
+          <label className="field-label">
+            Egg or sperm donor
+            <select
+              value={draft.clearDonor}
+              onChange={(e) => onChange({ ...draft, clearDonor: e.target.value as IndicationDraft['clearDonor'] })}
+              disabled={busy}
+              aria-label="Egg or sperm donor"
+            >
+              <option value="">Nothing stated</option>
+              {Object.entries(CLEAR_DONOR_LABELS).map(([donor, label]) => (
+                <option key={donor} value={donor}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
+      {takesDonor && <p className="status-note">{CLEAR_DONOR_NOTE}</p>}
       <span className="field-label">{"Each member's statuses for this indication's disorder"}</span>
       <div className="data-table-shell data-table-shell--fit">
         <table>
