@@ -76,6 +76,7 @@ export const toSmallVariantForAcmg = (
     effect: variant.annotation.consequence ?? null,
     gnomad_af: variant.annotation.gnomad_af ?? null,
     review: variant.review ?? null,
+    earlier_classifications: variant.earlier_classifications,
     priority: null,
     genotypes: Object.values(variant.calls).map((call) => ({
       sample: call.sample,

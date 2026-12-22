@@ -43,6 +43,22 @@ structural-variant cards fold alike; a folded SV card shows its locus and caller
   until someone changes it: adding a tag or a class does not make it theirs.
 - **Report** puts the variant in the family report.
 
+### Classified before in CoGA
+
+A small variant that another review in CoGA classifies says so on its card, in the review dialog and in
+the ACMG dialog: each class, with how many reviews give it. Open the line to see the newest of them, with
+the family, the date, the points, the criteria, the note, and whether the class is signed. *Changed since
+signed* means that the review has another class now than its latest signed version.
+
+- It counts the reviews of the families in your own projects on the same reference assembly, and those
+  you made of this family in another of its analyses. A review in a project you cannot open is not shown
+  and not mentioned, so a variant without the line can still be classified elsewhere in the laboratory.
+- The variant is found by its alleles, also when the other VCF writes them in another form.
+- Another family's class is not evidence of its own: read why it was given before you rely on it.
+- When you give the variant another class than one of those reviews, the dialog shows the difference and
+  asks for a short reason. The reason goes to the clinical audit trail with your classification. You can
+  save without one.
+
 ### ACMG classify
 
 **ACMG classify** opens a dialog that pre-evaluates the ACMG/AMP criteria from the variant, the gene and
@@ -54,6 +70,11 @@ the family genotypes, and scores them on the ClinGen points scale.
 - Some criteria are never applied together, such as PS2 and PM6, or PVS1 and PP3. Checking one
   unchecks the other, which then shows **⊘**; hover it for the reason. PM1 and PP3 together count at
   most Strong: setting one lowers the other to fit.
+- A criterion marked **↺** was applied to this variant in another review in CoGA. It opens with that
+  review's strength and evidence but unchecked: hover it to see whose it is, and check it when it holds
+  here too. Only criteria about the variant itself that an analyst judges are offered so: PS1, PS3, PS4,
+  PM1, PM5, BS3, BP1 and BP3. De novo, segregation, in-trans and phenotype criteria belong to one family
+  and are never taken over.
 - A de novo variant is **PS2** where the Sample QC confirms the proband's parents, and **PM6** where it
   does not. Its strength follows ClinGen's de novo points: how specific the proband's phenotype is for
   the gene, from the gene–phenotype match score.

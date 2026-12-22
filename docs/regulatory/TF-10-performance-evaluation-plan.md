@@ -340,6 +340,8 @@ pull request updates this list only when it adds clinical behaviour that no area
     for an intronic variant at or beyond +7 / −21 of the splice sites.
   - Criteria never applied together (PS2 and PM6, PVS1 and PP3, …): the dialog keeps one, the
     server refuses both; PM1 and PP3 together at most Strong.
+  - The classes other reviews in CoGA give a small variant: the same alleles found across
+    families, only of the reader's projects, and their variant-level criteria offered unchecked.
   - Classifications that reopen with their saved criteria; CNV classifications preserved by
     review edits.
   - The prioritised ranking and its cache keys.

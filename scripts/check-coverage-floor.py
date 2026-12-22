@@ -377,6 +377,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # (93.1 and 100.0 measured locally: a ClinVar release's load, whose job rows, release and
     # partitions the smoke job's real Postgres and ClickHouse run)
     "backend/app/services/clinvar_load_jobs.py": 90.0,
+    # (100.0 measured locally: how other reviews classify a variant, whose two reads the smoke
+    # job's real Postgres runs)
+    "backend/app/services/earlier_classifications.py": 97.0,
     # (95.2 measured locally: the current gene penetrance list as the variant list, the ranking
     # and the manifest read it, on the smoke job's real Postgres)
     "backend/app/services/gene_penetrance.py": 92.0,

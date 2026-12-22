@@ -17,6 +17,7 @@ export {
 export { computeClassification, selectionPoints, vusTierForPoints } from './score';
 export { deNovoPhenotypeTier, deNovoStrength, evaluateAcmg, type AcmgVariantInput } from './evaluate';
 export { evaluateMitoAcmg } from './evaluateMito';
+export { earlierCriteriaOf, offerEarlierCriteria, type EarlierCriteria } from './earlierCriteria';
 export {
   parentageFromSampleQc,
   parentLinksFromRelationships,

@@ -50,6 +50,7 @@ def stub_mtdna_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(mitochondrial_analysis, "clinvar_coga_read", no_release)
     monkeypatch.setattr(mitochondrial_analysis, "get_small_variant_review_map", no_reviews)
+    monkeypatch.setattr(mitochondrial_analysis, "earlier_small_variant_classifications", no_reviews)
     monkeypatch.setattr(mitochondrial_analysis, "resolve_analysis_qc_thresholds", no_limits)
     monkeypatch.setattr(mitochondrial_analysis, "_coverage_by_sample", no_coverage)
 

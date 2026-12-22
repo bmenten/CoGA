@@ -42,8 +42,8 @@ async def _shared(session, family_uuid: str, variant_id: str, tags: list[str]) -
     metadata = {tag: {"updated_by": "analyst-b", "updated_at": "2026-11-01T09:00:00+00:00"} for tag in tags}
     await session.execute(
         text(
-            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, tags, tag_metadata, updated_by) "
-            "VALUES (CAST(:f AS uuid), '', :v, CAST(:t AS jsonb), CAST(:m AS jsonb), 'analyst-b')"
+            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, tags, tag_metadata, updated_by) "
+            "VALUES (CAST(:f AS uuid), '', :v, :v, CAST(:t AS jsonb), CAST(:m AS jsonb), 'analyst-b')"
         ),
         {"f": family_uuid, "v": variant_id, "t": json.dumps(tags), "m": json.dumps(metadata)},
     )
@@ -142,8 +142,8 @@ def test_each_analysis_keeps_and_reads_its_own_review(monkeypatch) -> None:
                 with pytest.raises(IntegrityError):
                     await s.execute(
                         text(
-                            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) "
-                            "VALUES (CAST(:f AS uuid), :a, :v, 'x')"
+                            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) "
+                            "VALUES (CAST(:f AS uuid), :a, :v, :v, 'x')"
                         ),
                         {"f": family_uuid, "a": LR, "v": B},
                     )
@@ -209,15 +209,15 @@ def test_the_explorer_reads_every_review_in_effect_in_an_analysis_of_its_family(
                 ):
                     await s.execute(
                         text(
-                            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) "
-                            "VALUES (CAST(:f AS uuid), :a, :v, 'x')"
+                            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) "
+                            "VALUES (CAST(:f AS uuid), :a, :v, :v, 'x')"
                         ),
                         {"f": family_uuid, "a": analysis, "v": variant_id},
                     )
                 await s.execute(
                     text(
-                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) "
-                        "VALUES (CAST(:f AS uuid), '', :v, 'x')"
+                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) "
+                        "VALUES (CAST(:f AS uuid), '', :v, :v, 'x')"
                     ),
                     {"f": none_held, "v": A},
                 )

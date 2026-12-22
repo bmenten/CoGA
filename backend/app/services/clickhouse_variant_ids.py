@@ -277,6 +277,21 @@ def record_allele_keys(assembly_name: str, chrom: str, pos: int, ref: str, alt: 
     ]
 
 
+def record_alleles(variant_id: str) -> str:
+    """The alleles of a small variant, from its ID (:func:`build_small_variant_id`), as one text:
+    each ALT in its minimal form (:func:`minimal_allele_id`), sorted. Two spellings of one
+    variant (``1-100-AT-ATT`` and ``1-100-A-AT``) share it, and a record of several ALTs
+    shares it with a record of the same ALTs alone. The ID itself for a variant whose ID names no
+    locus or whose ALTs are not all sequences of bases."""
+    parts = variant_id.split("-")
+    if len(parts) != 4 or not parts[1].isdigit():
+        return variant_id
+    chrom, pos, ref, alts = parts
+    alleles = [minimal_allele_id(chrom, int(pos), ref, alt) for alt in alts.split(",")]
+    named = sorted(allele for allele in alleles if allele is not None)
+    return ",".join(named) if len(named) == len(alleles) else variant_id
+
+
 def structural_variant_key(
     assembly_name: str, family_uuid: str, variant_id: str, *, source: str
 ) -> int:

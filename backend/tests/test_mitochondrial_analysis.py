@@ -63,7 +63,11 @@ def _stub_review_map(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     async def fake_review_map(_session, *, family_uuid, variant_ids, scope):
         return {vid: reviews[vid] for vid in variant_ids if vid in reviews}
 
+    async def no_other_reviews(_session, *, context, variant_ids):
+        return {}
+
     monkeypatch.setattr(mitochondrial_analysis, "get_small_variant_review_map", fake_review_map)
+    monkeypatch.setattr(mitochondrial_analysis, "earlier_small_variant_classifications", no_other_reviews)
     return reviews
 
 

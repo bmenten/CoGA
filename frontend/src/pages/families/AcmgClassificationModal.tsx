@@ -5,29 +5,28 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import {
   ACMG_CRITERIA_BY_CODE,
-  BENIGN_CRITERIA,
-  PATHOGENIC_CRITERIA,
-  STRENGTH_LABELS,
   buildInitialSelections,
   computeClassification,
   evaluateAcmg,
   evaluateMitoAcmg,
-  capsOf,
-  criteriaBlocking,
   exclusivePartners,
+  earlierCriteriaOf,
   fitCappedCriteria,
+  offerEarlierCriteria,
   parentageFromSampleQc,
   parentLinksFromRelationships,
   personOfSamples,
   type AcmgCriterionCode,
-  type AcmgCriterionDef,
   type AcmgGeneContext,
   type AcmgSelection,
   type AcmgStrength,
   type AcmgVariantInput,
 } from '../../lib/acmg';
+import AcmgCriteriaGrid from './AcmgCriteriaGrid';
 import AcmgEvidencePanel from './AcmgEvidencePanel';
 import AcmgScaleBar from './AcmgScaleBar';
+import ClassDifferenceReason from './ClassDifferenceReason';
+import EarlierClassifications from './EarlierClassifications';
 import {
   buildLiteraturePubmedHref,
   buildSmallVariantExternalLinks,
@@ -47,6 +46,7 @@ import {
   ACMG_AUTO_MANAGED_TAG_KEYS,
   ACMG_VUS_TIER_TAG_BY_TIER,
   getTagDefinitionMap,
+  normalizeReviewClassification,
   normalizeTagKeys,
   sortTagDefinitions,
   tagDefinitionLabel,
@@ -114,6 +114,7 @@ export type AcmgModalVariant = AcmgVariantInput &
       | 'spliceai_dp_dl'
       | 'alpha_missense_pathogenicity'
       | 'internal_cohort'
+      | 'earlier_classifications'
     >
   >;
 
@@ -204,6 +205,7 @@ export default function AcmgClassificationModal({
   // map renders as an unaccepted default; toggling/strength-editing upserts it.
   const [selections, setSelections] = useState<Record<string, AcmgSelection>>({});
   const [note, setNote] = useState('');
+  const [differenceReason, setDifferenceReason] = useState('');
   // Manually-managed review tags (collaboration / custom / secondary finding).
   // The computed acmg_class_* tag is derived from the criteria and excluded here.
   const [reviewTags, setReviewTags] = useState<string[]>([]);
@@ -394,6 +396,13 @@ export default function AcmgClassificationModal({
     return links;
   }, [variant, speciesName, assemblyName, assemblyVersion, probandHpo.labels]);
 
+  // The criteria about the variant itself that CoGA's other reviews of it applied: offered
+  // unchecked, for the analyst to confirm.
+  const usedBefore = useMemo(
+    () => earlierCriteriaOf(variant.earlier_classifications?.reviews ?? []),
+    [variant.earlier_classifications],
+  );
+
   // (Re)seed selections when the variant changes or gene/HPO context arrives — but only
   // until the analyst edits this variant (see the refs above), so late-resolving
   // gene/HPO queries refine the suggestions without discarding in-progress work.
@@ -420,30 +429,18 @@ export default function AcmgClassificationModal({
       variant.chr === 'MT' && variant.mito
         ? evaluateMitoAcmg(variant, variant.mito, geneContext, phenotypeContext)
         : evaluateAcmg(variant, geneContext, phenotypeContext, familyContext);
-    const initial = buildInitialSelections(suggestions, savedSelections(variant.review?.acmg));
+    const saved = savedSelections(variant.review?.acmg);
+    const initial = offerEarlierCriteria(buildInitialSelections(suggestions, saved), usedBefore, saved);
     setSelections(Object.fromEntries(initial.map((s) => [s.code, s])));
     setNote(variant.review?.note ?? '');
     const autoKeys = ACMG_AUTO_MANAGED_TAG_KEYS as readonly string[];
     setReviewTags((variant.review?.tags ?? []).filter((tag) => !autoKeys.includes(tag)));
-  }, [variant, geneContext, familyContext, probandHpo, rankedPhenotypeScore, genePhenotypeScore]);
+  }, [variant, geneContext, familyContext, probandHpo, rankedPhenotypeScore, genePhenotypeScore, usedBefore]);
 
   const selectionList = useMemo(() => Object.values(selections), [selections]);
   const classification = useMemo(() => computeClassification(selectionList), [selectionList]);
-
-  // Custom hover tooltip (native title only yields a help cursor here).
-  const [tip, setTip] = useState<TipState | null>(null);
-  const showTip = (def: AcmgCriterionDef, selection: AcmgSelection | undefined, el: HTMLElement) => {
-    const rect = el.getBoundingClientRect();
-    const below = rect.top < window.innerHeight / 2;
-    setTip({
-      def,
-      selection,
-      left: Math.min(rect.left, window.innerWidth - 340),
-      top: below ? rect.bottom + 6 : rect.top - 6,
-      below,
-    });
-  };
-  const hideTip = () => setTip(null);
+  // The class the save gives the variant: none without a checked criterion.
+  const nextClass = selectionList.some((selection) => selection.accepted) ? classification.label : '';
 
   // Checking a criterion unchecks the ones never applied together with it
   // (EXCLUSIVE_CRITERIA): PS2 unchecks PM6, PM6 unchecks PS2. Checking or strengthening one of a
@@ -476,7 +473,6 @@ export default function AcmgClassificationModal({
   };
 
   const handleSave = async () => {
-    const accepted = selectionList.filter((s) => s.accepted);
     const criteria = selectionList
       .filter((s) => s.accepted || s.autoSuggested)
       .map((s) => ({
@@ -501,12 +497,13 @@ export default function AcmgClassificationModal({
     const autoTags = classification.vusTier
       ? [classification.classKey, ACMG_VUS_TIER_TAG_BY_TIER[classification.vusTier]]
       : [classification.classKey];
-    const tags = accepted.length
+    const tags = nextClass
       ? normalizeTagKeys([...reviewTags, ...autoTags])
       : normalizeTagKeys(reviewTags);
 
     const payload: SmallVariantReviewSavePayload = {
-      classification: accepted.length ? classification.label : undefined,
+      classification: nextClass || undefined,
+      class_difference_reason: differenceReason.trim() || undefined,
       tags,
       note: note.trim() || undefined,
       acmg,
@@ -628,12 +625,15 @@ export default function AcmgClassificationModal({
             Auto-evaluated from the variant, trio and gene data:
             <span className="acmg-key acmg-key--applied"> checked</span> = data supports it,
             <span className="acmg-key acmg-key--consider"> ●</span> = consider,
+            <span className="acmg-key acmg-key--before"> ↺</span> = used before for this variant,
             <span className="acmg-key acmg-key--against"> ✕</span> = data argues against,
             <span className="acmg-key acmg-key--na"> n/a</span> = unlikely for this variant type,
             <span className="acmg-key acmg-key--excluded"> ⊘</span> = not combined with a checked criterion
             (checking it unchecks the other; PM1 and PP3 together count at most Strong).
             All of them can be overridden; hover a criterion for its evidence.
           </p>
+
+          <EarlierClassifications earlier={variant.earlier_classifications} open />
 
           <AcmgEvidencePanel
             variant={variant}
@@ -644,18 +644,7 @@ export default function AcmgClassificationModal({
             genePhenotypeScore={rankedPhenotypeScore === null ? genePhenotypeScore : undefined}
           />
 
-          <div className="acmg-family-grid">
-            {FAMILY_GROUPS.map((group) => (
-              <FamilyGroup
-                key={group.family}
-                group={group}
-                selections={selections}
-                onToggle={upsert}
-                onShowTip={showTip}
-                onHideTip={hideTip}
-              />
-            ))}
-          </div>
+          <AcmgCriteriaGrid selections={selections} usedBefore={usedBefore} onToggle={upsert} />
 
           {editableTagDefinitions.length ? (
             <div className="acmg-modal-tags">
@@ -695,6 +684,16 @@ export default function AcmgClassificationModal({
             rows={3}
             placeholder="Classification rationale / note"
           />
+          <ClassDifferenceReason
+            earlier={variant.earlier_classifications}
+            shownClass={normalizeReviewClassification(variant.review?.classification, variant.review?.tags)}
+            nextClass={nextClass}
+            reason={differenceReason}
+            onChange={(reason) => {
+              markEdited();
+              setDifferenceReason(reason);
+            }}
+          />
         </div>
 
         {readOnly ? <ReadOnlyNote /> : null}
@@ -722,206 +721,6 @@ export default function AcmgClassificationModal({
           </button>
         </div>
       </div>
-
-      {tip ? (
-        <div
-          className="acmg-tooltip"
-          role="tooltip"
-          style={
-            tip.below
-              ? { left: tip.left, top: tip.top }
-              : { left: tip.left, bottom: window.innerHeight - tip.top }
-          }
-        >
-          <p className="acmg-tooltip-title">
-            {tip.def.code} · {tip.def.name}
-          </p>
-          <p className="acmg-tooltip-body">{tip.selection?.evidence ?? tip.def.description}</p>
-          {tip.selection?.contraindicated ? (
-            <p className="acmg-tooltip-against">Data argues against applying this criterion.</p>
-          ) : null}
-          {exclusivePartners(tip.def.code).map((partner) => (
-            <p key={partner.code} className="acmg-tooltip-exclusive">
-              Not combined with {partner.code}: {partner.reason}.
-            </p>
-          ))}
-          {capsOf(tip.def.code).map((cap) => (
-            <p key={cap.codes.join('+')} className="acmg-tooltip-exclusive">
-              Capped with {cap.codes.filter((code) => code !== tip.def.code).join(', ')}: {cap.reason}.
-            </p>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-// Tooltip state for the custom hover popover.
-type TipState = {
-  def: AcmgCriterionDef;
-  selection?: AcmgSelection;
-  left: number;
-  top: number;
-  below: boolean;
-};
-
-// Tier label per ACMG code family (PVS/PS/PM/PP, BA/BS/BP).
-const TIER_LABELS: Record<string, string> = {
-  PVS: 'Very strong',
-  PS: 'Strong',
-  PM: 'Moderate',
-  PP: 'Supporting',
-  BA: 'Stand-alone',
-  BS: 'Strong',
-  BP: 'Supporting',
-};
-
-const codeFamily = (code: string): string => code.replace(/[0-9].*$/, '');
-
-type FamilyGroupDef = {
-  family: string;
-  direction: 'pathogenic' | 'benign';
-  items: AcmgCriterionDef[];
-};
-
-function groupFamilies(criteria: AcmgCriterionDef[]): FamilyGroupDef[] {
-  const groups: FamilyGroupDef[] = [];
-  for (const def of criteria) {
-    const family = codeFamily(def.code);
-    const last = groups[groups.length - 1];
-    if (last && last.family === family) {
-      last.items.push(def);
-    } else {
-      groups.push({ family, direction: def.direction, items: [def] });
-    }
-  }
-  return groups;
-}
-
-// One column per ACMG code family, ordered left→right to mirror the green→red
-// scale: benign (BA, BS, BP) on the left, then pathogenic from weakest to
-// strongest (PP, PM, PS, PVS) so very-strong pathogenic sits on the far right.
-function buildFamilyGroups(): FamilyGroupDef[] {
-  const benign = groupFamilies(BENIGN_CRITERIA); // BA, BS, BP
-  const pathogenic = groupFamilies(PATHOGENIC_CRITERIA).reverse(); // PP, PM, PS, PVS
-  return [...benign, ...pathogenic];
-}
-
-const FAMILY_GROUPS = buildFamilyGroups();
-
-type FamilyGroupProps = {
-  group: FamilyGroupDef;
-  selections: Record<string, AcmgSelection>;
-  onToggle: (code: AcmgCriterionCode, patch: Partial<AcmgSelection>) => void;
-  onShowTip: (def: AcmgCriterionDef, selection: AcmgSelection | undefined, el: HTMLElement) => void;
-  onHideTip: () => void;
-};
-
-function FamilyGroup({ group, selections, onToggle, onShowTip, onHideTip }: FamilyGroupProps) {
-  return (
-    <div className={`acmg-family acmg-family--${group.direction}`}>
-      <div className="acmg-tier-label">
-        {group.family} · {TIER_LABELS[group.family] ?? ''}
-      </div>
-      <div className="acmg-criteria-list">
-        {group.items.map((def) => (
-          <CriterionRow
-            key={def.code}
-            def={def}
-            selection={selections[def.code]}
-            excludedBy={criteriaBlocking(def.code, selections)}
-            onToggle={onToggle}
-            onShowTip={onShowTip}
-            onHideTip={onHideTip}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-type CriterionRowProps = {
-  def: AcmgCriterionDef;
-  selection?: AcmgSelection;
-  // The checked criteria never applied together with this one, or that leave it no strength
-  // within a cap.
-  excludedBy: AcmgCriterionCode[];
-  onToggle: (code: AcmgCriterionCode, patch: Partial<AcmgSelection>) => void;
-  onShowTip: (def: AcmgCriterionDef, selection: AcmgSelection | undefined, el: HTMLElement) => void;
-  onHideTip: () => void;
-};
-
-function CriterionRow({ def, selection, excludedBy, onToggle, onShowTip, onHideTip }: CriterionRowProps) {
-  const accepted = selection?.accepted ?? false;
-  const strength = selection?.strength ?? def.defaultStrength;
-  const suggested = (selection?.autoSuggested ?? false) && !accepted;
-  const contraindicated = selection?.contraindicated ?? false;
-  // Ruled out by the variant class — greyed as a hint, but still overridable.
-  const notApplicable = (selection?.notApplicable ?? false) && !accepted;
-  // Unchecked while a criterion it is never combined with is checked: checking it swaps them.
-  // A criterion the data rules out or argues against keeps that mark.
-  const excluded = !accepted && !notApplicable && !contraindicated && excludedBy.length > 0;
-
-  return (
-    <div
-      className={[
-        'acmg-criterion',
-        def.direction === 'benign' ? 'acmg-criterion--benign' : '',
-        accepted ? 'acmg-criterion--accepted' : '',
-        suggested ? 'acmg-criterion--suggested' : '',
-        contraindicated && !accepted ? 'acmg-criterion--against' : '',
-        notApplicable ? 'acmg-criterion--na' : '',
-        excluded ? 'acmg-criterion--excluded' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
-      onMouseEnter={(event) => onShowTip(def, selection, event.currentTarget)}
-      onMouseLeave={onHideTip}
-    >
-      <label className="analysis-checkbox">
-        <input
-          type="checkbox"
-          checked={accepted}
-          aria-label={`${def.code}: ${def.name}`}
-          onChange={(event) => onToggle(def.code, { accepted: event.target.checked })}
-          onFocus={(event) => onShowTip(def, selection, event.currentTarget.closest('.acmg-criterion') as HTMLElement)}
-          onBlur={onHideTip}
-        />
-      </label>
-      <span className="acmg-criterion-code">{def.code}</span>
-      {accepted ? null : excluded ? (
-        <span
-          className="acmg-criterion-flag acmg-criterion-flag--excluded"
-          aria-label={`Not combined with ${excludedBy.join(', ')}`}
-        >
-          ⊘
-        </span>
-      ) : suggested && !contraindicated && !notApplicable ? (
-        <span className="acmg-criterion-flag acmg-criterion-flag--consider" aria-label="Consider">
-          ●
-        </span>
-      ) : contraindicated ? (
-        <span className="acmg-criterion-flag acmg-criterion-flag--against" aria-label="Data argues against">
-          ✕
-        </span>
-      ) : notApplicable ? (
-        <span className="acmg-criterion-flag acmg-criterion-flag--na" aria-label="Not applicable">
-          n/a
-        </span>
-      ) : null}
-      <select
-        className="acmg-criterion-strength"
-        value={strength}
-        aria-label={`${def.code} strength`}
-        disabled={def.allowedStrengths.length <= 1}
-        onChange={(event) => onToggle(def.code, { strength: event.target.value as AcmgStrength })}
-      >
-        {def.allowedStrengths.map((option) => (
-          <option key={option} value={option}>
-            {STRENGTH_LABELS[option]}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

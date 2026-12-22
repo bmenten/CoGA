@@ -126,8 +126,8 @@ def test_the_cohort_revision_moves_for_two_writers_whichever_commits_first_and_f
         # A statement that changes no row, and a write of a table the counts do not read.
         await _as_app("UPDATE samples SET sex = 'female' WHERE sample_id = 'no such sample'", family)
         await _as_app(
-            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) "
-            "VALUES (CAST(:fam AS uuid), 'wgs', '1-1-A-T', 'u')",
+            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) "
+            "VALUES (CAST(:fam AS uuid), 'wgs', '1-1-A-T', '1-1-A-T', 'u')",
             family,
         )
         unmoved = await _cohort_revision()
@@ -370,8 +370,8 @@ def test_every_statement_on_a_reference_table_moves_the_reference_revision_and_n
         before = await _reference_revision()
         await _as_app("UPDATE samples SET sex = 'female' WHERE id = CAST(:plasma AS uuid)", family)
         await _as_app(
-            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) "
-            "VALUES (CAST(:fam AS uuid), 'wgs', '1-1-A-T', 'u')",
+            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) "
+            "VALUES (CAST(:fam AS uuid), 'wgs', '1-1-A-T', '1-1-A-T', 'u')",
             family,
         )
         family_writes = await _reference_revision() - before

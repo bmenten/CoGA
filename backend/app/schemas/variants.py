@@ -14,6 +14,7 @@ from .hpo import (
 )
 from .reference import GenePenetranceGeneOut
 from .reviews import (
+    EarlierClassificationsOut,
     SmallVariantCompoundHetReviewOut,
     SmallVariantReviewOut,
 )
@@ -447,6 +448,9 @@ class VariantOut(ApiDocumentModel):
     # (``keep_known_cnvs``).
     kept_as_known_cnv: bool = False
     review: Optional[SmallVariantReviewOut] = None
+    # What CoGA's other reviews make of the variant; None when no other review the reader may
+    # open classifies it, and on a track.
+    earlier_classifications: Optional[EarlierClassificationsOut] = None
     internal_cohort: Optional[VariantInternalCohortOut] = None
     priority: Optional[VariantPriorityOut] = None
     sv_second_hit: Optional[SvSecondHitOut] = None

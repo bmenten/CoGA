@@ -203,6 +203,18 @@ Each criterion therefore counts once, at a strength the dialog offers for it. Ot
 
 **Where in the code:** `frontend/src/lib/acmg/score.ts` and `backend/app/services/acmg_points.py`; the check and the recalculation in `backend/app/services/small_variant_review_acmg.py`.
 
+### Earlier classifications in CoGA
+
+A review belongs to one family, in one of its analyses. Two families can therefore hold two classes of the same variant. That is why CoGA shows on every small variant, on mtDNA too, how the other reviews classify it: on the card, in the review dialog and in the ACMG dialog.
+
+- **Which reviews.** Those of other families, and those of this family in its other analyses, on the same assembly. Only families in the reader's projects count; of others CoGA says nothing, not even that they exist.
+- **The same variant.** CoGA compares the alleles in their minimal form (`alleles` on `small_variant_reviews`), so that a variant another VCF writes differently is found too.
+- **What is shown.** The number of reviews per class and, of the newest, the family, the date, the points, the accepted criteria, the note and whether the latest signed version of that analysis holds the same class.
+- **Reusing criteria.** The dialog offers the criteria that are about the variant itself and that an analyst judged by hand (PS1, PS3, PS4, PM1, PM5, BS3, BP1, BP3), with **↺**, the strength and the evidence of then, but **not ticked**: the analyst confirms them. Criteria that rest on the family (de novo, segregation, in trans, phenotype) are never offered; criteria from the variant's data are calculated anew.
+- **Another class.** If the new class differs from another review, the dialog asks for a short reason. It goes into the clinical audit trail with the change. Saving without a reason is possible too: the class is the analyst's choice.
+
+**Where in the code:** `backend/app/services/earlier_classifications.py`; `EarlierClassifications.tsx` and `ClassDifferenceReason.tsx` in `frontend/src/pages/families/`; `frontend/src/lib/acmg/earlierCriteria.ts`.
+
 ### Mitochondrial variants
 
 A variant from the mtDNA analysis goes to a **separate evaluator** following the ClinGen specifications for mtDNA (McCormick 2020). mtDNA is inherited through the mother and is haploid. Hence: no de novo rules, stricter frequency thresholds, PVS1 only in protein-coding loci, no in-silico predictors, and segregation through the maternal line and the heteroplasmy. With gnomAD-MT or HelixMTdb in the annotation, BA1 and BS1 read the highest homoplasmic population frequency; PM2 is applied only if the heteroplasmic one is also below 0.002%, otherwise *consider*. Where two mtDNA genes overlap (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4), the card shows the consequence per gene. The maternal line starts at the mother the pedigree links to the proband; PP1 requires that she carries the variant. The points scale and the classes are the same.
@@ -322,4 +334,5 @@ The check compares only the fields the snapshot froze, and reads the SV as the S
 | `backend/app/services/structural_variant_evidence.py` | The evidence snapshot of a CNV classification and its comparison |
 | `backend/app/services/small_variant_review_tags.py` | System tags, custom tags, permissions |
 | `backend/app/services/classification_drift_service.py` | Drift |
+| `backend/app/services/earlier_classifications.py` | How other reviews classify the variant |
 | `backend/app/services/clinical_audit_service.py` | The clinical audit trail |

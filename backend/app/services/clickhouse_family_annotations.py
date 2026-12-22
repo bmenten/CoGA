@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.coga_logging import describe_error
 from ..schemas import VariantInternalCohortOut, VariantOut
 from .cytoband_labels import fetch_cytoband_labels
+from .earlier_classifications import earlier_small_variant_classifications
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
@@ -126,8 +127,12 @@ async def _hydrate_small_variant_outs(
         scope=context.scope,
         variant_ids=[str(variant.id) for variant in variants],
     )
+    earlier_map = await earlier_small_variant_classifications(
+        session, context=context, variant_ids=[str(variant.id) for variant in variants]
+    )
     for variant in variants:
         variant.review = review_map.get(str(variant.id))
+        variant.earlier_classifications = earlier_map.get(str(variant.id))
 
     try:
         internal_map = await _fetch_internal_cohort_map(

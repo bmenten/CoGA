@@ -3,11 +3,13 @@ import { familyMember } from '../../../test/familyMember';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AcmgClassificationModal from '../AcmgClassificationModal';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { earlierClassification, earlierClassifications } from '../../../test/earlierClassifications';
 import { tagDefinition } from '../../../test/tagDefinitions';
 import { genotype, review, smallVariant } from '../../../test/variants';
 import type {
@@ -47,13 +49,15 @@ function renderModal(
   const client = createTestQueryClient();
   render(
     <QueryClientProvider client={client}>
-      <AcmgClassificationModal
-        variant={shown}
-        familyId="F1"
-        onClose={vi.fn()}
-        onSave={onSave}
-        tagDefinitions={tagDefinitions}
-      />
+      <MemoryRouter>
+        <AcmgClassificationModal
+          variant={shown}
+          familyId="F1"
+          onClose={vi.fn()}
+          onSave={onSave}
+          tagDefinitions={tagDefinitions}
+        />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return onSave;
@@ -85,6 +89,40 @@ describe('AcmgClassificationModal', () => {
         },
       });
     });
+  });
+
+  it('offers the criteria another review applied unchecked, and saves one only once confirmed', async () => {
+    const onSave = renderModal(undefined, {
+      ...variant,
+      earlier_classifications: earlierClassifications(
+        earlierClassification({
+          criteria: [
+            { code: 'PS3', strength: 'moderate', accepted: true, evidence: 'Assay.', auto_suggested: false },
+            { code: 'PP1', strength: 'strong', accepted: true, evidence: null, auto_suggested: false },
+          ],
+        }),
+      ),
+    });
+    const ps3 = await screen.findByRole('checkbox', { name: /^PS3/ });
+    expect(screen.getAllByLabelText('Used before for this variant')).toHaveLength(1);
+    expect(ps3).not.toBeChecked();
+    await userEvent.hover(ps3);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Used before for this variant at Moderate: FAM2, Likely pathogenic - class 4',
+    );
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^PVS1/ })).toBeChecked());
+
+    await userEvent.click(ps3);
+    // PVS1 + PM2 + PS3 at moderate: 11 points, pathogenic, where the other review says class 4.
+    await userEvent.type(screen.getByLabelText(/Why does it differ/), 'Null variant.');
+    await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
+
+    const payload = vi.mocked(onSave).mock.calls[0][0];
+    expect(payload.classification).toBe('Pathogenic - class 5');
+    expect(payload.class_difference_reason).toBe('Null variant.');
+    const saved = Object.fromEntries(payload.acmg!.criteria.map((criterion) => [criterion.code, criterion]));
+    expect(saved.PS3).toMatchObject({ accepted: true, strength: 'moderate', evidence: 'Assay.' });
+    expect(saved.PP1?.accepted ?? false).toBe(false);
   });
 
   it('warns before an unreadable stored classification is overwritten', async () => {

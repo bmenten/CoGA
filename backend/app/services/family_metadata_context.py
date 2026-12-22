@@ -14,7 +14,12 @@ from .haplotype_phase_correction import FAMILY_METADATA_KEY as PHASE_CORRECTIONS
 from .analysis_scope import WHOLE_FAMILY_SCOPE, AnalysisScope, analysis_scope
 from .family_people import FamilyPeople, family_people
 from .metadata_service import get_accessible_family_mapping, get_accessible_sample_mapping
-from .access_control import CurrentUser, visible_metadata_project_ids
+from .access_control import (
+    CurrentUser,
+    has_superuser_rights,
+    user_metadata_project_ids,
+    visible_metadata_project_ids,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +55,9 @@ class FamilyMetadataContext:
     scope: AnalysisScope = WHOLE_FAMILY_SCOPE
     # The family's ``families.metadata``: its analyses and their package records.
     family_metadata: dict[str, Any] = field(default_factory=dict)
+    # Every project the user may read, the family's or not (None: all of them): what a reading
+    # that names other families is held to (earlier_classifications.py).
+    user_project_ids: frozenset[str] | None = frozenset()
 
     @property
     def people(self) -> FamilyPeople:
@@ -282,6 +290,7 @@ async def build_family_metadata_context(
         assembly_name=assembly_name,
         scope=scope,
         family_metadata=family_metadata if isinstance(family_metadata, dict) else {},
+        user_project_ids=None if has_superuser_rights(user) else frozenset(user_metadata_project_ids(user)),
     )
 
 

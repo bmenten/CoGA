@@ -332,6 +332,7 @@ async def test_hydrate_small_variants_uses_savepoint_and_logs_on_optional_failur
 
     monkeypatch.setattr(cfa, "_attach_sv_second_hits", noop)
     monkeypatch.setattr(cfa, "get_small_variant_review_map", noop)
+    monkeypatch.setattr(cfa, "earlier_small_variant_classifications", noop)
     monkeypatch.setattr(cfa, "_fetch_internal_cohort_map", fail_cohort)
     monkeypatch.setattr(cfa, "gene_penetrance_of", noop)
     monkeypatch.setattr(cfa, "_fetch_gene_constraint_metric_map", noop)

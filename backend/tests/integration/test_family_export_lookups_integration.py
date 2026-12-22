@@ -85,15 +85,16 @@ async def _seed_postgres(session_factory) -> dict[str, str]:
                 {"f": label},
             )
         ).scalar_one()
-        for table, variant_ids in (
-            ("small_variant_reviews", [_small_variant_id(i) for i in _REVIEWED] + ["13-1-A-G"]),
-            ("structural_variant_reviews", [_sv_id(i) for i in _REVIEWED] + ["data3_DEL_13_1"]),
+        # A small variant's review names its alleles too, here as its ID does.
+        for table, variant_ids, alleles, named in (
+            ("small_variant_reviews", [_small_variant_id(i) for i in _REVIEWED] + ["13-1-A-G"], "alleles, ", ":v, "),
+            ("structural_variant_reviews", [_sv_id(i) for i in _REVIEWED] + ["data3_DEL_13_1"], "", ""),
         ):
             for variant_id in variant_ids:
                 await session.execute(
                     text(
-                        f"INSERT INTO {table} (family_id, analysis, variant_id, classification, tags, tag_metadata, "
-                        "updated_by) VALUES (CAST(:f AS uuid), '', :v, 'VUS - class 3', CAST(:t AS jsonb), "
+                        f"INSERT INTO {table} (family_id, analysis, variant_id, {alleles}classification, tags, "
+                        f"tag_metadata, updated_by) VALUES (CAST(:f AS uuid), '', :v, {named}'VUS - class 3', CAST(:t AS jsonb), "
                         "CAST(:m AS jsonb), 'reviewer')"
                     ),
                     {
