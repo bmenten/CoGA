@@ -53,10 +53,20 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
   outside the pseudo-autosomal regions of the family's assembly);
 * the embryos' father and mother are the members with a ``parent_side``: the role does not tell
   them, as a grandparent is a father or a mother too;
+* X-linked recessive, an indication may state that the egg donor is not a carrier, or that the
+  sperm donor is unaffected (``clear_donor``; the owner's decision of 2026-12-22). The donor is then
+  the embryos' parent on that side, recorded as not a carrier (``with_clear_donor``), where no parent
+  is recorded there. Nothing of the donor's needs to be seen: a donor's son has one X, his
+  mother's, and is called by her status once his haplotypes were read at all (``_one_x_side``);
+* X-linked recessive, where the embryos have no father recorded every child of their mother counts
+  as possibly his: an affected daughter of hers may have his X, and leaves his side undecided until
+  he is recorded or the donor stated (the owner's decision of 2026-12-22). Read alike: an affected
+  man who may be him (``haplotype_pedigree.possible_fathers``);
 * X-linked recessive, an unaffected father's X is not at risk (the owner's confirmed rule of
   2026-10-14), but where only females are affected a daughter's homologs of both sides are
   disease haplotypes, unless her father is recorded as a carrier and her mother as not a
-  carrier: an embryo with the same two is at risk;
+  carrier: an embryo with the same two is at risk. Where the one from her father is not seen, his
+  side is undecided, whatever is recorded of the embryos' father;
 * X-linked recessive, a member whose sex is not recorded is called as a son and as a daughter,
   and where the two calls differ, as neither: at risk when either is, else uninformative, with
   both calls (``sex_dependent``);
@@ -71,6 +81,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
+from ..schemas.families import ClearDonor
 from .clinical_status import is_affected
 
 Lane = Literal["hap1", "hap2"]
@@ -96,6 +107,7 @@ Member = Mapping[str, Any]
 Segment = Mapping[str, Any]
 
 _SIDES: tuple[Origin, Origin] = ("paternal", "maternal")
+_DONOR_SIDES: Mapping[ClearDonor, Origin] = {"egg": "maternal", "sperm": "paternal"}
 _RECESSIVE_KINDS: Mapping[Mode, Mapping[Origin, Kind]] = {
     "recessive": {"paternal": "recessive-paternal", "maternal": "recessive-maternal"},
     "x_linked_recessive": {"paternal": "x-linked", "maternal": "x-linked"},
@@ -136,6 +148,8 @@ class DiseaseModel:
     # The sides where a homolog that is no disease haplotype may still carry the disease, as the
     # statuses are recorded: no member is called clear there.
     undecided_sides: tuple[Origin, ...] = ()
+    # The side of a donor stated to be without the disease (``with_clear_donor``).
+    clear_donor_side: Origin | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -440,6 +454,19 @@ def _embryos_parent(members: Sequence[Member], origin: Origin) -> list[Member]:
     return [member for member in members if member.get("parent_side") == origin]
 
 
+def with_clear_donor(members: Sequence[Member], clear_donor: ClearDonor | None) -> list[Member]:
+    """The members the rules read: with them, as the embryos' parent on that side, the donor the
+    indication states to be without the disease (an egg donor who is not a carrier, a sperm donor who
+    is unaffected). A donor has no sample and no block. None where a parent is recorded there: the
+    embryos are theirs, and an embryo recorded otherwise is no child of the couple."""
+    if clear_donor is None or _embryos_parent(members, _DONOR_SIDES[clear_donor]):
+        return list(members)
+    donor = {
+        "sample_id": "", "parent_side": _DONOR_SIDES[clear_donor], "carrier_status": "not_carrier", "donor": True
+    }
+    return [*members, donor]
+
+
 def _has_the_disease_on_an_x(parent: Member) -> bool:
     return is_affected_member(parent) or is_carrier_status(parent.get("carrier_status"))
 
@@ -516,6 +543,19 @@ def _dominant(members: Sequence[Member], segments: SegmentMap, region: Region) -
     return [DiseaseSignature(signature.origin, signature.value, "dominant")] if signature else []
 
 
+def _may_have_a_risk_x(members: Sequence[Member], readers: Sequence[Member]) -> bool:
+    """X-linked recessive: whether the X of the embryos' father, which no member tells, may be a disease
+    haplotype. An affected female who is not of the mother's family may have it, and a man with the
+    disease on his may be him (``possible_fathers``). Of a father recorded as without the disease,
+    only where the disease haplotype is read from her (``readers``): an embryo with the same two X's
+    as she has is at risk whatever his status."""
+    suspects = readers
+    if not _recorded_clear(members, "paternal"):
+        men = [man for man in members if man.get("may_be_father") and _has_the_disease_on_an_x(man)]
+        suspects = [*_affected_of_sex(members, "female"), *men]
+    return any(not suspect.get("mothers_family") for suspect in suspects)
+
+
 def _x_undecided(
     members: Sequence[Member],
     segments: SegmentMap,
@@ -531,24 +571,23 @@ def _x_undecided(
         return True  # The mother's other X.
     if not homologs and any(_carried(member, segments, region, origin) for member in readers):
         return True  # They share no one homolog.
+    if origin == "paternal":  # He has one X: with the disease haplotype read on it there is no other.
+        return not homologs and _may_have_a_risk_x(members, readers)
     if _recorded_clear(members, origin):
         return False
-    if origin == "paternal":
-        # He has one X: with the disease haplotype read on it there is no other. An affected female
-        # may have it, unless she is of the mother's family.
-        return not homologs and any(
-            not female.get("mothers_family") for female in _affected_of_sex(members, "female")
-        )
-    # Her other X, unless an affected male shows which of hers carries the disease, or a daughter
-    # who cannot have it from the father, and no such daughter shows the other one. Any other
-    # affected female may have it on the X she does not share with her.
-    females = _affected_of_sex(members, "female") if _recorded_clear(members, "paternal") else []
+    # Her other X, unless an affected male shows which of hers carries the disease, or a daughter of
+    # the couple who cannot have it from the father, and no such daughter shows the other one, nor any
+    # child of hers who may be his. An affected female of her family may have it on the X she does not
+    # share with her.
     daughters = [
-        _carried(female, segments, region, origin)
-        for female in females
-        if _carries_both_sides(female, segments, region)
+        female
+        for female in (_affected_of_sex(members, "female") if _recorded_clear(members, "paternal") else [])
+        if not female.get("mothers_family")
     ]
-    return not (daughters or _affected_of_sex(readers, "male")) or any(shown != homologs for shown in daughters)
+    told = _affected_of_sex(readers, "male") or any(
+        _carries_both_sides(daughter, segments, region) for daughter in daughters
+    )
+    return not told or any(_carried(daughter, segments, region, origin) - homologs for daughter in daughters)
 
 
 def _recessive_side(
@@ -609,7 +648,8 @@ def infer_disease_haplotypes(
     inheritance_model: Any,
     region: Region,
 ) -> DiseaseModel:
-    """The disease haplotype(s) at the region under the model (as resolved by the caller)."""
+    """The disease haplotype(s) at the region under the model (as resolved by the caller), from the
+    members and a donor stated to be without the disease (``with_clear_donor``)."""
     mode = normalize_inheritance(inheritance_model)
     segments = segment_map(samples)
     signatures: list[DiseaseSignature] = []
@@ -623,18 +663,26 @@ def infer_disease_haplotypes(
         ]
     elif mode in _RECESSIVE_KINDS:
         signatures, undecided = _recessive(mode, members, segments, region)
-    return DiseaseModel(mode, tuple(signatures), bool(signatures), undecided)
+    donor_side = next((member["parent_side"] for member in members if member.get("donor")), None)
+    return DiseaseModel(mode, tuple(signatures), bool(signatures), undecided, donor_side)
 
 
 # --- A member's call --------------------------------------------------------------
 
 
-def _one_x(member: Member, segments: SegmentMap, region: Region) -> bool:
-    """Whether the member is a male whose blocks over the region are all one-copy."""
-    blocks = [
-        segment for segment in segments.get(str(member.get("sample_id")), []) if _overlaps(segment, region)
+def _one_x_side(model: DiseaseModel, member: Member, segments: SegmentMap, region: Region) -> list[Origin] | None:
+    """The side a male with one X at the region is read on: his mother's, or none for an embryo whose
+    mother is a donor stated not to be a carrier. None for a member with two: only a male whose blocks
+    over the region are all one-copy has one, or, where he has none there, whose family's are."""
+    own = segments.get(str(member.get("sample_id")), [])
+    everyones = [segment for blocks in segments.values() for segment in blocks]
+    over = [segment for segment in own if _overlaps(segment, region)] or [
+        segment for segment in everyones if _overlaps(segment, region)
     ]
-    return bool(blocks) and all(_male_with_one_x(member, segment, region.chr) for segment in blocks)
+    if not over or not all(_male_with_one_x(member, segment, region.chr) for segment in over):
+        return None
+    origin = _male_x_origin(member)
+    return [] if is_embryo(member) and origin == model.clear_donor_side else [origin]
 
 
 def call_sides(
@@ -646,9 +694,10 @@ def call_sides(
 ) -> tuple[Origin, ...]:
     """The parental sides the member's call reads at the region, paternal first: the sides a
     disease haplotype was resolved on (both in a recessive family), and for a male read on
-    his one X (chrX outside the PARs) his mother's. Under X-linked recessive, a member whose
-    sex is not recorded is called as a son and as a daughter, and reads the sides of both
-    calls. No side without a resolved disease haplotype: no call is made."""
+    his one X (chrX outside the PARs) his mother's, or none where she is a donor stated not to be
+    a carrier. Under X-linked recessive, a member whose sex is not recorded is called as a son and
+    as a daughter, and reads the sides of both calls. No side without a resolved disease haplotype:
+    no call is made."""
     if not model.informative:
         return ()
     sample_list = list(samples)
@@ -659,8 +708,8 @@ def call_sides(
             for side in call_sides(model=model, samples=sample_list, member={**member, "sex": sex}, region=region)
         }
     else:
-        one_x = _one_x(member, segment_map(sample_list), region)
-        read = {_male_x_origin(member)} if one_x else {signature.origin for signature in model.signatures}
+        one_x = _one_x_side(model, member, segment_map(sample_list), region)
+        read = {signature.origin for signature in model.signatures} if one_x is None else set(one_x)
     return tuple(side for side in _SIDES if side in read)
 
 
@@ -675,7 +724,9 @@ def assess_member(
 
     A positive call needs the risk haplotype seen anywhere in the region. A negative call
     (Unaffected, the clear side of Carrier) needs the member's own homolog of that side seen
-    at every position of it, on a side that is not undecided.
+    at every position of it, on a side that is not undecided. The one X of an egg donor's son,
+    where she is stated not to be a carrier, needs nothing seen: no block names it, and his blocks
+    elsewhere (``has_blocks``) tell that he was read.
     """
     sample_list = list(samples)
     if not model.informative or model.mode == "unknown":
@@ -710,8 +761,8 @@ def assess_member(
     # TF-09a REQ-PGT-005).
     if model.mode == "recessive":
         sides = list(_SIDES)
-    elif _one_x(member, segments, region):
-        sides = [_male_x_origin(member)]
+    elif (one_x := _one_x_side(model, member, segments, region)) is not None:
+        sides = one_x
     else:
         sides = [*(signature.origin for signature in model.signatures), *model.undecided_sides]
     carried_on = {signature.origin for signature in model.signatures if signature.signature in carried}
@@ -721,6 +772,9 @@ def assess_member(
     )
     if len(carried_on) >= (2 if both_needed else 1):
         return Assessment("affected_or_at_risk")
+    if not sides:  # The son of an egg donor without the disease: no block names his X.
+        read = any(sample["has_blocks"] for sample in sample_list if sample["sample"] == member["sample_id"])
+        return Assessment("unaffected_non_carrier") if read else Assessment("uninformative", roi_not_covered=True)
     # Otherwise the member must be seen clear on the sides left.
     clear_sides = [side for side in sides if side not in carried_on]
     covered = {side for side in clear_sides if _covers_region_on_side(homologs, region, side)}

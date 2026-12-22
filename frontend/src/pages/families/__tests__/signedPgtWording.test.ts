@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../../lib/apiSchema.generated';
-import { diseaseHaplotypeWithheldWarning } from '../../../lib/embryoSegregation';
+import { DONOR_SON_WARNING, diseaseHaplotypeWithheldWarning } from '../../../lib/embryoSegregation';
 import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signedAnalysisFixture';
 import {
   describeBlocksRead,
@@ -206,6 +206,18 @@ describe('the PGT embryo results as worded', () => {
       'no recorded haplotype file',
     );
     expect(describePgtMembers([])).toBeNull();
+  });
+
+  it('says a son’s call rests on what the indication states of his egg donor', () => {
+    const [stated, withStated] = withIndication({ inheritance_model: 'XLR', clear_donor: 'egg' });
+    const son = {
+      ...stated.embryos[0],
+      sex: 'male',
+      call: 'unaffected_non_carrier' as const,
+      qc_verdict: { status: 'warning' as const, sides: [], findings: [] },
+    };
+    expect(describeCallWarning(son, stated, withStated)).toBe(DONOR_SON_WARNING);
+    expect(describeCallWarning(son, { ...stated, clear_donor: null }, withStated)).toBeNull();
   });
 
   // The owner's decision of 2026-10-20: an embryo call whose phasing QC at the ROI does not meet

@@ -108,6 +108,7 @@ ClinicalStatus = Literal["affected", "unaffected", "unknown"]
 CarrierStatus = Literal["carrier", "not_carrier", "unknown"]
 CarrierType = Literal["obligate", "proven", "reported", "inferred"]
 InheritanceModel = Literal["AD", "AR", "XLD", "XLR", "mitochondrial"]
+ClearDonor = Literal["egg", "sperm"]
 QcStatus = Literal["pass", "warn", "fail"]
 
 # What a complete file must hold beyond what every file holds (``schema``, ``status``,
@@ -199,6 +200,9 @@ class PackageIndication(_Strict):
     # The region of interest: a gene (symbol, Ensembl or RefSeq ID) or a region (chr7:1000-2000).
     roi: Text | None = None
     inheritance_model: InheritanceModel | None = None
+    # The embryos' donor stated to be without an XLR disorder: an egg donor who is not a carrier, or
+    # a sperm donor who is unaffected.
+    clear_donor: ClearDonor | None = None
     # The parent(s) whose condition the PGT tests for.
     affected_parents: list[Identifier] = Field(default_factory=list)
     # The relative(s) the risk haplotype is read from.
