@@ -52,7 +52,7 @@ export const History: React.FC<{ revisions: ImportDeliveryRevisionOut[] }> = ({
 export const Select: React.FC<{
   label: string;
   value: string;
-  options: string[];
+  options: readonly string[];
   blank?: string;
   verbatim?: boolean;
   name?: (option: string) => string;
@@ -123,9 +123,14 @@ export const PackageJson: React.FC<{
   </details>
 );
 
+/** A delivery's package, read once each time a dialog opens: a correction is what the form differs
+ * in from the package it was made from, so one kept from before the last correction, or read again
+ * under an open form, would undo what was corrected in between. */
 export const usePackage = (deliveryId: string) =>
   useQuery<ImportDeliveryPackageOut>({
     queryKey: ['family-import-delivery-package', deliveryId],
+    staleTime: Infinity,
+    gcTime: 0,
     queryFn: async () =>
       (await api.get(apiPath`/family-imports/deliveries/${deliveryId}/package`))
         .data as ImportDeliveryPackageOut,

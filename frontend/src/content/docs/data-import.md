@@ -549,7 +549,7 @@ with the delivery.
   it again after the list showed it and its warnings changed, the approval is refused: look at
   them again.
 - **Correct…** completes or corrects what the package says, before you approve it: the project,
-  the analysis, a NIPT's pregnancy, the indication's region of interest, inheritance model, affected parent and index, each
+  the analysis, a NIPT's pregnancy, each indication's region of interest, inheritance model, affected parent and index, each
   member's sex, parents, **Related to**, role, clinical status, carrier status and HPO terms, and
   which datasets are in the import. Give a reason and save: the pipeline's file stays as it was, the correction is
   kept beside it on the audit trail, and the delivery is checked again at once. The list then says
@@ -562,6 +562,9 @@ with the delivery.
     **Add a member**: add it, give its sex, role and status, and how it is related (its parents,
     or under **Related to** the member it is related to; a PGT index without a link stays grey).
     A member added here can be removed again; a member the package delivered cannot.
+  - **Add an indication** adds one, up to five, and **Remove indication …** takes one out whole,
+    with its label and its members' statuses. An indication that names a sample no member is says
+    so, with a button that removes the name.
   - The package is shown as `coga-package.json` under the form, and **Download coga-package.json**
     saves it. **Package…** shows it for a delivery that is no longer corrected, with its
     corrections. CoGA writes it into no folder.

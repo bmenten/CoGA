@@ -48,7 +48,7 @@ from pathlib import Path, PurePosixPath
 import stat
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .family_analysis_types import (
     PREGNANCY_ANALYSIS_TYPES,
@@ -57,6 +57,7 @@ from .family_analysis_types import (
     pregnancy_id_problem,
 )
 from .family_identifiers import identifier_problem
+from .family_indications import MAX_INDICATIONS
 from .family_package_common import manifest_text_problem
 from .family_package_fingerprint import PACKAGE_FINGERPRINT_MAX_ENTRIES, PackageFolderTooLarge
 from .sample_tissue import Tissue
@@ -205,11 +206,21 @@ class PackageIndication(_Strict):
     # Each member's statuses for this indication's disorder, where the package states them.
     members: dict[Identifier, PackageIndicationStatuses] = Field(default_factory=dict)
 
+    @field_validator("members")
+    @classmethod
+    def _stated(cls, members: dict[str, PackageIndicationStatuses]) -> dict[str, PackageIndicationStatuses]:
+        """A member listed without any status is not listed: the package states nothing of it."""
+        return {sample_id: statuses for sample_id, statuses in members.items() if statuses.model_dump(exclude_none=True)}
+
 
 class PackageFamily(_Strict):
     family_id: Identifier
-    # What the family is analysed for, in order: the first is indication 1.
-    indications: list[PackageIndication] = Field(default_factory=list)
+    # What the family is analysed for, in order: the first is indication 1. The schema states the
+    # most a family has; a package that names more is still read, so that the manifest's validation
+    # refuses it (``manifest_indications_too_many``) and it can be corrected.
+    indications: list[PackageIndication] = Field(
+        default_factory=list, json_schema_extra={"maxItems": MAX_INDICATIONS}
+    )
 
 
 class PackageHpo(_Strict):

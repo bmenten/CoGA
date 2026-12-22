@@ -167,7 +167,7 @@ A family has at most five indications. Each gives, all optional except the model
 - `affected_parents`: the parents whose condition the test is for, and `indexes`: the relatives
   the risk haplotype is read from (PGT);
 - `members`: a member's `clinical_status`, `carrier_status` and `carrier_type` for the
-  indication.
+  indication. A member listed with none of them is left out: the package states nothing of it.
 
 The import makes them the family's indications. A package's only indication starts from the
 members' own statuses; beside another, none does, since a member's own statuses need not be those

@@ -1325,13 +1325,16 @@ after, and its kind), the reason, who made it and when, and the whole package af
 SHA-256. The import reads the latest.
 
 - **On the page.** **Correct…** on a delivery that is ready or needs attention opens the package
-  as a form, with a reason: the project, the analysis, the pregnancy of a NIPT, the region of
-  interest, the PGT details, each member's sex, parents, the member it is related to
-  (`related_to`), role, clinical status, carrier fields and HPO terms, the members added or
-  removed, and which datasets are in the import. The corrections so far are listed with it, and the package as `coga-package.json`
-  (**Download coga-package.json** saves it). The other fields (assays, couples,
-  `same_individual_as` and a dataset's options) change through the API, and for a folder added by
-  hand also with **Edit as JSON**.
+  as a form, with a reason: the project, the analysis, the pregnancy of a NIPT, each indication's
+  region of interest, inheritance model, affected parents and indexes, each member's sex, parents,
+  the member it is related to (`related_to`), role, clinical status, carrier fields and HPO terms,
+  the members added or removed, and which datasets are in the import. The corrections so far are
+  listed with it, and the package as `coga-package.json` (**Download coga-package.json** saves it).
+  An indication is added there, or removed with its label and its members' statuses; a sample an
+  indication names that is no member is shown with it, to be removed. The other fields (an
+  indication's label and its members' statuses, assays, couples, `same_individual_as` and a
+  dataset's options) change through the API, and for a folder added by hand also with
+  **Edit as JSON**.
   **Package…** shows, with its corrections, the package of any other delivery but an `incomplete`
   one.
 - **`GET /family-imports/deliveries/{id}/package`** (superuser) gives the package as the import

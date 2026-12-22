@@ -18,6 +18,7 @@ import pytest
 
 from backend.app.services.coga_package import (
     IDENTIFIER_PATTERN,
+    CogaPackage,
     PACKAGE_FILE_NAME,
     PACKAGE_MAX_BYTES,
     PACKAGE_PATH_PATTERN,
@@ -29,8 +30,10 @@ from backend.app.services.coga_package import (
     coga_package_json_schema,
     coga_package_json_schema_text,
     literal_values,
+    package_document,
     read_coga_package,
 )
+from backend.app.services.family_indications import MAX_INDICATIONS
 from backend.app.services.family_package_common import SUPPORTED_DATASETS
 from backend.app.services.family_package_manifest import _PED_ROLE_VALUES
 from backend.app.schemas.families import InheritanceModel as IndicationInheritanceModel
@@ -135,6 +138,7 @@ def test_the_json_schema_asks_a_complete_file_where_it_belongs_and_each_files_si
     assert pgt["if"]["properties"]["analysis_type"] == {"const": "pgt"}
     indication = pgt["then"]["properties"]["family"]["properties"]["indications"]["items"]
     assert indication["required"] == ["inheritance_model"]
+    assert schema["$defs"]["PackageFamily"]["properties"]["indications"]["maxItems"] == MAX_INDICATIONS
     # A checksum per file is optional (the owner's decision of 2026-11-11); the size is not.
     file_schema = schema["$defs"]["PackageFile"]
     assert file_schema["required"] == ["path", "size"]
@@ -325,7 +329,7 @@ def test_every_member_named_is_a_member_of_the_package() -> None:
             "inheritance_model": "AD",
             "affected_parents": ["MOTHER"],
             "indexes": ["INDEX1"],
-            "members": {"FATHER1": {}, "GRANDPA": {}},
+            "members": {"FATHER1": {"clinical_status": "affected"}, "GRANDPA": {"clinical_status": "affected"}},
         }
     ]
     payload["members"][2]["father"] = "FATHER2"
@@ -359,6 +363,17 @@ def test_a_parent_is_another_member_of_the_parents_sex() -> None:
     assert _codes(payload) == [("package_parent_sex", "members[2].mother")]
 
 
+def test_an_indication_lists_only_the_members_it_states_a_status_of() -> None:
+    indication = {
+        "inheritance_model": "AR",
+        "members": {"MOTHER": {"carrier_status": "carrier"}, "EMB1": {}, "GHOST": {"clinical_status": None}},
+    }
+    payload = _complete(family={"family_id": "FAM001", "indications": [indication]})
+    assert _codes(payload) == []
+    kept = package_document(CogaPackage.model_validate(payload))
+    assert kept["family"]["indications"][0]["members"] == {"MOTHER": {"carrier_status": "carrier"}}
+
+
 def test_a_couple_needs_its_members_named() -> None:
     payload = _complete(couples=[{"partners": ["FATHER1", "MOTHER"]}])
     del payload["members"]
@@ -378,6 +393,10 @@ def test_a_complete_pgt_package_names_each_indications_inheritance_model() -> No
     assert _codes(_complete(family={"family_id": "FAM001", "indications": indications})) == [
         ("package_indication_model_missing", "family.indications[1].inheritance_model")
     ]
+    # One indication too many is refused by the manifest's validation: the package is read, so that
+    # it can be corrected.
+    too_many = [{"roi": "GENE1", "inheritance_model": "AD"}] * (MAX_INDICATIONS + 1)
+    assert _codes(_complete(family={"family_id": "FAM001", "indications": too_many})) == []
     # A NIPT reads only an indication's region, and a run under way is no delivery yet.
     nipt = _complete(analysis_type="monogenic_nipt", pregnancy_id="ZW1", family={"family_id": "FAM001", "indications": indications})
     assert _codes(nipt) == []

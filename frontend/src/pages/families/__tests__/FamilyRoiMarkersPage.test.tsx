@@ -83,7 +83,7 @@ const haplo = {
   ],
 };
 
-const renderPage = (position = 1) =>
+const renderPage = (position: number | string = 1) =>
   renderFamilyRoute('/families/:familyId/roi-markers/:position', `/families/co1/roi-markers/${position}`, <FamilyRoiMarkersPage />);
 
 // Band cells carry their identity as data attributes (the hover tooltip reads them).
@@ -225,6 +225,11 @@ describe('FamilyRoiMarkersPage', () => {
       expect(await screen.findByText('No such indication')).toBeInTheDocument();
       expect(screen.getByText('This family has no indication 3.')).toBeInTheDocument();
       missing.unmount();
+
+      // An address that names no position is shown as written.
+      const unreadable = renderPage('first');
+      expect(await screen.findByText('This family has no indication first.')).toBeInTheDocument();
+      unreadable.unmount();
 
       serveFamily([{ ...family.indications[0], roi: null }]);
       renderPage();
