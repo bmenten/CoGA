@@ -392,7 +392,8 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 - The index is every member but the couple and the embryos who is no one's parent. The couple's child,
   as above, is the proband.
 - An index that is not the couple's child is a relative: linked through its parents in the PED, or,
-  when you do not know the degree, through the member `related_to=` names:
+  when you do not know the degree or the phased file does not hold both of its parents, through the
+  member `related_to=` names:
   `FAM001 INDEX1 0 0 2 -9 related_to=MOTHER1` (**Related to**, a dotted arc in the pedigree).
 
 The warning says how CoGA read each index. An index linked neither way stays grey and does not help find

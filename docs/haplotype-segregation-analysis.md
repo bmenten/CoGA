@@ -63,9 +63,11 @@ A lane is grey for one of two reasons, and the calls tell them apart:
 An aunt or uncle has one homolog from each grandparent, and each grandparent tells of that one alone.
 So a relative is read from every coloured parent and child of its own, and the readings are put
 together (`_merge_lane_claims`). A lane from a grandparent who is not read is unknown: it may be the
-homolog the embryos' parent has from the same grandparent (`_unshared_homolog`). So is the lane of a
-great-aunt from a great-grandparent who is not read. A half-aunt recorded with a father of her own has
-none of the mother's homologs from him, and that lane is untransmitted. On chrX between the PARs a
+homolog the embryos' parent has from the same grandparent (`_unshared_homolog`). So is every lane from
+a parent who is not read and is kin to the embryos' parents (`Pedigree.kin_of`): a great-aunt's from a
+great-grandparent, or a cousin's from the father's brother where the aunt is the other parent. A
+half-aunt recorded with a father from outside the family has none of the mother's homologs from him,
+and that lane is untransmitted. On chrX between the PARs a
 son's one X is his mother's alone, so the other lane of the father's sister is untransmitted.
 
 Parents who are related can both have one homolog of a common ancestor. A member read from both sides
@@ -309,7 +311,7 @@ both.
   rows and the haplotype track's marker tooltip show a man's call there, and any call of one allele,
   as that one allele (`rowAlleles` in `frontend/src/lib/phasedMarkers.ts`).
 - **Disease haplotype and embryo call** — the backend makes the embryo calls in
-  `backend/app/services/pgt_embryo_calls.py`: `infer_disease_haplotypes` (under a dominant model a
+  `backend/app/services/pgt_embryo_calls.py`: `infer_disease_haplotypes` (under a dominant model an
   affected member or obligate carrier with a lane of `unknown` lineage at the ROI is not counted, as it
   may carry the haplotype there); `assess_member` (the call
   and, when it is uninformative or depends on the sex, why); `call_embryos` (each embryo's call with

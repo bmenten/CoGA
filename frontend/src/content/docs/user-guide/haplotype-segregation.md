@@ -39,7 +39,7 @@ disease allele, and calls each embryo from it.
 
 ### The embryo calls
 
-Each embryo's call is a badge in the **Family members** table on the family page: *Affected / at risk*,
+Each embryo's call is a badge in the **Embryo results** table on the family page: *Affected / at risk*,
 *Carrier*, *Unaffected* or *Uninformative*. To call an embryo free of a disease haplotype, CoGA needs
 the embryo's own haplotype across the ROI; without it the embryo reads *Uninformative*. The server
 works the calls out from the stored haplotypes. **Sign out report** freezes the same calls into the
@@ -79,7 +79,8 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   the ROI markers.
 - **⚠ uninformative** — no call is made: no disease haplotype could be resolved, or the embryo's
   haplotype does not cover the ROI. Near a chromosome's end a crossover too close to it to be read
-  leaves the end of the block grey, and a call there is uninformative too.
+  leaves the end of the block grey, and a call there is uninformative too. With one known parent no end
+  is left grey: review the ROI markers there.
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. The
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
   for a daughter. Record the sex to resolve it.

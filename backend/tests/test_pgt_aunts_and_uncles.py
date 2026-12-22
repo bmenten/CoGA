@@ -4,6 +4,8 @@ It has one homolog from each grandparent, and each grandparent tells of that one
 lane from a grandparent who is not read is unknown (it may be the homolog the parent has from the
 same grandparent), not untransmitted, and an affected aunt with such a lane does not say which
 haplotype she shares with an affected parent (``annotate_lineage``, ``infer_disease_haplotypes``).
+So it is wherever the other parent of a relative is kin to the embryos' parents, as an uncle of
+the other side who has children with the aunt.
 The same holds of a relative of unknown degree linked to another member than a parent. A relative
 linked to one sample of a person is linked to the person.
 
@@ -35,14 +37,16 @@ ROLES = {
     "PGF": ("father", "male"), "PGM": ("mother", "female"), "PAUNT": ("relative", "female"),
     "GGF": ("father", "male"), "GGM": ("mother", "female"), "GAUNT": ("relative", "female"),
     "GGGF": ("father", "male"), "GGAUNT": ("relative", "female"),
+    "COUSIN2": ("relative", "female"),
     "STEP": ("father", "male"), "HAUNT": ("relative", "female"), "REL": ("relative", "male"),
+    "PUNCLE": ("father", "male"), "PGGM": ("mother", "female"), "GPGM": ("mother", "female"),
 }
 # Parent, child, as far as each test's file holds them.
 PARENTS = {
     "MGF": ("MOTHER", "AUNT", "UNCLE"), "MGM": ("MOTHER", "AUNT", "UNCLE", "HAUNT"), "AUNT": ("COUSIN",),
     "FATHER": ("E1", "E2"), "MOTHER": ("E1", "E2", "HALF"), "PARTNER": ("HALF",), "STEP": ("HAUNT",),
-    "PGF": ("FATHER",), "PGM": ("FATHER", "PAUNT"), "GGF": ("MGM", "GAUNT"), "GGM": ("MGM", "GAUNT"),
-    "GGGF": ("GGF", "GGAUNT"),
+    "PGF": ("FATHER", "PAUNT"), "PGM": ("FATHER", "PAUNT", "PUNCLE"), "GGF": ("MGM", "GAUNT"), "GGM": ("MGM", "GAUNT"),
+    "GGGF": ("GGF", "GGAUNT"), "PGGM": ("PGF",), "GPGM": ("MGF", "STEP"),
 }
 # Each member's two homologs, named by who had them first: the mother has GF0 of the grandfather
 # and GM0 of the grandmother.
@@ -51,6 +55,11 @@ BASE: Homologs = {
     "MGF": ("GF0", "GF1"), "MGM": ("GM0", "GM1"), "FATHER": ("F0", "F1"), "MOTHER": MOTHER,
     "E1": ("F0", "GM0"), "E2": ("F1", "GF0"),
 }
+# The mother's sister and the father's brother have children together.
+TWO_COUPLES: Homologs = {
+    "PGM": ("F0", "PM1"), "PUNCLE": ("F0", "PF1"), "AUNT": ("GF0", "GM1"), "COUSIN": ("F0", "GF0"),
+}
+THEIR_CHILDREN = (("PUNCLE", "COUSIN"), ("PUNCLE", "COUSIN2"), ("AUNT", "COUSIN2"))
 
 
 def _links(names: list[str], also: Pairs = ()) -> list[dict[str, Any]]:
@@ -82,20 +91,22 @@ def _lanes(
     *,
     chrom: str = "1",
     also: Pairs = (),
+    absent: tuple[str, ...] = (),
     linked: tuple[str, str] | None = None,
     recognised: bool = False,
 ) -> dict[str, set[tuple[str, str]]]:
     """Each member's lanes over 4 Mb (``annotate_lineage``), as lineage and homolog, hap1 first.
     The mother's homolog 0 is GF0, 1 is GM0. ``also``: parent-child links besides ``PARENTS``.
+    ``absent``: members recorded in the family who are not in the phased file.
     ``linked``: a member and its relative of unknown degree, read at a locus in the middle, or,
     when the genome-wide test ``recognised`` the two as parent and child, along the whole."""
-    names = list(homologs)
+    names = [*homologs, *absent]
     relative = [{"relationship_type": "relative", "sample_id_a": linked[0], "sample_id_b": linked[1]}] if linked else []
     block = {"chr": chrom, "start": 60 * MB, "end": 64 * MB, "hap1": "0", "hap2": "1", "ps": None}
     annotated = annotate_lineage(
         sample_rows=[{"sample_id": name, "role": ROLES[name][0], "sex": ROLES[name][1]} for name in names],
         relationship_rows=_links(names, also) + relative,
-        segments_by_name={name: [dict(block)] for name in names},
+        segments_by_name={name: [dict(block)] for name in homologs},
         genotype_rows=_genotypes(homologs, start=60 * MB, end=64 * MB, step=2_500),
         chrom=chrom,
         region_start=60 * MB,
@@ -178,6 +189,9 @@ def test_on_the_x_the_father_s_sister_has_no_lane_from_his_father_to_share() -> 
     }
 
     assert _lanes(family, chrom="X")["PAUNT"] == {("untransmitted0", "paternal0")}
+    # Her father is recorded, and his mother read: his X is none of the father's all the same.
+    family["PGGM"] = ("PF0", "PF1")
+    assert _lanes(family, chrom="X", absent=("PGF",))["PAUNT"] == {("untransmitted0", "paternal0")}
 
 
 def test_a_half_aunt_recorded_with_another_parent_has_none_of_the_mother_s_homologs_from_him() -> None:
@@ -187,6 +201,30 @@ def test_a_half_aunt_recorded_with_another_parent_has_none_of_the_mother_s_homol
     # Her own father not recorded, or the mother's not: the two may be one man.
     assert _lanes({name: held for name, held in family.items() if name != "STEP"})["HAUNT"] == {("unknown0", "maternal1")}
     assert _lanes({name: held for name, held in family.items() if name != "MGF"})["HAUNT"] == {("unknown0", "maternal1")}
+
+
+def test_a_half_aunt_by_the_grandfather_s_brother_may_have_the_mother_s_homolog_from_him() -> None:
+    # The brothers have GF0 of their mother; he is recorded, and not in the file.
+    family = _without(GPGM=("GF0", "X0"), HAUNT=("GF0", "GM0"))
+
+    assert _lanes(family, absent=("STEP",))["HAUNT"] == {("unknown0", "maternal1")}
+
+
+@pytest.mark.parametrize(
+    ("missing", "read"),
+    [
+        ((), ("paternal0", "maternal0")),
+        # The aunt has a homolog of a grandfather who is not read, or is not read herself.
+        (("MGF",), ("paternal0", "unknown0")),
+        (("AUNT",), ("paternal0", "unknown0")),
+    ],
+)
+def test_the_child_of_an_aunt_and_the_father_s_brother_may_have_homologs_of_both_parents(
+    missing: tuple[str, ...], read: tuple[str, str]
+) -> None:
+    family = {name: held for name, held in _without(**TWO_COUPLES).items() if name not in missing}
+
+    assert _lanes(family, also=THEIR_CHILDREN, absent=missing)["COUSIN"] == {read}
 
 
 def test_a_great_aunt_is_read_from_both_great_grandparents() -> None:
@@ -312,6 +350,18 @@ def test_an_affected_aunt_resolves_the_haplotype_only_where_she_shares_one_for_s
     assert indication.gated_members == []
     calls = {embryo.sample: embryo.call for embryo in indication.embryos}
     assert calls == (CALLED if resolved else dict.fromkeys(CALLED, "uninformative"))
+
+
+def test_affected_children_of_an_aunt_and_the_father_s_brother_resolve_no_haplotype_of_the_father_s(monkeypatch) -> None:
+    # The disease homolog is the grandfather's GF0, and he is not in the file. Both children have F0
+    # of their father too: that they share it for sure does not make it the disease's.
+    family = {name: held for name, held in _without(**TWO_COUPLES).items() if name != "MGF"}
+    family["COUSIN2"] = family["COUSIN"]
+
+    indication = _analysis(monkeypatch, family, affected=("AUNT", "COUSIN", "COUSIN2"), also=THEIR_CHILDREN)
+
+    assert not indication.disease_haplotype_resolved
+    assert {embryo.call for embryo in indication.embryos} == {"uninformative"}
 
 
 def test_a_homolog_both_related_parents_carry_resolves_no_haplotype_on_one_side(monkeypatch) -> None:
