@@ -17,6 +17,7 @@ import {
 import { ACMG_CRITERIA_BY_CODE, STRENGTH_LABELS, type AcmgCriterionDef, type AcmgStrength } from '../../lib/acmg';
 import { cnvCriterionMap } from '../../lib/cnvAcmg';
 import type { QcStatus } from '../../lib/apiTypes';
+import type { FamilyPurpose } from '../../lib/familyPurpose';
 import type {
   AcmgClassificationPayload,
   PgtAnalysisOut,
@@ -495,6 +496,8 @@ export interface SignedReport {
   /** What the record says it is. */
   statement: string;
   familyId: string;
+  /** What the family was in CoGA for when it was signed. */
+  purpose: FamilyPurpose;
   /**
    * The analysis the record closes (`analysis_type`): each analysis of a family that holds
    * several is signed out on its own; null for a family that held none.
@@ -559,6 +562,7 @@ export interface SignedReport {
 export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   statement: snapshot.record_statement,
   familyId: snapshot.family_id,
+  purpose: snapshot.family_purpose,
   analysisType: snapshot.analysis_type,
   assembly: snapshot.assembly,
   modules: snapshot.modules,
@@ -648,6 +652,7 @@ export const describeModuleVersions = (
 // Snapshot sections the sign-out check can report as changed (report_signout_service
 // REPORT_CONTENT_SECTIONS), in words a reviewer reads.
 const REPORT_SECTION_LABELS: Record<string, string> = {
+  family_purpose: 'purpose of the family',
   assembly: 'reference assembly',
   modules: 'annotation and pipeline versions',
   reported_variants: 'reported small variants',

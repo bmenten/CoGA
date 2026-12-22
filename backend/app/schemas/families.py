@@ -31,6 +31,9 @@ CarrierStatus = Literal["unknown", "not_carrier", "carrier"]
 CarrierType = Literal["obligate", "proven", "reported", "inferred"]
 # An indication's inheritance model: the values the family_indications CHECK constraint admits.
 InheritanceModel = Literal["AD", "AR", "XLD", "XLR", "mitochondrial"]
+# What a family is in CoGA for: the values the families CHECK constraint admits. Only a patient
+# family counts in a recurrence (services/family_purpose.py).
+FamilyPurpose = Literal["patient", "control", "eqa", "training"]
 # A member's role in an indication's PGT analysis.
 PgtRole = Literal["affected_parent", "index"]
 
@@ -170,11 +173,13 @@ def indications_version(indications: Sequence[FamilyIndicationOut]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def case_version(status_key: str | None, assigned_to_id: str | None, reviewed_by_id: str | None) -> str:
-    """The version of a family's case as it is read: the SHA-256 of its status key and the ids of
-    its assignee and reviewer. A status given another label, or a user another name, leaves it as
-    it is."""
-    payload = json.dumps([status_key, assigned_to_id, reviewed_by_id])
+def case_version(
+    purpose: FamilyPurpose, status_key: str | None, assigned_to_id: str | None, reviewed_by_id: str | None
+) -> str:
+    """The version of a family's case as it is read: the SHA-256 of its purpose, its status key and
+    the ids of its assignee and reviewer. A status given another label, or a user another name,
+    leaves it as it is."""
+    payload = json.dumps([purpose, status_key, assigned_to_id, reviewed_by_id])
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -249,6 +254,7 @@ class FamilyOut(ApiDocumentModel):
     # What the family is analysed for, in order; each with its region of interest.
     indications: List[FamilyIndicationOut] = Field(default_factory=list)
     projects: List[ApiId] = Field(default_factory=list)
+    purpose: FamilyPurpose
     status: Optional[FamilyStatusRef] = None
     assigned_to: Optional[UserRefOut] = None
     reviewed_by: Optional[UserRefOut] = None
@@ -276,9 +282,10 @@ class FamilyOut(ApiDocumentModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def case_version(self) -> str:
-        """The version of the case (``status``, ``assigned_to``, ``reviewed_by``) a save of one of
-        them names (``FamilyMetadataUpdate``)."""
+        """The version of the case (``purpose``, ``status``, ``assigned_to``, ``reviewed_by``) a
+        save of one of them names (``FamilyMetadataUpdate``)."""
         return case_version(
+            self.purpose,
             self.status.key if self.status else None,
             self.assigned_to.id if self.assigned_to else None,
             self.reviewed_by.id if self.reviewed_by else None,
@@ -310,6 +317,7 @@ class FamilyCatalogRowOut(BaseModel):
 
     family_id: str
     created_at: datetime
+    purpose: FamilyPurpose
     status: Optional[FamilyStatusRef] = None
     assigned_to: Optional[UserRefOut] = None
     reviewed_by: Optional[UserRefOut] = None
@@ -336,11 +344,12 @@ class FamilyCatalogPageOut(BaseModel):
 
 
 class FamilyCatalogFiltersOut(BaseModel):
-    """What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each status,
-    assignee and reviewer set on at least one family the caller can see, and each analysis type
+    """What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each purpose,
+    status, assignee and reviewer of at least one family the caller can see, and each analysis type
     one of them holds, so every choice lists a family. Statuses in their catalogue order, people
     by name."""
 
+    purposes: List[FamilyPurpose]
     statuses: List[FamilyStatusRef]
     assigned_to: List[UserRefOut]
     reviewed_by: List[UserRefOut]
@@ -348,15 +357,17 @@ class FamilyCatalogFiltersOut(BaseModel):
 
 
 class FamilyMetadataUpdate(BaseModel):
-    """Partial update of a family's case: its status, assignee and reviewer.
+    """Partial update of a family's case: its purpose, status, assignee and reviewer.
 
     Only the fields actually present in the request body are applied (tracked
-    via ``model_fields_set``); a field sent explicitly as ``null`` clears it.
+    via ``model_fields_set``); a field sent explicitly as ``null`` clears it, the purpose aside,
+    which every family has.
     ``case_version``: the version of the case the change was made from
     (``FamilyOut.case_version``); a save made from another is refused, so that it never
     replaces what another save changed since.
     """
 
+    purpose: Optional[FamilyPurpose] = None
     status_key: Optional[str] = None
     assigned_to: Optional[ApiId] = None
     reviewed_by: Optional[ApiId] = None

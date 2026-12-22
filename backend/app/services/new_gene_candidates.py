@@ -60,6 +60,7 @@ from .clickhouse_variant_rows import _annotation_payload_hash
 from .clinvar_coga import clinvar_coga_read
 from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_type_of, family_analysis_types
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
+from .family_purpose import uncounted_families
 from .family_variant_filters import PERSON_SAMPLE_FILTER_SCOPE, SmallVariantQueryFilters
 from .gene_metadata_service import list_gene_disease_links
 from .genotypes import genotype_has_alt
@@ -221,6 +222,7 @@ async def _candidates(
         return []
     filters = _preset_filters(context, genes)
     filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
+    filters.uncounted_families = await uncounted_families(session)
     records = await _fetch_small_variant_rows(context, filters, segregation_flags=True)
     modes = _segregation_modes_by_variant(records, context=context)
     reviewed = await _reviewed_variants(session, signed)

@@ -17,6 +17,7 @@ const family = {
   members: [{ sample_id: 'P1' }, { sample_id: 'M1' }, { sample_id: 'F1A' }],
   projects: ['p1'],
   metadata: {},
+  purpose: 'patient' as const,
   status: { key: 'in_review', label: 'In review' },
   assigned_to: null,
   reviewed_by: null,
@@ -106,6 +107,26 @@ describe('FamilyCaseHeader', () => {
     );
   });
 
+  it('saves what the family is in CoGA for, and says on the page that it is no patient’s', async () => {
+    renderHeader('repeat-expansions');
+    const purpose = screen.getByRole('combobox', { name: 'Family purpose' });
+    await waitFor(() => expect(purpose).toBeEnabled());
+    expect(within(purpose).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Patient',
+      'Control',
+      'EQA',
+      'Training',
+    ]);
+    expect(purpose).toHaveValue('patient');
+
+    apiMock.put.mockResolvedValue({ data: { ...family, purpose: 'control' } });
+    fireEvent.change(purpose, { target: { value: 'control' } });
+    await waitFor(() =>
+      expect(apiMock.put).toHaveBeenCalledWith('/families/F1/metadata', { purpose: 'control', case_version: 'case-v1' }),
+    );
+    await waitFor(() => expect(purpose).toHaveValue('control'));
+  });
+
   it('offers no case field to pick before the family is read', async () => {
     // The family's record does not answer: a save would name no version of the case.
     apiMock.get.mockImplementation((url: string) =>
@@ -113,7 +134,7 @@ describe('FamilyCaseHeader', () => {
     );
     renderHeader('repeat-expansions');
     await screen.findByRole('option', { name: 'Solved' });
-    for (const name of ['Family status', 'Assigned to', 'Reviewed by']) {
+    for (const name of ['Family purpose', 'Family status', 'Assigned to', 'Reviewed by']) {
       expect(screen.getByRole('combobox', { name })).toBeDisabled();
     }
   });

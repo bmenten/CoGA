@@ -113,6 +113,8 @@ def package_manifest(package: CogaPackage) -> dict[str, Any]:
         manifest["pregnancy_id"] = package.pregnancy_id
     if package.reference is not None:
         manifest["reference"] = package.reference
+    if family.purpose is not None:
+        manifest["purpose"] = family.purpose
     if family.indications:
         manifest["indications"] = [
             indication.model_dump(exclude_none=True, exclude_defaults=True) for indication in family.indications

@@ -18,6 +18,7 @@ from .clickhouse_family_small_reads import _fetch_small_variant_rows
 from .clickhouse_variant_records import PanelFilterConstraints, Region
 from .clickhouse_variant_storage import get_assembly_small_variant_settled_version
 from .family_metadata_context import FamilyMetadataContext
+from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters
 from .hash_chain import canonical_json
 from .kept_computations import KeptComputations, SizeLimit
@@ -336,6 +337,8 @@ async def get_family_nipt_variants(
     # The ClinVar filters, their exclusion and the P/LP override read CoGA's release the analysis
     # reads, as on the family page.
     filters.clinvar_coga_release = family.inputs.clinvar_coga.release
+    if filters.max_callset_families is not None:
+        filters.uncounted_families = await uncounted_families(session)
     if review.matches_nothing:
         return NiptVariantsResult(fetal_fraction=ff_estimate, total=0, variants=[], trio=trio)
 

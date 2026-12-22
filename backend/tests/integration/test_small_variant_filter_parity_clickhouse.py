@@ -701,7 +701,7 @@ CASES: dict[str, _Case] = {
     # --- the callset recurrence filter: it counts every family on the assembly, and other
     # modules store families there too, so a threshold none reaches; what it leaves out is
     # test_callset_recurrence_filter_clickhouse.py's ---
-    "callset recurrence": _case(ALL, max_callset_families=1_000_000),
+    "callset recurrence": _case(ALL, max_callset_families=1_000_000, uncounted_families=[]),
     # --- review selections ---
     "review selection": _Case(
         filters={}, expected=frozenset({DE_NOVO_MISSENSE, HOMOZYGOUS}),
@@ -1639,6 +1639,9 @@ def _stub_page(monkeypatch: pytest.MonkeyPatch, case: _Case, store: _RankingStor
     async def _sv_hit_genes(_session: Any, *, family_uuid: str) -> list[str]:
         return list(case.filters.get("sv_hit_genes", []))
 
+    async def _uncounted_families(_session: Any) -> list[str]:
+        return list(case.filters.get("uncounted_families", []))
+
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
     patch_family_variant_name(monkeypatch, "_attach_sv_second_hits", _none)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_phenotypes)
@@ -1648,6 +1651,7 @@ def _stub_page(monkeypatch: pytest.MonkeyPatch, case: _Case, store: _RankingStor
     # names them.
     patch_family_variant_name(monkeypatch, "_ensure_family_sv_gene_index", _none)
     patch_family_variant_name(monkeypatch, "get_sv_hit_genes", _sv_hit_genes)
+    patch_family_variant_name(monkeypatch, "uncounted_families", _uncounted_families)
     patch_family_variant_name(monkeypatch, "compute_ranking_hashes", store.hashes)
     patch_family_variant_name(monkeypatch, "get_cached_ranking", store.get)
     patch_family_variant_name(monkeypatch, "store_ranking", store.store)
@@ -1671,6 +1675,10 @@ def _page_answer(page: Any) -> dict[str, Any]:
     }
 
 
+# The filter fields a page reads for itself, from Postgres: ``_stub_page`` answers for both.
+_READ_BY_THE_PAGE = frozenset({"sv_hit_genes", "uncounted_families"})
+
+
 async def _open_view(context: Any, case: _Case, view: str) -> dict[str, Any]:
     """The page a request opens in ``view``, read as the rule reads a page."""
     import backend.app.services.clickhouse_family_variants as family_variants
@@ -1683,7 +1691,7 @@ async def _open_view(context: Any, case: _Case, view: str) -> dict[str, Any]:
             **{
                 _PAGE_ARGUMENTS.get(key, key): value
                 for key, value in case.filters.items()
-                if key != "sv_hit_genes"
+                if key not in _READ_BY_THE_PAGE
             },
             **_review_kwargs(case),
         }

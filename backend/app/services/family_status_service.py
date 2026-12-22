@@ -12,10 +12,13 @@ offer only them (``list_family_assignable_users``) and a save that names anyone 
 refused (422); a value the family already holds stays until it is changed, even when its
 user has since become a reader.
 
-Each save that changes a family's status, assignee or reviewer is on the family's clinical audit
-trail (``family_case_set``) with the case before and after. A save names the version of the case it
-was made from (``FamilyOut.case_version``), and one made from another is refused (409), so that
-it never replaces what another save set since the page was read.
+The case also says what the family is in CoGA for (``family_purpose``): a patient, or a control,
+an EQA case or training, which count in no recurrence.
+
+Each save that changes a family's purpose, status, assignee or reviewer is on the family's clinical
+audit trail (``family_case_set``) with the case before and after. A save names the version of the
+case it was made from (``FamilyOut.case_version``), and one made from another is refused (409), so
+that it never replaces what another save set since the page was read.
 
 A save that assigns the case to someone the family did not already name there, other than the
 user saving it, hands that assignment to the caller once it is committed (``on_assignment``):
@@ -33,7 +36,7 @@ from sqlalchemy import RowMapping, String, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import canonical_uuid, require_uuid, uuid_list_bindparam, uuid_values
-from ..schemas.families import case_version
+from ..schemas.families import FamilyPurpose, case_version
 from ..schemas import (
     ApiId,
     FamilyMetadataUpdate,
@@ -46,6 +49,7 @@ from ..schemas import (
 from .metadata_service import get_accessible_family_mapping, get_family_record
 from .access_control import ANALYST, CHANGING_ROLES, READER, SUPERUSER_ROLES, CurrentUser
 from .clinical_audit_service import audit_actor, record_clinical_event
+from .family_purpose import PURPOSE_LABELS
 from .family_assignment_mail import FamilyAssignment
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -406,21 +410,22 @@ def _newly_assigned(
     )
 
 
-# The clinical audit event of a change of a family's case: its status, assignee or reviewer.
+# The clinical audit event of a change of a family's case: its purpose, status, assignee or reviewer.
 CASE_ACTION = "family_case_set"
 
 CASE_CHANGED = (
-    "The status, assignee or reviewer of this family was changed after you opened it; your "
+    "The purpose, status, assignee or reviewer of this family was changed after you opened it; your "
     "change was not saved. Check the current values and make the change again."
 )
 
 # The fields of a save that set a part of the case.
-_CASE_FIELDS = frozenset({"status_key", "assigned_to", "reviewed_by"})
+_CASE_FIELDS = frozenset({"purpose", "status_key", "assigned_to", "reviewed_by"})
 
 # Each part of the case in an audit event's summary: its name there, the entry of its recorded
-# state (``_case_state``) that says which status or user it is, the entry the summary shows, and
+# state (``_case_state``) that says which value or user it is, the entry the summary shows, and
 # how an empty one reads.
 _CASE_PARTS = (
+    ("purpose", "Purpose", "key", "label", "none"),
     ("status", "Status", "key", "label", "none"),
     ("assigned_to", "Assigned to", "id", "username", "nobody"),
     ("reviewed_by", "Reviewed by", "id", "username", "nobody"),
@@ -435,15 +440,18 @@ _LOCK_FAMILY_ROW = text("SELECT 1 FROM families WHERE id = CAST(:family_uuid AS 
 
 
 def _case_state(family_row: Mapping[str, Any]) -> dict[str, dict[str, str] | None]:
-    """The family's case as an audit event records it: the status by its key and label, the
-    assignee and the reviewer each by their id and user name; None for one that is not set."""
+    """The family's case as an audit event records it: the purpose and the status each by its
+    key and label, the assignee and the reviewer each by their id and user name; None for one that
+    is not set."""
 
     def person(field: str) -> dict[str, str] | None:
         if not family_row.get(f"{field}_id"):
             return None
         return {"id": str(family_row[f"{field}_id"]), "username": str(family_row[f"{field}_username"])}
 
+    purpose: FamilyPurpose = family_row["purpose"]
     return {
+        "purpose": {"key": purpose, "label": PURPOSE_LABELS[purpose]},
         "status": (
             {"key": str(family_row["status_key"]), "label": str(family_row["status_label"])}
             if family_row.get("status_key")
@@ -462,9 +470,9 @@ async def _record_case_change(
     user: CurrentUser,
 ) -> None:
     """Record on the family's clinical audit trail the case as a save found it (``before``, the
-    family's row) and as it left it (``after``), naming what changed: another status, another
-    assignee or another reviewer. A save that left all three as they were records nothing, as an
-    unchanged re-save of a review does not."""
+    family's row) and as it left it (``after``), naming what changed: another purpose, status,
+    assignee or reviewer. A save that left them all as they were records nothing, as an unchanged
+    re-save of a review does not."""
     was, now = _case_state(before), _case_state(after)
     changes: list[str] = []
     for part, title, identity, shown, empty in _CASE_PARTS:
@@ -495,8 +503,8 @@ async def update_family_metadata_for_user(
     user: CurrentUser,
     on_assignment: Callable[[FamilyAssignment], None] | None = None,
 ) -> FamilyOut:
-    """Save the family's status, *Assigned to* and *Reviewed by*, and record the change on the
-    family's clinical audit trail in the same transaction. A save made from another version of
+    """Save the family's purpose, status, *Assigned to* and *Reviewed by*, and record the change on
+    the family's clinical audit trail in the same transaction. A save made from another version of
     the case than the family holds (``case_version``: another save, or the removal of its status
     or of a user's account, changed it since it was read) is refused (409), whatever it names.
     Once the save is committed, an assignment to someone the family did not name there, other
@@ -513,7 +521,7 @@ async def update_family_metadata_for_user(
     await session.execute(_LOCK_FAMILY_ROW, {"family_uuid": family_row["id"]})
     before = await get_accessible_family_mapping(session, family_id, user)
     if update.case_version != case_version(
-        before["status_key"], before["assigned_to_id"], before["reviewed_by_id"]
+        before["purpose"], before["status_key"], before["assigned_to_id"], before["reviewed_by_id"]
     ):
         raise HTTPException(status_code=409, detail=CASE_CHANGED)
 
@@ -536,9 +544,14 @@ async def update_family_metadata_for_user(
             if field == "assigned_to":
                 assignee = candidate
 
-    assignments = ", ".join(f"{column} = CAST(:{column} AS uuid)" for column in values)
+    assignments = [f"{column} = CAST(:{column} AS uuid)" for column in values]
+    if "purpose" in fields:
+        if update.purpose is None:
+            raise HTTPException(status_code=422, detail="Every family has a purpose: it cannot be cleared.")
+        assignments.append("purpose = :purpose")
+        values["purpose"] = update.purpose
     await session.execute(
-        text(f"UPDATE families SET {assignments} WHERE id = CAST(:family_uuid AS uuid)"),
+        text(f"UPDATE families SET {', '.join(assignments)} WHERE id = CAST(:family_uuid AS uuid)"),
         {"family_uuid": before["id"], **values},
     )
     after = await get_accessible_family_mapping(session, family_id, user)

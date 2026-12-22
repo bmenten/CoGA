@@ -404,6 +404,7 @@ const FamilyNiptReportPage: React.FC = () => {
               this live report prints without one, so the printout itself must say so. */}
           <FamilyPageBanners
             metadata={family?.metadata}
+            purpose={family?.purpose}
             packageSourceChanges={family?.package_source_changes}
             assemblyScope={{
               name: assemblyName,

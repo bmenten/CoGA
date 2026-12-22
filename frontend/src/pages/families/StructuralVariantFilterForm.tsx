@@ -745,7 +745,7 @@ const StructuralVariantFilterForm = ({
       >
         <div className="variant-filter-dropdown-content">
           <label className="analysis-field-label">
-            Leave out an SV that more than … other families carry
+            Leave out an SV that more than … other patient families carry
             <input
               type="number"
               name="max_other_families"

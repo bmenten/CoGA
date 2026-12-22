@@ -61,6 +61,7 @@ from .family_package_provenance import (
 )
 from .family_package_registration import _existing_package_entity_warnings
 from .family_package_roi import INDICATION_CONFLICT, indication_conflict_message, manifest_indication_issues
+from .family_purpose import PURPOSE_CONFLICT, purpose_conflict_message
 from .import_watcher_common import (
     DeliveryAssessment,
     DeliveryIssue,
@@ -427,9 +428,15 @@ async def assess_content(
             # Nor does it store data under another analysis's source, or list another pregnancy's
             # plasma or fetus: named here, before an approver approves what the import refuses.
             existing = await _fetch_existing_family(session, family_id=validation.family_id)
-            shared = shared_with_another_analysis(existing.get("metadata"), bundle) if existing is not None else None
-            if shared is not None:
-                issues.append(_issue(SHARED_WITH_ANOTHER_ANALYSIS, shared))
+            if existing is not None:
+                shared = shared_with_another_analysis(existing.get("metadata"), bundle)
+                if shared is not None:
+                    issues.append(_issue(SHARED_WITH_ANOTHER_ANALYSIS, shared))
+                purpose_conflict = purpose_conflict_message(
+                    validation.family_id, held=existing["purpose"], stated=bundle.manifest.purpose
+                )
+                if purpose_conflict is not None:
+                    issues.append(_issue(PURPOSE_CONFLICT, purpose_conflict))
         # What the checks above read of the family in CoGA, as a digest: a change of it (a member's
         # values in the members editor, the region on the family page, another analysis imported)
         # checks the delivery again (``_coga_side_changed``).
@@ -644,8 +651,9 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
     """A digest of what a delivery's check reads of the family ``family_id`` in CoGA: its members
     (sample, sex, role, clinical and carrier values, whether active), its samples, its links
     between members, its indications (each with its region of interest, inheritance model and
-    members' statuses), its pedigree, and its package records (one per analysis). The SHA-256 of their JSON, which Postgres writes with its keys in one order and each
-    list sorted; None when CoGA holds no such family."""
+    members' statuses), its purpose, its pedigree, and its package records (one per analysis). The
+    SHA-256 of their JSON, which Postgres writes with its keys in one order and each list sorted;
+    None when CoGA holds no such family."""
     if not family_id:
         return None
     row = (
@@ -653,7 +661,7 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
             text(
                 """
                 SELECT jsonb_build_object(
-                    'family', jsonb_build_array(f.pedigree, f.metadata -> 'package_imports'),
+                    'family', jsonb_build_array(f.purpose, f.pedigree, f.metadata -> 'package_imports'),
                     'indications', COALESCE((
                         SELECT jsonb_agg(
                             jsonb_build_array(

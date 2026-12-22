@@ -29,6 +29,7 @@ from ..schemas import (
     ProjectCatalogOut,
     UserRefOut,
 )
+from ..schemas.families import FamilyPurpose
 from .access_control import (
     CurrentUser,
     RecordNotVisible,
@@ -119,6 +120,7 @@ _FAMILY_FILTER = f"""
               AND pj.name ILIKE CAST(:pattern AS text) ESCAPE '!'
         )
     )
+    AND (CAST(:purpose AS text) IS NULL OR f.purpose = CAST(:purpose AS text))
     AND (
         CAST(:status AS text) IS NULL
         OR EXISTS (
@@ -164,6 +166,7 @@ _PAGE_SELECT = f"""
     SELECT
         f.family_id,
         f.created_at,
+        f.purpose,
         fs.key AS status_key,
         fs.label AS status_label,
         fs.color AS status_color,
@@ -220,6 +223,8 @@ _PAGE_FROM = """
 
 # What the filters offer, over every family the caller can see (the filter with only its
 # visibility condition bound).
+_FILTER_PURPOSES = text(f"SELECT DISTINCT f.purpose FROM families f {_FAMILY_FILTER} ORDER BY f.purpose")
+
 _FILTER_STATUSES = text(
     f"""
     SELECT DISTINCT fs.key, fs.label, fs.color, fs.sort_order
@@ -285,6 +290,7 @@ class FamilyCatalogQuery:
     search: str = ""
     project_id: str | None = None
     unassigned: bool = False
+    purpose: FamilyPurpose | None = None
     status: str | None = None
     assigned_to: str | None = None
     without_assignee: bool = False
@@ -320,6 +326,7 @@ def _filter_params(query: FamilyCatalogQuery, user: CurrentUser) -> dict[str, An
         "project_id": query.project_id,
         "unassigned": query.unassigned,
         "pattern": _like_pattern(query.search),
+        "purpose": query.purpose,
         "status": query.status,
         "assigned_to": query.assigned_to,
         "without_assignee": query.without_assignee,
@@ -342,6 +349,7 @@ def _row_out(row: dict[str, Any], user: CurrentUser) -> FamilyCatalogRowOut:
     return FamilyCatalogRowOut(
         family_id=row["family_id"],
         created_at=row["created_at"],
+        purpose=row["purpose"],
         status=family_status_ref_from_mapping(row),
         assigned_to=user_ref_from_mapping(row, "assigned_to_"),
         reviewed_by=user_ref_from_mapping(row, "reviewed_by_"),
@@ -381,9 +389,10 @@ async def list_family_catalog_page(
 
 
 async def list_family_catalog_filters(session: AsyncSession, user: CurrentUser) -> FamilyCatalogFiltersOut:
-    """Each status, assignee and reviewer set on at least one family the caller can see, and each
-    analysis type one of them holds."""
+    """Each purpose, status, assignee and reviewer of at least one family the caller can see, and
+    each analysis type one of them holds."""
     params = _filter_params(_EVERY_FAMILY, user)
+    purposes = (await session.execute(_FILTER_PURPOSES, params)).scalars().all()
     statuses = (await session.execute(_FILTER_STATUSES, params)).mappings().all()
     people = {
         role: [UserRefOut.model_validate(row) for row in (await session.execute(statement, params)).mappings().all()]
@@ -391,6 +400,7 @@ async def list_family_catalog_filters(session: AsyncSession, user: CurrentUser) 
     }
     analysis_types = (await session.execute(_FILTER_ANALYSIS_TYPES, params)).scalars().all()
     return FamilyCatalogFiltersOut(
+        purposes=list(purposes),
         statuses=[FamilyStatusRef.model_validate(row) for row in statuses],
         assigned_to=people["assigned_to"],
         reviewed_by=people["reviewed_by"],

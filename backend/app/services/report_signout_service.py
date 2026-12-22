@@ -97,6 +97,7 @@ from .package_changed_after_import import family_package_source_changes
 from .package_folder_sign_out import check_family_package_folders, sign_out_source_changes
 from .family_package_jobs import active_import_job
 from .family_package_records import analysis_label
+from .family_purpose import family_purpose
 from .report_code import report_code
 from .signed_record_findings import finding_kinds_held
 from .signed_record_sections import build_record_sections
@@ -523,6 +524,7 @@ async def _report_snapshot(
         # What the record is: the analytical sign-off, to which the EPD's report refers.
         record_statement=ANALYTICAL_SIGN_OFF_STATEMENT,
         family_id=context.family_id,
+        family_purpose=await family_purpose(session, context.family_uuid),
         # The analysis it closes (None: a family that holds none, whose record covers it whole).
         analysis_type=analysis,
         assembly=manifest["assembly"],

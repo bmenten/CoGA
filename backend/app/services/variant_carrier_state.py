@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
 from .clickhouse_variant_ids import _small_table_name, family_data_version
+from .family_purpose import COUNTED_FAMILY
 from .same_individual import SAME_INDIVIDUAL_LINK, person_of
 
 CARRIERS_SUFFIX = "carriers"
@@ -107,14 +108,16 @@ class CarrierComparison:
 # --------------------------------------------------------------------------- #
 
 # The rows the desired states are computed from, as ``inputs (kind, first, second)``: each link
-# of a family to a project of the assembly, each active member of those families (family, sample
-# ID), and each active same-individual link of those families (two sample IDs).
-_POSTGRES_INPUTS = """
+# of a patient family (``family_purpose``: no other counts) to a project of the assembly, each
+# active member of those families (family, sample ID), and each active same-individual link of those
+# families (two sample IDs).
+_POSTGRES_INPUTS = f"""
     WITH linked AS (
         SELECT fp.family_id, fp.project_id
         FROM family_projects fp
+        JOIN families f ON f.id = fp.family_id
         JOIN projects p ON p.id = fp.project_id
-        WHERE p.assembly_id = CAST(:assembly_id AS uuid)
+        WHERE p.assembly_id = CAST(:assembly_id AS uuid) AND {COUNTED_FAMILY}
     ),
     inputs (kind, first, second) AS (
         SELECT 'project', family_id::text, project_id::text FROM linked

@@ -1626,6 +1626,7 @@ describe('FamilyReportPage', () => {
   const SIGNED_SNAPSHOT = {
     ...SIGNED_ANALYSIS,
     family_id: 'F1',
+    family_purpose: 'patient' as const,
     analysis_type: null,
     assembly: 'GRCh38',
     modules: [
@@ -1960,6 +1961,13 @@ describe('FamilyReportPage', () => {
       // A small variant's ACMG points are whole and keep their own format.
       const variant = screen.getByRole('heading', { name: '17-43000000-A-G' }).closest('article')!;
       expect(variant).toHaveTextContent('Likely pathogenic - class 4 · 7 pts');
+    });
+
+    it('says that the record of a family that is no patient’s is of no patient', async () => {
+      mockSignedCase({ snapshot: { ...SIGNED_SNAPSHOT, family_purpose: 'eqa' } });
+      renderPage();
+      const note = (await screen.findByText('External quality assessment (EQA) family.')).closest('p')!;
+      expect(note).toHaveTextContent('External quality assessment (EQA) family. This record is of no patient.');
     });
 
     it('says what the signed record does not hold, for the report and for each variant', async () => {

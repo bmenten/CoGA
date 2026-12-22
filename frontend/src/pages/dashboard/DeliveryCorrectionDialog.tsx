@@ -8,6 +8,7 @@ import ModalDialog from '../../components/ModalDialog';
 import QueryFailure from '../../components/QueryFailure';
 import { analysisTypeLabel } from './analysisTypes';
 import { INHERITANCE_MODELS, MAX_INDICATIONS } from '../../lib/familyIndication';
+import { FAMILY_PURPOSE_LABELS, FAMILY_PURPOSES, type FamilyPurpose } from '../../lib/familyPurpose';
 import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 import { History, PackageJson, ProposedFiles, Select, usePackage } from './DeliveryPackageFiles';
 import {
@@ -246,6 +247,21 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                 />
               </label>
             ) : null}
+            <div className="field-label">
+              Purpose
+              <Select
+                label="Purpose"
+                value={current.purpose}
+                options={FAMILY_PURPOSES}
+                name={(purpose) => FAMILY_PURPOSE_LABELS[purpose as FamilyPurpose]}
+                blank="Not set"
+                onChange={(value) =>
+                  update((draft) => {
+                    draft.purpose = value;
+                  })
+                }
+              />
+            </div>
           </div>
 
           <h3 className="eyebrow-label">Indications</h3>

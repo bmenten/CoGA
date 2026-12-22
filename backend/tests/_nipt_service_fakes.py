@@ -137,6 +137,7 @@ def nipt_family(
     """A monogenic NIPT family: the father and the mother's plasma (tagged as the cfDNA), with
     an indication at ``roi`` when one is given."""
     return FamilyOut(
+        purpose="patient",
         id="family-uuid",
         family_id=family_id,
         created_at=datetime.now(timezone.utc),

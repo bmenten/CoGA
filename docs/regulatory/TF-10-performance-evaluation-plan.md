@@ -244,6 +244,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     in-silico filters): the variants it adds to the default view, and its cut-off, on known
     splice-altering variants.
   - Unreadable filter values and location filters refused, not dropped.
+  - The recurrence filters (the callset's, the *In CoGA* count of an SV, the NIPT's) with their set
+    numbers, counting patient families only: a control, an EQA case or a training family counts in
+    none.
   - Gene-panel regions per assembly.
   - A gene panel of any size, the Mendeliome included, keeps the variants in its regions as
     well as those annotated with its genes. So the default view also lists a variant inside a

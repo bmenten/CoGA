@@ -50,7 +50,7 @@ CoGA*), in the review dialog and in the ACMG or CNV dialog: each class, with how
 the family, the date, the points, the criteria, the note, and whether the class is signed. *Changed since
 signed* means that the review has another class now than its latest signed version.
 
-- It counts the reviews of the families in your own projects on the same reference assembly, and those
+- It counts the reviews of the patient families in your own projects on the same reference assembly, and those
   you made of this family in another of its analyses. A review in a project you cannot open is not shown
   and not mentioned, so a variant without the line can still be classified elsewhere in the laboratory.
 - A small variant is found by its alleles, also when the other VCF writes them in another form.

@@ -207,7 +207,7 @@ Elk criterium telt dus één keer, op een sterkte die de dialoog ervoor aanbiedt
 
 Een review is van één familie, in één van haar analyses. Twee families kunnen dus twee klassen van dezelfde variant bevatten. Daarom toont CoGA bij elke small variant, ook op mtDNA, en bij elke SV hoe de andere reviews hem classificeren: op de kaart, in de reviewdialoog en in de ACMG- of CNV-dialoog.
 
-- **Welke reviews.** Die van andere families, en die van deze familie in haar andere analyses, op dezelfde assembly. Alleen families in de projecten van de lezer tellen mee; over andere zegt CoGA niets, ook niet dat ze bestaan.
+- **Welke reviews.** Die van andere families, en die van deze familie in haar andere analyses, op dezelfde assembly. Alleen patiëntenfamilies (hoofdstuk 8, *Alleen patiënten*) in de projecten van de lezer tellen mee; over andere zegt CoGA niets, ook niet dat ze bestaan.
 - **Dezelfde small variant.** CoGA vergelijkt de allelen in hun minimale vorm (`alleles` op `small_variant_reviews`), zodat ook een variant die een andere VCF anders schrijft, gevonden wordt.
 - **Dezelfde SV.** De regel van de telling *In CoGA*: dezelfde soort en minstens 80 % overlap, of voor een insertie of breakend hoogstens 1 kb uit elkaar (`reviewed_structural_variants` in `sv_cohort_recurrence.py`). Een SV die alleen een embryo draagt, telt niet mee. Elke review toont waar de call van haar eigen familie ligt, want de twee dekken niet altijd dezelfde genen.
 - **Wat er staat.** Het aantal reviews per klasse en, van de nieuwste, de familie, de datum, de punten, de aanvaarde criteria, de notitie en of de laatste getekende versie van die analyse dezelfde klasse bevat.

@@ -37,6 +37,9 @@ ON CONFLICT (key) DO NOTHING;
 CREATE TABLE families (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id text NOT NULL,
+    -- What the family is in CoGA for; only a patient family counts in a recurrence
+    -- (services/family_purpose.py).
+    purpose text DEFAULT 'patient'::text NOT NULL,
     pedigree text,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
@@ -45,6 +48,7 @@ CREATE TABLE families (
     reviewed_by_id uuid,
     CONSTRAINT families_pkey PRIMARY KEY (id),
     CONSTRAINT families_family_id_key UNIQUE (family_id),
+    CONSTRAINT families_purpose_check CHECK ((purpose = ANY (ARRAY['patient'::text, 'control'::text, 'eqa'::text, 'training'::text]))),
     CONSTRAINT families_status_id_fkey FOREIGN KEY (status_id) REFERENCES family_statuses(id) ON DELETE SET NULL,
     CONSTRAINT families_assigned_to_id_fkey FOREIGN KEY (assigned_to_id) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT families_reviewed_by_id_fkey FOREIGN KEY (reviewed_by_id) REFERENCES users(id) ON DELETE SET NULL

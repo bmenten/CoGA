@@ -52,7 +52,8 @@ def _where(**filters: Any) -> tuple[list[str], dict[str, Any]]:
 def _parts(**filters: Any) -> tuple[list[str], dict[str, Any]]:
     """The family search's whole WHERE (``_small_query_filter_parts``) for ``filters``."""
     scope = {key: filters.pop(key) for key in ("exclude_gene_terms",) if key in filters}
-    clauses, params = _small_query_filter_parts(_context(), _filters(**filters), **scope)
+    # As a request reads them (families_small_variant_queries): the families that do not count.
+    clauses, params = _small_query_filter_parts(_context(), _filters(**{"uncounted_families": (), **filters}), **scope)
     return clauses, params
 
 
@@ -242,13 +243,15 @@ def _callset(alias: str) -> str:
 
 def test_the_callset_recurrence_filter_counts_other_families_where_the_search_keeps_a_row() -> None:
     plain, _params = _parts(impact=["HIGH"])
-    clauses, params = _parts(impact=["HIGH"], max_callset_families=2)
+    clauses, params = _parts(impact=["HIGH"], max_callset_families=2, uncounted_families=("control-uuid",))
     # The last clause: every other condition is the bound it reads the other families at.
     *others, recurrence = clauses
     assert others == plain
     assert recurrence.startswith(f"({_callset('e')}, e.key) NOT IN (")
     assert "SNV_INDEL/entries` AS o" in recurrence
-    assert "o.family_guid != %(family_guid)s" in recurrence
+    # Neither the family searched nor one that is no patient's counts.
+    assert "o.family_guid NOT IN %(uncounted_families)s" in recurrence
+    assert params["uncounted_families"] == ("family-uuid", "control-uuid")
     assert f"WHERE {' AND '.join(plain)}" in recurrence
     assert f"(o.xpos, o.key, {_callset('o')}) IN (" in recurrence
     # A family carries the allele with an alt call, in the row's own callset; a family under

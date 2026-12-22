@@ -225,6 +225,7 @@ def test_family_member_management_endpoints(hpo_api_client) -> None:
     family = {
         "id": "11111111-1111-1111-1111-111111111111",
         "family_id": "FAM1",
+        "purpose": "patient",
         "created_at": now,
         "members": [member],
         "relationships": [],

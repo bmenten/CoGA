@@ -353,12 +353,23 @@ describe('changesBetween', () => {
     ]);
   });
 
+  it('corrects what the family is in CoGA for', () => {
+    const eqa: PackageDocument = { project: 'WGS', family: { family_id: 'FAM001', purpose: 'eqa' } };
+    const form = toForm(eqa);
+    expect(form.purpose).toBe('eqa');
+    expect(changesBetween(eqa, { ...form, purpose: 'control' })).toEqual([
+      { path: ['family', 'purpose'], value: 'control' },
+    ]);
+    expect(changesBetween(eqa, { ...form, purpose: '' })).toEqual([{ path: ['family', 'purpose'], value: null }]);
+  });
+
   it('reads a package without members, datasets or a family', () => {
     const bare: PackageDocument = { project: null };
     expect(toForm(bare)).toEqual({
       project: '',
       analysis_type: '',
       pregnancy_id: '',
+      purpose: '',
       indications: [],
       members: [],
       enabled: {},

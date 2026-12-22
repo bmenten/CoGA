@@ -442,6 +442,7 @@ erDiagram
     families {
         uuid id PK
         text family_id UK "the ID people see"
+        text purpose "patient, control, eqa or training"
         uuid status_id FK
         text pedigree "the PED text"
         jsonb metadata
@@ -752,7 +753,7 @@ erDiagram
 | Table | Holds |
 | --- | --- |
 | `family_statuses` | the admin-managed workflow statuses; `families.status_id` points here. Seeded: `solved`, `strong_candidate`, `reviewed_no_candidate`, `closed`, `analysis_in_progress`, `data_ready`, `waiting_for_data`, `loading_failed`, `no_data_expected` |
-| `families` | a family: its `family_id`, PED text, status, assignee, reviewer and `metadata` (below). Each save that changes the status, assignee or reviewer is a clinical audit event (`family_case_set`). The PED text (`pedigree`) is the one the family's last import or Family Builder save wrote. The family response instead serves a PED text written from the stored members and parent-child relationships (`pedigree_text.py`, as the PED download does), in the stored text's member order; the pages draw that one. The stored text can disagree with the structure (a package import of an existing family replaces the text but not the relationships or sexes) |
+| `families` | a family: its `family_id`, `purpose`, PED text, status, assignee, reviewer and `metadata` (below). `purpose` says what the family is in CoGA for: `patient` (the default), `control`, `eqa` (external quality assessment) or `training` (`families_purpose_check`); only a patient family counts among CoGA's families (`family_purpose.COUNTED_FAMILY`; [clinical-traceability.md](clinical-traceability.md), "What a family is in CoGA for"). Each save that changes the purpose, status, assignee or reviewer is a clinical audit event (`family_case_set`). The PED text (`pedigree`) is the one the family's last import or Family Builder save wrote. The family response instead serves a PED text written from the stored members and parent-child relationships (`pedigree_text.py`, as the PED download does), in the stored text's member order; the pages draw that one. The stored text can disagree with the structure (a package import of an existing family replaces the text but not the relationships or sexes) |
 | `samples` | a sample: its `sample_id`, family, sex, `tissue` (the tissue its DNA was taken from, one of CoGA's list, `sample_tissue.py`, which `samples_tissue_check` holds; null for none recorded) and `metadata` (below) |
 | `family_members` | a sample's place in its family: role (`proband`, `father`, `mother`, `sibling`, `embryo`, `fetus`: a pregnancy's fetus, several in a family of several pregnancies, `relative`), clinical and carrier status, active flag. `clinical_status` (`affected`, `unaffected`, `unknown`) is the one stored phenotype: every reader derives whether a member is affected from it (`services/clinical_status.py`: `affected` only; `unaffected` known not to be; `unknown` neither) |
 | `family_indications` | what a family is analysed for: one row per indication, numbered from 1 (`position`, unique in the family; a family holds at most five), with its `label`, its region of interest (`roi_query`, the gene or locus asked for, and where it resolved on the family's assembly: `roi_label` (its name: the gene, or for a region the genes it lies in, at most three and how many more, else the region as written), `roi_source` `gene` or `region`, `roi_assembly_id`, `roi_chr`, `roi_start`, `roi_end`; the locus is null when the query was not found) and its `inheritance_model` (`AD`, `AR`, `XLD`, `XLR`, `mitochondrial`, or null). A package import, a PED upload and the family page's indication editor (`PUT /families/{id}/indications`, `family_indication_editor.py`) write it through `family_indication_writer.py`, which records each change on the family's clinical audit trail (`family_indications_set`), and `family_indications.py` reads it; the haplotype view and the NIPT coverage check read every indication's region, the embryo calls each indication's region, model and members' statuses |
@@ -1027,7 +1028,7 @@ erDiagram
 | `raw_file_download_tickets` | the single-use tickets of the admin page's raw-file downloads, one per link an admin asked for: its SHA-256 (never the ticket), the admin, the file, when it was minted and when it expires, a minute later. The download deletes its row as it redeems it, so a ticket works once; minting removes the expired rows ([security-posture.md](security-posture.md)) |
 | `family_analysis_gene_panels` | per analysis of a family (`analysis`: its key, `monogenic_nipt:<pregnancy>`), the diagnostic gene panel it is read and reported within (REQ-NIPT-019); one row per family and analysis, the current choice. Every change is a clinical audit event (`diagnostic_panel_set`), and a sign-out freezes the panel's version and gene list. A panel that is an analysis's diagnostic panel cannot be deleted (`RESTRICT`) |
 | `family_record_changes` | the revision of a family's record: one row per family and transaction that changed the family's Postgres rows the signed record reads, added by trigger (below, "The family record's revision") |
-| `cohort_membership_changes` | the revision of every family's samples and members, which a monogenic NIPT record's recurrence counts read of the other families (their cfDNA samples and fathers): one row per transaction that changed a row of `samples` or `family_members`, in any family, added by statement-level triggers (`cohort_membership_changed`; a statement that changes no row adds none) and never removed, so its count (`cohort_membership_revision`) never returns to an earlier value |
+| `cohort_membership_changes` | the revision of every family's samples, members and purpose, which a monogenic NIPT record's recurrence counts read of the other families (their cfDNA samples and fathers, and whether the family counts): one row per transaction that changed a row of `samples` or `family_members`, or a family's `purpose`, in any family, added by statement-level triggers (`cohort_membership_changed`; a statement that changes no row adds none) and a trigger per family whose purpose changed (`family_purpose_changed`; any other change of `families` adds none) and never removed, so its count (`cohort_membership_revision`) never returns to an earlier value |
 | `reference_changes` | the revision of the reference data a signed record reads (the assembly and its chromosomes, the gene reference, the reference datasets' releases, ClinVar's included, the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds): one row per transaction that ran a statement on one of these tables, added by a statement-level trigger on each (`<table>_reference_change`: insert, update, delete or truncate; `reference_changed`) and never removed, so its count (`reference_revision`) never returns to an earlier value. A statement that changes no row adds one too: it only makes a kept sign-out check build its record again. A loader that inserts one row per statement fires the trigger per row: about 2 µs a row, 0.7 s over the 350,000 transcripts of a GENCODE load |
 | `family_annotation_manifest` | per analysis of a family (`analysis_type`: its package record's key, `unspecified` for a package that named none and for a single-file upload), the upstream annotation versions (VEP, ClinVar, gnomAD, …) and where they came from (`manifest`, `vcf_header` or `manual`); one row per family and analysis |
 | `clinical_audit_events` | **append-only**, hash-chained log of clinical actions: classification, tags, notes, phenotype changes, compound-het pair reviews, pedigree changes, each change of a family's indications (`family_indications_set`), each save that changes a family's status, assignee or reviewer (`family_case_set`), an admin's replacement of the annotation manifest (`annotation_manifest`), a family's deletion (its last event), the first search of a family that applies each gene-panel version (`panel_applied`), each change of an analysis's diagnostic gene panel (`diagnostic_panel_set`) and sign-out, with before and after; one chain per family, and chains of their own for the NIPT artifact list (`system:nipt-artifacts`), the repeat loci's counting-unit record (`system:repeat-loci`), the deliveries of the watched import folders (`system:import-inbox`, by `system:import-watcher`), the ClinVar releases made current (`system:clinvar-releases`) and the event-log months removed after their export (`system:event-log-retention`) |
@@ -1962,7 +1963,9 @@ The Variant Explorer counts, per variant, the families and samples that carry it
 projects a user may read. It reads them from `SNV_INDEL/carriers`
 ([variant_carrier_summary.py](../backend/app/services/variant_carrier_summary.py)), not from
 every family's `entries` rows, which at three or four whole genomes no longer fit a page's 110 s
-([clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md#variant-explorer)). It is derived
+([clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md#variant-explorer)). Only patient
+families contribute (`families.purpose`): a family given another purpose is taken out as one whose
+members are no longer shown, and added again when it is a patient's. It is derived
 data: every row can be computed again from `entries` and the families' members and projects in
 Postgres.
 
@@ -2390,7 +2393,8 @@ family search's callset recurrence filter reads (`source`, `xpos`, `key`, `famil
 with each insert and builds it again from the part's rows at each merge and mutation.
 
 The filter (`max_callset_families`, `_small_callset_recurrence_clause`) reads the other families'
-rows at the positions and alleles the search's other filters keep. In the table, sorted by
+rows at the positions and alleles the search's other filters keep, and leaves out the families that
+count in no recurrence (`family_purpose.uncounted_families`, read from Postgres with each search). In the table, sorted by
 project and family, that costs a granule of every family for each allele; in the projection,
 where every family's rows of an allele lie together, a granule of every part. ClickHouse reads
 the projection when it reads fewer granules (marks) there than in the table, so a search that
@@ -2438,8 +2442,9 @@ third of the family's range and the mitochondrial callset one granule; the figur
 The "In CoGA" count of an SV ([sv_cohort_recurrence.py](../backend/app/services/sv_cohort_recurrence.py))
 matches the family's SVs against every other family's: of one kind on one chromosome, spans
 overlapping by 80 % of the longer, breakpoints (and a breakend's mates) at most 1 kb apart, every
-caller and every project, a family stored under two projects once, and no embryo's calls (the
-search reads every family's embryos as it reads the count, so an edited role holds from the next count). `SV/entries`, sorted by
+caller and every project, a family stored under two projects once, and no embryo's calls nor those
+of a family that is no patient's (`uncounted_carriers`: the search reads these samples as it reads
+the count, so an edited role or purpose holds from the next count). `SV/entries`, sorted by
 project and family, has no order that serves it, so the count reads `SV/cohort_sites`
 ([clickhouse_variant_ddl.py](../backend/app/services/clickhouse_variant_ddl.py)), a
 plain `MergeTree` sorted by `chrom, kind, width, bin` with `index_granularity = 1024`:

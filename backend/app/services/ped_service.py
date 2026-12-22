@@ -10,12 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import require_uuid
 from ..schemas import ManualPedFamilyCreate, ManualPedMemberCreate, PedFamilyResult, PedUploadResult
+from ..schemas.families import FamilyPurpose
 from .clickhouse_family_cleanup import delete_family_clickhouse_data
 from .clinical_audit_service import audit_actor
 from .family_identifiers import visible
 from .family_indication_editor import resolve_indication_roi
 from .family_indication_writer import set_family_indications
 from .family_indications import Indication, IndicationMember, indication_label
+from .family_purpose import PATIENT
 from .family_structure_audit import (
     FAMILY_CREATED,
     PEDIGREE_REPLACED,
@@ -701,12 +703,13 @@ async def _create_family(
     family_metadata: dict[str, Any] | None = None,
     indication: Indication | None = None,
     relationships: list[dict[str, Any]] | None = None,
+    purpose: FamilyPurpose = PATIENT,
     created_by: str | None = None,
     actor: str | None = None,
 ) -> dict[str, Any]:
-    """Create a family with its members, relationships and ``indication`` (its first), store its
-    pedigree as its first structure version and record it on the family's clinical audit trail
-    as made by ``actor`` (the user ``created_by``). A member recorded as their own parent, a
+    """Create a family of ``purpose`` with its members, relationships and ``indication`` (its
+    first), store its pedigree as its first structure version and record it on the family's
+    clinical audit trail as made by ``actor`` (the user ``created_by``). A member recorded as their own parent, a
     parent-child cycle and samples of one person that disagree are refused as an edit of the
     family refuses them, before anything is written (400). No commit: the caller owns the
     transaction."""
@@ -718,13 +721,14 @@ async def _create_family(
     created = await session.execute(
         text(
             """
-            INSERT INTO families (family_id, pedigree, metadata)
-            VALUES (:family_id, :pedigree, CAST(:metadata_json AS jsonb))
+            INSERT INTO families (family_id, purpose, pedigree, metadata)
+            VALUES (:family_id, :purpose, :pedigree, CAST(:metadata_json AS jsonb))
             RETURNING id::text AS family_uuid, family_id
             """
         ),
         {
             "family_id": family_id,
+            "purpose": purpose,
             "pedigree": pedigree,
             "metadata_json": json.dumps(family_metadata or {}),
         },

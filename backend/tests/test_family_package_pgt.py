@@ -1576,6 +1576,7 @@ async def test_an_embryo_only_in_the_family_tables_gets_a_verdict_on_its_pgt_met
 
     monkeypatch.setattr(qc_threshold_service, "resolve_analysis_qc_thresholds", resolve)
     family = FamilyOut(
+        purpose="patient",
         id="family-uuid",
         family_id=FAMILY,
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),

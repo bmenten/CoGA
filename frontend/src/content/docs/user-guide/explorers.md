@@ -96,5 +96,5 @@ chromosome or type; each row shows the CNV, cytoband, location, size and **ClinV
 - Click a CNV for its detail page, with its description, the supporting ClinVar records and links to
   OMIM and DECIPHER. The same page opens when you click a clinical CNV in the viewers.
 
-> **Counts follow your access.** The variant explorer's cohort counts include only the projects you can
-> see: your own, or every project for a superuser or an administrator.
+> **Counts follow your access.** The variant explorer's cohort counts include only the patient families of
+> the projects you can see: your own, or every project for a superuser or an administrator.

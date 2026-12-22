@@ -4,9 +4,12 @@ The package's members are the pedigree an import reads (the owner's decision of 
 update adds the members the family lacks and changes none it holds; an overwrite makes the
 package's members the family's pedigree. Through the watcher's round, the app over HTTP (an
 in-process ``httpx.ASGITransport`` client, see test_e2e_api_contract.py) as the e2e
-administrator, and the import job as a worker runs it, for one family delivered three times:
+administrator, and the import job as a worker runs it, for one family delivered four times:
 
-- delivered with one member (``_S1``), it is imported as a new family;
+- delivered with one member (``_S1``) as a control, it is imported as a new control family;
+- delivered again as a patient's, the delivery needs attention (``package_purpose_conflict``) and
+  approval is refused (400) with update and with overwrite: the family's purpose is changed in
+  CoGA. The deliveries after it state none, and the family stays a control;
 - delivered again with a child of ``_S1`` besides (``_S2``), the delivery warns that the package
   adds a member (``package_adds_members``); approved with update, the family has both, ``_S2``
   with ``_S1`` as its father, recorded as the next structure version, made by the import;
@@ -61,9 +64,10 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
     (folder / "manifest.yaml").unlink()
     roots = [base.resolve()]
 
-    def deliver(members: list[dict[str, Any]]) -> None:
+    def deliver(members: list[dict[str, Any]], **of_family: str) -> None:
         write_package(
-            folder, project=project, family_id=family, full=False, members=members, datasets={"snv": {"family_vcf": "snv/family.vcf"}}
+            folder, project=project, family_id=family, full=False, members=members,
+            datasets={"snv": {"family_vcf": "snv/family.vcf"}}, family={"family_id": family, **of_family},
         )
 
     async def latest_delivery() -> dict[str, Any]:
@@ -110,7 +114,11 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
                     {"f": family},
                 )
             ).mappings().first()
+            purpose = (
+                await session.execute(text("SELECT purpose FROM families WHERE family_id = :f"), {"f": family})
+            ).scalar_one()
         return {
+            "purpose": purpose,
             "members": {row["sample_id"]: (row["sex"], row["active"]) for row in members},
             "links": sorted((row["relationship_type"], row["a"], row["b"], row["role_a"]) for row in links),
             "version": dict(version) if version is not None else None,
@@ -138,14 +146,20 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             await import_watcher.run_watch_round(sessionmaker, roots)
             return await job_outcome(job_id)
 
-        deliver([{"sample_id": s1, "sex": "male", "role": "proband", "clinical_status": "affected"}])
+        proband = {"sample_id": s1, "sex": "male", "role": "proband", "clinical_status": "affected"}
+        deliver([proband], purpose="control")
         await import_watcher.run_watch_round(sessionmaker, roots)
         out["new_job"] = await run_job(await approve())
         out["new"] = await pedigree()
 
+        deliver([proband], purpose="patient")
+        await import_watcher.run_watch_round(sessionmaker, roots)
+        out["another_purpose"] = await latest_delivery()
+        out["refused_purpose"] = [await approve(conflict_mode=mode) for mode in ("update", "overwrite")]
+
         deliver(
             [
-                {"sample_id": s1, "sex": "male", "role": "proband", "clinical_status": "affected"},
+                proband,
                 {"sample_id": s2, "sex": "female", "father": s1, "clinical_status": "unaffected"},
             ]
         )
@@ -156,7 +170,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
 
         deliver(
             [
-                {"sample_id": s1, "sex": "male", "role": "proband", "clinical_status": "affected"},
+                proband,
                 {"sample_id": s3, "sex": "female", "clinical_status": "unaffected"},
             ]
         )
@@ -187,6 +201,15 @@ def _codes(items: Any) -> set[str]:
 def test_a_delivered_family_is_imported_with_the_packages_member(ran) -> None:
     assert ran["new_job"]["status"] == "completed", ran["new_job"]
     assert ran["new"]["members"] == {ran["s1"]: ("male", True)}
+    assert ran["new"]["purpose"] == "control"
+
+
+def test_a_package_gives_a_family_no_other_purpose(ran) -> None:
+    delivery = ran["another_purpose"]
+    assert delivery["state"] == "needs_attention"
+    assert "package_purpose_conflict" in _codes(delivery["issues"])
+    assert [refused["status"] for refused in ran["refused_purpose"]] == [409, 409], ran["refused_purpose"]
+    assert (ran["updated"]["purpose"], ran["overwritten"]["purpose"]) == ("control", "control")
 
 
 def test_an_update_adds_the_members_the_family_lacks(ran) -> None:

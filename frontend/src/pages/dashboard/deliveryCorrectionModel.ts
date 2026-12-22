@@ -1,4 +1,5 @@
 import type { ImportDeliveryChange } from '../../lib/apiSchema.generated';
+import type { FamilyPurpose } from '../../lib/familyPurpose';
 import { saveBlob } from '../../lib/saveBlob';
 import { ANALYSIS_TYPES } from './analysisTypes';
 
@@ -42,7 +43,7 @@ export interface PackageDocument {
   analysis_type?: string | null;
   // The pregnancy a monogenic or a conventional NIPT is of (backend coga_package.pregnancy_id).
   pregnancy_id?: string | null;
-  family?: { family_id?: string; indications?: PackageIndication[] };
+  family?: { family_id?: string; purpose?: FamilyPurpose | null; indications?: PackageIndication[] };
   members?: PackageMember[] | null;
   datasets?: Record<string, Record<string, unknown>> | null;
   pipeline_used_pedigree?: string[];
@@ -78,6 +79,7 @@ export interface CorrectionForm {
   project: string;
   analysis_type: string;
   pregnancy_id: string;
+  purpose: string;
   indications: IndicationForm[];
   members: MemberForm[];
   enabled: Record<string, boolean>;
@@ -129,6 +131,7 @@ export const toForm = (pkg: PackageDocument): CorrectionForm => ({
   project: text(pkg.project),
   analysis_type: text(pkg.analysis_type),
   pregnancy_id: text(pkg.pregnancy_id),
+  purpose: text(pkg.family?.purpose),
   indications: (pkg.family?.indications ?? []).map(toIndicationForm),
   members: (pkg.members ?? []).map((member) => ({
     sample_id: member.sample_id,
@@ -284,6 +287,7 @@ export const changesBetween = (
   field(['project'], pkg.project, form.project.trim() || null);
   field(['analysis_type'], pkg.analysis_type, form.analysis_type || null);
   field(['pregnancy_id'], pkg.pregnancy_id, form.pregnancy_id.trim() || null);
+  field(['family', 'purpose'], pkg.family?.purpose, form.purpose || null);
   const before = toForm(pkg).indications.map(packageIndication);
   const removed = removedMembers(pkg, form);
   const edited = form.indications.map((indication) =>

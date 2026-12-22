@@ -207,7 +207,7 @@ Each criterion therefore counts once, at a strength the dialog offers for it. Ot
 
 A review belongs to one family, in one of its analyses. Two families can therefore hold two classes of the same variant. That is why CoGA shows on every small variant, on mtDNA too, and on every SV how the other reviews classify it: on the card, in the review dialog and in the ACMG or CNV dialog.
 
-- **Which reviews.** Those of other families, and those of this family in its other analyses, on the same assembly. Only families in the reader's projects count; of others CoGA says nothing, not even that they exist.
+- **Which reviews.** Those of other families, and those of this family in its other analyses, on the same assembly. Only patient families (chapter 8, *Patients only*) in the reader's projects count; of others CoGA says nothing, not even that they exist.
 - **The same small variant.** CoGA compares the alleles in their minimal form (`alleles` on `small_variant_reviews`), so that a variant another VCF writes differently is found too.
 - **The same SV.** The rule of the *In CoGA* count: the same kind and at least 80 % overlap, or for an insertion or breakend at most 1 kb apart (`reviewed_structural_variants` in `sv_cohort_recurrence.py`). An SV that only an embryo carries does not count. Each review shows where its own family's call lies, because the two do not always cover the same genes.
 - **What is shown.** The number of reviews per class and, of the newest, the family, the date, the points, the accepted criteria, the note and whether the latest signed version of that analysis holds the same class.

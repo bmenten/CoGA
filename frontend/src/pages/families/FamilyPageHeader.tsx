@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import FamilyPageBanners, { type FamilyAssemblyScope } from '../../components/FamilyPageBanners';
 import type { FamilyIndicationOut, FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
 import Pedigree from '../../components/visualizations/Pedigree';
+import type { FamilyPurpose } from '../../lib/familyPurpose';
 import { parsePedigree } from '../../lib/pedigree';
 import { READ_ONLY_HINT } from '../../lib/familyAccess';
 import { raw, routePath } from '../../lib/routePath';
@@ -27,6 +28,8 @@ export interface FamilyPageHeaderFamily {
   members?: readonly unknown[];
   relationships?: readonly unknown[];
   metadata?: Record<string, unknown> | null | unknown;
+  /** What the family is in CoGA for (FamilyPageBanners). */
+  purpose?: FamilyPurpose;
   /** What the family is analysed for: the pedigree marks carriers by its first's model. */
   indications?: readonly Pick<FamilyIndicationOut, 'inheritance_model'>[];
   /** The caller is a reader in the family's projects. */
@@ -107,6 +110,7 @@ const FamilyPageHeader: React.FC<{
               not finished: on every family page, so the data is never read as complete. */}
           <FamilyPageBanners
             metadata={family?.metadata}
+            purpose={family?.purpose}
             packageSourceChanges={family?.package_source_changes}
             assemblyScope={assemblyScope}
           />

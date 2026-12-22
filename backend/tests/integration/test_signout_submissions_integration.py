@@ -109,11 +109,11 @@ def test_a_submission_waits_changes_returns_and_closes(monkeypatch: pytest.Monke
                 held = {entry.analysis_type: entry for entry in await family_submissions(session, families["SHOWN"])}
                 return held[analysis]
 
-            async def _event(action: str, analysis: str | None) -> None:
+            async def _event(action: str, analysis: str | None, **states: Any) -> None:
                 await record_clinical_event(
                     session, family_uuid=families["SHOWN"], family_identifier=f"SHOWN-{run}", variant_id=None,
                     actor=admin.username, actor_id=admin.id, action=action, summary="an event",
-                    metadata={} if analysis is None else {"analysis": analysis},
+                    metadata={} if analysis is None else {"analysis": analysis}, **states,
                 )
                 await session.commit()
 
@@ -130,14 +130,19 @@ def test_a_submission_waits_changes_returns_and_closes(monkeypatch: pytest.Monke
             assert (first.submitted_by, first.concerns, first.changed_at) == (admin.username, [concern], None)
 
             await _event("classify", PGT)
-            await _event("family_case_set", None)
+            patient, eqa = {"purpose": {"key": "patient"}}, {"purpose": {"key": "eqa"}}
+            await _event("family_case_set", None, before={**patient, "status": None}, after={**patient, "status": {"key": "closed"}})
             assert (await _of_family()).changed_at is None
             assert (await _of_family(PGT)).changed_at is not None
             await _event("classify", WES)
             classified = (await _of_family()).changed_at
             assert classified is not None and classified > first.submitted_at
             await _event("phenotype", None)
-            assert (await _of_family()).changed_at > classified
+            described = (await _of_family()).changed_at
+            assert described > classified
+            # The signed record states the family's purpose: another one is a change.
+            await _event("family_case_set", None, before=patient, after=eqa)
+            assert (await _of_family()).changed_at > described
 
             await _send_back("Confirm the variant first.")
             returned = await _of_family()

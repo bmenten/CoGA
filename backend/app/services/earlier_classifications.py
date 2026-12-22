@@ -8,7 +8,8 @@ that are about the variant itself, for the analyst to confirm.
 
 * Only the families the reader may open, on the page's assembly
   (``FamilyMetadataContext.user_project_ids``): of any other nothing is said, not even that
-  there is one.
+  there is one. And only patient families: a class given in a control, an EQA or a training
+  family is no experience with patients (``family_purpose``).
 * The same small variant is the same alleles in their minimal form (``record_alleles``),
   however each VCF writes them. The same structural variant is the one the "In CoGA" count
   finds (``earlier_sv_classifications``).
@@ -44,6 +45,7 @@ from .analysis_scope import NO_ANALYSIS
 from .clickhouse_variant_ids import record_alleles
 from .clinical_audit_service import ClassDifference
 from .family_metadata_context import FamilyMetadataContext
+from .family_purpose import COUNTED_FAMILY
 from .review_pg_utils import review_class_label
 from .small_variant_review_acmg import _deserialize_acmg
 
@@ -102,7 +104,7 @@ def other_reviews_from(table: str) -> str:
         LIMIT 1
     ) AS project ON TRUE
     WHERE (
-          r.family_id <> CAST(:family_id AS uuid)
+          (r.family_id <> CAST(:family_id AS uuid) AND {COUNTED_FAMILY})
           OR (r.analysis = ANY(CAST(:held AS text[])) AND r.analysis <> :own_analysis)
       )
       AND {review_in_effect_sql("r", table)}

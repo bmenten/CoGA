@@ -15,11 +15,11 @@ writes nothing. Who the case may be assigned to, or recorded as reviewed by, is 
 ``test_case_assignee_eligibility.py``; a reader's save is refused at the family checkpoint
 (``test_project_access_levels.py``).
 
-Each change of the case (its status, assignee or reviewer) is one clinical audit event
+Each change of the case (its purpose, status, assignee or reviewer) is one clinical audit event
 (``family_case_set``) with the case before and after, written ahead of the save's commit and
 naming what changed; a save that leaves the case as it was records nothing. A save names the
-version of the case it was made from (``FamilyOut.case_version``: the status key and the two
-user ids, not a label or a name): one made from another version is refused (409) before any of
+version of the case it was made from (``FamilyOut.case_version``: the purpose, the status key and
+the two user ids, not a label or a name): one made from another version is refused (409) before any of
 its fields is looked at, and writes, records and hands on nothing. The case it is compared with
 is read once the family's row is held.
 
@@ -48,6 +48,7 @@ BEN_ID = "00000000-0000-4000-8000-000000000103"
 USERNAMES = {ADMIN_ID: "ada", ANA_ID: "ana", BEN_ID: "ben"}
 PROJECT = "00000000-0000-4000-8000-00000000000a"
 DEFAULT_COLOUR = "#5b6b79"
+PATIENT = {"key": "patient", "label": "Patient"}
 
 
 def _status(key: str, label: str, *, sort_order: int, active: bool = True) -> dict[str, Any]:
@@ -100,7 +101,7 @@ class _Database:
 
     def __init__(self, *statuses: dict[str, Any], **case: str | None) -> None:
         self.statuses = {status["key"]: dict(status) for status in statuses}
-        self.case: dict[str, str | None] = {"status_id": None, "assigned_to_id": None, "reviewed_by_id": None, **case}
+        self.case: dict[str, str | None] = {"purpose": "patient", "status_id": None, "assigned_to_id": None, "reviewed_by_id": None, **case}
         self.statements: list[tuple[str, dict[str, Any]]] = []
         self.family_updates: list[dict[str, Any]] = []
         self.events: list[tuple[dict[str, Any], int]] = []
@@ -116,6 +117,7 @@ class _Database:
             "id": "uuid-FAM1",
             "family_id": "FAM1",
             "project_ids": [PROJECT],
+            "purpose": self.case["purpose"],
             "status_key": status and status["key"],
             "status_label": status and status["label"],
             **{
@@ -132,7 +134,7 @@ class _Database:
         """The version of the family's case as it is stored."""
         row = self.family_row()
         self.statements.pop()
-        return case_version(row["status_key"], row["assigned_to_id"], row["reviewed_by_id"])
+        return case_version(row["purpose"], row["status_key"], row["assigned_to_id"], row["reviewed_by_id"])
 
     async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> _Result:
         sql = " ".join(str(statement).split())
@@ -375,6 +377,19 @@ def test_a_status_is_set_by_its_key_and_cleared_with_none() -> None:
 
 
 @pytest.mark.usefixtures("family")
+def test_a_purpose_is_set_and_never_cleared() -> None:
+    database = _Database()
+
+    _save(database, purpose="eqa")
+
+    assert database.family_updates == [{"family_uuid": "uuid-FAM1", "purpose": "eqa"}]
+    assert [event["summary"] for event, _commits in database.events] == ["Purpose Patient → EQA"]
+    refused = _refusal(lambda: _save(database, purpose=None))
+    assert (refused.status_code, refused.detail) == (422, "Every family has a purpose: it cannot be cleared.")
+    assert database.commits == 1
+
+
+@pytest.mark.usefixtures("family")
 def test_a_save_that_names_no_field_writes_nothing() -> None:
     database = _Database()
 
@@ -409,8 +424,18 @@ def test_a_changed_status_is_one_event_with_the_case_before_and_after_ahead_of_t
         "action": "family_case_set",
         # Only what changed is named; the assignee it kept is in the case before and after.
         "summary": "Status Analysis in progress → Solved",
-        "before": {"status": {"key": "in_progress", "label": "Analysis in progress"}, "assigned_to": ana, "reviewed_by": None},
-        "after": {"status": {"key": "solved", "label": "Solved"}, "assigned_to": ana, "reviewed_by": None},
+        "before": {
+            "purpose": PATIENT,
+            "status": {"key": "in_progress", "label": "Analysis in progress"},
+            "assigned_to": ana,
+            "reviewed_by": None,
+        },
+        "after": {
+            "purpose": PATIENT,
+            "status": {"key": "solved", "label": "Solved"},
+            "assigned_to": ana,
+            "reviewed_by": None,
+        },
     }
 
 
@@ -426,6 +451,7 @@ def test_a_save_that_changes_several_parts_of_the_case_is_one_event_naming_each(
         "Assigned to ben → nobody",
     ]
     assert database.events[1][0]["after"] == {
+        "purpose": PATIENT,
         "status": None,
         "assigned_to": None,
         "reviewed_by": {"id": ANA_ID, "username": "ana"},
@@ -449,8 +475,8 @@ def test_a_save_that_leaves_the_case_as_it_was_records_nothing() -> None:
 @pytest.mark.usefixtures("family")
 @pytest.mark.parametrize(
     "fields",
-    [{"status_key": "solved"}, {"status_key": "no_such"}, {"assigned_to": BEN_ID}, {"reviewed_by": "not-a-user-id"}],
-    ids=["a-status", "an-unknown-status", "an-assignee", "an-unreadable-user-id"],
+    [{"purpose": "eqa"}, {"status_key": "solved"}, {"status_key": "no_such"}, {"assigned_to": BEN_ID}, {"reviewed_by": "not-a-user-id"}],
+    ids=["a-purpose", "a-status", "an-unknown-status", "an-assignee", "an-unreadable-user-id"],
 )
 def test_a_save_made_from_another_version_of_the_case_is_refused_and_changes_nothing(fields: dict[str, Any]) -> None:
     database = _Database(_status("solved", "Solved", sort_order=10))
@@ -464,7 +490,7 @@ def test_a_save_made_from_another_version_of_the_case_is_refused_and_changes_not
 
     # The conflict, whatever the save names: its fields are not looked at.
     assert (refused.status_code, refused.detail) == (409, family_status_service.CASE_CHANGED)
-    assert database.case == {"status_id": None, "assigned_to_id": ANA_ID, "reviewed_by_id": None}
+    assert database.case == {"purpose": "patient", "status_id": None, "assigned_to_id": ANA_ID, "reviewed_by_id": None}
     assert len(database.family_updates) == 1 and database.commits == 1
     assert database.events == [] and handed == []
     # Made again from the case as it is, the same change is saved.
@@ -507,10 +533,11 @@ def test_a_save_that_waited_for_the_familys_row_is_made_against_the_case_it_then
     # A save made from the case the colleague left records that case as the one it changed.
     database.committed_while_waiting = {"reviewed_by_id": BEN_ID}
     handed: list[FamilyAssignment] = []
-    _save(database, made_from=case_version(None, ANA_ID, BEN_ID), handed=handed, assigned_to=ANA_ID, status_key="solved")
+    _save(database, made_from=case_version("patient", None, ANA_ID, BEN_ID), handed=handed, assigned_to=ANA_ID, status_key="solved")
 
     [(event, _commits)] = database.events
     assert event["before"] == {
+        "purpose": {"key": "patient", "label": "Patient"},
         "status": None,
         "assigned_to": {"id": ANA_ID, "username": USERNAMES[ANA_ID]},
         "reviewed_by": {"id": BEN_ID, "username": USERNAMES[BEN_ID]},
@@ -520,17 +547,26 @@ def test_a_save_that_waited_for_the_familys_row_is_made_against_the_case_it_then
     assert handed == []
 
 
-def test_the_version_of_a_case_is_its_status_key_and_the_ids_of_its_people() -> None:
-    held = case_version("solved", ANA_ID, None)
+def test_the_version_of_a_case_is_its_purpose_its_status_key_and_the_ids_of_its_people() -> None:
+    held = case_version("patient", "solved", ANA_ID, None)
 
-    assert held == case_version("solved", ANA_ID, None) and len(held) == 64
-    assert len({held, case_version("closed", ANA_ID, None), case_version("solved", BEN_ID, None), case_version("solved", ANA_ID, BEN_ID), case_version("solved", None, ANA_ID), case_version(None, None, None)}) == 6
+    assert held == case_version("patient", "solved", ANA_ID, None) and len(held) == 64
+    others = {
+        case_version("control", "solved", ANA_ID, None),
+        case_version("patient", "closed", ANA_ID, None),
+        case_version("patient", "solved", BEN_ID, None),
+        case_version("patient", "solved", ANA_ID, BEN_ID),
+        case_version("patient", "solved", None, ANA_ID),
+        case_version("patient", None, None, None),
+    }
+    assert len(others | {held}) == 7
 
     def record(status_label: str, first_name: str) -> FamilyOut:
         return FamilyOut(
             id="00000000-0000-4000-8000-0000000000f1",
             family_id="FAM1",
             created_at=datetime(2026, 11, 3, tzinfo=timezone.utc),
+            purpose="patient",
             status={"key": "solved", "label": status_label, "color": DEFAULT_COLOUR},
             assigned_to={"id": ANA_ID, "username": "ana", "email": "ana@example.org", "first_name": first_name},
         )

@@ -104,8 +104,11 @@ Sex = Literal["male", "female", "unknown"]
 # A ``fetus`` is a pregnancy's, of a monogenic or a conventional NIPT: a family may hold several,
 # each listed by its pregnancy's package (the owner's decision of 2026-11-21).
 Role = Literal["proband", "father", "mother", "sibling", "embryo", "fetus", "relative"]
-ClinicalStatus = Literal["affected", "unaffected", "unknown"]
-CarrierStatus = Literal["carrier", "not_carrier", "unknown"]
+# In the order of ``schemas/families``: typing keeps one ``Optional`` per set of values, so with two
+# orders the published JSON Schema would follow whichever module is imported first.
+ClinicalStatus = Literal["unknown", "unaffected", "affected"]
+FamilyPurpose = Literal["patient", "control", "eqa", "training"]
+CarrierStatus = Literal["unknown", "not_carrier", "carrier"]
 CarrierType = Literal["obligate", "proven", "reported", "inferred"]
 InheritanceModel = Literal["AD", "AR", "XLD", "XLR", "mitochondrial"]
 QcStatus = Literal["pass", "warn", "fail"]
@@ -215,6 +218,8 @@ class PackageIndication(_Strict):
 
 class PackageFamily(_Strict):
     family_id: Identifier
+    # What the family is in CoGA for; a family made without one is a patient family.
+    purpose: FamilyPurpose | None = None
     # What the family is analysed for, in order: the first is indication 1. The schema states the
     # most a family has; a package that names more is still read, so that the manifest's validation
     # refuses it (``manifest_indications_too_many``) and it can be corrected.

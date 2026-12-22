@@ -397,6 +397,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/earlier_sv_classifications.py": 97.0,
     # (95.2 measured locally: the current gene penetrance list as the variant list, the ranking
     # and the manifest read it, on the smoke job's real Postgres)
+    "backend/app/services/family_purpose.py": 97.0,
     "backend/app/services/gene_penetrance.py": 92.0,
     # (93.9 measured locally: the gene penetrance list's loads and daily check, whose job rows and
     # lists the smoke job's real Postgres runs)

@@ -31,7 +31,8 @@ whole:
   projects. In each of your projects you are an **analyst**, who reads and changes its records as far
   as your role allows, or a **reader**, who only reads them. A family page says *Read-only access*
   where you only read: your role is viewer, or you are a reader there.
-- A **family** is the case: related samples with their pedigree, roles and affected status.
+- A **family** is the case: related samples with their pedigree, roles and affected status. Its
+  **purpose** says whether it is a patient's, or a control, an EQA case or training.
 - A **sample** carries the assay data: variants, coverage, segments, repeats and more.
 - **Reference data** (genes, cytobands, ClinVar, gnomAD, clinical CNVs and more) belongs to an assembly
   and is shared by all projects on it.

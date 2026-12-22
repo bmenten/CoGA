@@ -17,7 +17,7 @@ The kinds are the types without their subtypes (``sv_kind``), a deletion's (``DE
 and a translocation's (``BND``, ``TRA``) one: so a ``DEL:ME`` is a deletion. A CNV, whose
 direction only its copy numbers state, is matched with another CNV.
 
-Every caller counts, whatever its technology, and every family on the assembly, in every
+Every caller counts, whatever its technology, and every patient family on the assembly, in every
 project, the user's or not, a family stored under two projects once: only the counts are
 shown, never which families (the owner's decisions of 2026-12-01). By the same rule a family's SV
 finds the reviews of it in the families the reader may open, which are named
@@ -25,7 +25,8 @@ finds the reviews of it in the families the reader may open, which are named
 a sample of theirs has an alt call of it; the family searched counts nothing, and neither does
 an embryo (``uncounted_carrier``, the owner's decision of 2026-12-21): an embryo's aneuploidy or
 large CNV says nothing about an SV being common, and PGT families' embryos would otherwise hide
-a proband's matching call from a list that leaves out SVs many families carry.
+a proband's matching call from a list that leaves out SVs many families carry. Nor does any sample
+of a control, an EQA or a training family (``family_purpose``).
 
 The other families' SVs are read from ``SV/cohort_sites`` (``cohort_site_rows``): one row per
 family, SV and span, of the SVs a sample of the family carries, with the samples that carry it
@@ -45,6 +46,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .clickhouse_variant_ids import _structural_table_name
+from .family_purpose import COUNTED_FAMILY
 from .family_variant_filters import TRANSLOCATION_SV_TYPES
 from .genotypes import ALT_CLASSES, clickhouse_genotype_condition
 from .sv_copy_change import GAIN_KINDS, LOSS_KINDS
@@ -74,17 +76,19 @@ COHORT_SITE_COLUMNS = (
 
 
 def uncounted_carrier(family_guid: str, sample: str) -> str:
-    """A sample whose calls count for no family, an embryo, as the count names it: its family's id
+    """A sample whose calls count for no family, as the count names it: its family's id
     and its own, a tab between them, which a sample id never holds (``family_identifiers``)."""
     return f"{family_guid}\t{sample}"
 
 
 async def uncounted_carriers(session: AsyncSession) -> list[str]:
-    """The samples whose calls count for no family: every family's embryos."""
+    """The samples whose calls count for no family: every family's embryos, and every member of a
+    family that is no patient's (``family_purpose.COUNTED_FAMILY``)."""
     rows = await session.execute(
         text(
             "SELECT fm.family_id::text, s.sample_id FROM family_members fm"
-            " JOIN samples s ON s.id = fm.sample_id WHERE fm.role = 'embryo'"
+            " JOIN samples s ON s.id = fm.sample_id JOIN families f ON f.id = fm.family_id"
+            f" WHERE fm.role = 'embryo' OR NOT ({COUNTED_FAMILY})"
         )
     )
     return [uncounted_carrier(family, sample) for family, sample in rows.all()]

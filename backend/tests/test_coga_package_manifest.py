@@ -136,6 +136,13 @@ def test_a_members_assay_carrier_fields_and_hpo_terms_land_where_a_manifest_keep
     assert manifest["datasets"] == {} and "indications" not in manifest and "metadata" not in manifest
 
 
+def test_the_familys_purpose_lands_in_the_manifest_only_when_the_package_states_one() -> None:
+    stated = _package(**_COMPLETE, family={"family_id": "FAM001", "purpose": "control"})
+
+    assert package_manifest(stated)["purpose"] == "control"
+    assert "purpose" not in package_manifest(_package(**_COMPLETE))
+
+
 def test_a_manifest_is_made_of_a_complete_package_only() -> None:
     for left_out in ("members", "datasets"):
         assert proposed_sections(_package(**{**_COMPLETE, left_out: None})) == [left_out]

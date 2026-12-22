@@ -89,7 +89,7 @@ member's status unset without a word. Information of your own goes under `extra`
 | `assembly` | complete | the reference assembly (`GRCh38`); must be the project's, compared by build (`GRCh38.p14` and `hg38` are a GRCh38 project's) | pipeline |
 | `analysis_type` | complete | `long_read_wgs` (LR-WGS), `long_read_adaptive_sampling` (LR-AS, long-read adaptive sampling), `short_read_wgs` (SR-WGS, short-read Illumina WGS), `pgt` (PGT), `expanded_carrier_screening` (expanded carrier screening), `monogenic_nipt` (mNIPT) or `conventional_nipt` (cNIPT, conventional NIPT) | samplesheet |
 | `pregnancy_id` | a complete `monogenic_nipt` or `conventional_nipt` | the pregnancy the NIPT is of: the laboratory's ID, printable, no spaces, no `/` or `\`, not `.` or `..`, at most 64 characters. A package of any other analysis names none (below) | samplesheet |
-| `family` | complete | `family_id`; `indications`, what the family is analysed for (below) | samplesheet |
+| `family` | complete | `family_id`; `purpose`, what the family is in CoGA for: `patient` (left out: a new family is one), `control`, `eqa` (external quality assessment) or `training`; `indications`, what the family is analysed for (below). Only a patient family counts in the recurrence of a variant among CoGA's families. The purpose is given to a new family; a package that gives an existing one another purpose is refused (`package_purpose_conflict`), as it is changed on the family page | samplesheet |
 | `members` | no | every member of the family, the pedigree (below) | pipeline and laboratory |
 | `couples` | no | each couple: `partners` (two members) and `context` (`reproductive`, `carrier screening`) | pipeline |
 | `datasets` | no | what the import reads (below) | pipeline |

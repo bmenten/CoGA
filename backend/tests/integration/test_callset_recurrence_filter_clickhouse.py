@@ -167,7 +167,7 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
     context = _context(assembly, family_uuid, project)
 
     async def kept(**values: Any) -> tuple[frozenset[str], int]:
-        filters = SmallVariantQueryFilters(page=1, page_size=100, **values)
+        filters = SmallVariantQueryFilters(page=1, page_size=100, **{"uncounted_families": [], **values})
         rows = await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters)
         count, _capped = await clickhouse_family_small_reads._count_small_variant_rows_bounded(context, filters)
         return frozenset(record.variant_id for record in rows), count
@@ -178,10 +178,11 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
             await insert_small_variant_records(
                 assembly, family_uuid, [project], [_record(variant, "clair3", _PROBAND, "0/1") for variant in ALL]
             )
+            others = {sample: str(uuid4()) for sample, _projects, _rows in _OTHER_FAMILIES}
             for sample, projects, rows in _OTHER_FAMILIES:
                 await insert_small_variant_records(
                     assembly,
-                    str(uuid4()),
+                    others[sample],
                     [str(uuid4()) for _ in range(projects)],
                     [_record(variant, source, sample, gt) for variant, source, gt in rows],
                 )
@@ -197,6 +198,8 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
                 ),
                 "override without a release": await kept(max_callset_families=1, clinvar_pathogenic_override=True),
                 "with a rare filter": await kept(max_callset_families=1, max_gnomad_af=0.01),
+                "one is a control": await kept(max_callset_families=1, uncounted_families=[others["OTHER1"]]),
+                "both are controls": await kept(max_callset_families=0, uncounted_families=list(others.values())),
             }
             await insert_small_variant_records(assembly, str(uuid4()), [str(uuid4())], [_record(PRIVATE, "clair3", "OTHER3", "0/1")])
             answers["private once carried"] = await kept(max_callset_families=0)
@@ -215,6 +218,9 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
         "override": ALL - {RECURRENT},
         "override without a release": ALL - {RECURRENT, PATHOGENIC},
         "with a rare filter": ALL - {RECURRENT, PATHOGENIC},
+        # Only a patient family counts (family_purpose).
+        "one is a control": ALL,
+        "both are controls": ALL,
         "private once carried": ALL - {RECURRENT, PATHOGENIC, TWO_PROJECTS, PRIVATE},
     }
     assert {name: answers[name][0] for name in expected} == expected
@@ -304,7 +310,9 @@ def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:
     own_pregnancy, other_pregnancy = suffixed_source("nipt", "PREGNANCY1"), suffixed_source("nipt", "PREGNANCY2")
 
     async def kept(maximum: int) -> frozenset[str]:
-        filters = SmallVariantQueryFilters(page=1, page_size=100, max_callset_families=maximum)
+        filters = SmallVariantQueryFilters(
+            page=1, page_size=100, max_callset_families=maximum, uncounted_families=[]
+        )
         return frozenset(record.variant_id for record in await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters))
 
     async def _run() -> dict[int, frozenset[str]]:
@@ -351,7 +359,9 @@ def test_the_filter_reads_the_other_families_by_position_and_allele() -> None:
     assembly = f"recurrence-{uuid4().hex[:8]}"
     family_uuid, project = str(uuid4()), str(uuid4())
     context = _context(assembly, family_uuid, project)
-    filters = SmallVariantQueryFilters(page=1, page_size=100, max_callset_families=1)
+    filters = SmallVariantQueryFilters(
+        page=1, page_size=100, max_callset_families=1, uncounted_families=[]
+    )
     run = uuid4().hex[:8]
 
     async def search() -> tuple[frozenset[str], int]:

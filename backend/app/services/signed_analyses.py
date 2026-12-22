@@ -29,6 +29,7 @@ from .access_control import CurrentUser, RecordNotVisible, user_can_access_metad
 from .analysis_reviews import effective_reviews
 from .analysis_scope import AnalysisScope, analysis_scope
 from .family_analysis_types import family_analyses
+from .family_purpose import COUNTED_FAMILY
 from .report_code import report_code
 
 _CLINVAR_RELEASE: TypeAdapter[SnapshotClinvarRelease | Unavailable | None] = TypeAdapter(
@@ -88,11 +89,12 @@ async def require_visible_project(session: AsyncSession, project_id: str, user: 
 
 
 async def latest_signed_analyses(session: AsyncSession, project: str) -> list[SignedAnalysis]:
-    """Each family analysis of the project in its latest signed version."""
+    """Each analysis of the project's patient families (``family_purpose``) in its latest signed
+    version."""
     rows = (
         await session.execute(
             text(
-                """
+                f"""
                 WITH latest AS (
                     SELECT DISTINCT ON (r.family_id, r.snapshot->>'analysis_type')
                            r.id, r.snapshot->>'analysis_type' AS analysis
@@ -112,6 +114,7 @@ async def latest_signed_analyses(session: AsyncSession, project: str) -> list[Si
                 FROM latest
                 JOIN report_signouts r ON r.id = latest.id
                 JOIN families f ON f.id = r.family_id
+                WHERE {COUNTED_FAMILY}
                 """
             ),
             {"project": project},

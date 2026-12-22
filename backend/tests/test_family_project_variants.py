@@ -41,6 +41,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.core.config import settings
+from backend.app.schemas.families import FamilyPurpose
 from backend.app.services import clickhouse_variant_project_copy as storage
 from backend.app.services import family_package_import as package_import
 from backend.app.services import family_package_registration as registration
@@ -942,11 +943,11 @@ async def test_a_failed_copy_fails_the_import_before_its_snapshot(monkeypatch, t
 _STORED_PEDIGREE = "FAM001 S1 0 0 1 2\nFAM001 S2 0 0 2 1\n"
 
 
-def _bundle(pedigree: str = _STORED_PEDIGREE) -> Any:
-    """A package whose members (``family.add_members``) make ``pedigree``."""
+def _bundle(pedigree: str = _STORED_PEDIGREE, *, purpose: FamilyPurpose | None = None) -> Any:
+    """A package whose members (``family.add_members``) make ``pedigree``, stating ``purpose``."""
     ped, errors = _parse_ped_text_strict(pedigree)
     assert ped is not None, errors
-    return type("Bundle", (), {"ped": ped, "manifest": PackageManifest()})()
+    return type("Bundle", (), {"ped": ped, "manifest": PackageManifest(purpose=purpose)})()
 
 
 def _registration(monkeypatch, *, refuse: bool) -> list[str]:
@@ -958,7 +959,7 @@ def _registration(monkeypatch, *, refuse: bool) -> list[str]:
         return project_id
 
     async def existing(_session, *, family_id):
-        return {"family_uuid": FAMILY, "metadata": {}, "sample_ids": ["S1", "S2"]}
+        return {"family_uuid": FAMILY, "purpose": "patient", "metadata": {}, "sample_ids": ["S1", "S2"]}
 
     async def stored_pedigree(_session, *, family_id):
         return _STORED_PEDIGREE
@@ -1075,6 +1076,28 @@ async def test_an_import_whose_members_differ_from_the_familys_is_refused_before
     assert "S2 is male, father none, mother none in the package" in str(refused.value)
     assert "S3 is a member of the package, not of the family" in str(refused.value)
     # Nothing of the family was written, and its project was not checked.
+    assert steps == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("conflict_mode", ["update", "overwrite"])
+async def test_an_import_that_gives_the_family_another_purpose_is_refused_before_the_family_is_marked(
+    monkeypatch, conflict_mode: str
+) -> None:
+    # Whether a family counts among the lab's patients is set on its page, never by an import.
+    steps = _registration(monkeypatch, refuse=False)
+
+    with pytest.raises(ImportRefused, match="the purpose Training; CoGA holds it as Patient"):
+        await registration._ensure_family_from_ped(
+            _LinkSession(steps),  # type: ignore[arg-type]
+            bundle=_bundle(purpose="training"),
+            project_id=B,
+            user=admin_user(),
+            validation=None,  # type: ignore[arg-type]
+            conflict_mode=conflict_mode,  # type: ignore[arg-type]
+            import_mark=object(),  # type: ignore[arg-type]
+        )
+
     assert steps == []
 
 

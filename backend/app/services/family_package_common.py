@@ -26,7 +26,7 @@ from ..schemas import (
     FamilyImportValidationIssue,
     FamilyPackageValidationOut,
 )
-from ..schemas.families import CarrierStatus, CarrierType, ClinicalStatus, InheritanceModel
+from ..schemas.families import CarrierStatus, CarrierType, ClinicalStatus, FamilyPurpose, InheritanceModel
 from .bounded_download import require_bgzf_path_end
 from .family_analysis_types import pregnancy_of
 from .family_identifiers import CONTROL_CHARACTERS, IDENTIFIER_RULE, identifier_problem, visible
@@ -210,6 +210,8 @@ class PackageManifest(BaseModel):
     # (coga_package.CogaPackage.pregnancy_id): required for a NIPT, refused for any other analysis
     # (family_package_validation).
     pregnancy_id: str | None = None
+    # What the family is in CoGA for (``family_purpose``): the import gives it a family it makes.
+    purpose: FamilyPurpose | None = None
     # What the family is analysed for, in order: the first is indication 1.
     indications: list[ManifestIndication] = Field(default_factory=list)
     # The reference genome the pipeline aligned to (its FASTA's name), as the package file gives

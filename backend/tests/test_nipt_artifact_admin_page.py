@@ -90,8 +90,15 @@ def events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return recorded
 
 
-# The cfDNA samples, with their assay_panel, and the entries the GRCh38 list holds.
-_SAMPLES = [("CF1", None), ("CF2", "  PANEL_A "), ("CF3", ""), ("CF4", "PANEL_A"), ("CF5", None)]
+# The cfDNA samples, with their assay_panel and whether they count, and the entries the GRCh38 list
+# holds.
+_SAMPLES = [
+    ("CF1", None, True),
+    ("CF2", "  PANEL_A ", True),
+    ("CF3", "", True),
+    ("CF4", "PANEL_A", True),
+    ("CF5", None, True),
+]
 _LISTED = [("1-100-A-G", "curated"), ("3-300-G-A", "auto")]
 
 

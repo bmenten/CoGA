@@ -258,8 +258,8 @@ class _AutoSeedResult:
         return self._first
 
 
-# (sample ID, assay_panel) rows the cfDNA-sample lookup returns.
-_DEFAULT_CFDNA_SAMPLES = [("CF1", None), ("CF2", None)]
+# (sample ID, assay_panel, whether it counts) rows the cfDNA-sample lookup returns.
+_DEFAULT_CFDNA_SAMPLES = [("CF1", None, True), ("CF2", None, True)]
 
 
 class _AutoSeedSession:
@@ -382,9 +382,10 @@ async def test_auto_seed_counts_recurrence_among_the_assays_own_cfdna_samples(
 
     monkeypatch.setattr(nipt_artifact_pg, "fetch_recurrent_artifact_candidates", fake_candidates)
     cfdna = [
-        ("CF1", None),  # no panel: the default scope
-        ("CF2", "  PANEL_A "),  # a panel of its own (trimmed, as nipt_assay_key does)
-        ("CF3", ""),  # a blank panel is the default scope too
+        ("CF1", None, True),  # no panel: the default scope
+        ("CF2", "  PANEL_A ", True),  # a panel of its own (trimmed, as nipt_assay_key does)
+        ("CF3", "", True),  # a blank panel is the default scope too
+        ("CF4", None, False),  # a control's or a training family's: never counted
     ]
 
     session = _AutoSeedSession("GRCh38", cfdna)
@@ -438,7 +439,7 @@ async def test_auto_seed_without_cfdna_samples_for_the_assay_seeds_nothing(
         return []
 
     monkeypatch.setattr(nipt_artifact_pg, "fetch_recurrent_artifact_candidates", fake_candidates)
-    session = _AutoSeedSession("GRCh38", [("CF2", "PANEL_A")])
+    session = _AutoSeedSession("GRCh38", [("CF2", "PANEL_A", True)])
 
     result = await auto_seed_nipt_artifacts(
         session,  # type: ignore[arg-type]

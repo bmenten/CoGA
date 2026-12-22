@@ -750,8 +750,8 @@ recurrence and label, and change it. Each change asks for a confirmation first. 
   `filter_as_recurrent_artifact`, each with the number of cfDNA families that carry it. The page then
   shows how many rows were read, imported and refused.
 - **Seed it from CoGA's own cfDNA samples:** the variants that are an *unexplained low-VAF* call (see
-  *Recurrence in other cfDNA samples*) in at least 3 cfDNA samples of the same assay, in every project
-  (samples marked as maternal-plasma cfDNA; the administrator can set another number). Each is
+  *Recurrence in other cfDNA samples*) in at least 3 cfDNA samples of the same assay, in the patient
+  families of every project (samples marked as maternal-plasma cfDNA; the administrator can set another number). Each is
   listed with that number. A maternal het or the fetus's allele from the father does not count,
   however many pregnancies carry it: those are the sites the FF estimate relies on. *Preview* shows
   what the seed would list, and which of those alleles are on the list already, without changing the
@@ -793,7 +793,7 @@ Every change to the list is a clinical audit event.
 ## Recurrence in other cfDNA samples
 
 Each variant on the NIPT page says how its allele recurs in the other cfDNA samples of the same assay,
-in every project (*Other cfDNA samples* on the card, *recurrent N/M* in the table). Only counts are
+in the patient families of every project (*Other cfDNA samples* on the card, *recurrent N/M* in the table). Only counts are
 shown, never which family. A sample counts when its call has at least 5 alt reads and 1% of the reads,
 and each such call is read as one of three:
 

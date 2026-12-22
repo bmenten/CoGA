@@ -31,9 +31,8 @@ It refers to exactly one signed version: the one it rests on.
   new review status or other stars of the same ClinVar classification is listed apart (*Noted, not
   counted at sign-out*). The ClinVar in the callset's annotation is not compared.
 - The **Clinical audit trail**: who classified, tagged or annotated what, who reviewed a
-  compound-heterozygous pair, who changed the pedigree, the family's phenotypes or the case's status,
-  assignee or reviewer, and when. Entries
-  can never be changed or deleted. Only analysts, superusers and administrators see it; a viewer, or a
+  compound-heterozygous pair, who changed the pedigree, the family's phenotypes, its purpose or the
+  case's status, assignee or reviewer, and when. Entries can never be changed or deleted. Only analysts, superusers and administrators see it; a viewer, or a
   reader of the family's project, sees on screen and in print that it is not shown. It opens on the
   200 most recent entries; when there are more, it says how many it shows, and **Show older events**
   loads the next 200. A printout of only part of the trail says so.
@@ -64,6 +63,7 @@ It refers to exactly one signed version: the one it rests on.
 **Sign out report** freezes the reported result into a numbered version with a unique fingerprint. The
 version also holds what the analysis looked at:
 
+- what the family is in CoGA for (its purpose);
 - the members whose samples the analysis read: each one's role, sex, affected status and tissue, and
   the other samples of the same person;
 - each reported variant's description as you reviewed it;

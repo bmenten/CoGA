@@ -60,6 +60,7 @@ def _family_payload() -> dict:
     return {
         "id": "11111111-1111-1111-1111-111111111111",
         "family_id": "FAM1",
+        "purpose": "patient",
         "created_at": datetime.now(timezone.utc),
         "members": [],
         "relationships": [],

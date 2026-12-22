@@ -26,8 +26,9 @@ Which fields may change:
   (``package_pedigree_changed``, ``import_watcher_assess._pedigree_change_issue``).
 - **The laboratory's**: the ``project``, the ``analysis_type``, the ``pregnancy_id``, a member's ``role``,
   ``clinical_status``, carrier fields, ``hpo``, ``related_to``, ``same_individual_as``, ``assay``,
-  ``assay_panel`` and ``tissue``, the family's ``indications`` (the whole list, one change), and
-  each dataset's entry (in or out of the import, its options, another file the package lists).
+  ``assay_panel`` and ``tissue``, the family's ``purpose`` and ``indications`` (the whole list, one
+  change), and each dataset's entry (in or out of the import, its options, another file the package
+  lists).
 
 A correction is a list of changes, or the whole package as the person edited it
 (``package_changes``: the changes are what differs, field by field, and the same rules hold).
@@ -145,7 +146,7 @@ def change_kind(path: list[str]) -> ChangeKind:
     """The kind of the field ``path`` names (see the module's docstring); a field that is fixed,
     or that the format does not have, is refused (400)."""
     where = ".".join(path)
-    if path in (["project"], ["analysis_type"], ["pregnancy_id"], ["family", "indications"]):
+    if path in (["project"], ["analysis_type"], ["pregnancy_id"], ["family", "purpose"], ["family", "indications"]):
         return "laboratory"
     if len(path) == 2 and path[0] == "datasets":
         return "laboratory"

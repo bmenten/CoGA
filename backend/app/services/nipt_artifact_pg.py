@@ -37,6 +37,7 @@ from .clickhouse_variant_rows import entry_project_ids
 from .clinical_audit_service import chain_head_statement, record_clinical_event
 from .clinvar_coga import clinvar_coga_read
 from .family_analysis_types import PREGNANCY_SEPARATOR, SAMPLE_ASSAY_PANELS_KEY
+from .family_purpose import COUNTED_FAMILY
 from .nipt import (
     DEFAULT_NIPT_ASSAY_KEY,
     MONOGENIC_NIPT_ANALYSIS_TYPE,
@@ -363,8 +364,9 @@ async def bulk_upsert_nipt_artifacts(
 CFDNA_PANEL_PATH = (SAMPLE_ASSAY_PANELS_KEY, MONOGENIC_NIPT_ANALYSIS_TYPE)
 
 
-async def _cfdna_sample_scopes(session: AsyncSession) -> list[tuple[str, str]]:
-    """Each cfDNA sample's ID with its artifact scope, in every project.
+async def _cfdna_sample_scopes(session: AsyncSession) -> list[tuple[str, str, bool]]:
+    """Each cfDNA sample's ID with its artifact scope and whether its calls count as recurrence
+    (those of a patient family, ``family_purpose``), in every project.
 
     A cfDNA sample is one whose assays hold ``nipt_cfdna``; its scope is the capture panel the
     package of its monogenic NIPT named for it (``assay_panels``), resolved as ``nipt_assay_key``
@@ -374,19 +376,20 @@ async def _cfdna_sample_scopes(session: AsyncSession) -> list[tuple[str, str]]:
         text(
             # The panel at CFDNA_PANEL_PATH: under the key of the sample's monogenic NIPT, the
             # analysis type before the pregnancy (family_analysis_types.PREGNANCY_SEPARATOR).
-            """
+            f"""
             SELECT sample_id,
                    (
-                       SELECT panel.value #>> '{}'
+                       SELECT panel.value #>> '{{}}'
                        FROM jsonb_each(
                            CASE WHEN jsonb_typeof(metadata -> 'assay_panels') = 'object'
-                                THEN metadata -> 'assay_panels' ELSE '{}'::jsonb END
+                                THEN metadata -> 'assay_panels' ELSE '{{}}'::jsonb END
                        ) AS panel(analysis, value)
                        WHERE split_part(panel.analysis, :separator, 1) = :analysis_type
                          AND jsonb_typeof(panel.value) = 'string'
                        ORDER BY panel.analysis
                        LIMIT 1
-                   ) AS assay_panel
+                   ) AS assay_panel,
+                   (SELECT {COUNTED_FAMILY} FROM families f WHERE f.id = samples.family_id) AS counts
             FROM samples
             WHERE jsonb_typeof(metadata -> 'assays') = 'array'
               AND (metadata -> 'assays') @> CAST(:assays AS jsonb)
@@ -399,13 +402,17 @@ async def _cfdna_sample_scopes(session: AsyncSession) -> list[tuple[str, str]]:
             "analysis_type": CFDNA_PANEL_PATH[1],
         },
     )
-    return [(str(sample_id), assay_key_for_panel(assay_panel)) for sample_id, assay_panel in result.all()]
+    return [
+        (str(sample_id), assay_key_for_panel(assay_panel), counts) for sample_id, assay_panel, counts in result.all()
+    ]
 
 
 async def assay_cfdna_carrier_samples(session: AsyncSession, *, assay_key: str) -> list[str]:
-    """The IDs of the cfDNA samples whose artifact scope is ``assay_key``: whose calls
-    count as recurrence."""
-    return [sample_id for sample_id, scope in await _cfdna_sample_scopes(session) if scope == assay_key]
+    """The IDs of the cfDNA samples whose artifact scope is ``assay_key`` and whose calls count as
+    recurrence."""
+    return [
+        sample_id for sample_id, scope, counts in await _cfdna_sample_scopes(session) if counts and scope == assay_key
+    ]
 
 
 async def assay_father_samples(session: AsyncSession, *, cfdna_samples: Sequence[str]) -> list[str]:
@@ -472,13 +479,15 @@ async def sample_family_projects(session: AsyncSession, *, family_ids: Sequence[
 async def list_nipt_artifact_scopes(session: AsyncSession, *, assembly_id: str) -> list[dict[str, Any]]:
     """The scopes an artifact list of the assembly can have, for the admin page to choose
     from: the default scope, each scope a cfDNA sample's ``assay_panel`` resolves to and
-    each scope the assembly's list holds entries for. Each with its cfDNA samples, in every
-    project, and its entries on the list; the default scope first, then by name.
+    each scope the assembly's list holds entries for. Each with its cfDNA samples that count as
+    recurrence, in every project, and its entries on the list; the default scope first, then by name.
 
     A value that spells no UUID names no assembly: its scopes hold no entry, as the list
     reads it.
     """
-    samples = Counter(scope for _sample_id, scope in await _cfdna_sample_scopes(session))
+    samples: Counter[str] = Counter()
+    for _sample_id, scope, counts in await _cfdna_sample_scopes(session):
+        samples[scope] += counts
     listed: dict[str, int] = {}
     assembly_uuid = canonical_uuid(assembly_id)
     if assembly_uuid is not None:

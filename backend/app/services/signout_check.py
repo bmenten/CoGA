@@ -67,6 +67,7 @@ from .signed_record_sections import RECORD_SECTIONS
 # re-imported since sign-out, completing it or leaving it incomplete, no longer holds the
 # data that was signed.
 REPORT_CONTENT_SECTIONS = (
+    "family_purpose",
     "assembly",
     "modules",
     "reported_variants",
@@ -223,8 +224,8 @@ async def _versions_now(context: FamilyMetadataContext, nipt: bool) -> str:
     - the Paraphase catalogue: its identity, which a worker reads once;
     - a monogenic NIPT record (``nipt``) also reads the other families' cfDNA calls on its assembly,
       their cfDNA samples and fathers, and the NIPT artifact list: the assembly's settled
-      small-variant version, the revision of every family's samples and members, and the head of
-      the artifact list's audit chain.
+      small-variant version, the revision of every family's samples, members and purpose, and the
+      head of the artifact list's audit chain.
 
     The build identity is the worker's own, which keeps the records."""
     family_uuid = context.family_uuid
