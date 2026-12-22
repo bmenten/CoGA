@@ -21,6 +21,7 @@ import type {
   PgtRulesOut,
 } from '../../lib/apiSchema.generated';
 import {
+  DONOR_SON_WARNING,
   combinedCallBasis,
   describeQcFindings,
   describeQcSides,
@@ -29,10 +30,13 @@ import {
   gatedSides,
   noCallReason,
   qcGateWarnings,
+  restsOnDonor,
   segregationStateLabel,
   sexUnknownWarning,
 } from '../../lib/embryoSegregation';
+import { CLEAR_DONOR_LABELS } from '../../lib/familyIndication';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
+import type { ClearDonor } from '../../lib/haplotypeRisk';
 import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 
 /** A homolog as the haplotype track's legend names it: P1/P2 the father's, M1/M2 the mother's. */
@@ -105,8 +109,9 @@ export const describeInherited = (inherited: PgtInheritedHaplotypeOut[]): string
     .join('; ');
 };
 
-/** Why an embryo's call at an indication is uninformative, and both calls where it depends on a sex
- * that is not recorded, in the words of the family page's warnings; null for a call without either. */
+/** Why an embryo's call at an indication is uninformative, both calls where it depends on a sex that
+ * is not recorded, and what a call that reads no haplotype rests on (`restsOnDonor`), in the words of
+ * the family page's warnings; null for any other call. */
 export const describeCallWarning = (
   embryo: PgtEmbryoOut,
   indication: PgtIndicationOut,
@@ -114,6 +119,7 @@ export const describeCallWarning = (
 ): string | null => {
   const bySex = embryo.sex_dependent;
   const sexWarning = bySex && sexUnknownWarning({ ifMale: bySex.if_male, ifFemale: bySex.if_female });
+  if (restsOnDonor(embryo, indication)) return DONOR_SON_WARNING;
   if (embryo.call !== 'uninformative') return sexWarning;
   const withheld = diseaseHaplotypeWithheldWarning(analysis, indication);
   if (withheld) return withheld;
@@ -249,6 +255,10 @@ const describeCarrierStatus = (member: PgtMemberOut): string | null => {
   if (member.carrier_status === 'not_carrier') return 'not a carrier';
   return member.parent_side && !member.affected ? 'carrier status not recorded' : null;
 };
+
+/** What an indication states of the embryos' donor, as its calls read it. */
+export const describeClearDonor = (clearDonor: ClearDonor): string =>
+  `${CLEAR_DONOR_LABELS[clearDonor]}, as stated on the indication.`;
 
 /** The members' statuses the disease haplotype was inferred from: "FATHER (the embryos’ father, affected)". */
 export const describePgtMembers = (members: PgtMemberOut[]): string | null =>

@@ -206,14 +206,20 @@ async def test_a_write_replaces_the_familys_indications_in_order_with_their_memb
     await family_indication_writer._write_indications(
         session,  # type: ignore[arg-type]
         "family-uuid",
-        [family_indications.Indication(label="CFTR", roi_query="CFTR", roi=_CFTR, inheritance_model="AR", members=(member,))],
+        [
+            family_indications.Indication(label="CFTR", roi_query="CFTR", roi=_CFTR, inheritance_model="AR", members=(member,)),
+            family_indications.Indication(label="Disorder B", inheritance_model="XLR", clear_donor="egg"),
+        ],
     )
 
     assert session.ran("DELETE FROM family_indications") == [{"family_uuid": "family-uuid"}]
     assert session.ran("INSERT INTO family_indications") == [
         {"family_uuid": "family-uuid", "position": 1, "label": "CFTR", "roi_query": "CFTR", "roi_label": "CFTR",
          "roi_source": "gene", "roi_assembly_id": "assembly-38", "roi_chr": "7", "roi_start": 117_480_025,
-         "roi_end": 117_668_665, "inheritance_model": "AR"}
+         "roi_end": 117_668_665, "inheritance_model": "AR", "clear_donor": None},
+        {"family_uuid": "family-uuid", "position": 2, "label": "Disorder B", "roi_query": None, "roi_label": None,
+         "roi_source": None, "roi_assembly_id": None, "roi_chr": None, "roi_start": None, "roi_end": None,
+         "inheritance_model": "XLR", "clear_donor": "egg"},
     ]
     [members] = session.ran("INSERT INTO family_indication_members")
     # A member is inserted only when the family holds it (the SELECT from family_members).
@@ -244,7 +250,7 @@ async def test_the_indications_are_read_in_order_with_their_members_and_a_region
             "FROM family_indications": [
                 {"id": "i1", "position": 1, "label": "CFTR", "roi_query": "CFTR", "roi_label": None,
                  "roi_source": "gene", "roi_assembly_id": "assembly-38", "roi_chr": "7", "roi_start": 1,
-                 "roi_end": 2, "inheritance_model": "AR"},
+                 "roi_end": 2, "inheritance_model": "AR", "clear_donor": None},
             ],
             "FROM family_indication_members": [
                 {"indication_id": "i1", "sample_id": "INDEX1", "clinical_status": "affected",
@@ -265,10 +271,11 @@ async def test_the_indications_are_read_in_order_with_their_members_and_a_region
     unresolved = FragmentSession({"FROM family_indications": [{
         "id": "i1", "position": 1, "label": "NOT_A_GENE", "roi_query": "NOT_A_GENE", "roi_label": None,
         "roi_source": None, "roi_assembly_id": None, "roi_chr": None, "roi_start": None, "roi_end": None,
-        "inheritance_model": None,
+        "inheritance_model": "XLR", "clear_donor": "sperm",
     }]})
     [without] = await family_indications.read_family_indications(unresolved, "family-uuid")  # type: ignore[arg-type]
     assert (without.roi_query, without.roi, without.members) == ("NOT_A_GENE", None, [])
+    assert (indication.clear_donor, without.clear_donor) == (None, "sperm")
     # A family without indications reads no members.
     empty = FragmentSession()
     assert await family_indications.read_family_indications(empty, "family-uuid") == []  # type: ignore[arg-type]
@@ -388,6 +395,20 @@ def test_an_indication_saved_without_a_label_is_named_by_its_region(monkeypatch:
     assert [indication.label for indication in indications] == ["CFTR", "Indication"]
 
 
+def test_the_status_an_indication_states_of_a_donor_is_saved_and_audited(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = _held().model_copy(update={"inheritance_model": "XLR"})
+    after = before.model_copy(update={"clear_donor": "egg"})
+    seen = _editor(monkeypatch, held=[before], after=[after])
+    _save(seen, {"indications": [{"position": 1, "label": "CFTR", "inheritance_model": "XLR", "clear_donor": "egg"}]})
+
+    [(_uuid, [written])] = seen["written"]
+    assert (written.inheritance_model, written.clear_donor) == ("XLR", "egg")
+    [event] = seen["events"]
+    assert [event[side]["indications"][0]["clear_donor"] for side in ("before", "after")] == [None, "egg"]
+    # The version a save names follows the statement: a list read before it is refused.
+    assert indications_version([before]) != indications_version([after])
+
+
 def test_an_empty_list_clears_the_indications(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = _editor(monkeypatch, held=[_held()], after=[])
 
@@ -476,6 +497,11 @@ def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_loo
          (400, "STRANGER is not a member of the family")),
         ({"indications": [{"label": "X", "members": [{"sample_id": "EMB1"}, {"sample_id": "EMB1"}]}]}, "assembly-38",
          (400, "EMB1 is listed twice")),
+        # Only an X-linked recessive disorder's calls read what is stated of a donor.
+        ({"indications": [{"label": "X", "inheritance_model": "AR", "clear_donor": "egg"}]}, "assembly-38",
+         (400, "Only an XLR indication states a donor's status")),
+        ({"indications": [{"label": "X", "clear_donor": "sperm"}]}, "assembly-38",
+         (400, "Only an XLR indication states a donor's status")),
         # Made from another version of the family's indications than it holds: another save or an
         # import changed them since the list was read, and the save would put back what they changed.
         ({"indications": [], "indications_version": indications_version([])}, "assembly-38",
@@ -483,7 +509,7 @@ def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_loo
     ],
     ids=[
         "too-many", "unknown-position", "position-twice", "no-assembly", "unresolved", "not-a-member", "twice",
-        "another-version",
+        "donor-of-another-model", "donor-without-a-model", "another-version",
     ],
 )
 def test_the_editor_refuses_what_it_cannot_save_and_writes_nothing(

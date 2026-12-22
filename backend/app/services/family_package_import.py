@@ -332,12 +332,12 @@ async def execute_family_package_import(
             f"Family {family_context.family_id} is registered with {len(sample_contexts)} sample(s)."
         )
         if registration_warnings:
-            # A region of interest an indication of the manifest names and the import did not
-            # find: in the import's result, with the package's warnings.
+            # What the import did, or did not do, to the family's indications
+            # (``_apply_manifest_indications``): in the import's result, with the package's warnings.
             validation = validation.model_copy(
                 update={"warnings": [*validation.warnings, *registration_warnings]}
             )
-            logs.append("The region of interest of an indication was not found: see the warnings.")
+            logs.append("The family's indications need checking: see the warnings.")
         if progress is not None:
             await progress(validation, datasets, logs, family_context.family_id)
 

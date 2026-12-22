@@ -15,7 +15,7 @@ from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
-from .families import InheritanceModel
+from .families import ClearDonor, InheritanceModel
 
 PgtRiskState = Literal["affected_or_at_risk", "carrier", "unaffected_non_carrier", "uninformative"]
 PgtParentSide = Literal["paternal", "maternal"]
@@ -274,6 +274,9 @@ class PgtIndicationOut(BaseModel):
     # The indication's model (``family_indications.inheritance_model``), which the calls read.
     # Without one, or with one the haplotypes do not trace (mitochondrial), no embryo is called.
     inheritance_model: Optional[InheritanceModel] = None
+    # The embryos' donor the indication states to be without its disease, as the calls read it: none
+    # where the parent on that side is recorded.
+    clear_donor: Optional[ClearDonor] = None
     # The members with their statuses for this indication's disorder, as its calls read them.
     members: List[PgtMemberOut] = Field(default_factory=list)
     # Whether a disease haplotype was resolved at the ROI; without one every call is
