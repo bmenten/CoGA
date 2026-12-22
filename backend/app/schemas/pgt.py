@@ -44,10 +44,17 @@ class PgtWindowOut(BaseModel):
 
 
 class PgtMemberOut(BaseModel):
-    """A member as the disease-haplotype inference read it: its role, sex and statuses."""
+    """A member as the disease-haplotype inference read it: the person it is a sample of, its role,
+    sex and statuses, and whether it is the embryos' father or mother."""
 
     sample: str
+    # One of the person's samples: two samples linked as the same individual have the same one.
+    person_id: str
     role: Optional[str] = None
+    # Paternal for the embryos' father, maternal for their mother: each sample of theirs, and of two
+    # people the embryos name as one of them. None for everyone else: a grandparent's role is father
+    # or mother too.
+    parent_side: Optional[PgtParentSide]
     sex: Optional[str] = None
     affected: bool = False
     clinical_status: Optional[str] = None
@@ -159,6 +166,10 @@ class PgtEmbryoOut(BaseModel):
     # Uninformative because the embryo's own haplotype does not cover the ROI on a parental
     # side the call needs (missing data), not because no disease haplotype was resolved.
     roi_not_covered: bool = False
+    # The call, or one of the two of an embryo whose sex is not recorded, is uninformative because
+    # it needs these parental sides clear of the disease, and nothing says that a homolog there
+    # other than the disease haplotype is (``pgt_embryo_calls``, "a side may be undecided").
+    undecided_sides: List[PgtParentSide] = Field(default_factory=list)
     sex_dependent: Optional[PgtSexDependentCallOut] = None
     inherited: List[PgtInheritedHaplotypeOut] = Field(default_factory=list)
     # Where the embryo's blocks change inside the ROI or within the recombination flank.
@@ -195,7 +206,7 @@ class PgtGatedMemberOut(BaseModel):
     sample: str
     # The member's phasing QC at the ROI, counted as an embryo's.
     qc: PgtEmbryoQcOut
-    # As ``PgtEmbryoOut``'s, on the sides the disease haplotype rests on.
+    # As ``PgtEmbryoOut``'s, on the sides where the disease haplotype is read from the member.
     mixed_homologs: List[PgtParentSide] = Field(default_factory=list)
     markers_off_block: List[PgtParentSide] = Field(default_factory=list)
     sides_without_markers: List[PgtParentSide] = Field(default_factory=list)

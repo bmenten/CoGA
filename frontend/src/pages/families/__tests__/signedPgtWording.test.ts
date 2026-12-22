@@ -11,7 +11,7 @@ import {
   describeEmbryoQc,
   describeInherited,
   describeQcGateRules,
-  describeNoCall,
+  describeCallWarning,
   describePgtInputs,
   describePgtMembers,
   describeQcThresholds,
@@ -44,12 +44,17 @@ describe('the PGT embryo results as worded', () => {
     expect(describeEmbryoQc(e1.qc!)).toBe(
       '40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal; markers near the ROI off the block 0% of 9 paternal, 0% of 7 maternal',
     );
-    expect(describeNoCall(e1, indication, analysis)).toBeNull();
-    expect(describeNoCall(e2, indication, analysis)).toBe(
+    expect(describeCallWarning(e1, indication, analysis)).toBeNull();
+    expect(describeCallWarning(e2, indication, analysis)).toBe(
       "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.",
     );
     expect(describePgtMembers(indication.members)).toBe(
-      'E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier)',
+      'E1 (embryo), E2 (embryo), E3 (embryo), FATHER (the embryos’ father, affected), INDEX (proband, affected), MOTHER (the embryos’ mother, unaffected, not a carrier)',
+    );
+    // A parent's status counts for the calls where none is recorded too.
+    const mother = indication.members.find((member) => member.parent_side === 'maternal')!;
+    expect(describePgtMembers([{ ...mother, clinical_status: 'unknown', carrier_status: null }])).toBe(
+      'MOTHER (the embryos’ mother, affected status not recorded, carrier status not recorded)',
     );
     expect(describePgtInputs(analysis)).toBe(
       'the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER)',
@@ -74,7 +79,7 @@ describe('the PGT embryo results as worded', () => {
     const [unresolved, withUnresolved] = withIndication({ disease_haplotype_resolved: false, disease_haplotypes: [] });
     const outdated: PgtAnalysisOut = { ...withUnresolved, inputs: { ...analysis.inputs, blocks_outdated: true } };
     const [, e2] = unresolved.embryos;
-    expect(describeNoCall(e2, unresolved, outdated)).toBe(
+    expect(describeCallWarning(e2, unresolved, outdated)).toBe(
       "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.",
     );
   });
@@ -98,14 +103,14 @@ describe('the PGT embryo results as worded', () => {
       ],
     });
     const [e1] = mixed.embryos;
-    expect(describeNoCall(e1, mixed, withMixed)).toBe(
+    expect(describeCallWarning(e1, mixed, withMixed)).toBe(
       "This embryo's markers at the ROI mix both of the father's homologs (30% of 22 markers off one homolog, or two either side of one crossover; above 10%): it may carry both, as in a trisomy of this chromosome, which its haplotype blocks cannot show, so no call is made. Read its copy-number and APCAD tracks.",
     );
     expect(describeQcGateRules(withMixed.rules)).toBe(
       "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. " +
         'Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI. ' +
         "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
-        'The members the disease haplotype was read from were held to the same, on the sides it rests on: where one failed, no disease haplotype was resolved and no embryo was called.',
+        'The members the disease haplotype was read from were held to the same, each on the side where it was read from them: where one failed, no disease haplotype was resolved and no embryo was called.',
     );
   });
 
@@ -123,7 +128,7 @@ describe('the PGT embryo results as worded', () => {
       ],
     });
     const [e1] = off.embryos;
-    expect(describeNoCall(e1, off, withOff)).toBe(
+    expect(describeCallWarning(e1, off, withOff)).toBe(
       "This embryo's markers near the ROI disagree with its haplotype block on the mother's side (95.5% of 88 markers off the block; above 10%): the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.",
     );
   });
@@ -133,7 +138,7 @@ describe('the PGT embryo results as worded', () => {
     const [none, withNone] = withIndication({
       embryos: [{ ...first, call: 'uninformative', sides_without_markers: ['paternal'] }, ...rest],
     });
-    expect(describeNoCall(none.embryos[0], none, withNone)).toBe(
+    expect(describeCallWarning(none.embryos[0], none, withNone)).toBe(
       "This embryo has no marker on the father's side at the ROI or its flanks: nothing there bears out its haplotype block, so no call is made. Check that the phased genotypes hold this embryo and its parents at the ROI.",
     );
   });
@@ -158,7 +163,7 @@ describe('the PGT embryo results as worded', () => {
       'The disease haplotype is read from the haplotype blocks of INDEX, which may name the wrong homolog at the ROI. Read their phased markers at the ROI.';
     expect(diseaseHaplotypeWithheldWarning(withWithheld, withheld)).toBe(expected);
     // Every embryo gives that reason, before any of its own.
-    expect(withheld.embryos.map((embryo) => describeNoCall(embryo, withheld, withWithheld))).toEqual(
+    expect(withheld.embryos.map((embryo) => describeCallWarning(embryo, withheld, withWithheld))).toEqual(
       withheld.embryos.map(() => expected),
     );
     expect(diseaseHaplotypeWithheldWarning(analysis, indication)).toBeNull();
@@ -168,12 +173,33 @@ describe('the PGT embryo results as worded', () => {
     const [unresolved, withUnresolved] = withIndication({ disease_haplotype_resolved: false, disease_haplotypes: [] });
     const [, , e3] = unresolved.embryos;
     expect(describeDiseaseHaplotypes(unresolved)).toBeNull();
-    expect(describeNoCall({ ...e3, call: 'uninformative' }, unresolved, withUnresolved)).toBe(
+    expect(describeCallWarning({ ...e3, call: 'uninformative' }, unresolved, withUnresolved)).toBe(
       'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.',
     );
     const sexDependent = { ...e3, call: 'uninformative' as const, sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'carrier' as const } };
-    expect(describeNoCall(sexDependent, unresolved, withUnresolved)).toBe(
-      "This embryo's sex is not recorded, and the call depends on it: unaffected if male, carrier if female. Record the sex to resolve it.",
+    const eitherCall =
+      "This embryo's sex is not recorded, and the call depends on it: unaffected if male, carrier if female. Record the sex and import the phased genotypes again to know which applies.";
+    expect(describeCallWarning(sexDependent, indication, analysis)).toBe(eitherCall);
+    const atRisk = { if_male: 'affected_or_at_risk' as const, if_female: 'carrier' as const };
+    expect(describeCallWarning({ ...e3, call: 'affected_or_at_risk', sex_dependent: atRisk }, indication, analysis)).toMatch(
+      /affected \/ at risk if male, carrier if female/,
+    );
+    // A daughter's call held open for a side the statuses leave undecided: the sex alone does not settle it.
+    const heldOpen = {
+      ...sexDependent,
+      sex: null,
+      sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'uninformative' as const },
+      undecided_sides: ['paternal' as const],
+    };
+    const [xLinked, withXLinked] = withIndication({
+      inheritance_model: 'XLR',
+      disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked' }],
+      members: indication.members.map((member) =>
+        member.parent_side === 'paternal' ? { ...member, affected: false, clinical_status: 'unknown' } : member,
+      ),
+    });
+    expect(describeCallWarning(heldOpen, xLinked, withXLinked)).toMatch(
+      /^This embryo's sex is not recorded, .*unaffected if male, uninformative if female\. Record the sex .+ to know which applies\. The recorded statuses do not say whether the embryos' father is affected, .+ so no call can be made for a female embryo\.$/,
     );
     expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
     expect(describePgtInputs({ ...analysis, inputs: { ...analysis.inputs, haplotype_sources: [] } })).toBe(

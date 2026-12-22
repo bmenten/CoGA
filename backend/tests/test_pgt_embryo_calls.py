@@ -47,6 +47,7 @@ def _model_json(model: calls.DiseaseModel) -> dict[str, Any]:
             {"origin": signature.origin, "value": signature.value, "kind": signature.kind}
             for signature in model.signatures
         ],
+        "undecided_sides": list(model.undecided_sides),
     }
 
 
@@ -59,7 +60,13 @@ def _call_json(assessment: calls.Assessment) -> dict[str, Any]:
             if assessment.sex_dependent is not None
             else None
         ),
+        "undecided_sides": list(assessment.undecided_sides),
     }
+
+
+def _stated(expected: dict[str, Any]) -> dict[str, Any]:
+    """A case's model or call in full: it leaves ``undecided_sides`` out where there is none."""
+    return {"undecided_sides": [], **expected}
 
 
 # --- Parity with the browser's rules -------------------------------------------------
@@ -94,13 +101,13 @@ def _call_embryos(
 def _assert_answers(samples: list[dict[str, Any]], members: list[dict[str, Any]], entry: dict[str, Any]) -> None:
     """The ``entry``'s model and calls (a case, or an indication of one) from these members."""
     model = _model(samples, members, entry)
-    assert _model_json(model) == entry["model"]
+    assert _model_json(model) == _stated(entry["model"])
     by_sample = {member["sample_id"]: member for member in [*members, *entry.get("assessed_only", [])]}
     for sample, expected in entry["calls"].items():
         assessment = calls.assess_member(
             model=model, samples=samples, member=by_sample[sample], region=_region(entry["region"])
         )
-        assert _call_json(assessment) == expected, sample
+        assert _call_json(assessment) == _stated(expected), sample
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
@@ -144,32 +151,56 @@ def test_read_with_the_members_own_statuses_a_family_with_several_indications_is
     # haplotype at one of its indications at least.
     assert len(case["indications"]) >= 2
     assert any(
-        _model_json(_model(case["samples"], case["members"], indication)) != indication["model"]
+        _model_json(_model(case["samples"], case["members"], indication)) != _stated(indication["model"])
         for indication in case["indications"]
     )
 
 
+def _named(rows: list[dict[str, Any]], mode: calls.Mode, blocks: dict[str, tuple[str, str]] | None = None) -> dict[str, list[str]]:
+    """The members each side's disease haplotype is read from, with the ``blocks`` (hap1, hap2)
+    given for some of them."""
+    segments = calls.segment_map([
+        {"sample": sample, "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": hap1, "hap2": hap2, "hemizygous_in_males": True}
+        ]}
+        for sample, (hap1, hap2) in (blocks or {}).items()
+    ])
+    region = calls.Region("X", 40, 60)
+    return {
+        side: [str(member["sample_id"]) for member in calls.reference_members(rows, mode, side, segments, region)]
+        for side in ("paternal", "maternal")
+    }
+
+
+def _alike(names: list[str]) -> dict[str, list[str]]:
+    return {"paternal": names, "maternal": names}
+
+
 def test_the_disease_haplotype_is_read_from_the_members_each_model_names() -> None:
     # The members whose blocks the analysis also holds to the embryos' marker gates.
-    members = [
-        {"sample_id": "FATHER", "clinical_status": "affected", "sex": "male"},
-        {"sample_id": "MOTHER", "clinical_status": "unaffected", "sex": "female", "carrier_status": "carrier",
-         "carrier_type": "obligate"},
-        {"sample_id": "PROBAND", "clinical_status": "affected", "sex": "female"},
-        {"sample_id": "SIBLING", "clinical_status": "unaffected", "sex": "male", "carrier_status": "not_carrier"},
-        {"sample_id": "EMB1", "role": "embryo", "clinical_status": "unknown", "sex": "female"},
-    ]
+    father = {"sample_id": "FATHER", "clinical_status": "affected", "sex": "male", "parent_side": "paternal"}
+    mother = {"sample_id": "MOTHER", "clinical_status": "unaffected", "sex": "female", "carrier_status": "carrier",
+              "carrier_type": "obligate", "parent_side": "maternal"}
+    daughter = {"sample_id": "DAUGHTER", "clinical_status": "affected", "sex": "female"}
+    son = {"sample_id": "SON", "clinical_status": "affected", "sex": "male"}
+    sibling = {"sample_id": "SIBLING", "clinical_status": "unaffected", "sex": "male", "carrier_status": "not_carrier"}
+    embryo = {"sample_id": "EMB1", "role": "embryo", "clinical_status": "unknown", "sex": "female"}
+    members = [father, mother, daughter, sibling, embryo]
 
-    def named(rows: list[dict[str, Any]], mode: calls.Mode) -> list[str]:
-        return [str(member["sample_id"]) for member in calls.reference_members(rows, mode)]
-
-    dominant = ["FATHER", "MOTHER", "PROBAND", "SIBLING"]
-    assert named(members, "dominant") == named(members, "x_linked_dominant") == dominant
-    assert named(members, "recessive") == ["FATHER", "PROBAND"]
-    assert named(members, "x_linked_recessive") == ["FATHER"]
-    # Without an affected male, the affected females.
-    assert named(members[1:], "x_linked_recessive") == ["PROBAND"]
-    assert named(members, "unknown") == []
+    assert _named(members, "dominant") == _alike(["FATHER", "MOTHER", "DAUGHTER", "SIBLING"])
+    assert _named(members, "x_linked_dominant") == _named(members, "dominant")
+    assert _named(members, "unknown") == _alike([])
+    # An affected parent's homologs each carry a recessive disease: nobody tells them apart.
+    assert _named(members, "recessive") == {"paternal": [], "maternal": ["FATHER", "DAUGHTER"]}
+    # X-linked recessive: the affected males on their mother's side, else the affected females.
+    blocks = {"SON": ("?", "1")}
+    assert _named(members, "x_linked_recessive") == {"paternal": [], "maternal": ["DAUGHTER"]}
+    assert _named([father, mother, daughter, son], "x_linked_recessive", blocks) == {"paternal": [], "maternal": ["SON"]}
+    # A father who is not affected: the affected females tell his X only without an affected male.
+    for status in ("unaffected", "unknown"):
+        couple = [{**father, "clinical_status": status}, mother]
+        assert _named([*couple, daughter, son], "x_linked_recessive", blocks) == {"paternal": [], "maternal": ["SON"]}
+        assert _named([*couple, daughter], "x_linked_recessive", blocks) == _alike(["DAUGHTER"])
 
 
 # --- The embryos, and what their calls rest on ----------------------------------------

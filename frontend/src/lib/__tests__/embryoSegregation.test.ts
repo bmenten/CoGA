@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PgtAnalysisOut, PgtEmbryoQcVerdictOut, PgtIndicationOut } from '../apiSchema.generated';
+import type { PgtAnalysisOut, PgtEmbryoOut, PgtEmbryoQcVerdictOut, PgtIndicationOut } from '../apiSchema.generated';
 import { pgtAnalysis as analysis, pgtEmbryo as embryo, pgtIndication } from '../../test/pgtAnalysis';
 import {
   combinedCallBasis,
@@ -115,14 +115,110 @@ describe('embryoClassificationsAt', () => {
   it("says when a recessive disorder's haplotype was resolved on one parent's side alone", () => {
     const paternal = { origin: 'paternal', homolog: '1', kind: 'recessive-paternal' } as const;
     const maternal = { origin: 'maternal', homolog: '0', kind: 'recessive-maternal' } as const;
-    const reason = (disease_haplotypes: PgtIndicationOut['disease_haplotypes']) =>
-      classify(analysis([embryo({ call: 'uninformative' })], { disease_haplotypes })).get('E1')?.noCallReason;
-    expect(reason([maternal])).toBe(
+    const reason = (
+      disease_haplotypes: PgtIndicationOut['disease_haplotypes'],
+      undecided_sides: PgtEmbryoOut['undecided_sides'],
+    ) =>
+      classify(analysis([embryo({ call: 'uninformative', undecided_sides })], { disease_haplotypes })).get('E1')
+        ?.noCallReason;
+    expect(reason([maternal], ['paternal'])).toBe(
       "A disease haplotype was resolved at the ROI on the mother's side only, and a recessive call needs both parents', so no call can be made.",
     );
+    // An affected father's two homologs are on one side.
+    expect(reason([paternal, { ...paternal, homolog: '0' }], ['maternal'])).toBe(
+      "A disease haplotype was resolved at the ROI on the father's side only, and a recessive call needs both parents', so no call can be made.",
+    );
     // Both sides, or a dominant haplotype: the blocks give a call, and something else is in its way.
-    expect(reason([paternal, maternal])).toBeNull();
-    expect(reason([{ origin: 'paternal', homolog: '1', kind: 'dominant' }])).toBeNull();
+    expect(reason([paternal, maternal], [])).toBeNull();
+    expect(reason([{ origin: 'paternal', homolog: '1', kind: 'dominant' }], [])).toBeNull();
+  });
+
+  it("says why a side of an X-linked recessive disorder's call is undecided", () => {
+    const x = (origin: 'paternal' | 'maternal') => ({ origin, homolog: '0', kind: 'x-linked' }) as const;
+    // The parent of each undecided side, with these statuses, or each of two people the embryos name
+    // there; null: no member is that parent.
+    const reason = (
+      disease_haplotypes: PgtIndicationOut['disease_haplotypes'],
+      undecided_sides: PgtEmbryoOut['undecided_sides'],
+      ...parents: (Pick<PgtIndicationOut['members'][number], 'clinical_status' | 'carrier_status'> | null)[]
+    ) => {
+      const members = undecided_sides.flatMap((parent_side) =>
+        parents.flatMap((parent, index) =>
+          parent
+            ? [
+                {
+                  sample: `PARENT${index}`,
+                  person_id: `PARENT${index}`,
+                  role: null,
+                  sex: null,
+                  affected: parent.clinical_status === 'affected',
+                  carrier_type: null,
+                  parent_side,
+                  ...parent,
+                },
+              ]
+            : [],
+        ),
+      );
+      return classify(
+        analysis([embryo({ call: 'uninformative', undecided_sides })], { disease_haplotypes, members }),
+      ).get('E1')?.noCallReason;
+    };
+    const carrier = { clinical_status: 'unaffected', carrier_status: 'carrier' };
+    const affected = { clinical_status: 'affected', carrier_status: null };
+    const clear = { clinical_status: 'unaffected', carrier_status: 'not_carrier' };
+    const unrecorded = { clinical_status: 'unknown', carrier_status: null };
+    for (const mothers of [[carrier], [null], [clear, unrecorded], [clear, carrier]]) {
+      expect(reason([x('paternal')], ['maternal'], ...mothers)).toMatch(
+        /^No disease haplotype could be resolved at the ROI on the mother's side, and the recorded statuses do not rule out that the mother carries the disease, so no call can be made\.$/,
+      );
+    }
+    expect(reason([x('paternal'), x('maternal')], ['maternal'], affected)).toMatch(
+      /^This embryo has the mother's other haplotype at the ROI, and she is recorded as affected/,
+    );
+    for (const fathers of [[affected], [carrier], [clear, affected]]) {
+      expect(reason([x('maternal')], ['paternal'], ...fathers)).toMatch(
+        /^A father recorded for the embryos is affected or a carrier, and his X could not be told at the ROI/,
+      );
+    }
+    // The mother is no patient: an affected female shows her haplotype, or the other one.
+    expect(reason([x('paternal'), x('maternal')], ['maternal'], carrier)).toMatch(
+      /^This embryo has the mother's other haplotype at the ROI\. The affected members do not settle which of hers carries the disease/,
+    );
+    for (const fathers of [[unrecorded], [null], [clear, unrecorded]]) {
+      expect(reason([x('maternal')], ['paternal'], ...fathers)).toMatch(
+        /^The recorded statuses do not say whether the embryos' father is affected, and an affected relative may have his X, so no call can be made\.$/,
+      );
+    }
+    // Both sides open: each gives its reason.
+    expect(reason([], ['paternal', 'maternal'], unrecorded)).toMatch(/^The recorded statuses do not say .* on the mother's side, /);
+    // The parent is recorded as clear: the affected members' haplotypes contradict each other.
+    expect(reason([x('paternal')], ['maternal'], clear)).toMatch(
+      /^The affected members' haplotypes at the ROI on the mother's side do not single out the disease haplotype/,
+    );
+    expect(reason([x('maternal')], ['paternal'], clear)).toMatch(
+      /^The affected members' haplotypes at the ROI on the father's side do not single out the disease haplotype/,
+    );
+  });
+
+  it('names the affected relatives whose sex an X-linked recessive disorder needs', () => {
+    const child = {
+      sample: 'CHILD', person_id: 'CHILD', role: 'sibling', parent_side: null, sex: 'unknown', affected: true,
+      clinical_status: 'affected', carrier_status: null, carrier_type: null,
+    };
+    const reason = (inheritance_model: 'AR' | 'XLR', sex: string) =>
+      classify(
+        analysis([embryo({ call: 'uninformative' })], {
+          disease_haplotype_resolved: false,
+          disease_haplotypes: [],
+          inheritance_model,
+          members: [{ ...child, sex }],
+        }),
+      ).get('E1')?.noCallReason;
+    expect(reason('XLR', 'unknown')).toMatch(/^The sex of an affected member is not recorded \(CHILD\)\./);
+    for (const told of [reason('AR', 'unknown'), reason('XLR', 'male')]) {
+      expect(told).toMatch(/^No disease haplotype could be resolved at the ROI/);
+    }
   });
 
   it("gives every embryo the indication's withheld disease haplotype, with the reason to give", () => {
@@ -342,7 +438,7 @@ describe('the embryo call wording', () => {
 
   it('gives both calls when the call depends on an unrecorded sex', () => {
     expect(sexUnknownWarning({ ifMale: 'affected_or_at_risk', ifFemale: 'carrier' })).toBe(
-      "This embryo's sex is not recorded, and the call depends on it: affected / at risk if male, carrier if female. Record the sex to resolve it.",
+      "This embryo's sex is not recorded, and the call depends on it: affected / at risk if male, carrier if female. Record the sex and import the phased genotypes again to know which applies.",
     );
   });
 });

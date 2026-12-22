@@ -277,8 +277,7 @@ const TRIO = [
   { sample_id: 'MOTHER', role: 'mother', affected: false },
   { sample_id: 'CHILD', role: 'proband', affected: true },
 ];
-const renderTrioAtRoi = (inheritanceModel: string | null, others: TrackIndication[] = []) => {
-  const trio = TRIO;
+const renderTrioAtRoi = (inheritanceModel: string | null, others: TrackIndication[] = [], trio = TRIO) => {
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
     queryKey[3] === 'haplotypes'
       ? {
@@ -286,8 +285,13 @@ const renderTrioAtRoi = (inheritanceModel: string | null, others: TrackIndicatio
             chr: '1',
             start: 0,
             end: 1000,
-            samples: ['FATHER', 'CHILD'].map((sample) => ({
+            samples: [
+              ['FATHER', 'paternal'],
+              ['MOTHER', 'maternal'],
+              ['CHILD', null],
+            ].map(([sample, parent_side]) => ({
               sample,
+              parent_side,
               segments: [{ start: 0, end: 1000, hap1: '0', hap2: '1', ps: 1 }],
             })),
           },
@@ -332,6 +336,15 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
   const [, x, top, w, laneHeight, , options] = riskLaneMock.mock.calls[0];
   expect([x, top, w, laneHeight]).toEqual([0, 0, 500, 18]);
   expect(options).toEqual({ pattern: 'solid' });
+});
+
+// An affected parent has a recessive disease on both homologs: the samples name the parents.
+test('reads the statuses of the parents the haplotypes name', () => {
+  const affectedParents = TRIO.map((member) => ({ ...member, affected: member.sample_id !== 'CHILD' }));
+  const { getByRole } = renderTrioAtRoi('AR', [], affectedParents);
+  expect(
+    getByRole('img', { name: /; risk state at Disorder A \(chr1:400–600\): affected \/ at risk$/ }),
+  ).toBeInTheDocument();
 });
 
 // Each of the family's indications whose ROI is on the chromosome is read there, with its own

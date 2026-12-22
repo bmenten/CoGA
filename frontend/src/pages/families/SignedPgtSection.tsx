@@ -3,20 +3,19 @@ import {
   diseaseHaplotypeWithheldWarning,
   indicationNotCalledReason,
   qcNotCountedReason,
-  sexUnknownWarning,
 } from '../../lib/embryoSegregation';
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
 import {
   describeBlocksRead,
+  describeCallWarning,
   describeCombinedCall,
   describeDiseaseHaplotypes,
   describeEmbryoCall,
   describeEmbryoQc,
   describeInherited,
   describeQcGateRules,
-  describeNoCall,
   describePgtInputs,
   describePgtMembers,
   describeRoiSpan,
@@ -68,9 +67,7 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
         <ul className="report-signed-list">
           {indication.embryos.map((embryo, index) => {
             const inherited = describeInherited(embryo.inherited);
-            const warning = embryo.sex_dependent
-              ? sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female })
-              : describeNoCall(embryo, indication, analysis);
+            const warning = describeCallWarning(embryo, indication, analysis);
             return (
               <li key={`${embryo.sample}-${index}`}>
                 <strong>{embryo.sample}</strong>

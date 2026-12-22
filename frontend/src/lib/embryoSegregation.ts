@@ -33,8 +33,8 @@
  *     bears out its block there: it is not called either. These three are the QC measures that
  *     change a call (`qcGateWarnings`);
  *   - diseaseHaplotypeWithheld: a member the disease haplotype is read from fails one of them,
- *     on a side the haplotype rests on: none is resolved, and no embryo is called at that
- *     indication (`diseaseHaplotypeWithheldWarning`).
+ *     on the side where it is read from that member: none is resolved, and no embryo is called
+ *     at that indication (`diseaseHaplotypeWithheldWarning`).
  *
  * This is DERIVED FROM THE ANALYSIS — it is not entered by an analyst or user.
  */
@@ -48,8 +48,17 @@ import type {
 } from './apiSchema.generated';
 
 type PgtParentSide = 'paternal' | 'maternal';
-import { normalizeHaplotypeInheritance, type HaplotypeRiskAssessment, type HaplotypeRiskState } from './haplotypeRisk';
+import {
+  everyHomologDiseased,
+  isRecordedClear,
+  isRelativeOfUnknownSex,
+  normalizeHaplotypeInheritance,
+  normalizeSex,
+  type HaplotypeRiskAssessment,
+  type HaplotypeRiskState,
+} from './haplotypeRisk';
 import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
+import { isAffectedMember } from './familyMembers';
 import { joinWithAnd } from './format';
 
 export interface EmbryoClassification {
@@ -137,8 +146,11 @@ export const BLOCKS_OUTDATED_WARNING =
  * member's QC, that is the reason to give (`diseaseHaplotypeWithheldWarning`), not this one.
  */
 export const noCallReason = (
-  embryo: Pick<PgtEmbryoOut, 'call' | 'roi_not_covered'>,
-  indication: Pick<PgtIndicationOut, 'disease_haplotype_resolved' | 'disease_haplotypes'>,
+  embryo: Pick<PgtEmbryoOut, 'call' | 'sex' | 'roi_not_covered' | 'undecided_sides'>,
+  indication: Pick<
+    PgtIndicationOut,
+    'disease_haplotype_resolved' | 'disease_haplotypes' | 'inheritance_model' | 'members'
+  >,
   analysis: Pick<PgtAnalysisOut, 'inputs'>,
 ): string | null => {
   if (embryo.call !== 'uninformative') return null;
@@ -147,13 +159,46 @@ export const noCallReason = (
     return "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.";
   }
   if (!indication.disease_haplotype_resolved) {
+    const unknownSex = indication.members.filter((member) => isAffectedMember(member) && isRelativeOfUnknownSex(member));
+    if (unknownSex.length && normalizeHaplotypeInheritance(indication.inheritance_model) === 'x_linked_recessive') {
+      return `The sex of an affected member is not recorded (${unknownSex.map(({ sample }) => sample).join(', ')}). An affected son and an affected daughter tell different things of an X-linked disease haplotype, so no call can be made. Record the sex and import the phased genotypes again.`;
+    }
     return 'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.';
   }
-  const recessive = indication.disease_haplotypes.filter(({ kind }) => kind.startsWith('recessive-'));
-  const sides = new Set(recessive.map(({ origin }) => origin));
-  return sides.size === 1
-    ? `A disease haplotype was resolved at the ROI on ${parent([...sides][0])} side only, and a recessive call needs both parents', so no call can be made.`
-    : null;
+  return embryo.undecided_sides.map((side) => undecidedSideReason(side, embryo, indication)).join(' ') || null;
+};
+
+/** Why no embryo is called clear on a side the recorded statuses leave undecided
+ * (`PgtEmbryoOut.undecided_sides`). */
+const undecidedSideReason = (
+  side: PgtParentSide,
+  { sex }: Pick<PgtEmbryoOut, 'sex'>,
+  { disease_haplotypes: diseaseHaplotypes, members }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'members'>,
+): string => {
+  if (diseaseHaplotypes.some(({ kind }) => kind.startsWith('recessive-'))) {
+    const other = side === 'paternal' ? 'maternal' : 'paternal';
+    return `A disease haplotype was resolved at the ROI on ${parent(other)} side only, and a recessive call needs both parents', so no call can be made.`;
+  }
+  const affected = members.some((member) => member.parent_side === side && isAffectedMember(member));
+  if (diseaseHaplotypes.some(({ origin }) => origin === side)) {
+    return affected
+      ? "This embryo has the mother's other haplotype at the ROI, and she is recorded as affected: it may carry the disease too, or she may be a carrier with symptoms, so no call can be made."
+      : "This embryo has the mother's other haplotype at the ROI. The affected members do not settle which of hers carries the disease, as an affected female may be ill through either of her X's: this one may carry it, so no call can be made.";
+  }
+  // Only a daughter needs the father's X: of an embryo whose sex is not recorded, that call is held open.
+  const noCall =
+    side === 'paternal' && normalizeSex(sex) === 'unknown'
+      ? 'so no call can be made for a female embryo.'
+      : 'so no call can be made.';
+  if (everyHomologDiseased(members, 'x_linked_recessive', side)) {
+    return `A father recorded for the embryos is affected or a carrier, and his X could not be told at the ROI from the haplotypes read there, ${noCall}`;
+  }
+  if (!isRecordedClear(members, side)) {
+    return side === 'paternal'
+      ? `The recorded statuses do not say whether the embryos' father is affected, and an affected relative may have his X, ${noCall}`
+      : `No disease haplotype could be resolved at the ROI on the mother's side, and the recorded statuses do not rule out that the mother carries the disease, ${noCall}`;
+  }
+  return `The affected members' haplotypes at the ROI on ${parent(side)} side do not single out the disease haplotype there, ${noCall}`;
 };
 
 /**
@@ -390,9 +435,10 @@ export const noMarkersWarning = (sides: PgtParentSide[]): string =>
 /**
  * Why an indication resolved no disease haplotype, in the words the family page, the haplotype
  * tracks and the signed record share, when a member it is read from fails a QC gate at the ROI on
- * a side it rests on (`gated_members`, backend/app/services/pgt_analysis.py): "No disease
- * haplotype is resolved at the ROI, so no embryo is called: INDEX's markers near the ROI disagree
- * with its haplotype block on the father's side (…). …". Null when none fails one.
+ * the side where it is read from that member (`gated_members`,
+ * backend/app/services/pgt_analysis.py): "No disease haplotype is resolved at the ROI, so no
+ * embryo is called: INDEX's markers near the ROI disagree with its haplotype block on the father's
+ * side (…). …". Null when none fails one.
  */
 export const diseaseHaplotypeWithheldWarning = (analysis: PgtAnalysisOut, indication: PgtIndicationOut): string | null => {
   const gated = indication.gated_members;
@@ -450,6 +496,6 @@ export const sexUnknownWarning = ({ ifMale, ifFemale }: SexDependentCalls): stri
   const call = (state: HaplotypeRiskState): string => segregationStateLabel(state).toLowerCase();
   return (
     `This embryo's sex is not recorded, and the call depends on it: ${call(ifMale)} if male, ` +
-    `${call(ifFemale)} if female. Record the sex to resolve it.`
+    `${call(ifFemale)} if female. Record the sex and import the phased genotypes again to know which applies.`
   );
 };

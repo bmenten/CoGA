@@ -2309,6 +2309,8 @@ export interface HaplotypeResponse {
 
 export interface HaplotypeSample {
   sample: string;
+  parent_side: "paternal" | "maternal" | null;
+  mothers_family: boolean;
   segments: HaplotypeSegment[];
 }
 
@@ -3918,6 +3920,7 @@ export interface PgtEmbryoOut {
   sex: string | null;
   call: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
   roi_not_covered: boolean;
+  undecided_sides: ("paternal" | "maternal")[];
   sex_dependent: PgtSexDependentCallOut | null;
   inherited: PgtInheritedHaplotypeOut[];
   recombinations: number[];
@@ -4032,10 +4035,15 @@ export interface PgtInputsOut {
   blocks_outdated: boolean;
 }
 
-/** A member as the disease-haplotype inference read it: its role, sex and statuses. */
+/**
+ * A member as the disease-haplotype inference read it: the person it is a sample of, its role,
+ * sex and statuses, and whether it is the embryos' father or mother.
+ */
 export interface PgtMemberOut {
   sample: string;
+  person_id: string;
   role: string | null;
+  parent_side: "paternal" | "maternal" | null;
   sex: string | null;
   affected: boolean;
   clinical_status: string | null;

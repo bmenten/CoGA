@@ -4190,6 +4190,7 @@ _PGT_ANALYSIS = {
                     "sex": "female",
                     "call": "affected_or_at_risk",
                     "roi_not_covered": False,
+                    "undecided_sides": [],
                     "sex_dependent": None,
                     "inherited": [{"origin": "paternal", "homolog": "1", "start": 0, "end": 30}],
                     "recombinations": [],

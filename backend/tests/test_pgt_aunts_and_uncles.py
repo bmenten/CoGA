@@ -15,7 +15,6 @@ Synthetic IDs and genotypes only; for the calls only the stores are stubbed
 
 from __future__ import annotations
 
-import random
 from typing import Any
 
 import pytest
@@ -23,7 +22,7 @@ import pytest
 from backend.app.schemas.pgt import PgtIndicationOut
 from backend.app.services.haplotype_ibd_matching import relative_links
 from backend.app.services.haplotype_lineage_service import annotate_lineage, build_pedigree
-from backend.tests._pgt_haplotype_pipeline import Genotypes, analysed_indication, pgt_context, stored_blocks
+from backend.tests._pgt_haplotype_pipeline import analysed_indication, pgt_context, phased_genotypes, stored_blocks
 
 MB = 1_000_000
 Homologs = dict[str, tuple[str, ...]]
@@ -75,17 +74,6 @@ def _links(names: list[str], also: Pairs = ()) -> list[dict[str, Any]]:
     return links
 
 
-def _genotypes(homologs: Homologs, *, start: int, end: int, step: int) -> Genotypes:
-    """The phased file: at each site every founder homolog has an allele of its own."""
-    rng = random.Random(13)
-    names = list(homologs)
-    rows: Genotypes = []
-    for pos in range(start, end, step):
-        allele = {homolog: rng.randint(0, 1) for homolog in sorted({h for held in homologs.values() for h in held})}
-        rows.append((pos, names, ["|".join(str(allele[h]) for h in homologs[name]) for name in names]))
-    return rows
-
-
 def _lanes(
     homologs: Homologs,
     *,
@@ -107,7 +95,7 @@ def _lanes(
         sample_rows=[{"sample_id": name, "role": ROLES[name][0], "sex": ROLES[name][1]} for name in names],
         relationship_rows=_links(names, also) + relative,
         segments_by_name={name: [dict(block)] for name in homologs},
-        genotype_rows=_genotypes(homologs, start=60 * MB, end=64 * MB, step=2_500),
+        genotype_rows=phased_genotypes(homologs, start=60 * MB, end=64 * MB, step=2_500),
         chrom=chrom,
         region_start=60 * MB,
         region_end=64 * MB,
@@ -312,7 +300,7 @@ def _analysis(
     monkeypatch: pytest.MonkeyPatch, homologs: Homologs, *, affected: tuple[str, ...], also: Pairs = ()
 ) -> PgtIndicationOut:
     names = list(homologs)
-    genotypes = _genotypes(homologs, start=4_000, end=30 * MB, step=4_000)
+    genotypes = phased_genotypes(homologs, start=4_000, end=30 * MB, step=4_000)
     context = pgt_context({name: ROLES[name] for name in names}, _links(names, also), affected=affected)
     blocks = stored_blocks(context, genotypes, chrom="1", chrom_size=30 * MB)
     return analysed_indication(monkeypatch, context, genotypes, blocks, model="AD", roi=ROI)

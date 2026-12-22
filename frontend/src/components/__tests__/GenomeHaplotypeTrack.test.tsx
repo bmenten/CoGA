@@ -120,6 +120,26 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
     expect(overlayXs().every((x) => x >= 100)).toBe(true);
   });
 
+  // An affected parent has a recessive disease on both homologs: the samples name the parents.
+  it('reads the statuses of the parents the haplotypes name', async () => {
+    const side = { FATHER: 'paternal', MOTHER: 'maternal', CHILD: null };
+    trackFetchMock.mockImplementation(async (url: string) => ({
+      samples: Object.entries(side).map(([sample, parent_side]) => ({
+        sample,
+        parent_side,
+        segments: segments(url.endsWith('chr=2') ? '2' : '1'),
+      })),
+    }));
+    const members = TRIO.map((member) => ({ ...member, affected: member.sample_id !== 'CHILD' }));
+    renderWithClient(
+      trackOf([trackIndication({ region: { chr: '1', start: 400, end: 600 }, inheritanceModel: 'AR', members })]),
+    );
+
+    expect(
+      await screen.findByRole('img', { name: /; risk state at Disorder A \(chr1:400–600\): affected \/ at risk$/ }),
+    ).toBeInTheDocument();
+  });
+
   // Blocks built for another pedigree or other sexes resolve no disease haplotype.
   it('reads no risk state from outdated blocks, and says why', async () => {
     trackFetchMock.mockImplementation(async (url: string) => {

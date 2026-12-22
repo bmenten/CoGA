@@ -436,7 +436,9 @@ _PGT = {
             "members": [
                 {
                     "sample": "EMB1",
+                    "person_id": "EMB1",
                     "role": "embryo",
+                    "parent_side": None,
                     "sex": None,
                     "affected": False,
                     "clinical_status": None,
@@ -454,6 +456,7 @@ _PGT = {
                     "sex": "female",
                     "call": "carrier",
                     "roi_not_covered": False,
+                    "undecided_sides": [],
                     "sex_dependent": None,
                     "inherited": [{"origin": "paternal", "homolog": "1", "start": 117480025, "end": 117668665}],
                     "recombinations": [],

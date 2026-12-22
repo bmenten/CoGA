@@ -48,12 +48,13 @@ from ..schemas import (
     PgtSexDependentCallOut,
     PgtWindowOut,
 )
-from ..schemas.pgt import PgtCombinedCallOut, PgtGatedMemberOut, PgtIndicationOut, PgtRiskState
+from ..schemas.pgt import PgtCombinedCallOut, PgtGatedMemberOut, PgtIndicationOut, PgtParentSide, PgtRiskState
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
 from .family_indications import read_family_indications
 from .family_metadata_context import FamilyMetadataContext
+from .haplotype_pedigree import build_pedigree, member_places
 from .hash_chain import canonical_hash, canonical_json
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
@@ -80,7 +81,6 @@ from .pgt_embryo_qc import (
     qc_gates,
 )
 from .phased_marker_service import get_family_phased_markers_response
-from .same_individual import person_of, same_individual_pairs
 from .sex_chromosomes import hemizygous_interval
 from .stored_values import text_or_none
 
@@ -154,10 +154,25 @@ def _with_indication_statuses(
     return members
 
 
+def _with_pedigree(rows: Sequence[Mapping[str, Any]], context: FamilyMetadataContext) -> list[dict[str, Any]]:
+    """The members with what the calls read of the pedigree: the person each sample is of, which are
+    the embryos' father and mother (each sample of theirs), and which can have no homolog of his
+    (``member_places``)."""
+    pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
+    places = member_places(pedigree)
+    members: list[dict[str, Any]] = []
+    for row in rows:
+        sample = str(row.get("sample_id"))
+        members.append({**row, "person_id": pedigree.person.get(sample, sample), **places[sample]})
+    return members
+
+
 def _member(row: Mapping[str, Any]) -> PgtMemberOut:
     return PgtMemberOut(
         sample=str(row.get("sample_id")),
+        person_id=row["person_id"],
         role=text_or_none(row.get("role")),
+        parent_side=row["parent_side"],
         sex=text_or_none(row.get("sex")),
         affected=is_affected(row.get("clinical_status")),
         clinical_status=text_or_none(row.get("clinical_status")),
@@ -238,6 +253,7 @@ def _embryo(
         sex=text_or_none(row.get("sex")),
         call="uninformative" if abstain else assessment.state,
         roi_not_covered=assessment.roi_not_covered,
+        undecided_sides=list(assessment.undecided_sides),
         sex_dependent=(
             PgtSexDependentCallOut(
                 if_male=assessment.sex_dependent.if_male,
@@ -275,16 +291,20 @@ def _gated_members(
     *,
     father_one_x: bool,
 ) -> list[PgtGatedMemberOut]:
-    """The members the disease haplotype is read from whose markers at the ROI, on a side it
-    rests on, mix both of that parent's homologs, disagree with the member's block or are missing
+    """The members the disease haplotype is read from whose markers at the ROI, on a side it is
+    read from them on, mix both of that parent's homologs, disagree with the member's block or are missing
     beside it, as an embryo's would leave it uncalled: the haplotype read from that block may be
     the wrong one. A member without a phasing QC (a parent, whose blocks follow its own phase, or
     a relative who is no child of the couple) is not judged."""
-    sides = tuple(dict.fromkeys(signature.origin for signature in model.signatures))
+    sides_read: dict[str, list[PgtParentSide]] = {}
+    for origin in dict.fromkeys(signature.origin for signature in model.signatures):
+        for member in reference_members(members, model.mode, origin, segments, region):
+            sides_read.setdefault(str(member.get("sample_id")), []).append(origin)
     gated: list[PgtGatedMemberOut] = []
-    for member in reference_members(members, model.mode):
+    for member in members:
+        sides = sides_read.get(str(member.get("sample_id")))
         qc = qc_by_sample.get(str(member.get("sample_id")))
-        if qc is None:
+        if sides is None or qc is None:
             continue
         homologs = homologs_in_region(member, segments, region)
         gates = qc_gates(qc, sides, homologs, RULES.qc_thresholds, father_one_x=father_one_x)
@@ -380,7 +400,7 @@ async def _indication_analysis(
 ) -> PgtIndicationOut:
     """The disease haplotype at the indication's ROI and each embryo's call against it, from
     its members' statuses for its disorder."""
-    rows = _with_indication_statuses(context.sample_rows, indication)
+    rows = _with_pedigree(_with_indication_statuses(context.sample_rows, indication), context)
     roi = _region_of_interest(indication)
     analysis = PgtIndicationOut(
         position=indication.position,
@@ -414,26 +434,21 @@ async def _indication_analysis(
         ]
         return analysis
     region = Region(roi.chrom, roi.start, roi.end)
-    person_by_sample = person_of(same_individual_pairs(context.relationship_rows))
-    members_with_person = [
-        {**row, "person_id": person_by_sample.get(str(row.get("sample_id")), str(row.get("sample_id")))}
-        for row in rows
-    ]
     model = infer_disease_haplotypes(
-        samples=samples, members=members_with_person, inheritance_model=indication.inheritance_model, region=region
+        samples=samples, members=rows, inheritance_model=indication.inheritance_model, region=region
     )
     blocks = segment_map(samples)
     qc_by_sample, truncated = await _embryo_qc(context, roi, window, blocks)
     # On chrX outside the PARs the father has one X, which no marker tells from another.
     father_one_x = hemizygous_interval(context.assembly_name, region.chr, region.start, region.end) == "X"
     analysis.gated_members = _gated_members(
-        model, members_with_person, qc_by_sample, blocks, region, father_one_x=father_one_x
+        model, rows, qc_by_sample, blocks, region, father_one_x=father_one_x
     )
     if analysis.gated_members:
-        # The disease haplotype rests on a block its member's markers bear out no better than an
+        # The disease haplotype is read from a block its member's markers bear out no better than an
         # uncalled embryo's: none is resolved, so no embryo is called.
         model = DiseaseModel(model.mode, (), False)
-    calls = call_embryos(model=model, members=members_with_person, samples=samples, region=region)
+    calls = call_embryos(model=model, members=rows, samples=samples, region=region)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
     analysis.disease_haplotypes = [

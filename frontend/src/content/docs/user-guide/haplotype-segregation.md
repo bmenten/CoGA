@@ -17,7 +17,9 @@ disease allele, and calls each embryo from it.
 - After a change of a sex or of such a link, the phased genotypes again: an administrator uploads the
   phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
   *Update* skips them.
-- Affected and carrier status on the members that define the disease haplotype.
+- Affected and carrier status on the members that define the disease haplotype, and on both parents.
+  Under a recessive model a parent not recorded as affected is read as unaffected; under X-linked
+  recessive a missing status can leave embryos *Uninformative*.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
   and no risk lane.
@@ -77,18 +79,42 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
 - **⚠ phase corrected** — CoGA undid a phase switch in a parent's haplotypes inside or close to the ROI.
   Where the phase switched is known only roughly, so the call across the locus is less certain: review
   the ROI markers.
-- **⚠ uninformative** — no call is made: no disease haplotype could be resolved, or the embryo's
-  haplotype does not cover the ROI. Near a chromosome's end a crossover too close to it to be read
+- **⚠ uninformative** — no call is made: no disease haplotype could be resolved, the embryo's
+  haplotype does not cover the ROI, or the recorded statuses do not say that its homolog is free of the
+  disease (below). Near a chromosome's end a crossover too close to it to be read
   leaves the end of the block grey, and a call there is uninformative too. With one known parent no end
   is left grey: review the ROI markers there.
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. The
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
-  for a daughter. Record the sex to resolve it.
+  for a daughter. Record the sex and import the phased genotypes again to know which applies.
 
 **Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
 neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong
 pedigree.
+
+A parent recorded as affected changes what an embryo's homologs mean:
+
+- **Recessive, an affected parent**: both of that parent's homologs carry the disease. An embryo
+  that is called reads *Affected / at risk* or *Carrier*, never *Unaffected*.
+- **X-linked recessive, an affected father** (or one recorded as a carrier): his X tells nothing about
+  the mother's. Without an affected relative on her side, every embryo reads *Uninformative* until the
+  indication records her as *not a carrier*. With only an affected daughter, see below.
+- **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
+  embryo that has her other X reads *Uninformative*.
+
+Under X-linked recessive an affected female may be a carrier with symptoms:
+
+- **The mother's disease haplotype read from affected females only**, as from the daughter of an affected
+  father: an embryo that has the mother's other X, not the one they share with her, reads *Uninformative*.
+  An affected male relative of hers in the phased file tells which X it is. So does recording the father
+  of an affected daughter as *unaffected*, if he is. Where the mother is recorded as *not a carrier*, her
+  other X is free of the disease, and beside an affected father both of hers are.
+- **An affected son and daughter, the father's status not recorded**: no daughter is called until he is
+  recorded as *affected* or *unaffected*.
+
+An affected relative whose sex is not recorded leaves every embryo of an X-linked recessive disorder
+*Uninformative*: record it and import the phased genotypes again.
 
 In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative
 because the donor side is unknown.

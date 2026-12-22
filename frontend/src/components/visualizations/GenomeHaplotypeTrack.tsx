@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { cssVar } from '../../lib/colors';
 import { fetchTrackJson } from '../../lib/trackFetch';
-import type { HaplotypeResponse, HaplotypeSegment } from '../../lib/apiSchema.generated';
+import type { HaplotypeResponse, HaplotypeSample, HaplotypeSegment } from '../../lib/apiSchema.generated';
 import {
   drawHaplotypeRiskLane,
   haplotypeLaneColor,
@@ -32,13 +32,16 @@ import { familyTrackKey } from '../../lib/useFamilyRecord';
 // the PARs, see HaplotypeSegmentLike).
 type Segment = HaplotypeSegment & { chr: string };
 
+// A member with its blocks of every source.
+type Sample = Omit<HaplotypeSample, 'segments'> & { segments: Segment[] };
+
 interface GenomeHaplotypes {
-  segments: Record<string, Segment[]>;
+  samples: Sample[];
   // A source's blocks are outdated: no risk state is read from them.
   outdated: boolean;
 }
 
-const NO_HAPLOTYPES: GenomeHaplotypes = { segments: {}, outdated: false };
+const NO_HAPLOTYPES: GenomeHaplotypes = { samples: [], outdated: false };
 
 interface Props {
   /** The family the track belongs to: its query is kept under the family's, so a re-import clears it. */
@@ -84,38 +87,25 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
       const responses = await Promise.all(
         urls.map((u) => fetchTrackJson<HaplotypeResponse>(u, { signal })),
       );
-      const map: Record<string, Segment[]> = {};
+      const samples = new Map<string, Sample>();
       responses.forEach((j, idx) => {
-        if (!j) return;
-        (j.samples || []).forEach((s) => {
-          const arr = map[s.sample] || [];
-          (s.segments || []).forEach((seg) => {
+        (j?.samples || []).forEach((s) => {
+          const drawn = (s.segments || []).flatMap((seg) => {
             const chrom = seg.chr || chroms[idx];
-            if (!chrom) return;
-            arr.push({ ...seg, chr: chrom });
+            return chrom ? [{ ...seg, chr: chrom }] : [];
           });
-          map[s.sample] = arr;
+          samples.set(s.sample, { ...s, segments: [...(samples.get(s.sample)?.segments ?? []), ...drawn] });
         });
       });
       // Blocks built for another pedigree or other sexes than the family's.
-      return { segments: map, outdated: responses.some((j) => j?.blocks_outdated === true) };
+      return { samples: Array.from(samples.values()), outdated: responses.some((j) => j?.blocks_outdated === true) };
     },
     enabled: !!layout && urls.length > 0,
     staleTime: Infinity,
   });
 
-  const segmentMap = haplotypes.segments;
-  const blocksOutdated = haplotypes.outdated;
-  const segments = useMemo(() => segmentMap[sampleId] || [], [segmentMap, sampleId]);
-  // Shared once-per-segmentMap projection the indications' risks read.
-  const samplesArray = useMemo(
-    () =>
-      Object.entries(segmentMap).map(([sample, sampleSegments]) => ({
-        sample,
-        segments: sampleSegments,
-      })),
-    [segmentMap],
-  );
+  const { samples, outdated: blocksOutdated } = haplotypes;
+  const segments = useMemo(() => samples.find(({ sample }) => sample === sampleId)?.segments ?? [], [samples, sampleId]);
   const currentMember: HaplotypeMemberLike = useMemo(() => ({ sample_id: sampleId, role, sex }), [role, sampleId, sex]);
   // The risk at each indication whose ROI is on a chromosome drawn: a disease haplotype is
   // inferred at a locus, under a model; without both there is none to assess.
@@ -124,12 +114,12 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
       readIndicationRisks({
         indications,
         chroms,
-        samples: samplesArray,
+        samples,
         member: currentMember,
         hasSegments: segments.length > 0,
         blocksOutdated,
       }),
-    [blocksOutdated, chroms, currentMember, indications, samplesArray, segments.length],
+    [blocksOutdated, chroms, currentMember, indications, samples, segments.length],
   );
 
   useEffect(() => {

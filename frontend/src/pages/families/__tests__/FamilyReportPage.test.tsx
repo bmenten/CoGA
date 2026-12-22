@@ -2757,7 +2757,7 @@ describe('FamilyReportPage', () => {
       );
       expect(pgt).toHaveTextContent('E3 (female): Unaffected. Inherited at the ROI: M2 and P1 (29,000,000–32,000,000).');
       expect(pgt).toHaveTextContent(
-        'The members’ roles and statuses for this indication, as its calls read them: E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier).',
+        'The members’ roles and statuses for this indication, as its calls read them: E1 (embryo), E2 (embryo), E3 (embryo), FATHER (the embryos’ father, affected), INDEX (proband, affected), MOTHER (the embryos’ mother, unaffected, not a carrier).',
       );
       expect(pgt).toHaveTextContent('6 blocks read over the ROI and its flanks, digest abcdef012345.');
       // Each embryo's calls at the indications read together, and whose call it is.
@@ -2895,7 +2895,7 @@ describe('FamilyReportPage', () => {
                 disease_haplotype_resolved: false,
                 disease_haplotypes: [],
                 phase_corrections: [],
-                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
+                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, undecided_sides: [], sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
               },
             ],
             combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],

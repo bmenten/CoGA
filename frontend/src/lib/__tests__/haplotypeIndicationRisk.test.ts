@@ -3,6 +3,7 @@
 // worst of them on the track's border, as the family page reads an embryo's calls together.
 import { describe, expect, it } from 'vitest';
 
+import type { HaplotypeSample } from '../apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyMember } from '../apiTypes';
 import { membersForIndication } from '../familyIndication';
 import {
@@ -12,14 +13,14 @@ import {
   type IndicationRisk,
   type TrackIndication,
 } from '../haplotypeIndicationRisk';
-import type { HaplotypeRiskRegion, HaplotypeRiskState, HaplotypeSampleLike } from '../haplotypeRisk';
+import type { HaplotypeMemberLike, HaplotypeRiskRegion, HaplotypeRiskState, HaplotypeSampleLike } from '../haplotypeRisk';
 import parityCases from './fixtures/pgtEmbryoCallCases.json';
 import { trackIndication } from '../../test/trackIndication';
 
 interface IndicationCase {
   name: string;
   members: ApiFamilyMember[];
-  samples: HaplotypeSampleLike[];
+  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side' | 'mothers_family'>)[];
   indications: (Pick<ApiFamilyIndication, 'position' | 'members'> & {
     inheritance_model: string | null;
     region: HaplotypeRiskRegion;
@@ -27,7 +28,26 @@ interface IndicationCase {
   })[];
 }
 
-const { indication_cases: families } = parityCases as unknown as { indication_cases: IndicationCase[] };
+/** A family with one indication, whose members' statuses are its own. */
+interface FamilyCase {
+  name: string;
+  inheritance_model: string | null;
+  region: HaplotypeRiskRegion;
+  members: HaplotypeMemberLike[];
+  assessed_only?: HaplotypeMemberLike[];
+  samples: HaplotypeSampleLike[];
+  calls: Record<string, { state: HaplotypeRiskState }>;
+}
+
+const { indication_cases, cases } = parityCases as unknown as {
+  indication_cases: (Omit<IndicationCase, 'samples'> & { samples: HaplotypeSampleLike[] })[];
+  cases: FamilyCase[];
+};
+// The families of several indications name no parent's side.
+const families: IndicationCase[] = indication_cases.map((family) => ({
+  ...family,
+  samples: family.samples.map((sample) => ({ ...sample, parent_side: null, mothers_family: false })),
+}));
 
 // The backend's order (pgt_analysis._WORST_FIRST): the first state one of the calls is, is the
 // combined call.
@@ -55,7 +75,7 @@ const trackIndications = (family: IndicationCase): TrackIndication[] =>
 const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
   indication: trackIndication(),
   region: { chr: '1', start: 400, end: 600 },
-  model: { mode: 'dominant', signatures: [], informative: false },
+  model: { mode: 'dominant', signatures: [], informative: false, undecidedSides: [] },
   state: 'uninformative',
   uncalledWarning: null,
   ...overrides,
@@ -85,6 +105,35 @@ describe('readIndicationRisks', () => {
       WORST_FIRST.find((state) => expected.includes(state)),
     );
   });
+
+  // The haplotype response names the embryos' parents by their samples: their statuses count for
+  // the homologs of their side, as in the backend's calls.
+  it.each(cases.filter(({ members }) => members.some((member) => member.parent_side)).map((entry) => [entry.name, entry] as const))(
+    'reads the parents the samples name: %s',
+    (_name, { inheritance_model, region, members, samples, calls }) => {
+      const indication = trackIndication({
+        inheritanceModel: inheritance_model,
+        region,
+        members: members.map((member) => ({ ...member, parent_side: undefined, mothers_family: undefined })),
+      });
+      const named = samples.map((sample) => ({
+        ...sample,
+        parent_side: members.find((member) => member.sample_id === sample.sample)?.parent_side ?? null,
+        mothers_family: members.find((member) => member.sample_id === sample.sample)?.mothers_family ?? false,
+      }));
+      Object.entries(calls).forEach(([sample, expected]) => {
+        const [read] = readIndicationRisks({
+          indications: [indication],
+          chroms: [String(region.chr)],
+          samples: named,
+          member: members.find((member) => member.sample_id === sample)!,
+          hasSegments: true,
+          blocksOutdated: false,
+        });
+        expect(read.state, sample).toBe(expected.state);
+      });
+    },
+  );
 
   it('reads only the indications whose ROI is on a chromosome the track draws', () => {
     const [family] = families;

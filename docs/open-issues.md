@@ -46,7 +46,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
-| CLIN-85 | P2 | Call no embryo clear of a parent's homolog that the recorded statuses say may carry the disease: an affected father with a carrier mother (X-linked recessive), an affected parent (recessive), related parents, a child recorded with one parent | developer, owner, lab director | validation |
+| CLIN-85 | P2 | Call no embryo clear of a parent's homolog that may carry the disease where the pedigree does not tell: related parents, a child recorded with one parent | developer, owner, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -154,12 +154,17 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 ### CLIN-85 · What a PGT call takes a parent's homolog for
 
-A call reads a homolog that is not the disease haplotype as clear, also where the recorded statuses or the pedigree say it may not be:
+A call reads a homolog that is not the disease haplotype as clear, also where the pedigree says it may not be:
 
-- **X-linked recessive, an affected father and a carrier mother.** The haplotype is found on the father's X alone. An affected son, who has only his mother's X, is then called unaffected, and a daughter with both disease haplotypes a carrier.
-- **Recessive, an affected parent.** Both homologs of that parent carry the disease, and one is found. An embryo with the other one and the other parent's disease haplotype is called a carrier.
 - **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded. So it is with a cousin recorded with one parent when the other, not recorded, is of the couple's family too.
 - **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
+
+- **A donor family with a child of the mother by a recorded man.** The embryos' father is not recorded, so he is read as someone else than that man: an affected daughter of his tells nothing of the donor's X, and the embryo daughters are called (X-linked recessive). Where the embryos' link to him was only left out, that is wrong. Decide whether such a daughter leaves the donor's side open.
+
+Under X-linked recessive inheritance two rules are cautious where the owner may want another:
+
+- **An affected female relative of a parent recorded as clear**, without an affected male or daughter: the haplotype she shares with that parent is still taken as the disease haplotype, so embryos with it read as at risk or as carriers. Decide whether none is resolved then.
+- **An affected father and an egg donor**: no embryo is called, as the donor is no member and her carrier status cannot be recorded. Decide whether an indication can state that a donor is not a carrier.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 
@@ -342,6 +347,7 @@ A call reads a homolog that is not the disease haplotype as clear, also where th
 
 - `haplotype_pedigree.build_pedigree` holds a child's parents by role. Of two parent links that both carry the role `parent`, it keeps one. The API accepts such links; the member table of the interface records a father or a mother.
 - The Sample QC then expects the other parent unrelated to the child: a true parent fails as *Recorded unrelated but genotypes look parent-child*, another person in that parent's place passes unlisted, and the two parents get no consanguinity reading.
+- An embryo's father under the role `parent` is read as a donor (`identify_core`): the blocks leave his lane grey, and only his recorded status counts in the calls (`core_parent_sides`). Whoever is linked as `parent` beside the mother is taken for him, also a woman: the signed record then names her as the embryos' father.
 - Every reader of the pedigree's parents shares it. To fix: hold every recorded parent, and give the readers that need a father and a mother the role or the parent's sex.
 
 ### CLIN-74 · Variants of taken-out members

@@ -792,6 +792,7 @@ describe('FamilyDetailPage', () => {
     const called = embryos.map((embryo) => ({
       sex: 'female',
       roi_not_covered: false,
+      undecided_sides: [],
       sex_dependent: null,
       inherited: [],
       recombinations: [],
@@ -1418,7 +1419,10 @@ describe('FamilyDetailPage', () => {
     ],
     [
       "only one parent's haplotype was resolved for a recessive disorder",
-      { qc_verdict: { status: 'not_counted', sides: ['paternal'], findings: [] } },
+      {
+        undecided_sides: ['maternal'],
+        qc_verdict: { status: 'not_counted', sides: ['paternal'], findings: [] },
+      },
       {
         inheritance_model: 'AR',
         disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'recessive-paternal' }],
