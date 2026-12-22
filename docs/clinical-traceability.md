@@ -679,8 +679,8 @@ analysis at each of the family's indications, the object the family page reads i
     side);
   - its inheritance model (none is assumed: without one, or with one the haplotypes do not trace,
     mitochondrial, no embryo is called);
-  - each member's role, sex, whether it is the embryos' father or mother (`parent_side`), and
-    affected and carrier status for the indication, from which the disease haplotype is inferred (a
+  - each member's role, sex, the person it is a sample of (`person_id`), whether it is the embryos'
+    father or mother (`parent_side`), and affected and carrier status for the indication, from which the disease haplotype is inferred (a
     member the indication does not list is unknown, never read from `family_members`), and the
     disease haplotype(s) found at the ROI (side, homolog, kind) or that none was;
   - the members the disease haplotype is read from whose markers at the ROI, on the side where it is

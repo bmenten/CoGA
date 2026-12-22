@@ -159,6 +159,8 @@ A call reads a homolog that is not the disease haplotype as clear, also where th
 - **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded. So it is with a cousin recorded with one parent when the other, not recorded, is of the couple's family too.
 - **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
 
+- **A donor family with a child of the mother by a recorded man.** The embryos' father is not recorded, so he is read as someone else than that man: an affected daughter of his tells nothing of the donor's X, and the embryo daughters are called (X-linked recessive). Where the embryos' link to him was only left out, that is wrong. Decide whether such a daughter leaves the donor's side open.
+
 Under X-linked recessive inheritance two rules are cautious where the owner may want another:
 
 - **An affected female relative of a parent recorded as clear**, without an affected male or daughter: the haplotype she shares with that parent is still taken as the disease haplotype, so embryos with it read as at risk or as carriers. Decide whether none is resolved then.
@@ -345,7 +347,7 @@ Under X-linked recessive inheritance two rules are cautious where the owner may 
 
 - `haplotype_pedigree.build_pedigree` holds a child's parents by role. Of two parent links that both carry the role `parent`, it keeps one. The API accepts such links; the member table of the interface records a father or a mother.
 - The Sample QC then expects the other parent unrelated to the child: a true parent fails as *Recorded unrelated but genotypes look parent-child*, another person in that parent's place passes unlisted, and the two parents get no consanguinity reading.
-- An embryo's father under the role `parent` is read as a donor (`identify_core`): the blocks leave his lane grey, and only his recorded status counts in the calls (`core_parent_sides`).
+- An embryo's father under the role `parent` is read as a donor (`identify_core`): the blocks leave his lane grey, and only his recorded status counts in the calls (`core_parent_sides`). Whoever is linked as `parent` beside the mother is taken for him, also a woman: the signed record then names her as the embryos' father.
 - Every reader of the pedigree's parents shares it. To fix: hold every recorded parent, and give the readers that need a father and a mother the role or the parent's sex.
 
 ### CLIN-74 · Variants of taken-out members

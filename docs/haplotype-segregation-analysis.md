@@ -350,7 +350,8 @@ both.
   below). An unaffected father's side is neither: his X is taken as not at risk and her call rests on
   her maternal X, *Carrier* with the mother's risk haplotype and *Unaffected* with the mother's other X
   seen across the ROI. The exception is a family with an affected daughter and no affected male: both
-  her homologs are disease haplotypes there, her father's X too. The rule for an unaffected father is the
+  her homologs are disease haplotypes there, her father's X too, unless he is recorded as a carrier and
+  the mother as not a carrier. The rule for an unaffected father is the
   owner's confirmed rule for a fully penetrant X-linked recessive disorder (2026-10-14; TF-09a
   REQ-PGT-005). It is pinned by `haplotypeRisk.test.ts` (*still calls a son from his maternal X
   alone, and a daughter carrier from hers*) and by the parity case *X-linked recessive from an

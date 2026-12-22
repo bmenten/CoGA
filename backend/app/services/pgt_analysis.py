@@ -170,6 +170,7 @@ def _with_pedigree(rows: Sequence[Mapping[str, Any]], context: FamilyMetadataCon
 def _member(row: Mapping[str, Any]) -> PgtMemberOut:
     return PgtMemberOut(
         sample=str(row.get("sample_id")),
+        person_id=row["person_id"],
         role=text_or_none(row.get("role")),
         parent_side=row["parent_side"],
         sex=text_or_none(row.get("sex")),

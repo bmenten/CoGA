@@ -104,9 +104,7 @@ export const describeCallWarning = (
     maxMarkerDiscordance: analysis.rules.qc_thresholds.max_marker_discordance,
   });
   if (gates.length) return gates.join(' ');
-  const reason = noCallReason(embryo, indication, analysis);
-  // A son is read on fewer sides than a daughter: what holds a call open here is hers.
-  return sexWarning && reason ? `${sexWarning} As a female: ${reason}` : (sexWarning ?? reason);
+  return [sexWarning, noCallReason(embryo, indication, analysis)].filter(Boolean).join(' ') || null;
 };
 
 /** A parent's markers, with those left and right of the ROI. */

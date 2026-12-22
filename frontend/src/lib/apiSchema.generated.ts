@@ -4036,11 +4036,12 @@ export interface PgtInputsOut {
 }
 
 /**
- * A member as the disease-haplotype inference read it: its role, sex and statuses, and
- * whether it is the embryos' father or mother.
+ * A member as the disease-haplotype inference read it: the person it is a sample of, its role,
+ * sex and statuses, and whether it is the embryos' father or mother.
  */
 export interface PgtMemberOut {
   sample: string;
+  person_id: string;
   role: string | null;
   parent_side: "paternal" | "maternal" | null;
   sex: string | null;

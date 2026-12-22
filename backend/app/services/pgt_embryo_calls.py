@@ -55,7 +55,8 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
   them, as a grandparent is a father or a mother too;
 * X-linked recessive, an unaffected father's X is not at risk (the owner's confirmed rule of
   2026-10-14), but where only females are affected a daughter's homologs of both sides are
-  disease haplotypes: an embryo with the same two is at risk;
+  disease haplotypes, unless her father is recorded as a carrier and her mother as not a
+  carrier: an embryo with the same two is at risk;
 * X-linked recessive, a member whose sex is not recorded is called as a son and as a daughter,
   and where the two calls differ, as neither: at risk when either is, else uninformative, with
   both calls (``sex_dependent``);
@@ -439,6 +440,10 @@ def _embryos_parent(members: Sequence[Member], origin: Origin) -> list[Member]:
     return [member for member in members if member.get("parent_side") == origin]
 
 
+def _has_the_disease_on_an_x(parent: Member) -> bool:
+    return is_affected_member(parent) or is_carrier_status(parent.get("carrier_status"))
+
+
 def _every_homolog_diseased(members: Sequence[Member], mode: Mode, origin: Origin) -> bool:
     """Whether each homolog the embryos' parent has on this side carries the disease: both of an
     affected parent's under a recessive model; under X-linked recessive the one X of a father
@@ -446,21 +451,20 @@ def _every_homolog_diseased(members: Sequence[Member], mode: Mode, origin: Origi
     parents = _embryos_parent(members, origin)
     if mode == "recessive":
         return any(is_affected_member(parent) for parent in parents)
-    return origin == "paternal" and any(
-        is_affected_member(parent) or is_carrier_status(parent.get("carrier_status")) for parent in parents
-    )
+    return origin == "paternal" and any(_has_the_disease_on_an_x(parent) for parent in parents)
 
 
 def _recorded_clear(members: Sequence[Member], origin: Origin) -> bool:
     """X-linked recessive: whether the embryos' parent on this side is recorded as without the
-    disease on any X: as not a carrier, or a father, unless he is a carrier, as unaffected."""
-    if _every_homolog_diseased(members, "x_linked_recessive", origin):
-        return False
+    disease on any X: on one sample as not a carrier, or a father as unaffected, and on none as
+    affected or as a carrier. Of two people the embryos name there, each."""
     parents = _embryos_parent(members, origin)
+    if any(_has_the_disease_on_an_x(parent) for parent in parents):
+        return False
     clear = {
         _person(parent)
         for parent in parents
-        if _is_unaffected_non_carrier(parent)
+        if _is_known_non_carrier(parent)
         or (origin == "paternal" and parent.get("clinical_status") == "unaffected")
     }
     return bool(clear) and all(_person(parent) in clear for parent in parents)

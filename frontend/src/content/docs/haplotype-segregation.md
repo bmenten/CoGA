@@ -245,7 +245,7 @@ GRCh38, GRCh37 and T2T-CHM13v2.0.
 | --- | --- | --- |
 | Dominant, X-linked dominant | The one haplotype that every affected member and obligate carrier shares at the ROI. | At least 2 people, each affected or an obligate carrier, with a haplotype read at the ROI. Two samples linked as the same individual are one person. |
 | Recessive | On each parent's side, the haplotype shared by the affected members at the ROI. Of an affected parent, both homologs. | At least 1 affected member. Carriers are not used. |
-| X-linked recessive | On each parent's side: of a father recorded as affected or as a carrier, his X; else the haplotype shared by the affected males whose X is of that side; where no affected male has one, the haplotype the affected females share. | At least 1 affected member, and the sex of each. |
+| X-linked recessive | On each parent's side: of a father recorded as affected or as a carrier, his X; else the haplotype shared by the affected males whose X is of that side; where no affected male has one, the haplotype the affected females share. | At least 1 affected member, or a father recorded as a carrier, and the sex of each affected member. |
 
 In the dominant models, only members recorded as **not a carrier** remove a false candidate. An
 unaffected member whose carrier status is unknown is not used. Nor is an affected member or obligate
@@ -348,7 +348,8 @@ the ⚠ warning says why:
   *unaffected*; sons are (the owner's decision of 2026-12-22). The same goes for any other affected
   female, who may have his X too, but for those of the mother's family: everyone the recorded relations
   join to her other than through her children with him, unless they join her to him as well. A child of
-  hers without another father recorded counts as his. So in a family with the mother as the one known
+  hers without another father recorded counts as his; one with another father recorded does not, also
+  where the embryos have no father recorded. So in a family with the mother as the one known
   parent an affected daughter may have the donor's X, and no daughter is called.
 - **X-linked recessive, an affected daughter against an affected male.** The daughter of a father recorded
   as *unaffected* or *not a carrier* can have the disease from her mother alone. When she shows another

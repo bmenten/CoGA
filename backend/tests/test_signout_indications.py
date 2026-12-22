@@ -49,6 +49,7 @@ def _indication(position: int, label: str, *, region: bool = True, model: str | 
         "members": [
             {
                 "sample": "MOTHER",
+                "person_id": "MOTHER",
                 "role": "mother",
                 "parent_side": "maternal",
                 "sex": "female",
@@ -57,6 +58,7 @@ def _indication(position: int, label: str, *, region: bool = True, model: str | 
             },
             {
                 "sample": "EMB1",
+                "person_id": "EMB1",
                 "role": "embryo",
                 "parent_side": None,
                 "sex": None,

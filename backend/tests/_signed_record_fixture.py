@@ -436,6 +436,7 @@ _PGT = {
             "members": [
                 {
                     "sample": "EMB1",
+                    "person_id": "EMB1",
                     "role": "embryo",
                     "parent_side": None,
                     "sex": None,

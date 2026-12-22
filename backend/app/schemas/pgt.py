@@ -44,14 +44,16 @@ class PgtWindowOut(BaseModel):
 
 
 class PgtMemberOut(BaseModel):
-    """A member as the disease-haplotype inference read it: its role, sex and statuses, and
-    whether it is the embryos' father or mother."""
+    """A member as the disease-haplotype inference read it: the person it is a sample of, its role,
+    sex and statuses, and whether it is the embryos' father or mother."""
 
     sample: str
+    # One of the person's samples: two samples linked as the same individual have the same one.
+    person_id: str
     role: Optional[str] = None
-    # The side whose homologs are this member's own: paternal for the embryos' father, maternal
-    # for their mother (each sample of theirs). None for everyone else: a grandparent's role is
-    # father or mother too.
+    # Paternal for the embryos' father, maternal for their mother: each sample of theirs, and of two
+    # people the embryos name as one of them. None for everyone else: a grandparent's role is father
+    # or mother too.
     parent_side: Optional[PgtParentSide]
     sex: Optional[str] = None
     affected: bool = False

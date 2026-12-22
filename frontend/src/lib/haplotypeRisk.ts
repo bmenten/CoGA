@@ -400,10 +400,18 @@ const embryosParent = <Member extends Pick<HaplotypeMemberLike, 'parent_side'>>(
 ): Member[] =>
   members.filter((member) => member.parent_side === origin);
 
-type StatusLike = Omit<HaplotypeMemberLike, 'sample_id'> & Partial<Pick<HaplotypeMemberLike, 'sample_id'>>;
+type StatusLike = Omit<HaplotypeMemberLike, 'sample_id' | 'person_id'>;
+
+/** A member told by its person, or by its sample where that is the only one of its person. */
+type PersonLike =
+  | { person_id: string; sample_id?: string }
+  | Pick<HaplotypeMemberLike, 'person_id' | 'sample_id'>;
 
 /** The person a sample is of: two samples of one person count once. */
-const personOf = (member: StatusLike): string | undefined => member.person_id || member.sample_id;
+const personOf = ({ person_id, sample_id }: PersonLike): string | undefined => person_id || sample_id;
+
+const hasTheDiseaseOnAnX = (parent: StatusLike): boolean =>
+  isAffectedMember(parent) || isCarrierStatus(parent.carrier_status);
 
 /** Whether each homolog the embryos' parent has on this side carries the disease: both of an
  * affected parent's under a recessive model; under X-linked recessive the one X of a father
@@ -415,23 +423,23 @@ export const everyHomologDiseased = (
 ): boolean => {
   const parents = embryosParent(members, origin);
   if (mode === 'recessive') return parents.some(isAffectedMember);
-  return (
-    origin === 'paternal' &&
-    parents.some((parent) => isAffectedMember(parent) || isCarrierStatus(parent.carrier_status))
-  );
+  return origin === 'paternal' && parents.some(hasTheDiseaseOnAnX);
 };
 
 /** X-linked recessive: whether the embryos' parent on this side is recorded as without the disease
- * on any X: as not a carrier, or a father, unless he is a carrier, as unaffected. */
-export const isRecordedClear = (members: readonly StatusLike[], origin: HaplotypeOrigin): boolean => {
-  if (everyHomologDiseased(members, 'x_linked_recessive', origin)) return false;
+ * on any X: on one sample as not a carrier, or a father as unaffected, and on none as affected or as
+ * a carrier. Of two people the embryos name there, each. */
+export const isRecordedClear = (
+  members: readonly (StatusLike & PersonLike)[],
+  origin: HaplotypeOrigin,
+): boolean => {
   const parents = embryosParent(members, origin);
+  if (parents.some(hasTheDiseaseOnAnX)) return false;
   const clear = new Set(
     parents
       .filter(
         (parent) =>
-          (!isAffectedMember(parent) && isKnownNonCarrier(parent)) ||
-          (origin === 'paternal' && parent.clinical_status === 'unaffected'),
+          isKnownNonCarrier(parent) || (origin === 'paternal' && parent.clinical_status === 'unaffected'),
       )
       .map(personOf),
   );

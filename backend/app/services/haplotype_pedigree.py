@@ -336,7 +336,8 @@ def core_parent_sides(pedigree: Pedigree) -> dict[str, ParentSide]:
 def mothers_family(pedigree: Pedigree, sides: Mapping[str, ParentSide]) -> set[str]:
     """The members who can have no homolog of the father, given the parents (:func:`core_parent_sides`):
     the mother and everyone the recorded links join to her, but through her children with him, of whom
-    a child without another father recorded is one. She alone where they join her to him too."""
+    a child without another father recorded is one. She alone where they join her to him too. A father
+    recorded for another child of hers but not for the embryos is not theirs."""
     mother = {name for name, side in sides.items() if side == "maternal"}
     father = {name for name, side in sides.items() if side == "paternal"}
     theirs = pedigree.kin_of(
