@@ -1037,11 +1037,26 @@ def test_the_affected_parent_must_be_a_parent_in_the_family(parent: str, code: s
 
 @pytest.mark.parametrize(
     "indication",
-    [{"affected_parent": MOTHER}, {"inheritance_model": "ar"}, {"members": {MOTHER: {"phenotype": "2"}}}],
+    [{"affected_parent": MOTHER}, {"inheritance_model": "ar"}, {"clear_donor": "embryo"}, {"members": {MOTHER: {"phenotype": "2"}}}],
 )
 def test_an_indication_holds_only_the_fields_and_values_of_the_format(indication: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         _pgt_manifest(indication)
+
+
+@pytest.mark.parametrize("model", ["AD", "AR", "XLD", "mitochondrial", None])
+def test_only_an_x_linked_recessive_indication_states_a_donor_without_the_disorder(model: str | None) -> None:
+    _derived, errors, _warnings = _manifest_indication_statuses(
+        _pgt_manifest({"inheritance_model": model, "clear_donor": "egg"}), _couple_ped()
+    )
+    [refused] = errors
+    assert refused.code == "manifest_clear_donor_model"
+    assert refused.message.startswith("indications[0].clear_donor states that the egg donor is without the disorder")
+
+    _derived, errors, _warnings = _manifest_indication_statuses(
+        _pgt_manifest({"inheritance_model": "XLR", "clear_donor": "egg"}), _couple_ped()
+    )
+    assert errors == []
 
 
 def test_an_indication_member_takes_what_it_states_then_what_is_derived() -> None:

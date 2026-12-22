@@ -14,6 +14,7 @@ from ..schemas import (
     FamilyIndicationOut,
     FamilyRegionOfInterestOut,
 )
+from ..schemas.families import ClearDonor
 from .data_scope import normalize_chromosome
 from .family_identifiers import identifier_problem, visible
 from .family_metadata_context import (
@@ -29,11 +30,13 @@ from .family_indications import (
 )
 from .family_indication_writer import set_family_indications
 from .family_structure_audit import lock_family_pedigree
+from .pgt_embryo_calls import is_embryo
 from .roi_gene_lookup import resolve_roi
 from .stored_values import dict_or_empty
 
 from .family_package_common import FamilyPackageBundle, ManifestIndication, _issue
 from .family_package_pgt_metadata import _manifest_indication_statuses
+from .family_package_provenance import _package_members
 from .family_package_members import (
     _fetch_existing_family,
     other_analyses_of,
@@ -50,6 +53,12 @@ MANIFEST_ROI_UNRESOLVED = "manifest_roi_unresolved"
 # An indication of the family that the manifest's do not include: the import removes it, since the
 # family's indications are the manifest's whole. The warning is in the import's result.
 MANIFEST_INDICATION_REMOVED = "manifest_indication_removed"
+
+
+# A donor an indication the family keeps states to be without its disorder, which the manifest does not
+# state: the calls read the statement for the package's embryos too, and they may have another donor. The
+# warning is in the validation, the dry run and the import's result.
+MANIFEST_CLEAR_DONOR_KEPT = "manifest_clear_donor_kept"
 
 
 # A validation or dry run with no assembly to look the manifest's region up in: no project,
@@ -125,16 +134,17 @@ async def manifest_indication_issues(
     """The warnings of a validation or dry run of what the import will do to the family's
     indications, read as the import reads them: a region of interest it will not resolve
     (``_roi_issues``), and each indication of the family's beyond the manifest's, which it removes
-    (``_indications_removed``). None of a family that holds another analysis and a region
-    (``_keeps_family_roi``) is removed: it keeps its indications. Empty when there is neither."""
-    if not bundle.manifest.indications:
-        return []
-    keeps = await _keeps_family_roi(session, family_id=family_id, bundle=bundle) if family_id else False
-    held = await _held_indications(session, family_id) if family_id and not keeps else []
-    return [
-        *await _roi_issues(session, bundle=bundle, project_id=project_id, family_id=family_id, keeps=keeps),
-        *_indications_removed(held, kept=len(bundle.manifest.indications)),
-    ]
+    (``_indications_removed``). None is removed by a manifest that names none, or of a family that
+    holds another analysis and a region (``_keeps_family_roi``): it keeps its indications, and each
+    donor they state that the manifest does not is named (``_clear_donors_kept``)."""
+    named = len(bundle.manifest.indications)
+    keeps = not named or bool(family_id and await _keeps_family_roi(session, family_id=family_id, bundle=bundle))
+    issues = await _roi_issues(session, bundle=bundle, project_id=project_id, family_id=family_id, keeps=keeps)
+    if not family_id:
+        return issues
+    if keeps:
+        return [*issues, *await _clear_donors_kept(session, family_id=family_id, bundle=bundle)]
+    return [*issues, *_indications_removed(await _held_indications(session, family_id), kept=named)]
 
 
 async def _roi_issues(
@@ -258,14 +268,19 @@ def _indication_differences(
     held: FamilyIndicationOut,
 ) -> list[str]:
     """What the package's ``indication`` states that the family's indication ``held`` does not
-    hold: its region of interest (``_region_differences``), its inheritance model, and its
-    members' statuses and roles (``_member_differences``)."""
+    hold: its region of interest (``_region_differences``), its inheritance model, the donor stated
+    to be without its disorder, and its members' statuses and roles (``_member_differences``)."""
     model = (
         [f"the inheritance model {indication.inheritance_model}, the family's {held.inheritance_model or 'none'}"]
         if indication.inheritance_model is not None and indication.inheritance_model != held.inheritance_model
         else []
     )
-    return [*_region_differences(roi, held.roi), *model, *_member_differences(indication, derived, held)]
+    donor = (
+        [f"the {indication.clear_donor} donor without the disorder, the family's {held.clear_donor or 'none'}"]
+        if indication.clear_donor is not None and indication.clear_donor != held.clear_donor
+        else []
+    )
+    return [*_region_differences(roi, held.roi), *model, *donor, *_member_differences(indication, derived, held)]
 
 
 async def indication_conflict_message(
@@ -279,10 +294,10 @@ async def indication_conflict_message(
     package that states otherwise is refused before anything is written (the owner's decision of
     2026-12-21), so that the calls never read an indication other than the one its package states.
     Compared is what the package states or derives: a region of interest that resolves, an
-    inheritance model, and each member's status, carrier status and role (``_member_differences``);
-    a region that does not resolve is left to the delivery's check and a dry run
-    (``manifest_indication_issues``), and a member the package names no status for is not compared.
-    None when there is no such difference."""
+    inheritance model, a donor without the disorder, and each member's status, carrier status and
+    role (``_member_differences``); a region that does not resolve is left to the delivery's check and
+    a dry run (``manifest_indication_issues``), and a member the package names no status for is not
+    compared. None when there is no such difference."""
     if not family_id or identifier_problem(family_id) is not None:
         return None
     if not await _keeps_family_roi(session, family_id=family_id, bundle=bundle):
@@ -420,11 +435,11 @@ async def _apply_manifest_indications(
     keep_family_roi: bool = False,
 ) -> list[FamilyImportValidationIssue]:
     """Make the indications the manifest names the family's: each with its region of interest,
-    its inheritance model, and each of the package's members with its statuses for it and its
-    role (``_indication_members``). The manifest's only indication takes the members' own
-    statuses, and none does beside another (``takes_members_own_statuses``); the statuses an
-    indication's model derives (``_manifest_indication_statuses``) go into the indication only,
-    never into the members' own.
+    its inheritance model, the donor it states to be without its disorder, and each of the package's
+    members with its statuses for it and its role (``_indication_members``). The manifest's only
+    indication takes the members' own statuses, and none does beside another
+    (``takes_members_own_statuses``); the statuses an indication's model derives
+    (``_manifest_indication_statuses``) go into the indication only, never into the members' own.
     The indications are the manifest's whole: one whose region does not resolve, or that names
     none, has none, since the PGT calls and the NIPT coverage check read an indication's region
     and the one the family had need not be the one this package is for. The warnings returned
@@ -434,9 +449,10 @@ async def _apply_manifest_indications(
     before and after (``set_family_indications``). A manifest that names no indication leaves the
     family's indications as they are, as does ``keep_family_roi``: the family holds another analysis
     and a region (``_keeps_family_roi``), which it keeps whatever the manifest names
-    (``indication_conflict_message`` refused one that states otherwise before the import began)."""
+    (``indication_conflict_message`` refused one that states otherwise before the import began). A
+    donor they state and the manifest does not is then named (``_clear_donors_kept``)."""
     if keep_family_roi or not bundle.manifest.indications:
-        return []
+        return await _clear_donors_kept(session, family_id=context.family_id, bundle=bundle)
     # Under the family's pedigree lock, as the indication editor saves (``save_family_indications``):
     # a save that read the indications before this changes them is refused, never applied over it.
     await lock_family_pedigree(session, context.family_id)
@@ -460,6 +476,7 @@ async def _apply_manifest_indications(
                 roi_query=roi_query,
                 roi=roi,
                 inheritance_model=indication.inheritance_model,
+                clear_donor=indication.clear_donor,
                 members=_indication_members(indication, base=base, derived=statuses),
             )
         )
@@ -475,6 +492,33 @@ async def _apply_manifest_indications(
     )
     await session.commit()
     return [*issues, *_indications_removed(before, kept=len(indications))]
+
+
+_DONOR_TEXT: Mapping[ClearDonor, str] = {"egg": "egg donor is not a carrier", "sperm": "sperm donor is unaffected"}
+
+
+async def _clear_donors_kept(
+    session: AsyncSession, *, family_id: str, bundle: FamilyPackageBundle
+) -> list[FamilyImportValidationIssue]:
+    """The warnings of an import into a family that keeps its indications, one for each that states a
+    donor to be without its disorder and whose number the manifest states none for. None for a package
+    without an embryo: the statement is read for embryos only."""
+    if not any(is_embryo(member) for member in _package_members(bundle)):
+        return []
+    stating = {
+        number for number, indication in enumerate(bundle.manifest.indications, start=1) if indication.clear_donor
+    }
+    return [
+        _issue(
+            MANIFEST_CLEAR_DONOR_KEPT,
+            f"The family's indication {item.position} ({visible(item.label)}) states that the "
+            f"{_DONOR_TEXT[item.clear_donor]}, which the package does not state. The family keeps its "
+            "indications, so the calls read it for this package's embryos too: change the indication on the "
+            "family page if they have another donor.",
+        )
+        for item in await _held_indications(session, family_id)
+        if item.clear_donor is not None and item.position not in stating
+    ]
 
 
 def _indications_removed(held: Sequence[FamilyIndicationOut], *, kept: int) -> list[FamilyImportValidationIssue]:
