@@ -50,8 +50,8 @@ _CLINICAL_CNV_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "clinvar_loss": ("clinvar_pathogenic_loss_count", "clinvar_loss_count"),
     "clinvar_gain": ("clinvar_pathogenic_gain_count", "clinvar_gain_count"),
     "clinvar_accessions": ("clinvar_pathogenic_accessions", "clinvar_accessions"),
-    "hi_score": ("hi_score", "haploinsufficiency_score"),
-    "ts_score": ("ts_score", "triplosensitivity_score"),
+    "hi_score": ("hi_score",),
+    "ts_score": ("ts_score",),
 }
 
 # The knowledgebase's source of a ClinGen recurrent CNV region (scripts/clinical_cnv_knowledgebase.py).

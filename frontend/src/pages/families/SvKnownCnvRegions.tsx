@@ -15,15 +15,22 @@ export const knownRegionCoverage = (covered: number): string => {
   return covered < 0.01 ? '< 1 % of the region' : `${Math.floor(covered * 100)} % of the region`;
 };
 
-const regionLine = (region: KnownCnvRegionOut) =>
+/** What ClinGen holds of a known region, as the card's tooltip and the signed record word it: a
+ * recurrent CNV region or a dosage-curated one, and the HI and TS scores it has. */
+export const knownRegionBasis = (
+  region: Pick<KnownCnvRegionOut, 'recurrent' | 'hi_score' | 'ts_score'>,
+): string[] =>
   [
     region.recurrent ? 'ClinGen recurrent CNV region' : 'ClinGen dosage-curated region',
-    typeof region.hi_score === 'number' ? `HI ${region.hi_score}` : null,
-    typeof region.ts_score === 'number' ? `TS ${region.ts_score}` : null,
+    region.hi_score !== null ? `HI ${region.hi_score}` : null,
+    region.ts_score !== null ? `TS ${region.ts_score}` : null,
+  ].filter((part): part is string => part !== null);
+
+const regionLine = (region: KnownCnvRegionOut) =>
+  [
+    ...knownRegionBasis(region),
     `chr${region.chr}:${region.start}-${region.end} (${formatRegionSize(region.end - region.start + 1)})`,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(' · ');
+  ].join(' · ');
 
 /**
  * The regions by name, in the order the SV matches them (the largest share first): the

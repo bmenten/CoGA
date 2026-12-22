@@ -1,7 +1,7 @@
 """A family's variants follow it from project to project.
 
 ClickHouse stores a family's small and structural variant rows once per project the family is
-linked to (``_normalized_project_ids``: every writer writes each row under each of them, or under
+linked to (``entry_project_ids``: every writer writes each row under each of them, or under
 ``unassigned`` when it has none), and every reader of the family reads the rows of its
 projects only. A change of its links in Postgres alone would leave its variants under the
 projects it left, where no reader of it looks: its pages would show none, while its import

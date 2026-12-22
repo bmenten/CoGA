@@ -12,7 +12,7 @@ import type {
   SnapshotSvGeneOverlap,
 } from '../../lib/apiSchema.generated';
 import { svGeneExonText, svGeneLocationLabel, svGeneTranscriptText } from './svGeneLocation';
-import { knownRegionCoverage } from './SvKnownCnvRegions';
+import { knownRegionBasis, knownRegionCoverage } from './SvKnownCnvRegions';
 
 /**
  * A genotype as a variant description records it: a small variant's call with its depths, a
@@ -140,14 +140,9 @@ const describeKnownCnvRegions = (description: SnapshotStructuralVariantDescripti
   const regions = description.known_cnv_regions;
   if (regions === null) return 'Known CNV regions: none read, the assembly has no clinical CNV knowledgebase';
   if (!regions.length) return 'Known CNV regions: it matches none';
-  const named = regions.map((region) => {
-    const scores = [
-      region.hi_score !== null ? `HI ${region.hi_score}` : null,
-      region.ts_score !== null ? `TS ${region.ts_score}` : null,
-    ].filter((score): score is string => score !== null);
-    const kind = region.recurrent ? 'ClinGen recurrent CNV region' : 'ClinGen dosage-curated region';
-    return `${region.label} (${[kind, ...scores, knownRegionCoverage(region.covered)].join(', ')})`;
-  });
+  const named = regions.map(
+    (region) => `${region.label} (${[...knownRegionBasis(region), knownRegionCoverage(region.covered)].join(', ')})`,
+  );
   return `Known CNV regions: ${named.join('; ')}`;
 };
 

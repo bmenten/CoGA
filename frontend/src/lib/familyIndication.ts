@@ -31,14 +31,12 @@ export const indicationNames = (
 
 /**
  * The members with their statuses for the indication's disorder in place of their own, as the
- * PGT calls read them (`pgt_analysis`): a member the indication does not list is unknown. Without
- * an indication, the members' own statuses.
+ * PGT calls read them (`pgt_analysis`): a member the indication does not list is unknown.
  */
 export const membersForIndication = (
   members: ApiFamilyMember[],
-  indication: ApiFamilyIndication | null,
+  indication: ApiFamilyIndication,
 ): ApiFamilyMember[] => {
-  if (!indication) return members;
   const listed = new Map(indication.members.map((member) => [member.sample_id, member]));
   return members.map((member) => {
     const status = listed.get(member.sample_id);
