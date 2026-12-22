@@ -811,6 +811,7 @@ describe('FamilyDetailPage', () => {
           region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '17', start: 43044295, end: 43125482 },
           window: { chrom: '17', start: 42044295, end: 44125482 },
           inheritance_model: 'AD',
+          clear_donor: null,
           members: [],
           disease_haplotype_resolved: true,
           disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
@@ -2253,6 +2254,7 @@ describe('FamilyDetailPage', () => {
           label: '',
           roi_query: 'BRCA2',
           inheritance_model: 'AR',
+          clear_donor: null,
           members: [
             {
               sample_id: 'S1',

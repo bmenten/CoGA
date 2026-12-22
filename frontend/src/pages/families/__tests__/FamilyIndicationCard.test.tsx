@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CLEAR_DONOR_NOTE } from '../IndicationEditForm';
 import FamilyIndicationCard, { NEW_INDICATION_NOTE } from '../FamilyIndicationCard';
 import type { ApiFamilyIndication, ApiFamilyRecord } from '../../../lib/apiTypes';
 import { MAX_INDICATIONS } from '../../../lib/familyIndication';
@@ -43,7 +44,7 @@ const family = (
   indications_version: 'v1',
 });
 
-const renderCard = (indications: ApiFamilyIndication[]) =>
+const renderCard = (indications: ApiFamilyIndication[], { hasEmbryos = true } = {}) =>
   render(
     <QueryClientProvider client={createTestQueryClient()}>
       <MemoryRouter>
@@ -51,7 +52,7 @@ const renderCard = (indications: ApiFamilyIndication[]) =>
           family={family(indications)}
           projectId="p1"
           canEdit
-          hasEmbryos
+          hasEmbryos={hasEmbryos}
           onSaved={() => Promise.resolve()}
         />
       </MemoryRouter>
@@ -124,6 +125,46 @@ describe('FamilyIndicationCard with several indications', () => {
       expect.objectContaining({ position: 1, label: 'GENE1', inheritance_model: 'AR' }),
       expect.objectContaining({ position: 2, label: '', inheritance_model: 'XLR' }),
     ]);
+  });
+
+  // The owner's decision of 2026-12-22: an embryo's donor is no member, so the indication states her
+  // or his status, for the X-linked recessive disorders whose calls need it.
+  it('states the status of the embryos’ donor under an X-linked recessive model alone', async () => {
+    renderCard([indication(1, 'GENE1', 'X')]);
+    expect(screen.getByText('· AR')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit indication 1' }));
+    expect(screen.queryByLabelText('Egg or sperm donor')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Inheritance model'), { target: { value: 'XLR' } });
+    const donor = screen.getByLabelText<HTMLSelectElement>('Egg or sperm donor');
+    expect([...donor.options].map(({ text }) => text)).toEqual([
+      'Nothing stated',
+      'Egg donor: not a carrier',
+      'Sperm donor: unaffected',
+    ]);
+    expect(screen.getByText(CLEAR_DONOR_NOTE)).toBeInTheDocument();
+    fireEvent.change(donor, { target: { value: 'egg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
+    expect(savedList()).toEqual([expect.objectContaining({ inheritance_model: 'XLR', clear_donor: 'egg' })]);
+  });
+
+  it('shows the donor’s status on the indication’s line, and asks for none in a family without embryos', () => {
+    const { unmount } = renderCard([{ ...indication(1, 'GENE1', 'X'), inheritance_model: 'XLR', clear_donor: 'sperm' }]);
+    expect(screen.getByText('· XLR · Sperm donor: unaffected')).toBeInTheDocument();
+    unmount();
+
+    const plain = renderCard([{ ...indication(1, 'GENE1', 'X'), inheritance_model: 'XLR' }], { hasEmbryos: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit indication 1' }));
+    expect(screen.queryByLabelText('Egg or sperm donor')).not.toBeInTheDocument();
+    plain.unmount();
+
+    // One a package stated for such a family can be cleared.
+    renderCard([{ ...indication(1, 'GENE1', 'X'), inheritance_model: 'XLR', clear_donor: 'egg' }], { hasEmbryos: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit indication 1' }));
+    fireEvent.change(screen.getByLabelText('Egg or sperm donor'), { target: { value: '' } });
+    expect(screen.queryByLabelText('Egg or sperm donor')).not.toBeInTheDocument();
   });
 
   it('starts a new indication beside another with every member unknown, and says why', async () => {

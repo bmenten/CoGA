@@ -153,7 +153,7 @@ def test_the_import_clears_the_indications_roi_and_names_it(unresolved) -> None:
     assert warning["code"] == "manifest_roi_unresolved"
     assert warning["message"].startswith(f"The region of interest of indication 1 ({UNKNOWN_GENE}) was not found")
     assert f"The region of interest of the family's indication 1 ({ROI}, 1:1004500-1010500) was cleared" in warning["message"]
-    assert "The region of interest of an indication was not found: see the warnings." in again["logs"]
+    assert "The family's indications need checking: see the warnings." in again["logs"]
 
 
 def test_no_embryo_is_called_at_the_cleared_roi(unresolved) -> None:

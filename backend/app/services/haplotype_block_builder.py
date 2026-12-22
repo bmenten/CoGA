@@ -25,7 +25,7 @@ it carries no segregation information and is set rather than read. A member whos
 recorded is read as two copies, as everywhere else. Each block lies in one stretch of chrX:
 PAR1, the X between the PARs, or PAR2. A child's homologs are read afresh in each stretch, so
 none read in a PAR is carried over the X, and a man's block outside the PARs is marked one
-copy (``bed_service._mark_hemizygous_blocks``). On an assembly whose PAR bounds
+copy (``haplotype_view_service._mark_hemizygous_blocks``). On an assembly whose PAR bounds
 ``sex_chromosomes`` does not list (T2T-CHM13) every member is read as two copies and no block
 is cut.
 """
