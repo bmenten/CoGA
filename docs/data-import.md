@@ -1335,7 +1335,8 @@ SHA-256. The import reads the latest.
 
 - **On the page.** **Correct…** on a delivery that is ready or needs attention opens the package
   as a form, with a reason: the project, the analysis, the pregnancy of a NIPT, each indication's
-  region of interest, inheritance model, affected parents and indexes, each member's sex, parents,
+  region of interest, inheritance model, egg or sperm donor (`clear_donor`, under XLR), affected parents
+  and indexes, each member's sex, parents,
   the member it is related to (`related_to`), role, clinical status, carrier fields and HPO terms,
   the members added or removed, and which datasets are in the import. The corrections so far are
   listed with it, and the package as `coga-package.json` (**Download coga-package.json** saves it).
@@ -1999,6 +2000,7 @@ indications:               # optional: what the family is analysed for, at most 
   - label: Cystic fibrosis # optional: its name; without one, its region's
     roi: CFTR              # optional region of interest
     inheritance_model: AR  # AD, AR, XLD, XLR or mitochondrial
+    # clear_donor: egg     # under XLR only: the egg donor is not a carrier (sperm: the donor is unaffected)
     affected_parents: [MOTHER]   # the parent(s) whose condition the PGT tests for
     indexes: [INDEX1]            # the relative(s) the risk haplotype is read from
     members:                     # a member's statuses for this indication
@@ -2061,7 +2063,8 @@ up in the assembly of the import's project, or else of the existing family, on i
 before a copy on an ALT contig, as the family page does. A manifest that names indications makes
 them the family's (`family_indications`): each with its label (without one, its region's name: its
 gene, or the genes a region lies in), its
-region and its inheritance model, and each member of the package's PED with its statuses for the
+region, its inheritance model and the donor it states to be without the disorder, and each member of
+the package's PED with its statuses for the
 indication and its role as the affected parent or the index (`family_indication_members`). A
 manifest's only indication starts from the members' own statuses; beside another, none does: each
 holds only what it states and what its model derives (the owner's decision of 2026-12-18). The PGT
@@ -2087,11 +2090,14 @@ each indication has the region the manifest names or none:
   delivery's warning `manifest_roi_unresolved` then says the family keeps its region). A package
   whose indication states what the family's indication of the same number does not hold is refused
   before anything is written (`package_indication_conflict`), in the delivery's check too, and no
-  choice approves it: a `roi` that resolves to another locus, another `inheritance_model`, or a
-  member's status, carrier status or role (the affected parent, an index) that the indication
+  choice approves it: a `roi` that resolves to another locus, another `inheritance_model` or
+  `clear_donor`, or a member's status, carrier status or role (the affected parent, an index) that the indication
   states or its model derives otherwise; or an indication the family does not hold. What the
   package does not state is not compared. Correct the package's indication, or change the
-  indication on the family page first.
+  indication on the family page first. Where an indication the family keeps states a donor to be
+  without the disorder and the package, which has an embryo, does not state it, the import warns, as the
+  dry run and the delivery's check do (`manifest_clear_donor_kept`): the calls read the statement for this
+  package's embryos too.
 
 `reference` is the reference genome the pipeline aligned to, the package file's `reference`. The
 import records its FASTA's name (without a path before it) as the Reference assembly of the
@@ -2116,6 +2122,8 @@ its inheritance model asks, which the haplotype analysis reads to find the risk 
   `clinical_status` given in `family.add_members`). Where it contradicts the model, validation warns.
 - Without an inheritance model the indication derives no status, and validation says the model is
   missing.
+- `clear_donor` gives no member a status: a donor is no member. Validation refuses it under a model other
+  than XLR (`manifest_clear_donor_model`).
 - Validation lists each status it derives as a warning, and says when an index gets none. A
   derived carrier status names the model in the indication member's `carrier_evidence`.
 - The index must be a member, and not the affected parent. A member an indication's `members`
@@ -3535,8 +3543,9 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `package_project_folder_differs` | The package lies in the folder of another project than its package file names. Correct the project in **Deliveries**, or move the package into the folder of its project. |
 | `package_members_differ_from_family` | The family exists, and the package changes or lacks one of its members (another sex, other parents). In a family that holds another analysis, only a member that only this analysis's package listed can be lacking. An update changes no member the family holds: correct the package (**Correct…**) to the family's members, or have an administrator approve it with overwrite, which makes the package's members the pedigree of its analysis and keeps the other analyses' members. |
 | `package_member_values_conflict` | The family holds another analysis, and the package gives a member the family holds a known value (sex, a parent, clinical or carrier status, carrier type or evidence) other than the family's known one; the message names the member and both values. No choice approves it: the family keeps every value it knows. Correct the package (**Correct…**), or the member in the family's members editor, then check the delivery again. |
-| `package_indication_conflict` | The family holds another analysis and a region of interest, and one of the package's indications states what the family's indication of the same number does not hold: a `roi` that resolves to another locus, another inheritance model, or a member's status, carrier status or role (stated, or derived from its model) otherwise; or the family holds no indication of that number. No choice approves it: the family keeps its indications. Correct the package's indication ([Correcting a delivery](#correcting-a-delivery)), or change the indication on the family page first. |
+| `package_indication_conflict` | The family holds another analysis and a region of interest, and one of the package's indications states what the family's indication of the same number does not hold: a `roi` that resolves to another locus, another inheritance model or donor without the disorder, or a member's status, carrier status or role (stated, or derived from its model) otherwise; or the family holds no indication of that number. No choice approves it: the family keeps its indications. Correct the package's indication ([Correcting a delivery](#correcting-a-delivery)), or change the indication on the family page first. |
 | `manifest_indication_removed` (warning) | The family holds an indication beyond those the package names, and the import removes it: the family's indications are the package's. Set it again on the family page if the family is still analysed for it, or add it to the package (**Correct…**). |
+| `manifest_clear_donor_kept` (warning) | The family keeps its indications (it holds another analysis and a region of interest, or the package names no indication), and one of them states that the egg donor is not a carrier or the sperm donor is unaffected, which the package's indication of that number does not, or the package has none of that number. The embryo calls read the statement for this package's embryos too. Where they have another donor, change the indication on the family page. |
 | `package_same_individual_outside` | The package links a member to a sample as the same individual (`same_individual_as`), and that sample is neither in the package nor an active member of the family (its ID written as the family holds it, case included), or, for an overwrite, a member the overwrite makes inactive. Import the package that lists it first, or take the link out of the package ([Correcting a delivery](#correcting-a-delivery)) and link the samples in the family's members editor once both are in the family. |
 | `package_same_individual_not_made` (warning) | The package links two samples the family holds already as the same individual, and the family does not link them. An update does not make the link: link them in the family's members editor, or overwrite, which makes the package's links the family's. |
 | `package_adds_members` (warning) | The package adds members to a family that exists. Update and overwrite add them to the family's pedigree: check that they belong to it. |
@@ -3551,6 +3560,7 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `dataset_vcf_index_missing` | A compressed VCF has no `.tbi`, `.csi` or `.idx`. |
 | `manifest_relationship_unknown_member` | A `family.relationships` entry names someone in neither the PED nor `family.add_members`. |
 | `manifest_indications_too_many` | The manifest names more indications than a family has (five). |
+| `manifest_clear_donor_model` | An indication states that a donor is without the disorder (`clear_donor`) under a model other than XLR, or without one. Only an X-linked recessive call reads it: correct the model, or leave `clear_donor` out. |
 | `manifest_indication_member_unknown` | An indication's `members` names someone in neither the PED nor `family.add_members`. |
 | `dataset_vcf_sample_unknown` | The phased family VCF has a sample column no member is, such as an affected relative or a PGT index the PED lacks: add it as a member with **Correct…** in Deliveries, or leave the haplotypes out of the import. |
 | `ped_file_missing` | The package folder holds no PED at its top (`<family>.ped`). A PGT folder whose only PED is the pipeline's `ped/combined.ped` needs the family's PED put at its top: the couple, the embryos (`role=embryo`) and the index ([PGT package](#4-package-layout-and-manifest)). |
