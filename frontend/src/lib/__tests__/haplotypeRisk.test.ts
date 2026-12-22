@@ -7,6 +7,8 @@ import {
   inferDiseaseHaplotypes,
   interpretSampleHaplotypeRisk,
   riskLocus,
+  withClearDonor,
+  type ClearDonor,
   type HaplotypeMemberLike,
   type HaplotypeRiskRegion,
   type HaplotypeRiskState,
@@ -886,6 +888,8 @@ interface ParityAnswer {
 
 interface ParityCase extends ParityAnswer {
   name: string;
+  /** The embryos' donor its indication states to be without its disease. */
+  clear_donor?: ClearDonor | null;
   members: HaplotypeMemberLike[];
   samples: HaplotypeSampleLike[];
 }
@@ -937,7 +941,7 @@ describe('parity with the backend embryo calls (fixtures/pgtEmbryoCallCases.json
   });
 
   it.each(cases.map((entry) => [entry.name, entry] as const))('%s', (_name, entry) => {
-    expectAnswers(entry.samples, entry.members, entry);
+    expectAnswers(entry.samples, withClearDonor(entry.members, entry.clear_donor ?? null), entry);
   });
 });
 
@@ -961,6 +965,7 @@ describe('parity at each indication of a family with several (indication_cases)'
       roi_query: null,
       roi: null,
       inheritance_model: indication.inheritance_model as ApiFamilyIndication['inheritance_model'],
+      clear_donor: null,
       members: indication.members,
     });
     expectAnswers(family.samples, members, indication);
