@@ -4,7 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
 import { saveBlob } from '../../lib/saveBlob';
-import type { ReportSignoutCheckOut, ReportSignoutListOut, ReportSignoutSummary } from '../../lib/apiSchema.generated';
+import type {
+  ReportSignoutCheckOut,
+  ReportSignoutDetail,
+  ReportSignoutListOut,
+  ReportSignoutSummary,
+} from '../../lib/apiSchema.generated';
 
 /** A failed request in words a reviewer reads: the server's detail, else what failed and why. */
 export const apiErrorMessage = (error: unknown, fallback: string): string => {
@@ -26,6 +31,14 @@ export const useReportSignouts = (familyId: string | undefined) =>
     enabled: Boolean(familyId),
     queryFn: async () =>
       (await api.get(apiPath`/families/${familyId}/report/sign-outs`)).data as ReportSignoutListOut,
+  });
+
+/** One signed version with its frozen record. */
+export const useSignedVersion = (familyId: string, version: number) =>
+  useQuery<ReportSignoutDetail>({
+    queryKey: ['family', familyId, 'report-signout', version],
+    queryFn: async () =>
+      (await api.get(apiPath`/families/${familyId}/report/sign-outs/${version}`)).data as ReportSignoutDetail,
   });
 
 /**

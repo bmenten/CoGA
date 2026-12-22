@@ -21,6 +21,7 @@ import type {
   PgtAnalysisOut,
   ReportSignoutCheckOut,
   ReportSnapshot,
+  SnapshotAmendment,
   SnapshotAppliedGenePanel,
   SnapshotClinicalCnvRelease,
   SnapshotClinicalQuestion,
@@ -364,6 +365,8 @@ export interface SignedReferenceData {
 export interface SignedReport {
   /** What the record says it is. */
   statement: string;
+  /** The signed version of its analysis it amends, and why; null for the analysis's first. */
+  amendment: SnapshotAmendment | null;
   familyId: string;
   /** What the family was in CoGA for when it was signed. */
   purpose: FamilyPurpose;
@@ -435,6 +438,7 @@ export interface SignedReport {
 /** The signed version's frozen snapshot, read for the signed view. */
 export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   statement: snapshot.record_statement,
+  amendment: snapshot.amendment,
   familyId: snapshot.family_id,
   purpose: snapshot.family_purpose,
   analysisType: snapshot.analysis_type,
@@ -526,9 +530,27 @@ export const describeModuleVersions = (
   return versioned.length ? versioned.map(describeModuleVersion).join(' · ') : null;
 };
 
-// Snapshot sections the sign-out check can report as changed (report_signout_service
-// REPORT_CONTENT_SECTIONS), in words a reviewer reads.
-const REPORT_SECTION_LABELS: Record<string, string> = {
+/** What a sign-out adds to the report's content: what the record is and of what, the build, the
+ * version, its signer and what the signer gave. */
+type SignOutField =
+  | 'record_statement'
+  | 'family_id'
+  | 'analysis_type'
+  | 'software'
+  | 'version'
+  | 'generated_at'
+  | 'signed_out_by'
+  | 'amendment'
+  | 'indications_confirmed'
+  | `acknowledged_${string}`
+  | `${string}_acknowledgement_reason`;
+
+/** A section of the report's content, which the sign-out check compares (`signout_check.py`,
+ * REPORT_CONTENT_SECTIONS). */
+export type ReportContentSection = Exclude<keyof ReportSnapshot, SignOutField>;
+
+// The sections of the report's content, in words a reviewer reads.
+const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
   family_purpose: 'purpose of the family',
   request_id: 'request number',
   assembly: 'reference assembly',
@@ -562,6 +584,8 @@ const REPORT_SECTION_LABELS: Record<string, string> = {
   unreviewed_findings: 'findings whose review is not finished',
 };
 
+export const REPORT_CONTENT_SECTIONS = Object.keys(REPORT_SECTION_LABELS) as ReportContentSection[];
+
 /** The sections the sign-out check names as changed: "reported small variants and …", with the
  * indications whose PGT embryo results changed: "PGT embryo results (at indication 2)". */
 export const describeReportSections = (
@@ -569,7 +593,7 @@ export const describeReportSections = (
 ): string =>
   joinWithAnd(
     (check?.changed_sections ?? []).map((section) => {
-      const label = REPORT_SECTION_LABELS[section] ?? section;
+      const label = REPORT_SECTION_LABELS[section as ReportContentSection] ?? section;
       const indications = section === 'pgt_analysis' ? (check?.changed_indications ?? []) : [];
       return indications.length
         ? `${label} (at indication${indications.length === 1 ? '' : 's'} ${joinWithAnd(indications.map(String))})`

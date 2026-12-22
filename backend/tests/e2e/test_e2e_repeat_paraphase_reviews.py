@@ -43,6 +43,7 @@ from uuid import uuid4
 import pytest
 
 from backend.tests._kept_manifest import kept_manifest
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture, ensure_postgres_schema, ok_json, write_file
 
 pytestmark = pytest.mark.integration
@@ -50,6 +51,7 @@ pytestmark = pytest.mark.integration
 LOCUS = "FXS_FMR1"
 GENE = "GBA"
 SIGN_OUT_BODY = {
+    "amendment": SIGNED_AGAIN,
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e: the FMR1 calls changed since the review",
     "acknowledge_qc": True,

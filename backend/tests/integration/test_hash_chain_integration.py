@@ -34,7 +34,7 @@ from sqlalchemy import text
 
 from backend.app.services import hash_chain
 from backend.tests._signed_record_fixture import quiet_body
-from backend.tests._signout_dialogs import stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
 from backend.tests.integration._datastores import fresh_family, tamper_behind_the_trigger
 from backend.app.schemas.signed_record import ReportSnapshotBody
 
@@ -673,7 +673,7 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
             async with sm() as s:
                 await rss.sign_out_report(s, family_id=label, user=user)
             async with sm() as s:
-                await rss.sign_out_report(s, family_id=label, user=user)
+                await rss.sign_out_report(s, family_id=label, user=user, amendment=amending(1))
 
             async with sm() as s:
                 chain = await rss.verify_report_signout_chain(s, label)

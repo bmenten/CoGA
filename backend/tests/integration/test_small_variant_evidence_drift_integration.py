@@ -43,7 +43,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 from backend.tests._signed_record_fixture import sequencing_qc
-from backend.tests._signout_dialogs import stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
 from backend.tests.integration._datastores import (
     fresh_assembly,
     fresh_species,
@@ -368,7 +368,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
                 drift = await cds.evaluate_classification_drift(s, family_id=label, user=user)
             assert (drift["checked"], drift["drifted_count"]) == (2, 0)
             async with sm() as s:
-                v2 = await rss.sign_out_report(s, family_id=label, user=user)
+                v2 = await rss.sign_out_report(s, family_id=label, user=user, amendment=amending(1))
             assert v2["version"] == 2 and v2["drift_acknowledged"] is False
         finally:
             await close_postgres_engine()

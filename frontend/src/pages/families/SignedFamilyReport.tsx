@@ -1,16 +1,14 @@
 import React from 'react';
 import ReportedFindings, { signedReportedFinding } from './ReportedFindings';
 import { Link, useLocation } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
-import api from '../../lib/api';
-import { apiPath } from '../../lib/apiPath';
-import type { ReportSignoutDetail } from '../../lib/apiSchema.generated';
 import { formatSoftwareVersion, useReportBuild } from '../../lib/appVersion';
 import { isNotFoundError } from '../../lib/errorMessage';
 import PageState from '../../components/PageState';
 import FamilyPageHeader from './FamilyPageHeader';
 import SignedMembersSection from './SignedMembersSection';
 import SignedQuestionSection from './SignedQuestionSection';
+import SignedVersionChanges from './SignedVersionChanges';
+import { describeAmendment } from './amendment';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
 import { plural } from '../../lib/countOf';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
@@ -27,6 +25,7 @@ import {
   latestSignoutOf,
   useReportSignoutCheck,
   useReportSignouts,
+  useSignedVersion,
   useSignedVersionDownload,
 } from './reportSignoutQueries';
 import {
@@ -117,12 +116,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
 }) => {
   const location = useLocation();
   const signouts = useReportSignouts(familyId);
-  const detailQuery = useQuery<ReportSignoutDetail>({
-    queryKey: ['family', familyId, 'report-signout', version],
-    queryFn: async () =>
-      (await api.get(apiPath`/families/${familyId}/report/sign-outs/${version}`))
-        .data as ReportSignoutDetail,
-  });
+  const detailQuery = useSignedVersion(familyId, version);
   // The analysis the record closes: each analysis of a family that holds several is signed out on
   // its own, so the latest version is that analysis's, and the check compares that analysis's
   // data (the owner's decision of 2026-11-19).
@@ -210,6 +204,10 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
     : null;
   const gaps = detail.not_captured ?? [];
   const versions = signouts.data?.signouts ?? [];
+  // The versions of this analysis signed before this one, the last first.
+  const earlierVersions = versions
+    .filter((entry) => entry.analysis_type === analysisType && entry.version < version)
+    .map((entry) => entry.version);
   // The family's versions close more than one analysis: each is named in the list.
   const severalAnalyses = new Set(versions.map((entry) => entry.analysis_type)).size > 1;
   const checkState = !isLatest
@@ -326,6 +324,13 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           <span className="report-footer-label">Report code</span>{' '}
           <strong>{reportCode ?? 'none: the record’s fields cannot make one'}</strong>
         </p>
+        {record?.amendment ? (
+          <p className="report-signout-amendment">
+            <span className="report-footer-label">Amends</span> signed version {record.amendment.version}
+            {record.amendment.report_code ? ` (report code ${record.amendment.report_code})` : ''} —{' '}
+            {describeAmendment(record.amendment)}
+          </p>
+        ) : null}
         <p className="report-signout-status">
           {record?.statement ?? ANALYTICAL_SIGN_OFF_STATEMENT}
         </p>
@@ -450,6 +455,16 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           ) : null}
         </p>
       </section>
+
+      {detail.snapshot && earlierVersions.length ? (
+        <SignedVersionChanges
+          key={version}
+          familyId={familyId}
+          version={version}
+          snapshot={detail.snapshot}
+          earlier={earlierVersions}
+        />
+      ) : null}
 
       {!record ? (
         <section className="surface-card report-incomplete" role="alert">

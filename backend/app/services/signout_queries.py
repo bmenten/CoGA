@@ -7,7 +7,7 @@ from typing import Any, Sequence
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import text
+from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
@@ -142,6 +142,26 @@ async def _next_version(session: AsyncSession, family_identifier: str, family_uu
     return int(result.scalar_one() or 0) + 1
 
 
+_LATEST_SIGNOUT = text(
+    """
+    SELECT version, family_identifier, content_hash, signed_out_by, signed_out_at, snapshot
+    FROM report_signouts
+    WHERE family_id = CAST(:family_uuid AS uuid)
+      AND snapshot ->> 'analysis_type' IS NOT DISTINCT FROM CAST(:analysis AS text)
+    ORDER BY version DESC
+    LIMIT 1
+    """
+)
+
+
+async def latest_signout(session: AsyncSession, family_uuid: str, analysis: str | None) -> RowMapping | None:
+    """The latest record of one of the family's analyses (None: a family that holds none): each is
+    signed out on its own, in one series of versions per family. None when it has no record."""
+    return (
+        await session.execute(_LATEST_SIGNOUT, {"family_uuid": family_uuid, "analysis": analysis})
+    ).mappings().first()
+
+
 # The records a report code can belong to: its version, and a content hash starting with the
 # hex its hash symbols spell. Few rows; the code itself is compared in Python.
 _REPORT_CODE_CANDIDATES = text(
@@ -194,6 +214,7 @@ def _serialize_signout(row: dict[str, Any]) -> dict[str, Any]:
         "report_code": report_code(
             row.get("family_identifier"), row.get("version"), row.get("content_hash")
         ),
+        "amendment": row.get("amendment"),
         "software_version": row.get("software_version"),
         "git_sha": row.get("git_sha"),
         "qc_status": row.get("qc_status"),
@@ -224,6 +245,7 @@ def _serialize_signout(row: dict[str, Any]) -> dict[str, Any]:
 _SIGNOUT_SUMMARY_COLUMNS = """
     version, signed_out_by, signed_out_at, content_hash, family_identifier,
     snapshot->>'analysis_type' AS analysis_type,
+    NULLIF(snapshot->'amendment', 'null'::jsonb) AS amendment,
     snapshot->'software'->>'version' AS software_version,
     snapshot->'software'->>'git_sha'  AS git_sha,
     snapshot->'sample_qc'->>'overall_status' AS qc_status,

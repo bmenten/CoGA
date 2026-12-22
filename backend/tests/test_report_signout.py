@@ -3,7 +3,8 @@ record and its chain, and the check of the report against the latest record.
 
 The sections, in order: the signer's role (TF-06 H15); the assembly-scope gate (TF-06 H12); a
 family whose data is being
-written (TF-06 H16); a family made again under its ID; the evidence-drift gate and
+written (TF-06 H16); a family made again under its ID; an analysis signed out again, with the reason
+(REQ-TRACE-028); the evidence-drift gate and
 the content hash; the Sample-QC gate, its could-not-run checks and the reasons it names; the sequencing QC cut-offs and what a record could not capture; the
 incomplete-import gate and imports that stopped part-way; reading a signed version; the gate of
 abnormal repeat and Paraphase calls without a review (REQ-TRACE-016); the HPO release; the
@@ -27,6 +28,7 @@ from typing import Any
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend.app.schemas import ReportSignoutDetail, ReportSignoutRequest
 from backend.app.schemas.signed_record import (
@@ -107,6 +109,8 @@ from backend.tests._signed_record_fixture import (
     structural_evidence_snapshot,
 )
 from backend.tests._signout_dialogs import (
+    SIGNED_AGAIN,
+    amending,
     stub_no_finding_reviews,
     FirstSignoutSession,
     NoEarlierSignout,
@@ -667,6 +671,15 @@ class _SignoutTable(_Session):
             # The chain head: the family ID's highest version.
             chain = [row for row in self.rows if row["family_identifier"] == params["fident"]]
             return _Value(max(chain, key=lambda row: row["version"])["row_hash"] if chain else None)
+        elif "snapshot ->> 'analysis_type' IS NOT DISTINCT FROM" in sql and "ORDER BY version DESC" in sql:
+            # The latest record of one of the family's analyses.
+            signed = [
+                row
+                for row in self.rows
+                if row["family_id"] == params["family_uuid"] and row["snapshot"]["analysis_type"] == params["analysis"]
+            ]
+            latest = max(signed, key=lambda row: row["version"], default=None)
+            return types.SimpleNamespace(mappings=lambda: types.SimpleNamespace(first=lambda: latest))
         elif "FROM report_signouts" in sql and "ORDER BY version ASC" in sql:
             # The verifier's walk: the family ID's rows in version order (a tie keeps the
             # order the rows were written in).
@@ -686,6 +699,15 @@ class _SignoutTable(_Session):
         for row in self.rows:
             if row["family_id"] == family_uuid:
                 row["family_id"] = None
+
+
+def _sign_out_again(table: _SignoutTable, **kwargs: Any) -> dict[str, Any]:
+    """FAM1 signed out as the dialogs do, amending its latest version when it has one."""
+    return asyncio.run(
+        sign_out_report_through_the_dialogs(
+            rss.sign_out_report, table, **{"family_id": "FAM1", "user": _user(), "amendment": SIGNED_AGAIN, **kwargs}
+        )
+    )
 
 
 def _sign_out_two_families(monkeypatch) -> _SignoutTable:
@@ -711,7 +733,7 @@ def _sign_out_two_families(monkeypatch) -> _SignoutTable:
     for family_uuid in ("u1", "u2"):
         family["uuid"] = family_uuid
         for _ in range(2):
-            asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user()))
+            _sign_out_again(table)
         if family_uuid == "u1":
             table.delete_family("u1")
     return table
@@ -764,6 +786,117 @@ def test_a_record_of_either_family_changed_afterwards_still_breaks_the_chain(mon
     removed = asyncio.run(rss.verify_report_signout_chain(table, "FAM1"))
     assert (removed.verified, removed.first_bad_row) == (False, "3"), removed
     assert "prev_hash" in (removed.reason or "")
+
+
+def test_a_family_made_again_under_its_id_amends_its_own_versions_only(monkeypatch) -> None:
+    table = _sign_out_two_families(monkeypatch)
+
+    # Version 3 is the new family's first record: it amends none of the deleted family's.
+    amends = [row["snapshot"]["amendment"] and row["snapshot"]["amendment"]["version"] for row in table.rows]
+    assert amends == [None, 1, None, 3]
+
+
+# ---------------------------------------------------------------------------
+# An analysis signed out again (REQ-TRACE-028)
+# ---------------------------------------------------------------------------
+
+
+def _signed_once(monkeypatch) -> tuple[_SignoutTable, list[dict[str, Any]]]:
+    """FAM1 signed out once, and the clinical audit events its sign-outs record from then on."""
+    _patch_common(monkeypatch, drifted_count=0)
+    events: list[dict[str, Any]] = []
+
+    async def _capture(session, **kwargs):
+        events.append(kwargs)
+
+    monkeypatch.setattr(rss, "record_clinical_event", _capture)
+    table = _SignoutTable()
+    asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user()))
+    return table, events
+
+
+def test_an_analysis_with_a_signed_version_is_signed_again_only_with_a_reason(monkeypatch) -> None:
+    table, _ = _signed_once(monkeypatch)
+    first = table.rows[0]
+
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user()))
+
+    assert refused.value.status_code == 409
+    detail: Any = refused.value.detail
+    assert (detail["gate"], detail["changed"]) == ("amendment", False)
+    # The version it amends, by the code the EPD report quotes.
+    assert detail["amends"] == {
+        "version": 1,
+        "report_code": report_code("FAM1", 1, first["content_hash"]),
+        "signed_out_by": first["signed_out_by"],
+        "signed_out_at": first["signed_out_at"].isoformat(),
+    }
+    assert len(table.rows) == 1
+
+
+def test_an_amendment_is_frozen_with_its_reason_and_recorded_on_the_trail(monkeypatch) -> None:
+    table, events = _signed_once(monkeypatch)
+
+    signed = asyncio.run(
+        rss.sign_out_report(
+            table, family_id="FAM1", user=_user(), amendment=amending(1, reason="  The note named the wrong gene. ")
+        )
+    )
+
+    frozen = {
+        "version": 1,
+        "report_code": report_code("FAM1", 1, table.rows[0]["content_hash"]),
+        "category": "correction",
+        "reason": "The note named the wrong gene.",
+    }
+    assert table.rows[1]["snapshot"]["amendment"] == signed["amendment"] == frozen
+    first, second = events
+    assert first["after"]["amendment"] is None and "amending" not in first["summary"]
+    assert second["after"]["amendment"] == frozen
+    assert ", amending v1 (correction) — " in second["summary"]
+
+
+def test_an_amendment_of_a_version_signed_again_meanwhile_is_refused(monkeypatch) -> None:
+    # The dialog named version 1; another signer signed version 2 before it was sent.
+    table, _ = _signed_once(monkeypatch)
+    _sign_out_again(table)
+
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user(), amendment=amending(1)))
+
+    detail: Any = refused.value.detail
+    assert (refused.value.status_code, detail["gate"], detail["changed"]) == (409, "amendment", True)
+    assert detail["amends"]["version"] == 2
+    assert len(table.rows) == 2
+
+
+def test_an_amendment_of_an_analysis_never_signed_is_refused(monkeypatch) -> None:
+    _patch_common(monkeypatch, drifted_count=0)
+    table = _SignoutTable()
+
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user(), amendment=amending(1)))
+
+    assert (refused.value.status_code, table.rows) == (422, [])
+    assert "no signed version to amend" in str(refused.value.detail)
+
+
+def test_another_analysis_of_the_family_is_not_amended(monkeypatch) -> None:
+    # Version 1 is of another analysis: version 2 is the first record of the one signed now.
+    table, _ = _signed_once(monkeypatch)
+    table.rows[0]["snapshot"]["analysis_type"] = "conventional_nipt"
+
+    asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user()))
+
+    assert [(row["version"], row["snapshot"]["amendment"]) for row in table.rows] == [(1, None), (2, None)]
+
+
+@pytest.mark.parametrize("asked", [{"reason": "   "}, {"category": "because"}, {"version": 0}, {"reason": "x" * 2001}])
+def test_an_amendment_needs_a_category_and_a_reason(asked: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        ReportSignoutRequest.model_validate({"amendment": {"version": 1, **SIGNED_AGAIN, **asked}})
+
 
 
 def test_the_next_version_counts_every_family_made_under_the_id() -> None:

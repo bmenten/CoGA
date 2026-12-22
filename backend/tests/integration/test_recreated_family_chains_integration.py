@@ -41,7 +41,7 @@ from sqlalchemy import text
 
 from backend.app.core.config import settings
 from backend.tests._signed_record_fixture import quiet_body
-from backend.tests._signout_dialogs import stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
 from backend.tests.integration._datastores import admin_account, anchor_signing_seed, run_closing_stores
 from backend.app.schemas.signed_record import ReportSnapshotBody
 
@@ -117,16 +117,17 @@ def test_a_family_made_again_under_its_id_keeps_its_chains_verifiable(monkeypatc
                     user=user,
                 )
 
-        async def _sign_out() -> dict[str, Any]:
+        async def _sign_out(amends: int | None = None) -> dict[str, Any]:
             async with sm() as s:
-                return await rss.sign_out_report(s, family_id=label, user=user)
+                amendment = amending(amends) if amends else None
+                return await rss.sign_out_report(s, family_id=label, user=user, amendment=amendment)
 
         # Three families under one ID: made by hand, replaced with overwrite, deleted by
         # an admin and made again; signed out twice, twice and once.
         await _make_family("first", overwrite=False)
-        signed = [await _sign_out(), await _sign_out()]
+        signed = [await _sign_out(), await _sign_out(1)]
         await _make_family("second", overwrite=True)
-        signed += [await _sign_out(), await _sign_out()]
+        signed += [await _sign_out(), await _sign_out(3)]
         async with sm() as s:
             await delete_family_with_data(s, label, True, user=user, reason="integration test")
         await _make_family("third", overwrite=False)

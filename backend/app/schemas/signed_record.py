@@ -679,14 +679,32 @@ class ReportSnapshotBody(SnapshotModel):
     unreviewed_findings: List[SnapshotUnreviewedFinding]
 
 
+# Why an analysis is signed out again: an error is corrected, a finding is classified otherwise,
+# the data are new or were imported again, the question changed, or another reason, which the
+# reason says.
+AmendmentCategory = Literal["correction", "reclassification", "new_data", "changed_question", "other"]
+
+
+class SnapshotAmendment(SnapshotModel):
+    """The signed version of the same analysis this record amends, by its number and the report
+    code the EPD report quotes it by, and why it was signed again (``signout_amendment``)."""
+
+    version: int
+    report_code: Optional[str]
+    category: AmendmentCategory
+    reason: str
+
+
 class ReportSnapshot(ReportSnapshotBody):
-    """The record as signed and hashed: the body, its version, who signed it and when, each
-    gate's acknowledgement with its reason, and the confirmation of the PGT indications
-    (``sign_out_report``)."""
+    """The record as signed and hashed: the body, its version, who signed it and when, the
+    version it amends, each gate's acknowledgement with its reason, and the confirmation of the
+    PGT indications (``sign_out_report``)."""
 
     version: int
     generated_at: str
     signed_out_by: str
+    # Null for the first record of its analysis.
+    amendment: Optional[SnapshotAmendment]
     acknowledged_drift: bool
     drift_acknowledgement_reason: Optional[str]
     acknowledged_qc: bool

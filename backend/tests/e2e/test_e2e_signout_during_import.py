@@ -34,6 +34,7 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture, gate_refusal
 from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
@@ -191,7 +192,10 @@ async def _collect(root: Path, mp: pytest.MonkeyPatch) -> dict:
 
             # 4. Nothing is written any more: signed out, each gate acknowledged in its dialog
             # with the fingerprint of the concerns its refusal listed.
-            r["after"] = capture(await _harness.sign_out(ac, signout_url, _SIGNOUT_BODY))
+            # An earlier module of the run may have signed the family out.
+            r["after"] = capture(
+                await _harness.sign_out(ac, signout_url, {**_SIGNOUT_BODY, "amendment": SIGNED_AGAIN})
+            )
             out["counts"]["after"] = await _signouts()
     finally:
         release_dataset.set()

@@ -5004,6 +5004,16 @@ export interface RepeatMotifSpanOut {
 }
 
 /**
+ * Why an analysis with a signed version is signed out again: the version amended, as the
+ * refusal named it (``signout_amendment``), a category and the reason.
+ */
+export interface ReportAmendment {
+  version: number;
+  category: "correction" | "reclassification" | "new_data" | "changed_question" | "other";
+  reason: string;
+}
+
+/**
  * The signed record a report code names (``GET /report-codes/{code}``).
  *
  * The EPD report refers to the record by its code; this says which family and version it
@@ -5048,6 +5058,7 @@ export interface ReportSignoutDetail {
   signed_out_at: string;
   content_hash: string;
   report_code: string | null;
+  amendment: SnapshotAmendment | null;
   software_version: string | null;
   git_sha: string | null;
   qc_status: string | null;
@@ -5084,9 +5095,11 @@ export interface ReportSignoutListOut {
  * ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
  * concerns are no longer those is refused with them as they are now. A record that holds the
  * PGT embryo calls is signed only once the signer confirmed its indications, by the fingerprint
- * of the refusal that listed them.
+ * of the refusal that listed them. An analysis with a signed version is signed out again only
+ * with an ``amendment``.
  */
 export interface ReportSignoutRequest {
+  amendment?: ReportAmendment | null;
   acknowledge_drift?: boolean;
   drift_acknowledgement_reason?: string | null;
   drift_concerns_fingerprint?: string | null;
@@ -5113,6 +5126,7 @@ export interface ReportSignoutSummary {
   signed_out_at: string;
   content_hash: string;
   report_code: string | null;
+  amendment: SnapshotAmendment | null;
   software_version: string | null;
   git_sha: string | null;
   qc_status: string | null;
@@ -5130,9 +5144,9 @@ export interface ReportSignoutSummary {
 }
 
 /**
- * The record as signed and hashed: the body, its version, who signed it and when, each
- * gate's acknowledgement with its reason, and the confirmation of the PGT indications
- * (``sign_out_report``).
+ * The record as signed and hashed: the body, its version, who signed it and when, the
+ * version it amends, each gate's acknowledgement with its reason, and the confirmation of the
+ * PGT indications (``sign_out_report``).
  */
 export interface ReportSnapshot {
   record_statement: string;
@@ -5173,6 +5187,7 @@ export interface ReportSnapshot {
   version: number;
   generated_at: string;
   signed_out_by: string;
+  amendment: SnapshotAmendment | null;
   acknowledged_drift: boolean;
   drift_acknowledgement_reason: string | null;
   acknowledged_qc: boolean;
@@ -5742,6 +5757,17 @@ export interface SmallVariantUploadResult {
   annotation_version: string;
   annotation_provenance: Record<string, Record<string, unknown>>;
   insert_batch_size: number;
+}
+
+/**
+ * The signed version of the same analysis this record amends, by its number and the report
+ * code the EPD report quotes it by, and why it was signed again (``signout_amendment``).
+ */
+export interface SnapshotAmendment {
+  version: number;
+  report_code: string | null;
+  category: "correction" | "reclassification" | "new_data" | "changed_question" | "other";
+  reason: string;
 }
 
 /** A panel version the family's searches applied (``panel_use_audit.applied_gene_panels``). */

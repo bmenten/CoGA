@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture, ok_json
 
 pytestmark = pytest.mark.integration
@@ -47,6 +48,7 @@ STRUCTURAL_VARIANTS = (SV_TAG_ONLY, SV_SCORED)
 _ACMG_CLASS_4 = {"criteria": [{"code": "PVS1", "strength": "very_strong", "accepted": True}]}
 _CNV_SCORING = {"kind": "loss", "criteria": [{"code": "2A", "points": 1.0, "accepted": True}]}
 SIGN_OUT_BODY = {
+    "amendment": SIGNED_AGAIN,
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e: classified through the review dialog, no evidence frozen",
     "acknowledge_qc": True,

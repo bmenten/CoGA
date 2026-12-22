@@ -101,6 +101,18 @@ Ondertekenen gaat via **`POST /api/families/{id}/report/sign-out`**. De service 
 
 **Wijzigingen.** Elke ondertekening is een nieuwe versie; een ondertekende versie wordt nooit gewijzigd. In het live rapport heet de knop dan *Amend sign-out*. Een klinisch verslag dat op de gewijzigde analyse steunt, verwijst naar de nieuwe versie.
 
+**Reden voor een nieuwe versie** (REQ-TRACE-028; beslissing van de eigenaar van 2026-12-22). Wie een analyse met een ondertekende versie opnieuw ondertekent, zegt waarom. Zodra elke poort hieronder de ondertekening doorlaat, volgt `409` (`gate = "amendment"`) met de versie die ze wijzigt (`amends`: de versie, de rapportcode, de ondertekenaar en het tijdstip). De dialoog vraagt een categorie en een reden, allebei verplicht:
+
+- **Correctie** (`correction`): de ondertekende versie bevat een fout.
+- **Herclassificatie** (`reclassification`): een bevinding is anders geclassificeerd.
+- **Nieuwe data** (`new_data`): er kwamen data bij, of ze werden opnieuw geïmporteerd.
+- **Gewijzigde vraag** (`changed_question`): de aanvraag, het fenotype of een indicatie veranderde.
+- **Andere** (`other`): de reden zegt het.
+
+Het verzoek draagt de versie die de dialoog noemde. Ondertekende iemand intussen een andere versie van de analyse, dan wordt er niets geschreven en komt de dialoog terug met die versie. De wijziging wordt bevroren in het record en in het auditevent. De eerste versie van een analyse vraagt niets.
+
+**Waar in de code:** `confirm_amendment` in `backend/app/services/signout_amendment.py`; `latest_signout` in `signout_queries.py`; de dialoog in `frontend/src/pages/families/AmendmentDialog.tsx`.
+
 **Waar in de code:** `backend/app/services/report_signout_service.py` (`sign_out_report`, `build_report_snapshot`); de rol in `require_sign_out_authority` en `user_can_sign_out_metadata_projects` (`backend/app/services/access_control.py`).
 
 ### Eén ondertekening per analyse
@@ -364,6 +376,7 @@ De tabel `signout_submissions` houdt één rij per ingediende analyse; opnieuw i
 | `finding_review_drift` | Hoeveel van die reviews getoetst werden, en elke review waarvan de calls veranderden, er niet meer zijn of niet te vergelijken zijn; poort 1 telt ze mee (REQ-TRACE-015) |
 | `unreviewed_findings` | De lijst van poort 4: elke bevinding waarvan de review niet af was, met de redenen, bij een repeat of Paraphase elk afwijkend lid en zijn status, en een sectie die niet gelezen kon worden (REQ-TRACE-016) |
 | `version`, `generated_at`, `signed_out_by` | De versie, het tijdstip en de ondertekenaar |
+| `amendment` | Welke ondertekende versie van de analyse deze wijzigt (`version`, `report_code`) en waarom (`category`, `reason`); `null` voor de eerste versie van een analyse |
 | `acknowledged_drift`, `acknowledged_qc`, `acknowledged_import_incomplete`, `acknowledged_package_source_change`, `acknowledged_unreviewed_findings` | Of de ondertekenaar de bevindingen van poort 1, 2, 3, 3b en 4 erkende. Alleen `true` als die poort zonder erkenning zou weigeren |
 | `indications_confirmed` | Of de ondertekenaar de PGT-indicaties bevestigde (poort 0c); `false` voor een record zonder de PGT-embryocalls |
 | `drift_acknowledgement_reason`, `qc_acknowledgement_reason`, `import_incomplete_acknowledgement_reason`, `package_source_change_acknowledgement_reason`, `unreviewed_findings_acknowledgement_reason` | De reden van elke erkenning; leeg (`null`) zonder erkenning |
@@ -457,6 +470,7 @@ Alleen de ondertekende versie is het ondertekende rapport. De rapportpagina heef
 
 - **Een ondertekende versie** (`?version=N`). Een ondertekende casus opent op de laatste (bij een familie met meerdere analyses de laatste van de analyses die het familierapport ondertekent). `SignedFamilyReport.tsx` tekent ze uitsluitend uit het bevroren snapshot dat `GET /families/{id}/report/sign-outs/{version}` teruggeeft; `signedReportRecord.ts` leest het sectie per sectie. De pagina toont:
     - de versie, de ondertekenaar, het tijdstip, de **rapportcode**, de zin die zegt wat het record is, de inhoudshash en of die nog klopt (`verified`), en de build die ondertekende;
+    - voor een versie die een eerdere wijzigt: welke, met haar rapportcode, de categorie en de reden;
     - de analyse die het record afsluit, in de titel (*Clinical report — signed version 2 of the conventional NIPT of pregnancy ZW1*) en, als de versies van de familie meer dan één analyse afsluiten, naast elke versie in de lijst van versies; de *latest* en de controle zijn die van die analyse;
     - per gerapporteerde variant de beschrijving zoals de analist ze zag, de klasse, de aanvaarde criteria, het bevroren bewijs (ook de gnomAD-datasets waarmee de callset geannoteerd werd), de tags en de notitie; bij een variant die haar compound-het-paar rapporteert ook die paarreview, onder *Compound-het pair*. De klasse is die het record als getoond bevroor (`class_shown`), met de ACMG-score ernaast als die een andere klasse geeft (zie *De klasse die elke gerapporteerde variant toont*);
     - de SV's met hun beschrijving en ClinGen-CNV-criteria, de klasse zoals de SV-pagina ze toont en de CNV-score ernaast als die een andere klasse geeft, nooit als klasse;
@@ -480,6 +494,7 @@ Alleen de ondertekende versie is het ondertekende rapport. De rapportpagina heef
 Verder:
 
 - Wat geen snapshot bevat, zegt de ondertekende versie, voor het rapport en per variant: de populatiefrequenties en in-silicovoorspellingen, de segregatie, de gen- en fenotypecontext, het auditspoor en de pipelinesettings. Ze vult het nooit aan met huidige data. Een sectie die bij het ondertekenen niet gelezen kon worden, staat er als *Not captured*, met de reden, nooit als leeg.
+- Een ondertekende versie met eerdere versies van dezelfde analyse toont op het scherm *What changed since signed version N* (`SignedVersionChanges.tsx`, `signedRecordComparison.ts`; REQ-TRACE-028): elke gerapporteerde variant en elke repeat- of Paraphase-review die erbij kwam, niet meer in het record staat of veranderde, met elk gewijzigd onderdeel voor en na, en de andere secties die verschillen. De pagina vergelijkt alleen de twee bevroren records, nooit de huidige data. De lezer kiest met welke eerdere versie hij vergelijkt. Klopt het eerdere record niet met zijn inhoudshash, dan zegt de lijst dat. De lijst hoort niet bij het record en wordt niet afgedrukt.
 - De printknop drukt de ondertekende versie af. Bovenaan de afdruk staat een melding bij een record dat niet meer bij zijn inhoudshash past, bij een versie die door een latere vervangen is, en bij een versie waarvan niet vaststaat dat ze de laatste is.
 - Een controle (`GET /families/{id}/report/sign-out-check`) bouwt het snapshot van een analyse zoals het nu zou worden bevroren, en vergelijkt het sectie per sectie, elke sectie helemaal, met de laatste ondertekende versie van die analyse. Zo zegt het live rapport of het nog overeenkomt, welke delen wijzigden, of dat de controle niet kon draaien. Op de laatste ondertekende versie zegt dezelfde controle, alleen op het scherm, of de data van de familie sindsdien veranderde.
 - Elk proces van de server houdt het snapshot dat de controle bouwde bij, zolang niets wat het leest veranderde: elke invoer heeft een versie die bij elke wijziging verspringt, en de controle leest ze alle opnieuw vóór wat ze dekken. Een wijziging, ook een tijdens het bouwen, doet de controle opnieuw bouwen. De pakketmappen leest de controle bij elke weergave zelf. Het ondertekenen en het record dat het bevriest, worden altijd volledig gebouwd (`signout_check.py`).

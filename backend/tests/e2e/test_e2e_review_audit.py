@@ -44,6 +44,7 @@ from uuid import uuid4
 
 import pytest
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture
 
 pytestmark = pytest.mark.integration
@@ -177,6 +178,7 @@ async def _collect(root: Path) -> dict:
             )
 
             signout_body = {
+                "amendment": SIGNED_AGAIN,
                 "acknowledge_drift": True,
                 "drift_acknowledgement_reason": "e2e validation",
                 "acknowledge_qc": True,

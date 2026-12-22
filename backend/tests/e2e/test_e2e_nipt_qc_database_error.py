@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture, ok_json
 from backend.tests.e2e._nipt_demo import DEMO, import_demo, prepare_copy
 
@@ -40,6 +41,7 @@ COULD_NOT_RUN = (
     "analysis did not run (no paternity or maternal-lineage check)."
 )
 ACKNOWLEDGED = {
+    "amendment": SIGNED_AGAIN,
     "acknowledge_qc": True,
     "qc_acknowledgement_reason": "e2e: the NIPT analysis could not read its artifact list",
 }

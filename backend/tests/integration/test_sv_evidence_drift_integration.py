@@ -42,7 +42,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 from backend.tests._signed_record_fixture import no_snapshot_structural_drift, sequencing_qc
-from backend.tests._signout_dialogs import stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
 from backend.tests.integration._datastores import stored_signout_snapshot
 from backend.tests._signed_record_fixture import json_of
 
@@ -393,6 +393,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
                     s,
                     family_id=label,
                     user=user,
+                    amendment=amending(1),
                     acknowledge_drift=True,
                     drift_acknowledgement_reason=_REASON,
                     drift_concerns_fingerprint=refusal["concerns_fingerprint"],
@@ -435,7 +436,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
                 check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert set(check["changed_sections"]) == {"reported_structural_variants", "structural_drift"}
             async with sm() as s:
-                v3 = await rss.sign_out_report(s, family_id=label, user=user)
+                v3 = await rss.sign_out_report(s, family_id=label, user=user, amendment=amending(2))
             assert v3["version"] == 3 and v3["drift_acknowledged"] is False
 
             # (e) A reported SV whose scoring froze no evidence (saved where no SV storage

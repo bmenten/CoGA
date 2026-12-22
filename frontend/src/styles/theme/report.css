@@ -491,6 +491,19 @@
   font-family: var(--font-mono);
   letter-spacing: 0.04em;
 }
+/* What an amending version amends, and the earlier version its changes are listed since. */
+.report-signout-amendment {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.report-signed-changes-since {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.report-signed-changes-since select {
+  width: auto;
+}
 /* Straight after a sign-out: the version just signed and its code. */
 .report-signout-confirmation {
   margin: 0;
