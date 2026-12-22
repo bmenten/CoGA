@@ -119,6 +119,7 @@ def analysed_indication(
     *,
     model: str,
     roi: dict[str, Any],
+    clear_donor: str | None = None,
 ) -> PgtIndicationOut:
     """``family_pgt_analysis`` at the family's one indication (at ``roi``), with the stores answering
     from the ``genotypes`` and the ``blocks`` the upload made of them."""
@@ -143,7 +144,7 @@ def analysed_indication(
     basis = json.dumps(haplotype_block_basis(context, names))
     session = AnsweringSession(
         {
-            **indication_answers(roi, model=model, members=context.sample_rows),
+            **indication_answers(roi, model=model, members=context.sample_rows, clear_donor=clear_donor),
             "FROM sample_interval_track_sources": [
                 {"sample": name, "source": "glimpse2", "filename": "family.vcf.gz", "row_count": 1,
                  "uploaded_at": None, "pedigree_basis": basis}

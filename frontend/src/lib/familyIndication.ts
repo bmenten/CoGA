@@ -5,11 +5,21 @@ import type {
   FamilyIndicationUpdate,
 } from './apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from './apiTypes';
+import type { ClearDonor } from './haplotypeRisk';
 
 export type InheritanceModel = NonNullable<FamilyIndicationOut['inheritance_model']>;
 export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdate, 'sample_id'>>;
 
 export const INHERITANCE_MODELS: readonly InheritanceModel[] = ['AD', 'AR', 'XLD', 'XLR', 'mitochondrial'];
+
+/** What an indication states of the embryos' donor, who is no member: that she or he is without its
+ * disease. An X-linked recessive one only (`takes_clear_donor` in family_indications.py). */
+export const CLEAR_DONOR_LABELS: Record<ClearDonor, string> = {
+  egg: 'Egg donor: not a carrier',
+  sperm: 'Sperm donor: unaffected',
+};
+
+export const takesClearDonor = (inheritanceModel: string): boolean => inheritanceModel === 'XLR';
 
 /** The most indications a family has (`family_indications.MAX_INDICATIONS`). */
 export const MAX_INDICATIONS = 5;
@@ -51,9 +61,16 @@ export const membersForIndication = (
   });
 };
 
-/** An indication's members' statuses for its disorder, as the confirmation of indication 1's
- * lists them: "PROBAND: affected, proven carrier, index; MOTHER: unknown". */
+/** An indication's statuses for its disorder, its members' and the donor's it states, as the
+ * confirmation of indication 1's lists them: "PROBAND: affected, proven carrier, index; MOTHER:
+ * unknown; Sperm donor: unaffected". */
 export const describeIndicationStatuses = (indication: ApiFamilyIndication): string =>
+  [
+    describeMemberStatuses(indication),
+    ...(indication.clear_donor ? [CLEAR_DONOR_LABELS[indication.clear_donor]] : []),
+  ].join('; ');
+
+const describeMemberStatuses = (indication: ApiFamilyIndication): string =>
   indication.members.length
     ? indication.members
         .map((member) => {
@@ -72,12 +89,14 @@ export const describeIndicationStatuses = (indication: ApiFamilyIndication): str
     : 'no member listed';
 
 /** The indication editor's form: the indication it edits (`position`, null for a new one), its
- * label, region, model and each member's statuses. */
+ * label, region, model, the donor's status and each member's. The donor's is kept while the model
+ * takes none (`takesClearDonor`): the save leaves it out. */
 export interface IndicationDraft {
   position: number | null;
   label: string;
   roiQuery: string;
   inheritanceModel: InheritanceModel | '';
+  clearDonor: ClearDonor | '';
   members: Record<string, IndicationMemberStatuses>;
 }
 
@@ -111,6 +130,7 @@ export const indicationDraft = (members: ApiFamilyMember[], indication: ApiFamil
   label: indication.label === regionLabel(indication) ? '' : indication.label,
   roiQuery: indication.roi_query ?? '',
   inheritanceModel: indication.inheritance_model ?? '',
+  clearDonor: indication.clear_donor ?? '',
   members: Object.fromEntries(
     membersForIndication(members, indication).map((member) => [
       member.sample_id,
@@ -133,6 +153,7 @@ export const newIndicationDraft = (members: ApiFamilyMember[], held: number): In
   label: '',
   roiQuery: '',
   inheritanceModel: '',
+  clearDonor: '',
   members: Object.fromEntries(
     members.map((member) => [member.sample_id, held ? UNKNOWN_STATUSES : statusesOf(member, null)]),
   ),
@@ -144,6 +165,7 @@ const heldEntry = (indication: ApiFamilyIndication): FamilyIndicationUpdate => (
   label: indication.label,
   roi_query: indication.roi_query,
   inheritance_model: indication.inheritance_model,
+  clear_donor: indication.clear_donor,
   members: indication.members.map(({ sample_id, clinical_status, carrier_status, carrier_type, pgt_role }) => ({
     sample_id,
     clinical_status,
@@ -154,8 +176,8 @@ const heldEntry = (indication: ApiFamilyIndication): FamilyIndicationUpdate => (
 });
 
 /** The draft as a save gives it: the trimmed label and region (an unlabelled indication is named
- * by its region's name when it is saved, `indication_label`), and no carrier type for a member who
- * is no carrier. */
+ * by its region's name when it is saved, `indication_label`), no donor's status under a model that
+ * takes none, and no carrier type for a member who is no carrier. */
 const draftEntry = (draft: IndicationDraft): FamilyIndicationUpdate => {
   const roiQuery = draft.roiQuery.trim();
   return {
@@ -163,6 +185,7 @@ const draftEntry = (draft: IndicationDraft): FamilyIndicationUpdate => {
     label: draft.label.trim(),
     roi_query: roiQuery || null,
     inheritance_model: draft.inheritanceModel || null,
+    clear_donor: (takesClearDonor(draft.inheritanceModel) && draft.clearDonor) || null,
     members: Object.entries(draft.members).map(([sampleId, statuses]) => ({
       sample_id: sampleId,
       ...statuses,

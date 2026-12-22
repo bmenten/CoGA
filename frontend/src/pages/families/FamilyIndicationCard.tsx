@@ -7,6 +7,7 @@ import type { FamilyIndicationsUpdate } from '../../lib/apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyRecord } from '../../lib/apiTypes';
 import { getErrorMessage } from '../../lib/errorMessage';
 import {
+  CLEAR_DONOR_LABELS,
   MAX_INDICATIONS,
   describeIndicationStatuses,
   indicationDraft,
@@ -98,7 +99,7 @@ export default function FamilyIndicationCard({
   // Adding a second indication: the save needs the confirmation of indication 1's statuses.
   const confirmsFirst = draft?.position === null && indications.length === 1;
 
-  /** One indication on its line: its label and model, its region's genes beside its coordinates
+  /** One indication on its line: its label, model and donor's status, its region's genes beside its coordinates
    * (each name once, `indicationNames`), for an administrator its edit and removal, and its marker
    * review. */
   const indicationLine = (indication: ApiFamilyIndication) => {
@@ -113,6 +114,7 @@ export default function FamilyIndicationCard({
             <span className="family-roi-region">
               {names.label ? ' · ' : ''}
               {indication.inheritance_model}
+              {indication.clear_donor ? ` · ${CLEAR_DONOR_LABELS[indication.clear_donor]}` : ''}
             </span>
           )}
         </span>
@@ -219,6 +221,7 @@ export default function FamilyIndicationCard({
               <IndicationEditForm
                 draft={draft}
                 members={family.members}
+                hasEmbryos={hasEmbryos}
                 busy={busy}
                 canSave={!confirmsFirst || firstConfirmed}
                 onChange={setDraft}

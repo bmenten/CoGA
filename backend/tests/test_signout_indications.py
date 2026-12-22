@@ -46,6 +46,7 @@ def _indication(position: int, label: str, *, region: bool = True, model: str | 
             {"query": label, "label": label, "source": "gene", "chrom": "7", "start": 10, "end": 20} if region else None
         ),
         "inheritance_model": model,
+        "clear_donor": None,
         "members": [
             {
                 "sample": "MOTHER",
@@ -135,7 +136,7 @@ def test_the_signer_confirms_the_indications_listed_with_their_regions_models_an
     assert detail["indications"][1] == {
         key: value
         for key, value in analysis.indications[1].model_dump(mode="json").items()
-        if key in {"position", "label", "region_of_interest", "inheritance_model", "members"}
+        if key in {"position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members"}
     }
 
     assert confirm_pgt_indications(analysis, detail["concerns_fingerprint"]) == detail["concerns_fingerprint"]
@@ -154,6 +155,11 @@ def test_indications_that_changed_after_the_dialog_listed_them_are_refused_as_th
     assert detail["concerns_changed"] is True
     assert detail["concerns_fingerprint"] != shown
     assert detail["indications"][0]["members"][0]["clinical_status"] == "unaffected"
+
+    # The egg donor stated to be no carrier since.
+    detail = _refusal(_analysis({**copy.deepcopy(first), "clear_donor": "egg"}), shown)
+    assert detail["concerns_changed"] is True
+    assert detail["indications"][0]["clear_donor"] == "egg"
 
     # An indication added since: the one confirmed no longer covers them all.
     detail = _refusal(_analysis(first, _indication(2, "Disorder B", model="AR")), shown)

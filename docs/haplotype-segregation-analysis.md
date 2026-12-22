@@ -376,10 +376,20 @@ both.
     unless the mother is recorded as not a carrier, or the couple's daughter shows it and her father is
     recorded as unaffected or not a carrier;
   - the mother's other X stays open where the affected daughter of a father recorded as unaffected or not a
-    carrier shows it, and the affected males do not, unless the mother is recorded as not a carrier;
+    carrier, or an affected daughter of the mother beside a sperm donor stated to be unaffected, shows it,
+    and the affected males do not, unless the mother is recorded as not a carrier;
   - any affected female who is not of the mother's family as one who may have the father's X
     (`haplotype_pedigree.mothers_family`: she and everyone the recorded links join to her but through her
-    children with him, or she alone where they join her to him too);
+    children with him, or she alone where they join her to him too). Where the embryos have no father
+    recorded, each child of hers counts as his, whoever is recorded as its father (the owner's decision of
+    2026-12-22);
+  - where the embryos have no father recorded, an affected man who may be him
+    (`haplotype_pedigree.possible_fathers`: recorded with their mother as a parent of another child, or a
+    father by his role whom no recorded link joins to her) as one whose X the embryos may have;
+  - an affected female who is not of the mother's family and from whom the disease haplotype is read, no
+    male being affected, as one whose X from her father counts also where the embryos' father is recorded
+    as unaffected or not a carrier, or their donor stated to be unaffected: where it is not seen at the
+    ROI, his side stays open (`_may_have_a_risk_x`);
   - an affected male with a homolog of each side (a PAR) and an affected relative whose sex is not recorded
     as telling neither side (`_tells_no_x`).
 
@@ -396,11 +406,30 @@ both.
   (`haplotype_pedigree.core_parent_sides`): the role does not tell them, as a grandparent is a father or
   a mother too. The haplotype response names it on each sample (`HaplotypeSample.parent_side`), from
   which the tracks read it, and the PGT analysis on each member of an indication
-  (`PgtMemberOut.parent_side`). `HaplotypeSample.mothers_family` serves the tracks the mother's family
-  (both from `haplotype_pedigree.member_places`). Where the embryos name one parent by role, the other
+  (`PgtMemberOut.parent_side`). `HaplotypeSample.mothers_family` and `HaplotypeSample.may_be_father` serve
+  the tracks the mother's family and the men who may be the embryos' father (all three from
+  `haplotype_pedigree.member_places`). Where the embryos name one parent by role, the other
   parent they are recorded under, whose link says neither father nor mother, or two people, has the other
   side: the blocks read them as a donor's, but the recorded statuses count.
   `test_pgt_parent_status.py` goes from the genotypes to the calls; the parity cases hold each rule.
+- **A donor without the disease** — a donor is no member and has no status, so an X-linked recessive
+  indication states that the egg donor is not a carrier or the sperm donor unaffected
+  (`family_indications.clear_donor`; the owner's decision of 2026-12-22). `with_clear_donor`
+  (`withClearDonor` in the browser) adds the donor to the members the rules read, as the embryos' parent
+  on that side, recorded as not a carrier and without a sample. It adds none where a parent is recorded
+  there, and the analysis then serves `PgtIndicationOut.clear_donor` as null. So an egg donor beside an
+  affected father leaves no side undecided, and a sperm donor beside an affected son holds no daughter's
+  call open.
+  - An egg donor's son has one X, the donor's, which no block shows outside the PARs. `_one_x_side` reads
+    him on no side (`DiseaseModel.clear_donor_side`), from his own blocks at the ROI or, as he has none
+    there, from the family's. He is called *Unaffected* once he was read at all: a homolog at the ROI, or
+    a stored block of his on any chromosome (`HaplotypeSample.has_blocks`). Else he is *Uninformative*
+    (`roi_not_covered`).
+  - No marker gate reads his call. His phasing QC counts no informative site outside the PARs, so it
+    warns unless the window of the QC reaches into one.
+    `embryoSegregation.ts` says that the call rests on his recorded sex and the statement
+    (`restsOnDonor`, `DONOR_SON_WARNING`).
+  - `test_pgt_donor_status.py` goes from the genotypes to the calls; the parity cases hold the rule.
 - **Phase switches in a parent** — `backend/app/services/haplotype_phase_correction.py`
   (`find_phase_switches`: the densest clusters of the couple's children switching on one parent's
   side, one switch per child; `find_phase_swaps`: the short swaps the children's blocks read through
@@ -413,11 +442,12 @@ both.
   lineage (`bed_service.py`) and the markers (`phased_marker_service.py`) read the parents' phase
   through them, via `FamilyMetadataContext.phase_corrections`. The precompute fingerprint includes
   them.
-- **One copy in males** — `bed_service._mark_hemizygous_blocks` marks each block
+- **One copy in males** — `haplotype_view_service._mark_hemizygous_blocks` marks each block it serves
   `hemizygous_in_males` with `sex_chromosomes.hemizygous_interval`, the PAR table the variant queries
-  use. `haplotypeRisk.ts` reads a male on one lane only on such blocks, so in a PAR he is read on
-  both. The per-child QC and the block builder read the same table site by site
-  (`is_one_copy_x_site`).
+  use. A block over a PAR edge of chrX is cut there first, also a grey one of a member the lineage
+  does not read, so that each block has one copy in males or two. `haplotypeRisk.ts` reads a male on one
+  lane only on the first, so in a PAR he is read on both. The per-child QC and the block builder read the
+  same table site by site (`is_one_copy_x_site`).
 - **chrX in the blocks** — `haplotype_block_builder.py` reads chrX outside the PARs by the phasing
   QC's rule, with the same helpers (`genotypes.one_copy_alleles`, and
   `_transmitted_single_parent_haplotype`, which `phased_marker_service.py` imports from it):
