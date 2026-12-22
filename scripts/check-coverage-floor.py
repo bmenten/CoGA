@@ -42,6 +42,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/routers/admin_clinical.py": 84.0,
     "backend/app/routers/admin_references.py": 80.0,
     # The signed record's contract: models only, every line a field.
+    "backend/app/schemas/gene_coverage.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
     "backend/app/schemas/signed_record_nipt.py": 97.0,
@@ -363,6 +364,7 @@ COMBINED_FLOORS: dict[str, float] = {
     # (98.0 measured locally: the event logs' retention, whose export and removal the smoke
     # job's real Postgres runs)
     "backend/app/event_log_retention.py": 95.0,
+    "backend/app/routers/families_gene_coverage.py": 90.0,
     "backend/app/routers/families_submissions.py": 90.0,  # (92.0, measured locally)
     "backend/app/routers/signout_queue.py": 97.0,
     "backend/app/services/annotation_manifest_service.py": 95.0,  # (98.8, 2026-11-03)
