@@ -290,6 +290,7 @@ files = [
     "backend/app/services/variant_upload_files.py",
     "backend/app/services/variant_upload_service.py",
     "backend/app/services/variant_upload_stream.py",
+    "backend/app/services/wilson_interval.py",
     "backend/app/services/worker_tasks.py",
 ]
 plugins = ["pydantic.mypy"]

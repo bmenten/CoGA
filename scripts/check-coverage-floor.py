@@ -351,6 +351,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/variant_upload_stream.py": 95.0,
     # (100.0 measured locally: the stop of the package-import, import-watcher,
     # gene-reference and ancestry workers, which they share)
+    "backend/app/services/wilson_interval.py": 97.0,
     "backend/app/services/worker_tasks.py": 97.0,
 }
 
