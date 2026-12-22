@@ -83,7 +83,8 @@ Taken on every ACMG save, with the time. It holds:
 Those values, by group:
 
 - `consequence`: the term or terms (`effect`) the null, missense, synonymous and length-change
-  criteria read (PVS1, PM4, PP2, BP7, and those a consequence rules out); the `impact`; LOFTEE's
+  criteria read (PVS1, PM4, PP2, BP7, and those a consequence rules out); the HGVS c. description
+  (`hgvsc`), from which BP7 reads an intronic variant's distance to the splice sites; the `impact`; LOFTEE's
   loss-of-function call (`lof`) for the PVS1 strength; LOFTEE's flags (`lof_flags`) and VEP's NMD
   prediction (`nmd`), either of which makes PVS1 Consider. For a multi-allelic record (ALT `G,T`)
   only, the ALT these values are of (`alt_allele`): the transcript alone does not say which

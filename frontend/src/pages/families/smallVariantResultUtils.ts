@@ -2,6 +2,7 @@ import { compareChromosomes, normalizeChrom } from '../../lib/chromosomes';
 import { type ClinvarClass, clinvarClass } from '../../lib/clinvar';
 import { decipherGeneHref } from '../../lib/decipher';
 import { geneInfoHref } from '../../lib/geneInfo';
+import { hgvsWithoutAccession } from '../../lib/hgvs';
 import { omimGeneHref } from '../../lib/omim';
 import { humanAssemblyOf } from '../../lib/reference';
 import type { StructuralVariant } from './structuralVariantSearch';
@@ -162,16 +163,6 @@ export const formatLocus = (variant: Pick<SmallVariant, 'chr' | 'start' | 'end'>
 // is not shifted 3′, and a duplication is written as an insertion, because deciding `dup`
 // or shifting needs the flanking reference sequence the client does not have. The assembly
 // is stated on the analysis page.
-
-// VEP writes HGVSc and HGVSp on their accession (`ENST00000357654.9:c.68_69del`,
-// `ENSP00000350283.3:p.Glu23ValfsTer17`). The card names the transcript once, above them, and
-// shows the change alone.
-export const hgvsWithoutAccession = (value?: string | null): string | null => {
-  const text = (value || '').trim();
-  if (!text) return null;
-  const match = /^[^\s:]+:([cgmnpr]\..*)$/.exec(text);
-  return match ? match[1] : text;
-};
 
 export const formatGenomicChange = (
   variant: Pick<SmallVariant, 'chr' | 'start' | 'ref' | 'alt'>,

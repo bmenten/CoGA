@@ -485,6 +485,38 @@ describe('parseSignedReport', () => {
     expect(describeFrozenEvidenceValues(variant.evidence!)).toContain('LoF HC and of ALT T;');
   });
 
+  it('reads the HGVS c. description frozen with a classification, whose intronic position BP7 read', () => {
+    const record = parseSignedReport({
+      ...SNAPSHOT,
+      reported_variants: [
+        reported({
+          variant_id: '17-43000200-A-G',
+          acmg_class: 'acmg_class_2',
+          evidence_snapshot: {
+            ...FROZEN_EVIDENCE,
+            consequence: {
+              effect: 'intron_variant',
+              hgvsc: 'ENST00000000001.1:c.100+30A>G',
+              impact: 'MODIFIER',
+              lof: null,
+            },
+          },
+        }),
+      ],
+    });
+    const [variant] = record.reportedVariants;
+
+    expect(variant.evidence?.consequence).toEqual([
+      { label: 'consequence', value: 'intron_variant' },
+      { label: 'HGVS c.', value: 'ENST00000000001.1:c.100+30A>G' },
+      { label: 'impact', value: 'MODIFIER' },
+      { label: 'LoF', value: null },
+    ]);
+    expect(describeFrozenEvidenceValues(variant.evidence!)).toContain(
+      'consequence intron_variant, HGVS c. ENST00000000001.1:c.100+30A>G, impact MODIFIER and LoF not annotated;',
+    );
+  });
+
   it('reads the consequence, the LoF call and the gene missense Z frozen with a classification', () => {
     const record = parseSignedReport({
       ...SNAPSHOT,

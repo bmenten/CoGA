@@ -596,6 +596,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
                 assert frozen["transcript_id"] == variant.transcript_id == _GENE8_TRANSCRIPT
                 assert frozen["consequence"] == {
                     "effect": variant.effect,
+                    "hgvsc": variant.hgvsc,
                     "impact": variant.impact,
                     "lof": variant.lof,
                     "lof_flags": variant.lof_flags,
@@ -603,6 +604,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
                 }
             assert frozen_missense["consequence"] == {
                 "effect": "missense_variant",
+                "hgvsc": None,
                 "impact": "MODERATE",
                 "lof": None,
                 "lof_flags": None,
@@ -616,6 +618,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
             assert frozen_missense["gene_constraint"]["gene_missense_z"] == 2.95
             assert frozen_stop["consequence"] == {
                 "effect": "stop_gained",
+                "hgvsc": None,
                 "impact": "HIGH",
                 "lof": "LC",
                 "lof_flags": None,
@@ -694,6 +697,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
             }
             assert reported[_STOP_GAINED]["consequence"] == {
                 "effect": "stop_gained",
+                "hgvsc": None,
                 "impact": "HIGH",
                 "lof": "LC",
                 "lof_flags": None,

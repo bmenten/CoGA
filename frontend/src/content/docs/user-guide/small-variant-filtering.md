@@ -289,7 +289,7 @@ The card's columns:
 - **In silico**: a dot before each prediction shows how it reads, in seqr's colours: green and olive
   benign, grey indeterminate, yellow, red and dark red pathogenic (supporting, moderate, strong). The
   thresholds are seqr's, from ClinGen's calibration of the predictors; SpliceAI uses the cut-offs of
-  CoGA's ACMG evaluation. pLI and Missense Z describe the gene and have no dot. On GRCh38 and GRCh37
+  CoGA's ACMG evaluation: olive up to 0.1, yellow from 0.2 however high the score, grey in between. pLI and Missense Z describe the gene and have no dot. On GRCh38 and GRCh37
   the SpliceAI score opens the variant in SpliceAI Lookup, which scores each transcript.
 
 *Expanded carrier screening* is for couples only. The couple is the two partners the family links as a

@@ -87,7 +87,7 @@ and stores every criterion with its strength and your note for the audit trail (
 is saved. Saving also freezes the evidence the criteria read, as the dialog shows it:
 
 - the ClinVar of each ALT, in the ClinVar release CoGA loads;
-- the consequence, impact and LoF call (LOFTEE);
+- the consequence, the HGVS c. description, the impact and the LoF call (LOFTEE);
 - the gnomAD and other population frequencies and counts;
 - the CADD, REVEL, SpliceAI, SIFT, PolyPhen and AlphaMissense values of the variant's primary
   transcript;
@@ -162,7 +162,7 @@ member with the proband role, otherwise the first affected member.
 | **PM4** | Consider (Moderate) | In-frame insertion or deletion, stop lost, or another protein-length change. Check that it lies outside a repeat region. |
 | **PP2** | Consider (Supporting) | Missense, in a gene with a gnomAD missense Z of 3.09 or more. See *Missense constraint (PP2)* below. |
 | **PP3 / BP4** | Applied, strength scaled | See *In-silico evidence* below. |
-| **BP7** | Applied or Consider (Supporting) | Synonymous. Applied with SpliceAI below 0.1; Consider with no SpliceAI score: check the splice effect. A higher SpliceAI score marks BP7 as argues against. |
+| **BP7** | Applied or Consider (Supporting) | Synonymous or intronic, with no predicted splice effect. See *Silent and intronic variants (BP7)* below. |
 | **PP5** | Consider (Supporting) | ClinVar lists this variant as pathogenic or likely pathogenic, in the ClinVar release CoGA loads; a variant that release does not hold has no ClinVar, so neither PP5 nor BP6 is offered. Never applied: ClinGen's SVI advises against counting another lab's assertion. The evidence gives ClinVar's review status, its stars and the conditions. BP6 is then marked argues against. |
 | **BP6** | Consider (Supporting) | ClinVar lists this variant as benign or likely benign, as for PP5. PP5 is then marked argues against. |
 | **PP4** | Applied (Supporting or Moderate) | See *Phenotype (PP4)* below. |
@@ -226,21 +226,56 @@ with its evidence.
 
 REVEL decides first, with the ClinGen 2022 calibrated thresholds:
 
-- **REVEL 0.644 or more** → PP3: Supporting from 0.644, Moderate from 0.773, Strong from 0.932 (or the
-  SpliceAI strength below, if that is higher). BP4 is marked argues against.
-- **REVEL 0.290 or less, with SpliceAI below 0.1** → BP4: Supporting up to 0.290, Moderate up to 0.183,
-  Strong up to 0.016. PP3 is marked argues against. With no SpliceAI score, BP4 is offered as Consider
-  at the same strength: check the splice effect.
+- **REVEL 0.644 or more** → PP3: Supporting from 0.644, Moderate from 0.773, Strong from 0.932. A
+  SpliceAI score of 0.2 or more is named in the evidence and adds no strength. BP4 is marked argues
+  against.
+- **REVEL 0.290 or less, with SpliceAI 0.1 or less** → BP4: Supporting up to 0.290, Moderate up to
+  0.183, Strong up to 0.016. PP3 is marked argues against. With no SpliceAI score, BP4 is offered as
+  Consider at the same strength: check the splice effect.
 
 When REVEL does not decide:
 
-- **SpliceAI** 0.2 or more → PP3 Supporting; 0.5 or more → PP3 Moderate.
-- Otherwise the **AlphaMissense** class: likely pathogenic → PP3 Supporting; likely benign → BP4
-  Supporting, as Consider with no SpliceAI score.
+- **SpliceAI** 0.2 or more → PP3 Supporting, whatever the score.
+- Otherwise the **AlphaMissense** class: likely pathogenic → PP3 Supporting; likely benign, with
+  SpliceAI 0.1 or less → BP4 Supporting, as Consider with no SpliceAI score.
+
+SpliceAI is read as ClinGen's splicing recommendations calibrate it (Walker et al. 2023): a maximum
+delta score of 0.2 or more predicts a splice effect, 0.1 or less predicts none, and a score in
+between says neither. A prediction of a splice effect is Supporting evidence, however high the
+score. A score of 0.1 or less gives no BP4 of its own: it lets BP4 from REVEL or AlphaMissense
+apply, and BP7 (below).
+
+The cut-offs were calibrated on SpliceAI's raw maximum delta score over the tool's widest window
+(10,000 bases), for the usual GT-AG introns. CoGA reads the score the annotation holds, as the
+pipeline computed it. CoGA holds no RNA results: where a splicing assay of the variant exists, it
+outweighs the prediction, and you set the criteria by hand.
 
 Only a REVEL-based call marks the opposite criterion as argues against. With no REVEL, SpliceAI or
 AlphaMissense value, PP3 and BP4 are not applicable. A REVEL value between the thresholds, or an
 *ambiguous* AlphaMissense class, with no other signal leaves both open.
+
+### Silent and intronic variants (BP7)
+
+BP7 is for a variant that changes no amino acid and is predicted not to affect splicing, as ClinGen's
+splicing recommendations apply it (Walker et al. 2023). Conservation is not read. The first row
+that fits decides:
+
+| Variant | BP7 |
+| --- | --- |
+| Intronic, nearer a splice site than +7 or −21 | Not applicable. |
+| SpliceAI above 0.1 | Argues against. |
+| No SpliceAI score | Consider: check the splice effect. |
+| Synonymous, within 3 bases of an exon's edge (VEP's splice region) | Consider: BP7 does not apply at the first base or the last 3 bases of an exon, and the annotation does not say which edge. |
+| Intronic, with no HGVS c. position to read | Consider: check the distance to the splice sites. |
+| Synonymous, or intronic at or beyond +7 or −21 | Applied (Supporting). |
+
+The intronic position is read from the HGVS c. description of the variant's primary transcript:
+`c.100+7A>G` lies 7 bases after the donor site, `c.101-21T>C` 21 bases before the acceptor site.
+VEP's splice-region terms are not read for it: their bounds differ. For a deletion, duplication or
+insertion over a range, both ends must lie at or beyond +7 or −21, counted from the same exon edge;
+one end nearer a splice site makes BP7 not applicable. A non-coding transcript (an `n.`
+description), and a range counted from two exon edges with both ends beyond the bounds, give no
+position.
 
 ### Missense constraint (PP2)
 
@@ -333,6 +368,7 @@ clickable.
 | Synonymous | PVS1, PM4, PP2, PM5, BP1, BP3 |
 | In-frame or other length change | PVS1, PP2, PM5, BP1, BP7 |
 | Splice region or intronic | PVS1, PM4, PP2, PM5, BP1 |
+| Intronic, nearer a splice site than +7 or −21 | BP7 |
 | Frequency outside a criterion's band | the frequency criteria that do not fit (table above) |
 | gnomAD counts no homozygotes (a count of 0) | BS2 |
 | No REVEL, SpliceAI or AlphaMissense value | PP3, BP4 |
