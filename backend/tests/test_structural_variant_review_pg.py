@@ -64,10 +64,31 @@ def test_the_client_total_and_class_are_ignored_and_recomputed() -> None:
 
 
 def test_points_are_clamped_to_the_criterion_range() -> None:
-    # 2B (partial overlap of an HI region) allows 0 to 0.90 points.
-    blob, total, class_key = svr._normalize_cnv_acmg_payload(_payload("loss", ("2B", 5.0, True)))
+    # 4A (reported de novo cases) allows 0 to 0.90 points.
+    blob, total, class_key = svr._normalize_cnv_acmg_payload(_payload("loss", ("4A", 5.0, True)))
     assert blob["criteria"][0]["points"] == 0.9
     assert (total, class_key) == (0.9, "cnv_class_4")
+
+
+def test_points_are_stored_to_two_decimals_and_the_total_is_their_sum() -> None:
+    # A client may send any number. Stored as sent, 0.444 twice would show two rows of 0.44
+    # beside a total of 0.89, and 2C-1 at 0.985 would read 0.99 (Pathogenic) in a client that
+    # rounds half up and 0.98 (Likely pathogenic) here.
+    blob, total, class_key = svr._normalize_cnv_acmg_payload(
+        _payload("loss", ("4A", 0.444, True), ("5A", 0.444, True))
+    )
+    assert [criterion["points"] for criterion in blob["criteria"]] == [0.44, 0.44]
+    assert (total, class_key) == (0.88, "cnv_class_3")
+
+    blob, total, class_key = svr._normalize_cnv_acmg_payload(_payload("loss", ("2C-1", 0.985, True)))
+    assert (blob["criteria"][0]["points"], total, class_key) == (0.98, 0.98, "cnv_class_4")
+
+    # A shared maximum is read on the stored points: 0.454 and 0.452 are two rows of 0.45, at
+    # the maximum, where their sum as sent (0.906) would read 0.91 and pass it.
+    blob, total, _class = svr._normalize_cnv_acmg_payload(_payload("loss", ("4A", 0.454, True), ("4B", 0.452, True)))
+    assert ([criterion["points"] for criterion in blob["criteria"]], total) == ([0.45, 0.45], 0.9)
+    with pytest.raises(HTTPException):
+        svr._normalize_cnv_acmg_payload(_payload("loss", ("4A", 0.456, True), ("4B", 0.45, True)))
 
 
 def test_only_accepted_criteria_count_but_all_are_kept() -> None:
@@ -92,16 +113,46 @@ def test_an_unknown_criterion_code_is_refused() -> None:
 
 def test_a_repeated_criterion_code_is_refused() -> None:
     # The dialog holds one entry per criterion, and the range caps that entry. Counted
-    # twice, 2B at its 0.90 maximum would score 1.80: Pathogenic instead of Likely pathogenic.
+    # twice, 4A at its 0.90 maximum would score 1.80: Pathogenic instead of Likely pathogenic.
     with pytest.raises(HTTPException) as refused:
-        svr._normalize_cnv_acmg_payload(_payload("loss", ("2B", 0.9, True), ("2B", 0.9, True)))
+        svr._normalize_cnv_acmg_payload(_payload("loss", ("4A", 0.9, True), ("4A", 0.9, True)))
     assert refused.value.status_code == 400
-    assert refused.value.detail == "Repeated CNV criterion: 2B"
+    assert refused.value.detail == "Repeated CNV criterion: 4A"
 
     # Accepted once and not the other time is still the criterion twice.
     with pytest.raises(HTTPException) as refused:
         svr._normalize_cnv_acmg_payload(_payload("gain", ("2A", 1.0, True), ("3A", 0.0, True), ("2A", 1.0, False)))
     assert refused.value.detail == "Repeated CNV criterion: 2A"
+
+
+def test_accepted_criteria_that_pass_the_maximum_they_share_are_refused() -> None:
+    # The de novo rows 4A to 4C count at most 0.90 together: 0.90 and 0.45 would score a
+    # Pathogenic from de novo case reports alone.
+    with pytest.raises(HTTPException) as refused:
+        svr._normalize_cnv_acmg_payload(_payload("loss", ("4A", 0.9, True), ("4B", 0.45, True)))
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "CNV criteria 4A, 4B, 4C together count at most 0.90 points",
+    )
+    # The points are read within each row's range first: 4A sent at 5.0 is its 0.90.
+    with pytest.raises(HTTPException):
+        svr._normalize_cnv_acmg_payload(_payload("gain", ("4A", 5.0, True), ("4C", 0.15, True)))
+    # The segregation rows 4F to 4H count at most 0.45 together.
+    with pytest.raises(HTTPException) as refused:
+        svr._normalize_cnv_acmg_payload(_payload("loss", ("4G", 0.30, True), ("4H", 0.45, True)))
+    assert refused.value.detail == "CNV criteria 4F, 4G, 4H together count at most 0.45 points"
+
+
+def test_criteria_at_the_maximum_they_share_and_unaccepted_ones_are_saved() -> None:
+    _blob, total, class_key = svr._normalize_cnv_acmg_payload(
+        _payload("loss", ("4A", 0.45, True), ("4B", 0.45, True), ("4F", 0.15, True), ("4G", 0.30, True))
+    )
+    assert (total, class_key) == (1.35, "cnv_class_5")
+    # A row that is listed but not accepted counts for nothing, as the dialog sends every row.
+    blob, total, _class = svr._normalize_cnv_acmg_payload(
+        _payload("loss", ("4A", 0.9, True), ("4B", 0.45, False), ("4C", 0.30, False))
+    )
+    assert total == 0.9 and [criterion["points"] for criterion in blob["criteria"]] == [0.9, 0.45, 0.30]
 
 
 def test_an_unknown_kind_is_refused_even_past_the_schema() -> None:
@@ -566,7 +617,7 @@ def test_a_scoring_with_a_repeated_criterion_is_refused_and_writes_nothing() -> 
     table = _ReviewTable()
     scored = _scored(table)
     audited = len(table.audit)
-    repeated = _payload("loss", ("2B", 0.9, True), ("2B", 0.9, True))
+    repeated = _payload("loss", ("4A", 0.9, True), ("4A", 0.9, True))
     with pytest.raises(HTTPException) as refused:
         _save(table, StructuralVariantReviewUpdate(classification="Pathogenic - class 5", note="scored", cnv_acmg=repeated))
     assert refused.value.status_code == 400
@@ -749,11 +800,11 @@ def test_cleared_cnv_scoring_is_recorded() -> None:
 
 def test_a_points_only_change_is_recorded_as_a_criteria_update() -> None:
     table = _ReviewTable()
-    _save(table, StructuralVariantReviewUpdate(cnv_acmg=_payload("loss", ("2B", 0.15, True))))
-    _save(table, StructuralVariantReviewUpdate(cnv_acmg=_payload("loss", ("2B", 0.30, True))))
+    _save(table, StructuralVariantReviewUpdate(cnv_acmg=_payload("loss", ("2C-2", 0.15, True))))
+    _save(table, StructuralVariantReviewUpdate(cnv_acmg=_payload("loss", ("2C-2", 0.30, True))))
 
     event = _audit_rows(table)[-1]
-    assert event["summary"] == "CNV criteria updated (VUS - class 3): 2B 0.15 → 0.3 points; total 0.15 → 0.3"
+    assert event["summary"] == "CNV criteria updated (VUS - class 3): 2C-2 0.15 → 0.3 points; total 0.15 → 0.3"
     assert (event["before"]["cnv_point_total"], event["after"]["cnv_point_total"]) == (0.15, 0.3)
 
 
@@ -827,12 +878,12 @@ def test_a_save_that_keeps_the_scoring_records_only_what_changed() -> None:
 def test_the_recorded_events_form_a_verifiable_chain() -> None:
     table = _ReviewTable()
     _save(table, StructuralVariantReviewUpdate(note="n1", cnv_acmg=_payload("loss", ("2A", 1.0, True))))
-    # 0.30 + 0.15 - 0.45 is a hair below zero and rounds to a -0.0 point total.
+    # 0.30 + 0.15 - 0.45 is a hair below zero: a total of 0, which is stored as 0.0, never -0.0.
     _save(
         table,
         StructuralVariantReviewUpdate(
             note="n2",
-            cnv_acmg=_payload("loss", ("4C", 0.30, True), ("2H", 0.15, True), ("5D", -0.45, True)),
+            cnv_acmg=_payload("loss", ("4C", 0.30, True), ("2H", 0.15, True), ("5B", -0.45, True)),
         ),
     )
     _save(table, StructuralVariantReviewUpdate(cnv_acmg=None))  # clears the scoring: the review is deleted
@@ -842,5 +893,6 @@ def test_the_recorded_events_form_a_verifiable_chain() -> None:
     assert rows[0]["prev_hash"] is None
     assert all(later["prev_hash"] == earlier["row_hash"] for earlier, later in zip(rows, rows[1:]))
     assert verify_chain(rows, cas._clinical_chain_payload).verified
-    # The stored total is -0.0; the audit records 0.0, the value Postgres reads back.
+    # The audit records the total as it is stored and as Postgres reads it back: 0.0.
+    assert rows[2]["after"]["cnv_criteria"][-1] == {"code": "5B", "points": -0.45}
     assert table.audit and math.copysign(1.0, rows[2]["after"]["cnv_point_total"]) == 1.0

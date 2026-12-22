@@ -661,22 +661,22 @@ def test_structural_diff_an_evidence_edit_alone_is_recorded() -> None:
 def test_structural_diff_a_change_to_an_unaccepted_criterion_is_recorded() -> None:
     accepted = ("2A", 1.0, True, None, False)
     event = _cnv_classification_event(
-        _scoring("loss", accepted, ("4D", 0.0, False, None, True), total=1.0, cnv_class="cnv_class_5"),
-        _scoring("loss", accepted, ("4D", -0.45, False, None, False), total=1.0, cnv_class="cnv_class_5"),
+        _scoring("loss", accepted, ("4I", 0.0, False, None, True), total=1.0, cnv_class="cnv_class_5"),
+        _scoring("loss", accepted, ("4I", -0.45, False, None, False), total=1.0, cnv_class="cnv_class_5"),
     )
     assert event["summary"] == (
-        "CNV criteria updated (Pathogenic - class 5): 4D 0 → -0.45 points, no longer suggested"
+        "CNV criteria updated (Pathogenic - class 5): 4I 0 → -0.45 points, no longer suggested"
     )
 
 
 def test_structural_diff_points_moved_between_criteria_are_recorded() -> None:
     # The same total and class, reached with different criteria points.
     event = _cnv_classification_event(
-        _scoring("loss", ("2B", 0.15, True, None, False), ("2H", 0.15, True, None, False), total=0.3, cnv_class="cnv_class_3"),
-        _scoring("loss", ("2B", 0.3, True, None, False), ("2H", 0.0, True, None, False), total=0.3, cnv_class="cnv_class_3"),
+        _scoring("loss", ("2C-2", 0.15, True, None, False), ("4A", 0.15, True, None, False), total=0.3, cnv_class="cnv_class_3"),
+        _scoring("loss", ("2C-2", 0.0, True, None, False), ("4A", 0.3, True, None, False), total=0.3, cnv_class="cnv_class_3"),
     )
     assert event["summary"] == (
-        "CNV criteria updated (VUS - class 3): 2B 0.15 → 0.3 points; 2H 0.15 → 0 points"
+        "CNV criteria updated (VUS - class 3): 2C-2 0.15 → 0 points; 4A 0.15 → 0.3 points"
     )
 
 

@@ -65,7 +65,8 @@ def _normalize_cnv_acmg_payload(
     ``None`` to clear. The client-supplied total is ignored.
 
     Each criterion must be one of the kind's catalogue and listed once, as the dialog sends
-    them (refused with 400 otherwise); its points are kept within the criterion's range.
+    them (refused with 400 otherwise); its points are kept within the criterion's range, and
+    accepted criteria that pass the maximum they share are refused (400).
     Only a save is checked: a stored classification is read back as it was written.
     """
 
@@ -81,7 +82,7 @@ def _normalize_cnv_acmg_payload(
         if not cnv_acmg_points.is_valid_code(kind, code):
             raise HTTPException(status_code=400, detail=f"Unknown CNV criterion: {criterion.code}")
         # The range caps one entry's points; a repeated code would count twice past it
-        # (2B at its 0.90 maximum, sent twice, scores 1.80). The dialog sends each code once.
+        # (4A at its 0.90 maximum, sent twice, scores 1.80). The dialog sends each code once.
         if code in listed:
             raise HTTPException(status_code=400, detail=f"Repeated CNV criterion: {code}")
         listed.add(code)
@@ -93,6 +94,15 @@ def _normalize_cnv_acmg_payload(
                 "evidence": (criterion.evidence or "").strip() or None,
                 "auto_suggested": bool(criterion.auto_suggested),
             }
+        )
+    over = cnv_acmg_points.groups_over_maximum(
+        [(criterion["code"], criterion["points"]) for criterion in normalized_criteria if criterion["accepted"]]
+    )
+    if over:
+        codes, maximum = over[0]
+        raise HTTPException(
+            status_code=400,
+            detail=f"CNV criteria {', '.join(codes)} together count at most {maximum:.2f} points",
         )
     point_total, class_key, class_label = cnv_acmg_points.compute_classification(
         kind, normalized_criteria

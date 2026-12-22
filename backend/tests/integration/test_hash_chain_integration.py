@@ -242,10 +242,10 @@ def test_clinical_audit_chain_survives_account_and_family_deletion() -> None:
 def test_structural_variant_review_saves_are_chained_and_verify() -> None:
     """SV / CNV review saves are on the family's clinical chain: the REAL
     ``upsert_structural_variant_review`` against real Postgres records a ClinGen
-    classification, tag and note edits, a rescoring whose point total rounds to -0.0, a
+    classification, tag and note edits, a rescoring whose points sum to a hair below zero, a
     cleared CNV scoring and the deletion of the review — interleaved with a small-variant
     event on the same family — and the chain still verifies after the JSONB round-trip
-    (Postgres reads a stored -0.0 back as 0, so an unnormalised one would not)."""
+    (Postgres reads a -0.0 back as 0, so a chained total of -0.0 would not)."""
     from backend.app.core.postgres import (
         close_postgres_engine,
         get_postgres_sessionmaker,
@@ -278,10 +278,10 @@ def test_structural_variant_review_saves_are_chained_and_verify() -> None:
         StructuralVariantReviewUpdate(
             classification="Pathogenic - class 5", cnv_acmg=_loss(("2A", 1.0)), **reported
         ),
-        # 0.30 + 0.15 - 0.45 rounds to a -0.0 point total (VUS).
+        # 0.30 + 0.15 - 0.45 is a hair below zero: a total of 0 (VUS), recorded as 0.0.
         StructuralVariantReviewUpdate(
             classification="VUS - class 3",
-            cnv_acmg=_loss(("4C", 0.30), ("2H", 0.15), ("5D", -0.45)),
+            cnv_acmg=_loss(("4C", 0.30), ("2H", 0.15), ("5B", -0.45)),
             **reported,
         ),
         StructuralVariantReviewUpdate(classification="VUS - class 3", cnv_acmg=_loss(), **reported),
@@ -367,7 +367,7 @@ def test_structural_variant_review_saves_are_chained_and_verify() -> None:
             assert rescored["cnv_criteria"] == [
                 {"code": "2H", "points": 0.15},
                 {"code": "4C", "points": 0.3},
-                {"code": "5D", "points": -0.45},
+                {"code": "5B", "points": -0.45},
             ]
             assert sv_rows[4]["summary"] == "CNV classification VUS - class 3 → unclassified"
             assert sv_rows[5]["summary"] == "Classification VUS - class 3 → unclassified"
@@ -430,14 +430,14 @@ def test_criterion_level_changes_are_chained_and_verify() -> None:
         _snv("supporting", replicated, True),  # unchanged
     ]
 
-    def _loss(evidence: str, points_4d: float, suggested_4d: bool) -> StructuralVariantReviewUpdate:
+    def _loss(evidence: str, points_4i: float, suggested_4i: bool) -> StructuralVariantReviewUpdate:
         return StructuralVariantReviewUpdate(
             classification="Pathogenic - class 5",
             cnv_acmg=CnvAcmgClassificationPayload(
                 kind="loss",
                 criteria=[
                     CnvAcmgCriterion(code="2A", points=1.0, accepted=True, evidence=evidence),
-                    CnvAcmgCriterion(code="4D", points=points_4d, accepted=False, auto_suggested=suggested_4d),
+                    CnvAcmgCriterion(code="4I", points=points_4i, accepted=False, auto_suggested=suggested_4i),
                 ],
             ),
         )
@@ -499,7 +499,7 @@ def test_criterion_level_changes_are_chained_and_verify() -> None:
             ]
             assert summaries[5:] == [
                 "CNV criteria updated (Pathogenic - class 5): 2A evidence edited",
-                "CNV criteria updated (Pathogenic - class 5): 4D 0 → -0.45 points, no longer suggested",
+                "CNV criteria updated (Pathogenic - class 5): 4I 0 → -0.45 points, no longer suggested",
             ]
             [ps3] = [c for c in rows[2]["after"]["criteria_detail"] if c["code"] == "PS3"]
             assert ps3["evidence"] == replicated

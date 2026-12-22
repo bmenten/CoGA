@@ -653,7 +653,7 @@ describe('parseSignedReport', () => {
     expect(sv.criteria).toEqual([
       {
         code: '2A',
-        name: 'Complete overlap of an established haploinsufficient (HI) gene/region',
+        name: 'Complete overlap of an established haploinsufficient (HI) gene or genomic region',
         points: 1,
         evidence: 'Covers the HI region.',
       },
@@ -679,7 +679,7 @@ describe('parseSignedReport', () => {
     expect(gain.score).toBeNull();
     expect(gain.pointTotal).toBeNull();
     expect(gain.criteria).toEqual([
-      { code: '2A', name: 'Complete overlap of an established triplosensitive (TS) gene/region', points: 1, evidence: null },
+      { code: '2A', name: 'Complete overlap of an established triplosensitive (TS) gene or genomic region', points: 1, evidence: null },
     ]);
   });
 

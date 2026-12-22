@@ -1935,7 +1935,7 @@ describe('FamilyReportPage', () => {
                 criteria: [
                   { code: '1A', points: 0, accepted: true, evidence: null, auto_suggested: false },
                   { code: '2C-1', points: 0.9, accepted: true, evidence: null, auto_suggested: false },
-                  { code: '4L', points: -0.3, accepted: true, evidence: null, auto_suggested: false },
+                  { code: '4J', points: -0.3, accepted: true, evidence: null, auto_suggested: false },
                 ],
                 point_total: 0.6,
                 classification: 'Uncertain significance - class 3',
@@ -1954,7 +1954,7 @@ describe('FamilyReportPage', () => {
       expect(sv).toHaveTextContent('Uncertain significance - class 3 · +0.60 pts');
       expect(sv).toHaveTextContent('1A0.00 pts');
       expect(sv).toHaveTextContent('2C-1+0.90 pts');
-      expect(sv).toHaveTextContent('4L-0.30 pts');
+      expect(sv).toHaveTextContent('4J-0.30 pts');
       // A small variant's ACMG points are whole and keep their own format.
       const variant = screen.getByRole('heading', { name: '17-43000000-A-G' }).closest('article')!;
       expect(variant).toHaveTextContent('Likely pathogenic - class 4 · 7 pts');

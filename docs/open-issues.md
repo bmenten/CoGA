@@ -48,7 +48,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
 | CLIN-85 | P2 | Call no embryo clear of a parent's homolog that the recorded statuses say may carry the disease: an affected father with a carrier mother (X-linked recessive), an affected parent (recessive), related parents, a child recorded with one parent | developer, owner, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
-| CLIN-17 | P3 | Confirm against Riggs et al. 2020 whether CNV scoring caps section totals | QA | |
+| CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maxima, the unticked suggestions and the rows of which one applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
@@ -68,7 +68,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
@@ -310,6 +310,14 @@ A call reads a homolog that is not the disease haplotype as clear, also where th
 - STRchive's thresholds are the cut-offs as the release states them (owner, 2026-11-16). A count in a gap between its ranges reads by the cut-off below it: between the benign range and the grey zone normal (AR 35, PPP2R2B 33–39, DIP2B 24–138, ZNF713 23–41, FAM193B 51–157), between the grey zone and the pathogenic threshold intermediate (ATXN7 36, PPP2R2B 50, RFC1 201–399, CSNK1E 132–744); ATXN10's grey zone runs to 850, past its pathogenic threshold of 800, which wins.
 - RFC1's count is its first pathogenic motif's (AAGGG): an ACAGG or AAAGG expansion is not counted.
 - Motif orientation differs at nine loci; PABPN1's `GCN` is unchecked against the pipeline's TRGT BED; STRchive tags as TRID aliases name no locus.
+
+### CLIN-17 · The CNV criterion catalogue
+
+- **The catalogue against the paper.** CoGA scores a CNV on the loss and gain tables of Riggs et al. 2020, with the 2021 correction of the loss table's 5H (default 0.15): 40 rows a kind, each with its code, points and range (`cnv_acmg_points.py`; `test_cnv_acmg_points.py` holds a second copy). The tables give no maximum for a whole section. QA checks every row against the published tables.
+- **A row that names several values.** The tables name several values for 4A to 4C (per proband, confirmed or assumed), for 2E of a loss and for 2I of a gain (by PVS1 strength), and 5A, 5D and 5E refer to another row. CoGA holds such a row at a default of 0 within its range; its label names the values or the row to score it as, and the evaluator types the points. A row the tables score per proband, per family or per study (4A to 4E, 4I to 4N) holds the sum over the cases, so its range runs to that evidence's maximum: 4E to 0.30, where one proband counts at most 0.15. QA confirms both readings.
+- **The shared maxima.** The tables print one maximum for 4A–4C together (0.90) and one for 4F–4H together (0.45). CoGA refuses a save whose accepted criteria pass one. ClinGen's teaching material lets an evaluator pass a category maximum with a justification, where no other kind of evidence can be had. The owner and QA decide whether CoGA allows that, and how the justification is recorded.
+- **The unticked suggestions.** A pLI of 0.9 or more is one haploinsufficiency predictor and 2H asks for two or more, so CoGA marks 2H without ticking it; a de novo SV marks 5A at 0 points, without ticking it, as its points depend on the phenotype and on confirmed parentage; an inherited SV suggests nothing in section 5. The owner confirms.
+- **Rows of which one applies.** The three rows of section 3 are tiers of one gene count, 1A and 1B are the two answers to one question, and one segregation count falls in one of 4F to 4H. CoGA saves a classification that accepts two such rows, except 4H with 4F or 4G, which pass the 0.45 they share: a 3B left ticked beside a 3C scores 1.35, where the tables give 0.90, and 4F with 4G scores 0.45, where one count gives at most 0.30. The owner decides whether such a save is refused, as a small variant's criteria that exclude each other are.
 
 ### CLIN-72 · INFO flags
 

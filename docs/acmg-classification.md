@@ -22,18 +22,32 @@ This note covers the implementation.
 | Small-variant dialog | `frontend/src/pages/families/AcmgClassificationModal.tsx`, `AcmgEvidencePanel.tsx`, `AcmgScaleBar.tsx`; `PredictorMark.tsx` and `inSilicoTones.ts` (the in silico dots it shares with the variant card) |
 | Small-variant server scoring | `backend/app/services/acmg_points.py` (codes, strengths, the strengths each criterion takes, `EXCLUSIVE_CRITERIA`, `CAPPED_CRITERIA`, class bands, `vus_tier_for_points`), `small_variant_review_acmg.py` (payload normalisation, evidence snapshot) |
 | The gene's phenotype score in a family | `GET /families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score` in `clickhouse_family_phenotype.py`): the score the phenotype-prioritised ranking gives the gene, for a variant no ranking scored |
-| CNV engine | `frontend/src/lib/cnvAcmg/` (criteria for loss and gain, auto-suggestions, scorer) |
-| CNV dialog | `frontend/src/pages/families/CnvAcmgClassificationModal.tsx`, `CnvScaleBar.tsx` |
-| CNV server scoring | `backend/app/services/cnv_acmg_points.py` (criterion catalogues with allowed point ranges, clamping, class bands), `structural_variant_review_pg.py` |
+| CNV engine | `frontend/src/lib/cnvAcmg/` (`criteria.generated.ts`, the loss and gain tables written from the server's catalogue; auto-suggestions, scorer, the shared maxima) |
+| CNV dialog | `frontend/src/pages/families/CnvAcmgClassificationModal.tsx`, `CnvPointsInput.tsx` (a points field that keeps the text as typed and records the number in range, to two decimals), `CnvScaleBar.tsx` |
+| CNV server scoring | `backend/app/services/cnv_acmg_points.py` (the criterion catalogue: codes, labels, points and allowed ranges per kind, `GROUP_MAXIMA`, points kept in range and to two decimals, class bands), `structural_variant_review_pg.py` (a save refused over a shared maximum); `scripts/generate-cnv-criteria.py` writes the dialog's tables from the catalogue |
 
 The frontend and backend scorers must agree. Each side has its own tests (listed in
-[testing.md](testing.md)); change both together. The criterion tables exist twice: the codes,
-directions, points, `allowedStrengths` and exclusive pairs of `lib/acmg/criteria.ts` are mirrored in
-`acmg_points.py` (`CRITERION_DIRECTION`, `STRENGTH_POINTS`, `ALLOWED_STRENGTHS`,
-`EXCLUSIVE_CRITERIA`, `CAPPED_CRITERIA`), and the loss and
-gain catalogues of `lib/cnvAcmg/criteria.ts` in `cnv_acmg_points.py`.
-`backend/tests/test_acmg_frontend_parity.py` reads the two TypeScript files and fails when a table
-differs.
+[testing.md](testing.md)); change both together. The small-variant criterion tables exist twice:
+the codes, directions, points, `allowedStrengths` and exclusive pairs of `lib/acmg/criteria.ts` are
+mirrored in `acmg_points.py` (`CRITERION_DIRECTION`, `STRENGTH_POINTS`, `ALLOWED_STRENGTHS`,
+`EXCLUSIVE_CRITERIA`, `CAPPED_CRITERIA`). `backend/tests/test_acmg_frontend_parity.py` reads the
+TypeScript file and fails when a table differs.
+
+The CNV catalogue exists once, in `cnv_acmg_points.py`: every row of the published loss and gain
+tables (Riggs et al. 2020, with the 2021 correction of the loss table's 5H) with its code, label,
+default points and range, and the two maxima that several rows share (`GROUP_MAXIMA`: 4A–4C at
+0.90, 4F–4H at 0.45). The tables give no maximum for a whole section. A row's default is the one
+value the table suggests, and 0 where the table names several values or refers to another row; a
+row the table scores per proband, per family or per study holds the sum over the cases, so its
+range runs to that evidence's maximum. Both sides hold a criterion's points to two decimals,
+a half rounded away from zero (`clamp_points`, `cnvPointsInRange`), so a total is the sum of the
+points its criteria show. A suggestion's note (`evidence`) holds what CoGA read from the SV; what
+the criterion asks beyond that (`asks`) is shown under its row and never saved.
+After changing the catalogue,
+run `python scripts/generate-cnv-criteria.py`: it writes `lib/cnvAcmg/criteria.generated.ts`, which
+the dialog and the signed view read. `test_acmg_frontend_parity.py` fails when that
+file is out of date, and `test_cnv_acmg_points.py` holds a second copy of every published value,
+so a point value changes only together with it.
 
 ## Persistence
 
@@ -81,9 +95,10 @@ differs.
 - CNVs: `structural_variant_reviews.cnv_acmg` (JSONB), `cnv_point_total`, `cnv_class` and
   `cnv_evidence_snapshot`. The save reuses
   `PUT /families/{family_id}/structural-variants/{variant_id}/review`. The server refuses a
-  criterion listed twice (`400`; the range caps one entry, and a repeat would count past it),
-  clamps each submitted point value to the criterion's allowed range before summing, and freezes
-  the evidence the classification reads (`build_structural_evidence_snapshot` in
+  criterion listed twice (`400`; the range caps one entry, and a repeat would count past it) and
+  accepted criteria that together pass the maximum they share (`400`, `GROUP_MAXIMA`), keeps each
+  submitted point value within the criterion's allowed range, to two decimals, before summing,
+  and freezes the evidence the classification reads (`build_structural_evidence_snapshot` in
   `backend/app/services/structural_variant_evidence.py`) for the same drift check. The save names
   in `source` the caller of the row the classification was made on: callers that call one event
   under one id share its review, and the frozen evidence is that caller's row. A save that names no
