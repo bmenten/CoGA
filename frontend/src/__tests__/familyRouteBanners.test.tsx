@@ -166,6 +166,19 @@ const PAGE_DATA: Record<string, PageData> = {
     },
   },
   '/families/:familyId/repeat-expansions': { api: { '/families/F1/repeat-expansions': { samples: [], loci: [] } } },
+  '/families/:familyId/gene-coverage': {
+    api: {
+      '/families/F1/gene-coverage': {
+        limits: { assessed_from: 20, not_assessed_below: 10, assessed_profile: null, not_assessed_profile: null },
+        panels: [],
+        missing_panels: [],
+        gene_count: 0,
+        samples: [],
+        without_depth: [],
+        genes: [],
+      },
+    },
+  },
   '/families/:familyId/paraphase': { api: { '/families/F1/paraphase': { samples: [], genes: [] } } },
   '/families/:familyId/mitochondrial-dna': {
     api: {

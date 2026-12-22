@@ -11,6 +11,9 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
+from backend.app.schemas.signed_record import SnapshotGeneCoverage
+from backend.app.services import signed_record_sections
+
 STATEMENT = (
     "This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the "
     "medical sign-off of the patient report happens in the EPD, which refers to this record by "
@@ -930,6 +933,28 @@ SNAPSHOT_BODY: dict[str, Any] = {
             }
         ]
     },
+    "gene_coverage": {
+        "limits": {
+            "assessed_from": 20.0,
+            "not_assessed_below": 10.0,
+            "assessed_profile": "long_read_wgs",
+            "not_assessed_profile": None,
+        },
+        "gene_count": 12,
+        "missing_panels": ["Muscle version 2"],
+        "samples": [
+            {
+                "sample": "PROBAND",
+                "file": "PROBAND.regions.bed.gz",
+                "region_length": 500,
+                "loaded_at": "2026-11-18T09:00:00+00:00",
+                "assessed": 10,
+                "partly": [{"gene": "GENEA", "mean": 21.5, "lowest": 14.0, "measured_percent": 100.0}],
+                "not_assessed": ["GENEB"],
+            }
+        ],
+        "without_depth": ["MOTHER"],
+    },
     "package_intake": {
         "deliveries": [
             {
@@ -1184,6 +1209,18 @@ def record_sections() -> dict[str, Any]:
         },
         "paraphase": {"catalogue": {"regions": 0, "digest": "0" * 64}, "genes": []},
         "coverage_tracks": {"tracks": []},
+        "gene_coverage": {
+            "limits": {
+                "assessed_from": 20.0,
+                "not_assessed_below": 10.0,
+                "assessed_profile": None,
+                "not_assessed_profile": None,
+            },
+            "gene_count": 0,
+            "missing_panels": [],
+            "samples": [],
+            "without_depth": [],
+        },
         "package_intake": {"deliveries": []},
         "pgt_analysis": None,
         "nipt": None,
@@ -1414,6 +1451,17 @@ def sample_qc(**overrides: Any) -> dict[str, Any]:
 
 
 # --- Between the builders' models and the record's JSON -------------------------------------
+
+
+def freeze_no_gene_coverage(monkeypatch: Any) -> None:
+    """The record's gene coverage as a family without a per-gene depth has it, for the tests of
+    the other sections, whose sessions answer none of its queries."""
+    empty = built(SnapshotGeneCoverage, record_sections()["gene_coverage"])
+
+    async def nothing_delivered(*_args: Any) -> SnapshotGeneCoverage:
+        return empty
+
+    monkeypatch.setattr(signed_record_sections, "gene_coverage_record", nothing_delivered)
 
 
 def built(type_: Any, value: Any) -> Any:

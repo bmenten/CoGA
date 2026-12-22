@@ -267,6 +267,7 @@ First the import registers the family and the provenance, then the datasets foll
 | Source of every interval track | `sample_interval_track_sources` | Postgres |
 | `repeats_trgt` (VCF) | `repeat_expansions` | Postgres |
 | `paraphase` (JSON) | `sample_paraphase_results` | Postgres |
+| `qc` with `depth_regions` (mosdepth) | `sample_gene_depths`: per sample and analysis each gene's depth over its exons (chapter 8) | Postgres |
 | `qc`, `alignments` | The sample's metadata (`samples.metadata`); the PGT pipeline's KING table in the family's metadata | Postgres |
 | `haplotypes` | In the family's metadata: the parents' phase corrections (`haplotype_phase_corrections`, replaced on every import) and the PGT pipeline's reading of the haplotype origin (`pipeline_haplotype_origin`, gone when an import brings none) | Postgres |
 | `pipeline_info` | `family_annotation_manifest` and the family's metadata | Postgres |

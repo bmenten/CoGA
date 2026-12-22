@@ -1258,6 +1258,16 @@ export interface FamilyDeletionOut {
   deleted: FamilyDeletionCountsOut;
 }
 
+export interface FamilyGeneCoverageOut {
+  limits: GeneCoverageLimitsOut;
+  panels: string[];
+  missing_panels: string[];
+  gene_count: number;
+  samples: GeneCoverageSampleOut[];
+  without_depth: string[];
+  genes: GeneCoverageGeneOut[];
+}
+
 /**
  * How well one gene's Monarch phenotypes match the family's affected members' present HPO
  * terms: the score the phenotype-prioritised ranking gives the gene (normalised Resnik
@@ -1887,6 +1897,43 @@ export interface GeneAssemblyLocationOut {
   transcript_count: number;
   is_primary: boolean;
   is_family_context: boolean;
+}
+
+/** A gene in one member; without a measured exon base, no depth. */
+export interface GeneCoverageCellOut {
+  sample_id: string;
+  status: "assessed" | "partly" | "not_assessed";
+  mean: number | null;
+  lowest: number | null;
+  measured_percent: number;
+}
+
+export interface GeneCoverageGeneOut {
+  gene: string;
+  samples: GeneCoverageCellOut[];
+  pathogenic_in: string[];
+  other_methods: ("paraphase" | "repeats")[];
+}
+
+/**
+ * The depths, in x, a gene's regions are read against, each with the QC profile that set it
+ * (null: provisional, no profile sets it).
+ */
+export interface GeneCoverageLimitsOut {
+  assessed_from: number;
+  not_assessed_below: number;
+  assessed_profile: string | null;
+  not_assessed_profile: string | null;
+}
+
+/** A member with a per-gene depth, and how many of the genes are of each status. */
+export interface GeneCoverageSampleOut {
+  sample_id: string;
+  file: string;
+  region_length: number;
+  assessed: number;
+  partly: number;
+  not_assessed: number;
 }
 
 /**
@@ -5038,6 +5085,7 @@ export interface ReportSnapshot {
   repeat_expansions: Unavailable | SnapshotRepeatExpansions;
   paraphase: Unavailable | SnapshotParaphase;
   coverage_tracks: Unavailable | SnapshotCoverageTracks;
+  gene_coverage: Unavailable | SnapshotGeneCoverage;
   package_intake: Unavailable | SnapshotPackageIntake;
   pgt_analysis: Unavailable | PgtAnalysisOut | null;
   nipt: Unavailable | SnapshotNipt | null;
@@ -5773,6 +5821,54 @@ export interface SnapshotFindingReviewDrift {
   checked: number;
   drifted_count: number;
   drifted: SnapshotFindingDriftItem[];
+}
+
+/**
+ * How deep each sample was read over the genes of the panels the analysis applied. No sample
+ * where the analysis's package delivered no per-gene depth; no gene where it applied no panel.
+ */
+export interface SnapshotGeneCoverage {
+  limits: SnapshotGeneCoverageLimits;
+  gene_count: number;
+  missing_panels: string[];
+  samples: SnapshotGeneCoverageSample[];
+  without_depth: string[];
+}
+
+/**
+ * A gene partly assessed in a sample: its mean depth over the exons' measured part, the depth
+ * of its shallowest region and that part of the exons, in percent.
+ */
+export interface SnapshotGeneCoverageGene {
+  gene: string;
+  mean: number;
+  lowest: number;
+  measured_percent: number;
+}
+
+/**
+ * The depths (x) the genes were read against, each with the QC profile that set it (null:
+ * provisional).
+ */
+export interface SnapshotGeneCoverageLimits {
+  assessed_from: number;
+  not_assessed_below: number;
+  assessed_profile: string | null;
+  not_assessed_profile: string | null;
+}
+
+/**
+ * A sample's per-gene depth: its file, the median length of the file's regions over exons, how
+ * many genes were assessed, and each that was partly or not.
+ */
+export interface SnapshotGeneCoverageSample {
+  sample: string;
+  file: string;
+  region_length: number;
+  loaded_at: string | null;
+  assessed: number;
+  partly: SnapshotGeneCoverageGene[];
+  not_assessed: string[];
 }
 
 export interface SnapshotGenePanels {

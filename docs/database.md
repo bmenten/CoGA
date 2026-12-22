@@ -513,6 +513,8 @@ erDiagram
     families ||--o{ sample_paraphase_results : "family_id (cascade)"
     samples ||--o{ sample_paraphase_results : "sample_id (cascade)"
     assemblies |o--o{ sample_paraphase_results : "assembly_id (set null)"
+    families ||--o{ sample_gene_depths : "family_id (cascade)"
+    samples ||--o{ sample_gene_depths : "sample_id (cascade)"
     families ||--o{ sample_interval_track_sources : "family_id (cascade)"
     samples ||--o{ sample_interval_track_sources : "sample_id (cascade)"
     assemblies |o--o{ sample_interval_track_sources : "assembly_id (set null)"
@@ -534,6 +536,14 @@ erDiagram
         uuid assembly_id FK
         text gene_symbol
         integer total_cn
+    }
+    sample_gene_depths {
+        uuid sample_id PK "with analysis"
+        text analysis PK
+        uuid family_id FK
+        text filename
+        bigint region_length
+        jsonb genes
     }
     sample_interval_track_sources {
         uuid id PK
@@ -758,6 +768,7 @@ erDiagram
 | `individual_hpo` | per-person HPO terms, each `present`, `absent` or `unknown`. An analyst of the family's project or an admin adds, changes and removes them; a package import brings them in. Each change, an import's too, is a `phenotype` event on the clinical audit trail ([clinical-traceability.md](clinical-traceability.md)) |
 | `repeat_expansions` | TRGT repeat calls per sample |
 | `sample_paraphase_results` | Paraphase copy-number and haplotype results per sample |
+| `sample_gene_depths` | how deep a sample was read over each gene's exons, one row per sample and analysis (`analysis`, the key of the analysis's package record), read at import from the per-region depth of the package's QC (`filename`; `services/gene_depth.py`). `genes` holds, by the gene's symbol, its mean, lowest and highest region depth and its measured and all exon bases, for each gene with a measured base; `region_length` is the median length of the regions that lie over exons. The *Gene coverage* page and the signed record read it against the limits of the QC metric `gene_coverage.region_depth` |
 | `nipt_artifact_variants` | the recurrent-artifact list for monogenic NIPT, per assembly and assay: entries added one by one, imported from the NIPT-M pipeline's recurrent table (as `curated`) or seeded from the cohort (`auto`) (see [monogenic-nipt.md](monogenic-nipt.md) and [data-import.md](data-import.md#the-nipt-artifact-list)) |
 | `sample_interval_track_sources` | one row per sample, track type (`coverage`, `segments`, `apcad`, `apcad_pcf`, `apcad_segregation`, `haplotype`, `target_coverage`), source and file, with its row count; the rows themselves are in ClickHouse. A `haplotype` row's `metadata.pedigree_basis` holds what its blocks were built for besides the genotypes (the index couple, the couple's children in the file, each as its samples, and the samples' sexes), which the PGT analysis compares with the pedigree |
 | `small_variant_reviews` | the classification, ACMG criteria, tags, notes and evidence snapshot of a small variant in a family, in one of its analyses: `analysis` is the family's analysis the review was made in, by its key (`families.metadata.analyses`: one pregnancy's NIPT, `monogenic_nipt:ZW1`), '' for one made while the family held none, one review per family, analysis and variant (the unique indexes lead with the family; the Variant Explorer's read of a page's reviews by `variant_id` across the projects' families uses `idx_small_variant_reviews_variant_id`). `alleles` holds the variant's alleles in their minimal form (`clickhouse_variant_ids.record_alleles`), written with every save: the same for a variant however a VCF writes it, so another family's review of the variant is found by it (`services/earlier_classifications.py`, `idx_small_variant_reviews_alleles`). A reading for an analysis reads its own review of a variant, else the one stored under no analysis the family holds; a save writes the analysis's own, kept empty while it hides such a shared review that holds something (`services/analysis_reviews.py`, [clinical-traceability.md](clinical-traceability.md#reviews-per-analysis)). The classification is free text: the dialogs write the class label in sentence case ("Likely pathogenic - class 4"), and a save stores the class label as sent, trimmed; the filters and the Variant Explorer read a class label whatever its case. A review may hold its class as a class tag (`acmg_class_4`) without the text; the family page, its CSV export and the Variant Explorer then show the tag's class (`review_pg_utils.py::review_class_label`, in the frontend `normalizeReviewClassification`), each CSV export with the classification as stored beside it (*Classification text*), and the classification filters, the family search's and the Explorer's, keep a review, or its compound-het pair review, by the class it shows (`review_shows_class`; in the Explorer's SQL `review_class_label_sql`). A quick tag toggle sends the classification back as stored, so it writes no classification change; the review dialog changes it, with the class tags, only when another class is chosen. `tag_metadata` holds who added each tag and when; `note_updated_by` and `note_updated_at` who wrote the note and when, set exactly when the note is (`small_variant_reviews_note_author_check`): a save that writes or changes the note records itself, one that leaves it as it is keeps them, while `updated_by` and `updated_at` are the review's last save (`review_pg_utils._note_authorship`) |
@@ -1030,7 +1041,7 @@ import marks, QC profile), `family_projects`, `family_members`, `family_indicati
 `family_indication_members`, `samples`,
 `family_relationships`, `family_annotation_manifest`, `family_analysis_gene_panels`,
 `family_package_deliveries` and the `import_deliveries` they name (a folder's `source_change`),
-`repeat_expansions`, `sample_paraphase_results`, `sample_interval_track_sources` (the coverage
+`repeat_expansions`, `sample_paraphase_results`, `sample_gene_depths`, `sample_interval_track_sources` (the coverage
 files), the four review tables (`small_variant_reviews` with its tags, notes, pair reviews and
 ACMG, `structural_variant_reviews`, `repeat_expansion_reviews`, `paraphase_reviews`) and
 `clinical_audit_events` (the gene panels applied) and `family_structure_versions` (the

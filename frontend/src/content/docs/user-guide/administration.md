@@ -162,6 +162,9 @@ page is an administrator's alone.
   segments (gain above, loss below, shortest segment): only their error cut-off is read, by the
   analysis's, the family's and the default profile as above, and until one is set the provisional
   values (+0.35, −0.35, 10 kb) apply. A change applies to the imports made after it.
+  *Gene coverage: depth of an assessed gene* sets when a gene counts as read on the **Gene coverage**
+  page: at or above its warning cut-off it is assessed, below its error cut-off it is not. Until one is
+  set, the provisional 20x and 10x apply. A change shows at once, and in the sign-outs made after it.
 - **Package import** — check, correct and approve the deliveries, and follow their imports (see
   [Case setup and data import](#case-setup)). A superuser imports too; only an administrator
   overwrites an existing family.

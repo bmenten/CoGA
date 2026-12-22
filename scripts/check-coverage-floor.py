@@ -176,6 +176,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the results a worker process keeps, the NIPT analysis among
     # them, served only from equal inputs)
     "backend/app/services/kept_computations.py": 97.0,
+    "backend/app/services/gene_depth.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/mito_heteroplasmy.py": 97.0,
     "backend/app/services/mitochondrial_analysis.py": 90.0,  # (93.0, 2026-11-03)
     "backend/app/services/monarch_semsim.py": 97.0,  # (100.0, 2026-11-03)
@@ -396,6 +397,10 @@ COMBINED_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the alleles that became pathogenic since the sign-out, whose stored
     # calls the smoke job's real ClickHouse reads)
     "backend/app/services/clinvar_new_pathogenic.py": 97.0,
+    # (98 measured locally: the depth of the panels' genes, whose rows and carriers the e2e job's
+    # real Postgres and ClickHouse read)
+    "backend/app/services/gene_coverage.py": 95.0,
+    "backend/app/services/gene_depth_pg.py": 95.0,
     # (100.0 measured locally: the variants in genes linked to a disease since the sign-out, whose
     # search the smoke job's real ClickHouse runs)
     "backend/app/services/new_gene_candidates.py": 97.0,

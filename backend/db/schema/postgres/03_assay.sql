@@ -521,6 +521,29 @@ CREATE INDEX idx_sample_paraphase_results_family_gene ON sample_paraphase_result
 CREATE INDEX idx_sample_paraphase_results_assembly_id ON sample_paraphase_results USING btree (assembly_id) WHERE (assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
+-- sample_gene_depths
+-- ---------------------------------------------------------------------------
+-- A sample's depth over each gene's exons, read at import from the per-region depth its package's
+-- QC delivered (gene_depth): one row per sample and analysis, the key of the analysis's package
+-- record. `genes` holds, by the gene's symbol, its mean, lowest and highest region depth and its
+-- measured and all exon bases, for each gene with a measured base.
+CREATE TABLE sample_gene_depths (
+    sample_id uuid NOT NULL,
+    family_id uuid NOT NULL,
+    analysis text NOT NULL,
+    filename text NOT NULL,
+    -- The median length of the regions that lie over exons.
+    region_length bigint NOT NULL,
+    genes jsonb NOT NULL,
+    uploaded_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+    CONSTRAINT sample_gene_depths_pkey PRIMARY KEY (sample_id, analysis),
+    CONSTRAINT sample_gene_depths_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+    CONSTRAINT sample_gene_depths_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_sample_gene_depths_family_id ON sample_gene_depths USING btree (family_id);
+
+-- ---------------------------------------------------------------------------
 -- nipt_artifact_variants
 -- ---------------------------------------------------------------------------
 CREATE TABLE nipt_artifact_variants (

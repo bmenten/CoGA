@@ -577,6 +577,7 @@ async def _report_snapshot(
         repeat_expansions=sections.repeat_expansions,
         paraphase=sections.paraphase,
         coverage_tracks=sections.coverage_tracks,
+        gene_coverage=sections.gene_coverage,
         package_intake=sections.package_intake,
         pgt_analysis=sections.pgt_analysis,
         nipt=sections.nipt,

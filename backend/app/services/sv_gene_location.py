@@ -186,7 +186,22 @@ def kept_over_exons(location: SvGeneLocation | None) -> bool:
 
 
 # A gene as the module names it: its symbol, else its Ensembl gene ID, else its transcript's ID.
-_GENE_NAME_SQL = "COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id)"
+GENE_NAME_SQL = "COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id)"
+# The order that puts a gene's main transcript first, by the rule the module states.
+MAIN_TRANSCRIPT_ORDER_SQL = """
+        COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["MANE_Select"]'::jsonb DESC,
+        COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["Ensembl_canonical"]'::jsonb DESC,
+        jsonb_array_length(g.exons) DESC,
+        g."end" - g.start DESC,
+        g.gene_id"""
+# A transcript's exons as two columns, ``exon_starts`` and ``exon_ends``.
+EXON_COLUMNS_SQL = """
+        ARRAY(
+            SELECT (exon ->> 'start')::bigint FROM jsonb_array_elements(g.exons) AS exon
+        ) AS exon_starts,
+        ARRAY(
+            SELECT (exon ->> 'end')::bigint FROM jsonb_array_elements(g.exons) AS exon
+        ) AS exon_ends"""
 # The transcripts the module reads: a protein-coding gene's, or, where the reference states no
 # gene types, a curated mRNA's (NM_).
 _READ_TRANSCRIPT_SQL = """jsonb_array_length(g.exons) > 0
@@ -214,21 +229,16 @@ _LONGEST_TRANSCRIPT_SQL = text('SELECT max("end" - start) FROM genes WHERE assem
 _OVERLAPPING_TRANSCRIPTS_SQL = text(
     f"""
     WITH {_LOCUS_SQL}
-    SELECT DISTINCT ON (locus.key, {_GENE_NAME_SQL})
+    SELECT DISTINCT ON (locus.key, {GENE_NAME_SQL})
         locus.key,
         -- A transcript whose gene the reference does not name: its Ensembl gene, else itself.
-        {_GENE_NAME_SQL} AS gene,
+        {GENE_NAME_SQL} AS gene,
         g.gene_id,
         g.chr,
         g.start,
         g.strand,
         COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["MANE_Select"]'::jsonb AS mane_select,
-        ARRAY(
-            SELECT (exon ->> 'start')::bigint FROM jsonb_array_elements(g.exons) AS exon
-        ) AS exon_starts,
-        ARRAY(
-            SELECT (exon ->> 'end')::bigint FROM jsonb_array_elements(g.exons) AS exon
-        ) AS exon_ends
+        {EXON_COLUMNS_SQL}
     FROM locus
     JOIN genes AS g
       ON g.assembly_id = CAST(:assembly_id AS uuid)
@@ -238,12 +248,8 @@ _OVERLAPPING_TRANSCRIPTS_SQL = text(
     WHERE {_READ_TRANSCRIPT_SQL}
     ORDER BY
         locus.key,
-        {_GENE_NAME_SQL},
-        COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["MANE_Select"]'::jsonb DESC,
-        COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["Ensembl_canonical"]'::jsonb DESC,
-        jsonb_array_length(g.exons) DESC,
-        g."end" - g.start DESC,
-        g.gene_id
+        {GENE_NAME_SQL},
+        {MAIN_TRANSCRIPT_ORDER_SQL}
     """
 )
 
@@ -257,7 +263,7 @@ _FLANKING_GENES_SQL = text(
     FROM locus
     CROSS JOIN LATERAL (
         (
-            SELECT 0 AS side, {_GENE_NAME_SQL} AS gene
+            SELECT 0 AS side, {GENE_NAME_SQL} AS gene
             FROM genes AS g
             WHERE g.assembly_id = CAST(:assembly_id AS uuid)
               AND g.chr = locus.chr
@@ -270,7 +276,7 @@ _FLANKING_GENES_SQL = text(
         )
         UNION ALL
         (
-            SELECT 1 AS side, {_GENE_NAME_SQL} AS gene
+            SELECT 1 AS side, {GENE_NAME_SQL} AS gene
             FROM genes AS g
             WHERE g.assembly_id = CAST(:assembly_id AS uuid)
               AND g.chr = locus.chr

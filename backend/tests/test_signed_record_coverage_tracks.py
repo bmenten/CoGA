@@ -51,13 +51,19 @@ from backend.app.services.family_package_common import (
 )
 from backend.tests._query_results import MappingRows as _Result
 from backend.tests._signout_check_fakes import check_against
-from backend.tests._signed_record_fixture import built, json_of, quiet_body
+from backend.tests._signed_record_fixture import built, freeze_no_gene_coverage, json_of, quiet_body
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 FAMILY = "FAM_COV"
 SAMPLES = ("S1", "S2", "S3")
 LOADED = datetime(2026, 10, 20, 8, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The gene coverage's own reads are in e2e/test_e2e_gene_coverage.py."""
+    freeze_no_gene_coverage(monkeypatch)
 
 
 def _uuid(sample_id: str) -> str:

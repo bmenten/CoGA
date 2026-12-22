@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
 import type {
+  FamilyGeneCoverageOut,
   FamilyMitoDNAAnalysisOut,
   FamilyParaphaseTableOut,
   FamilyRepeatExpansionTableOut,
@@ -47,6 +48,8 @@ export interface FamilyDataPresence {
   hasRepeatExpansions: boolean;
   hasParaphase: boolean;
   hasMitoDna: boolean;
+  /** A member with a depth per gene, which is no variant data (`hasAnyVariantData`). */
+  hasGeneCoverage: boolean;
   /**
    * The variant summary summarises the variants to review of every kind: offered when the
    * family has any, or when a check failed.
@@ -127,6 +130,16 @@ export const useFamilyDataPresence = ({
       (await api.get(apiPath`/families/${familyId}/mitochondrial-dna${raw(presenceParams)}`))
         .data as FamilyMitoDNAAnalysisOut,
   });
+  const coverage = useQuery<Pick<FamilyGeneCoverageOut, 'samples'>>({
+    queryKey: ['family', familyId, 'has-data', 'gene-coverage', projectId || null, analysis],
+    enabled,
+    queryFn: async () =>
+      (
+        await api.get(
+          apiPath`/families/${familyId}/gene-coverage${raw(presenceParams)}${raw(analysisSuffix(analysis))}`,
+        )
+      ).data as FamilyGeneCoverageOut,
+  });
 
   const pgt = isPgt(metadata);
 
@@ -147,6 +160,7 @@ export const useFamilyDataPresence = ({
     { query: repeats, name: 'repeat expansions' },
     { query: paraphase, name: 'Paraphase results' },
     { query: mito, name: 'mtDNA data' },
+    { query: coverage, name: 'a depth per gene' },
   ];
   return {
     loaded: enabled && checks.every(({ query }) => query.data !== undefined || query.isError),
@@ -156,6 +170,7 @@ export const useFamilyDataPresence = ({
     hasRepeatExpansions,
     hasParaphase,
     hasMitoDna,
+    hasGeneCoverage: Boolean(coverage.data?.samples?.length) || coverage.isError,
     hasVariantSummary,
     hasAnyVariantData: hasVariantSummary || hasGenotypes,
     failedChecks: checks.filter(({ query }) => query.isError).map(({ name }) => name),

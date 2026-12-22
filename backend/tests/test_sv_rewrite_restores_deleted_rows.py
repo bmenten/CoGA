@@ -224,6 +224,8 @@ class _Postgres:
             return SimpleNamespace(scalar_one_or_none=lambda: {})
         if sql.startswith("UPDATE samples"):
             return SimpleNamespace(rowcount=1)
+        if sql.startswith("DELETE FROM sample_gene_depths"):
+            return SimpleNamespace(rowcount=0)
         if sql.startswith("SELECT") and "FROM families" in sql:
             row = {
                 "family_uuid": "family-uuid",

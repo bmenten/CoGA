@@ -39,6 +39,7 @@ exports[`live report > requests and prints the same for a draft > requests 1`] =
   "/families/F1/repeat-expansions?count_only=true null",
   "/families/F1/paraphase?count_only=true null",
   "/families/F1/mitochondrial-dna?count_only=true null",
+  "/families/F1/gene-coverage?count_only=true null",
   "/families/F1/annotation-manifest null",
   "/genes/profile {"symbol":"GENE1","family_id":"F1"}",
 ]

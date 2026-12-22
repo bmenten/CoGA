@@ -645,9 +645,9 @@ async def clear_analysis_import_records(session: AsyncSession, *, family_uuid: s
     """Take away what an earlier import of ``analysis`` recorded under that analysis's key: its
     run parameters (``families.metadata["pipeline"][analysis]``), each of the family's samples'
     sequencing QC and alignment (``samples.metadata["sequencing_qc"][analysis]``,
-    ``samples.metadata["alignments"][analysis]``) and the signal tracks that name it
-    (``samples.metadata["signal_tracks"]``, each caller's naming its analysis by
-    ``PACKAGE_KEY``). The other analyses' entries are kept.
+    ``samples.metadata["alignments"][analysis]``), their depth per gene (``sample_gene_depths``)
+    and the signal tracks that name it (``samples.metadata["signal_tracks"]``, each caller's
+    naming its analysis by ``PACKAGE_KEY``). The other analyses' entries are kept.
 
     An import of the analysis runs it before its first dataset, after the snapshot a restore
     puts the family back from (family_package_import), so what these hold afterwards is its
@@ -696,6 +696,15 @@ async def clear_analysis_import_records(session: AsyncSession, *, family_uuid: s
             )
             WHERE family_id = CAST(:family_uuid AS uuid)
               AND metadata ? 'signal_tracks'
+            """
+        ),
+        params,
+    )
+    await session.execute(
+        text(
+            """
+            DELETE FROM sample_gene_depths
+            WHERE family_id = CAST(:family_uuid AS uuid) AND analysis = :analysis
             """
         ),
         params,

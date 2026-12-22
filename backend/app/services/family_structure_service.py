@@ -178,6 +178,10 @@ async def _family_postgres_data_counts(
             FROM sample_paraphase_results
             WHERE family_id = CAST(:family_uuid AS uuid)
             UNION ALL
+            SELECT 'gene_depths', COUNT(*)::bigint
+            FROM sample_gene_depths
+            WHERE family_id = CAST(:family_uuid AS uuid)
+            UNION ALL
             SELECT 'small_variant_reviews', COUNT(*)::bigint
             FROM small_variant_reviews
             WHERE family_id = CAST(:family_uuid AS uuid)
@@ -201,6 +205,7 @@ async def _family_postgres_data_counts(
             "structural_variants": 0,
             "repeat_expansions": 0,
             "paraphase": 0,
+            "gene_depths": 0,
             "small_variant_reviews": 0,
             "structural_variant_reviews": 0,
         }
@@ -253,6 +258,7 @@ async def _clear_family_genomic_data(
     for table_name in (
         "repeat_expansions",
         "sample_paraphase_results",
+        "sample_gene_depths",
         "small_variant_reviews",
         "structural_variant_reviews",
     ):

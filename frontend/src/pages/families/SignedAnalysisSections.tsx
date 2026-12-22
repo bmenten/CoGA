@@ -42,6 +42,7 @@ import {
   describeRepeatLocusEvidence,
   describeRepeatThresholds,
 } from './signedRepeatWording';
+import GeneCoverageSection from './SignedGeneCoverageSection';
 import { PgtAnalysisSection } from './SignedPgtSection';
 import { callsOfTheRecord } from './SignedNiptSections';
 import { acknowledgementLine, describeSignedUnfinished } from './SignedFamilyReport';
@@ -327,6 +328,8 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
     </RecordSectionBlock>
 
     <CoverageTracksSection record={record} version={version} />
+
+    <GeneCoverageSection section={record.geneCoverage} version={version} />
 
     <PackageIntakeSection record={record} version={version} />
 

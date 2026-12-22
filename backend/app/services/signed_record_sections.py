@@ -32,6 +32,9 @@ of its own:
   BED what it declared), and the file(s) it was loaded from, from where and when
   (owner decision of 2026-10-20), so it stays traceable which kind of coverage a depth check
   rested on;
+* ``gene_coverage`` — how deep each member with a delivered per-gene depth was read over the
+  genes of the panels the analysis applied: how many genes were assessed, each that was partly or
+  not, and the depths they were read against (``gene_coverage``);
 * ``package_intake`` — per analysis the family was imported for (the monogenic and the
   conventional NIPT of each pregnancy each have their own), the delivered package its last package import came
   from (its run, the SHA-256 of the pipeline's package file, the revision imported and that
@@ -98,6 +101,7 @@ from ..schemas.signed_record import (
     SnapshotCoverageFile,
     SnapshotCoverageTrack,
     SnapshotCoverageTracks,
+    SnapshotGeneCoverage,
     SnapshotGenePanels,
     SnapshotGeneReference,
     SnapshotGeneReferenceSource,
@@ -118,6 +122,7 @@ from .coverage_content import COVERAGE_CONTENT_KEY
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, coverage_track_content
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
+from .gene_coverage import gene_coverage_record
 from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
@@ -186,6 +191,10 @@ PARAPHASE = RecordSection(
 COVERAGE_TRACKS = RecordSection(
     "coverage_tracks", "Coverage tracks", "The coverage tracks could not be read."
 )
+# Every family's: one whose package delivered no per-gene depth holds it without a sample.
+GENE_COVERAGE = RecordSection(
+    "gene_coverage", "Gene coverage", "The depth over the panels' genes could not be read."
+)
 # Every family's: per analysis, the delivered package its data came from, and each correction made
 # to that package in CoGA before its import (import_delivery_revisions): what changed, why, by whom
 # and when. A family not imported from a delivery holds it too, with none.
@@ -222,6 +231,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     REPEAT_EXPANSIONS,
     PARAPHASE,
     COVERAGE_TRACKS,
+    GENE_COVERAGE,
     PACKAGE_INTAKE,
     PGT_ANALYSIS,
     NIPT_RESULTS,
@@ -613,6 +623,7 @@ class RecordSections:
     repeat_expansions: SnapshotRepeatExpansions | Unavailable
     paraphase: SnapshotParaphase | Unavailable
     coverage_tracks: SnapshotCoverageTracks | Unavailable
+    gene_coverage: SnapshotGeneCoverage | Unavailable
     package_intake: SnapshotPackageIntake | Unavailable
     pgt_analysis: PgtAnalysisOut | Unavailable | None
     nipt: SnapshotNipt | Unavailable | None
@@ -640,7 +651,7 @@ async def build_record_sections(
     A sign-out of one of the family's analyses (``scope``, ``signout_scope``) holds that analysis's
     data only: the repeat and Paraphase sections with their calls when they are the analysis's
     (``finding_kinds``, ``finding_kinds_held``) and without a call otherwise, as in the record of
-    a family that holds none, its coverage tracks, its delivery, and the section of its own
+    a family that holds none, its coverage tracks, its per-gene depths, its delivery, and the section of its own
     application."""
     descriptions = await _guarded(
         session,
@@ -688,6 +699,9 @@ async def build_record_sections(
         ),
         coverage_tracks=await _guarded(
             session, COVERAGE_TRACKS.unavailable, lambda: coverage_tracks(session, context, scope)
+        ),
+        gene_coverage=await _guarded(
+            session, GENE_COVERAGE.unavailable, lambda: gene_coverage_record(session, context, scope)
         ),
         package_intake=await _guarded(
             session, PACKAGE_INTAKE.unavailable, lambda: package_intake(session, context, scope)

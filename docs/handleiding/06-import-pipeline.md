@@ -267,6 +267,7 @@ Eerst registreert de import de familie en de herkomst, daarna volgen de datasets
 | Bron van elke interval-track | `sample_interval_track_sources` | Postgres |
 | `repeats_trgt` (VCF) | `repeat_expansions` | Postgres |
 | `paraphase` (JSON) | `sample_paraphase_results` | Postgres |
+| `qc` met `depth_regions` (mosdepth) | `sample_gene_depths`: per sample en analyse de diepte van elk gen over zijn exonen (hoofdstuk 8) | Postgres |
 | `qc`, `alignments` | De metadata van het sample (`samples.metadata`); de KING-tabel van de PGT-pipeline in de metadata van de familie | Postgres |
 | `haplotypes` | In de metadata van de familie: de fasecorrecties van de ouders (`haplotype_phase_corrections`, bij elke import vervangen) en de lezing van de haplotype-oorsprong door de PGT-pipeline (`pipeline_haplotype_origin`, weg als een import er geen meebrengt) | Postgres |
 | `pipeline_info` | `family_annotation_manifest` en de metadata van de familie | Postgres |

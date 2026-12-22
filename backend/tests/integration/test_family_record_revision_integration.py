@@ -104,6 +104,12 @@ _TABLES: dict[str, _Writes] = {
         "UPDATE sample_paraphase_results SET payload = '{\"total_cn\": 2}' WHERE family_id = :fam",
         "DELETE FROM sample_paraphase_results WHERE family_id = :fam",
     ),
+    "sample_gene_depths": _Writes(
+        "INSERT INTO sample_gene_depths (sample_id, family_id, analysis, filename, region_length, genes) "
+        "VALUES (:s1, :fam, 'wgs', 'S1.regions.bed.gz', 500, '{}')",
+        "UPDATE sample_gene_depths SET region_length = 1000 WHERE family_id = :fam",
+        "DELETE FROM sample_gene_depths WHERE family_id = :fam",
+    ),
     "sample_interval_track_sources": _Writes(
         "INSERT INTO sample_interval_track_sources (sample_id, family_id, track_type) VALUES (:s1, :fam, 'coverage')",
         "UPDATE sample_interval_track_sources SET source = 'bed' WHERE family_id = :fam",

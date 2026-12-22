@@ -3,6 +3,7 @@ Structural variants | Filter and review CNVs and other SVs with their genotypes,
 Repeat expansions | Per-sample repeat calls, scored against the STRchive catalogue of disease loci.
 Paraphase | Genes in paralogous or duplicated regions, where standard variant calling is unreliable.
 Mitochondrial DNA | mtDNA variants and large chrM deletions and duplications, each with its heteroplasmy per member, and each sample's mtDNA coverage.
+Gene coverage | Which genes of a panel each member was read deep enough in, so you know where a negative result rules nothing out.
 ```
 
 ### Structural variants
@@ -363,6 +364,31 @@ single-base change that alters the protein of one of the 13 protein-coding genes
 MitImpact, which holds only such changes.
 
 [ACMG classification reference (including the CNV classifier)](/docs/reference/acmg-classification "further-reading")
+
+### Gene coverage
+
+A negative result only means something in a gene that was read deep enough. The **Gene coverage** page
+lists the genes in which a member was not fully assessed, of every panel this analysis applied, or of one
+panel you choose. First come the genes in which someone carries a (likely) pathogenic variant while
+someone was not fully assessed: for a couple, the genes in which a partner's negative result may not be
+one. Tick **Fully assessed genes too** to see the others.
+
+- *Assessed*: every exon base was measured, and every region over the exons reaches the upper depth.
+- *Partly assessed*: anything between. The depth of the shallowest region and the measured part of the
+  exons say why.
+- *Not assessed*: no region over the exons reaches the lower depth, or nothing was measured there.
+
+The page names both depths, and the QC profile each came from. They are *provisional* (20x and 10x) until
+the lab sets them under **Sequencing QC thresholds**.
+
+> **What the depth does not show.** Each depth is a mean over a region the pipeline measured, some hundreds
+> of bases long in a whole genome: a drop within a region does not show. The exons are those of the gene's
+> main transcript, untranslated parts included. A man's one X is not corrected for. A gene CoGA's gene
+> reference does not know counts as not assessed. *Also read by* names the genes Paraphase or the repeat
+> caller reads too, whose result a depth does not judge.
+
+The page shows for the packages whose QC holds a depth per region; a member without one is named. It
+holds no sign-out, but the signed version freezes it.
 
 ### Variant summary
 

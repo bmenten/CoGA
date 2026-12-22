@@ -256,6 +256,13 @@ const SIGNED_SNAPSHOT = {
     clinvar_coga: null
   },
   acknowledged_qc: true,
+  gene_coverage: {
+    limits: { assessed_from: 20, not_assessed_below: 10, assessed_profile: null, not_assessed_profile: null },
+    gene_count: 0,
+    missing_panels: [],
+    samples: [],
+    without_depth: ["FATHER", "MOTHER", "PROBAND"]
+  },
   coverage_tracks: {
     tracks: [
       {
@@ -1301,6 +1308,13 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     clinvar_coga: null
   },
   acknowledged_qc: true,
+  gene_coverage: {
+    limits: { assessed_from: 20, not_assessed_below: 10, assessed_profile: null, not_assessed_profile: null },
+    gene_count: 0,
+    missing_panels: [],
+    samples: [],
+    without_depth: ["FATHER", "MOTHER", "PROBAND"]
+  },
   coverage_tracks: {
     tracks: [
       {

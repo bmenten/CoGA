@@ -413,6 +413,21 @@ describe('FamilyCaseHeader', () => {
     expect(within(actions).getAllByRole('link').map((link) => link.textContent)).toEqual(['Sample QC', 'Report']);
   });
 
+  it('offers the gene coverage of a family whose samples hold a depth per gene, which is no variant data', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url.startsWith('/families/F1/gene-coverage?')) {
+        return Promise.resolve({ data: { samples: [{ sample_id: 'P1' }] } });
+      }
+      if (url.startsWith('/families/F1/small-variants?')) return Promise.resolve({ data: { total: 0 } });
+      if (url.startsWith('/families/F1/repeat-expansions?')) return Promise.resolve({ data: { loci_count: 0 } });
+      return Promise.resolve(answer(url));
+    });
+    renderHeader('report');
+    const nav = await screen.findByRole('navigation', { name: 'Variant analyses' });
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Gene coverage']);
+    expect(within(nav).getByRole('link')).toHaveAttribute('href', '/families/F1/gene-coverage?project_id=p1');
+  });
+
   it('keeps the page it is on in the row even when the check finds no data there', async () => {
     renderHeader('paraphase');
     const nav = await screen.findByRole('navigation', { name: 'Variant analyses' });

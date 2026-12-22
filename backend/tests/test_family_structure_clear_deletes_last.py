@@ -129,6 +129,7 @@ async def test_a_structure_change_deletes_the_familys_clickhouse_data_last_befor
         "delete interval track sources",
         "DELETE FROM repeat_expansions",
         "DELETE FROM sample_paraphase_results",
+        "DELETE FROM sample_gene_depths",
         "DELETE FROM small_variant_reviews",
         "DELETE FROM structural_variant_reviews",
         "update member",

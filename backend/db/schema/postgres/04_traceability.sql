@@ -901,6 +901,10 @@ CREATE TRIGGER sample_paraphase_results_record_change_insert AFTER INSERT ON sam
 CREATE TRIGGER sample_paraphase_results_record_change_update_new AFTER UPDATE ON sample_paraphase_results REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER sample_paraphase_results_record_change_update_old AFTER UPDATE ON sample_paraphase_results REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER sample_paraphase_results_record_change_delete AFTER DELETE ON sample_paraphase_results REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_gene_depths_record_change_insert AFTER INSERT ON sample_gene_depths REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_gene_depths_record_change_update_new AFTER UPDATE ON sample_gene_depths REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_gene_depths_record_change_update_old AFTER UPDATE ON sample_gene_depths REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_gene_depths_record_change_delete AFTER DELETE ON sample_gene_depths REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER sample_interval_track_sources_record_change_insert AFTER INSERT ON sample_interval_track_sources REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER sample_interval_track_sources_record_change_update_new AFTER UPDATE ON sample_interval_track_sources REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER sample_interval_track_sources_record_change_update_old AFTER UPDATE ON sample_interval_track_sources REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

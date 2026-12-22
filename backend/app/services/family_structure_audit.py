@@ -895,7 +895,7 @@ _LATEST_STRUCTURE_VERSION = text(
 )
 
 # What the family holds in Postgres that its deletion takes with it: the reviews, the repeat
-# calls, the Paraphase results, the interval tracks' source rows and the raw files.
+# calls, the Paraphase results, the per-gene depths, the interval tracks' source rows and the raw files.
 _FAMILY_POSTGRES_DATA = text(
     """
     SELECT 'small_variant_reviews' AS kind, COUNT(*)::bigint AS count
@@ -909,6 +909,9 @@ _FAMILY_POSTGRES_DATA = text(
     UNION ALL
     SELECT 'paraphase_results', COUNT(*)::bigint
     FROM sample_paraphase_results WHERE family_id = CAST(:family_uuid AS uuid)
+    UNION ALL
+    SELECT 'gene_depths', COUNT(*)::bigint
+    FROM sample_gene_depths WHERE family_id = CAST(:family_uuid AS uuid)
     UNION ALL
     SELECT 'interval_track_sources', COUNT(*)::bigint
     FROM sample_interval_track_sources WHERE family_id = CAST(:family_uuid AS uuid)

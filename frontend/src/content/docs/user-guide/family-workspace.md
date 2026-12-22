@@ -30,7 +30,8 @@ of them you can work on the case and move between analyses.
   beside the family name, with the analysis imported last shown first.
 
 A row of links at the foot of the header leads to the family's analyses: **Small variants**,
-**Structural variants**, **Repeat expansions**, **Paraphase**, **mtDNA analysis**, **Monogenic NIPT**
+**Structural variants**, **Repeat expansions**, **Paraphase**, **mtDNA analysis**, **Gene coverage**
+(when the package's QC gave a depth per gene), **Monogenic NIPT**
 and, last, **Variant summary** (of all the family's variant data). At the far right of the same row, under
 the pedigree, are the family-level functions: **Sample QC** (when the family has small variants) and
 **Report** (when it has any variant data: small or structural variants, repeat expansions, Paraphase
