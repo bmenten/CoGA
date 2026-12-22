@@ -1064,7 +1064,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
               class="report-criterion-text"
             >
               <strong>
-                Complete overlap of an established haploinsufficient (HI) gene/region
+                Complete overlap of an established haploinsufficient (HI) gene or genomic region
                 .
               </strong>
                Evidence: Covers the HI region.

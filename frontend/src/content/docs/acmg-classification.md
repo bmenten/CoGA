@@ -439,9 +439,20 @@ number is stored for its carriers: check the kind before you score. An SV that c
 opens on gain when it is an insertion and on loss otherwise. A saved classification opens on the kind it
 was saved as.
 
-Each criterion carries a point value, some with an adjustable range, and counts once. On save, the
-server keeps each value within its allowed range, refuses a classification that lists a criterion
-twice, and recomputes the total. Saving also freezes the evidence the pre-selection reads, so the
+Each criterion carries the point value of the published tables (with the 2021 correction), some with
+an adjustable range, and counts once. Some rows open at 0 points, and ticking one scores nothing until
+you enter its points: the rows for which the tables name several values (4A to 4C per confirmed or
+assumed de novo case, 2E of a loss and 2I of a gain by PVS1 strength), the rows that refer to another
+row (5A, 5D, 5E), and the rows the tables themselves start at 0 (4D, 2C-2 of a loss). A row the tables
+score per case, per family or per study (4A to 4E, 4I to 4N) takes the sum over all of them, up to its
+maximum. Points are read to two decimals. A points field shows what it recorded when you leave it,
+and an emptied one keeps the points it had.
+
+Two groups share a maximum: the de novo rows 4A–4C count at most +0.90 together, and the segregation
+rows 4F–4H at most +0.45. The dialog says so beside **Save classification** and does not save while a
+group is over its maximum. On save, the server keeps each value within its allowed range, to two
+decimals, refuses a classification that lists a criterion twice or passes a shared maximum, and
+recomputes the total. Saving also freezes the evidence the pre-selection reads, so the
 report can tell when it changes (see the
 [traceability reference](/docs/reference/clinical-traceability)). An event called by several callers is
 a row per caller, each with its own genes, pLI and inheritance: the classifier reads, and the save
@@ -461,13 +472,20 @@ CoGA pre-selects only what the structural-variant record shows. Everything else 
 | --- | --- |
 | 1A (0) or 1B (−0.60) | The event does, or does not, overlap a protein-coding gene. |
 | Section 3 gene count | For a deletion or duplication: losses 25–34 genes +0.45, 35 or more +0.90; gains 35–49 genes +0.45, 50 or more +0.90. For an inversion, translocation or insertion only the genes a breakpoint disrupts count, so CoGA leaves 3A for you to adjust. |
-| 2H (+0.15) | A loss in a gene with pLI 0.9 or more. |
-| 5B (+0.30) | The SV annotation says de novo (assumed; use 5A if confirmed). |
-| 5F (0) | The SV annotation says inherited. |
 
+CoGA marks two more criteria but leaves them unticked, as the record alone does not meet them.
+The note holds what CoGA read, and what the criterion asks beyond that stands under its row and is
+not saved. If you tick one, add what you found to its note:
+
+| Marked, not ticked | When |
+| --- | --- |
+| 2H (+0.15) | A loss in a gene with pLI 0.9 or more: one haploinsufficiency predictor, where 2H asks for two or more. |
+| 5A (0) | The SV is de novo by the parents' calls. Its points are those of the row of 4A to 4D that fits the phenotype, confirmed or assumed. |
+
+An inherited SV pre-selects nothing in section 5: its row depends on the carrier parent's phenotype.
 The pre-selected criteria start accepted. Untick any that do not fit.
 
 Each kind has its own pre-selection. Switching from loss to gain pre-selects the gain's own section-3
-tier and leaves 2H unticked: none of the loss's criteria, points or notes come along, and the same holds
+tier and leaves 2H unmarked: none of the loss's criteria, points or notes come along, and the same holds
 the other way round. What you change in one kind stays with that kind: switch back and it is as you
 left it; it never appears in the other kind. Only the kind shown when you save is saved.

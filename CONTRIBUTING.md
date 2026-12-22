@@ -51,6 +51,7 @@ Run the gates CI runs. From the repository root, with the backend tools installe
 # backend
 ruff check . && mypy && python scripts/check-mypy-ratchet.py && python -m pytest -q
 python scripts/generate-api-types.py --check
+python scripts/generate-cnv-criteria.py --check
 
 # frontend
 (cd frontend && npm run tsc && npm run lint && npx vitest run)
@@ -91,6 +92,11 @@ The rules these gates enforce, and the ones they cannot:
   A route that answers JSON names its response model, never a bare `dict`, so its answer has
   a generated type. `backend/tests/test_api_response_models.py` lists the routes that answer
   something else, and fails on a new one without a model.
+- **The CNV dialog's criterion tables follow the server's catalogue.** The ClinGen CNV criteria
+  are defined once, in `backend/app/services/cnv_acmg_points.py`. After changing them, run
+  `python scripts/generate-cnv-criteria.py` and commit the regenerated
+  `frontend/src/lib/cnvAcmg/criteria.generated.ts`; never edit that file by hand.
+  `backend/tests/test_acmg_frontend_parity.py` fails when it is out of date.
 - **API paths are encoded.** Build every frontend API path with ``apiPath`…` ``
   (`frontend/src/lib/apiPath.ts`), so an identifier from imported data cannot change which
   endpoint is called. An in-app route that carries an identifier is built with

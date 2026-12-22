@@ -28,7 +28,10 @@ const variant: StructuralVariant = structuralVariant({
 const noop = vi.fn(async () => undefined);
 
 // A 30-gene deletion in a constrained gene. As a loss, 25–34 genes are 3B (+0.45) and the
-// pLI suggests 2H (+0.15); as a gain, 30 genes are 3A (0) and 2H is not suggested.
+// pLI marks 2H, unticked: the criterion asks for two predictors. As a gain, 30 genes are 3A (0)
+// and 2H is not suggested.
+const CONSTRAINED_GENE_NOTE = 'Constrained gene (pLI 0.990).';
+const TWO_PREDICTORS_ASKED = 'The pLI is one haploinsufficiency predictor: 2H asks for two or more.';
 const constrainedDeletion: StructuralVariant = { ...variant, gene_count: 30, gene_pli: 0.99 };
 
 const criterionBox = (code: string) => screen.getByRole('checkbox', { name: new RegExp(`^${code}:`) });
@@ -36,9 +39,9 @@ const criterionRow = (code: string) => criterionBox(code).closest('.cnv-criterio
 
 type SavedCnvScoring = NonNullable<StructuralVariantReviewSavePayload['cnv_acmg']>;
 
-// What the server makes of a saved scoring (cnv_acmg_points, whose catalogues
-// test_acmg_frontend_parity.py holds equal to the dialog's): each criterion of the kind once,
-// its points kept within the criterion's range, the accepted ones summed to two decimals.
+// What the server makes of a saved scoring (cnv_acmg_points, from which the dialog's tables
+// are generated): each criterion of the kind once, its points kept within the criterion's
+// range, the accepted ones summed to two decimals.
 const serverRescoring = (scoring: SavedCnvScoring, catalogue: CnvCriterionDef[]) => {
   const byCode = new Map(catalogue.map((def) => [def.code, def]));
   const total = scoring.criteria
@@ -97,10 +100,12 @@ describe('CnvAcmgClassificationModal', () => {
     );
 
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('gain');
-    // 2H of a loss (haploinsufficiency predictors) is not suggested, so the gain's own 2H
-    // starts unticked and carries no constrained-gene note.
-    expect(screen.getByRole('checkbox', { name: /^2H:/ })).not.toBeChecked();
-    expect(screen.queryByDisplayValue(/supports haploinsufficiency/)).not.toBeInTheDocument();
+    // 2H of a loss (haploinsufficiency predictors) is not suggested: the gain's own 2H is
+    // unmarked, without the constrained-gene note and without what the loss's 2H asks.
+    expect(criterionBox('2H')).not.toBeChecked();
+    expect(within(criterionRow('2H')).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
+    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue('');
+    expect(screen.queryByText(TWO_PREDICTORS_ASKED)).not.toBeInTheDocument();
   });
 
   it('opens a CNV on the copy change the server reads from its copy numbers', () => {
@@ -111,12 +116,12 @@ describe('CnvAcmgClassificationModal', () => {
       <CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'gain' }} onClose={vi.fn()} onSave={noop} />,
     );
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('gain');
-    expect(screen.getByRole('checkbox', { name: /^2H:/ })).not.toBeChecked();
+    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue('');
     unmount();
 
     render(<CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'loss' }} onClose={vi.fn()} onSave={noop} />);
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('loss');
-    expect(screen.getByRole('checkbox', { name: /^2H:/ })).toBeChecked();
+    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
   });
 
   it('opens a saved classification on the kind it was scored as, whatever the copy change', () => {
@@ -142,13 +147,15 @@ describe('CnvAcmgClassificationModal', () => {
         }}
       />,
     );
-    // As a loss: 3B and 2H, with the constrained-gene note.
+    // As a loss: 3B ticked, and 2H marked with the constrained-gene note but not ticked.
     expect(criterionBox('3B')).toBeChecked();
-    expect(criterionBox('2H')).toBeChecked();
-    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(
-      'Constrained gene (pLI 0.990) supports haploinsufficiency.',
-    );
-    expect(screen.getByText('+0.60 pts')).toBeInTheDocument();
+    expect(criterionBox('2H')).not.toBeChecked();
+    expect(within(criterionRow('2H')).getByLabelText('Auto-suggested')).toBeInTheDocument();
+    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
+    // What 2H asks beyond the pLI stands under its row, and under no other.
+    expect(within(criterionRow('2H')).getByText(TWO_PREDICTORS_ASKED)).toBeInTheDocument();
+    expect(screen.getAllByText(TWO_PREDICTORS_ASKED)).toHaveLength(1);
+    expect(screen.getByText('+0.45 pts')).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByRole('combobox'), 'gain');
 
@@ -159,7 +166,9 @@ describe('CnvAcmgClassificationModal', () => {
     );
     expect(criterionBox('3B')).not.toBeChecked();
     expect(criterionBox('2H')).not.toBeChecked();
-    expect(screen.queryByDisplayValue(/supports haploinsufficiency/)).not.toBeInTheDocument();
+    expect(within(criterionRow('2H')).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
+    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue('');
+    expect(screen.queryByText(TWO_PREDICTORS_ASKED)).not.toBeInTheDocument();
     expect(screen.getByText('0.00 pts')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
@@ -204,11 +213,15 @@ describe('CnvAcmgClassificationModal', () => {
 
     await userEvent.selectOptions(screen.getByRole('combobox'), 'loss');
 
-    // As a loss, 40 genes are 3C (35 or more), and the constrained gene suggests 2H.
+    // As a loss, 40 genes are 3C (35 or more), and the constrained gene marks 2H without
+    // ticking it: its +0.15 would make the 3C's Likely pathogenic a Pathogenic by itself.
     expect(criterionBox('3C')).toBeChecked();
     expect(criterionBox('3B')).not.toBeChecked();
-    expect(criterionBox('2H')).toBeChecked();
-    expect(screen.getByText('+1.05 pts')).toBeInTheDocument();
+    expect(criterionBox('2H')).not.toBeChecked();
+    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
+    // What the loss's 2H asks stands under its row once the dialog shows the loss.
+    expect(within(criterionRow('2H')).getByText(TWO_PREDICTORS_ASKED)).toBeInTheDocument();
+    expect(screen.getByText('+0.90 pts')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
 
@@ -216,15 +229,21 @@ describe('CnvAcmgClassificationModal', () => {
     expect(scoring.kind).toBe('loss');
     expect(scoring.criteria.filter((criterion) => criterion.accepted).map((criterion) => criterion.code)).toEqual([
       '1A',
-      '2H',
       '3C',
     ]);
-    expect(scoring.point_total).toBe(1.05);
-    expect(scoring.classification).toBe('Pathogenic - class 5');
+    expect(scoring.criteria.find((criterion) => criterion.code === '2H')).toEqual({
+      code: '2H',
+      points: 0.15,
+      accepted: false,
+      evidence: CONSTRAINED_GENE_NOTE,
+      auto_suggested: true,
+    });
+    expect(scoring.point_total).toBe(0.9);
+    expect(scoring.classification).toBe('Likely pathogenic - class 4');
     expect(serverRescoring(scoring, CNV_LOSS_CRITERIA)).toEqual({
       codes: CNV_LOSS_CRITERIA.map((def) => def.code),
       outOfRange: [],
-      pointTotal: 1.05,
+      pointTotal: 0.9,
     });
   });
 
@@ -239,7 +258,7 @@ describe('CnvAcmgClassificationModal', () => {
         }}
       />,
     );
-    // On loss: reject the suggested 2H, and score 4A with a note.
+    // On loss: tick the suggested 2H, and score 4A with a note.
     await userEvent.click(criterionBox('2H'));
     await userEvent.click(criterionBox('4A'));
     fireEvent.change(within(criterionRow('4A')).getByRole('spinbutton'), { target: { value: '0.45' } });
@@ -258,7 +277,7 @@ describe('CnvAcmgClassificationModal', () => {
 
     // Back on loss, the loss's changes are as they were left, and the gain's 5A is not there.
     await userEvent.selectOptions(screen.getByRole('combobox'), 'loss');
-    expect(criterionBox('2H')).not.toBeChecked();
+    expect(criterionBox('2H')).toBeChecked();
     expect(criterionBox('4A')).toBeChecked();
     expect(within(criterionRow('4A')).getByRole('spinbutton')).toHaveValue(0.45);
     expect(within(criterionRow('4A')).getByPlaceholderText('Note')).toHaveValue('Reported de novo case.');
@@ -269,13 +288,87 @@ describe('CnvAcmgClassificationModal', () => {
     const scoring = saved?.cnv_acmg as SavedCnvScoring;
     expect(scoring.kind).toBe('loss');
     const sent = Object.fromEntries(scoring.criteria.map((criterion) => [criterion.code, criterion]));
-    expect(sent['2H']).toMatchObject({ accepted: false, auto_suggested: true });
+    // A ticked 2H is saved with what CoGA read, not with what the criterion asks beyond it.
+    expect(sent['2H']).toEqual({
+      code: '2H',
+      accepted: true,
+      points: 0.15,
+      evidence: CONSTRAINED_GENE_NOTE,
+      auto_suggested: true,
+    });
+    expect(JSON.stringify(saved)).not.toContain('asks for two');
     expect(sent['4A']).toMatchObject({ accepted: true, points: 0.45, evidence: 'Reported de novo case.' });
     expect(sent['5A']).toMatchObject({ accepted: false });
-    // 1A (0) + 3B (+0.45) + 4A (+0.45).
-    expect(scoring.point_total).toBe(0.9);
-    expect(scoring.classification).toBe('Likely pathogenic - class 4');
-    expect(serverRescoring(scoring, CNV_LOSS_CRITERIA).pointTotal).toBe(0.9);
+    // 1A (0) + 2H (+0.15) + 3B (+0.45) + 4A (+0.45).
+    expect(scoring.point_total).toBe(1.05);
+    expect(scoring.classification).toBe('Pathogenic - class 5');
+    expect(serverRescoring(scoring, CNV_LOSS_CRITERIA).pointTotal).toBe(1.05);
+  });
+
+  it('marks a de novo SV on 5A without ticking it, and suggests nothing for an inherited one', () => {
+    const withInheritance = (inheritance: string) => ({ ...variant, annotation_extra: { inheritance } });
+    const { unmount } = render(
+      <CnvAcmgClassificationModal variant={withInheritance('de_novo')} onClose={vi.fn()} onSave={noop} />,
+    );
+    // Its points depend on the phenotype and on whether parentage is confirmed: the row opens at 0.
+    expect(criterionBox('5A')).not.toBeChecked();
+    expect(within(criterionRow('5A')).getByLabelText('Auto-suggested')).toBeInTheDocument();
+    expect(within(criterionRow('5A')).getByRole('spinbutton')).toHaveValue(0);
+    expect(within(criterionRow('5A')).getByPlaceholderText('Note')).toHaveValue("De novo by the parents' calls.");
+    expect(
+      within(criterionRow('5A')).getByText('Score as the row of 4A to 4D that fits the phenotype, confirmed or assumed.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('0.00 pts')).toBeInTheDocument();
+    unmount();
+
+    render(<CnvAcmgClassificationModal variant={withInheritance('maternal')} onClose={vi.fn()} onSave={noop} />);
+    ['5A', '5B', '5C', '5D', '5E', '5F', '5G', '5H'].forEach((code) => {
+      expect(criterionBox(code)).not.toBeChecked();
+      expect(within(criterionRow(code)).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
+      expect(within(criterionRow(code)).getByPlaceholderText('Note')).toHaveValue('');
+    });
+  });
+
+  it('does not save criteria that pass the maximum they share', async () => {
+    const onSave = vi.fn(async () => undefined);
+    render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={onSave} />);
+    const points = (code: string) => within(criterionRow(code)).getByRole('spinbutton');
+    const save = screen.getByRole('button', { name: /save classification/i });
+    // The section says what its criteria share.
+    expect(screen.getByText('4A–4C count at most +0.90 together.')).toBeInTheDocument();
+    expect(screen.getByText('4F–4H count at most +0.45 together.')).toBeInTheDocument();
+
+    // Two de novo rows of 0.45 each are the maximum, and can be saved.
+    await userEvent.click(criterionBox('4A'));
+    fireEvent.change(points('4A'), { target: { value: '0.45' } });
+    await userEvent.click(criterionBox('4B'));
+    fireEvent.change(points('4B'), { target: { value: '0.45' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+
+    // A third row passes it: the dialog says so beside Save, which names the reason, and does
+    // not save.
+    await userEvent.click(criterionBox('4C'));
+    fireEvent.change(points('4C'), { target: { value: '0.15' } });
+    const reason = '4A–4C count at most +0.90 together: lower their points or untick one before you save.';
+    expect(screen.getByRole('alert')).toHaveTextContent(reason);
+    expect(save).toBeDisabled();
+    // The button names the reason itself, as it does for a reader.
+    expect(save).toHaveAccessibleDescription(reason);
+    fireEvent.click(save);
+    expect(onSave).not.toHaveBeenCalled();
+
+    // Unticked, the row counts for nothing.
+    await userEvent.click(criterionBox('4C'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+    expect(save).not.toHaveAttribute('title');
+
+    // The segregation rows are fixed: 5–6 and 7 or more together pass their 0.45.
+    await userEvent.click(criterionBox('4G'));
+    await userEvent.click(criterionBox('4H'));
+    expect(screen.getByRole('alert')).toHaveTextContent('4F–4H count at most +0.45 together');
+    expect(save).toBeDisabled();
   });
 
   it('replaces the review’s ACMG class tags with the class it saves, keeping its other tags', async () => {
@@ -363,6 +456,80 @@ describe('CnvAcmgClassificationModal', () => {
     expect(saved?.source).toBeNull();
   });
 
+  it('records the points as they are typed, key by key', async () => {
+    let saved: StructuralVariantReviewSavePayload | undefined;
+    render(
+      <CnvAcmgClassificationModal
+        variant={variant}
+        onClose={vi.fn()}
+        onSave={async (payload) => {
+          saved = payload;
+        }}
+      />,
+    );
+    const points = (code: string) => within(criterionRow(code)).getByRole('spinbutton');
+    const type = async (code: string, text: string) => {
+      await userEvent.clear(points(code));
+      await userEvent.type(points(code), text);
+    };
+
+    // 2C-1 takes +0.45 to +1.00. A field that put every key in range would turn the "0" of
+    // 0.60 into 0.45 and record 0.456.
+    await type('2C-1', '0.60');
+    expect(points('2C-1')).toHaveValue(0.6);
+    // A lone minus sign is not a value yet: 5A (−0.30 to +0.45) and 4D (−0.30 to 0) keep it.
+    await type('5A', '-0.30');
+    await type('4D', '-0.15');
+    await type('4C', '0.10');
+    // More than two decimals are read to two; a value outside the range is put in it.
+    await type('2D-4', '0.985');
+    await type('2C-2', '3');
+    // An emptied field keeps the value it had, also when it is emptied key by key: the "0" that
+    // 0.9 and 0.3 pass on the way is not the evaluator's value (2C-1 would record +0.45, 4M 0).
+    await userEvent.clear(points('4E'));
+    await userEvent.click(points('2D-2'));
+    await userEvent.keyboard('{End}{Backspace}{Backspace}{Backspace}');
+    expect(points('2D-2')).toHaveValue(null);
+    await userEvent.click(points('4M'));
+    await userEvent.keyboard('{End}{Backspace}{Backspace}{Backspace}');
+    await userEvent.tab();
+
+    // On leaving, each field shows what was recorded.
+    expect(points('5A')).toHaveValue(-0.3);
+    expect(points('4D')).toHaveValue(-0.15);
+    expect(points('4C')).toHaveValue(0.1);
+    expect(points('2D-4')).toHaveValue(0.98);
+    expect(points('2C-2')).toHaveValue(0.45);
+    expect(points('4E')).toHaveValue(0.1);
+    expect(points('2D-2')).toHaveValue(0.9);
+    expect(points('4M')).toHaveValue(0.3);
+
+    await userEvent.click(criterionBox('2D-4'));
+    await userEvent.click(criterionBox('5A'));
+    // 1A (0) + 3A (0) + 2D-4 (+0.98) + 5A (−0.30): the total is the sum of what the rows show.
+    expect(screen.getByText('+0.68 pts')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
+    const scoring = saved?.cnv_acmg as SavedCnvScoring;
+    const sent = Object.fromEntries(scoring.criteria.map((criterion) => [criterion.code, criterion.points]));
+    expect([sent['2C-1'], sent['5A'], sent['4D'], sent['4C'], sent['2D-4'], sent['2C-2'], sent['4E']]).toEqual([
+      0.6, -0.3, -0.15, 0.1, 0.98, 0.45, 0.1,
+    ]);
+    expect([sent['2D-2'], sent['4M']]).toEqual([0.9, 0.3]);
+    expect(scoring.point_total).toBe(0.68);
+    expect(serverRescoring(scoring, CNV_LOSS_CRITERIA)).toMatchObject({ outOfRange: [], pointTotal: 0.68 });
+  });
+
+  it('shows a kind its own points after a switch, whatever was typed in the other', async () => {
+    render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
+    const points = (code: string) => within(criterionRow(code)).getByRole('spinbutton');
+    // Typed and not left: the loss's 4E holds +0.25, the gain's its own default.
+    fireEvent.change(points('4E'), { target: { value: '0.25' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'gain' } });
+    expect(points('4E')).toHaveValue(0.1);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'loss' } });
+    expect(points('4E')).toHaveValue(0.25);
+  });
+
   it('writes the criteria ranges and the point total in one format, to two decimals', () => {
     render(
       <CnvAcmgClassificationModal
@@ -386,8 +553,8 @@ describe('CnvAcmgClassificationModal', () => {
     // Each criterion's allowed range, on its points field, carries the same two decimals.
     expect(screen.getByTitle('fixed +1.00')).toBeInTheDocument(); // 2A
     expect(screen.getByTitle('fixed -0.60')).toBeInTheDocument(); // 1B
-    expect(screen.getByTitle('allowed -0.45 … +0.90')).toBeInTheDocument(); // 2E
-    expect(screen.getAllByTitle('fixed 0.00').length).toBeGreaterThan(0); // 1A, 2G, 3A, 5F
+    expect(screen.getByTitle('allowed +0.45 … +0.90')).toBeInTheDocument(); // 2D-2
+    expect(screen.getAllByTitle('fixed 0.00').length).toBeGreaterThan(0); // 1A, 2B, 2G, 3A, 5F
   });
 
   it('warns before an unreadable stored CNV classification is overwritten', () => {

@@ -254,7 +254,8 @@ pull request updates this list only when it adds clinical behaviour that no area
     second-hit index.
   - An SV's inheritance in a child (de novo, maternal, paternal, both parents) read from the
     parents' NeedlR calls, a no-call with no supporting read as not found, never from NeedlR's
-    own label: the SV inheritance filter, ranking, report sentence and CNV 5B/5F read it.
+    own label: the SV inheritance filter, ranking, report sentence and the CNV classification's
+    de novo suggestion read it.
   - Expanded carrier screening keeps the genes in which both partners carry a variant and, on
     chrX outside the pseudo-autosomal regions, either partner's variant on its own (never a
     mitochondrial variant). Its preset reads rare high- or moderate-impact variants with the
@@ -303,6 +304,12 @@ pull request updates this list only when it adds clinical behaviour that no area
     score 3 for a gain, each with the share of it the SV covers; none for an SV that changes no
     copy, and no answer on an assembly without a clinical CNV knowledgebase; a region held twice
     (recurrent and dosage-curated) named once. The CNV classification does not read them.
+  - The CNV classification: every criterion at the points and range of the published loss and
+    gain tables (Riggs et al. 2020, with its 2021 correction), its points held to two decimals,
+    so a total is the sum of its criteria; a classification over the maximum the de novo rows
+    (4A–4C, 0.90) or the segregation rows (4F–4H, 0.45) share refused; 1A or 1B and the
+    section 3 gene count ticked, 2H (one predictor) and a de novo SV's 5A marked, not ticked,
+    nothing suggested in section 5 for an inherited SV.
   - Two events on one position are two SVs, by an order of the events, in an upload as in a
     NeedlR import. NeedlR calls are stored one SV per event, named by its coordinates as an
     uploaded call is; two calls under one record ID are never one SV; each sample keeps its own
