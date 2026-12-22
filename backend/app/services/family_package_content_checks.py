@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..schemas import FamilyImportValidationIssue
 from .annotation_table_parser import vep_table_fields
+from .family_analysis_types import WHOLE_GENOME_ANALYSIS_TYPES
 from .family_package_common import UNREADABLE_FILE_ERRORS, _issue, _package_path_or_none, package_text_handle
 from .family_package_dataset_check import DatasetCheck
 from .variant_annotation_parser import SPLICEAI_COMBINED_FIELD, annotation_field_names
@@ -31,9 +32,6 @@ _ANNOTATED_ANALYSES = frozenset(
         "monogenic_nipt",
     }
 )
-# The analyses of a whole genome, whose callsets hold a variant on every chromosome; a panel's or
-# an enriched region's need not.
-_WHOLE_GENOME_ANALYSES = frozenset({"long_read_wgs", "short_read_wgs"})
 _CALLSET_NAMES = {"snv": "SNV", "sv_needlr": "NeedlR"}
 # Y is left out: a woman's callset has no variant there.
 _CHROMOSOMES_EXPECTED = (*(str(number) for number in range(1, 23)), "X")
@@ -161,6 +159,6 @@ def content_warnings(check: DatasetCheck) -> list[FamilyImportValidationIssue]:
     warnings: list[FamilyImportValidationIssue] = []
     if check.dataset_type == "snv" and check.analysis_type in _ANNOTATED_ANALYSES:
         warnings.extend(_missing_annotation_warnings(check))
-    if check.dataset_type in _CALLSET_NAMES and check.analysis_type in _WHOLE_GENOME_ANALYSES:
+    if check.dataset_type in _CALLSET_NAMES and check.analysis_type in WHOLE_GENOME_ANALYSIS_TYPES:
         warnings.extend(_absent_chromosome_warnings(check))
     return warnings

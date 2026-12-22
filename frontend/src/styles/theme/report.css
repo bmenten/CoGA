@@ -312,6 +312,76 @@
   border-radius: 0.25rem;
 }
 
+/* Depth per chromosome (FamilyChromosomeDepthPanel): 24 narrow columns beside each other, so a
+   chromosome that stands out is seen across the samples. */
+.data-table-shell .depth-table {
+  width: auto;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.depth-table th,
+.depth-table td {
+  padding: 0.1875rem 0.25rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.depth-table th[scope='row'] {
+  text-align: left;
+}
+
+.depth-plot-frame {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.depth-plot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: var(--color-surface);
+}
+
+.depth-plot text {
+  fill: var(--color-text-muted);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.depth-plot .depth-plot-axis {
+  font-size: var(--fs-xs);
+}
+
+.depth-plot-grid {
+  stroke: var(--color-border);
+  stroke-opacity: 0.55;
+}
+
+.depth-plot-guide {
+  stroke: var(--color-text-muted);
+  stroke-dasharray: 4 3;
+  stroke-opacity: 0.6;
+}
+
+.depth-plot-point path {
+  fill: var(--color-surface);
+  stroke: var(--color-text);
+  stroke-width: 1.5px;
+}
+
+.depth-plot .depth-plot-label {
+  fill: var(--color-text);
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
 .report-paragraph {
   margin: 0;
   font-size: var(--fs-sm);

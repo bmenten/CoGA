@@ -3,9 +3,23 @@
 // limits, and any other metric with its value as frozen. `signedReportRecord.ts` reads the checks.
 
 import type { SnapshotQcMetric } from '../../lib/apiSchema.generated';
-import type { QcStatus } from '../../lib/apiTypes';
+import type { ApiSampleIntegrityRelatednessCheck, QcStatus } from '../../lib/apiTypes';
 import { formatQcLimit, formatQcMetricValue } from '../../lib/qcMetricValue';
 import { QC_STATUS_LABEL } from '../../lib/qcStatus';
+
+/**
+ * A relatedness check's message, with the PGT pipeline's own kinship of the pair when its package
+ * held one: a value no check judges, and how it differs from CoGA's when it does.
+ */
+export const relatednessMessage = ({
+  message,
+  pipeline_kinship: pipeline,
+}: Pick<ApiSampleIntegrityRelatednessCheck, 'message' | 'pipeline_kinship'>): string =>
+  !pipeline
+    ? message
+    : `${message} ${
+        pipeline.note ?? `The PGT pipeline's KING: kinship ${pipeline.kinship.toFixed(3)} (${pipeline.degree}).`
+      }`;
 
 /** A QC verdict in the words the Sample QC page uses. */
 export const qcStatusLabel = (status: string | null): string =>

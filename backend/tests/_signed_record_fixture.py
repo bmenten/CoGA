@@ -614,6 +614,13 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "kinship": 0.25,
                 "ibs0_rate": 0.0,
                 "informative_sites": 20000,
+                "pipeline_kinship": {
+                    "kinship": 0.24,
+                    "ibs0_rate": 0.0002,
+                    "sites": 5000,
+                    "degree": "first-degree",
+                    "note": None,
+                },
                 "status": "pass",
                 "message": "Parent, as expected.",
             }
@@ -1377,6 +1384,7 @@ def relatedness_check(sample_a: str, sample_b: str, **overrides: Any) -> dict[st
         "informative_sites": 1000,
         "status": "pass",
         "message": "",
+        "pipeline_kinship": None,
         **overrides,
     }
 

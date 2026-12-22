@@ -1518,6 +1518,8 @@ async def test_qc_import_records_each_samples_qc_and_the_familys_kinship(
     assert recorded[INDEX]["depth"] == {"mean_depth": 1.0}
     assert len(family_qc) == 1
     assert family_qc[0]["files"]["kinship"] == f"king/{FAMILY}.kin0"
+    # Under the analysis of its package, as the samples' QC.
+    assert family_qc[0]["analysis"] == "unspecified"
     assert [(pair["sample_a"], pair["sample_b"]) for pair in family_qc[0]["kinship"]] == [
         (INDEX, FATHER),
         (INDEX, MOTHER),

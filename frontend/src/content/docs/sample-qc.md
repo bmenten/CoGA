@@ -330,6 +330,13 @@ look second or third degree, a recorded cousin who looks unrelated, or a pair wi
 sites). The legend reads a duplicate as
 *Duplicate / same individual / MZ twin*.
 
+In a PGT family whose package holds the pipeline's kinship table (`king/<family>.kin0`), a cell also
+shows **KING φ**, the pipeline's own estimate of the pair. No check judges it: the status is that of
+CoGA's reading. Where the two place the pair in a different degree, the cell shows **≠** and a note
+under the matrix gives both values. The two may read other sites, so a pair near a cut-off can fall on
+either side of it by chance; a clear gap between the values is worth a look at the files. The signed
+report holds both values and the note.
+
 **NIPT cards.** For a cfDNA family the page adds *Paternity*, *Fetal sex* and *cfDNA category QC*
 cards, and the parent-sex rows appear in the per-sample table.
 
@@ -356,6 +363,24 @@ its analysis. A value without a cut-off is shown, not judged (*Not run*); the te
 names those measures. These are not sample-integrity checks: they do not change the sample's ring,
 its status or the page's overall verdict, and do not stop sign-out. The signed report of an analysis
 records every value of that analysis with its verdict.
+
+**Depth per chromosome.** For each sample with the mosdepth summary of a whole genome (long- or
+short-read), a table shows the mean depth of chromosomes 1 to 22, X and Y over the **median of the
+sample's autosomes**: about 1 for two copies, 1.5 for three, 0.5 for one. A colour marks how far a value
+lies from 1, blue below and orange above; hover a value for the depth itself. A targeted analysis is
+left out: its depths follow the targets, not the copies.
+
+A plot sets each sample's X against its Y, with the recorded sex as its symbol. One X with one Y lies at
+half an autosome on X; two X's lie at 1, with next to nothing on Y. Y reads lower than its copies,
+because no read maps to a large part of it.
+
+- No check judges these values, they do not change the verdict, and the signed report does not hold
+  them. A chromosome that stands out is for the supervisor and the lab director to weigh.
+- A depth is a mean over the chromosome: a mosaic or a partial gain or loss moves it less than a whole
+  copy, and a balanced rearrangement not at all. It is no aneuploidy test, and an even row does not
+  exclude one.
+- The table can show a sex-chromosome finding nobody asked for (a single X, an extra X or Y). Handle it
+  as the lab handles any other incidental finding.
 
 ---
 

@@ -16,6 +16,8 @@ ClickHouse, on a gene reference of six synthetic genes, and through the API this
   limits and with the profile that set them, and a check matches;
 * imports the package again without the mother's regions: the check names the gene coverage as
   changed, and the page names her as without a depth per gene;
+* reads the depth of each chromosome from the child's mosdepth summary, over the median of the
+  autosomes (REQ-QC-010);
 * answers a panel CoGA does not hold, and a family outside the caller's projects, 404.
 
 Everything runs in one event loop, with an in-process ``httpx.ASGITransport`` client (see
@@ -65,6 +67,13 @@ WINDOWS = {
     "MOTHER": [(1_000_000, 25), (1_010_000, 25), (1_020_000, 25), (1_030_000, 9), (1_040_000, 12), (1_060_000, 1)],
 }
 
+# The child's depth per chromosome: 30x over the autosomes, 45x over chr21, one X and one Y.
+_SUMMARY = "chrom\tlength\tbases\tmean\tmin\tmax\n" + "".join(
+    f"{chrom}\t1000\t{int(depth * 1000)}\t{depth}\t0\t100\n"
+    for chrom, depth in [*((f"chr{number}", 30.0) for number in range(1, 21)), ("chr21", 45.0), ("chr22", 30.0),
+                         ("chrX", 15.0), ("chrY", 7.5), ("total", 30.0)]
+)
+
 VCF_HEADER = [
     "##fileformat=VCFv4.2",
     "##DeepVariant_version=1.6.1",
@@ -105,6 +114,8 @@ def _package(root: Path, family_id: str, samples: dict[str, str], *, with_region
     for role, sample in samples.items():
         stats = write_file(root, f"qc/nanoplot/{sample}NanoStats.txt", "General summary:\nMean read length: 9000.0\n")
         lines += [f"      {sample}:", f"        read_stats: {stats}"]
+        if role == "CHILD":
+            lines.append(f"        depth_summary: {write_file(root, f'qc/depth/{sample}.mosdepth.summary.txt', _SUMMARY)}")
         if role in with_regions:
             rows = "".join(f"chr21\t{start}\t{start + 500}\t{depth}\n" for start, depth in WINDOWS[role])
             name = f"qc/depth/{sample}/{sample}.regions.bed.gz"
@@ -250,6 +261,8 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
         r["check_after_import"] = capture(await ac.get(f"{family}/report/sign-out-check"))
         await read("after_import")
 
+        r["depth"] = capture(await ac.get(f"/api/families/{family_id}/qc/chromosome-depth"))
+        r["depth_of_no_family"] = capture(await ac.get(f"/api/families/{family_id}_X/qc/chromosome-depth"))
         await read("no_such_panel", panel_id=str(uuid4()))
         await read("no_uuid", panel_id="not-a-uuid")
         r["no_such_family"] = capture(await ac.get(f"/api/families/{family_id}_X/gene-coverage"))
@@ -399,6 +412,15 @@ def test_an_import_without_a_members_regions_takes_the_earlier_ones_away(run: di
     body = ok_json(run, "after_import")
     assert [sample["sample_id"] for sample in body["samples"]] == [run["samples"]["CHILD"]]
     assert body["without_depth"] == [run["samples"]["MOTHER"]]
+
+
+def test_the_depth_of_each_chromosome_is_read_over_the_median_autosome(run: dict[str, Any]) -> None:
+    [child] = ok_json(run, "depth")["samples"]
+    assert (child["sample_id"], child["analysis"], child["autosome_depth"]) == (run["samples"]["CHILD"], ANALYSIS, 30.0)
+    ratios = {row["chromosome"]: row["ratio"] for row in child["chromosomes"]}
+    assert len(ratios) == 24
+    assert (ratios["1"], ratios["21"], ratios["X"], ratios["Y"]) == (1.0, 1.5, 0.5, 0.25)
+    assert run["responses"]["depth_of_no_family"]["status"] == 404
 
 
 def test_a_panel_or_a_family_coga_does_not_show_the_caller_is_unknown(run: dict[str, Any]) -> None:

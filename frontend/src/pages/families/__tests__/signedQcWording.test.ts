@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SIGNED_COVERAGE_METRIC } from '../../../test/signedAnalysisFixture';
-import { describeBreachedMetric, describeSignedQcMetric } from '../signedQcWording';
+import { describeBreachedMetric, describeSignedQcMetric, relatednessMessage } from '../signedQcWording';
 
 // A sequencing-QC metric as the signed view words it: outside its cut-offs with its value and
 // limits, as the members table's QC chip writes them; any other as its value.
@@ -51,5 +51,19 @@ describe('the QC metrics as worded', () => {
         verdict: 'skip',
       }),
     ).toBe('Allele drop-out (ADO) 17.5%');
+  });
+});
+
+describe('a relatedness check beside the PGT pipeline’s kinship', () => {
+  const pipeline = { kinship: 0.24, ibs0_rate: 0.0002, sites: 5000, degree: 'first-degree', note: null };
+
+  it('gives the pipeline’s value, or how it differs from CoGA’s', () => {
+    expect(relatednessMessage({ message: 'As recorded.', pipeline_kinship: null })).toBe('As recorded.');
+    expect(relatednessMessage({ message: 'As recorded.', pipeline_kinship: pipeline })).toBe(
+      "As recorded. The PGT pipeline's KING: kinship 0.240 (first-degree).",
+    );
+    expect(
+      relatednessMessage({ message: 'As recorded.', pipeline_kinship: { ...pipeline, note: 'They differ.' } }),
+    ).toBe('As recorded. They differ.');
   });
 });

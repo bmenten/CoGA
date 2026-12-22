@@ -638,7 +638,8 @@ It shows what the record holds (section 4):
   read as depth in its words (*Coverage tracks not read as depth: …*). Another family's record has no
   NIPT results, and the page says nothing of them;
 - the evidence drift, the Sample QC, the sequencing QC and the import state at sign-out, with any
-  acknowledgement and its reason. The sequencing QC is listed per analysis, named when the record
+  acknowledgement and its reason. The Sample QC holds the PGT pipeline's own kinship of a pair beside
+  CoGA's, with a note where they differ in degree. The sequencing QC is listed per analysis, named when the record
   holds several, with the profiles its cut-offs came from;
 - in the footer, with the report code: the versions it was signed with, the reference-data releases and
   the coverage tracks on one line (*Coverage tracks as signed: S1 coverage BED (package) — read depth;

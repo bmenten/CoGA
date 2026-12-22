@@ -400,6 +400,7 @@ from .pgt import (
     PgtWindowOut,
 )
 from .sample_integrity import (
+    SampleIntegrityPipelineKinshipOut,
     SampleIntegritySexCheckOut,
     SampleIntegrityRelatednessCheckOut,
     SampleIntegrityMendelianCheckOut,
@@ -832,6 +833,7 @@ __all__ = [
     "ChromosomeSizeOut",
     "BlacklistRegionOut",
     "SegmentalDuplicationOut",
+    "SampleIntegrityPipelineKinshipOut",
     "SampleIntegritySexCheckOut",
     "SampleIntegrityRelatednessCheckOut",
     "SampleIntegrityMendelianCheckOut",

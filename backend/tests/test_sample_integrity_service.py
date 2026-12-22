@@ -8,6 +8,7 @@ import itertools
 import logging
 import random
 import types
+from dataclasses import replace
 
 import pytest
 from clickhouse_connect.driver.exceptions import DatabaseError
@@ -1265,6 +1266,25 @@ def test_service_reads_sibling_embryos_as_siblings_from_sites_across_the_genome(
     assert all(c.status == "pass" for c in report.mendelian_checks)
     assert all(c.status == "pass" for c in report.sex_checks)
     assert report.overall_status == "pass"
+
+
+def test_the_pipelines_kinship_stands_beside_the_reports_own_and_is_judged_by_no_check(monkeypatch) -> None:
+    def served(metadata: dict | None):
+        _patch(monkeypatch, swap_child=False, metadata=metadata)
+        return asyncio.run(
+            sample_integrity_service.get_family_sample_integrity_qc(session=_Session(), family_id="FAM1", user=None)
+        )
+
+    pair = {"sample_a": "CHILD", "sample_b": "FATHER", "kinship": 0.01, "n_snp": 5000, "het_het": 0.02, "ibs0": 0.02}
+    plain = served(None)
+    beside = served({"pipeline_qc": {"analysis": "unspecified", "kinship": [pair]}})
+    [check] = [check for check in beside.relatedness_checks if check.pipeline_kinship is not None]
+    assert {check.sample_a, check.sample_b} == {"CHILD", "FATHER"}
+    assert check.pipeline_kinship.degree == "unrelated" and check.pipeline_kinship.note is not None
+    # The rest of the report is what it is without the table, and the kept report took no value.
+    assert (beside.overall_status, beside.notes) == (plain.overall_status, plain.notes)
+    assert [replace(check, pipeline_kinship=None) for check in beside.relatedness_checks] == plain.relatedness_checks
+    assert all(check.pipeline_kinship is None for check in served(None).relatedness_checks)
 
 
 def test_service_sexes_a_per_sample_nipt_callset_from_its_allele_depths(monkeypatch) -> None:

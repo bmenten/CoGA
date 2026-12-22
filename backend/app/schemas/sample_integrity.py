@@ -17,6 +17,17 @@ class SampleIntegritySexCheckOut(BaseModel):
     message: str
 
 
+class SampleIntegrityPipelineKinshipOut(BaseModel):
+    """The PGT pipeline's own KING estimate of a pair, beside CoGA's; no check judges it.
+    ``note`` is set when it places the pair in another degree than CoGA does."""
+
+    kinship: float
+    ibs0_rate: Optional[float]
+    sites: Optional[int]
+    degree: str
+    note: Optional[str]
+
+
 class SampleIntegrityRelatednessCheckOut(BaseModel):
     """KING-robust relatedness for a sample pair vs the pedigree's assertion."""
 
@@ -29,6 +40,7 @@ class SampleIntegrityRelatednessCheckOut(BaseModel):
     informative_sites: int
     status: str
     message: str
+    pipeline_kinship: Optional[SampleIntegrityPipelineKinshipOut] = None
 
 
 class SampleIntegrityMendelianCheckOut(BaseModel):
