@@ -162,8 +162,8 @@ band. The number of
 copies is the one the caller states; a QDNAseq or WisecondorX segment's is read from its log2 ratio,
 shown beside the code, and written as a range (`x1~2`) where the ratio lies between two whole numbers,
 as a mosaic does; another call's is read from its genotype. Where the carriers differ, or no number
-can be read, the code gives the bands and coordinates without one. The code is not in the signed
-version, which holds the cytoband, the locus and each sample's copy number it follows from.
+can be read, the code gives the bands and coordinates without one. The live report, the signed version
+and the CSV (*ISCN*) carry the code as the card shows it, to copy into the EPD report.
 
 The genes are those the SV overlaps by the assembly's transcripts (see *Gene location* under
 [Structural variants, repeats, Paraphase and mtDNA](#specialised-analyses)), ranked, and the first one

@@ -67,6 +67,7 @@ _COLUMNS = [
     "Gene location",
     "Exons or introns",
     "Cytoband",
+    "ISCN",
     "Inheritance",
     "Control AF",
     "Population AF",

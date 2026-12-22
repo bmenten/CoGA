@@ -339,6 +339,15 @@ def test_the_family_exports_write_the_class_shown_and_the_text_as_stored() -> No
     assert _family_sv_export_cell(bare, "classification_text") == ""
 
 
+def test_the_sv_export_writes_the_iscn_code_beside_the_bands() -> None:
+    # The code as the card names it, whole; nothing for an SV that changes no copy.
+    labels = [label for _field, label in _FAMILY_SV_EXPORT_COLUMNS]
+    assert labels[labels.index("Cytoband") + 1] == "ISCN"
+    deletion = _sv_variant().model_copy(update={"iscn": "seq[GRCh38] 1p36.33(1000_5000)x1"})
+    assert _family_sv_export_cell(deletion, "iscn") == "seq[GRCh38] 1p36.33(1000_5000)x1"
+    assert _family_sv_export_cell(_sv_variant(), "iscn") == ""
+
+
 def test_the_explorer_export_writes_the_class_shown_and_its_text() -> None:
     # The Explorer row carries the class shown (the most severe its reviews show) and the
     # text of the review that shows it; the export writes both, each in its column.
