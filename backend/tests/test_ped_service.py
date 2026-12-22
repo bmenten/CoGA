@@ -257,6 +257,28 @@ async def test_create_family_inserts_samples_one_by_one_for_returning_ids() -> N
 
 
 @pytest.mark.asyncio
+async def test_create_family_refuses_a_parent_cycle_before_anything_is_written() -> None:
+    # PROBAND's father is FATHER1, whose father is PROBAND: every way a family is made ends
+    # here (PED upload, Family Builder, package), so none stores a cycle.
+    session = _RecordingSession()
+
+    with pytest.raises(HTTPException) as exc:
+        await ped_service._create_family(
+            session,
+            family_id="demo_family",
+            pedigree="demo pedigree",
+            members=[
+                {"sample_id": "PROBAND", "sex": "male", "role": "proband", "clinical_status": "affected", "father_id": "FATHER1"},
+                {"sample_id": "FATHER1", "sex": "male", "role": "father", "clinical_status": "unknown", "father_id": "PROBAND"},
+            ],
+            project_id=None,
+        )
+
+    assert (exc.value.status_code, exc.value.detail) == (400, "Parent-child relationships contain a cycle near PROBAND")
+    assert session.calls == []
+
+
+@pytest.mark.asyncio
 async def test_create_family_records_its_first_structure_version_and_pedigree_event() -> None:
     # The new family's pedigree is version 1 of its chained structure versions and the
     # first event of its clinical audit trail, both under the family's own ID.

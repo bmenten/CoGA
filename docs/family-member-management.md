@@ -142,7 +142,8 @@ old ID of one it renames (400).
 - A family keeps at least one active member and at most one active proband.
 - Relationships must name active members. A child has at most two parents, at most one
   father and one mother. Parent-child links cannot form a cycle, and no one is their own
-  parent. Duplicate couples are refused.
+  parent; a new family is refused both too, whichever way it is made (a PED upload, the
+  Family Builder, a package import). Duplicate couples are refused.
 - A link of unknown degree (`relationships.relatives`: a `member` and the member it is
   `related_to`) joins two different members once, and never two the family already links as
   parent and child or as a couple. A structure update without `relatives` keeps the family's

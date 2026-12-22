@@ -181,7 +181,7 @@ A save that sets or changes the classification, or adds *Report*, freezes the ca
 The sample QC detects swapped samples or a wrong pedigree (`TF-06`, hazard H4, severity S5). The gate blocks in two cases:
 
 1. a **failure found** (the overall status is `fail`);
-2. a **check that could not run** for a relationship the pedigree claims (parent–child, siblings, two samples of the same person, the NIPT line, or the sex of a sample without a kinship anchor). A swap can show up as *missing* data, and that must not be signed out silently.
+2. a **check that could not run** for a relationship the pedigree claims (parent–child, siblings, a second- or third-degree relative, a relative of unknown degree, two samples of the same person, the NIPT line, or the sex of a sample without a kinship anchor: a third-degree relative or a relative of unknown degree is no anchor). A swap can show up as *missing* data, and that must not be signed out silently.
 
 If the gate blocks and it has not been acknowledged, `409` follows with the findings. The report page asks for the reason in a separate dialog; it is frozen next to the QC verdict.
 

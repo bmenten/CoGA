@@ -387,7 +387,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     claims it, the others shown *outside the validated claim*; the ccnv tracks drawn with the
     lines where a fetal trisomy and monosomy lie at the fetal fraction.
   - The Sample QC read from sites across every autosome, so sibling embryos read as siblings,
-    and its sex check from chrX outside the pseudo-autosomal regions.
+    and its sex check from chrX outside the pseudo-autosomal regions; each pair compared with
+    the relationship the recorded parents give it, to the third degree, and a member linked by
+    `related_to=` as a relative of unknown degree.
 - **Data integrity**
   - Package imports:
     - the long-read layout;

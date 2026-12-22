@@ -161,10 +161,10 @@ async def _ensure_family_from_ped(
         members = _package_members(bundle)
         relationships = _package_relationships(bundle, members)
         # Imported here: family_structure_service imports this module.
-        from .family_structure_service import refuse_package_same_individual_conflicts
+        from .family_structure_service import refuse_new_family_conflicts
 
         try:
-            refuse_package_same_individual_conflicts(members, relationships)
+            refuse_new_family_conflicts(members, relationships)
         except HTTPException as refused:
             raise ImportRefused(f"The package's members cannot be the family's pedigree: {refused.detail}") from None
         await ped_service._create_family(
