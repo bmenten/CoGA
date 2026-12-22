@@ -90,6 +90,30 @@ async def _rows() -> list[tuple[str, bool]]:
     return [(str(sample_id), bool(active)) for sample_id, active in rows]
 
 
+async def _donor_rows_refused() -> list[str]:
+    """The constraint that refuses each row the schema does not take: a donor stated under another
+    model than XLR, or without one, and a donor that is neither the egg's nor the sperm's."""
+    from sqlalchemy.exc import IntegrityError
+
+    from backend.app.core.postgres import get_postgres_sessionmaker
+
+    refused: list[str] = []
+    for model, donor in (("AR", "egg"), (None, "sperm"), ("XLR", "embryo")):
+        async with get_postgres_sessionmaker()() as session:
+            with pytest.raises(IntegrityError) as error:
+                await session.execute(
+                    text(
+                        "UPDATE family_indications SET inheritance_model = :model, clear_donor = :donor "
+                        "WHERE position = 2 AND family_id = (SELECT id FROM families WHERE family_id = :family_id)"
+                    ),
+                    {"model": model, "donor": donor, "family_id": PED_FAMILY},
+                )
+            refused.append(
+                next(name for name in ("clear_donor_model_check", "clear_donor_check") if name in str(error.value.orig))
+            )
+    return refused
+
+
 def _saved(family: dict[str, Any]) -> dict[str, Any]:
     """The family's indications as the editor saves them unchanged (``heldEntry``)."""
     keys = ("sample_id", "clinical_status", "carrier_status", "carrier_type", "pgt_role")
@@ -101,6 +125,7 @@ def _saved(family: dict[str, Any]) -> dict[str, Any]:
                 "label": indication["label"],
                 "roi_query": indication["roi_query"],
                 "inheritance_model": indication["inheritance_model"],
+                "clear_donor": indication["clear_donor"],
                 "members": [{key: member[key] for key in keys} for member in indication["members"]],
             }
             for indication in family["indications"]
@@ -193,6 +218,17 @@ async def _collect() -> dict[str, Any]:
         ped_indications = f"/api/families/{PED_FAMILY}/indications"
         out["unconfirmed"] = capture(await ac.put(ped_indications, json=added))
         out["confirmed"] = capture(await ac.put(ped_indications, json={**added, "first_indication_confirmed": True}))
+
+        # The second disorder tested for with an egg donor: stated under the wrong model, then under XLR.
+        now = _saved(out["confirmed"]["json"])
+        for name, model in (("donor_refused", "AR"), ("donor", "XLR")):
+            second = {**now["indications"][1], "inheritance_model": model, "clear_donor": "egg"}
+            out[name] = capture(
+                await ac.put(ped_indications, json={**now, "indications": [now["indications"][0], second]})
+            )
+        out["donor_read"] = capture(await ac.get(f"/api/families/{PED_FAMILY}"))["json"]["indications"]
+        out["donor_trail"] = capture(await ac.get(f"/api/families/{PED_FAMILY}/clinical-audit", params={"limit": 50}))
+        out["rows_refused"] = await _donor_rows_refused()
     return out
 
 
@@ -253,3 +289,22 @@ def test_a_second_indication_needs_the_confirmation_of_indication_1_s_statuses(s
     assert first["members"] == read["members"]
     assert any(member["clinical_status"] == "affected" for member in first["members"])
     assert (second["label"], second["members"]) == ("Disorder B", [])
+
+
+def test_the_donor_an_indication_states_is_saved_read_back_and_on_the_audit_trail(snap: dict[str, Any]) -> None:
+    assert snap["donor_refused"]["status"] == 400, snap["donor_refused"]["text"]
+    assert snap["donor_refused"]["json"]["detail"] == "Only an XLR indication states a donor's status"
+    assert snap["donor"]["status"] == 200, snap["donor"]["text"]
+    assert [item["clear_donor"] for item in snap["donor_read"]] == [None, "egg"]
+    assert snap["donor_read"] == snap["donor"]["json"]["indications"]
+    # The trail holds the statement as it was and as it is.
+    (stated,) = [
+        event for event in snap["donor_trail"]["json"]["events"]
+        if event["action"] == "family_indications_set"
+        and event["after"]["indications"][-1].get("clear_donor") == "egg"
+    ]
+    assert stated["before"]["indications"][-1]["clear_donor"] is None
+
+
+def test_the_database_takes_a_donor_only_where_a_call_reads_it(snap: dict[str, Any]) -> None:
+    assert snap["rows_refused"] == ["clear_donor_model_check", "clear_donor_model_check", "clear_donor_check"]
