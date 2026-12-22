@@ -10,10 +10,11 @@
  *
  *   - recombinationNearRoi: a haplotype block boundary (crossover) falls inside or very close
  *     to the ROI, so the embryo's haplotype changes across the locus and the call is uncertain;
- *   - uninformative: no call can be made — either the analysis could not resolve a disease
- *     haplotype at the ROI (no informative markers / greyed lineage), or the embryo's own
- *     haplotype does not cover the ROI on the parental side the call needs (missing data is
- *     never read as "does not carry the risk haplotype");
+ *   - uninformative, noCallReason: no call can be made — either the analysis could not resolve
+ *     the disease haplotype at the ROI (no informative markers / greyed lineage) or, for a
+ *     recessive disorder, both parents' ones, or the embryo's own haplotype does not cover the ROI
+ *     on the parental side the call needs (missing data is never read as "does not carry the risk
+ *     haplotype"), or the blocks are outdated;
  *   - sexDependent: X-linked recessive, the embryo's sex is not recorded and its call would
  *     differ between a son and a daughter, so the call assumes neither sex;
  *   - phaseCorrectionsNearRoi: a parent's phase switch the blocks undid lies inside or close
@@ -21,14 +22,16 @@
  *     parent's phase switched is known only to within the children's switches, so the call
  *     across the locus is less certain, and an embryo's own crossover there may be hidden;
  *   - qcVerdict: the embryo's phasing QC at the ROI checked against the thresholds
- *     (backend/app/services/pgt_embryo_qc.py). A QC that does not meet them, or that was not
- *     counted, is a warning beside the call: the call stands and the analyst decides;
+ *     (backend/app/services/pgt_embryo_qc.py). A QC that does not meet them is a warning beside the
+ *     call: the call stands and the analyst decides. Without a counted QC no call is made;
  *   - mixedHomologs: the embryo's markers at the ROI mix both homologs of a parent the call
  *     reads, as where it carries both (a trisomy), which its blocks cannot show: it is not
  *     called (uninformative);
  *   - markersOffBlock: the embryo's markers near the ROI name another homolog of a parent the
- *     call reads than its block there, which may then be read wrong: it is not called either.
- *     These two are the QC measures that change a call (`qcGateWarnings`);
+ *     call reads than its block there, which may then be read wrong: it is not called either;
+ *   - sidesWithoutMarkers: the embryo has no marker at all on a side the call reads, so nothing
+ *     bears out its block there: it is not called either. These three are the QC measures that
+ *     change a call (`qcGateWarnings`);
  *   - diseaseHaplotypeWithheld: a member the disease haplotype is read from fails one of them,
  *     on a side the haplotype rests on: none is resolved, and no embryo is called at that
  *     indication (`diseaseHaplotypeWithheldWarning`).
@@ -55,11 +58,11 @@ export interface EmbryoClassification {
   state: HaplotypeRiskState;
   /** A crossover falls inside/near the ROI — the call across the locus is uncertain. */
   recombinationNearRoi: boolean;
-  /** No call can be made at the ROI (see `roiNotCovered` for which reason). */
+  /** No call can be made at the ROI. */
   uninformative: boolean;
-  /** Uninformative because this embryo's own haplotype does not cover the ROI on a parental
-   * side the call needs (missing data), not because no disease haplotype was resolved. */
-  roiNotCovered: boolean;
+  /** Why the haplotype blocks read at the ROI give no call, whatever the embryo's QC there
+   * (`noCallReason`); null where they give one. */
+  noCallReason: string | null;
   /** X-linked recessive with the sex not recorded: the call a son and a daughter would each get,
    * when they differ. The state is then Affected / at risk, or uninformative. */
   sexDependent: HaplotypeRiskAssessment['sexDependent'];
@@ -69,15 +72,15 @@ export interface EmbryoClassification {
   qcVerdict: PgtEmbryoQcVerdictOut | null;
   /** Why no QC was counted at the ROI, for a verdict of `not_counted`. */
   qcNotCountedReason: string;
-  /** The haplotype blocks were built for another pedigree or other sexes: every
-   * embryo is uninformative until the phased genotypes are imported again. */
-  blocksOutdated: boolean;
   /** The parental sides whose markers at the ROI mix both of that parent's homologs: the
    * embryo may carry both (a trisomy), which its blocks cannot show, so it is not called. */
   mixedHomologs: SideDiscordance[];
   /** The parental sides whose markers near the ROI name another homolog than the embryo's
    * block there: the block may be read wrong at the ROI, so it is not called. */
   markersOffBlock: SideDiscordance[];
+  /** The parental sides the call reads without a single marker at the ROI or its flanks: nothing
+   * bears out the embryo's block there, so it is not called. */
+  sidesWithoutMarkers: PgtParentSide[];
   /** The discordance above which a side's markers are read as mixing both homologs, or as off
    * the embryo's block. */
   maxMarkerDiscordance: number | null;
@@ -120,10 +123,37 @@ export const gatedSides = (
         };
   });
 
+const parent = (side: PgtParentSide): string => (side === 'paternal' ? "the father's" : "the mother's");
+
 /** Why the embryos are uninformative while their haplotype blocks are outdated, in
  * the words the family page and the signed record share. */
 export const BLOCKS_OUTDATED_WARNING =
   "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.";
+
+/**
+ * Why the haplotype blocks read at the ROI give an uninformative embryo no call, whatever its QC
+ * there, in the words the family page and the signed record share; null where they give one and
+ * the QC or an unrecorded sex is in the way.
+ */
+export const noCallReason = (
+  embryo: Pick<PgtEmbryoOut, 'call' | 'roi_not_covered'>,
+  indication: Pick<PgtIndicationOut, 'disease_haplotype_resolved' | 'disease_haplotypes'>,
+  analysis: Pick<PgtAnalysisOut, 'inputs'>,
+): string | null => {
+  if (embryo.call !== 'uninformative') return null;
+  if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
+  if (embryo.roi_not_covered) {
+    return "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.";
+  }
+  if (!indication.disease_haplotype_resolved) {
+    return 'No disease haplotype could be resolved at the ROI (uninformative markers).';
+  }
+  const recessive = indication.disease_haplotypes.filter(({ kind }) => kind.startsWith('recessive-'));
+  const sides = new Set(recessive.map(({ origin }) => origin));
+  return sides.size === 1
+    ? `A disease haplotype was resolved at the ROI on ${parent([...sides][0])} side only, and a recessive call needs both parents', so no call can be made.`
+    : null;
+};
 
 /**
  * What an indication lacks for its embryos to be called, in the words the family page and the
@@ -169,16 +199,16 @@ export const embryoClassificationsAt = (
                 state: embryo.call,
                 recombinationNearRoi: embryo.recombinations.length > 0,
                 uninformative: embryo.call === 'uninformative' || !indication.disease_haplotype_resolved,
-                roiNotCovered: embryo.roi_not_covered,
+                noCallReason: noCallReason(embryo, indication, analysis),
                 sexDependent: embryo.sex_dependent
                   ? { ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female }
                   : null,
                 phaseCorrectionsNearRoi: indication.phase_corrections,
                 qcVerdict: embryo.qc_verdict ?? null,
                 qcNotCountedReason: qcNotCountedReason(indication.markers_truncated),
-                blocksOutdated: analysis.inputs.blocks_outdated ?? false,
                 mixedHomologs: gatedSides(embryo, 'mixed_homologs'),
                 markersOffBlock: gatedSides(embryo, 'markers_off_block'),
+                sidesWithoutMarkers: embryo.sides_without_markers,
                 maxMarkerDiscordance,
                 diseaseHaplotypeWithheld,
               },
@@ -267,29 +297,31 @@ export const describeQcSides = (sides: PgtEmbryoQcVerdictOut['sides']): string =
   return "markers not checked: the call reads neither parent's side";
 };
 
+/** The warning on an embryo whose phasing QC at the ROI was not counted, and why: it is not called. */
+export const qcNotCountedWarning = (reason: string): string =>
+  `The phasing QC at the ROI was not counted (${reason}), so nothing checks a call there and none is ` +
+  'made. Review the ROI markers.';
+
 /**
  * The family page's warning beside an embryo's call when its phasing QC at the ROI does not
- * meet its thresholds, or was not counted; null when it meets them. The call stands either
- * way: the warning tells the analyst to check it.
+ * meet its thresholds, or was not counted; null when it meets them. A call the thresholds warn of
+ * stands: the warning tells the analyst to check it. An uninformative embryo has none to stand.
  */
-export const qcVerdictWarning = (verdict: PgtEmbryoQcVerdictOut | null, notCountedReason: string): string | null => {
-  if (!verdict) return null;
-  if (verdict.status === 'not_counted') {
-    return (
-      `The phasing QC at the ROI was not counted (${notCountedReason}), so this call was not checked ` +
-      'against the QC thresholds. Review the ROI markers.'
-    );
-  }
-  if (verdict.status !== 'warning' || !verdict.findings.length) return null;
+export const qcVerdictWarning = ({
+  qcVerdict: verdict,
+  qcNotCountedReason: notCountedReason,
+  uninformative,
+}: Pick<EmbryoClassification, 'qcVerdict' | 'qcNotCountedReason' | 'uninformative'>): string | null => {
+  if (verdict?.status === 'not_counted') return qcNotCountedWarning(notCountedReason);
+  if (verdict?.status !== 'warning' || !verdict.findings.length) return null;
   return (
     `The phasing QC at the ROI does not meet its thresholds: ${describeQcFindings(verdict)}. ` +
-    'The call stands: review the ROI markers before relying on it.'
+    (uninformative ? 'Review the ROI markers.' : 'The call stands: review the ROI markers before relying on it.')
   );
 };
 
 /** Whose sides a QC gate names ("the mother's"), and each side's share of its markers off. */
 const describeGatedSides = (sides: SideDiscordance[]): { whose: string; measured: string } => {
-  const parent = (side: PgtParentSide): string => (side === 'paternal' ? "the father's" : "the mother's");
   const measured = sides
     .filter((entry) => entry.discordance !== null && entry.markers !== null)
     .map(
@@ -319,6 +351,11 @@ const markersOffBlockFinding = (whoseMarkers: string, off: SideDiscordance[], ma
   return `${whoseMarkers} markers near the ROI disagree with its haplotype block on ${whose} side${off.length > 1 ? 's' : ''}${detail}`;
 };
 
+/** Who has no marker on a side its haplotype block is read on: "This embryo has no marker on the
+ * mother's side at the ROI or its flanks". */
+const noMarkersFinding = (who: string, sides: PgtParentSide[]): string =>
+  `${who} has no marker on ${sides.map(parent).join(' or ')} side at the ROI or its flanks`;
+
 /**
  * Why an embryo whose markers at the ROI mix both homologs of a parent is not called, in the
  * words the family page and the signed record share: "This embryo's markers at the ROI mix both
@@ -341,6 +378,15 @@ export const markersOffBlockWarning = (off: SideDiscordance[], maximum: number |
   'the block may name the wrong homolog at the ROI, so no call is made. Read its phased markers at the ROI.';
 
 /**
+ * Why an embryo without a marker on a side the call reads is not called, in the words the family
+ * page and the signed record share: "This embryo has no marker on the mother's side at the ROI or
+ * its flanks: …".
+ */
+export const noMarkersWarning = (sides: PgtParentSide[]): string =>
+  `${noMarkersFinding('This embryo', sides)}: ` +
+  'nothing there bears out its haplotype block, so no call is made. Check that the phased genotypes hold this embryo and its parents at the ROI.';
+
+/**
  * Why an indication resolved no disease haplotype, in the words the family page, the haplotype
  * tracks and the signed record share, when a member it is read from fails a QC gate at the ROI on
  * a side it rests on (`gated_members`, backend/app/services/pgt_analysis.py): "No disease
@@ -354,9 +400,11 @@ export const diseaseHaplotypeWithheldWarning = (analysis: PgtAnalysisOut, indica
   const findings = gated.flatMap((member) => {
     const mixed = gatedSides(member, 'mixed_homologs');
     const off = gatedSides(member, 'markers_off_block');
+    const none = member.sides_without_markers;
     return [
       ...(mixed.length ? [mixedHomologsFinding(`${member.sample}'s`, mixed, maximum)] : []),
       ...(off.length ? [markersOffBlockFinding(`${member.sample}'s`, off, maximum)] : []),
+      ...(none.length ? [noMarkersFinding(member.sample, none)] : []),
     ];
   });
   return (
@@ -368,10 +416,14 @@ export const diseaseHaplotypeWithheldWarning = (analysis: PgtAnalysisOut, indica
 
 /** The warnings of the QC gates that leave an embryo uncalled at an indication, if any. */
 export const qcGateWarnings = (
-  embryo: Pick<EmbryoClassification, 'mixedHomologs' | 'markersOffBlock' | 'maxMarkerDiscordance'>,
+  embryo: Pick<
+    EmbryoClassification,
+    'mixedHomologs' | 'markersOffBlock' | 'sidesWithoutMarkers' | 'maxMarkerDiscordance'
+  >,
 ): string[] => [
   ...(embryo.mixedHomologs.length ? [mixedHomologsWarning(embryo.mixedHomologs, embryo.maxMarkerDiscordance)] : []),
   ...(embryo.markersOffBlock.length ? [markersOffBlockWarning(embryo.markersOffBlock, embryo.maxMarkerDiscordance)] : []),
+  ...(embryo.sidesWithoutMarkers.length ? [noMarkersWarning(embryo.sidesWithoutMarkers)] : []),
 ];
 
 /** The family page's warnings for an embryo its phasing QC at the ROI leaves uncalled, as the
@@ -380,13 +432,17 @@ export const qcGateWarnings = (
 export const qcHoldWarnings = (
   embryo: Pick<
     EmbryoClassification,
-    'mixedHomologs' | 'markersOffBlock' | 'maxMarkerDiscordance' | 'qcVerdict' | 'qcNotCountedReason'
+    | 'mixedHomologs'
+    | 'markersOffBlock'
+    | 'sidesWithoutMarkers'
+    | 'maxMarkerDiscordance'
+    | 'qcVerdict'
+    | 'qcNotCountedReason'
   >,
-): string[] => {
-  const notCounted =
-    embryo.qcVerdict?.status === 'not_counted' ? qcVerdictWarning(embryo.qcVerdict, embryo.qcNotCountedReason) : null;
-  return [...qcGateWarnings(embryo), ...(notCounted ? [notCounted] : [])];
-};
+): string[] => [
+  ...qcGateWarnings(embryo),
+  ...(embryo.qcVerdict?.status === 'not_counted' ? [qcNotCountedWarning(embryo.qcNotCountedReason)] : []),
+];
 
 /** The warning on an embryo whose call depends on its unrecorded sex: both calls. */
 export const sexUnknownWarning = ({ ifMale, ifFemale }: SexDependentCalls): string => {

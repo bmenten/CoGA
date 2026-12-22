@@ -661,7 +661,7 @@ analysis at each of the family's indications, the object the family page reads i
     from `family_members`), and the disease haplotype(s) found at the ROI (side, homolog, kind) or
     that none was;
   - the members the disease haplotype is read from whose markers at the ROI, on a side it rests
-    on, fail either gate below (`gated_members`, each with its phasing QC and the gates it fails):
+    on, fail a gate below (`gated_members`, each with its phasing QC and the gates it fails):
     with any, no disease haplotype is resolved and no embryo is called;
   - the parents' phase corrections near the ROI;
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
@@ -681,6 +681,10 @@ analysis at each of the family's indications, the object the family page reads i
   - the parental sides whose markers within 250 kb of the ROI disagree with its block there
     (`markers_off_block`): the embryo is then not called, since its block may name the wrong
     homolog at the ROI;
+  - the parental sides the call reads on which its block names a homolog without a single marker at
+    the ROI or its flanks (on a father's one X, without an informative site)
+    (`sides_without_markers`): the embryo is then not called, since nothing bears out its block
+    there;
   - that QC's verdict against the thresholds of `services/pgt_embryo_qc.py` (`qc_verdict`: `pass`;
     `warning`, naming each measure that does not meet its threshold, with its value and the
     threshold; or `not_counted` when no QC was counted, which is no pass), with the parental sides
@@ -1710,7 +1714,7 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   genome overview and the chromosome view show each member's risk state from the browser's
   implementation of the same rules, which the parity cases pin but do not prove equal on every
   input.
-- Two QC measures gate an embryo call; the others only warn. The QC is counted over the ROI and
+- Three QC measures gate an embryo call; the others only warn. The QC is counted over the ROI and
   1 Mb on each side, each flank apart (left and right of the ROI); the ROI's own sites count on
   neither.
   - **Gate: both homologs.** An embryo whose markers there, on a parental side the call reads, mix
@@ -1723,14 +1727,18 @@ anchors can be deleted without trace unless a copy is kept outside the database.
     parental side the call reads, disagree with its block there (more than 10 % of at least 20
     markers off it, `off_block_sides`) is not called either (the owner's decision of 2026-12-18):
     its block may name the wrong homolog at the ROI.
+  - **Gate: no markers.** An embryo without a single marker at the ROI or its flanks, on a parental
+    side the call reads, is not called (`sides_without_markers`): the other gates have nothing to
+    judge there. On a father's one X, which no marker can show, his daughter's informative sites
+    count instead. Nor is an embryo called whose QC was not counted.
   - **Gate: the members the disease haplotype is read from.** Each child it is read from is held to
-    both gates, on the sides it rests on (`pgt_analysis._gated_members`). Where one fails either,
+    these gates, on the sides it rests on (`pgt_analysis._gated_members`). Where one fails any,
     no disease haplotype is resolved and no embryo is called at that indication: the record names
     the member and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of
     `services/pgt_embryo_qc.py` (at least 50 informative sites, a Mendelian error rate of at most
-    2 %, at least 6 markers on each flank of the ROI on each parental side the call reads), or whose
-    QC was not counted, carries a warning beside it on the family page and in the signed version.
+    2 %, at least 6 markers on each flank of the ROI on each parental side the call reads) carries
+    a warning beside it on the family page and in the signed version.
     Such a call stands, the sign-out is not held up, and the analyst decides (the owner's decision
     of 2026-10-20).
   - The thresholds are provisional: the laboratory director and QA are to confirm them.

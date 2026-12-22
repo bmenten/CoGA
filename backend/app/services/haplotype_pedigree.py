@@ -104,8 +104,10 @@ class Pedigree:
         return set(self.parents_of.get(name, {}).values())
 
     def neighbors(self, name: str) -> set[str]:
-        """All pedigree neighbours reachable by a single parent-child edge."""
-        return self.parents(name) | self.children_of.get(name, set())
+        """Every sample of the parents and the children of the person ``name`` is a sample of:
+        the members reachable by a single parent-child edge, whichever samples it names."""
+        parents = {parent for sample in self.samples_of(name) for parent in self.parents(sample)}
+        return {sample for parent in parents for sample in self.samples_of(parent)} | self.children_of_person(name)
 
     def relatives(self, name: str) -> set[str]:
         """The members ``name`` is related to by an unknown degree."""
@@ -125,6 +127,11 @@ class Pedigree:
             for child in self.children_of.get(parent, set())
             for sample in self.samples_of(child)
         }
+
+    def children_of_couple(self, *parents: str) -> set[str]:
+        """Every sample of the children all of ``parents`` have together (:meth:`children_of_person`):
+        a couple's, or those of the one known parent of a donor family."""
+        return set.intersection(*(self.children_of_person(parent) for parent in parents))
 
 
 def build_pedigree(
@@ -171,28 +178,26 @@ class NuclearCore:
     father: str | None
     mother: str | None
     children: set[str]
-    members: set[str] = field(default_factory=set)
 
 
 def _embryos_parent(
     pedigree: Pedigree, side: str, embryos: list[str], holding: Collection[str] | None
 ) -> str | None:
-    """The embryos' parent of ``side`` (``father``/``mother``): the one sample the embryos name,
-    else, when the samples they name are one person sampled twice (linked as the same
-    individual), the one of them that holds the data read (``holding``, the samples with
-    phased genotypes or blocks; any of them when none or several do), the parent of the most
-    embryos first, then by sample ID. None when they name none, or two people."""
+    """The embryos' parent of ``side`` (``father``/``mother``), as one sample: of every sample of
+    the person the embryos name (linked as the same individual), one that holds the data read
+    (``holding``, the samples with phased genotypes or blocks), else one an embryo names; the
+    parent of the most embryos first, then by sample ID. None when they name none, or two
+    people."""
     named: dict[str, int] = {}
     for embryo in embryos:
         parent = pedigree.parents_of.get(embryo, {}).get(side)
         if parent:
             named[parent] = named.get(parent, 0) + 1
-    if len(named) <= 1:
-        return next(iter(named), None)
     if len({pedigree.person.get(parent, parent) for parent in named}) != 1:
         return None
-    pool = sorted(parent for parent in named if holding is not None and parent in holding) or sorted(named)
-    return max(pool, key=lambda parent: named[parent])
+    samples = {sample for parent in named for sample in pedigree.samples_of(parent)}
+    pool = sorted(samples.intersection(holding or ())) or sorted(named)
+    return max(pool, key=lambda parent: named.get(parent, 0))
 
 
 def identify_core(pedigree: Pedigree, holding: Collection[str] | None = None) -> NuclearCore:
@@ -205,22 +210,19 @@ def identify_core(pedigree: Pedigree, holding: Collection[str] | None = None) ->
     ``None`` (its lane is greyed downstream). Families with no embryos fall back to
     the couple sharing the most children.
 
-    A parent sampled twice whose embryos name either sample is one parent: the sample that holds
-    the data read (``holding``) is the core's (:func:`_embryos_parent`), and its own embryos are
-    the core's children; an embryo of the other sample is read as a relative.
+    A parent sampled twice is one parent, whichever sample the embryos name: the sample that holds
+    the data read (``holding``) is the core's (:func:`_embryos_parent`). The core's children are
+    the persons' (``Pedigree.children_of_couple``), whichever sample of a parent they are recorded
+    under: a family's phased genotypes come from one file, whose blocks and markers read every
+    child against the parent's sample in it.
     """
     embryos = sorted(name for name, role in pedigree.roles.items() if role == "embryo")
     if embryos:
         father = _embryos_parent(pedigree, "father", embryos, holding)
         mother = _embryos_parent(pedigree, "mother", embryos, holding)
-        known_parent = father or mother
-        if known_parent:
-            if father and mother:
-                children = pedigree.children_of.get(father, set()) & pedigree.children_of.get(mother, set())
-            else:
-                children = set(pedigree.children_of.get(known_parent, set()))
-            members = {p for p in (father, mother) if p} | children
-            return NuclearCore(father=father, mother=mother, children=children, members=members)
+        parents = [parent for parent in (father, mother) if parent]
+        if parents:
+            return NuclearCore(father=father, mother=mother, children=pedigree.children_of_couple(*parents))
 
     # No embryos (or no recorded embryo parents): the couple sharing the most children.
     fathers = [name for name, role in pedigree.roles.items() if role == "father" and name in pedigree.children_of]
@@ -258,8 +260,7 @@ def identify_core(pedigree: Pedigree, holding: Collection[str] | None = None) ->
         children = pedigree.children_of.get(father, set()) | pedigree.children_of.get(mother, set())
     else:
         _, father, mother, children = best
-    members = {father, mother} | children
-    return NuclearCore(father=father, mother=mother, children=children, members=members)
+    return NuclearCore(father=father, mother=mother, children=children)
 
 
 # --- founder shade recovery ---------------------------------------------------

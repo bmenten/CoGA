@@ -27,24 +27,16 @@ identifier and genotype is synthetic.
 
 from __future__ import annotations
 
-import asyncio
 import random
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
 
-from backend.app.services import (
-    bed_service,
-    haplotype_view_service,
-    pgt_analysis,
-    phased_marker_service,
-)
-from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services.haplotype_block_builder import HaplotypeBlockBuilder
+from backend.app.services import bed_service, haplotype_view_service
+from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.sex_chromosomes import hemizygous_chromosome, hemizygous_interval
-from backend.tests._pgt_session_fakes import AnsweringSession, indication_answers
-from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.tests._pgt_haplotype_pipeline import Genotypes, analysed_indication, fed_builder, stored_blocks
 
 MB = 1_000_000
 X_SIZE = 156_040_895  # GRCh38 chrX
@@ -75,20 +67,13 @@ class Child:
         return 1 - self.maternal if self.crossover is not None and pos >= self.crossover else self.maternal
 
 
-@dataclass
-class _Call:
-    sample: str
-    gt: str
-    ps: int | None = None
-
-
 def _man(allele: int, written: str) -> str:
     return str(allele) if written == "once" else f"{allele}|{allele}"
 
 
 def _genotypes(
     children: dict[str, Child], *, written: str, sites: list[int], seed: int = 11
-) -> list[tuple[int, list[str], list[str]]]:
+) -> Genotypes:
     """The family's calls at ``sites`` on chrX (GRCh38). In a PAR every member has two copies:
     the father his X's (his homolog 0) and his Y's (homolog 1), which a daughter and a son
     inherit. Outside the PARs a man has one X, his call written ``once`` (``1``) or ``twice``
@@ -160,33 +145,9 @@ def _context(members: list[dict[str, Any]], *, assembly_name: str = "GRCh38") ->
     )
 
 
-def _build(context: FamilyMetadataContext, rows: list[tuple[int, list[str], list[str]]]) -> list[dict[str, Any]]:
-    """The blocks the upload stores, from the real builder fed the records in order."""
-    names = list(context.sample_name_to_uuid)
-    sample_contexts = {
-        name: SampleMetadataContext(
-            sample_uuid=f"{name}-uuid",
-            sample_id=name,
-            family_uuid="family-uuid",
-            family_id="FAM_X",
-            sex=str(next(row["sex"] for row in context.sample_rows if row["sample_id"] == name)),
-            project_ids=["project-uuid"],
-            assembly_id="assembly-uuid",
-            assembly_name=context.assembly_name,
-        )
-        for name in names
-    }
-    builder = HaplotypeBlockBuilder(
-        context=context, sample_contexts=sample_contexts, chromosome_sizes={"X": X_SIZE}, metadata_json="{}"
-    )
-    for name in names:
-        builder.add_sample(name)
-    for pos, sample_names, gts in rows:
-        calls = [_Call(name, gt) for name, gt in zip(sample_names, gts)]
-        builder.observe(
-            chrom="X", start=pos, sample_names=sample_names, calls=calls, calls_by_sample={c.sample: c for c in calls}
-        )
-    return builder.finish()
+def _build(context: FamilyMetadataContext, rows: Genotypes) -> list[dict[str, Any]]:
+    """The blocks on chrX the upload stores, from the real builder fed the records in order."""
+    return stored_blocks(context, rows, chrom="X", chrom_size=X_SIZE)
 
 
 def _blocks(rows: list[dict[str, Any]], name: str) -> list[tuple[int, int, str, str]]:
@@ -202,45 +163,6 @@ def _homologs(rows: list[dict[str, Any]], name: str, first: int, last: int) -> t
     A side not read yet where a block begins ('?', as at a chromosome's first site) names none."""
     blocks = [(hap1, hap2) for start, end, hap1, hap2 in _blocks(rows, name) if start <= last and end >= first]
     return {hap1 for hap1, _ in blocks if hap1 != "?"}, {hap2 for _, hap2 in blocks if hap2 != "?"}
-
-
-# --- The analysis the family page shows, from the blocks built here ------------------------
-
-
-def _analysis(
-    monkeypatch: pytest.MonkeyPatch,
-    context: FamilyMetadataContext,
-    genotypes: list[tuple[int, list[str], list[str]]],
-    blocks: list[dict[str, Any]],
-    *,
-    model: str,
-    roi: dict[str, Any] = ROI,
-):
-    """``family_pgt_analysis`` at the family's one indication (at ``roi``), with the stores answering from
-    the blocks and genotypes: the haplotype view, its lineage tags and one-copy marks, the calls
-    and the marker QC run as they do for the family page."""
-
-    async def fetch_blocks(_assembly: str, *, sample_uuids=None, track_type, start=None, end=None, **_kwargs):
-        assert track_type == "haplotype"
-        return [
-            {"sample_uuid": row["sample_id"], "chr": row["chr"], "start": row["start"], "end": row["end"],
-             "record_id": None, "value": None, "origin": None, "hap1": row["hap1"], "hap2": row["hap2"],
-             "ps": row["ps"]}
-            for row in blocks
-            if (not sample_uuids or row["sample_id"] in sample_uuids)
-            and (start is None or end is None or (row["start"] <= end and row["end"] >= start))
-        ]
-
-    async def fetch_genotypes(_context, *, chrom, start, end, limit, source="glimpse2"):
-        return [(pos, "A", "G", names, gts) for pos, names, gts in genotypes if start <= pos <= end]
-
-    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", fetch_blocks)
-    monkeypatch.setattr(phased_marker_service, "fetch_interval_track_rows", fetch_blocks)
-    monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", fetch_genotypes)
-    patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch_genotypes)
-    session = AnsweringSession(indication_answers(roi, model=model, members=context.sample_rows))
-    [indication] = asyncio.run(pgt_analysis.family_pgt_analysis(session, context)).indications  # type: ignore[arg-type]
-    return indication
 
 
 def _calls(analysis) -> dict[str, str]:
@@ -279,7 +201,7 @@ def test_a_son_maternal_homolog_is_read_where_his_father_allele_is_not_his() -> 
     # Written twice and read as two copies, a son's maternal homolog was read only where his
     # father's allele was his: here his father's X carries the other allele at every site.
     children = {"SON": Child("male", maternal=1, crossover=31 * MB)}
-    rows: list[tuple[int, list[str], list[str]]] = []
+    rows: Genotypes = []
     for index, pos in enumerate(ROI_SITES):
         mother = ("0", "1") if index % 2 == 0 else ("1", "0")
         son = mother[children["SON"].maternal_at(pos)]
@@ -379,25 +301,9 @@ def test_a_daughter_father_x_is_not_counted_to_orient_the_father() -> None:
     # mother's homolog she inherited is read, and labelled 1 as an affected child's is.
     children = {"DAUGHTER": Child("female", maternal=0, role="proband", affected=True)}
     context = _context(_member_rows(children))
-    names = list(context.sample_name_to_uuid)
-    builder = HaplotypeBlockBuilder(
-        context=context,
-        sample_contexts={
-            name: SampleMetadataContext(
-                sample_uuid=f"{name}-uuid", sample_id=name, family_uuid="family-uuid", family_id="FAM_X",
-                sex="und", project_ids=[], assembly_id="assembly-uuid", assembly_name="GRCh38",
-            )
-            for name in names
-        },
-        chromosome_sizes={"X": X_SIZE},
-        metadata_json="{}",
+    builder = fed_builder(
+        context, _genotypes(children, written="once", sites=ROI_SITES), chrom="X", chrom_size=X_SIZE
     )
-    for name in names:
-        builder.add_sample(name)
-    for pos, sample_names, gts in _genotypes(children, written="once", sites=ROI_SITES):
-        calls = [_Call(name, gt) for name, gt in zip(sample_names, gts)]
-        builder.observe(chrom="X", start=pos, sample_names=sample_names, calls=calls,
-                        calls_by_sample={c.sample: c for c in calls})
     rows = builder.finish()
 
     assert builder.affected_parent_counts["father"] == {"0": 0, "1": 0}
@@ -415,7 +321,7 @@ def test_a_daughter_father_x_is_not_counted_to_orient_the_father() -> None:
 GRCH37_PAR1_LAST = 2_699_520  # GRCh37 PAR1: 60,001 to 2,699,520
 
 
-def _without(rows: list[tuple[int, list[str], list[str]]], pos: int) -> list[tuple[int, list[str], list[str]]]:
+def _without(rows: Genotypes, pos: int) -> Genotypes:
     return [row for row in rows if row[0] != pos]
 
 
@@ -500,9 +406,9 @@ def test_x_linked_embryo_calls_are_unchanged_by_sites_at_the_stretch_ends(monkey
     genotypes = _genotypes(XLR_FAMILY, written=written, sites=PAR1_SITES + edges[:1] + ROI_SITES + edges[1:] + PAR2_SITES)
     without = _without(_without(genotypes, edges[0]), edges[1])
 
-    called = _calls(_analysis(monkeypatch, context, genotypes, _build(context, genotypes), model="XLR"))
+    called = _calls(analysed_indication(monkeypatch, context, genotypes, _build(context, genotypes), model="XLR", roi=ROI))
 
-    assert called == _calls(_analysis(monkeypatch, context, without, _build(context, without), model="XLR"))
+    assert called == _calls(analysed_indication(monkeypatch, context, without, _build(context, without), model="XLR", roi=ROI))
     assert called == {
         "E_SON_RISK": "affected_or_at_risk",
         "E_SON_CLEAR": "unaffected_non_carrier",
@@ -531,7 +437,7 @@ def test_x_linked_recessive_embryos_are_called_from_the_blocks(monkeypatch, writ
     context = _context(_member_rows(XLR_FAMILY, mother={"carrier_status": "carrier", "carrier_type": "obligate"}))
     sites = PAR1_SITES + ROI_SITES + PAR2_SITES if pars else ROI_SITES
     genotypes = _genotypes(XLR_FAMILY, written=written, sites=sites)
-    analysis = _analysis(monkeypatch, context, genotypes, _build(context, genotypes), model="XLR")
+    analysis = analysed_indication(monkeypatch, context, genotypes, _build(context, genotypes), model="XLR", roi=ROI)
 
     assert [(d.origin, d.homolog, d.kind) for d in analysis.disease_haplotypes] == [("maternal", "1", "x-linked")]
     assert _calls(analysis) == {
@@ -556,7 +462,7 @@ def test_x_linked_dominant_from_an_affected_father_reaches_every_daughter_and_no
     }
     context = _context(_member_rows(children, father={"affected": True}))
     genotypes = _genotypes(children, written=written, sites=ROI_SITES)
-    analysis = _analysis(monkeypatch, context, genotypes, _build(context, genotypes), model="XLD")
+    analysis = analysed_indication(monkeypatch, context, genotypes, _build(context, genotypes), model="XLD", roi=ROI)
 
     assert [(d.origin, d.homolog, d.kind) for d in analysis.disease_haplotypes] == [("paternal", "0", "x-linked")]
     assert _calls(analysis) == {"E_DAUGHTER": "affected_or_at_risk", "E_SON": "unaffected_non_carrier"}
@@ -574,7 +480,7 @@ def test_x_linked_dominant_from_the_mother_is_called_at_the_roi_not_in_par1(monk
     }
     context = _context(_member_rows(children, mother={"affected": True}))
     genotypes = _genotypes(children, written="once", sites=PAR1_SITES + list(range(3 * MB, 33 * MB, 5_000)))
-    analysis = _analysis(monkeypatch, context, genotypes, _build(context, genotypes), model="XLD")
+    analysis = analysed_indication(monkeypatch, context, genotypes, _build(context, genotypes), model="XLD", roi=ROI)
 
     assert [(d.origin, d.kind) for d in analysis.disease_haplotypes] == [("maternal", "x-linked")]
     [disease] = analysis.disease_haplotypes
@@ -591,7 +497,7 @@ END_ROI = {"roi_query": "GENE_END", "roi_label": "GENE_END", "roi_source": "gene
 END_SITES = list(range(154_600_000, PAR2_FIRST, 1_000))
 
 
-def _maternal_homologs(genotypes: list[tuple[int, list[str], list[str]]], son: str, first: int, last: int) -> list[int]:
+def _maternal_homologs(genotypes: Genotypes, son: str, first: int, last: int) -> list[int]:
     """The mother's homolog the son's allele names at each site in ``[first, last]`` where she is
     heterozygous."""
     homologs = []
@@ -614,7 +520,7 @@ def test_an_embryo_crossing_over_too_close_to_a_stretch_end_is_not_called_past_i
     context = _context(_member_rows(children, mother={"carrier_status": "carrier", "carrier_type": "obligate"}))
     genotypes = _genotypes(children, written=written, sites=END_SITES)
     blocks = _build(context, genotypes)
-    analysis = _analysis(monkeypatch, context, genotypes, blocks, model="XLR", roi=END_ROI)
+    analysis = analysed_indication(monkeypatch, context, genotypes, blocks, model="XLR", roi=END_ROI)
 
     # Too few of his markers near the ROI name homolog 1 for the marker gate to see a block
     # that names homolog 0 there.

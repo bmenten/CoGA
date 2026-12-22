@@ -136,13 +136,14 @@ class PgtEmbryoQcFindingOut(BaseModel):
 
 
 class PgtEmbryoQcVerdictOut(BaseModel):
-    """The embryo's phasing QC at the ROI checked against the thresholds (``pgt_embryo_qc``):
-    a warning beside the call, never a gate. The call stands and the analyst decides (the
-    owner's decision of 2026-10-20)."""
+    """The embryo's phasing QC at the ROI checked against the thresholds (``pgt_embryo_qc``). A
+    measure outside its threshold is a warning beside the call, never a gate: the call stands and
+    the analyst decides (the owner's decision of 2026-10-20). Without a counted QC no call is
+    made."""
 
     # pass: every measure checked is within its threshold; warning: one or more is not
     # (``findings``); not_counted: no QC was counted at the ROI (``PgtEmbryoOut.qc`` is None),
-    # so the call could not be checked against the thresholds.
+    # so nothing checks a call there and none is made.
     status: Literal["pass", "warning", "not_counted"]
     # The parental sides whose markers were checked: the sides the call reads.
     sides: List[PgtParentSide] = Field(default_factory=list)
@@ -178,6 +179,11 @@ class PgtEmbryoOut(BaseModel):
     # over at least ``min_discordance_markers`` markers): the block may name the wrong homolog at
     # the ROI, so the embryo is not called (``call`` uninformative).
     markers_off_block: List[PgtParentSide] = Field(default_factory=list)
+    # The parental sides the call reads on which the embryo's block names a homolog and ``qc``
+    # counted no marker (for a father's one X, which no marker tells from another, no informative
+    # site): nothing at the ROI bears the block out, so the embryo is not called (``call``
+    # uninformative).
+    sides_without_markers: List[PgtParentSide] = Field(default_factory=list)
 
 
 class PgtGatedMemberOut(BaseModel):
@@ -189,10 +195,10 @@ class PgtGatedMemberOut(BaseModel):
     sample: str
     # The member's phasing QC at the ROI, counted as an embryo's.
     qc: PgtEmbryoQcOut
-    # As ``PgtEmbryoOut.mixed_homologs`` and ``markers_off_block``, on the sides the disease
-    # haplotype rests on.
+    # As ``PgtEmbryoOut``'s, on the sides the disease haplotype rests on.
     mixed_homologs: List[PgtParentSide] = Field(default_factory=list)
     markers_off_block: List[PgtParentSide] = Field(default_factory=list)
+    sides_without_markers: List[PgtParentSide] = Field(default_factory=list)
 
 
 class PgtHaplotypeSourceOut(BaseModel):

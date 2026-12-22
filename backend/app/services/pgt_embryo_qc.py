@@ -4,7 +4,7 @@ place, and the verdict (REQ-PGT-005; TF-01 §3.3).
 The owner decided on 2026-10-20 that an embryo call gets a clear warning when its phasing QC at
 the ROI falls below a threshold: the call stays shown, and the analyst decides. So this is a
 warning, never a gate: no call is withheld or changed, and no sign-out is refused on it,
-but for the two gates below.
+but for the three gates below.
 ``pgt_analysis`` gives each called embryo the verdict made here, the family page shows it
 beside the call, and a sign-out freezes it, with the thresholds in force
 (``pgt_analysis.RULES``), into the signed record.
@@ -33,7 +33,7 @@ apart from its rate:
   call does not read (the other parent's in a dominant family, a donor's) is not checked, so
   it cannot raise a warning about evidence the call does not use.
 
-Two measures are gates, not warnings. The first: the markers of a side that mix both of that
+Three measures are gates, not warnings. The first: the markers of a side that mix both of that
 parent's homologs (``mixed_homolog_sides``, the owner's decision of 2026-10-30). An embryo's haplotype
 blocks show one homolog of each parent wherever it is; an embryo that carries both of one
 parent's homologs at the ROI, as in a trisomy of that chromosome from a meiosis I error, gets
@@ -63,6 +63,12 @@ enough of the couple's children read through together is swapped back before the
 read, ``haplotype_phase_correction.find_phase_swaps``), and markers too noisy to name one
 homolog.
 
+The third: a side the call reads without a single marker in the window (``sides_without_markers``).
+The first two judge a side by its markers, so where there is none they cannot rule out what they
+look for, and the call would rest on a block that nothing at the ROI bears out: the embryo is not
+called. With markers, but fewer than a threshold asks for, the call stands with its warning. On
+a father's one X, where no marker is read, his daughter's informative sites count instead.
+
 PROVISIONAL VALUES. The thresholds below are proposed by the developers, with the reasoning
 given beside each; the laboratory director and QA are to confirm or change them before
 clinical use, and the TF-10 validation (§3.2, sparse informative markers) is to test them.
@@ -76,7 +82,7 @@ Pure: no I/O.
 from __future__ import annotations
 
 import bisect
-from typing import Any, Mapping, Sequence
+from typing import Any, Collection, Iterable, Mapping, NamedTuple, Sequence
 
 from ..schemas import (
     PgtEmbryoQcFindingOut,
@@ -85,7 +91,7 @@ from ..schemas import (
     PgtQcFlank,
     PgtQcThresholdsOut,
 )
-from .pgt_embryo_calls import Origin
+from .pgt_embryo_calls import Homolog, Origin
 
 # The Mendelian error rate in the window above which a call is warned. 2% is where CoGA's
 # genome-wide Sample QC starts to warn (``sample_integrity_qc.MENDEL_WARN_RATE``) and what the
@@ -147,8 +153,8 @@ def embryo_qc_verdict(
     so the record names the thresholds its verdicts were made against. ``sides`` are the
     parental sides the call reads; their markers are checked, the other side's are not.
     Without a QC (``None``: the window held more sites than the marker review reads, or the
-    embryo is not recorded as the couple's child) the verdict is ``not_counted``: the call could
-    not be checked, which is not a pass. Each measure outside its threshold is a finding, in a
+    embryo is not recorded as the couple's child) the verdict is ``not_counted``: nothing checks a
+    call there, so the analysis makes none (``pgt_analysis``). Each measure outside its threshold is a finding, in a
     fixed order: the informative sites, the Mendelian error rate, then the markers on the
     father's and on the mother's side, each left of the ROI and then right of it.
     """
@@ -278,3 +284,48 @@ def off_block_sides(
         "maternal": (qc.maternal_block_markers, qc.maternal_block_discordance),
     }
     return _sides_above(measured, sides, thresholds or QC_THRESHOLDS)
+
+
+def sides_without_markers(
+    qc: PgtEmbryoQcOut | None, sides: Collection[Origin], *, father_one_x: bool
+) -> list[Origin]:
+    """The parental sides of ``sides`` (those a block is read on) without a single marker in the
+    window, so that nothing checks the block. A father's one X (``father_one_x``: the ROI lies on
+    chrX outside the PARs) has no second homolog a marker could tell it from: there his daughter's
+    informative sites, whose genotypes are checked against his allele, are what bears the block
+    out. Without a QC none is judged."""
+    if qc is None:
+        return []
+    evidence: dict[Origin, int] = {
+        "paternal": qc.informative_sites if father_one_x else qc.paternal_markers,
+        "maternal": qc.maternal_markers,
+    }
+    return [side for side in _SIDES if side in sides and not evidence[side]]
+
+
+class QcGates(NamedTuple):
+    """The parental sides each QC gate holds back, named as the response names them: with
+    ``any``, the embryo is not called, or the member lends the disease haplotype none."""
+
+    mixed_homologs: list[Origin]
+    markers_off_block: list[Origin]
+    sides_without_markers: list[Origin]
+
+
+def qc_gates(
+    qc: PgtEmbryoQcOut | None,
+    sides: Sequence[Origin],
+    homologs: Iterable[Homolog],
+    thresholds: PgtQcThresholdsOut | None = None,
+    *,
+    father_one_x: bool,
+) -> QcGates:
+    """The QC gates of a member read on ``sides``, whose blocks at the ROI name ``homologs``: an
+    embryo on the sides its call reads, or a member the disease haplotype is read from on the
+    sides that rests on. A side without a block is missing data, not a block no marker bears out."""
+    read = {homolog.signature.origin for homolog in homologs}.intersection(sides)
+    return QcGates(
+        mixed_homologs=mixed_homolog_sides(qc, sides, thresholds),
+        markers_off_block=off_block_sides(qc, sides, thresholds),
+        sides_without_markers=sides_without_markers(qc, read, father_one_x=father_one_x),
+    )

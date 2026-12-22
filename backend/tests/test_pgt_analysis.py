@@ -11,6 +11,7 @@ ones run in ``e2e/test_e2e_signed_pgt_analysis.py``.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
@@ -114,10 +115,15 @@ def _markers(*, truncated: bool = False) -> PhasedMarkerResponse:
             ),
             PhasedMarkerSample(
                 sample="E_CLEAR",
-                markers=[PhasedMarker(pos=30_510_000, hap1=None, hap2=1)],
+                # One marker of each parent, inside the ROI.
+                markers=[PhasedMarker(pos=30_510_000, hap1=0, hap2=1)],
                 qc=PhasedSampleQc(informative_sites=38, mendel_errors=0, mendel_rate=0.0),
             ),
-            PhasedMarkerSample(sample="INDEX", qc=PhasedSampleQc(informative_sites=39)),
+            PhasedMarkerSample(
+                sample="INDEX",
+                markers=[PhasedMarker(pos=30_510_000, hap1=1, hap2=0)],
+                qc=PhasedSampleQc(informative_sites=39),
+            ),
         ],
     )
 
@@ -204,7 +210,7 @@ def test_each_embryo_is_called_at_the_roi_from_the_blocks_the_haplotype_view_rea
         risk.qc.maternal_markers_left,
         risk.qc.maternal_markers_right,
     ) == (1, 1, 0, 0)
-    assert clear.qc is not None and (clear.qc.paternal_markers, clear.qc.maternal_markers) == (0, 1)
+    assert clear.qc is not None and (clear.qc.paternal_markers, clear.qc.maternal_markers) == (1, 1)
     # The father's phase correction next to the ROI; the mother's far away is not named.
     assert [(c.parent, c.position) for c in at.phase_corrections] == [("FATHER", 30_400_000)]
     # The members as the inference read them, and the inputs.
@@ -359,15 +365,58 @@ def test_markers_off_the_block_on_a_side_the_call_does_not_read_leave_the_call(m
     assert (risk_out.call, risk_out.markers_off_block) == ("affected_or_at_risk", [])
 
 
-# --- The members the disease haplotype is read from ----------------------------------------
-
-
-def _with_index_markers(markers: list[PhasedMarker]) -> PhasedMarkerResponse:
-    """The window's markers, the affected index's among them as given."""
+def _with_markers(sample: str, markers: list[PhasedMarker]) -> PhasedMarkerResponse:
+    """The window's markers, those of ``sample`` as given."""
     response = _markers()
-    [index] = [sample for sample in response.samples if sample.sample == "INDEX"]
-    index.markers = markers
+    [entry] = [entry for entry in response.samples if entry.sample == sample]
+    entry.markers = markers
     return response
+
+
+@pytest.mark.parametrize("sites", [0, 40], ids=["no site counted", "sites counted"])
+def test_an_embryo_without_a_marker_on_the_side_the_call_reads_is_not_called(monkeypatch, sites: int) -> None:
+    # Its block reads the father's risk homolog, but no marker of his was counted at the ROI or
+    # its flanks: the other gates have nothing to judge, so nothing bears the block out.
+    markers = _with_markers("E_RISK", [PhasedMarker(pos=30_510_000, hap1=None, hap2=0)] if sites else [])
+    markers.samples[1].qc = PhasedSampleQc(informative_sites=sites)
+    _patch_reads(monkeypatch, markers=markers)
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    clear, risk = _only(out).embryos
+
+    assert (risk.sample, risk.call, risk.sides_without_markers) == ("E_RISK", "uninformative", ["paternal"])
+    assert (risk.mixed_homologs, risk.markers_off_block, risk.roi_not_covered) == ([], [], False)
+    # What the blocks read is still served, for the analyst to see.
+    assert ("paternal", "1") in [(h.origin, h.homolog) for h in risk.inherited]
+    # One marker is below the thresholds: that call stands, with its warning.
+    assert (clear.call, clear.sides_without_markers) == ("unaffected_non_carrier", [])
+    assert clear.qc_verdict is not None and clear.qc_verdict.status == "warning"
+    assert [(c.sample, c.call) for c in out.combined] == [
+        ("E_CLEAR", "unaffected_non_carrier"),
+        ("E_RISK", "uninformative"),
+    ]
+
+
+def test_an_embryo_without_markers_on_a_side_the_call_does_not_read_is_called(monkeypatch) -> None:
+    # The dominant haplotype is the father's: no marker of the mother's was counted.
+    _patch_reads(monkeypatch, markers=_with_markers("E_RISK", [PhasedMarker(pos=30_510_000, hap1=1, hap2=None)]))
+    risk = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))).embryos[1]
+
+    assert risk.qc is not None and risk.qc.maternal_markers == 0
+    assert (risk.call, risk.sides_without_markers) == ("affected_or_at_risk", [])
+
+
+def test_an_embryo_without_blocks_is_uninformative_for_its_missing_data_not_for_its_markers(monkeypatch) -> None:
+    # An embryo the phased file does not hold: no block, and no marker.
+    haplotypes = _haplotypes()
+    haplotypes.samples[1].segments = []
+    _patch_reads(monkeypatch, haplotypes=haplotypes, markers=_with_markers("E_RISK", []))
+    risk = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))).embryos[1]
+
+    assert (risk.sample, risk.call, risk.roi_not_covered) == ("E_RISK", "uninformative", True)
+    assert risk.sides_without_markers == []
+
+
+# --- The members the disease haplotype is read from ----------------------------------------
 
 
 def test_a_reference_member_off_its_block_near_the_roi_withholds_the_disease_haplotype(monkeypatch) -> None:
@@ -375,7 +424,7 @@ def test_a_reference_member_off_its_block_near_the_roi_withholds_the_disease_hap
     # it the dominant haplotype; her markers within 250 kb of the ROI name his homolog 0. The
     # haplotype may be read from the wrong homolog: none is resolved, and no embryo is called.
     off = [PhasedMarker(pos=30_260_000 + index * 10_000, hap1=0, hap2=None) for index in range(55)]
-    _patch_reads(monkeypatch, markers=_with_index_markers(off))
+    _patch_reads(monkeypatch, markers=_with_markers("INDEX", off))
     out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
     at = _only(out)
 
@@ -392,7 +441,7 @@ def test_a_reference_member_off_its_block_near_the_roi_withholds_the_disease_hap
 
 
 def test_a_reference_member_mixing_both_homologs_withholds_the_disease_haplotype(monkeypatch) -> None:
-    _patch_reads(monkeypatch, markers=_with_index_markers(_interleaved(paternal=True, maternal=False)))
+    _patch_reads(monkeypatch, markers=_with_markers("INDEX", _interleaved(paternal=True, maternal=False)))
     at = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context())))
 
     assert at.disease_haplotype_resolved is False
@@ -400,14 +449,48 @@ def test_a_reference_member_mixing_both_homologs_withholds_the_disease_haplotype
     assert {embryo.call for embryo in at.embryos} == {"uninformative"}
 
 
-def test_a_reference_member_s_markers_on_a_side_the_haplotype_does_not_rest_on_leave_it(monkeypatch) -> None:
-    # The dominant haplotype is the father's: the index's markers mixing her mother's homologs
-    # do not bear on it. The father has no phasing QC of his own and is not judged.
-    _patch_reads(monkeypatch, markers=_with_index_markers(_interleaved(paternal=False, maternal=True)))
+@pytest.mark.parametrize(
+    "markers",
+    [_interleaved(paternal=False, maternal=True), [PhasedMarker(pos=30_510_000, hap1=1, hap2=None)]],
+    ids=["mixing her mother's homologs", "none of her mother's"],
+)
+def test_a_reference_member_s_markers_on_a_side_the_haplotype_does_not_rest_on_leave_it(monkeypatch, markers) -> None:
+    # The dominant haplotype is the father's: the index's markers of her mother do not bear on
+    # it. The father has no phasing QC of his own and is not judged.
+    _patch_reads(monkeypatch, markers=_with_markers("INDEX", markers))
     at = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context())))
 
     assert at.gated_members == []
     assert [(h.origin, h.homolog) for h in at.disease_haplotypes] == [("paternal", "1")]
+    assert [embryo.call for embryo in at.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
+
+
+def test_a_reference_member_without_a_marker_on_the_side_it_is_read_on_withholds_the_disease_haplotype(
+    monkeypatch,
+) -> None:
+    _patch_reads(monkeypatch, markers=_with_markers("INDEX", [PhasedMarker(pos=30_510_000, hap1=None, hap2=0)]))
+    at = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context())))
+
+    assert at.disease_haplotype_resolved is False
+    assert [(gated.sample, gated.sides_without_markers) for gated in at.gated_members] == [("INDEX", ["paternal"])]
+    assert {embryo.call for embryo in at.embryos} == {"uninformative"}
+
+
+def test_an_affected_member_without_blocks_does_not_withhold_the_disease_haplotype(monkeypatch) -> None:
+    # An affected sibling the phased file does not hold: no block, so the disease haplotype is
+    # not read from it, and its having no marker says nothing about the haplotype.
+    sibling = {**MEMBERS[-1], "sample_id": "SIBLING", "role": "sibling"}
+    haplotypes = _haplotypes()
+    haplotypes.samples.append(haplotypes.samples[0].model_copy(update={"sample": "SIBLING", "segments": []}))
+    markers = _markers()
+    markers.samples.append(PhasedMarkerSample(sample="SIBLING", qc=PhasedSampleQc()))
+    _patch_reads(monkeypatch, haplotypes=haplotypes, markers=markers)
+    members = [*MEMBERS, sibling]
+    at = _only(
+        asyncio.run(pgt_analysis.family_pgt_analysis(_session(members=members), _context(sample_rows=members)))
+    )
+
+    assert at.gated_members == []
     assert [embryo.call for embryo in at.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
 
 
@@ -778,3 +861,42 @@ def test_at_an_x_linked_roi_a_man_one_x_raises_no_qc_warning(monkeypatch, writte
         assert (embryo.qc.paternal_markers, embryo.qc.maternal_markers) == (0, 60)
         assert (embryo.qc.maternal_markers_left, embryo.qc.maternal_markers_right) == (30, 30)
         assert _verdict(embryo) == ("pass", ["maternal"], [])
+
+
+@pytest.mark.parametrize(
+    ("position", "call", "without"),
+    [(31_000_000, "affected_or_at_risk", []), (650_000, "uninformative", ["paternal"])],
+    ids=["the father's one X", "PAR1"],
+)
+def test_sites_stand_for_the_father_s_markers_on_his_one_x_alone(monkeypatch, position: int, call: str, without) -> None:
+    # An affected father and his affected daughter share his homolog 1, which the embryo carries
+    # too. No marker of his was counted, though sites were: none can be on his one X, but in a PAR
+    # he has two copies, and nothing bears the embryo's block out there.
+    members = [
+        {**row, "sex": "female" if row["role"] in ("proband", "embryo") else row["sex"], "carrier_status": "unknown",
+         "carrier_type": None, "clinical_status": "affected" if row["sample_id"] in ("FATHER", "INDEX") else "unknown"}
+        for row in X_MEMBERS
+        if row["sample_id"] != "E_SON"
+    ]
+    lanes = {"FATHER": ("0" if without else "1", "1", ("paternal", "paternal")), "MOTHER": ("0", "1", ("maternal", "maternal")),
+             "INDEX": ("1", "0", ("paternal", "maternal")), "E_DAUGHTER": ("1", "1", ("paternal", "maternal"))}
+    haplotypes = {"chr": "X", "start": 0, "end": 32_100_000, "samples": [
+        {"sample": name, "segments": [
+            {**_x_block(*lane), "start": 0, "end": 32_100_000, "hemizygous_in_males": not without}]}
+        for name, lane in lanes.items()
+    ]}
+    sites = PhasedSampleQc(informative_sites=60)
+    index = [PhasedMarker(pos=position, hap1=1, hap2=0)]
+    markers = PhasedMarkerResponse(chr="X", start=0, end=32_100_000, samples=[
+        PhasedMarkerSample(sample="INDEX", markers=index, qc=sites),
+        PhasedMarkerSample(sample="E_DAUGHTER", markers=[PhasedMarker(pos=position, hap1=None, hap2=1)], qc=sites),
+    ])
+    _patch_reads(monkeypatch, haplotypes=HaplotypeResponse.model_validate(haplotypes), markers=markers)
+    roi = {**X_ROI, "roi_start": position, "roi_end": position + 10_000}
+
+    context = replace(_x_context(), sample_rows=members)
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(roi, "XLD", members), context))
+
+    [daughter] = _only(out).embryos
+    assert _only(out).gated_members == []
+    assert (daughter.call, daughter.sides_without_markers) == (call, without)

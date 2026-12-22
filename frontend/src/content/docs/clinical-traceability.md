@@ -236,6 +236,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - its QC over the ROI and 1 Mb on each side (informative sites, Mendelian error rate and the markers
     on each flank), and that QC's verdict against the thresholds in force: met; not met, with each
     measure, its value and its threshold; or not counted. The thresholds are recorded with it;
+  - where a check of its markers holds an embryo's call back, the parent's side: markers that mix both
+    homologs, are off its block or are missing. And the members the disease haplotype is read from that
+    fail such a check;
   - for each embryo, its calls read together, the worst winning (*Combined*), with the indications
     whose call it is;
   - the haplotype file the calls were read from;

@@ -9,8 +9,9 @@ disease allele, and calls each embryo from it.
 - Every member's sex, recorded before the phased genotypes are imported. On chrX a man has one X
   outside the pseudo-autosomal regions, and the haplotypes there are built with the sexes recorded
   at the import.
-- Two samples of one child of the couple (an embryo, or a child already born) linked as the **Same
-  individual**, also before the import: CoGA then counts them as one child.
+- Two samples of one parent, or of one child of the couple (an embryo, or a child already born),
+  linked as the **Same individual**, also before the import: CoGA then reads the parent from the
+  sample the file holds, and counts the child once.
 - After a change of a sex or of such a link, the phased genotypes again: an administrator uploads the
   phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
   *Update* skips them.
@@ -59,12 +60,16 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   block there, so the block may name the wrong homolog at the ROI. The embryo is not called: it reads
   *Uninformative*, and its haplotype tracks show no risk state. The tooltip gives the share of markers
   off the block. Read its phased markers at the ROI. The threshold is the same, and provisional too.
+- **⚠ no markers** — the embryo has no marker at all at the ROI or within 1 Mb of it on a parent's side
+  the call reads, so nothing bears out its haplotype block there. The embryo is not called: it reads
+  *Uninformative*, and its haplotype tracks show no risk state. Check that the phased genotypes hold the
+  embryo and its parents at the ROI.
 - **⚠ reference markers** — a child the disease haplotype is read from (an affected sibling, say) fails
-  one of those two marker checks at the ROI, so its block may name the wrong homolog there. No disease
+  one of those three marker checks at the ROI, so its block may name the wrong homolog there. No disease
   haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the
   page names the member and why. Read that member's phased markers at the ROI.
-- **⚠ QC not counted** — no phasing QC was counted at the ROI, so the call was not checked against the
-  thresholds; the tooltip says why.
+- **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
+  is made; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold
   across the locus.
 - **⚠ phase corrected** — CoGA undid a phase switch in a parent's haplotypes inside or close to the ROI.

@@ -93,7 +93,7 @@ one woman are one person, never one pregnancy: each pregnancy's results stay its
 a row per sample. The samples of one person must agree on sex, affected and carrier status and parents,
 and are never also each other's relatives: a link, an edit or a package import that makes them differ
 is refused, and so is a father or mother role that the sex recorded on another of the person's samples
-contradicts. In a PGT family with both parents, link two samples of one child of the couple before the
+contradicts. In a PGT family, link two samples of one parent, or of one child of the couple, before the
 phased genotypes are imported: a link made or removed afterwards leaves every embryo *Uninformative*
 until an administrator uploads them again.
 

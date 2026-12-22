@@ -267,7 +267,7 @@ freezes the same calls into the signed version, each with:
 | **Affected / at risk** | Carries the disease haplotype as the model requires: the dominant haplotype, both recessive haplotypes, or the X-linked combination for its sex. |
 | **Carrier** | Recessive: carries one of the two carrier haplotypes, and its other homolog, seen across the ROI, is not the other one. X-linked, female: carries it on one side. |
 | **Unaffected** | Carries none of the disease haplotypes, and its own haplotype is seen across the ROI. |
-| **Uninformative** | No call is made: the disease haplotype could not be resolved, or the embryo's own haplotype does not cover the ROI. |
+| **Uninformative** | No call is made: the disease haplotype could not be resolved, the embryo's own haplotype does not cover the ROI, or a check of its markers there holds the call back or could not be made ([Phasing QC at the ROI](#phasing-qc-at-the-roi)). |
 
 ### What a call rests on
 
@@ -307,9 +307,11 @@ These warnings can sit next to the badge:
 - **⚠ markers off block** — the embryo's markers near the ROI disagree with its block there, so it is
   not called (see [Markers near the ROI off the block](#markers-near-the-roi-off-the-block)). Its
   tooltip gives the share of markers off the block and the threshold.
+- **⚠ no markers** — the embryo has no marker at the ROI or its flanks on a side the call reads, so it
+  is not called (see [A side without a marker](#a-side-without-a-marker)).
 - **⚠ QC not counted** — no phasing QC was counted at the ROI (the embryo is not recorded as a child of
-  the couple, or the ROI and its flanks hold more sites than the marker review reads), so the call was
-  not checked against the thresholds. That is not a pass.
+  the couple, or the ROI and its flanks hold more sites than the marker review reads). Nothing checks a
+  call there, so none is made.
 - **⚠ recombination** — a haplotype block boundary lies inside the ROI or within 250 kb of it. The
   embryo's haplotype may change across the locus; use the markers to see where the breakpoint falls.
 - **⚠ phase corrected** — a parent's phase switch was undone inside or close to the ROI (see [Phase
@@ -318,9 +320,10 @@ These warnings can sit next to the badge:
 - **⚠ reference markers** — a member the disease haplotype is read from fails a marker check at the
   ROI, so no disease haplotype is resolved and no embryo is called at that indication (see [Markers of
   a member the disease haplotype is read from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
-  Its tooltip names the member, the check and its share of markers.
+  Its tooltip names the member and the check, with the share of its markers off where there is one.
 - **⚠ uninformative** — no call is made. Its tooltip says why: no disease haplotype could be resolved
-  at the ROI, the embryo's own haplotype does not cover it, or the haplotype blocks are outdated (see
+  at the ROI, or only one parent's for a recessive disorder, the embryo's own haplotype does not cover
+  it, or the haplotype blocks are outdated (see
   [What the family needs](#what-the-family-needs)).
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. Its
   tooltip gives the call for a son and for a daughter.
@@ -406,7 +409,7 @@ So each side's markers over the ROI and 1 Mb on each side get a **discordance**:
 the best reading of the window as one homolog, or two with one crossover between (so a crossover alone
 does not raise it). Where it is **above 10%, over at least 20 markers, on a parent's side the call
 reads**, the embryo is not called: it reads *Uninformative* with **⚠ both homologs**, whatever its
-blocks say, and its haplotype tracks show no risk state. This is one of the two QC measures that change a
+blocks say, and its haplotype tracks show no risk state. This is one of the QC measures that change a
 call rather than warn beside it (the owner's decision of 2026-10-30): a call made from one homolog when
 the embryo carries both could be a false *Unaffected*. Read the embryo's copy-number and APCAD tracks,
 as for any aneuploidy. **Sign out report** freezes each side's discordance and the threshold.
@@ -437,15 +440,27 @@ not bear out. Read its phased markers at the ROI; markers that disagree near the
 noisy sample, so read its copy-number track too. **Sign out report** freezes each side's share and the
 number of markers. The threshold is provisional, like the others.
 
+### A side without a marker
+
+The two checks above judge a side by its markers, so where it has none they rule nothing out. An embryo
+**without a single marker over the ROI and 1 Mb on each side, on a parent's side the call reads**, is not
+called: it reads *Uninformative* with **⚠ no markers**, and its haplotype tracks show no risk state. Its
+block there may be right, but nothing at the ROI bears it out. Check that the phased genotypes hold the
+embryo and its parents at the ROI. With markers, but fewer than the threshold, the call stands with
+**⚠ phasing QC** beside it.
+
+A father has one X on chrX outside the PARs, so no marker can tell which of his homologs a daughter
+carries. There her informative sites, checked against his allele, count instead.
+
 ### Markers of a member the disease haplotype is read from
 
 The disease haplotype is read from the blocks of the affected members, the obligate carriers and those
 recorded as not carriers (see [Finding the disease haplotype](#finding-the-disease-haplotype)). A
 child's block among them can name the wrong homolog at the ROI just as an embryo's can, and then every
-call reads against the wrong haplotype. So each child the haplotype is read from is held to the same two
-checks as the embryos, on the sides the haplotype rests on: its markers at the ROI mixing both of a
-parent's homologs, and its markers near the ROI off its block. Where one fails either, no disease
-haplotype is resolved and no embryo is called at that indication: every embryo reads *Uninformative*
+call reads against the wrong haplotype. So each child the haplotype is read from is held to the same
+three checks as the embryos, on the sides the haplotype rests on: its markers at the ROI mixing both of a
+parent's homologs, its markers near the ROI off its block, and a side without a marker. Where one fails
+any of them, no disease haplotype is resolved and no embryo is called at that indication: every embryo reads *Uninformative*
 with **⚠ reference markers**, the page says which member and why above the table, and the haplotype
 tracks draw no risk lane there. A parent's own blocks follow its phase and are not checked this way.
 Another relative, such as an affected grandparent, has no phasing QC and is not checked either.

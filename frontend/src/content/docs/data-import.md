@@ -717,8 +717,8 @@ family's, and keeps such a link to another analysis's member. Whatever the mode,
 two samples of one person would hold different known clinical or carrier statuses is refused before it
 writes them.
 
-In a PGT family with both parents, link two samples of one child of the couple (an embryo, or a child
-already born) before the phased genotypes are imported. A link made or removed later leaves every
+In a PGT family, link two samples of one parent of the embryos, or of one child of the couple (an
+embryo, or a child already born), before the phased genotypes are imported. A link made or removed later leaves every
 embryo *Uninformative* until an administrator uploads the phased VCF again, replacing the stored calls
 ([Single uploads](#single-uploads)): *Update* skips haplotypes the family already holds, and
 *Overwrite* makes the package's links the family's.
