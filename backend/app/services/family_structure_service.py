@@ -67,7 +67,7 @@ from .family_structure_validation import (
     _validate_member_updates,
     _validate_parent_role,
     _validate_relationship_graph,
-    refuse_package_same_individual_conflicts,
+    refuse_new_family_conflicts,
 )
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .family_identifiers import visible
@@ -104,7 +104,7 @@ __all__ = [
     "_validate_member_updates",
     "_validate_parent_role",
     "_validate_relationship_graph",
-    "refuse_package_same_individual_conflicts",
+    "refuse_new_family_conflicts",
     "same_individual_groups",
     "take_package_pedigree",
     "update_family_structure_for_admin",

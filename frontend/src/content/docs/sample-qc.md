@@ -22,7 +22,7 @@ application, then runs only the checks that fit it:
 | **Shallow-WGS PGT** | a member with the embryo role (imputed genotypes) | sex · **parentage** (embryos ↔ parents) · Mendelian errors |
 | **Monogenic NIPT (cfDNA)** | the family was created as a Monogenic NIPT family; a family of several pregnancies is checked one pregnancy at a time | **paternity** · **fetal sex** · **parent sex** · **cfDNA category check** |
 | **Conventional NIPT** | the family was created as a conventional NIPT family | none: ccnv's output holds no genotypes, and the fetal sex is known only from the analysis (ccnv's call, in the cNIPT result), as an embryo's is in PGT |
-| **Carrier couple** | two people, no parent–child link | sex · confirmation that the two are unrelated |
+| **Carrier couple** | two people the pedigree does not relate: no parent–child link, and no link of unknown degree that joins the two, or each of them to the same member | sex · confirmation that the two are unrelated |
 | **Single targeted sample** | one person | sex only |
 
 Any other family shape gets sex, relatedness and Mendelian checks where the data allows. The shape
@@ -122,19 +122,59 @@ IBS0 is below **an eighth of the parents' IBS0**, half what siblings are expecte
 first-degree pair's message gives the cut, for example *IBS0 0.30% (parent-child below 0.99%, an eighth
 of the parents' 7.90%)*. With more than one pair of parents in the pedigree, the median of their IBS0
 is used. When there is no such pair, the cut is a fixed **0.8%**: only one parent was sequenced, or the
-parents look related (consanguinity), or they share too few sites. A sibling pair below the cut is
+parents are recorded as relatives or look related (consanguinity), or they share too few sites. A sibling pair below the cut is
 inferred as parent–child, and a recorded sibling pair accepts that as first degree.
 
-Each pair's inferred relationship is compared with the pedigree:
+Each pair's inferred relationship is compared with what the pedigree records of the pair. That is
+read from the recorded parents, through every member in between, whether that member has genotypes
+or is part of the analysis or not: a grandparent and a grandchild are second degree when the parent
+between them was not sequenced too.
 
-- A recorded **parent–child** pair that is not inferred as parent–child → **fail** (swap or wrong
-  parent).
-- Recorded **siblings** that are not first degree → **fail**.
-- A pair expected to be **unrelated** that looks second or third degree → **warn**; first degree or
-  duplicate → **fail** (duplicate, swap or consanguinity).
-- Two samples recorded as the **same individual** (two sample IDs of one person, such as a parent
-  sampled twice) → **pass** when they look a duplicate (*Confirmed the same individual*), otherwise
-  **fail** (*Recorded as the same individual but genotypes look … — possible sample swap.*).
+| The pedigree records | Pass | Warn | Fail |
+| --- | --- | --- | --- |
+| **Parent and child** | parent–child | | any other reading (swap or wrong parent) |
+| **Siblings** | parent–child, sibling | | any other reading |
+| **Second degree**: grandparent, half-sibling, aunt or uncle | second or third degree | sibling (*closer than the second degree; check the pedigree*) | parent–child, duplicate, unrelated (*possible sample swap or wrong pedigree*) |
+| **Third degree**: first cousin, great-grandparent, great-aunt or great-uncle | third or second degree | unrelated (*the relationship is not confirmed*) | parent–child, sibling, duplicate |
+| **Beyond the third degree** | third degree, unrelated | second degree | parent–child, sibling, duplicate |
+| **A relative of unknown degree** (the PED's `related_to=`) | any degree up to the third | unrelated (*a distant relative, or a possible sample swap*) | duplicate |
+| **Related through such a link**: a blood relative of the one member with a blood relative of the other, or two members linked to the same member | any reading but a duplicate | | duplicate |
+| **The same individual** (two sample IDs of one person, such as a parent sampled twice) | duplicate (*Confirmed the same individual*) | | any other reading (*possible sample swap*) |
+| **Nothing**: expected unrelated | unrelated | second or third degree | first degree, duplicate (duplicate, swap or consanguinity) |
+
+Beyond the first degree a true pair can read one band off its own, and the message names the reading
+(*Consistent with second-degree relatives — looks third-degree*). Which stretches of the genome two
+relatives inherited spreads their kinship around its expected value by a fraction of the distance
+between two bands, and the fewer sites the pair shares, the wider the estimate spreads again. A true
+grandparent and grandchild read third degree now and then, which passes, and first degree seldom,
+which warns; they hardly ever read unrelated, which fails, and then only on few shared sites. A true
+first cousin or great-grandparent can
+read unrelated, the more often the fewer sites the pair shares. So a second-degree pair is told from
+an unrelated person, and a third-degree pair is not: the same reading fails the one and warns on the
+other. Kinship does not tell two relatives of a similar degree apart either: an aunt in a
+grandmother's place reads second degree too. How these bands hold on the laboratory's own families
+is part of the validation (CLIN-10 in `docs/open-issues.md`).
+
+The degree comes from the recorded parents alone. Two children who share a recorded parent and record
+no differing other parent are read as full siblings, and their children as cousins; a parent only
+one of the two records stays that one's parent alone. Two lines of descent add up: the child of
+related parents is closer to the relatives they share. A pair that comes out closer than the second
+degree without being parent and child or siblings (half-siblings whose other parents are sisters) is
+compared as second degree; it often reads sibling, and the warning asks to check the pedigree, which
+shows why. A relative whose connecting parents are not members of the family has no degree: record
+the connecting members, or the link `related_to=`, which expects a relative of any degree up to the
+third. A pair the pedigree does not relate at all is expected unrelated.
+
+A link of unknown degree says that two members share blood, not how. So nothing is expected between
+a blood relative of the one and a blood relative of the other, or between two members linked to the
+same member (two relatives of the mother): such a pair passes on any reading but a duplicate. The two
+parents of a child are the exception: a link that joins the two sides of a couple leaves them
+expected unrelated, so their reading stays a check for consanguinity.
+
+Every pair the pedigree relates is listed with its reading. A pair it does not relate is listed when
+it does not read unrelated, and always for a couple and for the two parents of a child (*Parents are
+unrelated — no consanguinity*). Two parents the pedigree records as relatives (cousins, say) are
+compared with that relationship.
 
 A maternal plasma is in no relatedness or Mendelian check: it is a mixture of the mother's DNA and a
 fetus's. So two plasmas of one woman linked as the same individual (the plasmas of a monogenic and a
@@ -142,7 +182,8 @@ conventional NIPT, or of two pregnancies) are one person, but they are never com
 each carries its own pregnancy's fetus.
 
 The pedigree is read per person: what it records between a sample of one person and a sample of
-another (parent and child, siblings, co-parents) is expected of every pair of their samples. A mother
+another (parent and child, siblings, a further relative, co-parents) is expected of every pair of
+their samples. A mother
 and her child each sampled twice give four parent–child pairs, and two children whose recorded
 mothers are two samples of one mother are siblings. A maternal plasma has no relatedness check,
 because it is a mixture of the mother's DNA and a fetus's, not because it may lack genotypes: its
@@ -285,7 +326,8 @@ explanation. The genetic sex carries a mark for its verdict:
 **Relatedness matrix.** A sample × sample grid (lower half only; it is symmetric). Each cell shows the
 inferred relationship, the kinship φ and the IBS0. A pair that contradicts the pedigree — including
 parents who look related — is outlined: red for a fail, amber for a warning (for example parents who
-look second or third degree, or a pair with too few shared sites). The legend reads a duplicate as
+look second or third degree, a recorded cousin who looks unrelated, or a pair with too few shared
+sites). The legend reads a duplicate as
 *Duplicate / same individual / MZ twin*.
 
 **NIPT cards.** For a cfDNA family the page adds *Paternity*, *Fetal sex* and *cfDNA category QC*

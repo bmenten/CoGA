@@ -353,7 +353,7 @@ def _validate_relationship_graph(
                 parent_role=parent_role,
                 target_members=target_members,
             )
-            parents_by_child[key_b].append({"sample_id": sample_a, "role": parent_role})
+            parents_by_child[key_b].append({"key": key_a, "role": parent_role})
             children_by_parent[key_a].append(key_b)
         elif relationship_type == "couple":
             if key_a == key_b:
@@ -498,7 +498,7 @@ def _refuse_same_individual_conflicts(
                 ),
             )
     for child_key, parents in sorted(parents_by_child.items()):
-        parent_keys = [_sample_key(str(parent["sample_id"])) for parent in parents]
+        parent_keys = [str(parent["key"]) for parent in parents]
         for index, parent_key in enumerate(parent_keys):
             other_key = next((key for key in parent_keys[index + 1:] if of(key) == of(parent_key)), None)
             if other_key is not None:
@@ -526,7 +526,7 @@ def _refuse_same_individual_conflicts(
         )
         for child_key, parents in sorted(parents_by_child.items()):
             for parent in parents:
-                parent_key = _sample_key(str(parent["sample_id"]))
+                parent_key = str(parent["key"])
                 if sex is not None and parent_key in group and parent.get("role") == _PARENT_ROLE_REFUSED[sex]:
                     raise HTTPException(
                         status_code=400,
@@ -536,7 +536,7 @@ def _refuse_same_individual_conflicts(
                         ),
                     )
         recorded = [
-            (of(_sample_key(str(parent["sample_id"]))), str(parent.get("role") or "parent"))
+            (of(str(parent["key"])), str(parent.get("role") or "parent"))
             for key in group
             for parent in parents_by_child.get(key, ())
         ]
@@ -559,20 +559,24 @@ def _refuse_same_individual_conflicts(
             )
 
 
-def refuse_package_same_individual_conflicts(
+def refuse_new_family_conflicts(
     members: Sequence[Mapping[str, Any]], relationships: Sequence[Mapping[str, Any]]
 ) -> None:
-    """The same-individual links of a package that makes a new family (``members`` and
-    ``relationships`` as ``family_package_registration`` makes them), checked as an edit checks
-    them (``_refuse_same_individual_conflicts``, and the parent-child links read per person,
-    ``_refuse_parent_cycles``). Raises 400."""
-    target_members = {_sample_key(str(member["sample_id"])): {**member, "active": True} for member in members}
+    """The links of a new family (``members`` and ``relationships`` as ``ped_service._create_family``
+    stores them), checked as an edit checks them: no member their own parent, its
+    same-individual links (``_refuse_same_individual_conflicts``), and its parent-child links,
+    read per person, for a cycle (``_refuse_parent_cycles``). The sample IDs are read as they
+    are stored: two that differ in case are two members. Raises 400."""
+    target_members = {str(member["sample_id"]): {**member, "active": True} for member in members}
     edges: set[tuple[str, str]] = set()
     related_pairs: set[tuple[str, ...]] = set()
     parents_by_child: dict[str, list[dict[str, Any]]] = defaultdict(list)
     children_by_parent: dict[str, list[str]] = defaultdict(list)
     for link in relationships:
-        key_a, key_b = _sample_key(str(link["sample_id_a"])), _sample_key(str(link["sample_id_b"]))
+        key_a, key_b = str(link["sample_id_a"]), str(link["sample_id_b"])
+        parent_and_child = link.get("relationship_type") == "parent_child"
+        if key_a == key_b and parent_and_child:
+            raise HTTPException(status_code=400, detail="A member cannot be their own parent")
         if not {key_a, key_b} <= target_members.keys() or key_a == key_b:
             continue
         pair = (min(key_a, key_b), max(key_a, key_b))
@@ -580,14 +584,13 @@ def refuse_package_same_individual_conflicts(
             edges.add(pair)
             continue
         related_pairs.add(pair)
-        if link.get("relationship_type") == "parent_child":
-            parents_by_child[key_b].append({"sample_id": link["sample_id_a"], "role": link.get("role_a") or "parent"})
+        if parent_and_child:
+            parents_by_child[key_b].append({"key": key_a, "role": link.get("role_a") or "parent"})
             children_by_parent[key_a].append(key_b)
-    if not edges:
-        return
-    _refuse_same_individual_conflicts(
-        edges, target_members=target_members, parents_by_child=parents_by_child, related_pairs=related_pairs
-    )
+    if edges:
+        _refuse_same_individual_conflicts(
+            edges, target_members=target_members, parents_by_child=parents_by_child, related_pairs=related_pairs
+        )
     _refuse_parent_cycles(children_by_parent, target_members=target_members, person=person_of(edges))
 
 

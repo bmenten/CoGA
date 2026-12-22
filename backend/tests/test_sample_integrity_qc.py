@@ -11,6 +11,7 @@ from backend.app.routers import families_reports
 from backend.app.services import report_signout_service
 from backend.app.schemas.signed_record import SnapshotSampleQc
 from backend.tests._signed_record_fixture import built, json_of, relatedness_check, sample_qc
+from backend.tests._simulated_genotypes import N_SITES, child as _child, founder as _founder
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.sample_integrity_qc import (
     IBS0_PARENT_CHILD_MAX,
@@ -42,17 +43,6 @@ from backend.app.services.sample_integrity_qc import (
 )
 
 _WGS = profile_for("wgs")
-
-N_SITES = 4_000
-
-
-def _founder(rng: random.Random, n: int = N_SITES, p: float = 0.5):
-    return [(int(rng.random() < p), int(rng.random() < p)) for _ in range(n)]
-
-
-def _child(rng: random.Random, father, mother):
-    # Inherit one allele from each parent at every site.
-    return [(rng.choice(f), rng.choice(m)) for f, m in zip(father, mother)]
 
 
 def _trio(seed: int):
@@ -396,21 +386,21 @@ def test_a_sample_without_a_called_chrx_site_reads_the_ngsbits_sex_and_one_witho
 # --- Application resolution + per-profile gating -----------------------------
 
 def test_resolve_application_per_input_shape() -> None:
-    assert resolve_application(analysis_types=["monogenic_nipt"], roles={}, parents_of={}, person_count=3) == "nipt"
+    assert resolve_application(analysis_types=["monogenic_nipt"], roles={}, parents_of={}, related=[], person_count=3) == "nipt"
     assert resolve_application(
         analysis_types=(), roles={"E1": "embryo", "F": "father", "M": "mother"},
-        parents_of={"E1": {"father": "F", "mother": "M"}}, person_count=3,
+        parents_of={"E1": {"father": "F", "mother": "M"}}, related=[], person_count=3,
     ) == "pgt"
-    assert resolve_application(analysis_types=(), roles={"A": "father", "B": "mother"}, parents_of={}, person_count=2) == "couple"
-    assert resolve_application(analysis_types=(), roles={"A": "proband"}, parents_of={}, person_count=1) == "single"
+    assert resolve_application(analysis_types=(), roles={"A": "father", "B": "mother"}, parents_of={}, related=[], person_count=2) == "couple"
+    assert resolve_application(analysis_types=(), roles={"A": "proband"}, parents_of={}, related=[], person_count=1) == "single"
     assert resolve_application(
         analysis_types=(), roles={"P": "proband", "F": "father", "M": "mother"},
-        parents_of={"P": {"father": "F", "mother": "M"}}, person_count=3,
+        parents_of={"P": {"father": "F", "mother": "M"}}, related=[], person_count=3,
     ) == "wgs"
     # Several members and no parent-child edge, not a couple: the shape tells nothing, and
     # every check runs where the data allows.
     unknown = resolve_application(
-        analysis_types=(), roles={"A": "proband", "B": "sibling", "C": "relative"}, parents_of={}, person_count=3
+        analysis_types=(), roles={"A": "proband", "B": "sibling", "C": "relative"}, parents_of={}, related=[], person_count=3
     )
     assert unknown == "unknown"
     assert (profile_for(unknown).run_sex, profile_for(unknown).run_relatedness, profile_for(unknown).run_mendelian) == (
@@ -433,7 +423,7 @@ def test_single_profile_runs_sex_only() -> None:
 def test_a_family_holding_both_nipts_gets_the_monogenic_nipts_checks() -> None:
     # The conventional NIPT adds no check; the monogenic NIPT's run whichever came first.
     for types in (["monogenic_nipt", "conventional_nipt"], ["conventional_nipt", "monogenic_nipt"]):
-        assert resolve_application(analysis_types=types, roles={}, parents_of={}, person_count=4) == "nipt"
+        assert resolve_application(analysis_types=types, roles={}, parents_of={}, related=[], person_count=4) == "nipt"
 
 
 def test_a_conventional_nipt_plasma_gets_no_genotype_check() -> None:
@@ -441,7 +431,7 @@ def test_a_conventional_nipt_plasma_gets_no_genotype_check() -> None:
     # the fetal sex is known only from the analysis (ccnv's call, in the cNIPT result). One
     # maternal plasma, recorded female, is no "single sample" whose sex is checked.
     application = resolve_application(
-        analysis_types=["conventional_nipt"], roles={"CFDNA1": "mother"}, parents_of={}, person_count=1
+        analysis_types=["conventional_nipt"], roles={"CFDNA1": "mother"}, parents_of={}, related=[], person_count=1
     )
     assert application == "cnipt"
     profile = profile_for(application)
@@ -824,9 +814,9 @@ def test_children_whose_recorded_mothers_are_two_samples_of_one_person_are_sibli
 
 def test_the_application_counts_people_not_samples() -> None:
     # One person sampled twice is a single; a couple with a partner sampled twice is a couple.
-    assert resolve_application(analysis_types=(), roles={"A": "proband", "A2": "relative"}, parents_of={}, person_count=1) == "single"
+    assert resolve_application(analysis_types=(), roles={"A": "proband", "A2": "relative"}, parents_of={}, related=[], person_count=1) == "single"
     assert resolve_application(
-        analysis_types=(), roles={"A": "relative", "A2": "relative", "B": "relative"}, parents_of={}, person_count=2
+        analysis_types=(), roles={"A": "relative", "A2": "relative", "B": "relative"}, parents_of={}, related=[], person_count=2
     ) == "couple"
 
 
@@ -840,7 +830,7 @@ def _one_person_sampled_twice(second):
         same_individual=[("PROBAND2", "PROBAND")],
     )
     autosomal = {"PROBAND": proband, "PROBAND2": second(proband)}
-    application = resolve_application(analysis_types=(), roles={"PROBAND": "proband"}, parents_of={}, person_count=1)
+    application = resolve_application(analysis_types=(), roles={"PROBAND": "proband"}, parents_of={}, related=[], person_count=1)
     return evaluate_sample_integrity(autosomal, {}, spec, profile=profile_for(application))
 
 

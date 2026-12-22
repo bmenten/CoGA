@@ -181,7 +181,7 @@ Een opslag die de classificatie zet of wijzigt, of *Report* toevoegt, bevriest d
 De sample-QC spoort verwisselde samples of een foute stamboom op (`TF-06`, gevaar H4, ernst S5). De poort blokkeert in twee gevallen:
 
 1. een **gevonden fout** (de totaalstatus is `fail`);
-2. een **controle die niet kon draaien** voor een relatie die de stamboom beweert (ouder-kind, broer-zus, twee samples van dezelfde persoon, de NIPT-lijn, of het geslacht van een sample zonder verwantschapsanker). Een verwisseling kan zich voordoen als *ontbrekende* data, en die mag niet stil worden ondertekend.
+2. een **controle die niet kon draaien** voor een relatie die de stamboom beweert (ouder-kind, broer-zus, een tweede- of derdegraads verwant, een verwant van onbekende graad, twee samples van dezelfde persoon, de NIPT-lijn, of het geslacht van een sample zonder verwantschapsanker: een derdegraads verwant of een verwant van onbekende graad is geen anker). Een verwisseling kan zich voordoen als *ontbrekende* data, en die mag niet stil worden ondertekend.
 
 Blokkeert de poort en is ze niet erkend, dan volgt `409` met de bevindingen. De rapportpagina vraagt de reden in een aparte dialoog; ze wordt bevroren naast het QC-oordeel.
 

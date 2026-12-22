@@ -28,7 +28,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | REG-17 | P2 | Confirm the short-read WGS application's population and SNV/indel scope (TF-01 §3.6); define its TF-10 §3.6 study | owner, QA | validation |
 | REG-15 | P2 | Decide whether the variant summary's figures belong in the validation scope: no rule reads them, but its Mendelian table can point to UPD | QA | RC |
 | CLIN-9 | P2 | Confirm the carrier-screening preset, the chrM exclusion and a male partner's X-linked variant as a finding on its own | QA | RC |
-| CLIN-10 | P2 | Check the Sample QC's relationship reading on real families: parent–embryo IBS0 on an imputed PGT family, the GQ 20 floor and the parent–child cut on a raw joint callset | owner, lab director | validation |
+| CLIN-10 | P2 | Check the Sample QC's relationship reading on real families: parent–embryo IBS0 on an imputed PGT family, the GQ 20 floor and the parent–child cut on a raw joint callset, and the kinship of grandparents, aunts or uncles and cousins against the second- and third-degree bands (an embryo with a grandparent on an imputed PGT family, and pairs near the 1,000 shared sites the check needs, included) | owner, lab director | validation |
 | CLIN-18 | P2 | Fill in what APCAD stands for (`user-guide/glossary.md`) | lab director | RC |
 | OPS-15 | P2 | Fix the clinical build's GitHub links (`build.yml` passes no `VITE_GITHUB_*`) | owner | RC |
 | OPS-6 | P2 | Set the problem-report link, SMTP and the reference-data bucket | ops | go-live |
@@ -53,6 +53,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
+| CLIN-84 | P3 | Keep both parents of a child whose two parent links carry the role `parent`: the pedigree the Sample QC reads keeps one | developer | |
 | CLIN-78 | P3 | Decide which class an Explorer row shows under a class filter: the most severe across families, or the one that matched | owner | |
 | CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
@@ -209,6 +210,14 @@ A call reads a homolog that is not the disease haplotype as clear, also where th
     - PM2: VEP's cache counts as gnomAD-annotated; gnomAD exomes alone do not.
     - The Variant Explorer's gene, transcript and cohort-frequency views (2026-11-12).
     - The family-assignment mail names the family by its ID only.
+- 2026-12-22, the Sample QC of relatives beyond the first degree (how the bands hold on real families is CLIN-10):
+    - A recorded second-degree pair (grandparent, half-sibling, aunt or uncle) passes on a second- or third-degree reading, warns on a sibling reading and fails on unrelated, parent–child or duplicate.
+    - A pair whose recorded lines of descent bring it closer than the second degree, without being parent and child or siblings (half-siblings whose other parents are related, a grandparent of a child of related parents), is compared as second degree: its likely sibling reading warns.
+    - A recorded third-degree pair passes on a third- or second-degree reading, and warns, never fails, on unrelated.
+    - A recorded pair beyond the third degree passes on a third-degree or unrelated reading and warns on a second-degree one.
+    - A member linked by `related_to=` passes on any degree up to the third and warns on unrelated. A blood relative of the one side with a blood relative of the other, and two members linked to the same member, fail only as a duplicate. The two parents of one child stay expected unrelated, also when a link joins their two sides.
+    - A third-degree pair or a relative of unknown degree that could not be read gates the sign-out; neither covers a sample whose sex could not be read.
+    - Two members a link of unknown degree relates, one that joins them or each of them to the same member, get the checks of a family, not a carrier couple's.
 - A point that asks only for a TF-10 §8 phrase lapses where a TF-10 §8 area covers it.
 - Approve the drafts written for it: TF-09a REQ-SEC-001 and TF-13 §2; the APCAD definition and contamination wording.
 - Done when: one QA record marks each choice confirmed or to change.
@@ -320,6 +329,12 @@ A call reads a homolog that is not the disease haplotype as clear, also where th
 ### CLIN-78 · An Explorer row's class under a class filter
 
 - The Explorer's class filter keeps a variant when any family's review shows the class, but its row shows the most severe class across families: a filter on class 3 can list a row shown as class 5. The user guide and handleiding chapter 14 say so. The owner decides whether the row shows the class that matched.
+
+### CLIN-84 · Two parents under the role `parent`
+
+- `haplotype_pedigree.build_pedigree` holds a child's parents by role. Of two parent links that both carry the role `parent`, it keeps one. The API accepts such links; the member table of the interface records a father or a mother.
+- The Sample QC then expects the other parent unrelated to the child: a true parent fails as *Recorded unrelated but genotypes look parent-child*, another person in that parent's place passes unlisted, and the two parents get no consanguinity reading.
+- Every reader of the pedigree's parents shares it. To fix: hold every recorded parent, and give the readers that need a father and a mother the role or the parent's sex.
 
 ### CLIN-74 · Variants of taken-out members
 

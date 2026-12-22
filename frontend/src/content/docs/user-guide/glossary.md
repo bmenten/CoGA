@@ -46,7 +46,8 @@
 - **In-silico predictors** — CADD, REVEL, SpliceAI, SIFT, PolyPhen and AlphaMissense: scores that
   predict a variant's effect or splice impact.
 - **Kinship (φ)** — a measure of relatedness: about 0.25 for parent and child or siblings, 0.125 for
-  second-degree relatives.
+  second-degree relatives (grandparent, half-sibling, aunt or uncle), 0.0625 for third-degree
+  relatives (first cousin, great-grandparent).
 - **LoF** — loss of function: a variant predicted to abolish the gene product (stop gained, frameshift,
   canonical splice site).
 - **MANE Select / MANE Plus Clinical** — agreed reference transcripts for clinical reporting; **RefSeq

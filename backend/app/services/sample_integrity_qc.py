@@ -9,7 +9,7 @@ reference-free checks that catch that before interpretation:
     recorded sex; for a sample without chrX genotypes, the sex the pipeline's
     ngs-bits read off its chrY/chrX read ratio.
   * Relatedness concordance -- KING-robust kinship + IBS0 between sample pairs
-    vs the relationship the pedigree asserts (parent-child / sibling / unrelated).
+    vs the relationship the pedigree records of them (``pedigree_relationships``).
   * Mendelian error rate -- parent-child / trio transmission consistency.
 
 All inputs are pre-parsed genotype arrays; there is no I/O here so the maths is
@@ -23,20 +23,18 @@ aligned by index (same site at the same position in every sample's list).
 from __future__ import annotations
 
 import statistics
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal, TypeVar
 
 from .nipt_analysis import MIN_FETAL_SEX_SITES
+from .pedigree_relationships import SAME_INDIVIDUAL_RELATION, pedigree_relationships, sample_pairs
 from .pgt_embryo_calls import normalize_sex
-from .same_individual import links_per_person, person_of, same_individual_groups
+from .same_individual import person_of
 
 Genotype = tuple[int, int]
 Status = Literal["pass", "warn", "fail", "skip"]
 
-# The relationship expected of two samples of one person (a same-individual link): their
-# genotypes look a duplicate.
-SAME_INDIVIDUAL_RELATION = "same-individual"
 # The status of a check that always reaches a verdict: never "skip".
 Verdict = Literal["pass", "warn", "fail"]
 
@@ -47,7 +45,12 @@ Verdict = Literal["pass", "warn", "fail"]
 # autosome (sample_integrity_service). Siblings share 0, 1 or 2 haplotypes in
 # blocks tens of Mb long: over the genome their kinship stays near 0.25 (about
 # 0.19-0.31, Visscher et al. 2006), over a few blocks it can reach either
-# neighbouring band.
+# neighbouring band. Further relatives share fewer blocks of about that length:
+# their kinship spreads nearly as widely around a smaller expectation, and the
+# bands lie closer together, so a second-degree pair can read third degree or,
+# seldom, first degree, and a third-degree pair can read unrelated. With few
+# shared sites the estimate itself spreads as much again. The grading of a
+# recorded relationship allows for it (``_GRADING``).
 MIN_RELATEDNESS_SITES = 1_000
 KINSHIP_DUPLICATE = 0.354
 KINSHIP_FIRST_DEGREE = 0.177
@@ -270,6 +273,8 @@ class PedigreeSpec:
     roles: dict[str, str] = field(default_factory=dict)
     # Pairs of samples of one person (the family's same-individual links).
     same_individual: list[tuple[str, str]] = field(default_factory=list)
+    # Pairs of members related by an unknown degree (the family's ``relative`` links).
+    relatives: list[tuple[str, str]] = field(default_factory=list)
     # The samples that are a maternal plasma (a monogenic or a conventional NIPT's, by their
     # assays): a mixture of the mother's and a fetus's DNA, which no genotype relatedness or
     # Mendelian check reads. Two plasmas of one woman, linked as the same individual, are one
@@ -626,53 +631,133 @@ def _relationship_check(
 
 
 # A first-degree observation covers both parent-child and sibling.
-_FIRST_DEGREE = {"parent-child", "sibling"}
+_FIRST_DEGREE = frozenset({"parent-child", "sibling"})
+
+
+@dataclass(frozen=True, slots=True)
+class _Grading:
+    """How the reading of a pair is graded against one recorded relationship: the readings that
+    pass, those that warn, and the sentence of each outcome, which holds the reading as
+    ``{inferred}`` and the figures as ``{metrics}``. Any other reading fails."""
+
+    passes: frozenset[str]
+    passed: str
+    failed: str
+    warns: frozenset[str] = frozenset()
+    warned: str = ""
+
+    def grade(self, inferred: str) -> tuple[Status, str]:
+        if inferred in self.passes:
+            return "pass", self.passed
+        if inferred in self.warns:
+            return "warn", self.warned
+        return "fail", self.failed
+
+
+_SECOND_DEGREE = "Recorded second-degree relatives (grandparent, half-sibling, aunt or uncle) but genotypes look"
+_THIRD_DEGREE = "Recorded third-degree relatives (first cousin, great-grandparent) but genotypes look"
+_DISTANT = "Recorded relatives beyond the third degree but genotypes look"
+_WRONG_PERSON = "possible sample swap or wrong pedigree."
+
+# The grading per recorded relationship (``pedigree_relationships``). Which blocks two
+# relatives inherited, and how many sites they share, move a true pair's reading out of its
+# own band now and then (the comment on the cut-points). So a recorded second-degree pair
+# passes on a third-degree reading too, and warns on a sibling reading: few true pairs give
+# it, and a pair the pedigree holds for second degree though its recorded lines add up to
+# more (half-siblings whose other parents are related) gives it often. An unrelated reading
+# hardly any true second-degree pair gives, and only on few shared sites, so it fails. A
+# third-degree pair is not told from an unrelated one: it passes on its own band and the one
+# above, and an unrelated reading warns that the relationship is not confirmed. A pair beyond
+# the third degree is expected in the third-degree band or the unrelated one: a second-degree
+# reading warns.
+_GRADING: dict[str, _Grading] = {
+    "parent-child": _Grading(
+        passes=frozenset({"parent-child"}),
+        passed="Confirmed parent-child ({metrics}).",
+        failed="Recorded parent-child but genotypes look {inferred} ({metrics}) — possible sample swap or wrong parent.",
+    ),
+    "sibling": _Grading(
+        passes=_FIRST_DEGREE,
+        passed="Consistent with full siblings ({metrics}).",
+        failed="Recorded siblings but genotypes look {inferred} ({metrics}).",
+    ),
+    SAME_INDIVIDUAL_RELATION: _Grading(
+        passes=frozenset({"duplicate"}),
+        passed="Confirmed the same individual ({metrics}).",
+        failed="Recorded as the same individual but genotypes look {inferred} ({metrics}) — possible sample swap.",
+    ),
+    "second-degree": _Grading(
+        passes=frozenset({"second-degree", "third-degree"}),
+        passed="Consistent with second-degree relatives — looks {inferred} ({metrics}).",
+        warns=frozenset({"sibling"}),
+        warned=f"{_SECOND_DEGREE} {{inferred}} ({{metrics}}) — closer than the second degree; check the pedigree.",
+        failed=f"{_SECOND_DEGREE} {{inferred}} ({{metrics}}) — {_WRONG_PERSON}",
+    ),
+    "third-degree": _Grading(
+        passes=frozenset({"third-degree", "second-degree"}),
+        passed="Consistent with third-degree relatives — looks {inferred} ({metrics}).",
+        warns=frozenset({"unrelated"}),
+        warned=(
+            f"{_THIRD_DEGREE} {{inferred}} ({{metrics}}) — a third-degree pair can share this little; "
+            "the relationship is not confirmed."
+        ),
+        failed=f"{_THIRD_DEGREE} {{inferred}} ({{metrics}}) — {_WRONG_PERSON}",
+    ),
+    "distant": _Grading(
+        passes=frozenset({"third-degree", "unrelated"}),
+        passed="Consistent with relatives beyond the third degree — looks {inferred} ({metrics}).",
+        warns=frozenset({"second-degree"}),
+        warned=f"{_DISTANT} {{inferred}} ({{metrics}}) — closer than recorded; check the pedigree.",
+        failed=f"{_DISTANT} {{inferred}} ({{metrics}}) — {_WRONG_PERSON}",
+    ),
+    "relative": _Grading(
+        passes=_FIRST_DEGREE | {"second-degree", "third-degree"},
+        passed="Consistent with relatives of unknown degree — looks {inferred} ({metrics}).",
+        warns=frozenset({"unrelated"}),
+        warned=(
+            "Recorded as relatives of unknown degree but genotypes look {inferred} ({metrics}) — "
+            "a distant relative, or a possible sample swap."
+        ),
+        failed=(
+            "Recorded as relatives of unknown degree but genotypes look {inferred} ({metrics}) — "
+            "possible sample duplication or swap."
+        ),
+    ),
+    "possibly-related": _Grading(
+        passes=_FIRST_DEGREE | {"second-degree", "third-degree", "unrelated"},
+        passed="Related through a link of unknown degree, no relationship expected — looks {inferred} ({metrics}).",
+        failed=(
+            "Related through a link of unknown degree but genotypes look {inferred} ({metrics}) — "
+            "possible sample duplication or swap."
+        ),
+    ),
+    "unrelated": _Grading(
+        passes=frozenset({"unrelated"}),
+        passed="Unrelated, as expected ({metrics}).",
+        warns=frozenset({"third-degree", "second-degree"}),
+        warned="Unexpected relatedness — looks {inferred} ({metrics}).",
+        failed="Recorded unrelated but genotypes look {inferred} ({metrics}) — possible duplicate or swap.",
+    ),
+}
+# Two parents of one child the pedigree expects unrelated: their reading is about consanguinity.
+_UNRELATED_COPARENTS = _Grading(
+    passes=frozenset({"unrelated"}),
+    passed="Parents are unrelated — no consanguinity ({metrics}).",
+    warns=frozenset({"third-degree", "second-degree"}),
+    warned="Parents look {inferred} — possible consanguinity ({metrics}).",
+    failed="Parents look {inferred} ({metrics}) — consanguinity or a sample duplication.",
+)
 
 
 def _relationship_status(
     expected: str, inferred: str, n: int, metrics: str, *, coparents: bool = False
 ) -> tuple[Status, str]:
+    """The status and message of a pair read as ``inferred`` where the pedigree expects
+    ``expected``. ``coparents``: the pair are two parents of one child, expected unrelated."""
     if inferred == "indeterminate" or n < MIN_RELATEDNESS_SITES:
         return "warn", f"Too few shared sites to assess relatedness ({metrics})."
-    if expected == "parent-child":
-        if inferred == "parent-child":
-            return "pass", f"Confirmed parent-child ({metrics})."
-        return "fail", (
-            f"Recorded parent-child but genotypes look {inferred} ({metrics}) — "
-            "possible sample swap or wrong parent."
-        )
-    if expected == "sibling":
-        if inferred in _FIRST_DEGREE:
-            return "pass", f"Consistent with full siblings ({metrics})."
-        return "fail", f"Recorded siblings but genotypes look {inferred} ({metrics})."
-    if expected == "second-degree":
-        if inferred == "second-degree":
-            return "pass", f"Consistent with half-siblings / second-degree relatives ({metrics})."
-        return "fail", f"Recorded half-siblings (second-degree) but genotypes look {inferred} ({metrics})."
-    if expected == SAME_INDIVIDUAL_RELATION:
-        if inferred == "duplicate":
-            return "pass", f"Confirmed the same individual ({metrics})."
-        return "fail", (
-            f"Recorded as the same individual but genotypes look {inferred} ({metrics}) — "
-            "possible sample swap."
-        )
-    # Expected unrelated. Co-parents get a consanguinity-oriented reading.
-    if inferred == "unrelated":
-        if coparents:
-            return "pass", f"Parents are unrelated — no consanguinity ({metrics})."
-        return "pass", f"Unrelated, as expected ({metrics})."
-    if inferred in ("third-degree", "second-degree"):
-        if coparents:
-            return "warn", f"Parents look {inferred} — possible consanguinity ({metrics})."
-        return "warn", f"Unexpected relatedness — looks {inferred} ({metrics})."
-    if coparents:
-        return "fail", (
-            f"Parents look {inferred} ({metrics}) — consanguinity or a sample duplication."
-        )
-    return "fail", (
-        f"Recorded unrelated but genotypes look {inferred} ({metrics}) — "
-        "possible duplicate or swap."
-    )
+    status, sentence = (_UNRELATED_COPARENTS if coparents else _GRADING[expected]).grade(inferred)
+    return status, sentence.format(inferred=inferred, metrics=metrics)
 
 
 def _mendelian_check(
@@ -708,88 +793,6 @@ def _mendelian_check(
     return MendelianCheck(child, parent_ids, informative, errors, rate, status, message)
 
 
-def _pair_key(a: str, b: str) -> tuple[str, str]:
-    """A sample pair in sorted order, the key for expected relationships."""
-    return (a, b) if a <= b else (b, a)
-
-
-def _sample_pairs(samples: Iterable[str]) -> Iterator[tuple[str, str]]:
-    """Every pair of ``samples``, each in sorted order."""
-    ordered = sorted(set(samples))
-    for i, a in enumerate(ordered):
-        for b in ordered[i + 1:]:
-            yield a, b
-
-
-# The rank of a relationship carried from one person's sample to the other's: the lower, the closer.
-_CARRIED_RANK = {"parent-child": 0, "sibling": 1}
-
-
-def _with_same_individuals(
-    expected: dict[tuple[str, str], str], links: Collection[tuple[str, str]]
-) -> dict[tuple[str, str], str]:
-    """The expected relationships read per person, with the family's same-individual ``links``
-    (the owner's decision of 2026-11-20): two samples of one person are expected identical, and
-    what the pedigree records between a sample of one person and a sample of another (a parent, a
-    child, a sibling) is expected of every pair of their samples. A mother and her child sampled
-    twice each: all four pairs of the mother's and the child's samples are parent and child. A
-    pair with a maternal plasma is never assessed (``PedigreeSpec.mixtures``): two plasmas of one
-    woman are one person, each with its own pregnancy's fetus, never a duplicate."""
-    person = person_of(links)
-    # Of two relationships recorded between the samples of two people, the closer is kept.
-    between: dict[tuple[str, str], tuple[str, str, str]] = {}
-    for (a, b), relation in expected.items():
-        people = _pair_key(person.get(a, a), person.get(b, b))
-        held = between.get(people)
-        if people[0] != people[1] and (
-            held is None or _CARRIED_RANK.get(relation, 9) < _CARRIED_RANK.get(held[2], 9)
-        ):
-            between[people] = (a, b, relation)
-    out = {_pair_key(a, b): relation for a, b, relation in links_per_person(between.values(), links)}
-    for group in same_individual_groups(links):
-        out.update(dict.fromkeys(_sample_pairs(group), SAME_INDIVIDUAL_RELATION))
-    return out
-
-
-def _with_same_individual_pairs(
-    pairs: set[tuple[str, str]], links: Collection[tuple[str, str]]
-) -> set[tuple[str, str]]:
-    """``pairs`` (co-parents) read per person: every pair of a sample of one co-parent and a
-    sample of the other."""
-    person = person_of(links)
-    return {
-        _pair_key(a, b)
-        for a, b, _ in links_per_person([(a, b, None) for a, b in pairs], links)
-        if person.get(a, a) != person.get(b, b)
-    }
-
-
-def _sibling_relations(parents_of: dict[str, dict[str, str]]) -> dict[tuple[str, str], str]:
-    """Classify pairs of children who share at least one parent.
-
-    Full siblings share both parents (or share one parent when no conflicting second parent is
-    recorded); children who share exactly one parent and carry distinct other parents are
-    half-siblings (``second-degree``).
-    """
-    relations: dict[tuple[str, str], str] = {}
-    children = sorted(parents_of)
-    for i, c1 in enumerate(children):
-        p1 = parents_of[c1]
-        s1 = set(p1.values())
-        for c2 in children[i + 1:]:
-            p2 = parents_of[c2]
-            s2 = set(p2.values())
-            shared = s1 & s2
-            if not shared:
-                continue
-            diff_other_parent = (len(shared) == 1) and (
-                (len(s1) >= 2 and len(s2) >= 2)
-                or any(p1.get(role) and p2.get(role) and p1[role] != p2[role] for role in ("father", "mother"))
-            )
-            relations[(c1, c2)] = "second-degree" if diff_other_parent else "sibling"
-    return relations
-
-
 def identity_pairs(spec: PedigreeSpec, samples: Iterable[str]) -> list[tuple[str, str]]:
     """The pairs of ``samples`` that are two samples of one person (``spec.same_individual``),
     neither a maternal plasma (``spec.mixtures``), each in sorted order. Their genotypes are
@@ -799,7 +802,7 @@ def identity_pairs(spec: PedigreeSpec, samples: Iterable[str]) -> list[tuple[str
     (``report_signout_service._unverifiable_swap_checks``)."""
     person = person_of(spec.same_individual)
     linked = [sample for sample in samples if sample in person and sample not in spec.mixtures]
-    return [(a, b) for a, b in _sample_pairs(linked) if person[a] == person[b]]
+    return [(a, b) for a, b in sample_pairs(linked) if person[a] == person[b]]
 
 
 def reads_relatedness(profile: QcProfile, spec: PedigreeSpec, samples: Iterable[str]) -> bool:
@@ -816,6 +819,7 @@ def resolve_application(
     analysis_types: Iterable[str],
     roles: dict[str, str],
     parents_of: dict[str, dict[str, str]],
+    related: Collection[tuple[str, str]],
     person_count: int,
 ) -> ApplicationKind:
     """Infer the application from the analysis types of the analyses the QC is run for and the
@@ -828,7 +832,9 @@ def resolve_application(
     profile runs no check). The QC of one pregnancy's NIPT is that analysis's alone
     (``sample_integrity_service.get_family_sample_integrity_qc``). ``person_count`` counts people,
     not samples: two samples of one person (a same-individual link) are one, so one person
-    sampled twice is a single, and a couple with a partner sampled twice a couple.
+    sampled twice is a single, and a couple with a partner sampled twice a couple. ``related``
+    holds the pairs of two of the people checked that the pedigree relates
+    (``pedigree_relationships``).
     """
     types = {str(value).strip().lower() for value in analysis_types}
     if "monogenic_nipt" in types:
@@ -839,8 +845,10 @@ def resolve_application(
         return "pgt"
     if person_count <= 1:
         return "single"
-    # A carrier couple (BEGECS): two people with no parent-child edge between them.
-    if person_count == 2 and not parents_of:
+    # A carrier couple (BEGECS): two people the pedigree does not relate, in a family without
+    # a parent-child edge. A link of unknown degree relates them where it joins the two, or
+    # each of them to the same member: the relatedness check expects no such pair unrelated.
+    if person_count == 2 and not parents_of and not related:
         return "couple"
     if parents_of:
         return "wgs"
@@ -1136,47 +1144,20 @@ def evaluate_sample_integrity(
     if extra_sex_checks:
         sex_checks = sex_checks + list(extra_sex_checks)
 
-    # Build expected relationships from the pedigree, with the samples of one person each
-    # expected identical and in the other's place, then assess every pair with genotypes.
-    recorded: dict[tuple[str, str], str] = {}
-    for child, parents in spec.parents_of.items():
-        for parent in parents.values():
-            recorded[_pair_key(parent, child)] = "parent-child"
-    # Siblings share a parent: a person, whichever of its samples each child records.
+    # What the pedigree records of each pair of samples; a pair it does not relate is expected
+    # unrelated. Two parents of one child are kept among those, so the matrix confirms "no
+    # consanguinity" (or flags it), and their IBS0 is the family's unrelated baseline.
+    pedigree = pedigree_relationships(spec.parents_of, spec.relatives, spec.same_individual)
+    expected = pedigree.expected
+    coparent_pairs = pedigree.coparents - expected.keys()
     person = person_of(spec.same_individual)
-    for (a, b), relation in _sibling_relations(
-        {
-            child: {role: person.get(parent, parent) for role, parent in parents.items()}
-            for child, parents in spec.parents_of.items()
-        }
-    ).items():
-        recorded.setdefault(_pair_key(a, b), relation)
-    expected = {
-        pair: relation
-        for pair, relation in _with_same_individuals(recorded, spec.same_individual).items()
-        if pair[0] in autosomal and pair[1] in autosomal
-    }
-
-    # Pairs who are both parents of the same child are expected unrelated; keep
-    # them so the matrix confirms "no consanguinity" (or flags it).
-    recorded_coparents: set[tuple[str, str]] = set()
-    for parents in spec.parents_of.values():
-        pids = sorted(set(parents.values()))
-        for i in range(len(pids)):
-            for j in range(i + 1, len(pids)):
-                recorded_coparents.add((pids[i], pids[j]))
-    coparent_pairs = {
-        pair
-        for pair in _with_same_individual_pairs(recorded_coparents, spec.same_individual)
-        if pair[0] in autosomal and pair[1] in autosomal
-    }
 
     relatedness_checks: list[RelatednessCheck] = []
     # A maternal plasma is a mixture of two genomes: no pair with one is assessed. Two samples of
     # one person are compared whatever the profile (``identity_pairs``): one person sampled twice
     # is a single, whose profile reads no relatedness.
     genomes = [sample for sample in samples if sample not in spec.mixtures]
-    assessed = list(_sample_pairs(genomes)) if profile.run_relatedness else identity_pairs(spec, genomes)
+    assessed = list(sample_pairs(genomes)) if profile.run_relatedness else identity_pairs(spec, genomes)
     pair_stats = {(a, b): king_relatedness(autosomal[a], autosomal[b]) for a, b in assessed}
     cut = ibs0_parent_child_cut(pair_stats, coparent_pairs)
     for pair, stats in pair_stats.items():
@@ -1185,8 +1166,8 @@ def evaluate_sample_integrity(
         check = _relationship_check(*pair, exp, stats, cut, coparents=is_coparent)
         # For a couple, or co-parents (consanguinity check), the "unrelated"
         # confirmation IS a wanted result, so keep it; elsewhere suppress the
-        # noise of expected-unrelated passes and keep only asserted pairs or
-        # surprising findings.
+        # noise of expected-unrelated passes and keep every pair the pedigree
+        # relates, and surprising findings.
         if (
             exp == "unrelated"
             and check.status == "pass"
