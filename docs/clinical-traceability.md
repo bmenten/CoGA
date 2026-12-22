@@ -677,8 +677,9 @@ asked:
   What an analyst typed with a term (its onset, evidence and note) stays on the family page.
 - `indications`: each indication of the family, in its order: its label, the region of interest as
   typed (`roi_query`) and as found on the family's assembly (`roi`, null when it is not found or none
-  is set), the inheritance model, and per member the statuses it names (`clinical_status`,
-  `carrier_status` with `carrier_type`, `pgt_role`).
+  is set), the inheritance model, what it states of the embryos' donor (`clear_donor`: `egg`, `sperm`
+  or null), and per member the statuses it names (`clinical_status`, `carrier_status` with
+  `carrier_type`, `pgt_role`).
 
 Every family holds the section, both lists empty when nothing was recorded, and the signed version
 says so. The sign-out check compares it whole: a term or an indication added, changed or removed

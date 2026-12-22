@@ -496,13 +496,15 @@ export const SIGNED_QUESTION: SnapshotClinicalQuestion = {
       roi_query: 'CFTR',
       roi: { label: 'CFTR', chrom: '7', start: 117480025, end: 117668665 },
       inheritance_model: 'AR',
+      clear_donor: null,
       members: [
         { sample_id: 'MOTHER', clinical_status: 'unknown', carrier_status: 'carrier', carrier_type: 'proven', pgt_role: null },
         { sample_id: 'PROBAND', clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, pgt_role: 'index' },
         { sample_id: 'PROBAND_M', clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, pgt_role: null },
       ],
     },
-    { label: 'NOGENE', roi_query: 'NOGENE', roi: null, inheritance_model: null, members: [] },
+    { label: 'Haemophilia A', roi_query: 'F8', roi: null, inheritance_model: 'XLR', clear_donor: 'sperm', members: [] },
+    { label: 'NOGENE', roi_query: 'NOGENE', roi: null, inheritance_model: null, clear_donor: null, members: [] },
   ],
 };
 
