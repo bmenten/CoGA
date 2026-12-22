@@ -103,10 +103,12 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `families_nipt.py` | `/families` (deel) | Monogene NIPT: samenvatting met de kwaliteitscontroles, varianten met de overervingsweergaven, dekking (ook per capture-target), van één zwangerschap tegelijk (`analysis`) (hoofdstuk 8) |
 | `families_cnipt.py` | `/families` (deel) | Conventionele NIPT: de automatische uitslag van elk maternaal plasma, van één zwangerschap tegelijk (`analysis`) (hoofdstuk 8) |
 | `families_reports.py` | `/families` (deel) | Annotatiemanifest, drift, klinische audit, sample-QC, rapport en ondertekening (hoofdstuk 11) |
+| `families_submissions.py` | `/families` (deel) | Een analyse ter ondertekening indienen: de voorvertoning van de poorten, het indienen en het terugsturen (hoofdstuk 11) |
 | `families_tracks.py` | `/families` (deel) | Tracks: haplotypes, gefaseerde markers, repeats, mtDNA, Paraphase (hoofdstuk 9); voor de variantsamenvatting de SV-lengtes en de SV-tellingen per lid en per paar leden (hoofdstuk 8) |
 | `family_qc_reports.py` | `/families` | Het QC-rapport van de pipeline, via een kortlevende link en afgeschermd (hoofdstuk 2) |
 | `ancestry.py` | `/families/{family_id}/ancestry` | De exploratieve afstammings-PCA van een familie, uit haar opgeslagen callsets; niet klinisch, buiten de ondertekening |
 | `report_codes.py` | `/report-codes` | Een ondertekend analyserecord opzoeken met de rapportcode die het EPD-rapport citeert (hoofdstuk 11) |
+| `signout_queue.py` | `/sign-out-queue` | De analyses die ter ondertekening ingediend zijn, in de projecten van de gebruiker (hoofdstuk 11) |
 | `structural_variants.py` | `/structural-variants` | Het SV-bestand van één sample uploaden (alleen beheerders); de SV's van één sample leest de SV-lijst van de familie met de parameter `sample` |
 | `cnvs.py` | `/cnvs` | De klinische-CNV-catalogus en CNV's per regio |
 | `variant_explorer.py` | `/variant-explorer` | Varianten over alle toegankelijke projecten heen, met de weergaven per gen, per transcript en per cohortfrequentie (hoofdstuk 14) |
@@ -144,7 +146,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | Referentiedata | `gene_info_*.py`, `reference_*_service.py`, `panel_metadata_service.py`, `panelapp_service.py` | Genreferentie, referentietracks, panels (hoofdstuk 13) |
 | Traceerbaarheid | `audit_log_pg.py`, `clinical_audit_service.py`, `report_signout_service.py`, `hash_chain.py`, `integrity_anchor_service.py`, `event_pipeline.py` | Auditlog, klinische audit, ondertekening, hash-ketens, ankers (hoofdstuk 11) |
 | Robuustheid | `upload_safety.py`, `bounded_download.py`, `auth_rate_limit_pg.py` | Begrensde uploads en downloads, rate limiting |
-| Mail | `outgoing_mail.py`, `account_notifications.py`, `account_activation_mail.py`, `family_assignment_mail.py` | De mail aan de beheerders over een wachtend account, aan een geactiveerd account en aan wie een familie toegewezen krijgt (hoofdstukken 2 en 5) |
+| Mail | `outgoing_mail.py`, `account_notifications.py`, `account_activation_mail.py`, `family_assignment_mail.py`, `signout_submission_mail.py` | De mail aan de beheerders over een wachtend account, aan een geactiveerd account, aan wie een familie toegewezen krijgt en over een analyse die ter ondertekening ingediend of teruggestuurd is (hoofdstukken 2, 5 en 11) |
 
 ## Metrics voor de monitoring
 

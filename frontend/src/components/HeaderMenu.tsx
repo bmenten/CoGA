@@ -66,6 +66,9 @@ const HeaderMenu: React.FC = () => {
         <NavLink to="/panels" onClick={close}>
           Panels
         </NavLink>
+        <NavLink to="/sign-out-queue" onClick={close}>
+          Sign-out queue
+        </NavLink>
         <NavLink to="/report-codes" onClick={close}>
           Report codes
         </NavLink>

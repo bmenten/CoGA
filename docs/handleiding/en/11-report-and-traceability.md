@@ -304,6 +304,18 @@ That way a finding that turned up after the dialog showed the findings is never 
 
 **Where in the code:** `concerns_fingerprint`, `gate_refusal` and `refuse_unless_shown` in `signout_gates.py`; `ReportSignoutRequest` in `backend/app/schemas/traceability.py`; the dialogs in `frontend/src/pages/families/reportSignOut.tsx`.
 
+### Handing an analysis over for sign-out
+
+An analyst whose analysis is ready submits it on its live report (or on the NIPT report): **Submit for sign-out**. A supervisor signs it out there or sends it back with a reason (**Send back**). Submitting is not required (the owner's decision of 2026-12-22): the sign-out needs no submission, reads none and evaluates every gate again.
+
+- **The preview.** Before the submission CoGA shows each gate the signer would have to acknowledge now, with the checks behind it. They are the sign-out's own gates over the same report (`read_signable_report`, `build_signout_gate_context`); what no acknowledgement lets through (gates 0, 0b and an incomplete PGT indication) therefore refuses the submission too. The preview acknowledges nothing: it carries no fingerprint.
+- **Changed since the submission.** The analysis stays in the queue if it changes afterwards, with the time of the last change: the last entry on the family's clinical audit trail since the submission, of that analysis or of no analysis. A change of the status, the assignee or the reviewer does not count.
+- **On the trail and by mail.** Each submission (`signout_submitted`, with the concerns shown) and each return (`signout_returned`, with the reason) is an entry on the clinical audit trail, in the same transaction. The family's reviewer gets a mail at a submission, the submitter at a return, except whoever did it themselves; the reason is never in the mail.
+
+The table `signout_submissions` holds one row per submitted analysis; submitting again replaces it and the analysis's sign-out deletes it. The queue (`GET /api/sign-out-queue`, **Sign-out queue** in the main menu) shows what waits and what was sent back in the user's projects, the longest waiting first, without evaluating a gate.
+
+**Where in the code:** `backend/app/services/signout_submissions.py`, `signout_submission_pg.py`, `signout_submission_mail.py`; `backend/app/routers/families_submissions.py`, `signout_queue.py`; `frontend/src/pages/families/SignoutHandover.tsx`, `frontend/src/pages/reports/SignoutQueuePage.tsx`.
+
 ## The frozen snapshot
 
 | Field | Content |
@@ -539,6 +551,7 @@ This chain is the technical implementation of the traceability requirement under
 | --- | --- |
 | `backend/app/routers/families_reports.py` | Manifest, drift, clinical audit, sample QC, signing out |
 | `backend/app/services/report_signout_service.py` | Signing out, snapshot, gates, hashes and chain |
+| `backend/app/services/signout_submissions.py` · `signout_submission_pg.py` · `signout_submission_mail.py` | Submitting an analysis for sign-out and sending it back, the queue and its mails |
 | `backend/app/services/signout_check.py` | The check against the latest signed version, kept per process under the versions of what it reads |
 | `backend/app/services/signed_record_sections.py` · `signed_record_variants.py` · `signed_record_findings.py` · `signed_record_nipt.py` · `signed_record_cnipt.py` | The sections of the record (members, descriptions, panels, reference data, repeats, Paraphase, coverage, intake, PGT, NIPT, conventional NIPT) |
 | `backend/app/services/package_changed_after_import.py` · `package_folder_sign_out.py` | The package folder after the import (gate 3b), and the sign-out's own check of the folder |

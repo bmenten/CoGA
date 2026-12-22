@@ -1,9 +1,10 @@
 """The mail CoGA sends, through the mail server ``SMTP_HOST`` names.
 
-Three mails go out: to every active administrator about an account that waits for approval
+Four mails go out: to every active administrator about an account that waits for approval
 (``account_notifications.py``), to the user whose account an administrator activates
-(``account_activation_mail.py``), and to the user a family is assigned to
-(``family_assignment_mail.py``). An administrator can also send a test mail from *Users*
+(``account_activation_mail.py``), to the user a family is assigned to
+(``family_assignment_mail.py``), and to the other party of an analysis handed over for sign-out
+(``signout_submission_mail.py``). An administrator can also send a test mail from *Users*
 (``POST /api/auth/account-request-mail/test``). Without ``SMTP_HOST`` no mail goes out. ``SMTP_FROM`` is the
 sender, ``ADMIN_EMAIL`` when it is not set. With ``SMTP_STARTTLS`` the connection is encrypted
 before anything is sent, and with ``SMTP_USERNAME`` CoGA signs in to the server, which needs
@@ -16,13 +17,15 @@ the addresses.
 
 from __future__ import annotations
 
+import logging
 import re
 import smtplib
 import ssl
+from collections.abc import Callable
 from email.message import EmailMessage
 from urllib.parse import urlsplit
 
-from ..core.coga_logging import describe_error
+from ..core.coga_logging import describe_error, error_text
 from ..core.config import settings
 
 # A bounded wait: the CAS sign-in sends its mail before it answers.
@@ -103,3 +106,25 @@ def send_mail(message: EmailMessage) -> None:
         raise MailNotSent(
             f"The mail server could not take the mail ({describe_error(exc)})."
         ) from exc
+
+
+def send_to_person(
+    message_for: Callable[[str], EmailMessage], address: str | None, *, about: str, reader: str, log: logging.Logger
+) -> bool:
+    """Mail one person about a change that is saved already. Best-effort: returns whether the mail
+    went out, and never raises. The log names what it was ``about`` and the ``reader``'s part in
+    it, never a family, an address or the mail server's text."""
+    if not mail_enabled():
+        log.info("SMTP_HOST not set: no mail about %s", about)
+        return False
+    recipient = plain_address(address)
+    if recipient is None:
+        log.warning("no mail about %s: the %s has no plain e-mail address", about, reader)
+        return False
+    try:
+        send_mail(message_for(recipient))
+    except MailNotSent as exc:
+        log.error("the mail about %s was not sent: %s", about, error_text(exc))
+        return False
+    log.info("the mail about %s went to its %s", about, reader)
+    return True

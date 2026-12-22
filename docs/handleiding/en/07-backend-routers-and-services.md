@@ -103,10 +103,12 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | `families_nipt.py` | `/families` (part) | Monogenic NIPT: summary with the quality checks, variants with the inheritance views, coverage (also per capture target), one pregnancy at a time (`analysis`) (chapter 8) |
 | `families_cnipt.py` | `/families` (part) | Conventional NIPT: the automatic result of each maternal plasma, one pregnancy at a time (`analysis`) (chapter 8) |
 | `families_reports.py` | `/families` (part) | Annotation manifest, drift, clinical audit, sample QC, report and sign-out (chapter 11) |
+| `families_submissions.py` | `/families` (part) | Handing an analysis over for sign-out: the preview of the gates, the submission and the return (chapter 11) |
 | `families_tracks.py` | `/families` (part) | Tracks: haplotypes, phased markers, repeats, mtDNA, Paraphase (chapter 9); for the variant summary, the SV lengths and the SV counts per member and per pair of members (chapter 8) |
 | `family_qc_reports.py` | `/families` | The pipeline's QC report, through a short-lived link and isolated (chapter 2) |
 | `ancestry.py` | `/families/{family_id}/ancestry` | The exploratory ancestry PCA of a family, from its stored callsets; not clinical, outside the sign-out |
 | `report_codes.py` | `/report-codes` | Look up a signed analysis record with the report code that the EPD report cites (chapter 11) |
+| `signout_queue.py` | `/sign-out-queue` | The analyses submitted for sign-out, in the user's projects (chapter 11) |
 | `structural_variants.py` | `/structural-variants` | Upload the SV file of one sample (administrators only); the SVs of one sample are read through the family's SV list with the parameter `sample` |
 | `cnvs.py` | `/cnvs` | The clinical CNV catalogue and CNVs per region |
 | `variant_explorer.py` | `/variant-explorer` | Variants across all accessible projects, with the views per gene, per transcript and per cohort frequency (chapter 14) |
@@ -144,7 +146,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | Reference data | `gene_info_*.py`, `reference_*_service.py`, `panel_metadata_service.py`, `panelapp_service.py` | Gene reference, reference tracks, panels (chapter 13) |
 | Traceability | `audit_log_pg.py`, `clinical_audit_service.py`, `report_signout_service.py`, `hash_chain.py`, `integrity_anchor_service.py`, `event_pipeline.py` | Audit log, clinical audit, sign-out, hash chains, anchors (chapter 11) |
 | Robustness | `upload_safety.py`, `bounded_download.py`, `auth_rate_limit_pg.py` | Bounded uploads and downloads, rate limiting |
-| Mail | `outgoing_mail.py`, `account_notifications.py`, `account_activation_mail.py`, `family_assignment_mail.py` | The mail to the administrators about a pending account, to an activated account and to whoever is assigned a family (chapters 2 and 5) |
+| Mail | `outgoing_mail.py`, `account_notifications.py`, `account_activation_mail.py`, `family_assignment_mail.py`, `signout_submission_mail.py` | The mail to the administrators about a pending account, to an activated account, to whoever is assigned a family and about an analysis submitted for sign-out or sent back (chapters 2, 5 and 11) |
 
 ## Metrics for monitoring
 

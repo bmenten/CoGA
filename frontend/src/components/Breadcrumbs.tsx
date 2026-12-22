@@ -20,6 +20,11 @@ const ROUTE_WORDS: Record<string, string> = {
   sv: 'SV',
 };
 
+/** The pages whose name is not what their route's words read as. */
+const ROUTE_LABELS: Record<string, string> = {
+  'sign-out-queue': 'Sign-out queue',
+};
+
 /** What every browser tab of the application ends with, and a sign-in page's whole title. */
 const APP_NAME = 'CoGA';
 
@@ -30,6 +35,7 @@ const ID_PARENTS = new Set(['families', 'chromosome', 'panels', 'cnv-details', '
 /** A route word in sentence case: `small-variants` reads "Small variants". A word the table
  *  spells keeps its own case first too: `cnipt` reads "cNIPT". */
 const routeLabel = (segment: string): string => {
+  if (ROUTE_LABELS[segment] !== undefined) return ROUTE_LABELS[segment];
   const words = segment.split('-').map((word) => ROUTE_WORDS[word] ?? word);
   const label = words.join(' ');
   const first = segment.split('-')[0];

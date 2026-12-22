@@ -25,6 +25,7 @@ from .hash_chain import ChainVerification, canonical_hash, verify_chain
 from .report_code import ReportCodeError, content_hash_prefix, parse_report_code, report_code
 from .signout_gate_messages import _dataset_list, _signout_chain_payload, snapshot_gaps
 from .signout_scope import SignoutScope
+from .signout_submission_pg import family_submissions
 
 logger = logging.getLogger(__name__)
 
@@ -280,6 +281,7 @@ async def list_report_signouts(
             latest_per_analysis[key] for key in sorted(latest_per_analysis, key=lambda key: (key is not None, key or ""))
         ],
         "signouts": signouts,
+        "submissions": await family_submissions(session, context.family_uuid),
     }
 
 

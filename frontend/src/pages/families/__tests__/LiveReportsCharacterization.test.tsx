@@ -105,7 +105,7 @@ const serve = (familyId: string, { family, latest = null, changed }: Serve, rest
     }
     if (url === `/families/${familyId}/report/sign-outs`) {
       return Promise.resolve({
-        data: { family_id: familyId, latest, latest_per_analysis: latest ? [latest] : [], signouts: latest ? [latest] : [] },
+        data: { family_id: familyId, latest, submissions: [], latest_per_analysis: latest ? [latest] : [], signouts: latest ? [latest] : [] },
       });
     }
     if (url === `/families/${familyId}/report/sign-out-check`) {

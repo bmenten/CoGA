@@ -279,6 +279,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/signout_queries.py": 97.0,
     # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate)
     "backend/app/services/signout_reviews.py": 97.0,
+    # (100.0 measured locally: handing an analysis over for sign-out, and sending it back)
+    "backend/app/services/signout_submissions.py": 97.0,
     # (100.0 measured locally: each small-variant callset named by its caller)
     "backend/app/services/small_variant_annotation_filters.py": 90.0,
     "backend/app/services/small_variant_callsets.py": 97.0,
@@ -428,6 +430,8 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/metadata_service.py": 65.0,
     "backend/app/services/project_metadata_service.py": 55.0,
     "backend/app/services/report_signout_service.py": 97.0,  # (100.0, 2026-11-03)
+    # (the sign-out queue's statements run on the smoke and e2e jobs' real Postgres)
+    "backend/app/services/signout_submission_pg.py": 97.0,
     "backend/app/services/small_variant_review_tags.py": 94.0,  # (97.9, 2026-11-03)
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/structural_variant_inheritance.py": 97.0,  # (100.0 measured locally)

@@ -163,6 +163,24 @@ whether the family's data still match it.
 > why, and CoGA refuses the sign-out. The laboratory decides who gets the supervisor role; CoGA records
 > who signed. The medical sign-off is given in the EPD.
 
+### Handing an analysis over for sign-out
+
+When the report is ready and a supervisor is to sign it out, choose **Submit for sign-out** under the
+report's header. CoGA first runs the sign-out's checks and lists what the signer will have to
+acknowledge: solve what you can, then submit. Where the sign-out would be refused outright, CoGA says
+why and does not submit.
+
+- The analysis is then in the **Sign-out queue** (in the menu), which lists what waits and what was sent
+  back in your projects, the longest waiting first. The family's reviewer (**Reviewed by**) gets a mail.
+- **Changed since submitted** marks an analysis whose reviews, pedigree, phenotypes or data changed
+  after it was submitted, with the time of the last change. It stays in the queue; submit it again to
+  clear the mark.
+- A supervisor signs the analysis out, or chooses **Send back** and gives a reason. The report and the
+  queue show the reason, and whoever submitted it gets a mail.
+
+> **Submitting is optional and signs nothing.** A supervisor can sign out an analysis that nobody
+> submitted. The sign-out runs all its checks again and asks for each reason itself.
+
 ### Is this the signed report?
 
 Only the signed version is. A signed case opens on its **latest signed version**, drawn from the frozen

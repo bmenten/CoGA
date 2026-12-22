@@ -8,12 +8,14 @@ import FamilyCaseHeader from './FamilyCaseHeader';
 import SignedFamilyReport from './SignedFamilyReport';
 import CniptReportSummary from './CniptReportSummary';
 import AnalysisSignouts from './AnalysisSignouts';
+import SignoutHandover from './SignoutHandover';
 import { analysisManifest, useAnnotationManifest } from './AnnotationProvenanceSummary';
 import type { ApiClassificationDrift, ApiClinicalAudit } from '../../lib/apiTypes';
 import type { HpoAnnotationOut, ReportSignoutListOut } from '../../lib/apiSchema.generated';
 import { latestSignoutOf, useReportSignouts, useSignedVersionDownload } from './reportSignoutQueries';
 import { useLiveReportSignOut } from './useLiveReportSignOut';
 import {
+  ANALYSIS_PARAM,
   analysisLabel,
   analysisQuery,
   analysisTypeOf,
@@ -128,11 +130,11 @@ const LiveFamilyReport: React.FC = () => {
   useEffect(() => {
     setChosenAnalysis(null);
   }, [familyId]);
-  const signOutAnalysis = pageAnalyses.length
-    ? chosenAnalysis !== null && pageAnalyses.includes(chosenAnalysis)
-      ? chosenAnalysis
-      : pageAnalyses[0]
-    : null;
+  // The analysis chosen here, else the one the link names (the sign-out queue's), else the first.
+  const signOutAnalysis =
+    [chosenAnalysis, new URLSearchParams(location.search).get(ANALYSIS_PARAM), ...pageAnalyses].find(
+      (key) => key !== null && pageAnalyses.includes(key),
+    ) ?? null;
   const signOutAnalysisLabel = analysisLabel(signOutAnalysis);
   // The analysis whose reported variants and evidence drift the page reads: the one it signs
   // out; of a family whose analyses are all signed out elsewhere (the monogenic NIPTs of several
@@ -337,6 +339,7 @@ const LiveFamilyReport: React.FC = () => {
     signOutError,
     signOutDialogs,
     signOutBlocked,
+    handover,
   } = useLiveReportSignOut({
     familyId,
     family,
@@ -626,6 +629,8 @@ const LiveFamilyReport: React.FC = () => {
       ) : null}
 
       {signOutDialogs}
+
+      {familyId && handover ? <SignoutHandover key={handover.analysis} familyId={familyId} {...handover} /> : null}
 
       {signoutsFailed ? (
         <section className="surface-card report-signout report-signout-unknown" role="alert">

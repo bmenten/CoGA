@@ -791,7 +791,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Herkomst en klinisch auditspoor</td>
-<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (de eenmalige downloadtickets van een bronbestand), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (de revisie van het dossier van een familie, die triggers op de familietabellen die het getekende rapport leest bij elke wijziging verzetten), <code>cohort_membership_changes</code> (de revisie van de stalen en leden van alle families, die de recurrentietelling van een monogene NIPT leest; triggers op <code>samples</code> en <code>family_members</code> verzetten ze bij elke wijziging), <code>reference_changes</code> (de revisie van de referentiedata die het getekende rapport leest; triggers op die referentietabellen verzetten ze bij elke wijziging), de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (de eenmalige downloadtickets van een bronbestand), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>signout_submissions</code> (de wachtrij voor ondertekening; hoofdstuk 11), <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (de revisie van het dossier van een familie, die triggers op de familietabellen die het getekende rapport leest bij elke wijziging verzetten), <code>cohort_membership_changes</code> (de revisie van de stalen en leden van alle families, die de recurrentietelling van een monogene NIPT leest; triggers op <code>samples</code> en <code>family_members</code> verzetten ze bij elke wijziging), <code>reference_changes</code> (de revisie van de referentiedata die het getekende rapport leest; triggers op die referentietabellen verzetten ze bij elke wijziging), de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -2250,6 +2250,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>Annotatiemanifest, drift, klinische audit, sample-QC, rapport en ondertekening (hoofdstuk 11)</td>
 </tr>
 <tr>
+<td><code>families_submissions.py</code></td>
+<td><code>/families</code> (deel)</td>
+<td>Een analyse ter ondertekening indienen: de voorvertoning van de poorten, het indienen en het terugsturen (hoofdstuk 11)</td>
+</tr>
+<tr>
 <td><code>families_tracks.py</code></td>
 <td><code>/families</code> (deel)</td>
 <td>Tracks: haplotypes, gefaseerde markers, repeats, mtDNA, Paraphase (hoofdstuk 9); voor de variantsamenvatting de SV-lengtes en de SV-tellingen per lid en per paar leden (hoofdstuk 8)</td>
@@ -2268,6 +2273,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td><code>report_codes.py</code></td>
 <td><code>/report-codes</code></td>
 <td>Een ondertekend analyserecord opzoeken met de rapportcode die het EPD-rapport citeert (hoofdstuk 11)</td>
+</tr>
+<tr>
+<td><code>signout_queue.py</code></td>
+<td><code>/sign-out-queue</code></td>
+<td>De analyses die ter ondertekening ingediend zijn, in de projecten van de gebruiker (hoofdstuk 11)</td>
 </tr>
 <tr>
 <td><code>structural_variants.py</code></td>
@@ -2434,8 +2444,8 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Mail</td>
-<td><code>outgoing_mail.py</code>, <code>account_notifications.py</code>, <code>account_activation_mail.py</code>, <code>family_assignment_mail.py</code></td>
-<td>De mail aan de beheerders over een wachtend account, aan een geactiveerd account en aan wie een familie toegewezen krijgt (hoofdstukken 2 en 5)</td>
+<td><code>outgoing_mail.py</code>, <code>account_notifications.py</code>, <code>account_activation_mail.py</code>, <code>family_assignment_mail.py</code>, <code>signout_submission_mail.py</code></td>
+<td>De mail aan de beheerders over een wachtend account, aan een geactiveerd account, aan wie een familie toegewezen krijgt en over een analyse die ter ondertekening ingediend of teruggestuurd is (hoofdstukken 2, 5 en 11)</td>
 </tr>
 </tbody>
 </table></div>
@@ -4153,6 +4163,15 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>Het snapshot bevriest de bevindingen zelf (de driftsecties, <code>sample_qc</code>, de importstatus, <code>package_source_changes</code>, de lijst van poort 4, de indicaties in <code>pgt_analysis</code>), en het auditevent de groepen van de sample-QC. Zo is elke vingerafdruk uit het record na te rekenen. Het snapshot bevat zelf geen vingerafdruk: de bevindingen die het bevriest, zijn die waartegen de ondertekening de vingerafdruk controleerde.</li>
 </ul>
 <p class="waar"><strong>Waar in de code:</strong> <code>concerns_fingerprint</code>, <code>gate_refusal</code> en <code>refuse_unless_shown</code> in <code>signout_gates.py</code>; <code>ReportSignoutRequest</code> in <code>backend/app/schemas/traceability.py</code>; de dialogen in <code>frontend/src/pages/families/reportSignOut.tsx</code>.</p>
+<h3>Een analyse ter ondertekening indienen</h3>
+<p>Een analist wiens analyse klaar is, dient ze in op haar live rapport (of op het NIPT-rapport): <strong>Submit for sign-out</strong>. Een supervisor ondertekent ze daar of stuurt ze terug met een reden (<strong>Send back</strong>). Indienen is niet verplicht (beslissing van de eigenaar van 2026-12-22): de ondertekening heeft geen indiening nodig, leest er geen en evalueert elke poort opnieuw.</p>
+<ul>
+<li><strong>De voorvertoning.</strong> Vóór het indienen toont CoGA elke poort die de ondertekenaar nu zou moeten erkennen, met de controles erachter. Het zijn de eigen poorten van de ondertekening over hetzelfde rapport (<code>read_signable_report</code>, <code>build_signout_gate_context</code>); wat geen erkenning doorlaat (poorten 0, 0b en een onvolledige PGT-indicatie), weigert dus ook de indiening. De voorvertoning erkent niets: ze draagt geen vingerafdruk.</li>
+<li><strong>Gewijzigd sinds de indiening.</strong> De analyse blijft in de wachtrij als ze daarna wijzigt, met het tijdstip van de laatste wijziging: de laatste regel op het klinische auditspoor van de familie sinds de indiening, van die analyse of van geen analyse. Een wijziging van de status, de toegewezene of de nakijker telt niet mee.</li>
+<li><strong>Op het spoor en per mail.</strong> Elke indiening (<code>signout_submitted</code>, met de getoonde bezwaren) en elke terugzending (<code>signout_returned</code>, met de reden) is een regel op het klinische auditspoor, in dezelfde transactie. De nakijker van de familie krijgt een mail bij een indiening, de indiener bij een terugzending, behalve wie het zelf deed; de reden staat nooit in de mail.</li>
+</ul>
+<p>De tabel <code>signout_submissions</code> houdt één rij per ingediende analyse; opnieuw indienen vervangt ze en de ondertekening van de analyse wist ze. De wachtrij (<code>GET /api/sign-out-queue</code>, <strong>Sign-out queue</strong> in het hoofdmenu) toont wat wacht en wat teruggestuurd werd in de projecten van de gebruiker, het langst wachtende eerst, zonder een poort te evalueren.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/signout_submissions.py</code>, <code>signout_submission_pg.py</code>, <code>signout_submission_mail.py</code>; <code>backend/app/routers/families_submissions.py</code>, <code>signout_queue.py</code>; <code>frontend/src/pages/families/SignoutHandover.tsx</code>, <code>frontend/src/pages/reports/SignoutQueuePage.tsx</code>.</p>
 <h2>Het bevroren snapshot</h2>
 <div class="scroll"><table>
 <thead>
@@ -4478,6 +4497,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/report_signout_service.py</code></td>
 <td>Ondertekenen, snapshot, poorten, hashes en keten</td>
+</tr>
+<tr>
+<td><code>backend/app/services/signout_submissions.py</code> · <code>signout_submission_pg.py</code> · <code>signout_submission_mail.py</code></td>
+<td>Een analyse ter ondertekening indienen en terugsturen, de wachtrij en haar mails</td>
 </tr>
 <tr>
 <td><code>backend/app/services/signout_check.py</code></td>
@@ -6014,7 +6037,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Provenance and clinical audit trail</td>
-<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (the single-use download tickets of a source file), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (the revision of a family's record, which triggers on the family tables the signed report reads move on every change), <code>cohort_membership_changes</code> (the revision of every family's samples and members, which a monogenic NIPT's recurrence count reads; triggers on <code>samples</code> and <code>family_members</code> move it on every change), <code>reference_changes</code> (the revision of the reference data the signed report reads; triggers on those reference tables move it on every change), the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (the single-use download tickets of a source file), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>signout_submissions</code> (the sign-out queue; chapter 11), <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (the revision of a family's record, which triggers on the family tables the signed report reads move on every change), <code>cohort_membership_changes</code> (the revision of every family's samples and members, which a monogenic NIPT's recurrence count reads; triggers on <code>samples</code> and <code>family_members</code> move it on every change), <code>reference_changes</code> (the revision of the reference data the signed report reads; triggers on those reference tables move it on every change), the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -7473,6 +7496,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>Annotation manifest, drift, clinical audit, sample QC, report and sign-out (chapter 11)</td>
 </tr>
 <tr>
+<td><code>families_submissions.py</code></td>
+<td><code>/families</code> (part)</td>
+<td>Handing an analysis over for sign-out: the preview of the gates, the submission and the return (chapter 11)</td>
+</tr>
+<tr>
 <td><code>families_tracks.py</code></td>
 <td><code>/families</code> (part)</td>
 <td>Tracks: haplotypes, phased markers, repeats, mtDNA, Paraphase (chapter 9); for the variant summary, the SV lengths and the SV counts per member and per pair of members (chapter 8)</td>
@@ -7491,6 +7519,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td><code>report_codes.py</code></td>
 <td><code>/report-codes</code></td>
 <td>Look up a signed analysis record with the report code that the EPD report cites (chapter 11)</td>
+</tr>
+<tr>
+<td><code>signout_queue.py</code></td>
+<td><code>/sign-out-queue</code></td>
+<td>The analyses submitted for sign-out, in the user's projects (chapter 11)</td>
 </tr>
 <tr>
 <td><code>structural_variants.py</code></td>
@@ -7657,8 +7690,8 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Mail</td>
-<td><code>outgoing_mail.py</code>, <code>account_notifications.py</code>, <code>account_activation_mail.py</code>, <code>family_assignment_mail.py</code></td>
-<td>The mail to the administrators about a pending account, to an activated account and to whoever is assigned a family (chapters 2 and 5)</td>
+<td><code>outgoing_mail.py</code>, <code>account_notifications.py</code>, <code>account_activation_mail.py</code>, <code>family_assignment_mail.py</code>, <code>signout_submission_mail.py</code></td>
+<td>The mail to the administrators about a pending account, to an activated account, to whoever is assigned a family and about an analysis submitted for sign-out or sent back (chapters 2, 5 and 11)</td>
 </tr>
 </tbody>
 </table></div>
@@ -9376,6 +9409,15 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>The snapshot freezes the findings themselves (the drift sections, <code>sample_qc</code>, the import status, <code>package_source_changes</code>, the list of gate 4, the indications in <code>pgt_analysis</code>), and the audit event the groups of the sample QC. That way every fingerprint can be recomputed from the record. The snapshot itself contains no fingerprint: the findings it freezes are those against which the sign-out checked the fingerprint.</li>
 </ul>
 <p class="waar"><strong>Where in the code:</strong> <code>concerns_fingerprint</code>, <code>gate_refusal</code> and <code>refuse_unless_shown</code> in <code>signout_gates.py</code>; <code>ReportSignoutRequest</code> in <code>backend/app/schemas/traceability.py</code>; the dialogs in <code>frontend/src/pages/families/reportSignOut.tsx</code>.</p>
+<h3>Handing an analysis over for sign-out</h3>
+<p>An analyst whose analysis is ready submits it on its live report (or on the NIPT report): <strong>Submit for sign-out</strong>. A supervisor signs it out there or sends it back with a reason (<strong>Send back</strong>). Submitting is not required (the owner's decision of 2026-12-22): the sign-out needs no submission, reads none and evaluates every gate again.</p>
+<ul>
+<li><strong>The preview.</strong> Before the submission CoGA shows each gate the signer would have to acknowledge now, with the checks behind it. They are the sign-out's own gates over the same report (<code>read_signable_report</code>, <code>build_signout_gate_context</code>); what no acknowledgement lets through (gates 0, 0b and an incomplete PGT indication) therefore refuses the submission too. The preview acknowledges nothing: it carries no fingerprint.</li>
+<li><strong>Changed since the submission.</strong> The analysis stays in the queue if it changes afterwards, with the time of the last change: the last entry on the family's clinical audit trail since the submission, of that analysis or of no analysis. A change of the status, the assignee or the reviewer does not count.</li>
+<li><strong>On the trail and by mail.</strong> Each submission (<code>signout_submitted</code>, with the concerns shown) and each return (<code>signout_returned</code>, with the reason) is an entry on the clinical audit trail, in the same transaction. The family's reviewer gets a mail at a submission, the submitter at a return, except whoever did it themselves; the reason is never in the mail.</li>
+</ul>
+<p>The table <code>signout_submissions</code> holds one row per submitted analysis; submitting again replaces it and the analysis's sign-out deletes it. The queue (<code>GET /api/sign-out-queue</code>, <strong>Sign-out queue</strong> in the main menu) shows what waits and what was sent back in the user's projects, the longest waiting first, without evaluating a gate.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/signout_submissions.py</code>, <code>signout_submission_pg.py</code>, <code>signout_submission_mail.py</code>; <code>backend/app/routers/families_submissions.py</code>, <code>signout_queue.py</code>; <code>frontend/src/pages/families/SignoutHandover.tsx</code>, <code>frontend/src/pages/reports/SignoutQueuePage.tsx</code>.</p>
 <h2>The frozen snapshot</h2>
 <div class="scroll"><table>
 <thead>
@@ -9701,6 +9743,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/report_signout_service.py</code></td>
 <td>Signing out, snapshot, gates, hashes and chain</td>
+</tr>
+<tr>
+<td><code>backend/app/services/signout_submissions.py</code> · <code>signout_submission_pg.py</code> · <code>signout_submission_mail.py</code></td>
+<td>Submitting an analysis for sign-out and sending it back, the queue and its mails</td>
 </tr>
 <tr>
 <td><code>backend/app/services/signout_check.py</code></td>

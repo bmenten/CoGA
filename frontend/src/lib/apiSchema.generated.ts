@@ -4808,6 +4808,7 @@ export interface ReportSignoutListOut {
   latest: ReportSignoutSummary | null;
   latest_per_analysis: ReportSignoutSummary[];
   signouts: ReportSignoutSummary[];
+  submissions: SignoutSubmissionOut[];
 }
 
 /**
@@ -5120,6 +5121,62 @@ export interface SignedClassificationOut {
   version: number;
   signed_out_at: string;
   classification: string | null;
+}
+
+/** A gate of the sign-out that the signer has to acknowledge with a reason. */
+export interface SignoutConcernOut {
+  gate: "evidence_drift" | "sample_qc" | "import_incomplete" | "package_source_change" | "unreviewed_findings";
+  message: string;
+  details: string[];
+}
+
+/**
+ * What a sign-out of the analysis would ask its signer to acknowledge now. It carries no
+ * fingerprint: reading it acknowledges nothing.
+ */
+export interface SignoutPreviewOut {
+  analysis_type: string | null;
+  concerns: SignoutConcernOut[];
+}
+
+export interface SignoutQueueItemOut {
+  analysis_type: string | null;
+  submitted_by: string;
+  submitted_at: string;
+  concerns: SignoutConcernOut[];
+  changed_at: string | null;
+  returned_by: string | null;
+  returned_at: string | null;
+  return_reason: string | null;
+  family_id: string;
+}
+
+/** The submissions of the families the caller can see, the longest waiting first. */
+export interface SignoutQueueOut {
+  items: SignoutQueueItemOut[];
+}
+
+/** The analysis to send back, and why. */
+export interface SignoutReturnRequest {
+  analysis_type?: string | null;
+  reason: string;
+}
+
+/** An analysis handed over for sign-out, and its return when it was sent back. */
+export interface SignoutSubmissionOut {
+  analysis_type: string | null;
+  submitted_by: string;
+  submitted_at: string;
+  concerns: SignoutConcernOut[];
+  changed_at: string | null;
+  returned_by: string | null;
+  returned_at: string | null;
+  return_reason: string | null;
+}
+
+/** The analysis to hand over; required when the family holds two or more. */
+export interface SignoutSubmissionRequest {
+  analysis_type?: string | null;
 }
 
 /**

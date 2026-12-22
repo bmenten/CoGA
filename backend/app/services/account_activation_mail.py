@@ -19,8 +19,7 @@ import logging
 from dataclasses import dataclass
 from email.message import EmailMessage
 
-from ..core.coga_logging import error_text
-from .outgoing_mail import MailNotSent, app_url, mail_enabled, mail_field, new_message, plain_address, send_mail
+from .outgoing_mail import app_url, mail_field, new_message, send_to_person
 
 logger = logging.getLogger(__name__)
 
@@ -82,17 +81,10 @@ def account_activation_message(activation: AccountActivation, recipient: str) ->
 def notify_account_activation(activation: AccountActivation) -> bool:
     """Tell a user their account is active. Best-effort: returns whether the mail went out,
     and never raises."""
-    if not mail_enabled():
-        logger.info("SMTP_HOST not set: no mail about the account activation")
-        return False
-    recipient = plain_address(activation.email)
-    if recipient is None:
-        logger.warning("no mail about the account activation: the account has no plain e-mail address")
-        return False
-    try:
-        send_mail(account_activation_message(activation, recipient))
-    except MailNotSent as exc:
-        logger.error("the mail about the account activation was not sent: %s", error_text(exc))
-        return False
-    logger.info("the mail about the account activation went to its user")
-    return True
+    return send_to_person(
+        lambda recipient: account_activation_message(activation, recipient),
+        activation.email,
+        about="the account activation",
+        reader="user",
+        log=logger,
+    )

@@ -304,6 +304,18 @@ Zo wordt een bevinding die opdook nadat de dialoog ze toonde, nooit ongezien mee
 
 **Waar in de code:** `concerns_fingerprint`, `gate_refusal` en `refuse_unless_shown` in `signout_gates.py`; `ReportSignoutRequest` in `backend/app/schemas/traceability.py`; de dialogen in `frontend/src/pages/families/reportSignOut.tsx`.
 
+### Een analyse ter ondertekening indienen
+
+Een analist wiens analyse klaar is, dient ze in op haar live rapport (of op het NIPT-rapport): **Submit for sign-out**. Een supervisor ondertekent ze daar of stuurt ze terug met een reden (**Send back**). Indienen is niet verplicht (beslissing van de eigenaar van 2026-12-22): de ondertekening heeft geen indiening nodig, leest er geen en evalueert elke poort opnieuw.
+
+- **De voorvertoning.** Vóór het indienen toont CoGA elke poort die de ondertekenaar nu zou moeten erkennen, met de controles erachter. Het zijn de eigen poorten van de ondertekening over hetzelfde rapport (`read_signable_report`, `build_signout_gate_context`); wat geen erkenning doorlaat (poorten 0, 0b en een onvolledige PGT-indicatie), weigert dus ook de indiening. De voorvertoning erkent niets: ze draagt geen vingerafdruk.
+- **Gewijzigd sinds de indiening.** De analyse blijft in de wachtrij als ze daarna wijzigt, met het tijdstip van de laatste wijziging: de laatste regel op het klinische auditspoor van de familie sinds de indiening, van die analyse of van geen analyse. Een wijziging van de status, de toegewezene of de nakijker telt niet mee.
+- **Op het spoor en per mail.** Elke indiening (`signout_submitted`, met de getoonde bezwaren) en elke terugzending (`signout_returned`, met de reden) is een regel op het klinische auditspoor, in dezelfde transactie. De nakijker van de familie krijgt een mail bij een indiening, de indiener bij een terugzending, behalve wie het zelf deed; de reden staat nooit in de mail.
+
+De tabel `signout_submissions` houdt één rij per ingediende analyse; opnieuw indienen vervangt ze en de ondertekening van de analyse wist ze. De wachtrij (`GET /api/sign-out-queue`, **Sign-out queue** in het hoofdmenu) toont wat wacht en wat teruggestuurd werd in de projecten van de gebruiker, het langst wachtende eerst, zonder een poort te evalueren.
+
+**Waar in de code:** `backend/app/services/signout_submissions.py`, `signout_submission_pg.py`, `signout_submission_mail.py`; `backend/app/routers/families_submissions.py`, `signout_queue.py`; `frontend/src/pages/families/SignoutHandover.tsx`, `frontend/src/pages/reports/SignoutQueuePage.tsx`.
+
 ## Het bevroren snapshot
 
 | Veld | Inhoud |
@@ -539,6 +551,7 @@ Deze keten is de technische invulling van de eis tot traceerbaarheid onder de IV
 | --- | --- |
 | `backend/app/routers/families_reports.py` | Manifest, drift, klinische audit, sample-QC, ondertekenen |
 | `backend/app/services/report_signout_service.py` | Ondertekenen, snapshot, poorten, hashes en keten |
+| `backend/app/services/signout_submissions.py` · `signout_submission_pg.py` · `signout_submission_mail.py` | Een analyse ter ondertekening indienen en terugsturen, de wachtrij en haar mails |
 | `backend/app/services/signout_check.py` | De controle tegen de laatste ondertekende versie, per proces bijgehouden onder de versies van wat ze leest |
 | `backend/app/services/signed_record_sections.py` · `signed_record_variants.py` · `signed_record_findings.py` · `signed_record_nipt.py` · `signed_record_cnipt.py` | De secties van het record (leden, beschrijvingen, panels, referentiedata, repeats, Paraphase, dekking, intake, PGT, NIPT, conventionele NIPT) |
 | `backend/app/services/package_changed_after_import.py` · `package_folder_sign_out.py` | De pakketmap na de import (poort 3b), en de eigen controle van de map bij het ondertekenen |

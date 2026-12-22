@@ -272,6 +272,7 @@ def _patch_common(
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "family_submissions", _nothing_submitted)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
     monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "reported_variants", _reviews)
@@ -283,6 +284,10 @@ def _patch_common(
     # No import of the family is queued or running, and no writer holds its variants.
     monkeypatch.setattr(rss, "active_import_job", _no_import_job, raising=False)
     monkeypatch.setattr(rss, "try_share_family_variant_writes", _variant_writes_shared, raising=False)
+
+
+async def _nothing_submitted(session, family_uuid):
+    return []
 
 
 def _no_structural_reviews(_reviews):

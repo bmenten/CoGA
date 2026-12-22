@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from ..services.event_log_paging import EventWindow
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from .signed_record import ReportSnapshot
+from .signout_submissions import SignoutSubmissionOut
 from .variants import ClinvarCogaOut
 
 
@@ -319,6 +320,8 @@ class ReportSignoutListOut(BaseModel):
     # no analysis first).
     latest_per_analysis: List[ReportSignoutSummary] = Field(default_factory=list)
     signouts: List[ReportSignoutSummary] = Field(default_factory=list)
+    # Each analysis handed over for sign-out and not signed since, sent back or not.
+    submissions: List[SignoutSubmissionOut]
 
 
 class ReportSignoutCheckOut(BaseModel):

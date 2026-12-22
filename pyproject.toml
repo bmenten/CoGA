@@ -241,6 +241,8 @@ files = [
     "backend/app/services/signout_queries.py",
     "backend/app/services/signout_reviews.py",
     "backend/app/services/signout_scope.py",
+    "backend/app/services/signout_submission_pg.py",
+    "backend/app/services/signout_submissions.py",
     "backend/app/services/small_variant_annotation_filters.py",
     "backend/app/services/small_variant_callsets.py",
     "backend/app/services/small_variant_entry_rewrite.py",
