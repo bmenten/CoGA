@@ -85,13 +85,16 @@ export const describeInherited = (inherited: PgtInheritedHaplotypeOut[]): string
     .join('; ');
 };
 
-/** Why an embryo's call at an indication is uninformative, in the words of the family page's warning. */
-export const describeNoCall = (
+/** Why an embryo's call at an indication is uninformative, and both calls where it depends on a sex
+ * that is not recorded, in the words of the family page's warnings; null for a call without either. */
+export const describeCallWarning = (
   embryo: PgtEmbryoOut,
   indication: PgtIndicationOut,
   analysis: PgtAnalysisOut,
 ): string | null => {
-  if (embryo.call !== 'uninformative') return null;
+  const bySex = embryo.sex_dependent;
+  const sexWarning = bySex && sexUnknownWarning({ ifMale: bySex.if_male, ifFemale: bySex.if_female });
+  if (embryo.call !== 'uninformative') return sexWarning;
   const withheld = diseaseHaplotypeWithheldWarning(analysis, indication);
   if (withheld) return withheld;
   const gates = qcGateWarnings({
@@ -102,9 +105,8 @@ export const describeNoCall = (
   });
   if (gates.length) return gates.join(' ');
   const reason = noCallReason(embryo, indication, analysis);
-  if (!embryo.sex_dependent) return reason;
-  const { if_male: ifMale, if_female: ifFemale } = embryo.sex_dependent;
-  return [sexUnknownWarning({ ifMale, ifFemale }), reason].filter(Boolean).join(' ');
+  // A son is read on fewer sides than a daughter: what holds a call open here is hers.
+  return sexWarning && reason ? `${sexWarning} As a female: ${reason}` : (sexWarning ?? reason);
 };
 
 /** A parent's markers, with those left and right of the ROI. */

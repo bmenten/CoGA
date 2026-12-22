@@ -179,7 +179,7 @@ describe('embryoClassificationsAt', () => {
     }
     // The mother is no patient: an affected female shows her haplotype, or the other one.
     expect(reason([x('paternal'), x('maternal')], ['maternal'], carrier)).toMatch(
-      /^This embryo has the mother's other haplotype at the ROI\. The affected members do not settle that it is free of the disease/,
+      /^This embryo has the mother's other haplotype at the ROI\. The affected members do not settle which of hers carries the disease/,
     );
     for (const father of [unrecorded, null]) {
       expect(reason([x('maternal')], ['paternal'], father)).toMatch(
@@ -434,7 +434,7 @@ describe('the embryo call wording', () => {
 
   it('gives both calls when the call depends on an unrecorded sex', () => {
     expect(sexUnknownWarning({ ifMale: 'affected_or_at_risk', ifFemale: 'carrier' })).toBe(
-      "This embryo's sex is not recorded, and the call depends on it: affected / at risk if male, carrier if female. Record the sex to know which applies.",
+      "This embryo's sex is not recorded, and the call depends on it: affected / at risk if male, carrier if female. Record the sex and import the phased genotypes again to know which applies.",
     );
   });
 });

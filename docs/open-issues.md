@@ -345,6 +345,7 @@ Under X-linked recessive inheritance two rules are cautious where the owner may 
 
 - `haplotype_pedigree.build_pedigree` holds a child's parents by role. Of two parent links that both carry the role `parent`, it keeps one. The API accepts such links; the member table of the interface records a father or a mother.
 - The Sample QC then expects the other parent unrelated to the child: a true parent fails as *Recorded unrelated but genotypes look parent-child*, another person in that parent's place passes unlisted, and the two parents get no consanguinity reading.
+- An embryo's father under the role `parent` is read as a donor (`identify_core`): the blocks leave his lane grey, and only his recorded status counts in the calls (`core_parent_sides`).
 - Every reader of the pedigree's parents shares it. To fix: hold every recorded parent, and give the readers that need a father and a mother the role or the parent's sex.
 
 ### CLIN-74 · Variants of taken-out members

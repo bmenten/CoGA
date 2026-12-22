@@ -263,10 +263,11 @@ record it there: **under a recessive model a parent not recorded as affected is 
 **X-linked recessive, each parent apart.** An affected father's X says nothing of the mother's two, and
 an affected man on the mother's side nothing of his. So the father's X is read from him, and the
 mother's disease haplotype from her own affected relatives (the owner's decision of 2026-12-22).
-When the family has an affected male too, affected females are not read on the father's side, nor on the
-mother's when she is recorded as *not a carrier*. A daughter who is the only affected member is read on
-both sides, whatever her parents' statuses. In a pseudo-autosomal region an affected male has two
-copies, and either may carry the disease: with one read on both sides, no disease haplotype is found.
+When the family has an affected male too, or the father is recorded as a *carrier*, affected females are
+not read on the father's side, nor on the mother's when she is recorded as *not a carrier*. Otherwise a
+daughter who is the only affected member is read on both sides, whatever her parents' statuses. In a
+pseudo-autosomal region an affected male has two copies, and either may carry the disease: with one read
+on both sides, no disease haplotype is found.
 
 A disease haplotype is found on a side only where this leads to exactly one, or to an affected parent's
 two. With none on any side the model is **uninformative**: no risk lane is drawn and every embryo reads
@@ -345,12 +346,14 @@ the ⚠ warning says why:
 - **X-linked recessive, the father's status not recorded.** Beside an affected son, an affected daughter
   suggests that her father is affected too. No daughter is called until he is recorded as *affected* or
   *unaffected*; sons are (the owner's decision of 2026-12-22). The same goes for any other affected
-  female but those of the mother's family (her ancestors, their other descendants, and a child of hers
-  with another father recorded): she may have his X. In a family with the mother as the one known parent
-  an affected daughter may have the donor's X, so no daughter is called.
+  female, who may have his X too, but for those of the mother's family: everyone the recorded relations
+  join to her other than through her children with him, unless they join her to him as well. A child of
+  hers without another father recorded counts as his. So in a family with the mother as the one known
+  parent an affected daughter may have the donor's X, and no daughter is called.
 - **X-linked recessive, an affected daughter against an affected male.** The daughter of a father recorded
-  as *unaffected* or *not a carrier* can have the disease from her mother alone. When she
-  shows another X of her mother's than the affected males do, an embryo with it reads *Uninformative*.
+  as *unaffected* or *not a carrier* can have the disease from her mother alone. When she shows another
+  X of her mother's than the affected males do, an embryo with it reads *Uninformative*, unless the mother
+  is recorded as *not a carrier*.
 - **X-linked recessive, a side that cannot be told**: the affected relatives read there share no single
   haplotype, or no member shows an affected father's X at the ROI (where he has no block it is read from
   his daughters), or in a pseudo-autosomal region two homologs of his are shown.
@@ -370,7 +373,8 @@ confirmed rule for a fully penetrant X-linked recessive disorder (2026-10-14).
 
 The exception is a family with an affected daughter and no affected male. CoGA then takes her father's
 X as a disease haplotype too, whatever his status, so an embryo with the same two X's as she has reads
-*Affected / at risk*.
+*Affected / at risk*, unless his X explains her disease: he is recorded as a *carrier*, and the mother as
+*not a carrier*.
 
 **Males in the pseudo-autosomal regions.** In PAR1 and PAR2 a male has two copies: his mother's, and
 his father's from the father's X or Y. There he is called like any other embryo, on both lanes, so a
@@ -384,7 +388,8 @@ lane, or a homolog the phasing has not confirmed, it reads *Uninformative*.
 **X-linked recessive, sex not recorded.** With the mother's risk haplotype a son is affected and a
 daughter a carrier. So an embryo whose sex is not recorded is called both ways. If the two calls agree,
 that is the call. If they differ, CoGA assumes neither sex: the embryo reads *Affected / at risk* when
-either call is, and *Uninformative* otherwise. Record the embryo's sex to resolve it.
+either call is, and *Uninformative* otherwise. Record the embryo's sex and import the phased genotypes
+again to know which applies.
 
 These warnings can sit next to the badge:
 

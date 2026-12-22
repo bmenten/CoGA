@@ -5,12 +5,14 @@ from __future__ import annotations
 import logging
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from typing import Any, Callable, Collection, Iterable, Literal
+from typing import Any, Callable, Collection, Iterable, Literal, Mapping, TypedDict
 
 from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .same_individual import person_of, same_individual_pairs
 
 logger = logging.getLogger(__name__)
+
+ParentSide = Literal["paternal", "maternal"]
 
 # Lineage tags written onto each haplotype lane. The frontend maps:
 #   paternal -> blue palette (shade by hap value 0/1)
@@ -311,37 +313,56 @@ def identify_core(pedigree: Pedigree, holding: Collection[str] | None = None) ->
     return couples[counts.index(most)]
 
 
-def core_parent_sides(pedigree: Pedigree) -> dict[str, Literal["paternal", "maternal"]]:
-    """The side whose homologs the blocks' lanes name after each sample of the core's father and
-    mother (:func:`identify_core`): a PGT family's embryos' parents. No other member is on it: a
-    grandparent's role is father or mother too."""
+def core_parent_sides(pedigree: Pedigree) -> dict[str, ParentSide]:
+    """Which parent of the core's children (:func:`identify_core`; a PGT family's embryos) each sample
+    of its father and mother is. No other member is one: a grandparent's role is father or mother too.
+
+    Where the embryos name one parent by role, whoever else they are recorded under is the other one: a
+    parent whose link says neither father nor mother, or each of two people. No lane names their
+    homologs, but what is recorded of them counts in the calls."""
     core = identify_core(pedigree)
-    sides: dict[str, Literal["paternal", "maternal"]] = {}
+    sides: dict[str, ParentSide] = {}
     if core.father:
         sides |= dict.fromkeys(pedigree.samples_of(core.father), "paternal")
     if core.mother:
         sides |= dict.fromkeys(pedigree.samples_of(core.mother), "maternal")
+    if bool(core.father) != bool(core.mother):
+        embryos = [name for name, role in pedigree.roles.items() if role == "embryo"]
+        named = set().union(*(pedigree.parents_of_person(embryo) for embryo in embryos))
+        sides |= dict.fromkeys(named - sides.keys(), "maternal" if core.father else "paternal")
     return sides
 
 
-def mothers_family(pedigree: Pedigree) -> set[str]:
-    """The core's mother (:func:`identify_core`), her ancestors and their other descendants: the
-    members who can have no homolog of the father. A child of hers is one only with another
-    father recorded. She alone is where a link says that the two families are kin."""
-    core = identify_core(pedigree)
-    if not core.mother:
-        return set()
-    mother = pedigree.samples_of(core.mother)
-    father = pedigree.samples_of(core.father) if core.father else set()
-    descendants = pedigree.kin_of(
+def mothers_family(pedigree: Pedigree, sides: Mapping[str, ParentSide]) -> set[str]:
+    """The members who can have no homolog of the father, given the parents (:func:`core_parent_sides`):
+    the mother and everyone the recorded links join to her, but through her children with him, of whom
+    a child without another father recorded is one. She alone where they join her to him too."""
+    mother = {name for name, side in sides.items() if side == "maternal"}
+    father = {name for name, side in sides.items() if side == "paternal"}
+    theirs = pedigree.kin_of(
         child
-        for child in pedigree.children_of_person(core.mother)
+        for parent in mother
+        for child in pedigree.children_of_person(parent)
         if pedigree.parents_of_person(child) <= mother | father
     )
-    family = pedigree.kin_of(pedigree.line_of(mother, frozenset())) - descendants
-    fathers = pedigree.kin_of(pedigree.line_of(father, frozenset()))
-    related = {other for name in fathers - descendants for other in pedigree.relatives(name)}
-    return family if family.isdisjoint(fathers | related) else mother
+    family = _reached(mother, lambda name: (pedigree.neighbors(name) | pedigree.relatives(name)) - theirs)
+    return family if family.isdisjoint(father) else mother
+
+
+class MemberPlace(TypedDict):
+    """A member's place in the pedigree of the embryos, as the calls and the tracks read it."""
+
+    parent_side: ParentSide | None
+    mothers_family: bool
+
+
+def member_places(pedigree: Pedigree) -> dict[str, MemberPlace]:
+    """Each member's :class:`MemberPlace` (:func:`core_parent_sides`, :func:`mothers_family`)."""
+    sides = core_parent_sides(pedigree)
+    family = mothers_family(pedigree, sides)
+    return {
+        name: {"parent_side": sides.get(name), "mothers_family": name in family} for name in pedigree.roles
+    }
 
 
 # --- founder shade recovery ---------------------------------------------------

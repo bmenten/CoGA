@@ -373,7 +373,7 @@ const inferDominantSignature = (
       carriedSignatureKeysForMember(member, segmentsBySample, region).size > 0 &&
       !hasUnknownLane(member, segmentsBySample, region),
   );
-  const distinctPersons = new Set(contributing.map((member) => member.person_id || member.sample_id));
+  const distinctPersons = new Set(contributing.map(personOf));
   if (distinctPersons.size < 2) return [];
   const candidates = removeKnownNonRiskCarriers(
     intersectCandidateKeys(contributing, segmentsBySample, region),
@@ -400,7 +400,10 @@ const embryosParent = <Member extends Pick<HaplotypeMemberLike, 'parent_side'>>(
 ): Member[] =>
   members.filter((member) => member.parent_side === origin);
 
-type StatusLike = Omit<HaplotypeMemberLike, 'sample_id'>;
+type StatusLike = Omit<HaplotypeMemberLike, 'sample_id'> & Partial<Pick<HaplotypeMemberLike, 'sample_id'>>;
+
+/** The person a sample is of: two samples of one person count once. */
+const personOf = (member: StatusLike): string | undefined => member.person_id || member.sample_id;
 
 /** Whether each homolog the embryos' parent has on this side carries the disease: both of an
  * affected parent's under a recessive model; under X-linked recessive the one X of a father
@@ -420,13 +423,20 @@ export const everyHomologDiseased = (
 
 /** X-linked recessive: whether the embryos' parent on this side is recorded as without the disease
  * on any X: as not a carrier, or a father, unless he is a carrier, as unaffected. */
-export const isRecordedClear = (members: readonly StatusLike[], origin: HaplotypeOrigin): boolean =>
-  !everyHomologDiseased(members, 'x_linked_recessive', origin) &&
-  embryosParent(members, origin).some(
-    (parent) =>
-      (!isAffectedMember(parent) && isKnownNonCarrier(parent)) ||
-      (origin === 'paternal' && parent.clinical_status === 'unaffected'),
+export const isRecordedClear = (members: readonly StatusLike[], origin: HaplotypeOrigin): boolean => {
+  if (everyHomologDiseased(members, 'x_linked_recessive', origin)) return false;
+  const parents = embryosParent(members, origin);
+  const clear = new Set(
+    parents
+      .filter(
+        (parent) =>
+          (!isAffectedMember(parent) && isKnownNonCarrier(parent)) ||
+          (origin === 'paternal' && parent.clinical_status === 'unaffected'),
+      )
+      .map(personOf),
   );
+  return clear.size > 0 && parents.every((parent) => clear.has(personOf(parent)));
+};
 
 const carriesBothSides = (
   member: HaplotypeMemberLike,
@@ -448,7 +458,12 @@ const recessiveReaders = (
   const males = affectedOfSex(members, 'male');
   const onSide = males.filter((male) => carriedSignatureKeysForMember(male, segmentsBySample, region, origin).size > 0);
   if (onSide.length) return onSide;
-  if (males.length && (origin === 'paternal' || isRecordedClear(members, origin))) return [];
+  if (
+    (males.length || everyHomologDiseased(members, mode, 'paternal')) &&
+    (origin === 'paternal' || isRecordedClear(members, origin))
+  ) {
+    return [];
+  }
   return affectedOfSex(members, 'female');
 };
 

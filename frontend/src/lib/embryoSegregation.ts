@@ -181,7 +181,7 @@ const undecidedSideReason = (
   if (diseaseHaplotypes.some(({ origin }) => origin === side)) {
     return affected
       ? "This embryo has the mother's other haplotype at the ROI, and she is recorded as affected: it may carry the disease too, or she may be a carrier with symptoms, so no call can be made."
-      : "This embryo has the mother's other haplotype at the ROI. The affected members do not settle that it is free of the disease, as an affected female may be ill through it, so no call can be made.";
+      : "This embryo has the mother's other haplotype at the ROI. The affected members do not settle which of hers carries the disease, as an affected female may be ill through either of her X's: this one may carry it, so no call can be made.";
   }
   if (everyHomologDiseased(members, 'x_linked_recessive', side)) {
     return "The father is recorded as affected or as a carrier, and his X could not be told at the ROI from the haplotypes read there, so no call can be made.";
@@ -489,6 +489,6 @@ export const sexUnknownWarning = ({ ifMale, ifFemale }: SexDependentCalls): stri
   const call = (state: HaplotypeRiskState): string => segregationStateLabel(state).toLowerCase();
   return (
     `This embryo's sex is not recorded, and the call depends on it: ${call(ifMale)} if male, ` +
-    `${call(ifFemale)} if female. Record the sex to know which applies.`
+    `${call(ifFemale)} if female. Record the sex and import the phased genotypes again to know which applies.`
   );
 };

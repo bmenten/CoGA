@@ -690,8 +690,8 @@ analysis at each of the family's indications, the object the family page reads i
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
     uninformative; none when the indication has no ROI or no blocks were read there); whether an
     uninformative call is due to its own missing data at the ROI; the parents' sides on which the
-    statuses do not say that its homolog is free of the disease (`undecided_sides`), which leave it
-    uninformative; both calls when an X-linked recessive call depends on an unrecorded sex; the
+    statuses do not say that its homolog is free of the disease (`undecided_sides`), which leave its
+    call, or a daughter's where its sex is not recorded, uninformative; both calls when an X-linked recessive call depends on an unrecorded sex; the
     homologs it carries at the ROI with their blocks' extent; and the block boundaries inside the
     ROI or within 250 kb of it (recombinations);
   - per embryo, its phasing QC at the ROI, counted over the same window as the ROI marker review:

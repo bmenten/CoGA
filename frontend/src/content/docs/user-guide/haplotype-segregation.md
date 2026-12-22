@@ -86,7 +86,7 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   is left grey: review the ROI markers there.
 - **⚠ sex unknown** — an X-linked recessive call depends on the embryo's sex, which is not recorded. The
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
-  for a daughter. Record the sex to know which applies.
+  for a daughter. Record the sex and import the phased genotypes again to know which applies.
 
 **Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
@@ -107,8 +107,9 @@ Under X-linked recessive an affected female may be a carrier with symptoms:
 
 - **The mother's disease haplotype read from affected females only**, as from the daughter of an affected
   father: an embryo that has the mother's other X, not the one they share with her, reads *Uninformative*.
-  An affected male relative of hers in the phased file tells which X it is. So does recording her as *not
-  a carrier* or, for an affected daughter, the father as *unaffected*, if they are.
+  An affected male relative of hers in the phased file tells which X it is. So does recording the father
+  of an affected daughter as *unaffected*, if he is. Where the mother is recorded as *not a carrier*, her
+  other X is free of the disease, and beside an affected father both of hers are.
 - **An affected son and daughter, the father's status not recorded**: no daughter is called until he is
   recorded as *affected* or *unaffected*.
 
