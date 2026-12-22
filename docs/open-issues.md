@@ -157,7 +157,7 @@ A call reads a homolog that is not the disease haplotype as clear, also where th
 
 - **X-linked recessive, an affected father and a carrier mother.** The haplotype is found on the father's X alone. An affected son, who has only his mother's X, is then called unaffected, and a daughter with both disease haplotypes a carrier.
 - **Recessive, an affected parent.** Both homologs of that parent carry the disease, and one is found. An embryo with the other one and the other parent's disease haplotype is called a carrier.
-- **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded.
+- **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded. So it is with a cousin recorded with one parent when the other, not recorded, is of the couple's family too.
 - **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly

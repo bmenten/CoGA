@@ -165,7 +165,8 @@ An aunt or uncle has one homolog from each grandparent. CoGA reads each from the
 from, so both can be coloured when both grandparents are in the phased file. With one grandparent in
 the file, nothing shows which homolog came from the other one: it may be the one the parent carries.
 That lane is grey, and the aunt or uncle does not help find a dominant disease haplotype (see [Finding
-the disease haplotype](#finding-the-disease-haplotype)). On chrX outside the PARs an uncle has only his
+the disease haplotype](#finding-the-disease-haplotype)). The same holds of a child of an aunt and the
+father's brother: each of its parents has to be read. On chrX outside the PARs an uncle has only his
 mother's X, so the grandmother alone is enough; and the father's sister is read from the father's
 mother alone, whose X is the only one the father has.
 
@@ -571,7 +572,7 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
 - **Children recorded with one parent of a couple.** CoGA takes such a child for a half-sibling of the
   embryos: its other homolog counts as none of the couple's. Record both parents of a full sibling.
 - **Related parents.** One homolog of a common ancestor can have come down to both parents. A relative
-  who carries it is grey there. When it holds the disease and is found on one parent's side alone, an
+  read from both sides who carries it is grey there. When it holds the disease and is found on one parent's side alone, an
   embryo that has it from the other parent reads as clear: record the status of both parents.
 - **Relatives stay grey on chrY and the mitochondrion**, and on chrX of an assembly whose PAR bounds
   CoGA does not have. The nuclear family keeps its colours there.

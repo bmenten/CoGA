@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from typing import Any, Collection, Iterable
+from typing import Any, Callable, Collection, Iterable
 
 from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .same_individual import person_of, same_individual_pairs
@@ -134,15 +135,17 @@ class Pedigree:
             for sample in self.samples_of(parent)
         }
 
-    def ancestors(self, names: Iterable[str]) -> set[str]:
-        """Every sample of the parents, grandparents and so on of the persons ``names`` are."""
-        found: set[str] = set()
-        frontier = list(names)
-        while frontier:
-            parents = self.parents_of_person(frontier.pop()) - found
-            found |= parents
-            frontier.extend(parents)
-        return found
+    def line_of(self, names: Iterable[str], one_copy: AbstractSet[str]) -> set[str]:
+        """``names`` and every sample of their parents, grandparents and so on whose homolog can have
+        come down to them. A man of ``one_copy`` (one X) has none of his father's."""
+        return _reached(
+            names,
+            lambda name: self.parents_of_person(name) - (one_copy if name in one_copy else frozenset()),
+        )
+
+    def kin_of(self, line: Iterable[str]) -> set[str]:
+        """``line`` and every sample of the children, grandchildren and so on of its members."""
+        return _reached(line, self.children_of_person)
 
     def children_of_person(self, name: str) -> set[str]:
         """Every sample of the children of the person ``name`` is a sample of, whichever samples
@@ -158,6 +161,17 @@ class Pedigree:
         """Every sample of the children all of ``parents`` have together (:meth:`children_of_person`):
         a couple's, or those of the one known parent of a donor family."""
         return set.intersection(*(self.children_of_person(parent) for parent in parents))
+
+
+def _reached(names: Iterable[str], step: Callable[[str], set[str]]) -> set[str]:
+    """``names`` and all that ``step`` leads to from them, taken again and again."""
+    found = set(names)
+    frontier = list(found)
+    while frontier:
+        new = step(frontier.pop()) - found
+        found |= new
+        frontier.extend(new)
+    return found
 
 
 def build_pedigree(
