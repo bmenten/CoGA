@@ -1,8 +1,9 @@
 """A family's indications: what it is analysed for (``family_indications``).
 
 Each indication has a label, a region of interest (the query as given and, when it resolves on
-the family's assembly, the locus: a gene's or a region's), its inheritance model,
-and each member's statuses for its disorder with the member's role in its PGT analysis, the
+the family's assembly, the locus: a gene's or a region's), its inheritance model, of an X-linked
+recessive disorder the embryos' donor stated to be without it (``takes_clear_donor``), and each
+member's statuses for its disorder with the member's role in its PGT analysis, the
 affected parent or an index (``family_indication_members``; a member without a row is unknown).
 The embryo calls read the indication and its members' statuses (``pgt_analysis``), never the
 members' own (``family_members``); the monogenic NIPT coverage check reads the regions
@@ -46,6 +47,14 @@ def takes_members_own_statuses(count: int) -> bool:
     return count == 1
 
 
+def takes_clear_donor(inheritance_model: str | None) -> bool:
+    """Whether an indication may state that the embryos' egg donor is not a carrier, or that their
+    sperm donor is unaffected (``clear_donor``, the owner's decision of 2026-12-22). A donor is no
+    member, so no other record says it. Only under X-linked recessive inheritance does a parent who
+    has no sample settle a side of the calls by status alone (``pgt_embryo_calls``)."""
+    return inheritance_model == "XLR"
+
+
 @dataclass(frozen=True)
 class IndicationMember:
     """A member's statuses for one indication, as a writer gives them."""
@@ -67,13 +76,14 @@ class Indication:
     roi_query: str | None = None
     roi: Mapping[str, Any] | None = None
     inheritance_model: str | None = None
+    clear_donor: str | None = None
     members: tuple[IndicationMember, ...] = ()
 
 
 _READ_INDICATIONS = text(
     """
     SELECT id::text AS id, position, label, roi_query, roi_label, roi_source,
-           roi_assembly_id::text AS roi_assembly_id, roi_chr, roi_start, roi_end, inheritance_model
+           roi_assembly_id::text AS roi_assembly_id, roi_chr, roi_start, roi_end, inheritance_model, clear_donor
     FROM family_indications
     WHERE family_id = CAST(:family_uuid AS uuid)
     ORDER BY position
@@ -135,6 +145,7 @@ async def read_family_indications(session: AsyncSession, family_uuid: str) -> li
             roi_query=text_or_none(row["roi_query"]),
             roi=_region(row),
             inheritance_model=row["inheritance_model"],
+            clear_donor=row["clear_donor"],
             members=members.get(str(row["id"]), []),
         )
         for row in rows

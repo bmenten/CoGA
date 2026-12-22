@@ -80,11 +80,11 @@ _INSERT_INDICATION = text(
     """
     INSERT INTO family_indications (
         family_id, position, label, roi_query, roi_label, roi_source, roi_assembly_id,
-        roi_chr, roi_start, roi_end, inheritance_model
+        roi_chr, roi_start, roi_end, inheritance_model, clear_donor
     )
     VALUES (
         CAST(:family_uuid AS uuid), :position, :label, :roi_query, :roi_label, :roi_source,
-        CAST(:roi_assembly_id AS uuid), :roi_chr, :roi_start, :roi_end, :inheritance_model
+        CAST(:roi_assembly_id AS uuid), :roi_chr, :roi_start, :roi_end, :inheritance_model, :clear_donor
     )
     RETURNING id::text
     """
@@ -129,6 +129,7 @@ async def _write_indications(session: AsyncSession, family_uuid: str, indication
                     "roi_start": roi.get("start"),
                     "roi_end": roi.get("end"),
                     "inheritance_model": indication.inheritance_model,
+                    "clear_donor": indication.clear_donor,
                 },
             )
         ).scalar_one()

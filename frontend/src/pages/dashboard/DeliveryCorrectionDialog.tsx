@@ -7,7 +7,13 @@ import { getErrorMessage } from '../../lib/errorMessage';
 import ModalDialog from '../../components/ModalDialog';
 import QueryFailure from '../../components/QueryFailure';
 import { analysisTypeLabel } from './analysisTypes';
-import { INHERITANCE_MODELS, MAX_INDICATIONS } from '../../lib/familyIndication';
+import {
+  CLEAR_DONOR_LABELS,
+  INHERITANCE_MODELS,
+  MAX_INDICATIONS,
+  takesClearDonor,
+} from '../../lib/familyIndication';
+import type { ClearDonor } from '../../lib/haplotypeRisk';
 import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 import { History, PackageJson, ProposedFiles, Select, usePackage } from './DeliveryPackageFiles';
 import {
@@ -279,6 +285,26 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                     }
                   />
                 </div>
+                {/* Stated under a model that takes one; shown under another until it is cleared. */}
+                {(current.analysis_type === 'pgt' &&
+                  takesClearDonor(indication.inheritance_model)) ||
+                indication.clear_donor ? (
+                  <div className="field-label">
+                    Egg or sperm donor ({name})
+                    <Select
+                      label={`Egg or sperm donor (${name})`}
+                      value={indication.clear_donor}
+                      options={Object.keys(CLEAR_DONOR_LABELS)}
+                      name={(donor) => CLEAR_DONOR_LABELS[donor as ClearDonor]}
+                      blank="Nothing stated"
+                      onChange={(value) =>
+                        update((draft) => {
+                          draft.indications[position].clear_donor = value;
+                        })
+                      }
+                    />
+                  </div>
+                ) : null}
                 <div className="space-y-1 text-sm">
                   {indication.label ? <div>{indication.label}</div> : null}
                   {strangersIn(indication, pkg, current).map((id) => (
