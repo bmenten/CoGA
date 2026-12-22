@@ -1,6 +1,6 @@
 ---
 name: coga-import-and-deliveries-api
-description: Drive CoGA's HTTP API to list, register, inspect, correct, dry-run, approve, refuse, or archive family package deliveries, monitor import jobs, and perform admin single-file uploads (PED, small variants, SVs, TRGT repeats, BED tracks). Use when automating CoGA data ingestion or troubleshooting import API calls.
+description: Drive CoGA's HTTP API to list, register, inspect, correct, dry-run, approve, refuse, or archive family package deliveries, monitor import jobs, and perform admin single-file uploads (PED, small variants, SVs, TRGT repeats, BED tracks). Use when automating CoGA data ingestion with a signed-in account or troubleshooting import API calls.
 ---
 
 # Importing Data Into CoGA via the HTTP API
@@ -9,7 +9,18 @@ Use this skill when interacting with a running CoGA instance's `/api` to manage 
 
 ## 1. Authentication & Role Requirements
 
-Authenticate to obtain a bearer token (`POST /api/auth/login`), and send `Authorization: Bearer <token>` on every request. Always percent-encode path segments (`family_id`, `sample_id`, `delivery_id`, `job_id`) so IDs containing special characters cannot alter the route.
+Every request carries `Authorization: Bearer <token>`: the session of a signed-in person. CoGA has no API key, service account or other credential for a machine. Ask the instance how its users sign in (`GET /api/auth/config`, which needs no sign-in):
+
+| Answer | How a token is obtained | What an agent can do |
+| --- | --- | --- |
+| `microsoft` and `cas` both `null` (password sign-in) | `POST /api/auth/login` with JSON `email` and `password` returns `access_token` | Sign in with the account an administrator activated and gave the role below |
+| `microsoft` or `cas` set (organisation sign-in) | Only in the browser, by the person. `POST /api/auth/login` answers `403` | No API sign-in of its own: deliver through the watched import folder, and leave the API steps to a signed-in superuser or administrator |
+
+- With organisation sign-in, never use the emergency administrator's password for automation: it works only while an operator has switched the emergency sign-in on, and every use is flagged in the audit log. Never ask a person for their password or their session's token: every request is recorded as that person's act.
+- A delivery through a watched import folder needs no API sign-in (skill `coga-package-delivery`). A superuser or administrator then approves it on the Package Import page.
+- A token from `POST /api/auth/login` lasts two hours by default and cannot be refreshed: on `401`, sign in again. `429` carries `Retry-After`. `POST /api/auth/logout` ends every session of the account, on every device.
+
+Always percent-encode path segments (`family_id`, `sample_id`, `delivery_id`, `job_id`) so IDs containing special characters cannot alter the route.
 
 | Operation | Required Role |
 | --- | --- |

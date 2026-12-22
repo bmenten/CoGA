@@ -7,7 +7,7 @@ description: Produce, validate, and deliver coga-package/1 family sequencing pac
 
 Use this skill when building or maintaining an upstream bioinformatics pipeline or automation script that delivers family genomic data packages to CoGA.
 
-CoGA never modifies a pipeline's package folder (it may be mounted read-only). CoGA's import watcher polls `<watched_folder>/<project>/<package>/coga-package.json`, validates the package, and lists it in **Deliveries** for human approval before anything is imported.
+CoGA never modifies a pipeline's package folder (it may be mounted read-only). CoGA's import watcher polls `<watched_folder>/<project>/<package>/coga-package.json`, validates the package, and lists it in **Deliveries** for human approval before anything is imported. A delivery needs no CoGA account and no API call, only write access to the watched folder: it is the path a pipeline takes, whichever way the instance's users sign in.
 
 ## 1. Folder Placement & Atomic Delivery Protocol
 
