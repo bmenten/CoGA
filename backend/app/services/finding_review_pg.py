@@ -307,17 +307,17 @@ def _shown(value: Any) -> str:
 def evidence_changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
     """Each difference between the frozen and the current calls, as ``path: before → after``,
     sorted; a member's call is named by its sample (``calls[PROBAND].alleles[1].repeat_count``).
-    Past ``_MAX_CHANGES``, the rest are counted."""
+    An empty value of a call only one side holds is no difference of its own. Past
+    ``_MAX_CHANGES``, the rest are counted."""
     old: dict[str, Any] = {}
     new: dict[str, Any] = {}
     _flatten(before, "", old)
     _flatten(after, "", new)
-    absent = object()
     changes = [
-        f"{path}: {_shown(old.get(path)) if path in old else 'absent'} → "
-        f"{_shown(new.get(path)) if path in new else 'absent'}"
+        f"{path}: {_shown(old[path]) if path in old else 'absent'} → "
+        f"{_shown(new[path]) if path in new else 'absent'}"
         for path in sorted(set(old) | set(new))
-        if old.get(path, absent) != new.get(path, absent)
+        if old.get(path) != new.get(path)
     ]
     if len(changes) > _MAX_CHANGES:
         rest = len(changes) - _MAX_CHANGES

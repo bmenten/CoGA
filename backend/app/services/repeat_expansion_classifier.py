@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Iterable, Mapping, cast
 
 from fastapi import UploadFile
@@ -54,10 +55,22 @@ def parse_mc_field(value: str | None) -> list[list[int | None]]:
     return parsed
 
 
-def parse_ms_field(value: str | None) -> list[str | None]:
+def parse_ms_field(value: str | None, motifs: list[str]) -> list[list[dict[str, int | str]]]:
+    """Per allele, the stretches of a TRGT ``MS`` value (``0(0-120)_1(120-126)``), each with its
+    motif in place of the motif's index in ``motifs``. ValueError for any other value, an index
+    ``motifs`` does not hold among them."""
     if value in (None, "", "."):
         return []
-    return [item if item not in ("", ".") else None for item in value.split(",")]
+    alleles: list[list[dict[str, int | str]]] = []
+    for allele in value.split(","):
+        spans: list[dict[str, int | str]] = []
+        for item in allele.split("_") if allele not in ("", ".") else []:
+            span = re.fullmatch(r"(\d+)\((\d+)-(\d+)\)", item)
+            if span is None or int(span[1]) >= len(motifs):
+                raise ValueError(f"{item!r} is no motif span")
+            spans.append({"motif": motifs[int(span[1])], "start": int(span[2]), "end": int(span[3])})
+        alleles.append(spans)
+    return alleles
 
 
 def _known_interruption_motifs(locus_document: dict[str, Any]) -> set[str]:

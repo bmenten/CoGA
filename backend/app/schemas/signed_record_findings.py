@@ -59,7 +59,10 @@ class SnapshotRepeatAllele(_Strict):
     repeat_count: Optional[int]
     trgt_repeat_count: Optional[int]
     bp_length: Optional[int]
+    length_range: Optional[str]
     support_reads: Optional[int]
+    purity: Optional[float]
+    methylation: Optional[float]
     interruption_label: Optional[str]
     status: RepeatStatus
     count_unit_warning: Optional[RepeatCountUnitWarningOut]

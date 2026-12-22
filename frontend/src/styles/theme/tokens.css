@@ -114,6 +114,11 @@
   --color-repeat-premutation: #ea580c;
   --color-repeat-pathogenic: #b42318;
   --color-repeat-unknown: #c6ccd3;
+  /* The motifs of a repeat allele, the most frequent first: none is a status's colour, and each
+     pair stays apart for colour-blind vision (ΔE 11 at least). */
+  --color-motif-1: #257de0;
+  --color-motif-2: #c2417c;
+  --color-motif-3: #00b894;
 
   --color-apcad-paternal: var(--color-haplotype-father-dark);
   --color-apcad-maternal: var(--color-haplotype-mother-dark);

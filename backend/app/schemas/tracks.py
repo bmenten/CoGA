@@ -340,19 +340,33 @@ class RepeatCountUnitWarningOut(BaseModel):
     boundaries: List[RepeatCountBoundaryOut] = Field(default_factory=list)
 
 
+class RepeatMotifSpanOut(BaseModel):
+    """A stretch of an allele that one motif makes up, in bases from the allele's start (``end``
+    not included)."""
+
+    motif: str
+    start: int
+    end: int
+
+
 class RepeatExpansionAlleleOut(BaseModel):
     # The count CoGA classifies: TRGT's count plus QA's correction for the locus (the row's
     # ``count_offset``), never below 0; TRGT's count where no correction is recorded.
     repeat_count: Optional[int] = None
     # TRGT's own count, as the file holds it, before the correction.
     trgt_repeat_count: Optional[int] = None
+    # What the count rests on, as TRGT gives it (AL, ALLR, SD, AP, AM): the allele's length in
+    # bases, the range of that length ("54-60") and the number of reads that span it; how much of
+    # it is motif, and its mean methylation, each from 0 to 1. None for a value TRGT does not give
+    # (a methylation of reads without methylation calls). None of them changes the status.
     bp_length: Optional[int] = None
-    confidence_interval: Optional[str] = None
+    length_range: Optional[str] = None
     support_reads: Optional[int] = None
     purity: Optional[float] = None
     methylation: Optional[float] = None
     motif_counts: List[RepeatExpansionMotifCountOut] = Field(default_factory=list)
-    motif_spans: Optional[str] = None
+    # Where each motif lies in the allele (MS), in order; a stretch no span covers matches none.
+    motif_spans: List[RepeatMotifSpanOut] = Field(default_factory=list)
     interrupted: bool = False
     interruption_label: Optional[str] = None
     status: RepeatStatus = "unknown"

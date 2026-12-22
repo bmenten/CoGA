@@ -4673,12 +4673,12 @@ export interface RepeatExpansionAlleleOut {
   repeat_count: number | null;
   trgt_repeat_count: number | null;
   bp_length: number | null;
-  confidence_interval: string | null;
+  length_range: string | null;
   support_reads: number | null;
   purity: number | null;
   methylation: number | null;
   motif_counts: RepeatExpansionMotifCountOut[];
-  motif_spans: string | null;
+  motif_spans: RepeatMotifSpanOut[];
   interrupted: boolean;
   interruption_label: string | null;
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
@@ -4830,6 +4830,16 @@ export interface RepeatLocusCountUnitsSetOut {
 export interface RepeatLocusCountUnitsUpdate {
   count_offset: number;
   reason: string;
+}
+
+/**
+ * A stretch of an allele that one motif makes up, in bases from the allele's start (``end``
+ * not included).
+ */
+export interface RepeatMotifSpanOut {
+  motif: string;
+  start: number;
+  end: number;
 }
 
 /**
@@ -6369,7 +6379,10 @@ export interface SnapshotRepeatAllele {
   repeat_count: number | null;
   trgt_repeat_count: number | null;
   bp_length: number | null;
+  length_range: string | null;
   support_reads: number | null;
+  purity: number | null;
+  methylation: number | null;
   interruption_label: string | null;
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
   count_unit_warning: RepeatCountUnitWarningOut | null;

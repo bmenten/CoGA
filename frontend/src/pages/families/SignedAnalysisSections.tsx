@@ -39,6 +39,7 @@ import {
   describeCountCorrections,
   describeCountUnitMargin,
   describeRepeatLocusCalls,
+  describeRepeatLocusEvidence,
   describeRepeatThresholds,
 } from './signedRepeatWording';
 import { PgtAnalysisSection } from './SignedPgtSection';
@@ -262,6 +263,9 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
                   {locus.disease ? `, ${locus.disease}` : ''}: {repeatStatusLabel(locus.status)} ({describeRepeatThresholds(locus)}
                   {locus.motif ? `; motif ${locus.motif}` : ''}).{' '}
                   {describeRepeatLocusCalls(locus)}
+                  {describeRepeatLocusEvidence(locus) ? (
+                    <> Alleles: {describeRepeatLocusEvidence(locus)}</>
+                  ) : null}
                 </li>
               ))}
             </ul>

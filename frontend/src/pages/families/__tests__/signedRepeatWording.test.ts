@@ -7,6 +7,7 @@ import {
   describeCountUnits,
   describeRepeatCall,
   describeRepeatLocusCalls,
+  describeRepeatLocusEvidence,
   describeRepeatThresholds,
 } from '../signedRepeatWording';
 
@@ -55,5 +56,23 @@ describe('the repeat calls as worded', () => {
         ],
       }),
     ).toBe('PROBAND 0/1: 18 [AGG interrupted], 40 repeats — Pathogenic');
+  });
+
+  it('says what each count rested on, leaving out what TRGT did not give', () => {
+    const [htt] = SIGNED_REPEAT_EXPANSIONS.loci;
+    expect(describeRepeatLocusEvidence(htt)).toBe('PROBAND 18: 54 bp; 40: 120 bp (117–126), 12 reads, purity 98 %.');
+    const [call] = htt.calls;
+    const nothing = { bp_length: null, length_range: null, support_reads: null, purity: null, methylation: null };
+    const oneRead = { ...nothing, repeat_count: null, support_reads: 1, methylation: 0.42 };
+    expect(
+      describeRepeatLocusEvidence({
+        ...htt,
+        calls: [
+          { ...call, alleles: [{ ...call.alleles[0], ...nothing }] },
+          { ...call, sample: 'MOTHER', alleles: [{ ...call.alleles[0], ...oneRead }] },
+        ],
+      }),
+    ).toBe('MOTHER ?: 1 read, methylation 42 %.');
+    expect(describeRepeatLocusEvidence({ ...htt, calls: [] })).toBeNull();
   });
 });

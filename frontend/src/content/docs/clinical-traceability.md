@@ -226,7 +226,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     knowledgebase and the ClinVar release CoGA loaded, the one ClinVar of the small variants;
   - the family's **repeat expansions** (TRGT) and **Paraphase** results, each with its status as CoGA
     reads it at sign-out and the catalogue behind it. Each repeat count as CoGA classified it, with
-    QA's count correction for its locus, and TRGT's own count beside it. Beside each count near a
+    QA's count correction for its locus, and TRGT's own count beside it, with what the count rests
+    on: the allele's length and its range, the reads that span it, its purity and its methylation.
+    Beside each count near a
     classification boundary, its *Near a boundary* warning. For each repeat locus, QA's count
     correction there, with the reason, by whom and when;
 - in a PGT family, the **embryo calls** at each of the family's indications, as the family page shows
@@ -616,7 +618,8 @@ It shows what the record holds (section 4):
   releases. A repeat count near a boundary is marked beside its call (*⚠ Near a boundary: 53 is within
   3 repeats of 55 (Premutation)*). A count QA's correction changed shows TRGT's own in brackets, *18
   (TRGT 19)*. Each locus says QA's count correction there (*TRGT’s count −1*, or none), with the
-  reason, by whom and when;
+  reason, by whom and when, and *Alleles* gives what each count rests on (*PROBAND 40: 120 bp
+  (117–126), 12 reads, purity 98 %*);
 - what each coverage track held (*Coverage tracks*);
 - the delivered package the family's data came from and each correction made to it in CoGA before
   its import (*Package intake*): what changed, why, by whom and when, a change to a member's sex or

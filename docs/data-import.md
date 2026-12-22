@@ -2526,7 +2526,8 @@ longest import's files twice.
 
 - A TRGT value that cannot be read as a number is refused before anything is replaced: a position
   that is no whole number or exceeds 2³² − 1; a motif count, allele length or purity that is no
-  number; a purity or methylation of `nan` or `inf` (Postgres holds no NaN in JSON). A TRGT upload
+  number; a purity or methylation of `nan` or `inf` (Postgres holds no NaN in JSON); a motif span
+  (`MS`) of another form than `0(0-54)`, or of a motif the record does not list. A TRGT upload
   answers 400 naming the line; a package fails the dataset.
 - A Paraphase copy number (`total_cn`, `gene_cn`, `highest_total_cn`) that Postgres's `integer`
   cannot hold (below −2,147,483,648 or above 2,147,483,647, however the JSON writes it) is refused
@@ -3600,7 +3601,7 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | "No mitochondrial call was replaced: the chrM VCF of … holds no variant record" (the `mito` dataset) | A sample's chrM VCF holds no variant record: a failed analysis or a file cut short. Every sample's mitochondrial calls are as they were; rerun the analysis and import its VCF. |
 | "No mitochondrial call was replaced: the chrM SV VCF of … holds … record(s), none on chrM" (the `mito` dataset) | The entry's `sv_vcf` is another SV callset than Sniffles2's chrM calls, such as the sample's genome-wide SV VCF. Point it at the chrM SV VCF. |
 | "No valid BED records found" (BED upload, 400; the `coverage` dataset, "The coverage BED of … (…): No valid BED records found"; the `apcad` dataset for an embryo's VCF without a record, read as a BED, "The APCAD file of … (…), read as a BED: No valid BED records found") | The BED holds no record: an empty or truncated pipeline output. A dataset's message names the sample and the file by its path in the package. The dataset checks every sample's file before it replaces a track, so every sample's track is as it was; an upload replaced nothing. Correct the file and import or upload it again. |
-| "TRGT VCF line … holds a value that cannot be read where a number is expected; nothing was stored" (TRGT upload, 400, or the `repeats_trgt` dataset) | A record holds a position, motif count, allele length or purity that is no number, or a position beyond any chromosome: a damaged file or another format. Nothing was replaced. |
+| "TRGT VCF line … holds a value that cannot be read where a number is expected; nothing was stored" (TRGT upload, 400, or the `repeats_trgt` dataset) | A record holds a position, motif count, allele length, purity or motif span that cannot be read, or a position beyond any chromosome: a damaged file or another format. Nothing was replaced. |
 | "Paraphase JSON for … holds a value that cannot be read where a number is expected (total_cn of …); nothing was stored" (the `paraphase` dataset) | That gene's copy number is beyond what Postgres's `integer` holds: a damaged file or another format. No sample's Paraphase results were replaced. |
 | "Paraphase JSON for … is in neither of Paraphase's layouts (… in the result of …); nothing was stored" (the `paraphase` dataset) | That gene's result has a `region_specific_info` that is not an object, or writes a field both there and at its top level: neither Paraphase 3's layout nor Paraphase 4's, so a fusion or a gene copy number cannot be read. No sample's Paraphase results were replaced. Import the JSON as Paraphase wrote it. |
 | "The NIPT SNV file of … holds no record; no NIPT call was replaced" | A monogenic NIPT's per-sample SNV file holds nothing after its header. Neither file's calls were replaced. |
