@@ -491,6 +491,7 @@ const SIGNED_SNAPSHOT = {
           lof: null,
           nmd: null,
           effect: "stop_gained",
+          hgvsc: null,
           impact: "HIGH",
           lof_flags: null
         },
@@ -1517,6 +1518,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
           lof: null,
           nmd: null,
           effect: "stop_gained",
+          hgvsc: null,
           impact: "HIGH",
           lof_flags: null
         },

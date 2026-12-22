@@ -327,15 +327,16 @@ async def get_family_phased_markers_response(
     start: int | None,
     end: int | None,
 ) -> PhasedMarkerResponse:
-    father, mother = _parent_sample_names(context)
-    if (
-        (father is None and mother is None)
-        or not context.assembly_name
-        or start is None
-        or end is None
-        or end <= start
-    ):
-        return PhasedMarkerResponse(chr=chr, start=start, end=end, samples=[])
+    nothing = PhasedMarkerResponse(chr=chr, start=start, end=end, samples=[])
+    if not context.assembly_name or start is None or end is None or end <= start:
+        return nothing
+    rows = await fetch_imputed_phased_genotypes(
+        context, chrom=chr, start=int(start), end=int(end), limit=PHASED_FETCH_LIMIT
+    )
+    # Of a parent sampled twice, the sample these genotypes hold, as the blocks were built from.
+    father, mother = _parent_sample_names(context, {sample for row in rows for sample in row[3]})
+    if father is None and mother is None:
+        return nothing
 
     # Inheritance markers are only meaningful for the index parents' own children:
     # `_transmitted_parent_haplotype` resolves which parental homolog a *child*
@@ -347,7 +348,7 @@ async def get_family_phased_markers_response(
     # block is the meaningful view.
     present_parents = [p for p in (father, mother) if p]
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
-    children = sorted(set.intersection(*(pedigree.children_of_person(parent) for parent in present_parents)))
+    children = sorted(pedigree.children_of_couple(*present_parents))
     relatives = [
         name
         for name in context.sample_name_to_uuid
@@ -364,9 +365,6 @@ async def get_family_phased_markers_response(
     # identity orientation inside compute_phased_markers.
     father_shade, mother_shade = await _parent_block_shade_maps(
         context, chr=chr, father=father, mother=mother, start=int(start), end=int(end)
-    )
-    rows = await fetch_imputed_phased_genotypes(
-        context, chrom=chr, start=int(start), end=int(end), limit=PHASED_FETCH_LIMIT
     )
     # Where a male has one X in the window (chrX outside the PARs of the assembly).
     one_copy_x = hemizygous_x_ranges(context.assembly_name, chr, int(start), int(end))

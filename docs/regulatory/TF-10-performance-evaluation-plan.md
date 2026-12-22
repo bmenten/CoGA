@@ -319,7 +319,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     review, never applied, at a gnomAD missense Z of 3.09 or more (the gene profile's or, when
     it holds none, the VCF's own); a de novo variant as PS2 where the Sample QC confirms the
     parents and PM6 where it does not, at the strength of ClinGen's de novo points, the phenotype
-    tier read from the gene–phenotype match score (its cut-offs to calibrate on solved trios).
+    tier read from the gene–phenotype match score (its cut-offs to calibrate on solved trios);
+    SpliceAI in PP3, BP4 and BP7 on the cut-offs of ClinGen's splicing recommendations, and BP7
+    for an intronic variant at or beyond +7 / −21 of the splice sites.
   - Criteria never applied together (PS2 and PM6, PVS1 and PP3, …): the dialog keeps one, the
     server refuses both; PM1 and PP3 together at most Strong.
   - Classifications that reopen with their saved criteria; CNV classifications preserved by
@@ -359,9 +361,12 @@ pull request updates this list only when it adds clinical behaviour that no area
     their phasing QC at the ROI falls below its provisional thresholds over the ROI and 1 Mb on
     each side (informative sites, Mendelian error rate, markers on each flank of the ROI on
     each side the call reads); and that are not called where their markers at the ROI mix both
-    of a parent's homologs (a trisomy the blocks cannot show), or where their markers within
-    250 kb of the ROI disagree with their block there; read from blocks that follow the fewest
-    disagreeing sites, a switch counting as 100.
+    of a parent's homologs (a trisomy the blocks cannot show), where their markers within
+    250 kb of the ROI disagree with their block there, or where a side the call reads has no
+    marker over the ROI and 1 Mb on each side (on a father's one X: his daughter no informative
+    site); read from blocks that follow the fewest disagreeing sites, a switch counting as 100.
+  - The embryos of a parent sampled twice, recorded under either sample, called from the sample
+    the phased file holds.
   - The risk-haplotype display: a parent's phase switches undone where the embryos switch
     together, and a short swap in a parent's phase undone where their blocks read through the
     same stretch; a relative of unknown degree coloured along the genome when it is the linked

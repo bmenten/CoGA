@@ -46,7 +46,7 @@ describe('the PGT embryo results as worded', () => {
     );
     expect(describeNoCall(e1, indication, analysis)).toBeNull();
     expect(describeNoCall(e2, indication, analysis)).toBe(
-      'This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.',
+      "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.",
     );
     expect(describePgtMembers(indication.members)).toBe(
       'E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier)',
@@ -104,7 +104,8 @@ describe('the PGT embryo results as worded', () => {
     expect(describeQcGateRules(withMixed.rules)).toBe(
       "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. " +
         'Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI. ' +
-        'The members the disease haplotype was read from were held to both, on the sides it rests on: where one failed either, no disease haplotype was resolved and no embryo was called.',
+        "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
+        'The members the disease haplotype was read from were held to the same, on the sides it rests on: where one failed, no disease haplotype was resolved and no embryo was called.',
     );
   });
 
@@ -127,6 +128,16 @@ describe('the PGT embryo results as worded', () => {
     );
   });
 
+  it('says an embryo was not called without a single marker on a side its call reads', () => {
+    const [first, ...rest] = indication.embryos;
+    const [none, withNone] = withIndication({
+      embryos: [{ ...first, call: 'uninformative', sides_without_markers: ['paternal'] }, ...rest],
+    });
+    expect(describeNoCall(none.embryos[0], none, withNone)).toBe(
+      "This embryo has no marker on the father's side at the ROI or its flanks: nothing there bears out its haplotype block, so no call is made. Check that the phased genotypes hold this embryo and its parents at the ROI.",
+    );
+  });
+
   it('says no embryo was called where a member the disease haplotype is read from was off its block', () => {
     const [first] = indication.embryos;
     const gated = {
@@ -134,6 +145,7 @@ describe('the PGT embryo results as worded', () => {
       qc: { ...first.qc!, paternal_block_markers: 55, paternal_block_discordance: 1 },
       mixed_homologs: [],
       markers_off_block: ['paternal' as const],
+      sides_without_markers: [],
     };
     const [withheld, withWithheld] = withIndication({
       disease_haplotype_resolved: false,
@@ -181,7 +193,7 @@ describe('the PGT embryo results as worded', () => {
     expect(describeSignedQcVerdict(e1.qc_verdict!)).toBe(
       "⚠ The phasing QC at the ROI did not meet its thresholds (markers checked on the father's side): 40 informative sites (fewer than 50); Mendelian error rate 2.5% (above 2%).",
     );
-    expect(describeSignedQcVerdict(e2.qc_verdict!)).toBe('⚠ The call was not checked against the QC thresholds.');
+    expect(describeSignedQcVerdict(e2.qc_verdict!)).toBe('⚠ Nothing checked a call there, so none was made.');
     expect(describeSignedQcVerdict(e3.qc_verdict!)).toBe(
       "The phasing QC at the ROI met its thresholds (markers checked on the father's side).",
     );

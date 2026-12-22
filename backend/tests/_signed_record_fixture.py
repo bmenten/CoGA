@@ -35,7 +35,14 @@ _SMALL_EVIDENCE = {
     "annotation_set_hash": "a" * 64,
     "clinvar_coga": [_CLINVAR],
     "transcript_id": "NM_000492.4",
-    "consequence": {"effect": "missense_variant", "impact": "MODERATE", "lof": None, "lof_flags": None, "nmd": None},
+    "consequence": {
+        "effect": "missense_variant",
+        "hgvsc": "NM_000492.4:c.76A>T",
+        "impact": "MODERATE",
+        "lof": None,
+        "lof_flags": None,
+        "nmd": None,
+    },
     "frequencies": {
         "gnomad_af": 0.0001,
         "gnomad_annotated": ["exomes", "genomes"],
@@ -470,6 +477,7 @@ _PGT = {
                     "qc_verdict": {"status": "pass", "sides": [], "findings": []},
                     "mixed_homologs": [],
                     "markers_off_block": [],
+                    "sides_without_markers": [],
                 }
             ],
             "blocks_read": 1200,

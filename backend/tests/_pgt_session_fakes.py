@@ -3,7 +3,7 @@ reads the family's indication, its ROI, inheritance model and members' statuses,
 of each member's haplotype blocks): it answers each statement by a fragment of its SQL and
 records what ran; ``indication_answers`` gives the answers of an indication. Used by
 ``test_pgt_analysis.py``, ``test_outdated_haplotype_blocks.py`` and
-``test_haplotype_block_builder_chrx.py``. Synthetic rows only.
+``_pgt_haplotype_pipeline.py``. Synthetic rows only.
 """
 
 from __future__ import annotations

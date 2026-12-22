@@ -19,10 +19,12 @@ const REVEL_BP4_STRONG = 0.016;
 const REVEL_BP4_MODERATE = 0.183;
 const REVEL_BP4_SUPPORTING = 0.29;
 
-// SpliceAI max delta score cut-offs. The variant cards colour SpliceAI by the same ones.
-export const SPLICEAI_PP3_MODERATE = 0.5;
+// SpliceAI max delta score cut-offs, as ClinGen's splicing recommendations calibrate them (Walker
+// et al. 2023, Am J Hum Genet 110:1046): 0.2 or more predicts a splice effect (PP3), 0.1 or less
+// predicts none (BP4, and with it BP7), and a score in between says neither. The evidence is
+// Supporting whatever the score. The variant cards colour SpliceAI by the same cut-offs.
 export const SPLICEAI_PP3_SUPPORTING = 0.2;
-export const SPLICEAI_NO_IMPACT = 0.1; // below this, no predicted splice effect
+export const SPLICEAI_NO_IMPACT = 0.1;
 
 // gnomAD missense-Z constraint for PP2: a Z of 3.09 or more stands in for a gene with few benign
 // missense variants, the threshold ClinGen's Sequence Variant Interpretation working group
@@ -151,15 +153,10 @@ export function describeClinvar(
   }`;
 }
 
-const STRENGTH_ORDER: AcmgStrength[] = ['supporting', 'moderate', 'strong', 'very_strong'];
-
-function strongerOf(a: AcmgStrength, b: AcmgStrength | null): AcmgStrength {
-  if (!b) return a;
-  return STRENGTH_ORDER.indexOf(a) >= STRENGTH_ORDER.indexOf(b) ? a : b;
-}
-
 // In-silico evidence: a positive PP3/BP4 suggestion plus an explicit
-// contraindication of the opposite criterion when the signal is clear.
+// contraindication of the opposite criterion when the signal is clear. PP3 is one criterion:
+// where REVEL supports it, REVEL alone sets its strength, and a predicted splice effect is named
+// beside it without adding to it.
 export function inSilicoSuggestions(variant: AcmgVariantInput): AcmgSuggestion[] {
   const { revel } = variant;
   // BP4 needs SpliceAI to predict no splice impact. Without a score it predicts nothing:
@@ -169,9 +166,8 @@ export function inSilicoSuggestions(variant: AcmgVariantInput): AcmgSuggestion[]
   const splice = variant.spliceai_max ?? 0;
   const noSpliceScore = 'no SpliceAI score in the annotation — check the splice effect before applying';
 
-  let spliceStrength: AcmgStrength | null = null;
-  if (splice >= SPLICEAI_PP3_MODERATE) spliceStrength = 'moderate';
-  else if (splice >= SPLICEAI_PP3_SUPPORTING) spliceStrength = 'supporting';
+  const spliceEffect = splice >= SPLICEAI_PP3_SUPPORTING;
+  const noSpliceEffect = splice <= SPLICEAI_NO_IMPACT;
 
   const contra = (code: AcmgCriterionCode, evidence: string): AcmgSuggestion => ({
     code,
@@ -187,14 +183,14 @@ export function inSilicoSuggestions(variant: AcmgVariantInput): AcmgSuggestion[]
       return [
         {
           code: 'PP3',
-          strength: strongerOf(strength, spliceStrength),
-          evidence: `REVEL ${revel.toFixed(3)} supports a deleterious effect${spliceStrength ? `; SpliceAI ${splice.toFixed(2)}` : ''}.`,
+          strength,
+          evidence: `REVEL ${revel.toFixed(3)} supports a deleterious effect${spliceEffect ? `; SpliceAI ${splice.toFixed(2)}` : ''}.`,
           disposition: 'applies',
         },
         contra('BP4', `REVEL ${revel.toFixed(3)} is deleterious, not benign.`),
       ];
     }
-    if (revel <= REVEL_BP4_SUPPORTING && splice < SPLICEAI_NO_IMPACT) {
+    if (revel <= REVEL_BP4_SUPPORTING && noSpliceEffect) {
       const strength: AcmgStrength =
         revel <= REVEL_BP4_STRONG ? 'strong' : revel <= REVEL_BP4_MODERATE ? 'moderate' : 'supporting';
       return [
@@ -216,11 +212,11 @@ export function inSilicoSuggestions(variant: AcmgVariantInput): AcmgSuggestion[]
     }
   }
 
-  if (spliceStrength) {
+  if (spliceEffect) {
     return [
       {
         code: 'PP3',
-        strength: spliceStrength,
+        strength: 'supporting',
         evidence: `SpliceAI max delta ${splice.toFixed(2)} predicts a splice effect.`,
         disposition: 'applies',
       },
@@ -228,14 +224,14 @@ export function inSilicoSuggestions(variant: AcmgVariantInput): AcmgSuggestion[]
   }
 
   // The served field, not annotation_extra: AlphaMissense is only consulted when REVEL is absent
-  // (an indeterminate REVEL score is never overridden by AlphaMissense), and BP4 requires
-  // SpliceAI < SPLICEAI_NO_IMPACT.
+  // (an indeterminate REVEL score is never overridden by AlphaMissense), and BP4 requires a
+  // SpliceAI score of SPLICEAI_NO_IMPACT or less.
   const amClass = String(variant.alpha_missense_class ?? '').toLowerCase();
   if (revel == null) {
     if (amClass.includes('pathogenic')) {
       return [{ code: 'PP3', strength: 'supporting', evidence: 'AlphaMissense class: likely pathogenic.', disposition: 'applies' }];
     }
-    if (amClass.includes('benign') && splice < SPLICEAI_NO_IMPACT) {
+    if (amClass.includes('benign') && noSpliceEffect) {
       return [
         spliceScored
           ? { code: 'BP4', strength: 'supporting', evidence: 'AlphaMissense class: likely benign.', disposition: 'applies' }

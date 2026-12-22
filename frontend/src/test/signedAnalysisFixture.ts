@@ -545,6 +545,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       },
       mixed_homologs: [],
       markers_off_block: [],
+      sides_without_markers: [],
     },
     {
       sample: 'E2',
@@ -558,6 +559,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       qc_verdict: { status: 'not_counted', sides: ['paternal'], findings: [] },
       mixed_homologs: [],
       markers_off_block: [],
+      sides_without_markers: [],
     },
     {
       sample: 'E3',
@@ -590,6 +592,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       qc_verdict: { status: 'pass', sides: ['paternal'], findings: [] },
       mixed_homologs: [],
       markers_off_block: [],
+      sides_without_markers: [],
     },
   ],
   blocks_read: 6,

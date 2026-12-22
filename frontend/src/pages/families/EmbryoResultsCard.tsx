@@ -10,6 +10,8 @@ import {
   indicationNotCalledReason,
   markersOffBlockWarning,
   mixedHomologsWarning,
+  noMarkersWarning,
+  qcGateWarnings,
   qcVerdictWarning,
   segregationStateLabel,
   sexUnknownWarning,
@@ -21,13 +23,11 @@ import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.g
 
 /** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
 const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embryoClass }) => {
-  const qcWarning = qcVerdictWarning(embryoClass.qcVerdict, embryoClass.qcNotCountedReason);
-  // A QC gate left the embryo uncalled, or withheld the disease haplotype: its own chip says
-  // why, not the generic one.
-  const gated =
-    embryoClass.mixedHomologs.length > 0 ||
-    embryoClass.markersOffBlock.length > 0 ||
-    embryoClass.diseaseHaplotypeWithheld !== null;
+  const qcWarning = qcVerdictWarning(embryoClass);
+  const notCounted = embryoClass.qcVerdict?.status === 'not_counted';
+  // A chip of its own already says why the embryo is not called: a QC gate holds it back, or the
+  // disease haplotype is withheld.
+  const explained = qcGateWarnings(embryoClass).length > 0 || embryoClass.diseaseHaplotypeWithheld !== null;
   return (
     <>
       <InfoTip
@@ -56,6 +56,13 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           ⚠ markers off block
         </InfoTip>
       )}
+      {/* A side the call reads has no marker at all: nothing bears out the embryo's block there,
+          so it is not called. */}
+      {embryoClass.sidesWithoutMarkers.length > 0 && (
+        <InfoTip className="segregation-warning" label={noMarkersWarning(embryoClass.sidesWithoutMarkers)}>
+          ⚠ no markers
+        </InfoTip>
+      )}
       {/* A member the disease haplotype is read from fails a QC gate at the ROI: none is
           resolved, so no embryo is called at this indication. */}
       {embryoClass.diseaseHaplotypeWithheld && (
@@ -63,11 +70,11 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           ⚠ reference markers
         </InfoTip>
       )}
-      {/* The phasing QC at the ROI does not meet its thresholds, or was not counted: a warning
-          beside the call, which stands (pgt_embryo_qc.py). */}
+      {/* The phasing QC at the ROI does not meet its thresholds, a warning beside the call, or was
+          not counted, and then no call is made (pgt_embryo_qc.py). */}
       {qcWarning && (
         <InfoTip className="segregation-warning" label={qcWarning}>
-          {embryoClass.qcVerdict?.status === 'not_counted' ? '⚠ QC not counted' : '⚠ phasing QC'}
+          {notCounted ? '⚠ QC not counted' : '⚠ phasing QC'}
         </InfoTip>
       )}
       {embryoClass.recombinationNearRoi && (
@@ -95,20 +102,11 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           ⚠ sex unknown
         </InfoTip>
       )}
-      {embryoClass.uninformative && !embryoClass.recombinationNearRoi && !embryoClass.sexDependent && !gated && (
-          <InfoTip
-            className="segregation-warning"
-            label={
-              embryoClass.blocksOutdated
-                ? BLOCKS_OUTDATED_WARNING
-                : embryoClass.roiNotCovered
-                  ? "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made."
-                  : 'No disease haplotype could be resolved at the ROI (uninformative markers).'
-            }
-          >
-            ⚠ uninformative
-          </InfoTip>
-        )}
+      {embryoClass.noCallReason && !embryoClass.recombinationNearRoi && !explained && (
+        <InfoTip className="segregation-warning" label={embryoClass.noCallReason}>
+          ⚠ uninformative
+        </InfoTip>
+      )}
     </>
   );
 };

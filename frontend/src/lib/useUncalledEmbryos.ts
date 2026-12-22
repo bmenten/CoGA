@@ -34,7 +34,8 @@ const NO_GATES: ReadonlyMap<number, IndicationGates> = new Map();
 /**
  * What the PGT analysis holds back at each indication because its phasing QC at the ROI does
  * (backend/app/services/pgt_analysis.py): the embryos whose markers there mix both of a parent's
- * homologs, name another homolog than their block, or were not counted (`qcHoldWarnings`); and the
+ * homologs, name another homolog than their block, are missing on a side the call reads, or were not
+ * counted (`qcHoldWarnings`); and the
  * disease haplotype itself, when a member it is read from fails one of the gates. With the
  * warnings the family page gives, by indication position. The blocks then name a homolog the
  * markers do not bear out, so the haplotype tracks read no risk state from them at that indication

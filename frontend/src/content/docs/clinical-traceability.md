@@ -61,7 +61,8 @@ When you save a classification, CoGA freezes the evidence it rests on:
   - its ClinVar for each ALT: the classification, review status and stars in the ClinVar release
     CoGA loaded, with that release, or why it has none. The ClinVar in the callset's annotation is
     not frozen: CoGA neither shows nor uses it;
-  - its consequence, impact, LoF call (LOFTEE) with its flags, and VEP's NMD prediction;
+  - its consequence, HGVS c. description, impact, LoF call (LOFTEE) with its flags, and VEP's NMD
+    prediction;
   - the population frequencies and in-silico scores the dialog read: the gnomAD frequencies (overall,
     exomes, genomes, popmax, FAF95), the gnomAD datasets the variant's callset was annotated with
     (which say whether a variant without a gnomAD frequency is absent from gnomAD, for PM2), VEP's
@@ -236,6 +237,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - its QC over the ROI and 1 Mb on each side (informative sites, Mendelian error rate and the markers
     on each flank), and that QC's verdict against the thresholds in force: met; not met, with each
     measure, its value and its threshold; or not counted. The thresholds are recorded with it;
+  - where a check of its markers holds an embryo's call back, the parent's side: markers that mix both
+    homologs, are off its block or are missing. And the members the disease haplotype is read from that
+    fail such a check;
   - for each embryo, its calls read together, the worst winning (*Combined*), with the indications
     whose call it is;
   - the haplotype file the calls were read from;

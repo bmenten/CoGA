@@ -846,8 +846,8 @@ family changes, so the import of the package that lists the sample clears it.
 - A package that makes a new family has its same-individual links checked as a structure edit
   checks them: the samples of one person agree on sex, clinical and carrier status and parents
   ([family-member-management.md](family-member-management.md#rules-checked-on-every-change)).
-- In a PGT family with both parents, two samples of one child of the couple are linked before the
-  phased genotypes are imported. A link made or removed later outdates the haplotype blocks
+- In a PGT family, two samples of one parent of the embryos, or of one child of the couple, are linked
+  before the phased genotypes are imported. A link made or removed later outdates the haplotype blocks
   ([haplotype-segregation-analysis.md](haplotype-segregation-analysis.md)) until the phased VCF is
   uploaded again with `overwrite=true` ([single-file uploads](#6-single-file-uploads)): a package's
   `update` skips haplotypes the family already holds, and its `overwrite` makes the package's links
@@ -2970,6 +2970,10 @@ What the workflow should hold to:
   with `--custom`), not its exomes alone: a variant without a gnomAD frequency is then read as
   absent from gnomAD, and PM2 applies. A `--custom` file keeps its dataset in its name
   (`gnomad.genomes.…`, `gnomad.joint.…`), or its short name says it (`gnomADg`).
+- **SpliceAI.** Annotate SpliceAI's raw (not masked) delta scores, computed over the tool's widest
+  window (10,000 bases, ±4,999 around the variant): the ACMG suggestions read their maximum on ClinGen's cut-offs
+  for PP3, BP4 and BP7, which were calibrated on that score. CoGA reads the scores as annotated and
+  cannot tell how they were computed (CLIN-83).
 
 The mtDNA page also reads a mutserve table's columns (HelixMTdb's `Helix_vaf_hom` and
 `Helix_vaf_het`, among others; [Where each dataset lands](#where-each-dataset-lands)).

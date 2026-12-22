@@ -1,7 +1,8 @@
 // The embryos the PGT analysis leaves uncalled at an indication because their phasing QC at its ROI
-// holds them back (their markers mix both of a parent's homologs, a possible trisomy, or name
-// another homolog than their block, or the QC was not counted), and the disease haplotype it
-// withholds when a member it is read from fails such a gate: the genome views read no risk state
+// holds them back (their markers mix both of a parent's homologs, a possible trisomy, name another
+// homolog than their block or are missing on a side the call reads, or the QC was not counted), and
+// the disease haplotype it withholds when a member it is read from fails such a gate: the genome
+// views read no risk state
 // from the haplotype blocks there, with the family page's warnings, so the tracks and the family
 // page give the same call. Until the analysis is read, the tracks read none at all.
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -15,8 +16,9 @@ import {
   diseaseHaplotypeWithheldWarning,
   markersOffBlockWarning,
   mixedHomologsWarning,
+  noMarkersWarning,
   qcNotCountedReason,
-  qcVerdictWarning,
+  qcNotCountedWarning,
 } from '../embryoSegregation';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
@@ -101,8 +103,26 @@ describe('useUncalledEmbryos', () => {
     );
   });
 
+  it('names an embryo without a single marker on a side its call reads', async () => {
+    apiMock.get.mockResolvedValue({
+      data: pgtAnalysis([
+        pgtEmbryo({
+          sample: 'EMB1',
+          call: 'uninformative',
+          qc: { ...TRI_QC, maternal_markers: 0, maternal_discordance: 0 },
+          sides_without_markers: ['maternal'],
+        }),
+      ]),
+    });
+
+    const { result } = renderUncalled('F1');
+
+    await waitFor(() => expect(result.current.byIndication.get(1)?.uncalled.size).toBe(1));
+    expect(result.current.byIndication.get(1)?.uncalled.get('EMB1')).toBe(noMarkersWarning(['maternal']));
+  });
+
   it('withholds the disease haplotype where a member it is read from fails a gate, with its warning', async () => {
-    const gated = { sample: 'INDEX', qc: TRI_QC, mixed_homologs: ['maternal' as const], markers_off_block: [] };
+    const gated = { sample: 'INDEX', qc: TRI_QC, mixed_homologs: ['maternal' as const], markers_off_block: [], sides_without_markers: [] };
     const served = pgtAnalysis([pgtEmbryo({ sample: 'EMB1', call: 'uninformative' })], {
       disease_haplotype_resolved: false,
       disease_haplotypes: [],
@@ -175,7 +195,7 @@ describe('useUncalledEmbryos', () => {
 
     await waitFor(() => expect(result.current.byIndication.get(1)?.uncalled.size).toBe(1));
     expect(result.current.byIndication.get(1)?.uncalled.get('EMB1')).toBe(
-      qcVerdictWarning(notCounted, qcNotCountedReason(true)),
+      qcNotCountedWarning(qcNotCountedReason(true)),
     );
   });
 

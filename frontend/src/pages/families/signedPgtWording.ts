@@ -20,13 +20,13 @@ import type {
   PgtRulesOut,
 } from '../../lib/apiSchema.generated';
 import {
-  BLOCKS_OUTDATED_WARNING,
   combinedCallBasis,
   describeQcFindings,
   describeQcSides,
   diseaseHaplotypeWithheldWarning,
   formatQcRate,
   gatedSides,
+  noCallReason,
   qcGateWarnings,
   segregationStateLabel,
   sexUnknownWarning,
@@ -92,24 +92,19 @@ export const describeNoCall = (
   analysis: PgtAnalysisOut,
 ): string | null => {
   if (embryo.call !== 'uninformative') return null;
-  if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
   const withheld = diseaseHaplotypeWithheldWarning(analysis, indication);
   if (withheld) return withheld;
   const gates = qcGateWarnings({
     mixedHomologs: gatedSides(embryo, 'mixed_homologs'),
     markersOffBlock: gatedSides(embryo, 'markers_off_block'),
+    sidesWithoutMarkers: embryo.sides_without_markers,
     maxMarkerDiscordance: analysis.rules.qc_thresholds.max_marker_discordance,
   });
   if (gates.length) return gates.join(' ');
   if (embryo.sex_dependent) {
     return sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female });
   }
-  if (embryo.roi_not_covered) {
-    return 'This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.';
-  }
-  return indication.disease_haplotype_resolved
-    ? 'No call could be made against the disease haplotypes resolved at the ROI.'
-    : 'No disease haplotype could be resolved at the ROI (uninformative markers).';
+  return noCallReason(embryo, indication, analysis);
 };
 
 /** A parent's markers, with those left and right of the ROI. */
@@ -152,12 +147,13 @@ export const describeQcThresholds = (thresholds: PgtQcThresholdsOut): string =>
   ]);
 
 /**
- * The two QC measures that decide a call rather than warn beside it, as the record froze them:
+ * The QC measures that decide a call rather than warn beside it, as the record froze them:
  * "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off
  * one homolog (or two either side of one crossover), over at least 20 of them, was not called: …
  * Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its
- * haplotype block there, over at least 20 of them: … The members the disease haplotype was read
- * from were held to both: …"
+ * haplotype block there, over at least 20 of them: … Nor was one without a marker at the ROI or
+ * its flanks on such a side: … The members the disease haplotype was read from were held to the
+ * same: …"
  */
 export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_flank: flank }: PgtRulesOut): string => {
   const maximum = formatQcRate(thresholds.max_marker_discordance);
@@ -165,17 +161,18 @@ export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_f
   return (
     `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${maximum} off one homolog (or two either side of one crossover), over at least ${markers} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. ` +
     `Nor was one whose markers within ${(flank / 1000).toLocaleString()} kb of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI. ` +
-    'The members the disease haplotype was read from were held to both, on the sides it rests on: where one failed either, no disease haplotype was resolved and no embryo was called.'
+    "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
+    'The members the disease haplotype was read from were held to the same, on the sides it rests on: where one failed, no disease haplotype was resolved and no embryo was called.'
   );
 };
 
 /**
  * An embryo's QC verdict as signed: that its phasing QC at the ROI met the thresholds, did not
- * (each measure, its value and the threshold), or was not counted, so the call was not checked.
+ * (each measure, its value and the threshold), or was not counted, so no call was made.
  */
 export const describeSignedQcVerdict = (verdict: PgtEmbryoQcVerdictOut): string => {
   if (verdict.status === 'pass') return `The phasing QC at the ROI met its thresholds (${describeQcSides(verdict.sides)}).`;
-  if (verdict.status === 'not_counted') return '⚠ The call was not checked against the QC thresholds.';
+  if (verdict.status === 'not_counted') return '⚠ Nothing checked a call there, so none was made.';
   const findings = verdict.findings.length ? `: ${describeQcFindings(verdict)}` : '';
   return `⚠ The phasing QC at the ROI did not meet its thresholds (${describeQcSides(verdict.sides)})${findings}.`;
 };

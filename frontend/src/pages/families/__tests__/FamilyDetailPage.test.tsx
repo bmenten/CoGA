@@ -799,6 +799,7 @@ describe('FamilyDetailPage', () => {
       qc_verdict: null,
       mixed_homologs: [],
       markers_off_block: [],
+      sides_without_markers: [],
       ...embryo,
     }));
     return {
@@ -957,6 +958,41 @@ describe('FamilyDetailPage', () => {
     }
   });
 
+  it('calls no embryo without a single marker on a side its call reads, and does not say a call stands', async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'FATHER', role: 'father', affected: true, sex: 'male' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([
+        {
+          sample: 'E1',
+          call: 'uninformative',
+          sides_without_markers: ['paternal'],
+          qc_verdict: {
+            status: 'warning',
+            sides: ['paternal'],
+            findings: [{ measure: 'informative_sites', value: 0, threshold: 50, flank: null }],
+          },
+        },
+      ]),
+    );
+    try {
+      const e1 = await callAt('E1');
+      expect(await within(e1).findByText('Uninformative')).toHaveClass('segregation-badge--uninformative');
+      expect(
+        within(e1).getByRole('button', { name: /^This embryo has no marker on the father's side at the ROI or its flanks/ }),
+      ).toHaveTextContent('⚠ no markers');
+      expect(within(e1).queryByText('⚠ uninformative')).not.toBeInTheDocument();
+      expect(within(e1).getByRole('button', { name: /does not meet its thresholds/ })).toHaveAccessibleName(
+        'The phasing QC at the ROI does not meet its thresholds: 0 informative sites (fewer than 50). Review the ROI markers.',
+      );
+    } finally {
+      restore();
+    }
+  });
+
   it('calls no embryo where a member the disease haplotype is read from is off its block, and says why', async () => {
     localStorage.setItem('role', 'viewer');
     mockApiState.members = [
@@ -990,6 +1026,7 @@ describe('FamilyDetailPage', () => {
             },
             mixed_homologs: [],
             markers_off_block: ['paternal'],
+            sides_without_markers: [],
           },
         ],
       }),
@@ -1327,7 +1364,7 @@ describe('FamilyDetailPage', () => {
           },
         },
         { sample: 'E2', call: 'unaffected_non_carrier', qc_verdict: { status: 'pass', sides: ['paternal'], findings: [] } },
-        { sample: 'E3', call: 'unaffected_non_carrier', qc_verdict: { status: 'not_counted', sides: ['paternal'], findings: [] } },
+        { sample: 'E3', call: 'uninformative', qc_verdict: { status: 'not_counted', sides: ['paternal'], findings: [] } },
       ]),
     );
     try {
@@ -1347,14 +1384,55 @@ describe('FamilyDetailPage', () => {
       expect(within(e2).getByText('Unaffected')).toBeInTheDocument();
       expect(within(e2).queryByText(/phasing QC|QC not counted/)).not.toBeInTheDocument();
 
-      // A QC that was not counted is no pass: the call was not checked.
+      // A QC that was not counted is no pass: no call is made, for that reason alone.
       const e3 = await callAt('E3');
-      expect(within(e3).getByText('Unaffected')).toBeInTheDocument();
+      expect(within(e3).getByText('Uninformative')).toBeInTheDocument();
+      expect(within(e3).queryByText('⚠ uninformative')).not.toBeInTheDocument();
       expect(
         within(e3).getByRole('button', {
-          name: /QC at the ROI was not counted \(the embryo is not recorded as a child of the couple\), so this call was not checked/,
+          name: /QC at the ROI was not counted \(the embryo is not recorded as a child of the couple\), so nothing checks a call there and none is made/,
         }),
       ).toHaveTextContent('⚠ QC not counted');
+    } finally {
+      restore();
+    }
+  });
+
+  // An uncounted QC beside another reason for no call: both are true, so both are shown.
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, RegExp]>([
+    [
+      'its haplotype does not cover the ROI',
+      { roi_not_covered: true, qc_verdict: { status: 'not_counted', sides: ['paternal'], findings: [] } },
+      {},
+      /this embryo's haplotype does not cover the ROI/i,
+    ],
+    [
+      'no disease haplotype was resolved',
+      { qc_verdict: { status: 'not_counted', sides: [], findings: [] } },
+      { disease_haplotype_resolved: false, disease_haplotypes: [] },
+      /No disease haplotype could be resolved at the ROI/,
+    ],
+    [
+      "only one parent's haplotype was resolved for a recessive disorder",
+      { qc_verdict: { status: 'not_counted', sides: ['paternal'], findings: [] } },
+      {
+        inheritance_model: 'AR',
+        disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'recessive-paternal' }],
+      },
+      /resolved at the ROI on the father's side only, and a recessive call needs both parents'/,
+    ],
+  ])('shows beside an uncounted QC that %s', async (_reason, embryo, indication, reason) => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [{ sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' }];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([{ sample: 'E1', call: 'uninformative', ...embryo }], indication),
+    );
+    try {
+      const e1 = await callAt('E1');
+      expect(await within(e1).findByRole('button', { name: reason })).toHaveTextContent('⚠ uninformative');
+      expect(within(e1).getByRole('button', { name: /QC at the ROI was not counted/ })).toHaveTextContent(
+        '⚠ QC not counted',
+      );
     } finally {
       restore();
     }

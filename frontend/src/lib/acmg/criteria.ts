@@ -276,8 +276,9 @@ export const ACMG_CRITERIA: AcmgCriterionDef[] = [
   {
     code: 'BP7',
     direction: 'benign',
-    name: 'Synonymous with no splice impact',
-    description: 'Synonymous variant with no predicted splice impact and not highly conserved.',
+    name: 'Silent or intronic with no splice impact',
+    description:
+      'Synonymous variant away from the exon edges, or intronic variant at or beyond +7 / -21, with no predicted splice impact.',
     defaultStrength: 'supporting',
     allowedStrengths: ['supporting', 'moderate'],
   },

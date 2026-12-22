@@ -13,6 +13,8 @@ crossover alone does not raise it) and when a side counts as mixed. On 2026-12-1
 decided that an embryo whose markers near the ROI disagree with its block there by more than 10%
 is not called either: these tests pin how that is measured (each marker against the block over
 it, so a crossover the blocks show does not raise it) and when a side counts as off its block.
+Nor is an embryo called on a side without a single marker, which neither measure can judge: these
+tests pin which count bears a side out.
 """
 
 from __future__ import annotations
@@ -323,3 +325,32 @@ def test_only_the_sides_the_call_reads_are_judged_against_their_block() -> None:
     assert _off_block(0.95, sides=("paternal",)) == []
     assert _off_block(0.95, paternal=0.95) == ["paternal", "maternal"]
     assert qc_check.off_block_sides(None, BOTH) == []
+
+
+# --- A side without a marker ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("paternal", "maternal", "without"),
+    [
+        (0, 0, ["paternal", "maternal"]),
+        ((1, 0), 40, []),  # one marker is evidence: its call is warned, not withheld
+        (40, 0, ["maternal"]),
+    ],
+)
+def test_a_side_without_a_single_marker_is_named(paternal, maternal, without: list[str]) -> None:
+    qc = _qc(paternal=paternal, maternal=maternal)
+    assert qc_check.sides_without_markers(qc, BOTH, father_one_x=False) == without
+
+
+def test_only_the_sides_a_block_is_read_on_are_judged_for_their_markers() -> None:
+    qc = _qc(paternal=0, maternal=0)
+    assert qc_check.sides_without_markers(qc, {"maternal"}, father_one_x=False) == ["maternal"]
+    assert qc_check.sides_without_markers(qc, set(), father_one_x=False) == []
+    assert qc_check.sides_without_markers(None, BOTH, father_one_x=False) == []
+
+
+def test_a_father_s_one_x_is_borne_out_by_his_daughter_s_informative_sites() -> None:
+    # No marker tells his one X from another; the mother's side is judged by its markers.
+    assert qc_check.sides_without_markers(_qc(paternal=0, maternal=0), BOTH, father_one_x=True) == ["maternal"]
+    assert qc_check.sides_without_markers(_qc(sites=0, paternal=0), BOTH, father_one_x=True) == ["paternal"]

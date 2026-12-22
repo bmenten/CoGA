@@ -2753,7 +2753,7 @@ describe('FamilyReportPage', () => {
         'E1 (female): Affected / at risk. Inherited at the ROI: M1 and P2 (29,000,000–32,000,000). QC at the ROI: 40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal; markers near the ROI off the block 0% of 9 paternal, 0% of 7 maternal.',
       );
       expect(pgt).toHaveTextContent(
-        'E2 (und): Uninformative. This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made. ⚠ Recombination inside the ROI or within 250,000 bp of it, at 30,550,000. QC at the ROI: not counted (the embryo is not recorded as a child of the couple).',
+        'E2 (und): Uninformative. This embryo\'s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made. ⚠ Recombination inside the ROI or within 250,000 bp of it, at 30,550,000. QC at the ROI: not counted (the embryo is not recorded as a child of the couple).',
       );
       expect(pgt).toHaveTextContent('E3 (female): Unaffected. Inherited at the ROI: M2 and P1 (29,000,000–32,000,000).');
       expect(pgt).toHaveTextContent(
@@ -2832,7 +2832,7 @@ describe('FamilyReportPage', () => {
             disease_haplotype_resolved: false,
             disease_haplotypes: [],
             gated_members: [
-              { sample: 'INDEX', qc: { ...first.qc!, paternal_discordance: 0.3 }, mixed_homologs: ['paternal' as const], markers_off_block: [] },
+              { sample: 'INDEX', qc: { ...first.qc!, paternal_discordance: 0.3 }, mixed_homologs: ['paternal' as const], markers_off_block: [], sides_without_markers: [] },
             ],
             embryos: SIGNED_PGT_INDICATION.embryos.map((embryo) => ({ ...embryo, call: 'uninformative' as const })),
           },
@@ -2868,7 +2868,7 @@ describe('FamilyReportPage', () => {
         "E1 (female): Affected / at risk. Inherited at the ROI: M1 and P2 (29,000,000–32,000,000). QC at the ROI: 40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal; markers near the ROI off the block 0% of 9 paternal, 0% of 7 maternal. ⚠ The phasing QC at the ROI did not meet its thresholds (markers checked on the father's side): 40 informative sites (fewer than 50); Mendelian error rate 2.5% (above 2%).",
       );
       expect(pgt).toHaveTextContent(
-        'QC at the ROI: not counted (the embryo is not recorded as a child of the couple). ⚠ The call was not checked against the QC thresholds.',
+        'QC at the ROI: not counted (the embryo is not recorded as a child of the couple). ⚠ Nothing checked a call there, so none was made.',
       );
       expect(pgt).toHaveTextContent(
         "E3 (female): Unaffected. Inherited at the ROI: M2 and P1 (29,000,000–32,000,000). QC at the ROI: 120 informative sites, Mendelian error rate 0.0% (0 of 120); informative markers 40 paternal (20 left, 20 right of the ROI), 35 maternal (17 left, 18 right of the ROI); markers off one homolog 0% paternal, 0% maternal; markers near the ROI off the block 0% of 16 paternal, 0% of 14 maternal. The phasing QC at the ROI met its thresholds (markers checked on the father's side).",
@@ -2895,7 +2895,7 @@ describe('FamilyReportPage', () => {
                 disease_haplotype_resolved: false,
                 disease_haplotypes: [],
                 phase_corrections: [],
-                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [] }],
+                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
               },
             ],
             combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],

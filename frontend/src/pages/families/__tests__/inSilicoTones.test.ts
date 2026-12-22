@@ -8,7 +8,7 @@ import {
   siftTone,
   spliceAiTone,
 } from '../inSilicoTones';
-import { SPLICEAI_NO_IMPACT, SPLICEAI_PP3_MODERATE, SPLICEAI_PP3_SUPPORTING } from '../../../lib/acmg/evaluate';
+import { SPLICEAI_NO_IMPACT, SPLICEAI_PP3_SUPPORTING } from '../../../lib/acmg/evaluate';
 
 // Each bound belongs to the range above it, as in seqr: a value at a bound reads as the
 // stronger pathogenic or the weaker benign step.
@@ -84,15 +84,19 @@ describe('the marks of the in-silico predictions', () => {
   });
 
   it('reads SpliceAI by the cut-offs the ACMG evaluation reads', () => {
-    expect([SPLICEAI_NO_IMPACT, SPLICEAI_PP3_SUPPORTING, SPLICEAI_PP3_MODERATE]).toEqual([0.1, 0.2, 0.5]);
-    expect([0.09, 0.1, 0.19, 0.2, 0.49, 0.5, 1].map(spliceAiTone)).toEqual([
+    expect([SPLICEAI_NO_IMPACT, SPLICEAI_PP3_SUPPORTING]).toEqual([0.1, 0.2]);
+    // No predicted splice effect up to and including 0.1; a predicted one from 0.2, Supporting
+    // whatever the score.
+    expect([0, 0.09, 0.1, 0.11, 0.19, 0.2, 0.49, 0.5, 1].map(spliceAiTone)).toEqual([
+      'benign',
+      'benign',
       'benign',
       'indeterminate',
       'indeterminate',
       'pathogenic-supporting',
       'pathogenic-supporting',
-      'pathogenic',
-      'pathogenic',
+      'pathogenic-supporting',
+      'pathogenic-supporting',
     ]);
   });
 

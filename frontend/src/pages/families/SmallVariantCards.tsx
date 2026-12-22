@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { hgvsWithoutAccession } from '../../lib/hgvs';
 import ClinvarChip, { ClinvarDetails } from './ClinvarChip';
 import ClinvarQualifierChips from './ClinvarQualifierChips';
 import type {
@@ -25,7 +26,6 @@ import {
   formatVariantChange,
   getClinvarHighlightTone,
   getImpactTone,
-  hgvsWithoutAccession,
   parseVariantIds,
   reviewClassChips,
   sortReviewTagKeys,

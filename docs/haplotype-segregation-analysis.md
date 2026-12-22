@@ -126,7 +126,7 @@ of those bins on the other homolog (0.84 to 0.89%); 20 read 1.4% and 500 read 1.
 
 A parent's phase switch (`haplotype_phase_correction.py`) is read from the couple's children
 (`couple_children`: the children of both, whichever samples of a parent or child the pedigree links,
-`Pedigree.children_of_person`; where it names none, as when only the roles name the couple, everyone
+`Pedigree.children_of_couple`; where it names none, as when only the roles name the couple, everyone
 in the file but the couple), one chromosome at a time. A child counts once however often it was
 sampled: samples linked as the same individual show one child's crossovers. On each parent's side the child is read from the sample whose sites bear their reading out
 best (`haplotype_segmentation.reading_support`: the sites that name the homolog read, less those that
@@ -192,7 +192,7 @@ stretches make overlaps likely by chance.
 ### Phasing QC at the ROI
 
 An embryo call's phasing QC at the ROI is checked in one place
-(`backend/app/services/pgt_embryo_qc.py`) against three warning thresholds and two gates. It is
+(`backend/app/services/pgt_embryo_qc.py`) against three warning thresholds and three gates. It is
 counted over the window the call reads: the ROI and `ROI_WINDOW_FLANK` (1 Mb) on each side. Each
 parent's markers left and right of the ROI are counted apart (the owner's decision of 2026-10-30: a
 PGT pipeline run gives the variant itself as its ROI, in which no marker lies). A call that misses
@@ -208,13 +208,23 @@ in-app reference lists them for the lab (*Phasing QC at the ROI*):
 | `MAX_MARKER_DISCORDANCE` | 0.10 | the share of a side's markers in the window off the best reading of them as one homolog, or two with one crossover between (`marker_discordance`); above it, over at least `MIN_DISCORDANCE_MARKERS` (20) markers on a side the call reads, the markers mix both of that parent's homologs and the embryo is **not called** (`mixed_homolog_sides`; `PgtEmbryoOut.mixed_homologs`): the first gate, the owner's decision of 2026-10-30, since an embryo that carries both of a parent's homologs (a trisomy) gets blocks of one of them |
 | `MAX_MARKER_DISCORDANCE`, near the ROI | 0.10 | the share of a side's markers within `ROI_RECOMBINATION_FLANK` (250 kb) of the ROI off the homolog the embryo's block over each names (`block_discordance`, so a crossover the blocks show there does not count); above it, over at least `MIN_DISCORDANCE_MARKERS` (20) markers on a side the call reads, the block may name the wrong homolog at the ROI and the embryo is **not called** (`off_block_sides`; `PgtEmbryoOut.markers_off_block`): the second gate, the owner's decision of 2026-12-18 |
 
+The third gate has no threshold: an embryo without a single marker in the window, on a side the call
+reads its block on, is **not called** (`sides_without_markers`; `PgtEmbryoOut.sides_without_markers`).
+The first two judge a side by its markers, so without any they rule nothing out, and nothing bears out
+the block. From one marker up to `MIN_MARKERS_PER_FLANK` the call stands with its warning. A father's
+one X (chrX outside the PARs) has no second homolog a marker could tell it from: there his daughter's
+informative sites, whose genotypes are checked against his allele, count instead. An ROI across a PAR's
+boundary lies partly in the PAR, where he has two copies, and needs a marker. An embryo without a
+QC (not a child of the couple, or a window with more sites than the marker read takes) is not called
+either.
+
 The members the disease haplotype is read from (`pgt_embryo_calls.reference_members`: under a
 dominant model the affected members, the obligate carriers and those recorded as not carriers;
 under a recessive one the affected members; under X-linked recessive the affected males, else the
-affected females) are held to both gates too, on the sides the disease haplotype rests on, with
+affected females) are held to these gates too, on the sides the disease haplotype rests on, with
 their phasing QC counted as an embryo's. A child of the couple has one; a parent has none, as its
 blocks follow its own phase, and is not judged. Nor has any other relative, such as an affected
-grandparent, who is not judged either. Where one fails either gate, its block may name the wrong
+grandparent, who is not judged either. Where one fails a gate, its block may name the wrong
 homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved, and no
 embryo is called at that indication (`PgtIndicationOut.gated_members`, with each such member's QC
 and the gates it fails). The family page, the haplotype tracks and the signed record
@@ -230,10 +240,15 @@ both.
 - **Pedigree IBD colouring** — `backend/app/services/haplotype_lineage_service.py`
   (`annotate_lineage`): builds the pedigree, finds the embryo-anchored nuclear core, propagates
   founder colour by IBD matching and splits each relative at recombinations. The core's parents are
-  the embryos' parents (`identify_core`); embryos that name two samples of one parent, linked as the
-  same individual, have the one that holds the data read (the samples with blocks, or the file's
-  samples when the blocks are built), else the parent of the most embryos, and an embryo of the
-  other sample is read as a relative. It reads chrX one
+  the embryos' parents (`identify_core`); of a parent sampled twice (linked as the same individual) the
+  sample that holds the data is read, whichever the embryos name, else the one most of them name. That is
+  the file's samples when the blocks are built, the samples with blocks when they are coloured, and
+  the samples of the genotypes read for the phased markers, so all three read the same couple. The
+  couple's children are the persons' (`Pedigree.children_of_couple`), whichever sample of a parent
+  each is recorded under. Another sample of a parent in the file is no relative of the family: it stays
+  grey, for a relative shares one homolog with it, and read by that one alone it would count as a
+  person who carries no other. An upload of phased genotypes replaces the family's, so the blocks and
+  markers of one family come from one file and name the same homologs. It reads chrX one
   stretch at a time by the PARs of the family's assembly (`_lineage_stretches`). Between
   the PARs a man recorded as male is one copy; a man and a member with two copies are read from the
   runs of her homolog he carries (`one_copy_share_runs` and `_one_copy_relative_blocks`); two men

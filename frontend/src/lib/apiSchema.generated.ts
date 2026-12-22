@@ -3925,6 +3925,7 @@ export interface PgtEmbryoOut {
   qc_verdict: PgtEmbryoQcVerdictOut | null;
   mixed_homologs: ("paternal" | "maternal")[];
   markers_off_block: ("paternal" | "maternal")[];
+  sides_without_markers: ("paternal" | "maternal")[];
 }
 
 /**
@@ -3961,9 +3962,10 @@ export interface PgtEmbryoQcOut {
 }
 
 /**
- * The embryo's phasing QC at the ROI checked against the thresholds (``pgt_embryo_qc``):
- * a warning beside the call, never a gate. The call stands and the analyst decides (the
- * owner's decision of 2026-10-20).
+ * The embryo's phasing QC at the ROI checked against the thresholds (``pgt_embryo_qc``). A
+ * measure outside its threshold is a warning beside the call, never a gate: the call stands and
+ * the analyst decides (the owner's decision of 2026-10-20). Without a counted QC no call is
+ * made.
  */
 export interface PgtEmbryoQcVerdictOut {
   status: "pass" | "warning" | "not_counted";
@@ -3982,6 +3984,7 @@ export interface PgtGatedMemberOut {
   qc: PgtEmbryoQcOut;
   mixed_homologs: ("paternal" | "maternal")[];
   markers_off_block: ("paternal" | "maternal")[];
+  sides_without_markers: ("paternal" | "maternal")[];
 }
 
 /** A member's stored haplotype blocks: the file they were built from and when. */
