@@ -416,9 +416,15 @@ async def _flags_cleared(run: str) -> dict[str, Any]:
 
     from backend.app.main import app
     from backend.app.services.family_package_flags import ImportMark, merged_import_failure
+    from backend.app.services.repeat_expansion_pg import seed_builtin_repeat_catalog
     from backend.tests.e2e import _harness
 
     sessionmaker, project_id = await _setup()
+    # The father's upload is read against the catalogue's thresholds: a locus it does not hold
+    # is not assessed, and sign-out asks for a review of it.
+    async with sessionmaker() as session:
+        await seed_builtin_repeat_catalog(session)
+        await session.commit()
     family = f"FLAGGED_{run}"
     names = {role: f"{role.upper()}_{run}" for role in ("father", "mother", "child")}
     child, father = names["child"], names["father"]

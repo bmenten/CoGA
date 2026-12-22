@@ -44,7 +44,6 @@ async def exercise(root: Path, monkeypatch):
     from backend.app.services.ancestry_projection import AncestryMarker, AncestryReference
     from backend.app.services.clickhouse_variant_storage import bump_family_small_variant_data_version
     from backend.app.services.family_package_import import run_family_import_job
-    from backend.app.services.family_package_jobs import claim_next_family_import_job
     from backend.tests.e2e import _harness
 
     await init_postgres_schema()
@@ -85,13 +84,10 @@ async def exercise(root: Path, monkeypatch):
             ac.headers["Authorization"] = f"Bearer {token}"
             url = f"/api/families/{family}/ancestry"
             params = {"project_id": project}
-            from backend.tests.e2e._import_jobs import queue_import
+            from backend.tests.e2e._import_jobs import claim_import_job, queue_import
 
             job = await queue_import(root, project, conflict_mode="overwrite")
-            async with sm() as session:
-                # The import is queued: the sweep queues nothing for the family while it runs.
-                claimed = await claim_next_family_import_job(session, worker_id="synthetic-ancestry")
-                assert str(claimed["id"]) == job
+            await claim_import_job(job, "synthetic-ancestry")
             await run_family_import_job(job_id=job, worker_id="synthetic-ancestry")
             imported = (await ac.get(f"/api/family-imports/{job}")).json()
             assert imported["status"] == "completed", imported.get("validation_errors")
