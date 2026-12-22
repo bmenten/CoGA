@@ -1296,6 +1296,12 @@ triggers that run as `coga_app`, and a temporary type the place of one a functio
 statement names the database the baselines are applied to, and the migration stops if the role
 that runs it cannot revoke the privilege (one that does not own the database).
 
+It revokes `CREATE` on the `public` schema from `PUBLIC` and `coga_app` too, so `coga_app` may make
+no table, type, function or operator there. A function or operator is chosen by its argument types
+before its place on the `search_path`, so one of `coga_app`'s in `public` could take the place of a
+built-in one that a function or trigger running as the owner calls. The migration stops if
+`coga_app` still holds the privilege.
+
 ## Schema Migrations
 
 The Postgres schema reaches a database through one migration step,

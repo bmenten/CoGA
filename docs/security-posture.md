@@ -573,8 +573,9 @@ decision, 2026-10-28).
   UPDATE, DELETE and TRUNCATE on both from the runtime role `coga_app`, which holds no
   privilege at all on their monthly partitions and may not detach or drop one. The function it
   may call to make the months around now runs as the owner with a `search_path` that ends with
-  `pg_temp`, and `coga_app` may make no temporary object (`TEMPORARY` is revoked from `PUBLIC`),
-  so no code of the caller's runs as the owner. The one exception is the
+  `pg_temp`, and `coga_app` may make no temporary object (`TEMPORARY` is revoked from `PUBLIC`)
+  and no object in the `public` schema (`CREATE` is revoked), so no code of the caller's runs as
+  the owner. The one exception is the
   `ON DELETE SET NULL` unlink when a user account is deleted; the copied `user_email` and
   `user_role` keep the actor. Neither table is hash-chained: a request row and a UI event record
   access and use, not a clinical decision, and a UI event is what the browser reports of itself.
