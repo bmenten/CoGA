@@ -328,6 +328,29 @@ is no such mother. The proband is a person: a variant in one of their tissues al
 the same individual, such as blood, muscle and liver) is the proband's, so in a singleton sampled in
 three tissues it reads *Mother not assessed*, not *Family private*.
 
+The genotype grid of each variant puts a person's samples together. With a tissue recorded, or a
+person sampled more than once, it names each sample's **Tissue**; ↳ marks another sample of the person
+above it. **0–100%** draws every sample's heteroplasmy on one scale: the dot is the level, and the line
+its 95% interval at the depth read. That interval covers the sampling of the reads alone, not the bias
+of the assay, so a low level can still be an error at any depth.
+
+**Level** says how the samples compare, and two filters list the variants it says it of:
+
+- **Differs between tissues**: two samples of one person whose intervals do not overlap. Two samples
+  recorded as the same tissue are not compared.
+- **Rises from mother to child**: a sample of the child above every sample of the mother. The mother's
+  and the child's tissue can differ, which changes the level by itself: compare the same tissue where
+  you can.
+
+Two samples that are both homoplasmic (95% or more), or both below 2%, count as the same. A sample with
+mtDNA data and no call of the variant counts as below 2%; a no-call is not compared.
+
+Where the callset was annotated by mutserve, the card also gives **MutPred** (how likely the
+amino-acid change is to harm the protein, 0 to 1) with the mtDNA selection score made from it (0 to 3),
+**NUMT** (in how many nuclear copies of mtDNA the change was seen; reads from such a copy can look like
+a low heteroplasmy) and **Low complexity** (the change lies in a stretch of four or more of the same
+base). They are information: no ACMG criterion reads them.
+
 Each mtDNA variant has the same review as a small variant, and its card the same controls:
 **Review**, **Exclude**, **Report**, **Tags & notes** and **ACMG classify**. It is one review: the
 same variant on the **Small variants** page shows the same tags and note, and **Report** puts it on

@@ -21,7 +21,7 @@ from ..schemas import (
     MitoDNAVariantOut,
     MitoDNAVariantSampleCallOut,
 )
-from ..schemas.mito import MitoGeneConsequenceOut
+from ..schemas.mito import HeteroplasmyIntervalOut, MitoGeneConsequenceOut
 from .clickhouse_family_small_reads import _fetch_small_variant_rows
 from .clickhouse_family_sv_search import _fetch_structural_variant_rows
 from .clickhouse_family_sv_annotations import _with_structural_annotations
@@ -46,10 +46,23 @@ from .clinvar_coga import clinvar_classification, clinvar_coga_of, clinvar_coga_
 from .family_metadata_context import FamilyMetadataContext
 from .family_people import Person
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
-from .genotypes import HET, HOM_ALT, NO_CALL, classify_genotype
 from .family_package_common import MITO_SOURCE, MITO_SV_SOURCE
 from .family_package_records import analyses_writing
+from .mito_heteroplasmy import (
+    HETEROPLASMY_THRESHOLD,
+    HOMOPLASMY_THRESHOLD,
+    alt_depth,
+    call_display,
+    differs_between_tissues,
+    heteroplasmy_fraction,
+    heteroplasmy_interval,
+    heteroplasmy_levels,
+    read_depth,
+    rises_from_mother,
+    zygosity,
+)
 from .qc_threshold_service import evaluate_metric, resolve_analysis_qc_thresholds
+from .sample_tissue import known_tissue
 from .same_individual import links_per_person, same_individual_pairs
 from .earlier_classifications import earlier_small_variant_classifications
 from .small_variant_review_pg import get_small_variant_review_map
@@ -58,8 +71,6 @@ from .stored_values import dict_or_empty, int_or_none as _int
 MT_GENOME_LENGTH = 16_569
 # chrM's names in the interval tracks (a file writes chrM or chrMT): a coverage read asks for each.
 MT_CHROMOSOMES = ("MT", "M", "chrMT", "chrM")
-HETEROPLASMY_THRESHOLD = 0.02
-HOMOPLASMY_THRESHOLD = 0.95
 MITOMAP_ALLELE_SEARCH_URL = "https://www.mitomap.org/cgi-bin/search_allele"
 MAX_MTDNA_VARIANTS = 5_000
 # The most chrM coverage rows read for a sample: those of its one track of read depth. A track
@@ -230,7 +241,6 @@ MitoClinicalSignificance = Literal[
     "polymorphism",
     "unknown",
 ]
-MitoZygosity = Literal["homoplasmic", "heteroplasmic", "low_level", "reference", "no_call", "unknown"]
 MitoQcStatus = Literal["pass", "warn", "fail", "skip"]
 
 
@@ -423,6 +433,10 @@ def _population(annotation: dict[str, Any], key: str) -> float | None:
     return _float(frequencies.get(key)) if isinstance(frequencies, dict) else None
 
 
+# mutserve's LowComplexityRegion column.
+_LOW_COMPLEXITY = {"0": False, "1": True}
+
+
 def _annotation_for_record(record: SmallVariantRecord, *, clinvar_coga: ClinvarCogaOut | None) -> MitoDNAVariantAnnotationOut:
     annotation = _primary_annotation(record)
     annotated_gene = _annotation_gene(annotation)
@@ -460,6 +474,10 @@ def _annotation_for_record(record: SmallVariantRecord, *, clinvar_coga: ClinvarC
         helix_af_hom=_float(_annotation_value(annotation, "helix_af")),
         helix_af_het=_float(_annotation_value(annotation, "helix_af_het")),
         gene_consequences=_gene_consequences(record),
+        mutpred_score=_float(_annotation_value(annotation, "mutpred_score")),
+        selection_score=_float(_annotation_value(annotation, "mtdna_selection_score")),
+        numt_count=_int(_annotation_value(annotation, "numts")),
+        low_complexity=_LOW_COMPLEXITY.get(_text(_annotation_value(annotation, "low_complexity_region")) or ""),
         category=_text(locus.get("category")),
         clinical_significance=_clinical_significance(annotation, clinvar_coga),
         clinvar_coga=clinvar_coga,
@@ -471,64 +489,6 @@ def _annotation_for_record(record: SmallVariantRecord, *, clinvar_coga: ClinvarC
     )
 
 
-def _alt_depth(call: SmallVariantCall) -> int | None:
-    if len(call.ad) > 1:
-        return sum(value for value in call.ad[1:] if value is not None)
-    return None
-
-
-def _read_depth(call: SmallVariantCall) -> int | None:
-    if call.dp is not None:
-        return int(call.dp)
-    depths = [int(value) for value in call.ad if value is not None]
-    if depths:
-        return sum(depths)
-    return None
-
-
-def _allele_fraction(call: SmallVariantCall) -> float | None:
-    af_values = [float(value) for value in call.af if value is not None]
-    if af_values:
-        return max(af_values)
-    depth = _read_depth(call)
-    alt_depth = _alt_depth(call)
-    if depth and alt_depth is not None:
-        return alt_depth / depth
-    return None
-
-
-def _zygosity(call: SmallVariantCall) -> MitoZygosity:
-    af = _allele_fraction(call)
-    if af is not None:
-        if af >= HOMOPLASMY_THRESHOLD:
-            return "homoplasmic"
-        if af >= HETEROPLASMY_THRESHOLD:
-            return "heteroplasmic"
-        if af > 0:
-            return "low_level"
-        return "reference"
-    genotype_class = classify_genotype(call.gt)
-    if genotype_class == NO_CALL:
-        return "no_call"
-    if genotype_class == HOM_ALT:  # "1", "1/1", and a "2/2" at a multi-allelic site
-        return "homoplasmic"
-    if genotype_class == HET:
-        return "heteroplasmic"
-    return "reference"
-
-
-def _call_display(call: SmallVariantCall) -> str:
-    zygosity = _zygosity(call)
-    af = _allele_fraction(call)
-    if af is not None:
-        return f"{af * 100:.1f}%"
-    if zygosity == "reference":
-        return "ref"
-    if zygosity == "no_call":
-        return "no-call"
-    return call.gt or zygosity.replace("_", " ")
-
-
 def _member_meta(context: FamilyMetadataContext) -> dict[str, dict[str, Any]]:
     return {
         sample_id: {
@@ -536,6 +496,7 @@ def _member_meta(context: FamilyMetadataContext) -> dict[str, dict[str, Any]]:
             "role": row.get("role"),
             "affected": is_affected(row.get("clinical_status")),
             "sex": row.get("sex"),
+            "tissue": known_tissue(row.get("tissue")),
         }
         for row in context.sample_rows
         if (sample_id := str(row.get("sample_id") or "").strip())
@@ -549,6 +510,7 @@ def _call_out(
     maternal_line_members: frozenset[str] = frozenset(),
 ) -> MitoDNAVariantSampleCallOut:
     meta = member_by_sample.get(call.sample, {})
+    interval = heteroplasmy_interval(call)
     return MitoDNAVariantSampleCallOut(
         sample=call.sample,
         person_id=meta.get("person_id") or call.sample,
@@ -557,11 +519,12 @@ def _call_out(
         affected=meta.get("affected"),
         sex=meta.get("sex"),
         genotype=call.gt,
-        allele_fraction=_allele_fraction(call),
-        depth=_read_depth(call),
-        alt_depth=_alt_depth(call),
-        zygosity=_zygosity(call),
-        display=_call_display(call),
+        allele_fraction=heteroplasmy_fraction(call),
+        interval=HeteroplasmyIntervalOut(low=interval[0], high=interval[1]) if interval else None,
+        depth=read_depth(call),
+        alt_depth=alt_depth(call),
+        zygosity=zygosity(call),
+        display=call_display(call),
     )
 
 
@@ -595,9 +558,11 @@ class _MaternalLine:
     children: frozenset[str] = frozenset()
     # Every sample in the proband's matrilineal lineage (connected via mother-child edges).
     members: frozenset[str] = frozenset()
+    # Each mother in that lineage with each of her children, as people.
+    mothers_and_children: frozenset[tuple[Person, Person]] = frozenset()
 
 
-def _maternal_line(context: FamilyMetadataContext, samples: Sequence[MitoDNASampleOut] | None = None) -> _MaternalLine:
+def _maternal_line(context: FamilyMetadataContext) -> _MaternalLine:
     """The proband's maternal line. mtDNA passes from a mother to each of her children, so the
     calls that decide transmission are those of the proband's mother and father and of the children:
     the proband and every member the pedigree gives the same mother. ``members`` spans the full
@@ -609,17 +574,14 @@ def _maternal_line(context: FamilyMetadataContext, samples: Sequence[MitoDNASamp
     person), not the members with the role "mother" or "father": a PED import gives everyone
     with a child that role, so a paternal grandmother who carried the variant would read as a
     carrier mother."""
-    if samples is not None:
-        proband_sample = next((sample.sample_id for sample in samples if sample.role == "proband"), None)
-    else:
-        proband_sample = next(
-            (
-                str(row.get("sample_id") or "").strip()
-                for row in context.sample_rows
-                if row.get("role") == "proband" and str(row.get("sample_id") or "").strip()
-            ),
-            None,
-        )
+    proband_sample = next(
+        (
+            str(row.get("sample_id") or "").strip()
+            for row in context.sample_rows
+            if row.get("role") == "proband" and str(row.get("sample_id") or "").strip()
+        ),
+        None,
+    )
     if proband_sample is None:
         return _MaternalLine()
     proband = context.people.samples_of(proband_sample)
@@ -647,19 +609,24 @@ def _maternal_line(context: FamilyMetadataContext, samples: Sequence[MitoDNASamp
         fathers=frozenset(parent for child, parent, role in links if child in proband and role == "father"),
         children=frozenset({*proband, *siblings}),
         members=frozenset(visited),
+        mothers_and_children=frozenset(
+            (context.people.samples_of(parent), context.people.samples_of(child))
+            for child, parent, role in links
+            if role == "mother" and child in visited
+        ),
     )
 
 
 def _maternal_transmission(
     calls: dict[str, MitoDNAVariantSampleCallOut],
     line: _MaternalLine,
-    mtdna_samples: set[str] | None = None,
+    mtdna_samples: set[str],
 ) -> MaternalTransmission:
     """How the variant sits in the proband's maternal ``line``.
 
     "Not seen in mother" needs a mother who was looked at: one the pedigree links to the
     proband, with mtDNA data (``mtdna_samples``: members with a chrM coverage track of read
-    depth or call depth; None trusts every member) and not a no-call at this site. Without
+    depth or call depth) and not a no-call at this site. Without
     one -- a singleton, a father-child duo, a mother whose mtDNA was not sequenced -- the
     proband's variant is ``mother_not_assessed``, not read as not seen in her. Without
     a proband (a couple in carrier screening) there is no maternal line to read:
@@ -677,7 +644,7 @@ def _maternal_transmission(
         return "maternal_shared"
     if child_alt and not mother_alt:
         mother_assessed = any(
-            (mtdna_samples is None or mother in mtdna_samples)
+            mother in mtdna_samples
             and (calls.get(mother) is None or calls[mother].zygosity != "no_call")
             for mother in line.mothers
         )
@@ -693,9 +660,10 @@ def _variant_out(
     record: SmallVariantRecord,
     *,
     member_by_sample: dict[str, dict[str, Any]],
+    people: Sequence[Person],
     line: _MaternalLine,
     clinvar_coga: ClinvarCogaOut | None,
-    mtdna_samples: set[str] | None = None,
+    mtdna_samples: set[str],
 ) -> MitoDNAVariantOut:
     calls = {
         call.sample: _call_out(
@@ -706,6 +674,8 @@ def _variant_out(
         for call in record.calls
         if call.sample in member_by_sample
     }
+    levels = heteroplasmy_levels(record.calls, sequenced=mtdna_samples)
+    tissues = {sample_id: meta["tissue"] for sample_id, meta in member_by_sample.items()}
     label = f"m.{record.start}{record.ref}>{record.alt}"
     return MitoDNAVariantOut(
         variant_id=record.variant_id,
@@ -718,6 +688,8 @@ def _variant_out(
         annotation=_annotation_for_record(record, clinvar_coga=clinvar_coga),
         calls=calls,
         maternal_transmission=_maternal_transmission(calls, line, mtdna_samples),
+        differs_between_tissues=differs_between_tissues(levels, people, tissues),
+        rises_from_mother=rises_from_mother(levels, line.mothers_and_children),
     )
 
 
@@ -938,7 +910,7 @@ def _sample_variant_depth_coverage(records: Sequence[SmallVariantRecord]) -> dic
     depths: dict[str, list[int]] = {}
     for record in records:
         for call in record.calls:
-            depth = _read_depth(call)
+            depth = read_depth(call)
             if depth is not None:
                 depths.setdefault(call.sample, []).append(depth)
     return {
@@ -1101,6 +1073,7 @@ def _sample_outs(
                 role=row.get("role"),
                 affected=is_affected(row.get("clinical_status")),
                 sex=row.get("sex"),
+                tissue=known_tissue(row.get("tissue")),
                 haplogroup=_sample_haplogroup(metadata),
                 coverage=coverage,
                 qc=_sample_qc(metadata, coverage, qc_thresholds),
@@ -1237,6 +1210,7 @@ async def get_family_mitochondrial_analysis_response(
         _variant_out(
             record,
             member_by_sample=member_by_sample,
+            people=context.people.people,
             line=line,
             clinvar_coga=clinvar_coga_of(record.alt, None, values),
             mtdna_samples=mtdna_samples,

@@ -3,13 +3,11 @@ import type {
   ApiMitoDNAVariant,
   ApiMitoDNAVariantSampleCall,
 } from '../../lib/apiTypes';
-import { sortFamilyMembersProbandFirst, type FamilyMemberLike } from '../../lib/familyMembers';
 import { type AcmgModalVariant } from './AcmgClassificationModal';
 import type { AcmgMitoContext } from '../../lib/acmg';
 import { raw, routePath } from '../../lib/routePath';
 import { familyIgvHref } from './structuralVariantNavigation';
 import { type FindingRail } from './FindingCard';
-import { type GenotypeColumn, type GenotypeRow, type GenotypeTone } from './FamilyGenotypeGrid';
 
 // gnomAD allele-frequency cut-offs offered in the "common variant" filter.
 export const GNOMAD_AF_OPTIONS: Array<{ value: string; label: string }> = [
@@ -124,14 +122,6 @@ export const formatMtFrequencies = (
     .filter(Boolean)
     .join(' · ');
 
-const sortableSamples = (samples: ApiMitoDNASample[]): FamilyMemberLike[] =>
-  samples.map((sample) => ({
-    sample_id: sample.sample_id,
-    role: sample.role || 'relative',
-    affected: Boolean(sample.affected),
-    sex: sample.sex || 'und',
-  }));
-
 export const formatPercent = (value?: number | null, digits = 1): string =>
   value == null
     ? 'n/a'
@@ -140,7 +130,7 @@ export const formatPercent = (value?: number | null, digits = 1): string =>
         minimumFractionDigits: digits,
       })}%`;
 
-const formatNumber = (value?: number | null, digits = 0): string =>
+export const formatNumber = (value?: number | null, digits = 0): string =>
   value == null
     ? 'n/a'
     : value.toLocaleString(undefined, {
@@ -240,30 +230,6 @@ export const mitoGeneSymbol = (variant: ApiMitoDNAVariant): string | null =>
     ? variant.annotation.gene
     : null;
 
-export const MITO_GENOTYPE_COLUMNS: GenotypeColumn[] = [
-  { key: 'dp', label: 'DP', hint: 'Depth: the reads covering the position', numeric: true },
-  { key: 'ad', label: 'AD', hint: 'Allelic depth: the reads carrying the alternate allele', numeric: true },
-];
-
-const ZYGOSITY_TONE: Record<ApiMitoDNAVariantSampleCall['zygosity'], GenotypeTone> = {
-  homoplasmic: 'alert',
-  heteroplasmic: 'warn',
-  low_level: 'warn',
-  reference: 'ref',
-  no_call: 'na',
-  unknown: 'na',
-};
-
-// One member's call on the variant: the heteroplasmy (the result) as the call, the read depth
-// behind it, the zygosity as its status.
-export const mitoGenotypeRow = (sample: ApiMitoDNASample, call?: ApiMitoDNAVariantSampleCall): GenotypeRow => ({
-  member: { ...sample, role: sample.role || 'relative' },
-  tone: call ? ZYGOSITY_TONE[call.zygosity] : 'na',
-  call: call ? call.display : 'No data',
-  values: call ? { dp: formatNumber(call.depth), ad: formatNumber(call.alt_depth) } : undefined,
-  status: call ? { label: zygosityLabel(call.zygosity), tone: ZYGOSITY_TONE[call.zygosity] } : null,
-});
-
 export const significanceLabel = (status: ApiMitoDNAVariant['annotation']['clinical_significance']) => {
   switch (status) {
     case 'likely_pathogenic':
@@ -285,7 +251,7 @@ export const significanceLabel = (status: ApiMitoDNAVariant['annotation']['clini
   }
 };
 
-const zygosityLabel = (zygosity: ApiMitoDNAVariantSampleCall['zygosity']) => {
+export const zygosityLabel = (zygosity: ApiMitoDNAVariantSampleCall['zygosity']) => {
   switch (zygosity) {
     case 'homoplasmic':
       return 'Homoplasmic';
@@ -338,13 +304,70 @@ export const isClinicalVariant = (variant: ApiMitoDNAVariant): boolean =>
     variant.annotation.clinical_significance,
   ) || variant.annotation.disorders.length > 0;
 
-export const orderedByFamilyRole = (samples: ApiMitoDNASample[]): ApiMitoDNASample[] => {
-  const ordered = sortFamilyMembersProbandFirst(sortableSamples(samples));
-  const rank = new Map(ordered.map((member, index) => [member.sample_id, index]));
-  return [...samples].sort(
-    (left, right) => (rank.get(left.sample_id) ?? 999) - (rank.get(right.sample_id) ?? 999),
-  );
-};
+/** The page's lists of variants, by the button that shows each. */
+export const MITO_SCOPES = {
+  all: { label: 'All', keeps: () => true },
+  clinical: { label: 'Clinical', keeps: isClinicalVariant },
+  heteroplasmic: { label: 'Heteroplasmic', keeps: hasHeteroplasmicCall },
+  homoplasmic: { label: 'Homoplasmic', keeps: hasHomoplasmicCall },
+  maternal_review: {
+    label: 'Maternal review',
+    keeps: ({ maternal_transmission }) =>
+      ['maternal_not_observed', 'father_only', 'family_private'].includes(maternal_transmission),
+  },
+  rises: { label: 'Rises from mother to child', keeps: ({ rises_from_mother }) => rises_from_mother },
+  tissue_difference: {
+    label: 'Differs between tissues',
+    keeps: ({ differs_between_tissues }) => differs_between_tissues,
+  },
+} satisfies Record<string, { label: string; keeps: (variant: ApiMitoDNAVariant) => boolean }>;
+
+export type MitoScope = keyof typeof MITO_SCOPES;
+
+/**
+ * What a mutserve table says of the change beside its frequencies, for the analyst to weigh: no
+ * criterion reads it. Only what the table gives, and a nuclear copy or a homopolymer only where
+ * there is one.
+ */
+export const mitoAnnotationNotes = (
+  annotation: Pick<
+    ApiMitoDNAVariant['annotation'],
+    'mutpred_score' | 'selection_score' | 'numt_count' | 'low_complexity'
+  >,
+): Array<{ label: string; text: string; hint: string }> => [
+  ...(annotation.mutpred_score != null
+    ? [
+        {
+          label: 'MutPred',
+          text: [
+            annotation.mutpred_score.toFixed(2),
+            annotation.selection_score != null ? `selection score ${annotation.selection_score.toFixed(2)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          hint: 'How likely the amino-acid change is to harm the protein, from 0 to 1, and the mtDNA selection score made from it, from 0 to 3 (Pereira et al. 2011). Information: PP3 and BP4 do not read them.',
+        },
+      ]
+    : []),
+  ...(annotation.numt_count
+    ? [
+        {
+          label: 'NUMT',
+          text: `seen in ${annotation.numt_count} nuclear ${annotation.numt_count === 1 ? 'copy' : 'copies'}`,
+          hint: 'Nuclear copies of mtDNA that carry this change (Dayama et al. 2014). Reads from such a copy can look like a low heteroplasmy.',
+        },
+      ]
+    : []),
+  ...(annotation.low_complexity
+    ? [
+        {
+          label: 'Low complexity',
+          text: 'homopolymer',
+          hint: 'The change lies in a stretch of four or more of the same base, where sequencing errors are more frequent.',
+        },
+      ]
+    : []),
+];
 
 export const variantMatchesSearch = (variant: ApiMitoDNAVariant, query: string): boolean => {
   if (!query) return true;

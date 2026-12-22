@@ -12,61 +12,36 @@ import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/refe
 import { getErrorMessage } from '../../lib/errorMessage';
 import AcmgClassificationModal from './AcmgClassificationModal';
 import type { SmallVariantReview, SmallVariantReviewSavePayload } from './smallVariantTypes';
-import {
-  COLLABORATION_QUICK_TAGS,
-  getTagDefinitionMap,
-} from './smallVariantTags';
+import { getTagDefinitionMap } from './smallVariantTags';
 import {
   buildSmallVariantReviewPath,
   useFamilyReviewTags,
   hasReviewContent,
   quickTagTogglePayload,
 } from './smallVariantReview';
-import {
-  cardReviewTagKeys,
-  pendingNoteAuthorship,
-  reviewClassChips,
-  sortReviewTagKeys,
-} from './smallVariantResultUtils';
-import EarlierClassifications from './EarlierClassifications';
-import ReviewAnnotations from './ReviewAnnotations';
+import { pendingNoteAuthorship } from './smallVariantResultUtils';
 import { useUnfoldedExcludedCards } from './ExcludedCardBar';
 import SmallVariantReviewDialog from './SmallVariantReviewDialog';
 import { apiPath } from '../../lib/apiPath';
-import { FamilyReadOnlyContext, READ_ONLY_HINT } from '../../lib/familyAccess';
-import GeneDiseaseHeading from '../../components/GeneDiseaseHeading';
+import { FamilyReadOnlyContext } from '../../lib/familyAccess';
 import InfoIcon from '../../components/InfoIcon';
-import { omimGeneHref, omimSearchHref } from '../../lib/omim';
-import { geneInfoHref } from '../../lib/geneInfo';
-import FindingCard, { FindingLinks } from './FindingCard';
-import FamilyGenotypeGrid from './FamilyGenotypeGrid';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import { SampleSummaryRow } from './MitoSampleSummaryRow';
+import MitoVariantCard from './MitoVariantCard';
+import { mitoFamilyLine } from './mitoGenotypes';
 import { MitoStructuralVariantsSection } from './MitoStructuralVariantsSection';
 import {
   GNOMAD_AF_OPTIONS,
-  MITO_GENOTYPE_COLUMNS,
-  buildMitoChromosomeHref,
-  buildMitoIgvHref,
-  buildMitoMitimpactHref,
-  buildMitoVarsomeHref,
-  formatMtFrequencies,
+  MITO_SCOPES,
   formatPercent,
-  getMitoIgvLocus,
   hasHeteroplasmicCall,
   hasHomoplasmicCall,
   isClinicalVariant,
   isSynonymousVariant,
-  mitoGeneSymbol,
-  mitoGenotypeRow,
   mtPopulationFrequencies,
-  orderedByFamilyRole,
-  significanceChipTone,
-  significanceLabel,
-  significanceRail,
   toSmallVariantForAcmg,
-  transmissionLabel,
   variantMatchesSearch,
+  type MitoScope,
 } from './mitoVariantFormat';
 
 const FamilyMitoDNAAnalysisPage: React.FC = () => {
@@ -77,10 +52,9 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     [location.search],
   );
   const [searchText, setSearchText] = useState('');
-  const [scope, setScope] = useState<'all' | 'clinical' | 'heteroplasmic' | 'homoplasmic' | 'maternal_review'>('all');
+  const [scope, setScope] = useState<MitoScope>('all');
   const [maxGnomadAf, setMaxGnomadAf] = useState('');
   const [excludeSynonymous, setExcludeSynonymous] = useState(false);
-  const [copiedMitomapVariant, setCopiedMitomapVariant] = useState<string | null>(null);
   const [acmgVariant, setAcmgVariant] = useState<ApiMitoDNAVariant | null>(null);
   // The variant whose tags and note are open in the review dialog.
   const [notesVariant, setNotesVariant] = useState<ApiMitoDNAVariant | null>(null);
@@ -136,21 +110,15 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     { assemblyName, isError: referenceFailed },
     'Not linked',
   );
-  const orderedSamples = useMemo(() => orderedByFamilyRole(mtDNA?.samples || []), [mtDNA?.samples]);
-  const { mothers, fathers, maternalLine, children, nonMaternalLabel } = useMemo(() => {
-    const maternal = orderedSamples.filter((sample) => Boolean(sample.maternal_line));
-    const nonMaternal = orderedSamples.filter((sample) => !sample.maternal_line);
-    const label = nonMaternal.every((sample) => sample.role === 'father')
-      ? 'Father'
-      : 'Outside maternal line';
-    return {
-      mothers: maternal.filter((sample) => sample.role === 'mother'),
-      fathers: nonMaternal,
-      maternalLine: maternal,
-      children: maternal.filter((sample) => sample.role !== 'mother'),
-      nonMaternalLabel: label,
-    };
-  }, [orderedSamples]);
+  const line = useMemo(() => mitoFamilyLine(mtDNA?.samples || []), [mtDNA?.samples]);
+  const { maternalLine, others, nonMaternalLabel } = line;
+  const mothers = maternalLine.filter((sample) => sample.role === 'mother');
+  const motherCount = new Set(mothers.map((sample) => sample.person_id)).size;
+  const childSampleCount = maternalLine.length - mothers.length;
+  // The tissues can differ only where a person has several samples.
+  const scopes = (Object.keys(MITO_SCOPES) as MitoScope[]).filter(
+    (key) => key !== 'tissue_difference' || line.hasSeveralSamples,
+  );
 
   const gnomadAfThreshold = useMemo(() => {
     const parsed = Number.parseFloat(maxGnomadAf);
@@ -172,15 +140,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
         return false;
       }
       if (excludeSynonymous && isSynonymousVariant(variant)) return false;
-      if (scope === 'clinical') return isClinicalVariant(variant);
-      if (scope === 'heteroplasmic') return hasHeteroplasmicCall(variant);
-      if (scope === 'homoplasmic') return hasHomoplasmicCall(variant);
-      if (scope === 'maternal_review') {
-        return ['maternal_not_observed', 'father_only', 'family_private'].includes(
-          variant.maternal_transmission,
-        );
-      }
-      return true;
+      return MITO_SCOPES[scope].keeps(variant);
     });
   }, [mtDNA?.variants, scope, searchText, gnomadAfThreshold, excludeSynonymous]);
 
@@ -210,22 +170,6 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     const sampleIds = new Set((mtDNA?.samples || []).map((sample) => sample.sample_id));
     return (family?.members || []).filter((member) => sampleIds.has(member.sample_id));
   }, [family?.members, mtDNA?.samples]);
-  const openMitomapVariant = useCallback((variant: ApiMitoDNAVariant) => {
-    const query = variant.annotation.mitomap_query || variant.label;
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard
-        .writeText(query)
-        .then(() => {
-          setCopiedMitomapVariant(query);
-          window.setTimeout(
-            () => setCopiedMitomapVariant((current) => (current === query ? null : current)),
-            2000,
-          );
-        })
-        .catch(() => undefined);
-    }
-    window.open(variant.annotation.mitomap_url, '_blank', 'noopener,noreferrer');
-  }, []);
 
   // The page's mtDNA analysis in the query cache, where a saved review is written in place.
   const mtDNAQueryKey = useMemo(
@@ -467,6 +411,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
               <tr>
                 <th>Sample</th>
                 <th>Role</th>
+                <th>Tissue</th>
                 <th>Haplogroup</th>
                 <th className="family-mtdna-summary-num">Mean depth</th>
                 <th className="family-mtdna-summary-num">Breadth</th>
@@ -477,11 +422,11 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
             </thead>
             <tbody>
               <tr className="family-mtdna-summary-group">
-                <th colSpan={8} scope="rowgroup">
+                <th colSpan={9} scope="rowgroup">
                   Maternal line{' '}
                   <span className="table-subtle">
-                    {mothers.length} mother{mothers.length === 1 ? '' : 's'} · {children.length} child sample
-                    {children.length === 1 ? '' : 's'}
+                    {motherCount} mother{motherCount === 1 ? '' : 's'} · {childSampleCount} child sample
+                    {childSampleCount === 1 ? '' : 's'}
                   </span>
                 </th>
               </tr>
@@ -490,22 +435,22 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
               ))}
               {maternalLine.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="table-subtle">
+                  <td colSpan={9} className="table-subtle">
                     No maternal-line samples are available.
                   </td>
                 </tr>
               )}
               <tr className="family-mtdna-summary-group">
-                <th colSpan={8} scope="rowgroup">
+                <th colSpan={9} scope="rowgroup">
                   {nonMaternalLabel}
                 </th>
               </tr>
-              {fathers.map((sample) => (
+              {others.map((sample) => (
                 <SampleSummaryRow key={sample.sample_id} sample={sample} />
               ))}
-              {fathers.length === 0 && (
+              {others.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="table-subtle">
+                  <td colSpan={9} className="table-subtle">
                     No father sample is available.
                   </td>
                 </tr>
@@ -545,41 +490,16 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
             />
           </label>
           <div className="analysis-scope-toggle family-mtdna-scope-toggle" aria-label="mtDNA variant scope">
-            <button
-              type="button"
-              className={scope === 'all' ? 'is-active' : ''}
-              onClick={() => setScope('all')}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              className={scope === 'clinical' ? 'is-active' : ''}
-              onClick={() => setScope('clinical')}
-            >
-              Clinical
-            </button>
-            <button
-              type="button"
-              className={scope === 'heteroplasmic' ? 'is-active' : ''}
-              onClick={() => setScope('heteroplasmic')}
-            >
-              Heteroplasmic
-            </button>
-            <button
-              type="button"
-              className={scope === 'homoplasmic' ? 'is-active' : ''}
-              onClick={() => setScope('homoplasmic')}
-            >
-              Homoplasmic
-            </button>
-            <button
-              type="button"
-              className={scope === 'maternal_review' ? 'is-active' : ''}
-              onClick={() => setScope('maternal_review')}
-            >
-              Maternal review
-            </button>
+            {scopes.map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={scope === key ? 'is-active' : ''}
+                onClick={() => setScope(key)}
+              >
+                {MITO_SCOPES[key].label}
+              </button>
+            ))}
           </div>
           <label className="analysis-filter-field family-mtdna-filter-field" htmlFor="mtdna-gnomad-af">
             <span>Population frequency</span>
@@ -615,293 +535,26 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
           </p>
         ) : null}
         <div className="variant-card-list family-mtdna-variant-list">
-          {filteredVariants.map((variant) => {
-            const gene = variant.annotation.gene || variant.annotation.region;
-            const mitomapQuery = variant.annotation.mitomap_query || variant.label;
-            const mitimpactHref = buildMitoMitimpactHref(variant);
-            const sortedReviewTags = sortReviewTagKeys(variant.review?.tags || [], tagMap);
-            // The review's class once, by the one rule of the family page: its class
-            // tag's chip, or a chip of its own; a class tag that is not the class shown is no chip.
-            const reviewClass = reviewClassChips(
-              variant.review?.classification,
-              variant.review?.tags,
-              cardReviewTagKeys(sortedReviewTags),
-            );
-            const visibleReviewTags = reviewClass.tagKeys;
-            const quickTags = [
-              { key: COLLABORATION_QUICK_TAGS.review, label: 'Review' },
-              { key: COLLABORATION_QUICK_TAGS.excluded, label: 'Exclude' },
-              { key: COLLABORATION_QUICK_TAGS.report, label: 'Report' },
-            ];
-            const isExcluded = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.excluded);
-            return (
-              <FindingCard
-                key={variant.variant_id}
-                aria-label={`${variant.label}${gene ? ` in ${gene}` : ''}`}
-                rail={significanceRail(variant.annotation.clinical_significance)}
-                className="family-mtdna-card"
-                fold={{
-                  folded: isExcluded && !excludedCards.isUnfolded(variant.variant_id),
-                  toggle: () => excludedCards.toggle(variant.variant_id),
-                  subject: variant.label,
-                  exclusion: isExcluded
-                    ? {
-                        tagMetadata: variant.review?.tag_metadata,
-                        onUndo: () => {
-                          void toggleReviewTag(variant, COLLABORATION_QUICK_TAGS.excluded);
-                        },
-                        readOnly: Boolean(family.read_only),
-                        pending: reviewMutation.isPending,
-                      }
-                    : null,
-                }}
-                subhead={
-                  <>
-                    <ReviewAnnotations
-                      review={variant.review}
-                      tagKeys={visibleReviewTags}
-                      tagMap={tagMap}
-                      leading={
-                        reviewClass.chipLabel ? (
-                          <span className={`variant-card-chip variant-card-chip--${reviewClass.tone}`}>
-                            {reviewClass.chipLabel}
-                          </span>
-                        ) : null
-                      }
-                    />
-                    <EarlierClassifications earlier={variant.earlier_classifications} />
-                  </>
-                }
-                heading={
-                  <GeneDiseaseHeading
-                    gene={gene || 'mtDNA'}
-                    geneHref={geneInfoHref(mitoGeneSymbol(variant), family.family_id, resolvedProjectId)}
-                    diseases={variant.annotation.disorders.map((disorder) => ({
-                      name: disorder,
-                      omimUrl: omimSearchHref(disorder),
-                    }))}
-                  >
-                    {(variant.annotation.gene_consequences ?? []).length > 1 ? (
-                      // Two overlapping genes (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4): each one's
-                      // consequence, as the annotation names one per gene.
-                      (variant.annotation.gene_consequences ?? []).map((entry) => (
-                        <span key={entry.gene} className="variant-card-chip variant-card-chip--impact">
-                          {entry.gene}: {entry.consequence || 'no consequence annotated'}
-                        </span>
-                      ))
-                    ) : variant.annotation.consequence ? (
-                      <span className="variant-card-chip variant-card-chip--impact">
-                        {variant.annotation.consequence}
-                      </span>
-                    ) : null}
-                  </GeneDiseaseHeading>
-                }
-                tags={
-                  <>
-                    <span
-                      className={`variant-card-chip variant-card-chip--${significanceChipTone(
-                        variant.annotation.clinical_significance,
-                      )} family-mtdna-significance`}
-                    >
-                      {significanceLabel(variant.annotation.clinical_significance)}
-                    </span>
-                    {variant.review?.acmg?.classification && (
-                      <span className="variant-card-chip variant-card-chip--strong family-mtdna-acmg-chip">
-                        ACMG: {variant.review.acmg.classification}
-                      </span>
-                    )}
-                  </>
-                }
-                columns={[
-                  {
-                    key: 'variant',
-                    title: 'Variant',
-                    content: (
-                      <dl className="variant-card-mini-dl">
-                        <div>
-                          <dt>Change</dt>
-                          <dd className="family-mtdna-card-label">{variant.label}</dd>
-                        </div>
-                        <div>
-                          <dt>Position</dt>
-                          <dd>
-                            MT:{variant.position.toLocaleString()} · {variant.type}
-                          </dd>
-                        </div>
-                        {variant.rsid ? (
-                          <div>
-                            <dt>dbSNP</dt>
-                            <dd>{variant.rsid}</dd>
-                          </div>
-                        ) : null}
-                        <div>
-                          <dt>Category</dt>
-                          <dd>{variant.annotation.category || 'mitochondrial genome'}</dd>
-                        </div>
-                        <div>
-                          <dt>gnomAD</dt>
-                          <dd>
-                            {variant.annotation.gnomad_af != null
-                              ? formatPercent(variant.annotation.gnomad_af, 3)
-                              : '—'}
-                          </dd>
-                        </div>
-                        {variant.annotation.gnomad_mt_af_hom != null || variant.annotation.gnomad_mt_af_het != null ? (
-                          <div>
-                            <dt>gnomAD-MT</dt>
-                            <dd>
-                              {formatMtFrequencies(
-                                variant.annotation.gnomad_mt_af_hom,
-                                variant.annotation.gnomad_mt_af_het,
-                                variant.annotation.gnomad_mt_max_hl,
-                              )}
-                            </dd>
-                          </div>
-                        ) : null}
-                        {variant.annotation.helix_af_hom != null || variant.annotation.helix_af_het != null ? (
-                          <div>
-                            <dt>HelixMTdb</dt>
-                            <dd>
-                              {formatMtFrequencies(variant.annotation.helix_af_hom, variant.annotation.helix_af_het)}
-                            </dd>
-                          </div>
-                        ) : null}
-                        <div>
-                          <dt>Transmission</dt>
-                          <dd>
-                            <span
-                              className={`table-chip family-mtdna-transmission family-mtdna-transmission--${variant.maternal_transmission}`}
-                            >
-                              {transmissionLabel(variant.maternal_transmission)}
-                            </span>
-                          </dd>
-                        </div>
-                        {variant.annotation.polymorphism_notes.length > 0 && (
-                          <div>
-                            <dt>Notes</dt>
-                            <dd>{variant.annotation.polymorphism_notes.slice(0, 2).join(' · ')}</dd>
-                          </div>
-                        )}
-                      </dl>
-                    ),
-                  },
-                  {
-                    key: 'genotypes',
-                    title: 'Genotypes',
-                    // The maternal line apart from the father: mtDNA comes from the mother.
-                    content: (
-                      <FamilyGenotypeGrid
-                        callLabel="Heteroplasmy"
-                        columns={MITO_GENOTYPE_COLUMNS}
-                        withStatus
-                        entries={[
-                          {
-                            group: 'Mother(s) and children',
-                            empty: maternalLine.length ? undefined : 'No maternal-line sample',
-                          },
-                          ...maternalLine.map((sample) => mitoGenotypeRow(sample, variant.calls[sample.sample_id])),
-                          { group: nonMaternalLabel, empty: fathers.length ? undefined : 'No father sample' },
-                          ...fathers.map((sample) => mitoGenotypeRow(sample, variant.calls[sample.sample_id])),
-                        ]}
-                      />
-                    ),
-                  },
-                ]}
-                actions={
-                  <>
-                    {quickTags.map((quickTag) => {
-                      const active = sortedReviewTags.includes(quickTag.key);
-                      return (
-                        <button
-                          key={quickTag.key}
-                          type="button"
-                          className={`variant-quick-toggle${active ? ' variant-quick-toggle--active' : ''}`}
-                          aria-pressed={active}
-                          disabled={Boolean(family.read_only) || reviewMutation.isPending}
-                          title={family.read_only ? READ_ONLY_HINT : undefined}
-                          onClick={() => {
-                            void toggleReviewTag(variant, quickTag.key);
-                          }}
-                        >
-                          {quickTag.label}
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      className="variant-review-link"
-                      onClick={() => {
-                        setReviewError(null);
-                        setNotesVariant(variant);
-                      }}
-                    >
-                      Tags &amp; notes
-                    </button>
-                    <button
-                      type="button"
-                      className="variant-review-link"
-                      onClick={() => openAcmgModal(variant)}
-                      aria-label={`Classify ${variant.label} with ACMG`}
-                    >
-                      {variant.review?.acmg ? 'Edit ACMG' : 'ACMG classify'}
-                    </button>
-                    {copiedMitomapVariant === mitomapQuery && (
-                      <span className="family-mtdna-copy-note" aria-live="polite">
-                        Copied
-                      </span>
-                    )}
-                  </>
-                }
-                links={
-                  <FindingLinks
-                    igv={{
-                      href: buildMitoIgvHref(family.family_id, variant, resolvedProjectId),
-                      label: `Open IGV at ${getMitoIgvLocus(variant)}`,
-                    }}
-                    chromosome={{
-                      href: buildMitoChromosomeHref(
-                        family.family_id,
-                        variant.position,
-                        variant.position,
-                        resolvedProjectId,
-                      ),
-                      label: `Open chromosome view at MT:${variant.position.toLocaleString()}`,
-                    }}
-                    omim={mitoGeneSymbol(variant) ? omimGeneHref(mitoGeneSymbol(variant) as string) : null}
-                  >
-                    <button
-                      type="button"
-                      className="variant-card-resource variant-card-resource--clinical family-mtdna-mitomap"
-                      onClick={() => openMitomapVariant(variant)}
-                      aria-label={`Open MITOMAP for ${mitomapQuery}`}
-                    >
-                      MITOMAP
-                    </button>
-                    {mitimpactHref ? (
-                      <a
-                        href={mitimpactHref}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="variant-card-resource variant-card-resource--clinical"
-                        aria-label={`Open MitImpact for ${mitomapQuery}`}
-                      >
-                        MitImpact
-                      </a>
-                    ) : null}
-                    <a
-                      href={buildMitoVarsomeHref(variant)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="variant-card-resource variant-card-resource--clinical"
-                      aria-label={`Open VarSome for ${mitomapQuery}`}
-                    >
-                      VarSome
-                    </a>
-                  </FindingLinks>
-                }
-              />
-            );
-          })}
+          {filteredVariants.map((variant) => (
+            <MitoVariantCard
+              key={variant.variant_id}
+              variant={variant}
+              line={line}
+              familyId={family.family_id}
+              projectId={resolvedProjectId}
+              tagMap={tagMap}
+              readOnly={Boolean(family.read_only)}
+              pending={reviewMutation.isPending}
+              unfolded={excludedCards.isUnfolded(variant.variant_id)}
+              onToggleFold={() => excludedCards.toggle(variant.variant_id)}
+              onToggleTag={(tagKey) => void toggleReviewTag(variant, tagKey)}
+              onOpenNotes={() => {
+                setReviewError(null);
+                setNotesVariant(variant);
+              }}
+              onOpenAcmg={() => openAcmgModal(variant)}
+            />
+          ))}
           {filteredVariants.length === 0 && (
             <p className="table-subtle">
               {mtDNA.variants.length

@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 from typing import Callable, Iterable, Mapping, Sequence
 
+from .wilson_interval import wilson_interval
+
 NIPT_MODEL_REFERENCE = "R NIPT-M v0.7.3 validation (22 families with trio exomes)"
 
 _EPS = 1e-4
@@ -562,16 +564,6 @@ def _softmax(log_scores: dict[int, float]) -> dict[int, float]:
     return {key: value / total for key, value in exps.items()}
 
 
-def _wilson_interval(successes: int, trials: int, z: float = 1.96) -> tuple[float, float]:
-    if trials <= 0:
-        return (0.0, 0.0)
-    p = successes / trials
-    denom = 1.0 + z * z / trials
-    center = (p + z * z / (2.0 * trials)) / denom
-    half = (z / denom) * math.sqrt(p * (1.0 - p) / trials + z * z / (4.0 * trials * trials))
-    return (max(0.0, center - half), min(1.0, center + half))
-
-
 def _quantile(sorted_values: Sequence[float], fraction: float) -> float | None:
     """Linear-interpolated quantile (R type 7, numpy's default, as the R pipeline computes
     it). The target coverage QC (nipt_target_coverage) reads it too."""
@@ -693,7 +685,7 @@ def estimate_fetal_fraction(
         total_alt = sum((site.cf_alt_reads or 0) for site in cat7)
         total_dp = sum((site.cf_dp or 0) for site in cat7)
         if total_dp > 0:
-            low, high = _wilson_interval(total_alt, total_dp)
+            low, high = wilson_interval(total_alt, total_dp)
             ci_low, ci_high = max(0.0, 2.0 * low), min(1.0, 2.0 * high)
             if n_sites >= hard_floor:
                 ff_computed = 2.0 * (total_alt / total_dp)

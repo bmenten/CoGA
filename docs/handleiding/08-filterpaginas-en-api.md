@@ -299,6 +299,9 @@ De filter `exonic_only` (*Over exons only*, onder *Locations*) laat de SV's weg 
 - **een indeling per call:** homoplasmisch, heteroplasmisch, laag niveau of referentie, met vaste drempels in de service;
 - **het gen of gebied** van elke positie, met links naar MITOMAP en VarSome (op rCRS, als `MT` op hg38, welke assembly de familie ook heeft). Een eiwitveranderende verandering van één base in een van de 13 eiwitcoderende genen linkt ook naar MitImpact, dat alleen zulke veranderingen bevat;
 - **de moederlijn:** of een variant via de moederlijn gedeeld wordt, met de moeder die de stamboom aan de proband koppelt (een variant alleen bij de vader is verdacht). De proband is een persoon: een variant in één van zijn weefsels (samples die als hetzelfde individu verbonden zijn, zoals bloed, spier en lever) is de zijne, ook zonder moeder in de stamboom. *Not seen in mother* vraagt een moeder die bekeken werd: gekoppeld aan de proband, met mtDNA-data en geen no-call op die positie. Ontbreekt zo'n moeder (een singleton, een duo vader-kind, een moeder zonder mtDNA-data), dan staat er *Mother not assessed*; zonder proband (een koppel in dragerschapsscreening) *No proband*. Geen van beide komt in de maternale review;
+- **het niveau per sample:** de heteroplasmie als een punt tussen 0 en 100%, met haar 95%-interval (Wilson) bij de gelezen diepte. Het interval dekt alleen de steekproef van de reads, niet de systematische fout van de test. De samples van één persoon staan samen, elk met zijn weefsel;
+- **de vergelijking van de niveaus:** *differs between tissues* als de intervallen van twee samples van één persoon elkaar niet overlappen (twee samples die als hetzelfde weefsel geregistreerd zijn, worden niet vergeleken), en *rises from mother to child* als een sample van een kind boven elk sample van de moeder ligt. Twee homoplasmische samples, of twee onder 2%, tellen als gelijk; een sample met mtDNA-data zonder call telt als onder 2%, en een no-call wordt niet vergeleken. Elk heeft een filter;
+- **wat mutserve naast de frequenties annoteert:** MutPred met de selectiescore die daaruit volgt, het aantal nucleaire kopieën van mtDNA (NUMT) met de verandering, en of ze in een homopolymeer ligt. Dit is informatie: geen ACMG-criterium leest het;
 - **de mitochondriale structurele varianten** (*Mitochondrial structural variants*), als er zijn: grote deleties en duplicaties op chrM uit het chrM-SV-bestand van elk sample (bron `mito_sv`), met de heteroplasmie per familielid.
 
 Classificeren gebruikt dezelfde ACMG-dialoog als small variants, met een eigen mtDNA-evaluator (hoofdstuk 10).
@@ -608,7 +611,7 @@ Elke vraag loopt via het toegangscheckpoint van de familie, zoals de andere endp
 | `backend/app/services/clickhouse_variant_rows.py` | De eigen transcripten van een rij (`ENTRY_TRANSCRIPT_FIELDS`) |
 | `backend/app/services/family_variant_filters.py` · `genotypes.py` | De filterset en de genotypeklassen |
 | `backend/app/routers/families_tracks.py` · `families_nipt.py` · `families_reports.py` | mtDNA, Paraphase, repeats, haplotypes; NIPT; sample-QC |
-| `backend/app/services/mitochondrial_analysis.py` · `sample_integrity_service.py` | mtDNA-duiding; sample-QC |
+| `backend/app/services/mitochondrial_analysis.py` · `mito_heteroplasmy.py` · `sample_integrity_service.py` | mtDNA-duiding, het niveau van een sample en zijn vergelijkingen; sample-QC |
 | `backend/app/services/paraphase_pg.py` · `repeat_expansion_pg.py` | Paraphase; repeat-expansies |
 | `backend/app/services/nipt_service.py` · `nipt_analysis.py` · `nipt_triage.py` | Monogene NIPT |
 | `backend/app/services/haplotype_lineage_service.py` · `phased_marker_service.py` | PGT: kleuring en ruwe markers |

@@ -4,6 +4,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from ..services.sample_tissue import Tissue
 from .reviews import (
     EarlierClassificationsOut,
     SmallVariantReviewOut,
@@ -38,9 +39,19 @@ class MitoDNASampleOut(BaseModel):
     role: Optional[str] = None
     affected: Optional[bool] = None
     sex: Optional[str] = None
+    # Where the sample's DNA was taken from; None when none is recorded.
+    tissue: Optional[Tissue] = None
     haplogroup: Optional[str] = None
     coverage: MitoDNACoverageOut = Field(default_factory=MitoDNACoverageOut)
     qc: MitoDNAQcOut = Field(default_factory=MitoDNAQcOut)
+
+
+class HeteroplasmyIntervalOut(BaseModel):
+    """The Wilson 95 % interval of a call's heteroplasmy at its depth: the sampling of the reads
+    alone, not the assay's bias."""
+
+    low: float
+    high: float
 
 
 class MitoDNAVariantSampleCallOut(BaseModel):
@@ -52,6 +63,8 @@ class MitoDNAVariantSampleCallOut(BaseModel):
     sex: Optional[str] = None
     genotype: str
     allele_fraction: Optional[float] = None
+    # None for a call without its fraction or its depth.
+    interval: Optional[HeteroplasmyIntervalOut] = None
     depth: Optional[int] = None
     alt_depth: Optional[int] = None
     zygosity: Literal["homoplasmic", "heteroplasmic", "low_level", "reference", "no_call", "unknown"] = "unknown"
@@ -104,6 +117,16 @@ class MitoDNAVariantAnnotationOut(BaseModel):
     # MITOMAP's status beside it (the annotation's ClinVar is not read); None when the family's
     # assembly reads no release.
     clinvar_coga: Optional[ClinvarCogaOut] = None
+    # What a mutserve table says of the change beside the frequencies, as information: no
+    # criterion reads it. MutPred's score (0 to 1) and the selection score derived from it (0 to
+    # 3; Pereira et al. 2011) of an amino-acid change; in how many nuclear copies of mtDNA (NUMT)
+    # the change was seen (Dayama et al. 2014), whose reads can pass for a low heteroplasmy; and
+    # whether it lies in a stretch of four or more of the same base. None for what the table
+    # leaves empty, or without one.
+    mutpred_score: Optional[float] = None
+    selection_score: Optional[float] = None
+    numt_count: Optional[int] = None
+    low_complexity: Optional[bool] = None
     disorders: List[str] = Field(default_factory=list)
     polymorphism_notes: List[str] = Field(default_factory=list)
     mitomap_query: str
@@ -132,6 +155,11 @@ class MitoDNAVariantOut(BaseModel):
         "no_alt_calls",
         "unknown",
     ] = "unknown"
+    # Whether two samples of one person, of different tissues or without a recorded one, differ
+    # in level, and whether a child of the maternal line has a sample above every sample of their
+    # mother (mito_heteroplasmy).
+    differs_between_tissues: bool = False
+    rises_from_mother: bool = False
     # MT variants share the small-variant review store, so the same ACMG
     # classification / tags / notes payload is attached here.
     review: Optional[SmallVariantReviewOut] = None

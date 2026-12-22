@@ -2979,7 +2979,8 @@ What the workflow should hold to:
   cannot tell how they were computed (CLIN-83).
 
 The mtDNA page also reads a mutserve table's columns (HelixMTdb's `Helix_vaf_hom` and
-`Helix_vaf_het`, among others; [Where each dataset lands](#where-each-dataset-lands)).
+`Helix_vaf_het`, `MutPred_Score`, `mtDNA_Selection_Score`, `NuMTs_dayama` and `LowComplexityRegion`,
+among others; [Where each dataset lands](#where-each-dataset-lands)).
 
 #### How CoGA reads the annotation
 

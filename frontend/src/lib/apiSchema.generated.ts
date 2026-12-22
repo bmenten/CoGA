@@ -2433,6 +2433,15 @@ export interface HealthOut {
 }
 
 /**
+ * The Wilson 95 % interval of a call's heteroplasmy at its depth: the sampling of the reads
+ * alone, not the assay's bias.
+ */
+export interface HeteroplasmyIntervalOut {
+  low: number;
+  high: number;
+}
+
+/**
  * One bin of a histogram the backend counted: the bin holds the values from ``low`` up
  * to the next bin's ``low``; the last bin is open-ended.
  */
@@ -2884,6 +2893,7 @@ export interface MitoDNASampleOut {
   role: string | null;
   affected: boolean | null;
   sex: string | null;
+  tissue: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
   haplogroup: string | null;
   coverage: MitoDNACoverageOut;
   qc: MitoDNAQcOut;
@@ -2924,6 +2934,10 @@ export interface MitoDNAVariantAnnotationOut {
   category: string | null;
   clinical_significance: "pathogenic" | "likely_pathogenic" | "benign" | "likely_benign" | "reported" | "uncertain" | "polymorphism" | "unknown";
   clinvar_coga: ClinvarCogaOut | null;
+  mutpred_score: number | null;
+  selection_score: number | null;
+  numt_count: number | null;
+  low_complexity: boolean | null;
   disorders: string[];
   polymorphism_notes: string[];
   mitomap_query: string;
@@ -2942,6 +2956,8 @@ export interface MitoDNAVariantOut {
   annotation: MitoDNAVariantAnnotationOut;
   calls: Record<string, MitoDNAVariantSampleCallOut>;
   maternal_transmission: "maternal_shared" | "maternal_not_observed" | "mother_not_assessed" | "no_proband" | "maternal_only" | "father_only" | "family_private" | "no_alt_calls" | "unknown";
+  differs_between_tissues: boolean;
+  rises_from_mother: boolean;
   review: SmallVariantReviewOut | null;
   earlier_classifications: EarlierClassificationsOut | null;
 }
@@ -2955,6 +2971,7 @@ export interface MitoDNAVariantSampleCallOut {
   sex: string | null;
   genotype: string;
   allele_fraction: number | null;
+  interval: HeteroplasmyIntervalOut | null;
   depth: number | null;
   alt_depth: number | null;
   zygosity: "homoplasmic" | "heteroplasmic" | "low_level" | "reference" | "no_call" | "unknown";

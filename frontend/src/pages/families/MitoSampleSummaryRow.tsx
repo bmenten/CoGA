@@ -1,12 +1,12 @@
 import React from 'react';
 import { QC_STATUS_LABEL } from '../../lib/qcStatus';
-import type { ApiMitoDNASample } from '../../lib/apiTypes';
+import { SampleTissue, type MitoFamilySample } from './mitoGenotypes';
 import { formatDepth, formatPercent } from './mitoVariantFormat';
 
 const SEX_SYMBOL: Record<string, string> = { male: '♂', female: '♀' };
 
 // One sample in the family's mtDNA summary: one compact row, its QC verdict and notes on it.
-export const SampleSummaryRow: React.FC<{ sample: ApiMitoDNASample }> = ({ sample }) => {
+export const SampleSummaryRow: React.FC<{ sample: MitoFamilySample }> = ({ sample }) => {
   const sex = (sample.sex || '').toLowerCase();
   return (
     <tr className={`family-mtdna-summary-row family-mtdna-summary-row--${sample.qc.status}`}>
@@ -22,6 +22,9 @@ export const SampleSummaryRow: React.FC<{ sample: ApiMitoDNASample }> = ({ sampl
         </span>
       </td>
       <td className="table-subtle">{sample.role || 'relative'}</td>
+      <td className="table-subtle">
+        <SampleTissue sample={sample} />
+      </td>
       <td>{sample.haplogroup || 'n/a'}</td>
       <td className="family-mtdna-summary-num">{formatDepth(sample.coverage.mean_depth)}</td>
       <td className="family-mtdna-summary-num">{formatPercent(sample.coverage.breadth, 0)}</td>

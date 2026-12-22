@@ -176,6 +176,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the results a worker process keeps, the NIPT analysis among
     # them, served only from equal inputs)
     "backend/app/services/kept_computations.py": 97.0,
+    "backend/app/services/mito_heteroplasmy.py": 97.0,
     "backend/app/services/mitochondrial_analysis.py": 90.0,  # (93.0, 2026-11-03)
     "backend/app/services/monarch_semsim.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/nipt.py": 96.0,

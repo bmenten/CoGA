@@ -2871,6 +2871,9 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>een indeling per call:</strong> homoplasmisch, heteroplasmisch, laag niveau of referentie, met vaste drempels in de service;</li>
 <li><strong>het gen of gebied</strong> van elke positie, met links naar MITOMAP en VarSome (op rCRS, als <code>MT</code> op hg38, welke assembly de familie ook heeft). Een eiwitveranderende verandering van één base in een van de 13 eiwitcoderende genen linkt ook naar MitImpact, dat alleen zulke veranderingen bevat;</li>
 <li><strong>de moederlijn:</strong> of een variant via de moederlijn gedeeld wordt, met de moeder die de stamboom aan de proband koppelt (een variant alleen bij de vader is verdacht). De proband is een persoon: een variant in één van zijn weefsels (samples die als hetzelfde individu verbonden zijn, zoals bloed, spier en lever) is de zijne, ook zonder moeder in de stamboom. <em>Not seen in mother</em> vraagt een moeder die bekeken werd: gekoppeld aan de proband, met mtDNA-data en geen no-call op die positie. Ontbreekt zo'n moeder (een singleton, een duo vader-kind, een moeder zonder mtDNA-data), dan staat er <em>Mother not assessed</em>; zonder proband (een koppel in dragerschapsscreening) <em>No proband</em>. Geen van beide komt in de maternale review;</li>
+<li><strong>het niveau per sample:</strong> de heteroplasmie als een punt tussen 0 en 100%, met haar 95%-interval (Wilson) bij de gelezen diepte. Het interval dekt alleen de steekproef van de reads, niet de systematische fout van de test. De samples van één persoon staan samen, elk met zijn weefsel;</li>
+<li><strong>de vergelijking van de niveaus:</strong> <em>differs between tissues</em> als de intervallen van twee samples van één persoon elkaar niet overlappen (twee samples die als hetzelfde weefsel geregistreerd zijn, worden niet vergeleken), en <em>rises from mother to child</em> als een sample van een kind boven elk sample van de moeder ligt. Twee homoplasmische samples, of twee onder 2%, tellen als gelijk; een sample met mtDNA-data zonder call telt als onder 2%, en een no-call wordt niet vergeleken. Elk heeft een filter;</li>
+<li><strong>wat mutserve naast de frequenties annoteert:</strong> MutPred met de selectiescore die daaruit volgt, het aantal nucleaire kopieën van mtDNA (NUMT) met de verandering, en of ze in een homopolymeer ligt. Dit is informatie: geen ACMG-criterium leest het;</li>
 <li><strong>de mitochondriale structurele varianten</strong> (<em>Mitochondrial structural variants</em>), als er zijn: grote deleties en duplicaties op chrM uit het chrM-SV-bestand van elk sample (bron <code>mito_sv</code>), met de heteroplasmie per familielid.</li>
 </ul>
 <p>Classificeren gebruikt dezelfde ACMG-dialoog als small variants, met een eigen mtDNA-evaluator (hoofdstuk 10).</p>
@@ -3153,8 +3156,8 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>mtDNA, Paraphase, repeats, haplotypes; NIPT; sample-QC</td>
 </tr>
 <tr>
-<td><code>backend/app/services/mitochondrial_analysis.py</code> · <code>sample_integrity_service.py</code></td>
-<td>mtDNA-duiding; sample-QC</td>
+<td><code>backend/app/services/mitochondrial_analysis.py</code> · <code>mito_heteroplasmy.py</code> · <code>sample_integrity_service.py</code></td>
+<td>mtDNA-duiding, het niveau van een sample en zijn vergelijkingen; sample-QC</td>
 </tr>
 <tr>
 <td><code>backend/app/services/paraphase_pg.py</code> · <code>repeat_expansion_pg.py</code></td>
@@ -8140,6 +8143,9 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>a categorisation per call:</strong> homoplasmic, heteroplasmic, low level or reference, with fixed thresholds in the service;</li>
 <li><strong>the gene or region</strong> of each position, with links to MITOMAP and VarSome (on rCRS, as <code>MT</code> on hg38, whatever assembly the family has). A protein-altering change of one base in one of the 13 protein-coding genes also links to MitImpact, which contains only such changes;</li>
 <li><strong>the maternal line:</strong> whether a variant is shared through the maternal line, with the mother that the pedigree links to the proband (a variant only in the father is suspicious). The proband is a person: a variant in one of their tissues (samples linked as the same individual, such as blood, muscle and liver) is the proband's, with or without a mother in the pedigree. <em>Not seen in mother</em> requires a mother who was assessed: linked to the proband, with mtDNA data and no no-call at that position. If there is no such mother (a singleton, a father–child duo, a mother without mtDNA data), it says <em>Mother not assessed</em>; without a proband (a couple in carrier screening), <em>No proband</em>. Neither goes into the maternal review;</li>
+<li><strong>the level per sample:</strong> the heteroplasmy as a dot between 0 and 100%, with its 95% interval (Wilson) at the depth read. The interval covers the sampling of the reads alone, not the bias of the assay. A person's samples stand together, each with its tissue;</li>
+<li><strong>the comparison of the levels:</strong> <em>differs between tissues</em> when the intervals of two samples of one person do not overlap (two samples recorded as the same tissue are not compared), and <em>rises from mother to child</em> when a sample of a child lies above every sample of the mother. Two homoplasmic samples, or two below 2%, count as the same; a sample with mtDNA data and no call counts as below 2%, and a no-call is not compared. Each has a filter;</li>
+<li><strong>what mutserve annotates besides the frequencies:</strong> MutPred with the selection score made from it, the number of nuclear copies of mtDNA (NUMT) that carry the change, and whether it lies in a homopolymer. This is information: no ACMG criterion reads it;</li>
 <li><strong>the mitochondrial structural variants</strong> (under <em>Mitochondrial structural variants</em>), if there are any: large deletions and duplications on chrM from each sample's chrM SV file (source <code>mito_sv</code>), with the heteroplasmy per family member.</li>
 </ul>
 <p>Classifying uses the same ACMG dialog as small variants, with its own mtDNA evaluator (chapter 10).</p>
@@ -8422,8 +8428,8 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>mtDNA, Paraphase, repeats, haplotypes; NIPT; sample QC</td>
 </tr>
 <tr>
-<td><code>backend/app/services/mitochondrial_analysis.py</code> · <code>sample_integrity_service.py</code></td>
-<td>mtDNA interpretation; sample QC</td>
+<td><code>backend/app/services/mitochondrial_analysis.py</code> · <code>mito_heteroplasmy.py</code> · <code>sample_integrity_service.py</code></td>
+<td>mtDNA interpretation, a sample's level and its comparisons; sample QC</td>
 </tr>
 <tr>
 <td><code>backend/app/services/paraphase_pg.py</code> · <code>repeat_expansion_pg.py</code></td>

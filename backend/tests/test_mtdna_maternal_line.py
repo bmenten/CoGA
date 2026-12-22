@@ -6,7 +6,8 @@ of that mother. "Not seen in mother" needs a mother who was looked at; without o
 variant is "not assessed", and without a proband there is no line to read. The proband is a
 person: every sample linked to theirs as the same individual (blood, muscle, liver) is theirs, so
 a singleton's variant in one tissue alone is the proband's, its mother not assessed. A mother's
-second sample is the mother. All samples and values are synthetic.
+second sample is the mother. A level is compared between a person's tissues and from the mother to
+her child. All samples and values are synthetic.
 """
 
 from __future__ import annotations
@@ -289,3 +290,44 @@ async def test_response_exposes_maternal_line_and_person_id_per_sample_and_call(
     assert tissue_samples["PROBAND_M"].maternal_line is True
     assert tissue_samples["DAD"].maternal_line is False
     assert tissue_resp.variants[0].calls["PROBAND_M"].person_id == "PROBAND"
+
+
+# --- a level compared between tissues and from mother to child -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("fractions", "differs", "rises"),
+    [
+        # In the muscle above the blood and above the mother.
+        ({"PROBAND": 0.2, "PROBAND_M": 0.7, "PROBAND_L": 0.2, "MOM": 0.2}, True, True),
+        # The mother's level in every tissue.
+        ({"PROBAND": 0.4, "PROBAND_M": 0.4, "PROBAND_L": 0.4, "MOM": 0.4}, False, False),
+        # The father's level is compared with nobody's.
+        ({"DAD": 0.4}, False, False),
+        # Sequenced and not called in the mother; the liver has no record of the variant either.
+        ({"PROBAND": 0.4, "PROBAND_M": 0.4}, True, True),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_level_is_compared_between_a_persons_tissues_and_with_the_mothers(
+    monkeypatch: pytest.MonkeyPatch, fractions: dict[str, float], differs: bool, rises: bool
+) -> None:
+    context = _tissues_context(with_parents=True)
+    tissues = {"PROBAND": "blood", "PROBAND_M": "muscle", "PROBAND_L": "liver"}
+    context = replace(
+        context, sample_rows=[{**row, "tissue": tissues.get(row["sample_id"])} for row in context.sample_rows]
+    )
+    # Every sample has a call of another variant, so each has mtDNA data.
+    seen = _variant(*(_call(sample, "0/0") for sample in context.sample_name_to_uuid), position=73)
+    compared = _variant(*(replace(_call(sample, "0/1"), af=[af]) for sample, af in fractions.items()))
+
+    response = await mtdna_response(monkeypatch, context, [seen, compared])
+
+    assert {sample.sample_id: sample.tissue for sample in response.samples} == {**tissues, "MOM": None, "DAD": None}
+    by_position = {variant.position: variant for variant in response.variants}
+    assert (by_position[73].differs_between_tissues, by_position[73].rises_from_mother) == (False, False)
+    variant = by_position[3243]
+    assert (variant.differs_between_tissues, variant.rises_from_mother) == (differs, rises)
+    for sample, call in variant.calls.items():
+        assert call.interval is not None
+        assert call.interval.low < fractions[sample] < call.interval.high

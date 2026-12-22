@@ -182,6 +182,7 @@ files = [
     "backend/app/services/integrity_anchor_service.py",
     "backend/app/services/kept_computations.py",
     "backend/app/services/metadata_service.py",
+    "backend/app/services/mito_heteroplasmy.py",
     "backend/app/services/mitochondrial_analysis.py",
     "backend/app/services/monarch_semsim.py",
     "backend/app/services/new_gene_candidates.py",
