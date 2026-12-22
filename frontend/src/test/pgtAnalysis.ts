@@ -31,6 +31,7 @@ export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtInd
   region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 30_500_000, end: 30_600_000 },
   window: { chrom: '7', start: 29_500_000, end: 31_600_000 },
   inheritance_model: 'AD',
+  clear_donor: null,
   members: [],
   disease_haplotype_resolved: true,
   disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
