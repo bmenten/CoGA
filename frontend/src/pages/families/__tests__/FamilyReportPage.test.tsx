@@ -2373,6 +2373,7 @@ describe('FamilyReportPage', () => {
         'PROBAND — Intellectual disability (HP:0001249) and Seizure (HP:0001250); absent: Hypotonia (HP:0001252); ' +
           'not known: Short stature (HP:0004322)',
         'Cystic fibrosis — CFTR, 7:117,480,025–117,668,665; AR; MOTHER proven carrier; PROBAND affected, index',
+        'Haemophilia A — F8, not found on the assembly; XLR; Sperm donor: unaffected',
         'NOGENE — NOGENE, not found on the assembly; no inheritance model',
       ]);
       unmount();

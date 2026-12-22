@@ -6019,6 +6019,7 @@ export interface SnapshotIndication {
   roi_query: string | null;
   roi: SnapshotIndicationRegion | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
+  clear_donor: "egg" | "sperm" | null;
   members: SnapshotIndicationMember[];
 }
 

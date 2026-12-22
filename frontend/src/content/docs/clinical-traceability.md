@@ -218,8 +218,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - the **members** whose samples the analysis read: each one's role, sex, affected status and the
     tissue its DNA was taken from, and the other samples of the same person;
   - the **phenotype and the indications**: the HPO terms of those members, each present, absent or not
-    known, and what the family was analysed for (each indication's region, inheritance model and the
-    members' statuses);
+    known, and what the family was analysed for (each indication's region, inheritance model, what it
+    states of the embryos' donor and the members' statuses);
   - each reported variant's **description** as you reviewed it: gene, transcript, HGVS g. (VEP's,
     where the annotation has it), c. and p.,
     consequence and each sample's genotype; for a structural variant its type, copy change, position,
