@@ -19,6 +19,12 @@ from backend.app.services.mito_heteroplasmy import (
     heteroplasmy_levels,
     rises_from_mother,
 )
+from backend.app.services.wilson_interval import wilson_interval
+
+
+def test_the_wilson_interval_of_a_proportion_of_reads() -> None:
+    assert wilson_interval(10, 100) == pytest.approx((0.0552, 0.1744), abs=1e-4)
+    assert wilson_interval(0, 0) == (0.0, 0.0)
 
 
 def test_read_depth_ignores_none_entries_in_ad() -> None:
