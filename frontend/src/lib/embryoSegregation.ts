@@ -17,6 +17,8 @@
  *     haplotype"), or the blocks are outdated;
  *   - sexDependent: X-linked recessive, the embryo's sex is not recorded and its call would
  *     differ between a son and a daughter, so the call assumes neither sex;
+ *   - restsOnDonor: X-linked recessive, a son whose egg donor the indication states not to be a
+ *     carrier: no haplotype at the ROI is read for him (`DONOR_SON_WARNING`);
  *   - phaseCorrectionsNearRoi: a parent's phase switch the blocks undid lies inside or close
  *     to the ROI. The swap leaves which embryos share a haplotype unchanged, but where the
  *     parent's phase switched is known only to within the children's switches, so the call
@@ -54,10 +56,13 @@ import {
   isRelativeOfUnknownSex,
   normalizeHaplotypeInheritance,
   normalizeSex,
+  withClearDonor,
+  type ClearDonor,
   type HaplotypeRiskAssessment,
   type HaplotypeRiskState,
 } from './haplotypeRisk';
 import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
+import { CLEAR_DONOR_LABELS } from './familyIndication';
 import { isAffectedMember } from './familyMembers';
 import { joinWithAnd } from './format';
 
@@ -75,6 +80,8 @@ export interface EmbryoClassification {
   /** X-linked recessive with the sex not recorded: the call a son and a daughter would each get,
    * when they differ. The state is then Affected / at risk, or uninformative. */
   sexDependent: HaplotypeRiskAssessment['sexDependent'];
+  /** The call rests on the statement of the embryo's egg donor and its recorded sex alone. */
+  restsOnDonor: boolean;
   /** The parents' phase corrections inside or close to the ROI (see the module comment). */
   phaseCorrectionsNearRoi: HaplotypePhaseCorrection[];
   /** The phasing QC at the ROI against the thresholds; null when the backend gave none. */
@@ -146,16 +153,19 @@ export const BLOCKS_OUTDATED_WARNING =
  * member's QC, that is the reason to give (`diseaseHaplotypeWithheldWarning`), not this one.
  */
 export const noCallReason = (
-  embryo: Pick<PgtEmbryoOut, 'call' | 'sex' | 'roi_not_covered' | 'undecided_sides'>,
+  embryo: Pick<PgtEmbryoOut, 'call' | 'sex' | 'roi_not_covered' | 'undecided_sides' | 'qc_verdict'>,
   indication: Pick<
     PgtIndicationOut,
-    'disease_haplotype_resolved' | 'disease_haplotypes' | 'inheritance_model' | 'members'
+    'disease_haplotype_resolved' | 'disease_haplotypes' | 'inheritance_model' | 'clear_donor' | 'members'
   >,
   analysis: Pick<PgtAnalysisOut, 'inputs'>,
 ): string | null => {
   if (embryo.call !== 'uninformative') return null;
   if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
   if (embryo.roi_not_covered) {
+    if (readsNoSide(embryo, indication)) {
+      return 'No haplotype of this embryo was read, at the ROI or elsewhere (missing data), so no call can be made.';
+    }
     return "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.";
   }
   if (!indication.disease_haplotype_resolved) {
@@ -173,7 +183,11 @@ export const noCallReason = (
 const undecidedSideReason = (
   side: PgtParentSide,
   { sex }: Pick<PgtEmbryoOut, 'sex'>,
-  { disease_haplotypes: diseaseHaplotypes, members }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'members'>,
+  {
+    disease_haplotypes: diseaseHaplotypes,
+    clear_donor: clearDonor,
+    members,
+  }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'clear_donor' | 'members'>,
 ): string => {
   if (diseaseHaplotypes.some(({ kind }) => kind.startsWith('recessive-'))) {
     const other = side === 'paternal' ? 'maternal' : 'paternal';
@@ -193,13 +207,48 @@ const undecidedSideReason = (
   if (everyHomologDiseased(members, 'x_linked_recessive', side)) {
     return `A father recorded for the embryos is affected or a carrier, and his X could not be told at the ROI from the haplotypes read there, ${noCall}`;
   }
-  if (!isRecordedClear(members, side)) {
+  if (!isRecordedClear(withClearDonor(members, clearDonor), side)) {
+    if (!members.some((member) => member.parent_side === side)) {
+      return side === 'paternal'
+        ? `The embryos have no father recorded, and an affected member may be him or have his X, ${noCall} Record him, or state on the indication that the sperm donor is unaffected.`
+        : `The embryos have no mother recorded, and nothing rules out that she carries the disease, ${noCall} Record her, or state on the indication that the egg donor is not a carrier.`;
+    }
     return side === 'paternal'
       ? `The recorded statuses do not say whether the embryos' father is affected, and an affected relative may have his X, ${noCall}`
       : `No disease haplotype could be resolved at the ROI on the mother's side, and the recorded statuses do not rule out that the mother carries the disease, ${noCall}`;
   }
+  if (side === 'paternal' && clearDonor === 'sperm') {
+    return `The X an affected female has from her father could not be compared with the sperm donor's: an embryo with the same two X's as she has may be affected too, ${noCall}`;
+  }
   return `The affected members' haplotypes at the ROI on ${parent(side)} side do not single out the disease haplotype there, ${noCall}`;
 };
+
+/** Whether an embryo's call reads neither side: an egg donor's son, where the indication states that
+ * she is not a carrier, has no X of his father, and hers needs nothing seen. */
+const readsNoSide = (
+  { qc_verdict: verdict }: Pick<PgtEmbryoOut, 'qc_verdict'>,
+  { clear_donor: clearDonor }: Pick<PgtIndicationOut, 'clear_donor'>,
+): boolean => clearDonor === 'egg' && verdict?.sides.length === 0;
+
+/** Whether an embryo is called on what its indication states of the egg donor alone. */
+export const restsOnDonor = (
+  embryo: Pick<PgtEmbryoOut, 'call' | 'qc_verdict'>,
+  indication: Pick<PgtIndicationOut, 'clear_donor'>,
+): boolean => embryo.call === 'unaffected_non_carrier' && readsNoSide(embryo, indication);
+
+/** The warning beside such a call. */
+export const DONOR_SON_WARNING =
+  'No haplotype at the ROI is read for this embryo: a son has no X of his father, and the indication states that the egg donor is not a carrier. The call rests on that statement and on his recorded sex.';
+
+/** The note where an indication states the status of a donor its calls do not read: the embryos have
+ * a parent recorded on that side. Null where it states none, or the calls read it. */
+export const donorNotReadNote = (
+  stated: ClearDonor | null | undefined,
+  { clear_donor: read }: Pick<PgtIndicationOut, 'clear_donor'>,
+): string | null =>
+  stated && !read
+    ? `“${CLEAR_DONOR_LABELS[stated]}” is not read: the embryos have a ${stated === 'egg' ? 'mother' : 'father'} recorded, whose own statuses count.`
+    : null;
 
 /**
  * What an indication lacks for its embryos to be called, in the words the family page and the
@@ -249,6 +298,7 @@ export const embryoClassificationsAt = (
                 sexDependent: embryo.sex_dependent
                   ? { ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female }
                   : null,
+                restsOnDonor: restsOnDonor(embryo, indication),
                 phaseCorrectionsNearRoi: indication.phase_corrections,
                 qcVerdict: embryo.qc_verdict ?? null,
                 qcNotCountedReason: qcNotCountedReason(indication.markers_truncated),

@@ -116,10 +116,9 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
         chroms,
         samples,
         member: currentMember,
-        hasSegments: segments.length > 0,
         blocksOutdated,
       }),
-    [blocksOutdated, chroms, currentMember, indications, samples, segments.length],
+    [blocksOutdated, chroms, currentMember, indications, samples],
   );
 
   useEffect(() => {

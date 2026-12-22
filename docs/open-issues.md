@@ -157,14 +157,10 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 A call reads a homolog that is not the disease haplotype as clear, also where the pedigree says it may not be:
 
 - **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded. So it is with a cousin recorded with one parent when the other, not recorded, is of the couple's family too.
+- **An affected daughter of the mother by another recorded man**, beside an affected son of the couple with the mother's other X, under X-linked recessive inheritance. Her disease may be his or the mother's, so an embryo with the X she shows is called on the son's X alone. Decide whether it is uninformative where that man is not recorded as affected.
+- **An affected brother of the embryos' father who is not in the phased file**, under X-linked recessive inheritance, the father's own status not recorded. The father may have his brother's X, but his side is read as not at risk, while an affected sister in the brother's place holds it open.
+- **Only a daughter of the father affected, her X from her mother not seen**, under X-linked recessive inheritance, beside a mother recorded as not a carrier or an egg donor stated so. An embryo with the same two X's may be affected as she is, but the mother's status is taken as it stands. In the mirror case, her X from her father not seen, the father's side is held open.
 - **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
-
-- **A donor family with a child of the mother by a recorded man.** The embryos' father is not recorded, so he is read as someone else than that man: an affected daughter of his tells nothing of the donor's X, and the embryo daughters are called (X-linked recessive). Where the embryos' link to him was only left out, that is wrong. Decide whether such a daughter leaves the donor's side open.
-
-Under X-linked recessive inheritance two rules are cautious where the owner may want another:
-
-- **An affected female relative of a parent recorded as clear**, without an affected male or daughter: the haplotype she shares with that parent is still taken as the disease haplotype, so embryos with it read as at risk or as carriers. Decide whether none is resolved then.
-- **An affected father and an egg donor**: no embryo is called, as the donor is no member and her carrier status cannot be recorded. Decide whether an indication can state that a donor is not a carrier.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 

@@ -164,6 +164,10 @@ A family has at most five indications. Each gives, all optional except the model
 - `inheritance_model`: `AD`, `AR`, `XLD`, `XLR` or `mitochondrial`. Its embryo calls read it, and
   CoGA assumes none: a complete `pgt` package without it is refused
   (`package_indication_model_missing`);
+- `clear_donor`: under `XLR` only, that a donor is without the disorder: `egg`, the egg donor is not a
+  carrier, or `sperm`, the sperm donor is unaffected. The embryo calls read it for the parent the
+  embryos have no record of. A package that states it under another model is refused
+  (`manifest_clear_donor_model`);
 - `affected_parents`: the parents whose condition the test is for, and `indexes`: the relatives
   the risk haplotype is read from (PGT);
 - `members`: a member's `clinical_status`, `carrier_status` and `carrier_type` for the
