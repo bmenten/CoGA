@@ -199,6 +199,22 @@
           "default": null,
           "title": "Inheritance Model"
         },
+        "clear_donor": {
+          "anyOf": [
+            {
+              "enum": [
+                "egg",
+                "sperm"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clear Donor"
+        },
         "affected_parents": {
           "items": {
             "minLength": 1,

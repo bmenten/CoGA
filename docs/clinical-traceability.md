@@ -717,6 +717,9 @@ analysis at each of the family's indications, the object the family page reads i
     side);
   - its inheritance model (none is assumed: without one, or with one the haplotypes do not trace,
     mitochondrial, no embryo is called);
+  - `clear_donor`: what it states of a donor, as the calls read it (`egg`: the egg donor is not a carrier;
+    `sperm`: the sperm donor is unaffected). Null where it states nothing, and where the embryos have a
+    parent recorded on that side, whose status counts instead (the owner's decision of 2026-12-22);
   - each member's role, sex, the person it is a sample of (`person_id`), whether it is the embryos'
     father or mother (`parent_side`), and affected and carrier status for the indication, from which the disease haplotype is inferred (a
     member the indication does not list is unknown, never read from `family_members`), and the
@@ -1201,8 +1204,8 @@ unasked (`services/signout_indications.py`).
   could not be built. The analysis is then not the one of the request.
 - Otherwise the signer confirms the indications as exactly those of the request: CoGA cannot know
   whether one is missing. The 409 (`gate: "pgt_indications_confirmation"`) lists each indication
-  as the embryo calls read it (`position`, `label`, `region_of_interest`, `inheritance_model` and
-  `members` with their statuses for its disorder), with its `concerns_fingerprint`. The sign-out
+  as the embryo calls read it (`position`, `label`, `region_of_interest`, `inheritance_model`,
+  `clear_donor` and `members` with their statuses for its disorder), with its `concerns_fingerprint`. The sign-out
   dialog lists them, and its *Confirm and sign out* sends the fingerprint back as
   `indications_confirmation_fingerprint`, as an acknowledgement does (*An acknowledgement covers
   the concerns its dialog showed*, below). The record freezes `indications_confirmed`, and the
@@ -1626,8 +1629,8 @@ results). It shows:
   version in the versions list. Its *latest* and its check are that analysis's;
 - each reported variant's description as reviewed, classification, accepted criteria, evidence
   snapshot, tags and note; the reported SVs with their description and ClinGen CNV scoring;
-- in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, the
-  disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
+- in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, what the
+  indication states of a donor, the disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
   checked against, the PGT pipeline's own reading of the parent's haplotypes, and the haplotype file
   read;

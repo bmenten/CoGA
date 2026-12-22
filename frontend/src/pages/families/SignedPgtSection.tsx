@@ -10,6 +10,7 @@ import { type SignedReport } from './signedReportRecord';
 import {
   describeBlocksRead,
   describeCallWarning,
+  describeClearDonor,
   describeCombinedCall,
   describeDiseaseHaplotypes,
   describeEmbryoCall,
@@ -47,6 +48,7 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
           Each embryo’s call at the region of interest <strong>{roi.label}</strong> ({describeRoiSpan(roi)}), as the
           family page showed it when version {version}{' '}
           was signed. Inheritance model: {indication.inheritance_model}.{' '}
+          {indication.clear_donor ? `${describeClearDonor(indication.clear_donor)} ` : ''}
           {analysis.inputs.blocks_outdated
             ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
             : disease
@@ -127,8 +129,8 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
           )}
           {record.indicationsConfirmed ? (
             <p className="report-paragraph">
-              The signer of version {version} confirmed these indications, with their regions, models and members’
-              statuses, as exactly those of the request.
+              The signer of version {version} confirmed these indications, with their regions, models, stated donors and
+              members’ statuses, as exactly those of the request.
             </p>
           ) : null}
           {analysis.indications.some((indication) => indication.embryos.some((embryo) => embryo.qc_verdict)) ? (
