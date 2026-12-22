@@ -24,6 +24,7 @@ from fastapi import HTTPException
 
 from backend.app.schemas import CnvAcmgClassificationPayload, CnvAcmgCriterion, StructuralVariantReviewUpdate
 from backend.app.services import clinical_audit_service as cas
+from backend.app.services import cnv_acmg_points
 from backend.app.services import structural_variant_review_pg as svr
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.analysis_scope import AnalysisScope
@@ -125,6 +126,51 @@ def test_a_repeated_criterion_code_is_refused() -> None:
     assert refused.value.detail == "Repeated CNV criterion: 2A"
 
 
+@pytest.mark.parametrize("kind", ["loss", "gain"])
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("1A", "1B"), ("3A", "3B"), ("3A", "3C"), ("3B", "3C"), ("4F", "4G"), ("4F", "4H"), ("4G", "4H")],
+)
+def test_two_accepted_rows_of_which_one_applies_are_refused(kind: str, first: str, second: str) -> None:
+    # The two answers to one question, or two tiers of one count: accepted together they
+    # count one observation twice (3B beside 3C scores 1.35, where the tables give 0.90).
+    rows = cnv_acmg_points.CNV_GAIN_CRITERIA if kind == "gain" else cnv_acmg_points.CNV_LOSS_CRITERIA
+    criteria = [(code, rows[code]["default"], True) for code in (second, "2A", first)]
+    with pytest.raises(HTTPException) as refused:
+        svr._normalize_cnv_acmg_payload(_payload(kind, *criteria))
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        f"CNV criteria {first} and {second} cannot both be applied",
+    )
+
+
+@pytest.mark.parametrize("kind", ["loss", "gain"])
+def test_one_accepted_row_of_those_of_which_one_applies_is_saved(kind: str) -> None:
+    # The dialog sends every row: the others of a group are listed, not accepted, and count
+    # for nothing.
+    blob, total, class_key = svr._normalize_cnv_acmg_payload(
+        _payload(
+            kind,
+            ("1A", 0.0, True),
+            ("1B", -0.60, False),
+            ("3A", 0.0, False),
+            ("3B", 0.45, False),
+            ("3C", 0.90, True),
+            ("4F", 0.15, False),
+            ("4G", 0.30, True),
+            ("4H", 0.45, False),
+        )
+    )
+    assert (total, class_key) == (1.2, "cnv_class_5")
+    assert [criterion["code"] for criterion in blob["criteria"] if criterion["accepted"]] == ["1A", "3C", "4G"]
+
+
+def test_three_accepted_tiers_of_one_count_are_refused_by_their_first_two() -> None:
+    with pytest.raises(HTTPException) as refused:
+        svr._normalize_cnv_acmg_payload(_payload("loss", ("3C", 0.90, True), ("3B", 0.45, True), ("3A", 0.0, True)))
+    assert refused.value.detail == "CNV criteria 3A and 3B cannot both be applied"
+
+
 def test_accepted_criteria_that_pass_the_maximum_they_share_are_refused() -> None:
     # The de novo rows 4A to 4C count at most 0.90 together: 0.90 and 0.45 would score a
     # Pathogenic from de novo case reports alone.
@@ -137,15 +183,12 @@ def test_accepted_criteria_that_pass_the_maximum_they_share_are_refused() -> Non
     # The points are read within each row's range first: 4A sent at 5.0 is its 0.90.
     with pytest.raises(HTTPException):
         svr._normalize_cnv_acmg_payload(_payload("gain", ("4A", 5.0, True), ("4C", 0.15, True)))
-    # The segregation rows 4F to 4H count at most 0.45 together.
-    with pytest.raises(HTTPException) as refused:
-        svr._normalize_cnv_acmg_payload(_payload("loss", ("4G", 0.30, True), ("4H", 0.45, True)))
-    assert refused.value.detail == "CNV criteria 4F, 4G, 4H together count at most 0.45 points"
 
 
 def test_criteria_at_the_maximum_they_share_and_unaccepted_ones_are_saved() -> None:
+    # The highest segregation tier counts the 0.45 the tables print for the segregations.
     _blob, total, class_key = svr._normalize_cnv_acmg_payload(
-        _payload("loss", ("4A", 0.45, True), ("4B", 0.45, True), ("4F", 0.15, True), ("4G", 0.30, True))
+        _payload("loss", ("4A", 0.45, True), ("4B", 0.45, True), ("4H", 0.45, True))
     )
     assert (total, class_key) == (1.35, "cnv_class_5")
     # A row that is listed but not accepted counts for nothing, as the dialog sends every row.
@@ -621,6 +664,22 @@ def test_a_scoring_with_a_repeated_criterion_is_refused_and_writes_nothing() -> 
     with pytest.raises(HTTPException) as refused:
         _save(table, StructuralVariantReviewUpdate(classification="Pathogenic - class 5", note="scored", cnv_acmg=repeated))
     assert refused.value.status_code == 400
+    assert table.rows["sv1"] == scored
+    assert len(table.audit) == audited
+
+
+def test_a_scoring_with_two_rows_of_which_one_applies_is_refused_and_writes_nothing() -> None:
+    table = _ReviewTable()
+    scored = _scored(table)
+    audited = len(table.audit)
+    # A 3B left ticked beside a 3C: 1.35 and Pathogenic, where the gene count gives 0.90.
+    two_tiers = _payload("loss", ("3B", 0.45, True), ("3C", 0.90, True))
+    with pytest.raises(HTTPException) as refused:
+        _save(table, StructuralVariantReviewUpdate(classification="Pathogenic - class 5", note="scored", cnv_acmg=two_tiers))
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "CNV criteria 3B and 3C cannot both be applied",
+    )
     assert table.rows["sv1"] == scored
     assert len(table.audit) == audited
 

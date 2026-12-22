@@ -91,10 +91,16 @@ export const CNV_GAIN_CRITERIA: CnvCriterionDef[] = [
   { code: "5H", section: "5", name: "Inheritance information unavailable or uninformative; the patient's phenotype is highly specific and consistent with similar cases", defaultPoints: 0.15, minPoints: 0.0, maxPoints: 0.3 },
 ];
 
+// Rows of which one applies.
+export const CNV_ONE_OF_GROUPS: string[][] = [
+  ["1A", "1B"],
+  ["3A", "3B", "3C"],
+  ["4F", "4G", "4H"],
+];
+
 // Criteria that together count at most `maxPoints`.
 export const CNV_GROUP_MAXIMA: { codes: string[]; maxPoints: number }[] = [
   { codes: ["4A", "4B", "4C"], maxPoints: 0.9 },
-  { codes: ["4F", "4G", "4H"], maxPoints: 0.45 },
 ];
 
 export const CNV_CLASS_LABELS: Record<string, string> = {

@@ -111,11 +111,48 @@ def test_sections_4_and_5_read_alike_for_a_loss_and_a_gain() -> None:
     assert {code: p.CNV_LOSS_CRITERIA[code] for code in shared} == {code: p.CNV_GAIN_CRITERIA[code] for code in shared}
 
 
-# --- the maxima several criteria share ------------------------------------------
+# --- the rows of which one applies ------------------------------------------------
 
 
-def test_the_shared_maxima_are_the_de_novo_and_the_segregation_rows_of_both_kinds() -> None:
-    assert p.GROUP_MAXIMA == ((("4A", "4B", "4C"), 0.90), (("4F", "4G", "4H"), 0.45))
+def test_the_rows_of_which_one_applies_are_those_of_both_kinds() -> None:
+    assert p.ONE_OF_GROUPS == (("1A", "1B"), ("3A", "3B", "3C"), ("4F", "4G", "4H"))
+    for catalogue in (p.CNV_LOSS_CRITERIA, p.CNV_GAIN_CRITERIA):
+        for group in p.ONE_OF_GROUPS:
+            # Each row is a fixed answer or tier, in one section: none takes the points of another.
+            assert all(catalogue[code]["min"] == catalogue[code]["max"] for code in group)
+            assert len({catalogue[code]["section"] for code in group}) == 1
+        # The tables print 0.45 as the most the segregations count together: the highest tier's.
+        assert max(catalogue[code]["max"] for code in ("4F", "4G", "4H")) == 0.45
+
+
+@pytest.mark.parametrize(
+    ("accepted", "together"),
+    [
+        pytest.param(["1A", "1B"], [("1A", "1B")], id="both-answers"),
+        pytest.param(["3B", "3C"], [("3B", "3C")], id="two-gene-count-tiers"),
+        pytest.param(["3A", "3C"], [("3A", "3C")], id="a-tier-of-no-points-beside-another"),
+        pytest.param(["3C", "3A", "3B"], [("3A", "3B", "3C")], id="all-three-tiers"),
+        pytest.param(["4F", "4G"], [("4F", "4G")], id="two-segregation-tiers"),
+        pytest.param(["4G", "4H"], [("4G", "4H")], id="segregation-tiers-past-their-maximum"),
+        pytest.param(
+            ["4H", "4F", "3C", "1B", "3B", "1A"],
+            [("1A", "1B"), ("3B", "3C"), ("4F", "4H")],
+            id="every-group-in-the-tables-order",
+        ),
+        # One row of each group, beside rows of no group.
+        pytest.param(["1A", "3B", "4G", "2A", "4A", "4B", "5A"], [], id="one-row-of-each-group"),
+        pytest.param([], [], id="nothing-accepted"),
+    ],
+)
+def test_two_rows_of_which_one_applies_are_named(accepted: list[str], together: list[tuple[str, ...]]) -> None:
+    assert p.one_of_rows_applied(accepted) == together
+
+
+# --- the maximum several criteria share -------------------------------------------
+
+
+def test_the_shared_maximum_is_that_of_the_de_novo_rows_of_both_kinds() -> None:
+    assert p.GROUP_MAXIMA == ((("4A", "4B", "4C"), 0.90),)
     for codes, maximum in p.GROUP_MAXIMA:
         for catalogue in (p.CNV_LOSS_CRITERIA, p.CNV_GAIN_CRITERIA):
             # No row's own range passes the maximum it shares.
@@ -127,15 +164,8 @@ def test_the_shared_maxima_are_the_de_novo_and_the_segregation_rows_of_both_kind
     [
         pytest.param([("4A", 0.45), ("4B", 0.45)], [], id="at-the-maximum"),
         pytest.param([("4A", 0.45), ("4B", 0.45), ("4C", 0.10)], [("4A", "4B", "4C")], id="de-novo-over"),
-        pytest.param([("4G", 0.30), ("4H", 0.45)], [("4F", "4G", "4H")], id="segregation-over"),
-        pytest.param([("4F", 0.15), ("4G", 0.30)], [], id="segregation-at-the-maximum"),
-        pytest.param(
-            [("4A", 0.90), ("4B", 0.30), ("4H", 0.45), ("4F", 0.15)],
-            [("4A", "4B", "4C"), ("4F", "4G", "4H")],
-            id="both-in-the-tables-order",
-        ),
-        # A row outside a group never counts toward it.
-        pytest.param([("4A", 0.90), ("4E", 0.30), ("4L", 0.45), ("2A", 1.0)], [], id="rows-outside-a-group"),
+        # A row outside the group never counts toward it.
+        pytest.param([("4A", 0.90), ("4E", 0.30), ("4L", 0.45), ("4H", 0.45), ("2A", 1.0)], [], id="rows-outside-the-group"),
         # 0.34 + 0.56 is 0.9000000000000001 in binary: the maximum, not past it.
         pytest.param([("4A", 0.34), ("4B", 0.56)], [], id="compared-to-two-decimals"),
         pytest.param([("4A", 0.34), ("4B", 0.57)], [("4A", "4B", "4C")], id="a-cent-over"),

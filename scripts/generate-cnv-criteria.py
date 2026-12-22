@@ -3,9 +3,10 @@
 
 The ClinGen CNV catalogue is defined once, in backend/app/services/cnv_acmg_points.py, which the
 server scores and refuses by. This script writes its criteria (code, section, label, default
-points and range, per kind), the maxima several criteria share and the class labels to
-frontend/src/lib/cnvAcmg/criteria.generated.ts, which the dialog and the signed view read. With --check it writes nothing and exits 1 when the file is out of date; the unit test
-test_acmg_frontend_parity.py checks the same.
+points and range, per kind), the rows of which one applies, the maxima several criteria share
+and the class labels to frontend/src/lib/cnvAcmg/criteria.generated.ts, which the dialog and
+the signed view read. With --check it writes nothing and exits 1 when the file is out of date;
+the unit test test_acmg_frontend_parity.py checks the same.
 
     python scripts/generate-cnv-criteria.py          # regenerate
     python scripts/generate-cnv-criteria.py --check  # fail if stale
@@ -50,6 +51,7 @@ def render() -> str:
     sys.path.insert(0, str(ROOT))
     from backend.app.services import cnv_acmg_points as catalogue  # needs the path above
 
+    one_of = "".join(f"  {_literal(list(codes))},\n" for codes in catalogue.ONE_OF_GROUPS)
     maxima = "".join(
         f"  {{ codes: {_literal(list(codes))}, maxPoints: {_literal(maximum)} }},\n"
         for codes, maximum in catalogue.GROUP_MAXIMA
@@ -60,6 +62,7 @@ def render() -> str:
             _HEADER,
             _criteria("CNV_LOSS_CRITERIA", catalogue.CNV_LOSS_CRITERIA),
             _criteria("CNV_GAIN_CRITERIA", catalogue.CNV_GAIN_CRITERIA),
+            f"// Rows of which one applies.\nexport const CNV_ONE_OF_GROUPS: string[][] = [\n{one_of}];\n",
             "// Criteria that together count at most `maxPoints`.\n"
             f"export const CNV_GROUP_MAXIMA: {{ codes: string[]; maxPoints: number }}[] = [\n{maxima}];\n",
             f"export const CNV_CLASS_LABELS: Record<string, string> = {{\n{labels}}};\n",

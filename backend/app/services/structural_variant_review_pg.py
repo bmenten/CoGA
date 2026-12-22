@@ -66,7 +66,8 @@ def _normalize_cnv_acmg_payload(
 
     Each criterion must be one of the kind's catalogue and listed once, as the dialog sends
     them (refused with 400 otherwise); its points are kept within the criterion's range, and
-    accepted criteria that pass the maximum they share are refused (400).
+    two accepted rows of which one applies (``cnv_acmg_points.ONE_OF_GROUPS``) or accepted
+    criteria that pass the maximum they share (``GROUP_MAXIMA``) are refused (400).
     Only a save is checked: a stored classification is read back as it was written.
     """
 
@@ -95,9 +96,16 @@ def _normalize_cnv_acmg_payload(
                 "auto_suggested": bool(criterion.auto_suggested),
             }
         )
-    over = cnv_acmg_points.groups_over_maximum(
-        [(criterion["code"], criterion["points"]) for criterion in normalized_criteria if criterion["accepted"]]
-    )
+    accepted = [
+        (criterion["code"], criterion["points"]) for criterion in normalized_criteria if criterion["accepted"]
+    ]
+    several = cnv_acmg_points.one_of_rows_applied(code for code, _points in accepted)
+    if several:
+        first, second = several[0][:2]
+        raise HTTPException(
+            status_code=400, detail=f"CNV criteria {first} and {second} cannot both be applied"
+        )
+    over = cnv_acmg_points.groups_over_maximum(accepted)
     if over:
         codes, maximum = over[0]
         raise HTTPException(

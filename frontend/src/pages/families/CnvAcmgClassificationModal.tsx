@@ -6,12 +6,11 @@ import {
   cnvCriteriaForKind,
   cnvCriterionMap,
   cnvGeneCountHint,
-  cnvGroupsOverMaximum,
+  cnvGroupRulesBroken,
   cnvKindForType,
-  CNV_GROUP_MAXIMA,
+  CNV_GROUP_RULES,
   CNV_SECTION_TITLES,
   computeCnvClassification,
-  describeCnvGroupMaximum,
   evaluateCnv,
   formatCnvPoints,
   type CnvKind,
@@ -90,12 +89,13 @@ export default function CnvAcmgClassificationModal({
     () => computeCnvClassification(kind, selections),
     [kind, selections],
   );
-  // Criteria that share one maximum and pass it together: the server refuses such a save, so
-  // the dialog says so beside Save and does not offer it.
-  const overMaximum = useMemo(() => cnvGroupsOverMaximum(kind, selections), [kind, selections]);
-  const overMaximumNote =
-    overMaximum.length > 0
-      ? `${overMaximum.map(describeCnvGroupMaximum).join('; ')}: lower their points or untick one before you save.`
+  // The rules over several rows that the accepted criteria break (two rows of which one
+  // applies, rows past the maximum they share): the server refuses such a save, so the dialog
+  // says so beside Save and does not offer it.
+  const brokenRules = useMemo(() => cnvGroupRulesBroken(kind, selections), [kind, selections]);
+  const brokenRulesNote =
+    brokenRules.length > 0
+      ? brokenRules.map((rule) => `${rule.text}: ${rule.remedy} before you save.`).join(' ')
       : null;
 
   const updateSelection = (code: string, patch: Partial<CnvSelection>) => {
@@ -118,13 +118,13 @@ export default function CnvAcmgClassificationModal({
     return Array.from(grouped.entries());
   }, [kind]);
 
-  // What to keep in mind per section: how section 3 counts genes for this SV, and the maxima
-  // several criteria of a section share.
+  // What to keep in mind per section: how section 3 counts genes for this SV, and the rules
+  // several rows of a section keep together.
   const sectionHints = useMemo(() => {
     const criteria = cnvCriterionMap(kind);
     const hints: Record<string, string[]> = { '3': [cnvGeneCountHint(variant.type)] };
-    CNV_GROUP_MAXIMA.forEach((group) => {
-      (hints[criteria[group.codes[0]].section] ??= []).push(`${describeCnvGroupMaximum(group)}.`);
+    CNV_GROUP_RULES.forEach((rule) => {
+      (hints[criteria[rule.codes[0]].section] ??= []).push(`${rule.text}.`);
     });
     return hints;
   }, [kind, variant.type]);
@@ -308,9 +308,9 @@ export default function CnvAcmgClassificationModal({
         </div>
 
         {readOnly ? <ReadOnlyNote /> : null}
-        {overMaximumNote ? (
+        {brokenRulesNote ? (
           <div className="variant-workspace-feedback variant-workspace-feedback--warning" role="alert">
-            {overMaximumNote}
+            {brokenRulesNote}
           </div>
         ) : null}
         <div className="variant-search-actions variant-review-modal-actions">
@@ -320,8 +320,8 @@ export default function CnvAcmgClassificationModal({
           <button
             type="button"
             className="form-button"
-            disabled={readOnly || isPending || overMaximumNote !== null}
-            title={readOnly ? READ_ONLY_HINT : (overMaximumNote ?? undefined)}
+            disabled={readOnly || isPending || brokenRulesNote !== null}
+            title={readOnly ? READ_ONLY_HINT : (brokenRulesNote ?? undefined)}
             onClick={handleSave}
           >
             {isPending ? 'Saving…' : 'Save classification'}

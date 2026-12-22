@@ -1,7 +1,7 @@
 // Pure CNV point scorer — mirrors backend/app/services/cnv_acmg_points.py.
 
-import { CNV_CLASS_LABELS, CNV_GROUP_MAXIMA, cnvCriterionMap } from './criteria';
-import type { CnvClassification, CnvCriterionDef, CnvKind, CnvSelection } from './types';
+import { CNV_CLASS_LABELS, CNV_GROUP_RULES, cnvCriterionMap } from './criteria';
+import type { CnvClassification, CnvCriterionDef, CnvGroupRule, CnvKind, CnvSelection } from './types';
 
 /**
  * The points a criterion counts for and is saved with: within its range, to two decimals, the
@@ -28,27 +28,32 @@ export const classKeyForPoints = (points: number): string => {
   return 'cnv_class_1';
 };
 
+// What the criteria count for together, to two decimals, as the server totals them.
+const pointsTogether = (kind: CnvKind, selections: CnvSelection[]): number =>
+  Math.round(
+    selections.reduce((sum, selection) => sum + clampPoints(kind, selection.code, selection.points), 0) * 100,
+  ) / 100;
+
+const accepted = (selections: CnvSelection[]): CnvSelection[] =>
+  selections.filter((selection) => selection.accepted);
+
 export const computeCnvClassification = (
   kind: CnvKind,
   selections: CnvSelection[],
 ): CnvClassification => {
-  const total = selections
-    .filter((selection) => selection.accepted)
-    .reduce((sum, selection) => sum + clampPoints(kind, selection.code, selection.points), 0);
-  const pointTotal = Math.round(total * 100) / 100;
+  const pointTotal = pointsTogether(kind, accepted(selections));
   const classKey = classKeyForPoints(pointTotal);
   return { pointTotal, classKey, classLabel: CNV_CLASS_LABELS[classKey] };
 };
 
 /**
- * The groups of criteria that share one maximum (CNV_GROUP_MAXIMA) and whose accepted points
- * pass it together, compared to two decimals as a total is. The server refuses such a save
- * (cnv_acmg_points.groups_over_maximum), so the dialog does not offer it.
+ * The rules over several rows (CNV_GROUP_RULES) that the accepted criteria break: two rows of
+ * which one applies, or rows that pass the maximum they share, compared to two decimals as a
+ * total is. The server refuses such a save (cnv_acmg_points.one_of_rows_applied,
+ * groups_over_maximum), so the dialog does not offer it.
  */
-export const cnvGroupsOverMaximum = (kind: CnvKind, selections: CnvSelection[]) =>
-  CNV_GROUP_MAXIMA.filter((group) => {
-    const together = selections
-      .filter((selection) => selection.accepted && group.codes.includes(selection.code))
-      .reduce((sum, selection) => sum + clampPoints(kind, selection.code, selection.points), 0);
-    return Math.round(together * 100) / 100 > group.maxPoints;
+export const cnvGroupRulesBroken = (kind: CnvKind, selections: CnvSelection[]): CnvGroupRule[] =>
+  CNV_GROUP_RULES.filter((rule) => {
+    const rows = accepted(selections).filter((selection) => rule.codes.includes(selection.code));
+    return !rule.allows(rows.length, pointsTogether(kind, rows));
   });
