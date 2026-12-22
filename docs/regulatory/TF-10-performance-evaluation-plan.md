@@ -102,7 +102,7 @@ agreement estimates.
   - Large SV, as the analyst reads it on CoGA's tracks and SV calls: concordance at the claimed **> 10 Mb** threshold; characterize the size/type limit of that review.
   - Segment calls: per-chromosome PPA/NPA of the gain and loss calls against the comparator, at the bounds QA proposes (provisional log2 ±0.35, 10 kb), mosaic embryos and the sex chromosomes included; QA sets the bounds from the result.
 - **Proposed acceptance (confirm):** 100% concordance on **informative** embryo segregation calls; no **false "unaffected"** on truly at-risk embryos (the safety-critical error); aneuploidy and >10 Mb SV concordance ≥‹threshold›.
-- **Edge cases:** recombination near the ROI; sparse informative markers; donor/single-parent families (expected "uninformative" for recessive — verify safe behavior); mosaic embryos; sex chromosomes; embryo data missing at the ROI (expected "uninformative"); X-linked embryos of unrecorded sex (never "carrier" or "unaffected" where a son and a daughter would differ); male embryos at a pseudo-autosomal locus (read on both copies).
+- **Edge cases:** recombination near the ROI; sparse informative markers; donor/single-parent families (expected "uninformative" for recessive — verify safe behavior); an affected aunt or uncle with one or both grandparents in the phased file (with one, expected not to be counted in resolving a dominant disease haplotype; at an X-linked locus outside the PARs an uncle, and the father's sister, are read from the grandmother alone and counted); mosaic embryos; sex chromosomes; embryo data missing at the ROI (expected "uninformative"); X-linked embryos of unrecorded sex (never "carrier" or "unaffected" where a son and a daughter would differ); male embryos at a pseudo-autosomal locus (read on both copies).
 
 ### 3.3 Rare-disorder diagnostics — WGS trios (30 trios)
 - **Unit of analysis:** the **diagnostic conclusion** (causal/candidate variant(s) identified and their ACMG class) and the set of reported variants.
@@ -371,9 +371,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     together, and a short swap in a parent's phase undone where their blocks read through the
     same stretch; a relative of unknown degree coloured along the genome when it is the linked
     member's parent or child, and otherwise at the ROI where both flanks name the haplotype it
-    shares; relatives and a donor family's embryos coloured on chrX by their recorded sex (a
-    man's one X between the PARs, none passed from a man to his son); the affected parent's
-    and the index's statuses from the inheritance model.
+    shares; an aunt's or uncle's homolog read from the grandparent it came from, and unknown
+    where that one gave the parent one too and is not read; relatives and a donor family's embryos coloured on chrX by their
+    recorded sex (a man's one X between the PARs, none passed from a man to his son); the affected
+    parent's and the index's statuses from the inheritance model.
   - The mtDNA haplogroup and per-sample mitochondrial imports.
   - Conventional NIPT: a result per target by z-score and fetal-fraction concordance over ccnv's
     segments and QC, with ccnv's effective fetal fraction; no result below the fetal-fraction

@@ -17,7 +17,7 @@ import pytest
 
 from backend.app.schemas.pgt import PgtEmbryoOut, PgtIndicationOut
 from backend.app.services.family_metadata_context import FamilyMetadataContext
-from backend.tests._pgt_haplotype_pipeline import Genotypes, analysed_indication, stored_blocks
+from backend.tests._pgt_haplotype_pipeline import Genotypes, analysed_indication, pgt_context, stored_blocks
 
 MB = 1_000_000
 ROI = {"roi_query": "GENE1", "roi_label": "GENE1", "roi_source": "gene", "roi_chr": "1", "roi_start": 30_500_000,
@@ -64,27 +64,15 @@ def _context(affected: tuple[str, ...] = ("FATHER",), mother_of: dict[str, str] 
     def parent(name: str, child: str) -> dict[str, Any]:
         return {"relationship_type": "parent_child", "sample_id_a": name, "sample_id_b": child, "role_a": roles[name]}
 
-    return FamilyMetadataContext(
-        family_uuid="11111111-1111-1111-1111-111111111111",
-        family_id="FAM_PGT",
-        project_ids=["p1"],
-        sample_rows=[
-            {"sample_id": name, "role": role, "sex": {"father": "male", "mother": "female"}.get(role, "und"),
-             "clinical_status": "affected" if name in (*affected, "INDEX") else "unknown",
-             "carrier_status": "unknown", "carrier_type": None}
-            for name, role in roles.items()
-        ],
-        sample_uuid_to_name={f"u-{name}": name for name in roles},
-        sample_name_to_uuid={name: f"u-{name}" for name in roles},
-        affected_sample_names=[*affected, "INDEX"],
-        assembly_id="a1",
-        assembly_name="GRCh38",
-        relationship_rows=[
+    return pgt_context(
+        {name: (role, {"father": "male", "mother": "female"}.get(role, "und")) for name, role in roles.items()},
+        [
             *(parent("FATHER", child) for child in mother_of),
             *(parent(mother, child) for child, mother in mother_of.items()),
             parent("GRANDFATHER", "MOTHER"),
             {"relationship_type": "same_individual", "sample_id_a": "MOTHER", "sample_id_b": "MOTHER2"},
         ],
+        affected=(*affected, "INDEX"),
     )
 
 

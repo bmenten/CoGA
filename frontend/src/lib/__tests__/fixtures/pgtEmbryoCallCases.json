@@ -289,6 +289,195 @@
       }
     },
     {
+      "name": "dominant: an affected aunt with a lane nothing tells of may share either of the father's homologs, and resolves neither",
+      "inheritance_model": "AD",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "relative", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "AUNT",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hap1_lineage": "paternal", "hap2_lineage": "unknown"}
+          ]
+        },
+        {
+          "sample": "EMBRYO",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        }
+      ],
+      "model": {"mode": "dominant", "informative": false, "signatures": []},
+      "calls": {
+        "AUNT": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null},
+        "EMBRYO": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "dominant: an affected aunt told on both lanes at the region of interest, and not beside it, resolves the homolog she shares with the father",
+      "inheritance_model": "AD",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "relative", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "AUNT",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 30, "hap1": "0", "hap2": "0", "hap1_lineage": "paternal", "hap2_lineage": "unknown"},
+            {"chr": "1", "start": 30, "end": 100, "hap1": "0", "hap2": "0", "hap1_lineage": "paternal", "hap2_lineage": "untransmitted"}
+          ]
+        },
+        {
+          "sample": "EMBRYO",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        }
+      ],
+      "model": {"mode": "dominant", "informative": true, "signatures": [{"origin": "paternal", "value": "0", "kind": "dominant"}]},
+      "calls": {
+        "AUNT": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null},
+        "EMBRYO": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "dominant: the father and his affected child resolve a homolog the aunt may carry on the lane nothing tells of",
+      "inheritance_model": "AD",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "relative", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "PROBAND",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "0"}
+          ]
+        },
+        {
+          "sample": "AUNT",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hap1_lineage": "paternal", "hap2_lineage": "unknown"}
+          ]
+        },
+        {
+          "sample": "EMBRYO",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        }
+      ],
+      "model": {"mode": "dominant", "informative": true, "signatures": [{"origin": "paternal", "value": "1", "kind": "dominant"}]},
+      "calls": {
+        "AUNT": {"state": "uninformative", "roi_not_covered": true, "sex_dependent": null},
+        "EMBRYO": {"state": "unaffected_non_carrier", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "dominant: an aunt recorded as no carrier removes the homolog she is seen to carry, whatever her other lane",
+      "inheritance_model": "AD",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "relative", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier"},
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "1"}
+          ]
+        },
+        {
+          "sample": "PROBAND",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 50, "hap1": "1", "hap2": "0"},
+            {"chr": "1", "start": 51, "end": 100, "hap1": "0", "hap2": "0"}
+          ]
+        },
+        {
+          "sample": "AUNT",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "0", "hap2": "0", "hap1_lineage": "paternal", "hap2_lineage": "unknown"}
+          ]
+        },
+        {
+          "sample": "EMBRYO",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "1"}
+          ]
+        }
+      ],
+      "model": {"mode": "dominant", "informative": true, "signatures": [{"origin": "paternal", "value": "1", "kind": "dominant"}]},
+      "calls": {
+        "EMBRYO": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "recessive: a homolog an affected aunt is seen to carry is a disease haplotype, whatever her other lane",
+      "inheritance_model": "AR",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "relative", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unknown"}
+      ],
+      "samples": [
+        {
+          "sample": "PROBAND",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "?", "hap2": "0"}
+          ]
+        },
+        {
+          "sample": "AUNT",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "0", "hap1_lineage": "paternal", "hap2_lineage": "unknown"}
+          ]
+        },
+        {
+          "sample": "EMBRYO",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "0"}
+          ]
+        }
+      ],
+      "model": {"mode": "recessive", "informative": true, "signatures": [{"origin": "paternal", "value": "1", "kind": "recessive-paternal"}, {"origin": "maternal", "value": "0", "kind": "recessive-maternal"}]},
+      "calls": {
+        "EMBRYO": {"state": "affected_or_at_risk", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
       "name": "recessive: an affected relative grey on both lanes does not zero a side",
       "inheritance_model": "AR",
       "region": {"chr": "1", "start": 40, "end": 60},

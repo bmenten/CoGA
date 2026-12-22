@@ -133,7 +133,8 @@ export const BLOCKS_OUTDATED_WARNING =
 /**
  * Why the haplotype blocks read at the ROI give an uninformative embryo no call, whatever its QC
  * there, in the words the family page and the signed record share; null where they give one and
- * the QC or an unrecorded sex is in the way.
+ * the QC or an unrecorded sex is in the way. Where the disease haplotype is withheld for a
+ * member's QC, that is the reason to give (`diseaseHaplotypeWithheldWarning`), not this one.
  */
 export const noCallReason = (
   embryo: Pick<PgtEmbryoOut, 'call' | 'roi_not_covered'>,
@@ -146,7 +147,7 @@ export const noCallReason = (
     return "This embryo's haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.";
   }
   if (!indication.disease_haplotype_resolved) {
-    return 'No disease haplotype could be resolved at the ROI (uninformative markers).';
+    return 'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.';
   }
   const recessive = indication.disease_haplotypes.filter(({ kind }) => kind.startsWith('recessive-'));
   const sides = new Set(recessive.map(({ origin }) => origin));

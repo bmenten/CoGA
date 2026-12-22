@@ -20,7 +20,9 @@ the child homolog indices line up with the parents' raw homologs. Child markers
 are then mapped to displayed shades via each parent's STORED-block shade map
 (``founder_shade_map``), exactly as the lineage service colours relatives. This
 makes the markers agree with the blocks genome-wide — with no region-local
-affected-child recount, and no dependence on current affected status.
+affected-child recount, and no dependence on current affected status. With one known
+parent (a donor family) blocks and markers alike name that parent's homologs by their
+number in the file.
 
 On chrX outside the pseudo-autosomal regions of the family's assembly a male has one X.
 There a member recorded as male is read as one copy: his call written as one allele (``1``)
@@ -119,8 +121,8 @@ def compute_phased_markers(
     The shade maps come from the parents' STORED blocks, which were oriented once
     genome-wide at upload; mapping through them makes a child's markers agree with
     the parent's block shade everywhere — no region-local recount, no dependence on
-    current affected status. If a shade map is empty (parent has no stored block in
-    the region) it acts as identity (raw homolog index passes through).
+    current affected status. An empty shade map (a parent without a stored block in the
+    region, a donor family's known parent) is the identity: the raw homolog index passes through.
 
     Also returns a per-child QC summary keyed by child name: at every site where
     BOTH parents and the child carry a valid phased genotype (jointly informative),
@@ -294,12 +296,15 @@ async def _parent_block_shade_maps(
     """Build each parent's {raw_homolog_idx: displayed_shade} map from their STORED
     haplotype blocks overlapping the region, mirroring the lineage service. A parent
     with no block here (or no resolvable uuid) yields an empty map -> identity
-    orientation downstream."""
-    name_to_uuid = context.sample_name_to_uuid
-    father_uuid = name_to_uuid.get(father) if father is not None else None
-    mother_uuid = name_to_uuid.get(mother) if mother is not None else None
+    orientation downstream. So does the one known parent of a donor family: the lineage
+    service names that parent's homologs by their raw index, and the stored blocks hold the
+    parent's own alleles, which name no homolog."""
+    if father is None or mother is None or not context.assembly_name:
+        return {}, {}
+    father_uuid = context.sample_name_to_uuid.get(father)
+    mother_uuid = context.sample_name_to_uuid.get(mother)
     sample_uuids = [uuid for uuid in (father_uuid, mother_uuid) if uuid]
-    if not sample_uuids or not context.assembly_name:
+    if not sample_uuids:
         return {}, {}
     rows = await fetch_interval_track_rows(
         context.assembly_name,
@@ -315,9 +320,10 @@ async def _parent_block_shade_maps(
         segments_by_uuid.setdefault(str(row["sample_uuid"]), []).append(
             {"hap1": str(row.get("hap1") or ""), "hap2": str(row.get("hap2") or "")}
         )
-    father_shade = founder_shade_map(segments_by_uuid.get(str(father_uuid), [])) if father_uuid else {}
-    mother_shade = founder_shade_map(segments_by_uuid.get(str(mother_uuid), [])) if mother_uuid else {}
-    return father_shade, mother_shade
+    return (
+        founder_shade_map(segments_by_uuid.get(str(father_uuid), [])),
+        founder_shade_map(segments_by_uuid.get(str(mother_uuid), [])),
+    )
 
 
 async def get_family_phased_markers_response(
@@ -361,8 +367,8 @@ async def get_family_phased_markers_response(
     # a parent's founder shade. This keeps the markers in step with the blocks in
     # every sub-region — even distal to a crossover, where a region-local affected
     # recount would have flipped them — and removes any dependence on current
-    # affected status. An empty shade map (no stored block here) falls back to
-    # identity orientation inside compute_phased_markers.
+    # affected status. An empty shade map (no stored block here, or one known parent) is
+    # the identity orientation inside compute_phased_markers.
     father_shade, mother_shade = await _parent_block_shade_maps(
         context, chr=chr, father=father, mother=mother, start=int(start), end=int(end)
     )

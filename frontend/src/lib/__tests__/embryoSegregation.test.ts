@@ -107,7 +107,8 @@ describe('embryoClassificationsAt', () => {
     );
     expect(out.get('E1')).toMatchObject({
       uninformative: true,
-      noCallReason: 'No disease haplotype could be resolved at the ROI (uninformative markers).',
+      noCallReason:
+        'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.',
     });
   });
 

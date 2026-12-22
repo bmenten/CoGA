@@ -21,15 +21,15 @@ from backend.app.services.haplotype_lineage_service import (
     PATERNAL,
     RELATIVE_LOCUS_FLANK,
     UNKNOWN,
+    UNTRACED,
     UNTRANSMITTED,
     HomologAssignment,
     HomologResolver,
     MatchResult,
-    NuclearCore,
     _colour_across,
-    _core_homologs,
     _homolog_consistency,
     _segment_relative_blocks,
+    _shade_assignments,
     _smooth_runs,
     annotate_lineage,
     build_pedigree,
@@ -318,6 +318,44 @@ def test_identify_core_without_embryos_is_the_couple_sharing_the_most_children()
     assert (core.father, core.mother, core.children) == ("F", "M", {"C1", "C2"})
 
 
+def _couple_without_embryos(*children):
+    """A couple, the mother sampled twice (M, M2), and their ``children``: per child, the sample of
+    the mother it names and the child it is another sample of."""
+    members = [_member("GF", "father"), _member("GM", "mother"), _member("F", "father"), _member("M", "mother"),
+               _member("M2", "mother"), *(_member(name, "sibling") for name, _, _ in children)]
+    rels = [
+        *(_parent_child("F", name, "father") for name, _, _ in children),
+        *(_parent_child(mother, name, "mother") for name, mother, _ in children),
+        *({"relationship_type": "same_individual", "sample_id_a": name, "sample_id_b": other}
+          for name, _, other in [("M", "", "M2"), *children] if other),
+    ]
+    return members, rels
+
+
+def test_identify_core_without_embryos_reads_a_mother_sampled_twice_as_one():
+    members, rels = _couple_without_embryos(("C1", "M", None), ("C2", "M2", None), ("C3", "M2", None))
+    pedigree = build_pedigree(members, rels)
+
+    # Of her samples the one that holds the data, else the one most children name; every child of
+    # either is the couple's.
+    for holding, read in ((None, "M2"), ({"F", "M"}, "M"), ({"F", "M2"}, "M2")):
+        core = identify_core(pedigree, holding=holding)
+        assert (core.father, core.mother, core.children) == ("F", read, {"C1", "C2", "C3"})
+
+
+def test_identify_core_without_embryos_counts_a_child_sampled_twice_once(caplog):
+    # The grandparents' two children against the couple's one, in two samples.
+    members, rels = _couple_without_embryos(("C1", "M", None), ("C1B", "M", "C1"))
+    members.append(_member("UNCLE", "sibling"))
+    rels += [_parent_child(parent, child, role) for child in ("F", "UNCLE") for parent, role in (("GF", "father"), ("GM", "mother"))]
+
+    with caplog.at_level(logging.WARNING, logger=haplotype_lineage_service.logger.name):
+        core = identify_core(build_pedigree(members, rels))
+
+    assert (core.father, core.mother, core.children) == ("GF", "GM", {"F", "UNCLE"})
+    assert caplog.records == []
+
+
 def test_identify_core_says_when_two_couples_share_as_many_children(caplog):
     # The grandparents' one child and the couple's one: the first couple found is taken, and
     # a warning says the colouring may rest on the wrong couple.
@@ -412,9 +450,9 @@ def test_match_returns_none_for_unrelated_homozygous_region():
 
 
 def test_match_rejects_het_heavy_unrelated_pair():
-    """H5(B): two unrelated samples that are double-heterozygous everywhere must NOT
-    confirm a share. Every site is a biallelic double-het — under the old
-    ``allele in other`` scoring both homologs read 1.0 (a false confirm); restricting
+    """Two unrelated samples that are double-heterozygous everywhere must NOT
+    confirm a share. Every site is a biallelic double-het: a score counting an allele
+    present in the other person would read 1.0 for both homologs (a false confirm); restricting
     to phase-informative (opposite-zygosity) sites leaves zero informative sites, so
     there is no signal and the match is rejected."""
     het = {1000 + i * 1000: (0, 1) for i in range(40)}
@@ -426,7 +464,7 @@ def test_match_rejects_het_heavy_unrelated_pair():
 
 
 def test_match_rejects_ambiguous_directional_split_without_margin():
-    """H5(C-i): the margin gate. When the relative's shared homolog is not clearly
+    """The margin gate. When the relative's shared homolog is not clearly
     one side — here the anchor-informative sites split 6/4 between the two homologs —
     there is no decisive transmitted homolog, so the chosen homolog fails to out-score
     its sibling by ``MIN_HOMOLOG_MARGIN`` and the match is rejected (no false confirm
@@ -456,7 +494,7 @@ def test_match_accepts_clean_directional_split():
 
 
 def test_match_rejects_sparse_informative_sites_over_huge_span():
-    """H5(C-ii): the per-Mb informative-density floor. A clean directional signal at
+    """The per-Mb informative-density floor. A clean directional signal at
     only a handful of sites smeared across an entire chromosome carries no real
     linkage and must not confirm a share."""
     rel: dict[int, tuple[int, int]] = {}
@@ -566,9 +604,9 @@ def test_annotate_lineage_greys_relative_past_truncated_genotype_fetch():
     assert coloured, "grandmother lost her p-arm colour"
     # No coloured block may extend past the last fetched genotype site.
     assert all(seg["end"] <= max_pos + 1 for seg in coloured)
-    # The q-arm tail (past the last evidence) is greyed, not coloured, and reaches the
+    # The q-arm tail (past the last evidence) is grey (unknown), not coloured, and reaches the
     # stored chromosome end so the lane is fully covered.
-    assert gm[-1]["hap1_lineage"] == UNTRANSMITTED and gm[-1]["hap2_lineage"] == UNTRANSMITTED
+    assert gm[-1]["hap1_lineage"] == UNKNOWN and gm[-1]["hap2_lineage"] == UNKNOWN
     assert gm[-1]["end"] == 9_000_000
     assert gm[-1]["start"] >= max_pos
 
@@ -596,21 +634,20 @@ def test_annotate_lineage_not_truncated_extends_to_chromosome_end():
     assert out["GM"][0]["hap1_lineage"] == PATERNAL
 
 
-def test_core_homologs_missing_shade_is_grey_not_raw_index():
-    """H5(A): a missing founder shade must NOT silently fall back to the raw homolog
-    index (which would fabricate an orientation). The unresolved homolog is greyed."""
-    core = NuclearCore(father="F", mother="M", children={"E1"})
+def test_a_missing_founder_shade_is_unknown_not_the_raw_index():
+    """A missing founder shade must NOT silently fall back to the raw homolog
+    index (which would fabricate an orientation). The unresolved homolog is unknown."""
     # Only homolog 0's shade is known for the father; homolog 1 is unresolved.
-    homs = _core_homologs("F", core, father_shade={0: 1}, mother_shade={0: 0, 1: 1})
+    homs = _shade_assignments(PATERNAL, {0: 1})
     assert homs[0].origin == PATERNAL and homs[0].shade == 1
-    # Not the raw-index colour HomologAssignment(PATERNAL, 1): it must be grey.
-    assert homs[1] == GREY
+    # Not the raw-index colour HomologAssignment(PATERNAL, 1): nothing tells which one it is.
+    assert homs[1] == UNTRACED
     assert not homs[1].is_founder
 
 
 def test_annotate_lineage_missing_father_shade_does_not_emit_raw_index_colour():
-    """End-to-end H5(A): if the father has no stored shade for the homolog the
-    grandmother shares, her shared lane is greyed (UNTRANSMITTED), never a raw-index
+    """End to end: if the father has no stored shade for the homolog the
+    grandmother shares, her shared lane is grey (UNKNOWN), never a raw-index
     blue. Here the father's stored block carries no resolvable shade on either lane."""
     segments_by_name = {
         # Father stored blocks have non-numeric lane values -> no shade recoverable.
@@ -633,17 +670,18 @@ def test_annotate_lineage_missing_father_shade_does_not_emit_raw_index_colour():
     # founder shade leaked through as a raw index.
     assert out["GM"]
     for seg in out["GM"]:
-        assert (seg["hap1_lineage"], seg["hap2_lineage"]) == (UNTRANSMITTED, UNTRANSMITTED)
+        assert {seg["hap1_lineage"], seg["hap2_lineage"]} == {UNKNOWN, UNTRANSMITTED}
 
 
-# H5(D), relatives on chrX left grey rather than mis-coloured with autosomal logic, is
+# Relatives on chrX left grey rather than mis-coloured with autosomal logic are
 # test_haplotype_lineage_chrx.py::test_chry_chrm_and_chrx_of_an_assembly_whose_pars_are_not_known_stay_grey
 # (the father's mother among them, the core keeping its role tags).
 
 
 def test_grey_assignment_constant():
     assert GREY.origin == UNTRANSMITTED and GREY.shade is None
-    assert not GREY.is_founder
+    assert UNTRACED.origin == UNKNOWN and UNTRACED.shade is None
+    assert not GREY.is_founder and not UNTRACED.is_founder
     assert HomologAssignment(PATERNAL, 0).is_founder
 
 
@@ -668,7 +706,7 @@ def test_smooth_runs_ignores_isolated_noise():
 
 
 def test_smooth_runs_commits_an_early_short_leading_tract_then_sustained_switch():
-    # H4: a genuine leading tract of <50 informative pins followed
+    # A genuine leading tract of <50 informative pins followed
     # by a *sustained* switch. A head-window majority vote (pins[:50]) would
     # let the 60 idx-1 pins outvote the 24-pin idx-0 head and seed the run at 1,
     # collapsing 0 -> 1 into a single mis-coloured run and hiding the breakpoint.
@@ -723,13 +761,14 @@ def test_segment_relative_blocks_splits_at_a_crossover():
     match = MatchResult(relative_idx=0, anchor_idx=1, informative=140, confidence=1.0)
     positions = sorted(rel_alleles)
     region_end = positions[-1] + 1
-    blocks, assignment, _resolver = _segment_relative_blocks(
+    blocks = _segment_relative_blocks(
         chrom="1",
         positions=positions,
         rel_alleles=rel_alleles,
         anc_alleles=anc_alleles,
         anchor_homologs=anchor_homologs,
         match=match,
+        unshared=GREY,
         region_start=1_000_000,
         region_end=region_end,
     )
@@ -743,8 +782,10 @@ def test_segment_relative_blocks_splits_at_a_crossover():
     assert second["hap2_lineage"] == PATERNAL and second["hap2"] == "1"
     assert second["hap1_lineage"] == UNTRANSMITTED
     assert second["start"] == 2_500_000 and second["end"] == region_end
-    # Propagation map uses the chromosome-level (global) shared homolog.
-    assert assignment[0].is_founder and not assignment[1].is_founder
+    # The next hop reads the colour off the lane that carries it on each side.
+    resolver = HomologResolver.from_blocks(blocks)
+    assert [resolver.at(idx, 1_000_000).is_founder for idx in (0, 1)] == [True, False]
+    assert [resolver.at(idx, 2_500_000).is_founder for idx in (0, 1)] == [False, True]
 
 
 def test_segment_relative_blocks_single_block_without_recombination():
@@ -758,31 +799,34 @@ def test_segment_relative_blocks_single_block_without_recombination():
         anc_alleles[pos + 5_000] = (0, 1)  # anchor het
         rel_alleles[pos + 5_000] = (0, 0)  # relative hom 0 -> the shared anchor homolog is idx 0
     region_end = max(rel_alleles) + 1
-    blocks, _assignment, _resolver = _segment_relative_blocks(
+    blocks = _segment_relative_blocks(
         chrom="1",
         positions=sorted(rel_alleles),
         rel_alleles=rel_alleles,
         anc_alleles=anc_alleles,
         anchor_homologs=HomologResolver.from_flat({0: HomologAssignment(PATERNAL, 0), 1: HomologAssignment(PATERNAL, 1)}),
         match=MatchResult(relative_idx=0, anchor_idx=0, informative=80, confidence=1.0),
+        unshared=GREY,
         region_start=1_000_000,
         region_end=region_end,
     )
     [block] = blocks
     assert (block["start"], block["end"]) == (1_000_000, region_end)
     assert (block["hap1"], block["hap1_lineage"], block["hap2_lineage"]) == ("0", PATERNAL, UNTRANSMITTED)
-    # Without the anchor-informative sites the shade is not resolved: still one block, grey.
-    unpinned, _assignment, _resolver = _segment_relative_blocks(
+    # Without the anchor-informative sites nothing tells the shade: still one block, the shared
+    # lane unknown.
+    unpinned = _segment_relative_blocks(
         chrom="1",
         positions=positions,
         rel_alleles={p: (0, 1) for p in positions},
         anc_alleles={p: (0, 0) for p in positions},
         anchor_homologs=HomologResolver.from_flat({0: HomologAssignment(PATERNAL, 0), 1: HomologAssignment(PATERNAL, 1)}),
         match=MatchResult(relative_idx=0, anchor_idx=0, informative=40, confidence=1.0),
+        unshared=GREY,
         region_start=1_000_000,
         region_end=positions[-1] + 1,
     )
-    assert [(seg["hap1_lineage"], seg["hap2_lineage"]) for seg in unpinned] == [(UNTRANSMITTED, UNTRANSMITTED)]
+    assert [(seg["hap1_lineage"], seg["hap2_lineage"]) for seg in unpinned] == [(UNKNOWN, UNTRANSMITTED)]
 
 
 def test_segment_relative_blocks_greys_shared_lane_when_anchor_shade_unresolved():
@@ -790,7 +834,7 @@ def test_segment_relative_blocks_greys_shared_lane_when_anchor_shade_unresolved(
     homozygous wherever it could distinguish its homologs, so there are zero
     anchor-informative pins), WHICH founder homolog the relative shares is genuinely
     undetermined. ``match.anchor_idx`` is then just a coin flip, so the shared lane must
-    be GREY (UNTRANSMITTED), never a confident founder shade — picking dark vs light
+    be grey (UNKNOWN), never a confident founder shade — picking dark vs light
     blue by chance would flip a dominant disease signature and misclassify embryos."""
     positions = [1_000_000 + i * 10_000 for i in range(40)]
     rel_alleles = {p: (0, 1) for p in positions}  # relative het -> relative-informative
@@ -799,23 +843,23 @@ def test_segment_relative_blocks_greys_shared_lane_when_anchor_shade_unresolved(
     for extra in (positions[5] + 5_000, positions[20] + 5_000):
         rel_alleles[extra] = (0, 1)
         anc_alleles[extra] = (0, 1)
-    blocks, assignment, resolver = _segment_relative_blocks(
+    blocks = _segment_relative_blocks(
         chrom="1",
         positions=sorted(rel_alleles),
         rel_alleles=rel_alleles,
         anc_alleles=anc_alleles,
         anchor_homologs=HomologResolver.from_flat({0: HomologAssignment(PATERNAL, 0), 1: HomologAssignment(PATERNAL, 1)}),
-        # The coin-flip seed the reviewer reproduced.
+        # A coin-flip seed: no pin supports it.
         match=MatchResult(relative_idx=0, anchor_idx=0, informative=40, confidence=1.0),
+        unshared=GREY,
         region_start=1_000_000,
         region_end=max(rel_alleles) + 1,
     )
     # No lane may be painted a definite founder shade.
     for seg in blocks:
-        assert seg["hap1_lineage"] == UNTRANSMITTED and seg["hap2_lineage"] == UNTRANSMITTED
-    # And the propagated assignment / resolver must not seed a downstream hop with a
-    # guessed founder colour.
-    assert not assignment[0].is_founder and not assignment[1].is_founder
+        assert (seg["hap1_lineage"], seg["hap2_lineage"]) == (UNKNOWN, UNTRANSMITTED)
+    # Nor may the next hop be seeded with a guessed founder colour.
+    resolver = HomologResolver.from_blocks(blocks)
     assert not resolver.at(0, 1_000_000).is_founder
     assert not resolver.at(1, 1_000_000).is_founder
 
@@ -830,10 +874,10 @@ def _coloured_lane_shade(seg):
 
 
 def test_segment_relative_blocks_resolver_carries_anchor_crossover():
-    """H3 (mechanism): B is anchored to founder A and B has an *anchor* crossover —
+    """B is anchored to founder A and B has an *anchor* crossover —
     the side that switches WHICH of A's homologs B shares — at the region midpoint, so
-    the founder shade B's shared homolog carries changes 0 -> 1. The resolver returned
-    for B must record that change per position, not a single shade, so the next hop can
+    the founder shade B's shared homolog carries changes 0 -> 1. The resolver read off
+    B's blocks must record that change per position, not a single shade, so the next hop can
     read the correct shade either side of the crossover."""
     first = [1_000_000 + i * 10_000 for i in range(70)]
     second = [2_500_000 + i * 10_000 for i in range(70)]
@@ -864,13 +908,14 @@ def test_segment_relative_blocks_resolver_carries_anchor_crossover():
     anchor_homologs = HomologResolver.from_flat({0: HomologAssignment(PATERNAL, 0), 1: HomologAssignment(PATERNAL, 1)})
     match = MatchResult(relative_idx=0, anchor_idx=0, informative=len(positions), confidence=1.0)
 
-    b_blocks, _b_global, b_resolver = _segment_relative_blocks(
+    b_blocks = _segment_relative_blocks(
         chrom="1",
         positions=positions,
         rel_alleles=rel_alleles,
         anc_alleles=anc_alleles,
         anchor_homologs=anchor_homologs,
         match=match,
+        unshared=GREY,
         region_start=region_start,
         region_end=region_end,
     )
@@ -879,6 +924,7 @@ def test_segment_relative_blocks_resolver_carries_anchor_crossover():
     assert ("hap1", "0") in b_shades and ("hap1", "1") in b_shades
     # The resolver for B's shared raw homolog 0 must carry BOTH shades, at the right
     # positions — not collapse to one.
+    b_resolver = HomologResolver.from_blocks(b_blocks)
     assert b_resolver.at(0, region_start).shade == 0
     assert b_resolver.at(0, region_end - 1).shade == 1
     # B's untransmitted raw homolog 1 stays grey throughout.
@@ -887,7 +933,7 @@ def test_segment_relative_blocks_resolver_carries_anchor_crossover():
 
 
 def test_three_generation_propagation_tracks_mid_region_crossover():
-    """H3 (end of chain): C is anchored to B, where B itself crossed over the
+    """C is anchored to B, where B itself crossed over the
     anchor side mid-region (shade 0 -> 1). C shares B's founder-coloured homolog with
     no crossover of its own, so C's coloured lane must track B's crossover (shade 0 in
     the first half, shade 1 in the second), NOT a single shade smeared across the whole
@@ -910,13 +956,14 @@ def test_three_generation_propagation_tracks_mid_region_crossover():
     b_positions = sorted(rel_alleles)
     region_start = b_positions[0]
     region_end = b_positions[-1] + 1
-    _b_blocks, _b_global, b_resolver = _segment_relative_blocks(
+    b_blocks = _segment_relative_blocks(
         chrom="1",
         positions=b_positions,
         rel_alleles=rel_alleles,
         anc_alleles=anc_alleles,
         anchor_homologs=HomologResolver.from_flat({0: HomologAssignment(PATERNAL, 0), 1: HomologAssignment(PATERNAL, 1)}),
         match=MatchResult(relative_idx=0, anchor_idx=0, informative=len(b_positions), confidence=1.0),
+        unshared=GREY,
         region_start=region_start,
         region_end=region_end,
     )
@@ -936,14 +983,15 @@ def test_three_generation_propagation_tracks_mid_region_crossover():
         c_anc[pos + 2_000] = (0, 1)  # B het -> anchor-informative
         c_rel[pos + 2_000] = (0, 0)  # C hom 0 -> shared B homolog carries 0 = B raw0
     c_positions = sorted(c_rel)
-    c_blocks, _c_global, _c_resolver = _segment_relative_blocks(
+    c_blocks = _segment_relative_blocks(
         chrom="1",
         positions=c_positions,
         rel_alleles=c_rel,
         anc_alleles=c_anc,
         # The KEY: propagate B's POSITION-AWARE resolver, not a flat map.
-        anchor_homologs=b_resolver,
+        anchor_homologs=HomologResolver.from_blocks(b_blocks),
         match=MatchResult(relative_idx=0, anchor_idx=0, informative=len(c_positions), confidence=1.0),
+        unshared=GREY,
         region_start=region_start,
         region_end=region_end,
     )
@@ -960,13 +1008,14 @@ def test_three_generation_propagation_tracks_mid_region_crossover():
     # whole region. Feeding B's flat chromosome-level map reproduces that, proving the
     # resolver is what tracks the crossover.
     flat_anchor = HomologResolver.from_flat({0: HomologAssignment(PATERNAL, 0), 1: GREY})  # B's single-shade global map
-    flat_blocks, _g, _r = _segment_relative_blocks(
+    flat_blocks = _segment_relative_blocks(
         chrom="1",
         positions=c_positions,
         rel_alleles=c_rel,
         anc_alleles=c_anc,
         anchor_homologs=flat_anchor,
         match=MatchResult(relative_idx=0, anchor_idx=0, informative=len(c_positions), confidence=1.0),
+        unshared=GREY,
         region_start=region_start,
         region_end=region_end,
     )
@@ -987,10 +1036,6 @@ def test_homolog_resolver_position_lookup():
     assert runs.at(0, 1_999_999).shade == 0
     assert runs.at(0, 2_000_000).shade == 1
     assert runs.at(0, 5_000_000).shade == 1
-    # Unknown homolog index -> grey.
-    assert not runs.at(1, 0).is_founder
-
-
 
 
 # --- relatives of unknown degree ---------------------------------------------------

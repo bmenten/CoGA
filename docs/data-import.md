@@ -848,8 +848,9 @@ family changes, so the import of the package that lists the sample clears it.
   ([family-member-management.md](family-member-management.md#rules-checked-on-every-change)).
 - In a PGT family, two samples of one parent of the embryos, or of one child of the couple, are linked
   before the phased genotypes are imported. A link made or removed later outdates the haplotype blocks
-  ([haplotype-segregation-analysis.md](haplotype-segregation-analysis.md)) until the phased VCF is
-  uploaded again with `overwrite=true` ([single-file uploads](#6-single-file-uploads)): a package's
+  ([haplotype-segregation-analysis.md](haplotype-segregation-analysis.md), *Outdated blocks*) when it
+  changes which sample of a parent they are read from, which children in the file are the couple's (one
+  recorded under the parent's other sample), or which samples are one child. No embryo is then called until the phased VCF is uploaded again with `overwrite=true` ([single-file uploads](#6-single-file-uploads)): a package's
   `update` skips haplotypes the family already holds, and its `overwrite` makes the package's links
   the family's.
 - `update` adds the package's links that name a member it adds, and keeps the family's. A link
@@ -1787,9 +1788,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 - **The index** is every member but the couple (the embryos' parents) and the embryos who is no
   one's parent. The couple's child, as above, is the proband. Any other index is a relative,
   linked through its parents in the PED (the affected mother's sister under the mother's parents,
-  who are then in the PED too), or, when its degree is not known, through the member a
-  `related_to=` column names: `FAM001 INDEX1 0 0 2 -9 related_to=MOTHER1` links the index to the
-  mother by an unknown degree (`family.relationships.relatives`; several members separated by
+  who are then in the PED too), or through the member a `related_to=` column names, when its degree
+  is not known or the phased file does not hold both of its parents: an aunt read from one
+  grandparent does not help find a dominant disease haplotype, and linked to the mother she does.
+  `FAM001 INDEX1 0 0 2 -9 related_to=MOTHER1` links the index to the mother by an unknown degree (`family.relationships.relatives`; several members separated by
   commas). A member with `related_to=` and no `role=` is a relative in any family's PED. A
   standard PED has no column for such a link, and tools that read only the first six columns
   ignore it.

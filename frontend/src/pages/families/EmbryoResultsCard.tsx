@@ -102,7 +102,7 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           ⚠ sex unknown
         </InfoTip>
       )}
-      {embryoClass.noCallReason && !embryoClass.recombinationNearRoi && !explained && (
+      {embryoClass.noCallReason && !explained && (
         <InfoTip className="segregation-warning" label={embryoClass.noCallReason}>
           ⚠ uninformative
         </InfoTip>

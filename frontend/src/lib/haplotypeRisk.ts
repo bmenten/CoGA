@@ -16,7 +16,7 @@ export type HaplotypeRiskState = 'affected_or_at_risk' | 'carrier' | 'unaffected
  * overrides the role-based origin inference below — essential for relatives
  * (e.g. a grandparent) whose flat role does not encode their place in the
  * pedigree. ``untransmitted``/``unknown`` lanes carry no founder identity and are
- * rendered grey.
+ * rendered grey: the first holds none of the parents' homologs, the second may hold any.
  */
 export type HaplotypeLineage = 'paternal' | 'maternal' | 'untransmitted' | 'unknown';
 
@@ -242,6 +242,24 @@ const homologsInRegion = (
   return homologs;
 };
 
+/**
+ * Whether a lane of the member's blocks over the region is of unknown lineage: it may hold any
+ * homolog of the parents, so what the member does not carry there cannot be said (an aunt read
+ * from one grandparent). An untransmitted lane is told: it holds none of theirs.
+ */
+const hasUnknownLane = (
+  member: HaplotypeMemberLike,
+  segmentsBySample: Map<string, HaplotypeSegmentLike[]>,
+  region: HaplotypeRiskRegion,
+): boolean =>
+  (segmentsBySample.get(member.sample_id) || []).some(
+    (segment) =>
+      segmentOverlapsRegion(segment, region) &&
+      getRenderableHaplotypeLanes(member, segment, region.chr || segment.chr).some(
+        (lane) => laneLineage(segment, lane) === 'unknown',
+      ),
+  );
+
 const carriedSignatureKeysForMember = (
   member: HaplotypeMemberLike,
   segmentsBySample: Map<string, HaplotypeSegmentLike[]>,
@@ -338,8 +356,12 @@ const inferDominantSignature = (
     (member) =>
       isAffectedMember(member) || (isCarrierStatus(member.carrier_status) && member.carrier_type === 'obligate'),
   );
+  // The haplotype is on one of a member's two homologs: a member with a lane nothing tells of may
+  // carry it there, and rules out none of the others' homologs.
   const contributing = informativeMembers.filter(
-    (member) => carriedSignatureKeysForMember(member, segmentsBySample, region).size > 0,
+    (member) =>
+      carriedSignatureKeysForMember(member, segmentsBySample, region).size > 0 &&
+      !hasUnknownLane(member, segmentsBySample, region),
   );
   const distinctPersons = new Set(contributing.map((member) => member.person_id || member.sample_id));
   if (distinctPersons.size < 2) return [];
@@ -469,9 +491,10 @@ export interface HaplotypeRiskAssessment {
  * A positive call needs the risk haplotype seen anywhere in the region; that stays the
  * conservative direction. A negative call needs more than not finding it. Unaffected, and the
  * clear side of a Carrier call, rest on the member's own haplotype: a homolog of that
- * parental side seen at every position of the region. No block over the region, a block over
- * only part of it, a grey lane or an unconfirmed homolog is missing data (the member may
- * carry the risk haplotype there), so the call is uninformative. The sides a call needs are
+ * parental side seen at every position of the region, and no lane of unknown lineage there. No
+ * block over the region, a block over only part of it, a grey lane or an unconfirmed homolog is
+ * missing data (the member may carry the risk haplotype there), so the call is uninformative.
+ * The sides a call needs are
  * those a risk haplotype was resolved on; a male is called on his one X where all his blocks
  * over the region are one-copy (outside the PARs), since a son cannot inherit his father's X.
  * In a PAR he has both copies and is called like any other member.
@@ -520,6 +543,7 @@ export const assessSampleHaplotypeRisk = ({
     model.signatures.some((signature) => signature.kind === kind && carried.has(signatureKey(signature)));
   // The call, when the member's haplotype covers the region on every one of these sides.
   const clearOn = (sides: HaplotypeOrigin[], state: HaplotypeRiskState): HaplotypeRiskAssessment =>
+    !hasUnknownLane(member, segmentsBySample, region) &&
     sides.every((side) => coversRegionOnSide(homologs, region, side))
       ? call(state)
       : { state: 'uninformative', roiNotCovered: true, sexDependent: null };

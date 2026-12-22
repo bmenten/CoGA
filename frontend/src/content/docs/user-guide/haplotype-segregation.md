@@ -5,7 +5,9 @@ disease allele, and calls each embryo from it.
 ### What the family needs
 
 - Phased imputed genotypes (GLIMPSE2) for the couple, the embryos and the relatives you want coloured.
-- A correct pedigree, including the grandparents, who anchor the disease haplotype.
+- A correct pedigree, including the grandparents, who anchor the disease haplotype. An affected aunt or
+  uncle helps find a dominant one when both grandparents are in the phased file, or when linked as
+  **Related to** the parent instead of under a grandparent.
 - Every member's sex, recorded before the phased genotypes are imported. On chrX a man has one X
   outside the pseudo-autosomal regions, and the haplotypes there are built with the sexes recorded
   at the import.

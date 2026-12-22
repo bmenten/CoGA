@@ -98,7 +98,7 @@ a row per sample. The samples of one person must agree on sex, affected and carr
 and are never also each other's relatives: a link, an edit or a package import that makes them differ
 is refused, and so is a father or mother role that the sex recorded on another of the person's samples
 contradicts. In a PGT family, link two samples of one parent, or of one child of the couple, before the
-phased genotypes are imported: a link made or removed afterwards leaves every embryo *Uninformative*
+phased genotypes are imported: a link made or removed afterwards can leave every embryo *Uninformative*
 until an administrator uploads them again.
 
 **Tissue** is the tissue a sample's DNA was taken from, from a fixed list, and is always optional. A

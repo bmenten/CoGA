@@ -46,6 +46,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
+| CLIN-85 | P2 | Call no embryo clear of a parent's homolog that the recorded statuses say may carry the disease: an affected father with a carrier mother (X-linked recessive), an affected parent (recessive), related parents, a child recorded with one parent | developer, owner, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Confirm against Riggs et al. 2020 whether CNV scoring caps section totals | QA | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -66,11 +67,11 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
 
@@ -144,8 +145,20 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 - Gate: an embryo more than 10 % off one homolog, or more than 10 % of its markers within 250 kb of the ROI off its block, over at least 20 markers, is uninformative. So is one without a single marker over the ROI ± 1 Mb on a side its call reads (on a father's one X, without an informative site). A child the disease haplotype is read from that fails one of these leaves the indication without one.
 - A chromosome's end is left unread where at least 6 more of its sites name the other homolog than the end's own (`UNREAD_END_MIN_SITES`).
 - A switch in a block counts as 100 disagreeing sites (`SWITCH_PENALTY`, calibrated on two families' embryos), and a short swap in a parent's phase is read where, in all of three children or all but one of four or more, at least 20 more sites name the other homolog than the block's (`PHASE_SWAP_MIN_SITES`, checked on nine families).
+- A relative's colours, and the blocks of the embryos of a family with one known parent, switch only after 50 markers over 500 kb on the other homolog (`LINEAGE_SWITCH_MIN_MARKERS`, `LINEAGE_SWITCH_MIN_SPAN`). In simulated one-parent families with a crossover near the ROI in 40 % of the gametes, some crossovers within 700 kb of the ROI were not read, and the embryo's call was wrong without a warning: about 1 in 8 with a site every 10 kb, fewer than 1 in 100 with one every 3 to 5 kb, none with one every 2 kb or denser. A crossover near a chromosome's end can be missed the same way. Fewer than 20 markers near the ROI that nearly all disagree with the block pass the gate. Set the site density a file needs, or read these blocks as the couples' children's are (`haplotype_segmentation.homolog_segments`).
+- The genome overview reads a one-parent family's child over the whole chromosome, and leaves it grey where its own phase switches and the parent's crossovers spread the match over both homologs; the family page reads the ROI's window and calls it.
+- A stretch of a few sites without a marker, between two switches of an affected relative inside the ROI, makes that relative uncounted under a dominant model.
 - At exactly 2 % the Sample QC warns and the haplotype track does not.
 - Validate with an X-linked locus, trisomies of the ROI chromosome, mosaics and an ROI near a chromosome's end.
+
+### CLIN-85 · What a PGT call takes a parent's homolog for
+
+A call reads a homolog that is not the disease haplotype as clear, also where the recorded statuses or the pedigree say it may not be:
+
+- **X-linked recessive, an affected father and a carrier mother.** The haplotype is found on the father's X alone. An affected son, who has only his mother's X, is then called unaffected, and a daughter with both disease haplotypes a carrier.
+- **Recessive, an affected parent.** Both homologs of that parent carry the disease, and one is found. An embryo with the other one and the other parent's disease haplotype is called a carrier.
+- **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded.
+- **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 
