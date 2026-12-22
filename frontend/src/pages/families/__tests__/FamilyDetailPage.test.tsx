@@ -79,6 +79,7 @@ vi.mock('../../../lib/api', () => ({
               end: 43125482,
             }),
             indications_version: 'v1',
+            case_version: 'case-v1',
           },
         });
       }
@@ -317,7 +318,7 @@ describe('FamilyDetailPage', () => {
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(
         '/families/F1/metadata',
-        expect.objectContaining({ status_key: 'solved' }),
+        { status_key: 'solved', case_version: 'case-v1' },
       ),
     );
   });
@@ -361,7 +362,9 @@ describe('FamilyDetailPage', () => {
     expect(api.put).not.toHaveBeenCalled();
 
     fireEvent.change(assigned, { target: { value: 'u2' } });
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/families/F1/metadata', { assigned_to: 'u2' }));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/families/F1/metadata', { assigned_to: 'u2', case_version: 'case-v1' }),
+    );
   });
 
   it('says why the server refused an assignee, and keeps the stored one', async () => {

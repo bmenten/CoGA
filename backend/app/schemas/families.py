@@ -170,6 +170,14 @@ def indications_version(indications: Sequence[FamilyIndicationOut]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def case_version(status_key: str | None, assigned_to_id: str | None, reviewed_by_id: str | None) -> str:
+    """The version of a family's case as it is read: the SHA-256 of its status key and the ids of
+    its assignee and reviewer. A status given another label, or a user another name, leaves it as
+    it is."""
+    payload = json.dumps([status_key, assigned_to_id, reviewed_by_id])
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
 class FamilyStatusRef(BaseModel):
     """Compact status reference embedded in a family record."""
 
@@ -265,6 +273,17 @@ class FamilyOut(ApiDocumentModel):
         """The version of ``indications`` an indication save names (``FamilyIndicationsUpdate``)."""
         return indications_version(self.indications)
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def case_version(self) -> str:
+        """The version of the case (``status``, ``assigned_to``, ``reviewed_by``) a save of one of
+        them names (``FamilyMetadataUpdate``)."""
+        return case_version(
+            self.status.key if self.status else None,
+            self.assigned_to.id if self.assigned_to else None,
+            self.reviewed_by.id if self.reviewed_by else None,
+        )
+
 
 # The orders the family catalogue lists families in (``GET /families``): by family ID, by the
 # date the family was added, or by its number of samples; family ID breaks every tie.
@@ -309,15 +328,19 @@ class FamilyCatalogFiltersOut(BaseModel):
 
 
 class FamilyMetadataUpdate(BaseModel):
-    """Partial update of a family's workflow metadata.
+    """Partial update of a family's case: its status, assignee and reviewer.
 
     Only the fields actually present in the request body are applied (tracked
     via ``model_fields_set``); a field sent explicitly as ``null`` clears it.
+    ``case_version``: the version of the case the change was made from
+    (``FamilyOut.case_version``); a save made from another is refused, so that it never
+    replaces what another save changed since.
     """
 
     status_key: Optional[str] = None
     assigned_to: Optional[ApiId] = None
     reviewed_by: Optional[ApiId] = None
+    case_version: str = Field(min_length=1, max_length=64)
 
 
 class FamilyStatusOut(BaseModel):
