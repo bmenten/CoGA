@@ -1,7 +1,12 @@
 import { Link } from 'react-router';
 
 import { STRENGTH_LABELS, type AcmgStrength } from '../../lib/acmg';
-import type { EarlierClassificationOut, EarlierClassificationsOut } from '../../lib/apiSchema.generated';
+import type {
+  EarlierClassificationOut,
+  EarlierClassificationsOut,
+  EarlierSvCallOut,
+} from '../../lib/apiSchema.generated';
+import { formatCnvPoints } from '../../lib/cnvAcmg';
 import { analysisLabel } from '../../lib/familyAnalyses';
 import { formatDate } from '../../lib/format';
 import { raw, routePath } from '../../lib/routePath';
@@ -23,6 +28,16 @@ const signedWords = ({ signed, classification }: EarlierClassificationOut): stri
     : `changed since ${version} as ${signed.classification ?? 'not classified'}`;
 };
 
+/** The accepted criteria: a small variant's with their strength, an SV's with their points. */
+const criteriaWords = ({ criteria, cnv_criteria }: EarlierClassificationOut): string =>
+  [
+    ...criteria.map(({ code, strength }) => `${code} ${STRENGTH_LABELS[strength as AcmgStrength]}`),
+    ...cnv_criteria.map(({ code, points }) => `${code} ${formatCnvPoints(points ?? 0)}`),
+  ].join(', ');
+
+const svCallWords = ({ type, chr, start, end }: EarlierSvCallOut): string =>
+  `${type} ${chr}:${start.toLocaleString()}-${end.toLocaleString()}`;
+
 const EarlierReview = ({ review }: { review: EarlierClassificationOut }) => (
   <li>
     <span className="earlier-classes-head">
@@ -39,17 +54,12 @@ const EarlierReview = ({ review }: { review: EarlierClassificationOut }) => (
         {review.family_id}
       </Link>
       {review.analysis ? <span>{analysisLabel(review.analysis)}</span> : null}
+      {review.sv_call ? <span className="table-mono">{svCallWords(review.sv_call)}</span> : null}
       <span className="table-subtle">
         {formatDate(review.classified_at)} · {signedWords(review)}
       </span>
     </span>
-    {review.criteria.length ? (
-      <span className="earlier-classes-criteria">
-        {review.criteria
-          .map((criterion) => `${criterion.code} ${STRENGTH_LABELS[criterion.strength as AcmgStrength]}`)
-          .join(', ')}
-      </span>
-    ) : null}
+    {criteriaWords(review) ? <span className="earlier-classes-criteria">{criteriaWords(review)}</span> : null}
     {review.note ? <span className="variant-card-review-note">{review.note}</span> : null}
   </li>
 );
@@ -57,8 +67,8 @@ const EarlierReview = ({ review }: { review: EarlierClassificationOut }) => (
 /**
  * How CoGA's other reviews classify the variant: the classes with how many reviews give each,
  * and, opened, the newest reviews with their family, date, criteria, note and whether the class
- * is signed. Only families the reader may open are in it (earlier_classifications.py). Nothing
- * for a variant no other review classifies.
+ * is signed; for an SV, where the other family's call lies too. Only families the reader may open
+ * are in it (earlier_classifications.py). Nothing for a variant no other review classifies.
  */
 export default function EarlierClassifications({
   earlier,
@@ -79,7 +89,7 @@ export default function EarlierClassifications({
       </summary>
       <ul>
         {earlier.reviews.map((review) => (
-          <EarlierReview key={`${review.family_id}:${review.analysis ?? ''}`} review={review} />
+          <EarlierReview key={review.id} review={review} />
         ))}
       </ul>
       {total > earlier.reviews.length ? (

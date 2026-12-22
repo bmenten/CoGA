@@ -106,6 +106,7 @@ def _no_other_review_classifies_a_variant(monkeypatch: pytest.MonkeyPatch) -> No
         return {}
 
     patch_family_variant_name(monkeypatch, "earlier_small_variant_classifications", none)
+    patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", none)
 
 
 def _inheritance_filter_records(

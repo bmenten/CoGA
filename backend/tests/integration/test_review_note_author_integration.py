@@ -90,6 +90,7 @@ def test_the_note_keeps_its_writer_through_another_reviewer_s_save() -> None:
                 family_id="FAM",
                 project_ids=[],
                 assembly_name=None,
+                assembly_id=None,
                 scope=AnalysisScope(),
             )
 

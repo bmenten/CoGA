@@ -342,6 +342,7 @@ pull request updates this list only when it adds clinical behaviour that no area
     server refuses both; PM1 and PP3 together at most Strong.
   - The classes other reviews in CoGA give a small variant: the same alleles found across
     families, only of the reader's projects, and their variant-level criteria offered unchecked.
+    The same for an SV, found by the overlap rule of the *In CoGA* count.
   - Classifications that reopen with their saved criteria; CNV classifications preserved by
     review edits.
   - The prioritised ranking and its cache keys.

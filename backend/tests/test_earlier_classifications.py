@@ -48,11 +48,11 @@ def test_a_variant_is_found_by_its_alleles_however_its_id_writes_them(variant_id
 
 def _review(number: int, label: str, *, days: int) -> OtherReview:
     return OtherReview(
-        review_id=f"review-{number}",
         family_uuid=f"family-{number}",
         variant_id="1-100-A-G",
         analysis="",
         out=EarlierClassificationOut(
+            id=f"review-{number}",
             family_id=f"FAM{number}",
             project_id="project",
             classification=label,
@@ -69,7 +69,7 @@ def test_the_newest_reviews_are_listed_with_at_least_one_of_each_class() -> None
     listed = earlier._listed(reviews)
 
     assert len(listed) == LISTED_REVIEWS
-    assert [review.review_id for review in listed] == [
+    assert [review.out.id for review in listed] == [
         *(f"review-{number}" for number in range(LISTED_REVIEWS - 2)),
         "review-12",
         "review-13",
@@ -121,23 +121,23 @@ def _row(**values: Any) -> dict[str, Any]:
     ],
 )
 def test_a_review_was_classified_when_it_was_given_its_class(values: dict[str, Any], classified_at: datetime) -> None:
-    review = earlier._other_review(_row(**values))
+    review = earlier.other_review(_row(**values))
     assert review is not None
     assert (review.out.classification, review.out.classified_at) == (LP, classified_at)
 
 
 def test_a_review_with_no_class_says_nothing() -> None:
-    assert earlier._other_review(_row(tags=["report"], note="seen")) is None
+    assert earlier.other_review(_row(tags=["report"], note="seen")) is None
 
 
-def _difference(monkeypatch: pytest.MonkeyPatch, others: list[OtherReview], **values: Any) -> ClassDifference | None:
+def _difference(others: list[OtherReview], **values: Any) -> ClassDifference | None:
     async def read(_session, *, context, variant_ids):
         return {variant_id: others for variant_id in variant_ids}
 
-    monkeypatch.setattr(earlier, "other_small_variant_reviews", read)
     save = {"before": None, "shown": VUS, "reason": None, **values}
     return asyncio.run(
-        earlier.small_variant_class_difference(
+        earlier.class_difference(
+            read,
             None,  # type: ignore[arg-type]
             context=None,  # type: ignore[arg-type]
             variant_id="1-100-A-G",
@@ -146,22 +146,23 @@ def _difference(monkeypatch: pytest.MonkeyPatch, others: list[OtherReview], **va
     )
 
 
-def test_a_save_is_compared_with_the_other_reviews_when_it_changes_the_class(monkeypatch) -> None:
+def test_a_save_is_compared_with_the_other_reviews_when_it_changes_the_class() -> None:
     others = [_review(1, P, days=0), _review(2, VUS, days=0), _review(3, LP, days=0)]
 
-    assert _difference(monkeypatch, others, reason="  New functional data.  ") == ClassDifference(
+    assert _difference(others, reason="  New functional data.  ") == ClassDifference(
         ("review-1", "review-3"), "New functional data."
     )
     # Never refused for want of a reason.
-    assert _difference(monkeypatch, others, reason=" ") == ClassDifference(("review-1", "review-3"), None)
+    assert _difference(others, reason=" ") == ClassDifference(("review-1", "review-3"), None)
     # The class of every other review, no class, and the class the review had already.
-    assert _difference(monkeypatch, others[1:2]) is None
-    assert _difference(monkeypatch, [], reason="x") is None
-    assert _difference(monkeypatch, others, shown=None) is None
-    assert _difference(monkeypatch, others, before=VUS) is None
+    assert _difference(others[1:2]) is None
+    assert _difference([], reason="x") is None
+    assert _difference(others, shown=None) is None
+    assert _difference(others, before=VUS) is None
 
 
-def test_the_audit_trail_keeps_the_reason_with_the_change_of_class(monkeypatch) -> None:
+@pytest.mark.parametrize("record_changes", ["record_review_changes", "record_structural_review_changes"])
+def test_the_audit_trail_keeps_the_reason_with_the_change_of_class(monkeypatch, record_changes: str) -> None:
     written: list[dict[str, Any]] = []
 
     async def record(_session, **event: Any) -> None:
@@ -172,14 +173,14 @@ def test_the_audit_trail_keeps_the_reason_with_the_change_of_class(monkeypatch) 
     def save(difference: ClassDifference | None) -> list[dict[str, Any]]:
         written.clear()
         asyncio.run(
-            clinical_audit_service.record_review_changes(
+            getattr(clinical_audit_service, record_changes)(
                 None,  # type: ignore[arg-type]
                 family_uuid="family-uuid",
                 family_identifier="FAM1",
                 variant_id="1-100-A-G",
                 user=SimpleNamespace(id=None, username="analyst", email=None),  # type: ignore[arg-type]
                 existing=None,
-                new_state={"acmg_class": "acmg_class_3", "note": "Seen again."},
+                new_state={"classification": VUS, "note": "Seen again."},
                 analysis="wgs",
                 class_difference=difference,
             )
@@ -190,15 +191,16 @@ def test_the_audit_trail_keeps_the_reason_with_the_change_of_class(monkeypatch) 
     assert classified["action"] == "classification"
     assert classified["summary"].endswith("; differs from an earlier class in CoGA, reason: New functional data.")
     # The other reviews by their row alone: the trail is read by who may not open their families.
-    assert classified["metadata"] == {
-        "analysis": "wgs",
-        "class_difference": {"review_ids": ["review-1"], "reason": "New functional data."},
+    assert classified["metadata"].pop("class_difference") == {
+        "review_ids": ["review-1"],
+        "reason": "New functional data.",
     }
-    assert noted["metadata"] == {"analysis": "wgs"}
+    assert classified["metadata"] == noted["metadata"]
+    assert noted["metadata"]["analysis"] == "wgs"
 
     classified, _noted = save(ClassDifference(("review-1",), None))
     assert classified["summary"].endswith("; differs from an earlier class in CoGA, no reason given")
 
     classified, _noted = save(None)
     assert "earlier class" not in classified["summary"]
-    assert classified["metadata"] == {"analysis": "wgs"}
+    assert "class_difference" not in classified["metadata"]

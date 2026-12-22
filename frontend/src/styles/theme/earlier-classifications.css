@@ -3,6 +3,7 @@
    (ClassDifferenceReason). */
 .earlier-classes {
   font-size: var(--fs-xs);
+  white-space: normal;
 }
 
 .earlier-classes summary {

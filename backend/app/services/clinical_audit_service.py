@@ -599,7 +599,7 @@ REVIEW_ANALYSIS_KEY = "analysis"
 @dataclass(frozen=True, slots=True)
 class ClassDifference:
     """A save's new class differs from the one other reviews in CoGA give the variant
-    (``earlier_classifications.small_variant_class_difference``): those reviews, by their row's ID, and the
+    (``earlier_classifications.class_difference``): those reviews, by their row's ID, and the
     reason the reviewer gave, None for a save that gave none."""
 
     review_ids: tuple[str, ...]
@@ -664,17 +664,18 @@ async def record_structural_review_changes(
     existing: dict[str, Any] | None,
     new_state: dict[str, Any] | None,
     analysis: str,
+    class_difference: ClassDifference | None = None,
 ) -> None:
     """Record the clinical audit events for a structural-variant (SV / CNV) review save.
 
     On the family's one chain, like the small-variant events; each is marked
     ``metadata.modality = "sv"`` so an SV id is never read as a small-variant id, and names the
-    analysis whose review it is (``metadata.analysis``). ``new_state`` None records the
-    deletion of the review.
+    analysis whose review it is (``metadata.analysis``), the class's event with
+    ``class_difference``. ``new_state`` None records the deletion of the review.
     """
     await _record_review_events(
         session,
-        diff_structural_review_changes(existing, new_state),
+        _with_class_difference(diff_structural_review_changes(existing, new_state), class_difference),
         family_uuid=family_uuid,
         family_identifier=family_identifier,
         variant_id=variant_id,

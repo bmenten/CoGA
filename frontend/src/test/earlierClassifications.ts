@@ -4,6 +4,7 @@ import type { EarlierClassificationOut, EarlierClassificationsOut } from '../lib
 export const earlierClassification = (
   overrides: Partial<EarlierClassificationOut> = {},
 ): EarlierClassificationOut => ({
+  id: `review-${overrides.family_id ?? 'FAM2'}-${overrides.analysis ?? ''}`,
   family_id: 'FAM2',
   project_id: 'project-2',
   analysis: null,
@@ -11,6 +12,8 @@ export const earlierClassification = (
   classified_at: '2026-11-05T09:00:00Z',
   point_total: null,
   criteria: [],
+  cnv_criteria: [],
+  sv_call: null,
   note: null,
   signed: null,
   ...overrides,

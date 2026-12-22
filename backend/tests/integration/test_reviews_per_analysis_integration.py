@@ -274,6 +274,7 @@ def test_an_sv_review_is_saved_and_read_per_analysis() -> None:
                     family_id=label,
                     project_ids=[],
                     assembly_name=None,
+                    assembly_id=None,
                     scope=AnalysisScope(analysis=analysis, held=held),
                 )
                 async with sm() as s:

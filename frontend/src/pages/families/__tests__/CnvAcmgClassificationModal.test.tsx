@@ -11,6 +11,8 @@ import { CNV_GAIN_CRITERIA, CNV_LOSS_CRITERIA, type CnvCriterionDef } from '../.
 import CnvAcmgClassificationModal from '../CnvAcmgClassificationModal';
 import { FamilyReadOnlyContext } from '../../../lib/familyAccess';
 import type { StructuralVariant, StructuralVariantReviewSavePayload } from '../structuralVariantSearch';
+import { MemoryRouter } from 'react-router';
+import { earlierClassification, earlierClassifications } from '../../../test/earlierClassifications';
 import { review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 
 const variant: StructuralVariant = structuralVariant({
@@ -710,5 +712,38 @@ describe('CnvAcmgClassificationModal for a reader', () => {
     fireEvent.click(save);
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole('note')).toHaveTextContent(/you are a reader in this family/);
+  });
+
+  it('shows how other reviews classify the SV and asks why a class differs, without requiring it', async () => {
+    const onSave = vi.fn<(payload: StructuralVariantReviewSavePayload) => Promise<void>>(async () => undefined);
+    const seen: StructuralVariant = {
+      ...variant,
+      earlier_classifications: earlierClassifications(
+        earlierClassification({
+          classification: 'Pathogenic - class 5',
+          point_total: 1,
+          cnv_criteria: [{ code: '2A', points: 1, accepted: true, auto_suggested: false }],
+          sv_call: { type: 'DEL', chr: '1', start: 2000, end: 1990000 },
+        }),
+      ),
+    };
+    render(
+      <MemoryRouter>
+        <CnvAcmgClassificationModal variant={seen} onClose={vi.fn()} onSave={onSave} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('DEL 1:2,000-1,990,000')).toBeInTheDocument();
+    expect(screen.getByText('2A +1.00')).toBeInTheDocument();
+    // No criterion of the other review is taken over.
+    expect(criterionBox('2A')).not.toBeChecked();
+
+    await userEvent.type(screen.getByRole('textbox', { name: /Why does it differ\?/ }), 'Half of the region only.');
+    await userEvent.click(screen.getByRole('button', { name: 'Save classification' }));
+    expect(onSave.mock.calls[0][0].class_difference_reason).toBe('Half of the region only.');
+
+    // The other review's class: nothing to explain.
+    await userEvent.click(criterionBox('2A'));
+    expect(screen.queryByRole('textbox', { name: /Why does it differ\?/ })).not.toBeInTheDocument();
   });
 });

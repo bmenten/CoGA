@@ -998,6 +998,7 @@ export interface EarlierClassCountOut {
  * review in another of its analyses.
  */
 export interface EarlierClassificationOut {
+  id: string;
   family_id: string;
   project_id: string;
   analysis: string | null;
@@ -1005,6 +1006,8 @@ export interface EarlierClassificationOut {
   classified_at: string;
   point_total: number | null;
   criteria: AcmgCriterionSelection[];
+  cnv_criteria: CnvAcmgCriterion[];
+  sv_call: EarlierSvCallOut | null;
   note: string | null;
   signed: SignedClassificationOut | null;
 }
@@ -1016,6 +1019,18 @@ export interface EarlierClassificationOut {
 export interface EarlierClassificationsOut {
   classes: EarlierClassCountOut[];
   reviews: EarlierClassificationOut[];
+}
+
+/**
+ * The SV another review classifies, where its own family's call lies: the same SV by its
+ * overlap (``sv_cohort_recurrence``), so not always on the same bases. ``type`` is without a
+ * subtype.
+ */
+export interface EarlierSvCallOut {
+  type: string;
+  chr: string;
+  start: number;
+  end: number;
 }
 
 /**

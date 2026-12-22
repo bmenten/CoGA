@@ -45,15 +45,19 @@ structural-variant cards fold alike; a folded SV card shows its locus and caller
 
 ### Classified before in CoGA
 
-A small variant that another review in CoGA classifies says so on its card, in the review dialog and in
-the ACMG dialog: each class, with how many reviews give it. Open the line to see the newest of them, with
+A variant that another review in CoGA classifies says so on its card (an SV also in the table, under *In
+CoGA*), in the review dialog and in the ACMG or CNV dialog: each class, with how many reviews give it. Open the line to see the newest of them, with
 the family, the date, the points, the criteria, the note, and whether the class is signed. *Changed since
 signed* means that the review has another class now than its latest signed version.
 
 - It counts the reviews of the families in your own projects on the same reference assembly, and those
   you made of this family in another of its analyses. A review in a project you cannot open is not shown
   and not mentioned, so a variant without the line can still be classified elsewhere in the laboratory.
-- The variant is found by its alleles, also when the other VCF writes them in another form.
+- A small variant is found by its alleles, also when the other VCF writes them in another form.
+- An SV is found by the rule that counts its families *In CoGA*: the same kind, overlapping by at least
+  80 % of the longer one, or for an insertion or breakend within 1 kb. Each review shows where its own
+  family's call lies: compare the two, since a class can rest on a gene only one of them covers. SVs that
+  only an embryo carries are left out.
 - Another family's class is not evidence of its own: read why it was given before you rely on it.
 - When you give the variant another class than one of those reviews, the dialog shows the difference and
   asks for a short reason. The reason goes to the clinical audit trail with your classification. You can

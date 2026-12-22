@@ -27,6 +27,8 @@ from .analysis_reviews import (
 )
 from .analysis_scope import AnalysisScope
 from .clinical_audit_service import record_structural_review_changes
+from .earlier_classifications import class_difference
+from .earlier_sv_classifications import other_structural_variant_reviews
 from .family_metadata_context import FamilyMetadataContext
 from .access_control import CurrentUser, RecordNotVisible
 from .review_pg_utils import (
@@ -40,10 +42,11 @@ from .review_pg_utils import (
     _merge_tag_metadata,
     _note_authorship,
     _normalize_tags,
-    _read_stored_classification,
+    _deserialize_cnv_acmg,
     _stored_classification,
     ReviewFilter,
     ReviewReading,
+    review_class_label,
     summarize_reviews,
 )
 from .small_variant_review_tags import list_small_variant_tag_definitions
@@ -122,11 +125,6 @@ def _normalize_cnv_acmg_payload(
         "classification": class_label,
     }
     return blob, point_total, class_key
-
-
-def _deserialize_cnv_acmg(value: Any) -> CnvAcmgClassificationPayload | None:
-    """The stored CNV classification, or None (see ``_read_stored_classification``)."""
-    return _read_stored_classification(value, CnvAcmgClassificationPayload, "CNV classification")
 
 
 def _serialize_review(document: dict[str, Any]) -> SmallVariantReviewOut:
@@ -454,11 +452,21 @@ async def upsert_structural_variant_review(
     # Taken under the lock, after the reads: a review this save writes is never stamped
     # earlier than the version it replaces (the review read, and the row written).
     now = _save_time(existing, reviews.own)
+    difference = await class_difference(
+        other_structural_variant_reviews,
+        session,
+        context=context,
+        variant_id=normalized_variant_id,
+        before=review_class_label((existing or {}).get("classification"), (existing or {}).get("tags")),
+        shown=review_class_label(normalized_classification, normalized_tags),
+        reason=payload.class_difference_reason,
+    )
 
     async def _audit(new_state: dict[str, Any] | None) -> None:
         # The before -> after of this save in the immutable clinical audit trail, on the
         # family's hash chain and in this save's transaction, as for small variants, naming
-        # the analysis whose review it is.
+        # the analysis whose review it is, and a new class that differs from the one CoGA's
+        # other reviews of the SV show, with the reviewer's reason.
         await record_structural_review_changes(
             session,
             family_uuid=context.family_uuid,
@@ -468,6 +476,7 @@ async def upsert_structural_variant_review(
             existing=existing,
             new_state=new_state,
             analysis=scope.review_analysis,
+            class_difference=difference,
         )
 
     if (

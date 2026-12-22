@@ -217,6 +217,7 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", _nothing)
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     place_svs_in_genes(
@@ -329,6 +330,7 @@ async def test_a_track_reads_the_copy_change_of_its_own_samples_call(
     patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: True)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", _nothing)
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _nothing)
