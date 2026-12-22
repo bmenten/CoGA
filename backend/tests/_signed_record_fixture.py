@@ -442,6 +442,7 @@ _PGT = {
             "region_of_interest": {"query": "CFTR", "label": "CFTR", "source": "gene", "chrom": "7", "start": 117480025, "end": 117668665},
             "window": {"chrom": "7", "start": 116480025, "end": 118668665},
             "inheritance_model": "AR",
+            "clear_donor": None,
             "members": [
                 {
                     "sample": "EMB1",
@@ -836,6 +837,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "roi_query": "CFTR",
                 "roi": {"label": "CFTR", "chrom": "7", "start": 117480025, "end": 117668665},
                 "inheritance_model": "AR",
+                "clear_donor": None,
                 "members": [
                     {
                         "sample_id": "PROBAND",
@@ -846,7 +848,14 @@ SNAPSHOT_BODY: dict[str, Any] = {
                     }
                 ],
             },
-            {"label": "Unnamed region", "roi_query": None, "roi": None, "inheritance_model": None, "members": []},
+            {
+                "label": "Unnamed region",
+                "roi_query": None,
+                "roi": None,
+                "inheritance_model": "XLR",
+                "clear_donor": "egg",
+                "members": [],
+            },
         ],
     },
     "variant_descriptions": {

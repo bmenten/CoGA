@@ -127,6 +127,7 @@ _EARLIER = {
     "roi_start": 117480025,
     "roi_end": 117668665,
     "inheritance_model": "AR",
+    "clear_donor": None,
 }
 _READ_INDICATIONS = "FROM family_indications WHERE"
 
@@ -165,6 +166,7 @@ def _indication(**region: Any) -> dict[str, Any]:
         "roi_start": None,
         "roi_end": None,
         "inheritance_model": None,
+        "clear_donor": None,
         **region,
     }
 
@@ -641,7 +643,7 @@ async def test_the_import_puts_the_roi_warning_in_its_result(monkeypatch: pytest
 
     assert result.completed is True and result.error is None
     assert result.validation.warnings[-1] == warning
-    assert "The region of interest of an indication was not found: see the warnings." in result.logs
+    assert "The family's indications need checking: see the warnings." in result.logs
     # The job shows it from the progress after the family's registration on.
     assert warning not in seen[0] and warning in seen[-1]
 

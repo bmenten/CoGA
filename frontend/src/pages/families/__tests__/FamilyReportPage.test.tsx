@@ -2357,6 +2357,7 @@ describe('FamilyReportPage', () => {
         'PROBAND — Intellectual disability (HP:0001249) and Seizure (HP:0001250); absent: Hypotonia (HP:0001252); ' +
           'not known: Short stature (HP:0004322)',
         'Cystic fibrosis — CFTR, 7:117,480,025–117,668,665; AR; MOTHER proven carrier; PROBAND affected, index',
+        'Haemophilia A — F8, not found on the assembly; XLR; Sperm donor: unaffected',
         'NOGENE — NOGENE, not found on the assembly; no inheritance model',
       ]);
       unmount();
@@ -2805,7 +2806,7 @@ describe('FamilyReportPage', () => {
       expect(within(pgt).getByRole('heading', { name: 'Indication 1: GENE1' })).toBeInTheDocument();
       // The signer confirmed the indications as the request's (signout_indications.py).
       expect(pgt).toHaveTextContent(
-        'The signer of version 2 confirmed these indications, with their regions, models and members’ statuses, as exactly those of the request.',
+        'The signer of version 2 confirmed these indications, with their regions, models, stated donors and members’ statuses, as exactly those of the request.',
       );
       expect(pgt).toHaveTextContent(
         'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: AD. Disease haplotype at the ROI: P2 (dominant).',

@@ -246,7 +246,7 @@ class _Session:
         if "FROM family_indications" in sql:
             return _Result(
                 [{"id": "indication-1", "position": 1, "label": "GENEA locus", "roi_source": "region",
-                  "roi_assembly_id": None, "inheritance_model": None, **self.roi}]
+                  "roi_assembly_id": None, "inheritance_model": None, "clear_donor": None, **self.roi}]
                 if self.roi
                 else []
             )
