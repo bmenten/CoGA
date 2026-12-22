@@ -82,6 +82,11 @@ Every member—including a fetus without sequencing data—must be listed when `
 
 Every file path referenced inside `datasets` MUST also appear in `files`.
 
+CoGA reads what each VCF says of itself: keep its `##contig` lines with their lengths. A VCF whose
+chromosome lengths are another assembly's is refused (`dataset_vcf_other_assembly`), and CoGA warns
+of an SNV callset without the fields of an annotation it reads (`dataset_annotation_missing`) and of
+a whole genome's SNV or NeedlR callset without a variant on a chromosome (`dataset_chromosome_absent`).
+
 - `snv`: family VCF or `per_sample` VCFs. Optional settings:
   - `source_format`: caller name (`haplotypecaller`, `mutect2`, `clair3`, `deepvariant`, etc.), `glimpse2` (imputed genotypes + haplotype blocks), or `auto` (must be identifiable from VCF header or validation fails with `dataset_callset_unnamed`).
   - `exclude_filters`: e.g. `["RefCall", "NoCall"]` (drops a record only when all its FILTER values are listed).
