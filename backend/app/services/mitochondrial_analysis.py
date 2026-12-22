@@ -21,7 +21,7 @@ from ..schemas import (
     MitoDNAVariantOut,
     MitoDNAVariantSampleCallOut,
 )
-from ..schemas.mito import HeteroplasmyIntervalOut, MitoGeneConsequenceOut
+from ..schemas.mito import HeteroplasmyIntervalOut, MaternalTransmission, MitoGeneConsequenceOut
 from .clickhouse_family_small_reads import _fetch_small_variant_rows
 from .clickhouse_family_sv_search import _fetch_structural_variant_rows
 from .clickhouse_family_sv_annotations import _with_structural_annotations
@@ -532,18 +532,6 @@ def _has_alt_call(call: MitoDNAVariantSampleCallOut | None) -> bool:
     return call is not None and call.zygosity in {"homoplasmic", "heteroplasmic", "low_level"}
 
 
-MaternalTransmission = Literal[
-    "maternal_shared",
-    "maternal_not_observed",
-    "mother_not_assessed",
-    "no_proband",
-    "maternal_only",
-    "father_only",
-    "family_private",
-    "no_alt_calls",
-]
-
-
 @dataclass(frozen=True, slots=True)
 class _MaternalLine:
     """The samples whose calls place a variant in the proband's maternal line, empty without a
@@ -700,7 +688,7 @@ def _dedupe_records(records: Iterable[SmallVariantRecord]) -> list[SmallVariantR
     return sorted(deduped.values(), key=lambda record: (record.start, record.ref, record.alt, record.variant_id))
 
 
-async def _fetch_mt_records(context: FamilyMetadataContext, *, annotated: bool = True) -> list[SmallVariantRecord]:
+async def _fetch_mt_records(context: FamilyMetadataContext, *, annotated: bool) -> list[SmallVariantRecord]:
     """The family's chrM small variants; without ``annotated``, their calls alone, which is
     what a count of them reads."""
     if not context.assembly_name:
@@ -1155,12 +1143,12 @@ async def get_family_mitochondrial_analysis_response(
     context: FamilyMetadataContext,
     count_only: bool = False,
 ) -> FamilyMitoDNAAnalysisOut:
-    records = await _fetch_mt_records(context, annotated=not count_only)
     if count_only:
         # Presence check only: don't stream the full coverage track or build the
         # per-sample / per-variant payloads. Coverage is "present" when a sample
         # carries variant-call depth or a chrM coverage track of read depth — the same
         # two sources `_sample_outs` merges, but probed without reading the track.
+        records = await _fetch_mt_records(context, annotated=False)
         has_coverage = bool(_sample_variant_depth_coverage(records)) or await _has_mt_coverage(
             session, context
         )
@@ -1170,6 +1158,18 @@ async def get_family_mitochondrial_analysis_response(
             heteroplasmy_threshold=HETEROPLASMY_THRESHOLD,
             homoplasmy_threshold=HOMOPLASMY_THRESHOLD,
         )
+    analysis, _qc_limits = await family_mtdna_analysis(session, context)
+    await _attach_reviews(session, context=context, variants=analysis.variants)
+    return analysis
+
+
+async def family_mtdna_analysis(
+    session: AsyncSession, context: FamilyMetadataContext
+) -> tuple[FamilyMitoDNAAnalysisOut, dict[str, dict[str, Any]]]:
+    """The family's mtDNA analysis without what CoGA's reviews make of its variants: what the page
+    shows and the signed record freezes (``signed_record_mito``). With the QC limits its samples'
+    verdicts were given by, per metric."""
+    records = await _fetch_mt_records(context, annotated=True)
     member_by_sample = _member_meta(context)
     coverage_map, coverage_notes = await _coverage_by_sample(session, context)
     # Resolved once per request, not per sample: the family's mtDNA calls are one analysis's,
@@ -1177,15 +1177,14 @@ async def get_family_mitochondrial_analysis_response(
     # The analysis read (named, or the one holding the mtDNA calls), else the one whose package
     # record lists the mtDNA calls.
     analysis = context.scope.analysis or _mtdna_analysis(context.family_metadata)
-    resolved_thresholds = await resolve_analysis_qc_thresholds(
-        session, family_uuid=context.family_uuid, analysis=analysis
-    )
+    resolved = await resolve_analysis_qc_thresholds(session, family_uuid=context.family_uuid, analysis=analysis)
+    qc_limits = resolved["thresholds"]
     line = _maternal_line(context)
     samples = _sample_outs(
         context,
         records=records,
         coverage_map=coverage_map,
-        qc_thresholds=resolved_thresholds["thresholds"],
+        qc_thresholds=qc_limits,
         maternal_line_members=line.members,
     )
     # Coverage can derive from a coverage track or from variant-call depth, so it
@@ -1217,12 +1216,11 @@ async def get_family_mitochondrial_analysis_response(
         )
         for record, values in zip(records, coga_values)
     ]
-    await _attach_reviews(session, context=context, variants=variant_rows)
     structural_variants = [
         _structural_variant_out(record, member_by_sample=member_by_sample)
         for record in await _fetch_mt_structural_variants(context)
     ]
-    return FamilyMitoDNAAnalysisOut(
+    response = FamilyMitoDNAAnalysisOut(
         samples=samples,
         variants=variant_rows,
         structural_variants=structural_variants,
@@ -1233,3 +1231,4 @@ async def get_family_mitochondrial_analysis_response(
         homoplasmy_threshold=HOMOPLASMY_THRESHOLD,
         analysis_type=analysis,
     )
+    return response, qc_limits

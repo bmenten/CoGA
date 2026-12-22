@@ -581,6 +581,7 @@ async def _report_snapshot(
         reference_data=sections.reference_data,
         repeat_expansions=sections.repeat_expansions,
         paraphase=sections.paraphase,
+        mitochondrial=sections.mitochondrial,
         coverage_tracks=sections.coverage_tracks,
         gene_coverage=sections.gene_coverage,
         package_intake=sections.package_intake,

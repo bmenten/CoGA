@@ -556,7 +556,7 @@ def test_the_coverage_of_rows_without_a_usable_depth_is_empty() -> None:
 async def test_a_family_without_an_assembly_reads_no_chrm_variants() -> None:
     context = _family_context()
     context.assembly_name = None
-    assert await mitochondrial_analysis._fetch_mt_records(context) == []
+    assert await mitochondrial_analysis._fetch_mt_records(context, annotated=True) == []
     assert await mitochondrial_analysis._fetch_mt_structural_variants(context) == []
 
 

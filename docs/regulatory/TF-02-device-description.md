@@ -136,7 +136,9 @@ and 2026-11-21).
   (each with its classification, criteria, frozen evidence, tags and note, and its description
   as the analyst reviewed it); the annotation, reference and software versions; the
   reference-data releases; the gene-panel versions the family's searches applied; the
-  repeat-expansion and Paraphase calls with their status; what each coverage track held;
+  repeat-expansion and Paraphase calls with their status; the mtDNA analysis (each sample's depth,
+  contamination and QC, the heteroplasmy of the reported variants, the chrM structural variants);
+  what each coverage track held;
   the evidence drift; the Sample QC; the sequencing QC with its cut-offs; and the import state
   ([clinical-traceability.md](../clinical-traceability.md)).
 - **A PGT family's record** also holds the embryo calls (REQ-PGT-005). The backend makes them

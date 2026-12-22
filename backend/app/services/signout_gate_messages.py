@@ -7,16 +7,18 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence, Union
 
 from ..schemas.signed_record import (
     ReportSnapshotBody,
-    SnapshotFetalSexCheck,
     SnapshotImportIncomplete,
+    SnapshotPackageSourceChange,
+    SnapshotUnfinishedImport,
+)
+from ..schemas.signed_record_qc import (
+    SnapshotFetalSexCheck,
     SnapshotMendelianCheck,
     SnapshotNiptCategoryQc,
     SnapshotPaternityCheck,
-    SnapshotPackageSourceChange,
     SnapshotRelatednessCheck,
     SnapshotSampleQc,
     SnapshotSexCheck,
-    SnapshotUnfinishedImport,
 )
 from .annotation_manifest_service import UNAVAILABLE_MODULE_VERSION
 from .classification_drift_service import NOTED

@@ -282,6 +282,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
 - the **gene coverage**: how many genes of the gene panels applied each member was read deep enough in,
   each gene that was partly or not assessed, and the depths it was judged by. A member without a depth
   per gene is named, and so is a panel whose genes CoGA no longer holds;
+- the **mitochondrial DNA**: each sample's tissue, haplogroup, chrM depth and contamination, with the QC
+  verdict and the limits it was given by; the level of each reported mtDNA variant in every sample, with
+  its 95% interval; and the structural variants of chrM. A family without mtDNA data says so;
 - a sentence that says what the record is (the analytical sign-off, referred to by the EPD);
 - the CoGA software version that produced it.
 

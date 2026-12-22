@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from itertools import combinations
 from typing import Iterable, Literal, Mapping
 
+from ..schemas.mito import MitoZygosity
 from .clickhouse_variant_records import SmallVariantCall
 from .family_people import Person
 from .genotypes import HET, HOM_ALT, NO_CALL, classify_genotype
@@ -26,8 +27,6 @@ from .wilson_interval import wilson_interval
 # The level a heteroplasmy is shown from, and the one homoplasmy starts at.
 HETEROPLASMY_THRESHOLD = 0.02
 HOMOPLASMY_THRESHOLD = 0.95
-
-MitoZygosity = Literal["homoplasmic", "heteroplasmic", "low_level", "reference", "no_call", "unknown"]
 
 
 def alt_depth(call: SmallVariantCall) -> int | None:

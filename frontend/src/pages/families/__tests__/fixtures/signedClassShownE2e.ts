@@ -268,6 +268,15 @@ const SIGNED_SNAPSHOT = {
     samples: [],
     without_depth: ["FATHER", "MOTHER", "PROBAND"]
   },
+  mitochondrial: {
+    samples: [],
+    limits: {},
+    heteroplasmy_threshold: 0.02,
+    homoplasmy_threshold: 0.95,
+    small_variant_count: 0,
+    reported_variants: [],
+    structural_variants: [],
+  },
   coverage_tracks: {
     tracks: [
       {
@@ -1343,6 +1352,15 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     missing_panels: [],
     samples: [],
     without_depth: ["FATHER", "MOTHER", "PROBAND"]
+  },
+  mitochondrial: {
+    samples: [],
+    limits: {},
+    heteroplasmy_threshold: 0.02,
+    homoplasmy_threshold: 0.95,
+    small_variant_count: 0,
+    reported_variants: [],
+    structural_variants: [],
   },
   coverage_tracks: {
     tracks: [

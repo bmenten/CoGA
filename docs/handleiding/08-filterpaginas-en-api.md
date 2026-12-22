@@ -305,7 +305,7 @@ De filter `exonic_only` (*Over exons only*, onder *Locations*) laat de SV's weg 
 - **wat mutserve naast de frequenties annoteert:** MutPred met de selectiescore die daaruit volgt, het aantal nucleaire kopieën van mtDNA (NUMT) met de verandering, en of ze in een homopolymeer ligt. Dit is informatie: geen ACMG-criterium leest het;
 - **de mitochondriale structurele varianten** (*Mitochondrial structural variants*), als er zijn: grote deleties en duplicaties op chrM uit het chrM-SV-bestand van elk sample (bron `mito_sv`), met de heteroplasmie per familielid.
 
-Classificeren gebruikt dezelfde ACMG-dialoog als small variants, met een eigen mtDNA-evaluator (hoofdstuk 10).
+Classificeren gebruikt dezelfde ACMG-dialoog als small variants, met een eigen mtDNA-evaluator (hoofdstuk 10). De sign-out bevriest de analyse zoals deze pagina ze toont (`mitochondrial`, hoofdstuk 11).
 
 Per sample toont de pagina dekking en een QC-status; de grenzen komen uit het QC-profiel van de familie (*Admin → Sequencing QC thresholds*, hoofdstuk 15). Zonder ingestelde grens telt een metriek niet mee: de status is dan *Not run* (`skip`), geen *Pass*. De dekking komt uit één dekkingstrack per sample met leesdiepte (`coverage_read_depth.py`): de dekkings-BED van het sample als die als leesdiepte verklaard is (`content: read_depth`, hoofdstuk 6), anders de diepte van HiFiCNV als de import die zoals gelezen bewaarde (`normalization: none`, hoofdstuk 9).
 

@@ -15,6 +15,7 @@ import type {
   SnapshotClassificationDrift,
   SnapshotCoverageTracks,
   SnapshotGeneCoverage,
+  SnapshotMitochondrial,
   SnapshotGenePanels,
   SnapshotGeneReference,
   SnapshotClinicalQuestion,
@@ -506,6 +507,80 @@ export const SIGNED_QUESTION: SnapshotClinicalQuestion = {
   ],
 };
 
+// The mtDNA analysis (signed_record_mito.mitochondrial_results): the proband's muscle with a reported
+// variant and a deletion, and the mother without mtDNA data of her own.
+export const SIGNED_MITOCHONDRIAL: SnapshotMitochondrial = {
+  samples: [
+    {
+      sample_id: 'PROBAND',
+      tissue: 'muscle',
+      haplogroup: 'H1a1',
+      mean_depth: 1840.5,
+      min_depth: 210,
+      depth_source: 'coverage BED',
+      breadth: 1,
+      contamination: 0.012,
+      qc_status: 'warn',
+      qc_notes: ['Contamination estimate is at or above the configured limit of 0.01.'],
+    },
+    {
+      sample_id: 'MOTHER',
+      tissue: null,
+      haplogroup: null,
+      mean_depth: null,
+      min_depth: null,
+      depth_source: null,
+      breadth: null,
+      contamination: null,
+      qc_status: 'skip',
+      qc_notes: [],
+    },
+  ],
+  limits: {
+    'mtdna.contamination': {
+      warn_value: 0.01,
+      error_value: 0.03,
+      warn_profile_key: 'long_read_wgs',
+      error_profile_key: 'default',
+    },
+  },
+  heteroplasmy_threshold: 0.02,
+  homoplasmy_threshold: 0.95,
+  small_variant_count: 34,
+  reported_variants: [
+    {
+      variant_id: 'MT-3243-A-G',
+      label: 'm.3243A>G',
+      levels: [
+        {
+          sample_id: 'PROBAND',
+          heteroplasmy: 0.62,
+          interval: { low: 0.592, high: 0.647 },
+          depth: 1200,
+          alt_depth: 744,
+          zygosity: 'heteroplasmic',
+        },
+      ],
+      maternal_transmission: 'mother_not_assessed',
+      differs_between_tissues: false,
+      rises_from_mother: false,
+    },
+  ],
+  structural_variants: [
+    {
+      variant_id: 'SV-M-8482-13460-DEL',
+      sv_type: 'DEL',
+      start: 8482,
+      end: 13460,
+      length: 4978,
+      genes: ['MT-ATP8', 'MT-ATP6'],
+      source: 'mito_sv',
+      filters: ['PASS'],
+      calls: [{ sample_id: 'PROBAND', genotype: '0/1', heteroplasmy: 0.31, read_support: 372 }],
+    },
+  ],
+};
+
 export const SIGNED_ANALYSIS: Pick<
   ReportSnapshot,
   | 'record_statement'
@@ -516,6 +591,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'reference_data'
   | 'repeat_expansions'
   | 'paraphase'
+  | 'mitochondrial'
   | 'coverage_tracks'
   | 'gene_coverage'
   | 'package_intake'
@@ -528,6 +604,7 @@ export const SIGNED_ANALYSIS: Pick<
   reference_data: SIGNED_REFERENCE_DATA,
   repeat_expansions: SIGNED_REPEAT_EXPANSIONS,
   paraphase: SIGNED_PARAPHASE,
+  mitochondrial: SIGNED_MITOCHONDRIAL,
   coverage_tracks: SIGNED_COVERAGE_TRACKS,
   gene_coverage: SIGNED_GENE_COVERAGE,
   package_intake: { deliveries: [] },

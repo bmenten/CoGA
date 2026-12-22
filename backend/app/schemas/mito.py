@@ -11,6 +11,20 @@ from .reviews import (
 )
 from .variants import ClinvarCogaOut
 
+MitoZygosity = Literal["homoplasmic", "heteroplasmic", "low_level", "reference", "no_call", "unknown"]
+# How a variant sits in the proband's maternal line (``mitochondrial_analysis._maternal_transmission``).
+MaternalTransmission = Literal[
+    "maternal_shared",
+    "maternal_not_observed",
+    "mother_not_assessed",
+    "no_proband",
+    "maternal_only",
+    "father_only",
+    "family_private",
+    "no_alt_calls",
+    "unknown",
+]
+
 
 class MitoDNACoverageOut(BaseModel):
     mean_depth: Optional[float] = None
@@ -67,7 +81,7 @@ class MitoDNAVariantSampleCallOut(BaseModel):
     interval: Optional[HeteroplasmyIntervalOut] = None
     depth: Optional[int] = None
     alt_depth: Optional[int] = None
-    zygosity: Literal["homoplasmic", "heteroplasmic", "low_level", "reference", "no_call", "unknown"] = "unknown"
+    zygosity: MitoZygosity = "unknown"
     display: str
 
 
@@ -144,17 +158,7 @@ class MitoDNAVariantOut(BaseModel):
     rsid: Optional[str] = None
     annotation: MitoDNAVariantAnnotationOut
     calls: Dict[str, MitoDNAVariantSampleCallOut] = Field(default_factory=dict)
-    maternal_transmission: Literal[
-        "maternal_shared",
-        "maternal_not_observed",
-        "mother_not_assessed",
-        "no_proband",
-        "maternal_only",
-        "father_only",
-        "family_private",
-        "no_alt_calls",
-        "unknown",
-    ] = "unknown"
+    maternal_transmission: MaternalTransmission = "unknown"
     # Whether two samples of one person, of different tissues or without a recorded one, differ
     # in level, and whether a child of the maternal line has a sample above every sample of their
     # mother (mito_heteroplasmy).

@@ -55,14 +55,13 @@ def stub_mtdna_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mitochondrial_analysis, "_coverage_by_sample", no_coverage)
 
 
-async def mtdna_response(
+def stub_mtdna_calls(
     monkeypatch: pytest.MonkeyPatch,
-    context: FamilyMetadataContext,
     records: Sequence[SmallVariantRecord],
     structural_variants: Sequence[StructuralVariantRecord] = (),
-) -> FamilyMitoDNAAnalysisOut:
-    """The workspace over the chrM ``records`` and ``structural_variants`` ClickHouse holds,
-    Postgres holding nothing (``stub_mtdna_postgres_lookups``)."""
+) -> None:
+    """ClickHouse holds the chrM ``records`` and ``structural_variants``, Postgres nothing
+    (``stub_mtdna_postgres_lookups``)."""
 
     async def fetch_records(_context: Any, **_kwargs: Any) -> list[SmallVariantRecord]:
         return list(records)
@@ -73,6 +72,16 @@ async def mtdna_response(
     stub_mtdna_postgres_lookups(monkeypatch)
     monkeypatch.setattr(mitochondrial_analysis, "_fetch_mt_records", fetch_records)
     monkeypatch.setattr(mitochondrial_analysis, "_fetch_mt_structural_variants", fetch_structural_variants)
+
+
+async def mtdna_response(
+    monkeypatch: pytest.MonkeyPatch,
+    context: FamilyMetadataContext,
+    records: Sequence[SmallVariantRecord],
+    structural_variants: Sequence[StructuralVariantRecord] = (),
+) -> FamilyMitoDNAAnalysisOut:
+    """The workspace over what ``stub_mtdna_calls`` holds."""
+    stub_mtdna_calls(monkeypatch, records, structural_variants)
     return await mitochondrial_analysis.get_family_mitochondrial_analysis_response(
         None,  # type: ignore[arg-type]
         context=context,

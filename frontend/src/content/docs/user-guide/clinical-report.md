@@ -217,6 +217,8 @@ was signed:
 - the repeat expansions (each count near a boundary marked beside its call, *⚠ Near a boundary*; a
   corrected count with TRGT's own in brackets, *18 (TRGT 19)*; each locus's correction as QA had
   recorded it; and what each count rests on, *Alleles*) and Paraphase results;
+- the mtDNA (*Mitochondrial DNA*): each sample's tissue, haplogroup, depth and QC with its limits, the
+  heteroplasmy of each reported mtDNA variant in every sample, and the structural variants of chrM;
 - the coverage tracks (*Coverage tracks*: what each held, and from which file);
 - the genes of the panels applied that were partly or not assessed, per member, with the depths they
   were judged by (*Gene coverage*);

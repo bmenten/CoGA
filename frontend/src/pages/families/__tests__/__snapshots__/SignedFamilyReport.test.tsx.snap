@@ -1599,6 +1599,88 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <h2
         class="report-audit-heading"
       >
+        Mitochondrial DNA
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        Each sample’s mtDNA, with its QC on 
+        the mean depth (no limit set) and the contamination (warning 1.00%, fail 3.00%)
+        . A variant’s level is the share of the reads that carry it: heteroplasmic from 
+        2%
+        , homoplasmic from
+         
+        95%
+        .
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+           — 
+          muscle; haplogroup H1a1; mean depth 1,840.5x (coverage BED), 100% of chrM read; contamination 1.20%; QC Warning (Contamination estimate is at or above the configured limit of 0.01.)
+        </li>
+        <li>
+          <strong>
+            MOTHER
+          </strong>
+           — 
+          tissue not recorded; no haplogroup; no depth; no contamination estimate; QC Not run
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        34
+         mtDNA small
+         
+        variants were
+         read;
+         
+        reported:
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            m.3243A&gt;G
+          </strong>
+           — 
+          PROBAND 62.0% (95% interval 59.2%–64.7%; 744 of 1,200 reads), heteroplasmic; MOTHER not called; mother not assessed
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        The structural variants of chrM, reported or not:
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            DEL
+             m.
+            8482
+            -
+            13460
+          </strong>
+           
+          — 
+          4,978 bp; MT-ATP8, MT-ATP6; PROBAND 31.0% (372 reads); called by mito_sv; PASS
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
         Coverage tracks
       </h2>
       <p

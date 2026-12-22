@@ -26,7 +26,8 @@ import pytest
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from backend.app.schemas import FamilyIndicationOut, FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
-from backend.app.schemas.signed_record import SnapshotReportedVariant, SnapshotSampleQc, Unavailable
+from backend.app.schemas.signed_record import SnapshotReportedVariant, Unavailable
+from backend.app.schemas.signed_record_qc import SnapshotSampleQc
 from backend.app.schemas.signed_record_nipt import SnapshotNipt
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.signed_record_sections import RecordSections

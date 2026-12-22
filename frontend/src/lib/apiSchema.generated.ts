@@ -5132,6 +5132,7 @@ export interface ReportSnapshot {
   reference_data: SnapshotReferenceData;
   repeat_expansions: Unavailable | SnapshotRepeatExpansions;
   paraphase: Unavailable | SnapshotParaphase;
+  mitochondrial: Unavailable | SnapshotMitochondrial;
   coverage_tracks: Unavailable | SnapshotCoverageTracks;
   gene_coverage: Unavailable | SnapshotGeneCoverage;
   package_intake: Unavailable | SnapshotPackageIntake;
@@ -6075,6 +6076,73 @@ export interface SnapshotMendelianCheck {
   mendel_rate: number;
   status: "pass" | "warn" | "fail" | "skip";
   message: string;
+}
+
+/** A reported variant's level in one sample, with its 95 % interval at the call's depth. */
+export interface SnapshotMitoLevel {
+  sample_id: string;
+  heteroplasmy: number | null;
+  interval: HeteroplasmyIntervalOut | null;
+  depth: number | null;
+  alt_depth: number | null;
+  zygosity: "homoplasmic" | "heteroplasmic" | "low_level" | "reference" | "no_call" | "unknown";
+}
+
+/** What was read of a sample's mtDNA, and its QC. */
+export interface SnapshotMitoSample {
+  sample_id: string;
+  tissue: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
+  haplogroup: string | null;
+  mean_depth: number | null;
+  min_depth: number | null;
+  depth_source: string | null;
+  breadth: number | null;
+  contamination: number | null;
+  qc_status: "pass" | "warn" | "fail" | "skip";
+  qc_notes: string[];
+}
+
+export interface SnapshotMitoStructuralCall {
+  sample_id: string;
+  genotype: string;
+  heteroplasmy: number | null;
+  read_support: number | null;
+}
+
+export interface SnapshotMitoStructuralVariant {
+  variant_id: string;
+  sv_type: string;
+  start: number;
+  end: number;
+  length: number | null;
+  genes: string[];
+  source: string | null;
+  filters: string[];
+  calls: SnapshotMitoStructuralCall[];
+}
+
+/**
+ * A reported chrM small variant: its level in each sample that has a call of it, and what the
+ * levels say of the maternal line and of a person's tissues.
+ */
+export interface SnapshotMitoVariant {
+  variant_id: string;
+  label: string;
+  levels: SnapshotMitoLevel[];
+  maternal_transmission: "maternal_shared" | "maternal_not_observed" | "mother_not_assessed" | "no_proband" | "maternal_only" | "father_only" | "family_private" | "no_alt_calls" | "unknown";
+  differs_between_tissues: boolean;
+  rises_from_mother: boolean;
+}
+
+/** The mtDNA analysis: without a sample for a family that holds no mtDNA data. */
+export interface SnapshotMitochondrial {
+  samples: SnapshotMitoSample[];
+  limits: Record<string, SnapshotQcThreshold>;
+  heteroplasmy_threshold: number;
+  homoplasmy_threshold: number;
+  small_variant_count: number;
+  reported_variants: SnapshotMitoVariant[];
+  structural_variants: SnapshotMitoStructuralVariant[];
 }
 
 /** A module of the analysis's annotation manifest, with the version it ran at. */

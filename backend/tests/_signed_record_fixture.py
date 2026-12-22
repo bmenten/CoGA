@@ -12,6 +12,8 @@ from typing import Any
 from pydantic import TypeAdapter
 
 from backend.app.schemas.signed_record import SnapshotGeneCoverage
+from backend.app.schemas.signed_record_base import SnapshotModel
+from backend.app.schemas.signed_record_mito import SnapshotMitochondrial
 from backend.app.services import signed_record_sections
 
 STATEMENT = (
@@ -968,6 +970,79 @@ SNAPSHOT_BODY: dict[str, Any] = {
         "loci": [_REPEAT_LOCUS],
     },
     "paraphase": {"catalogue": {"regions": 12, "digest": "l" * 64}, "genes": [_PARAPHASE_GENE]},
+    "mitochondrial": {
+        "samples": [
+            {
+                "sample_id": "PROBAND",
+                "tissue": "muscle",
+                "haplogroup": "H1a1",
+                "mean_depth": 1840.5,
+                "min_depth": 210.0,
+                "depth_source": "coverage BED",
+                "breadth": 1.0,
+                "contamination": 0.012,
+                "qc_status": "warn",
+                "qc_notes": ["Contamination estimate is at or above the configured limit of 0.01."],
+            },
+            {
+                "sample_id": "MOTHER",
+                "tissue": None,
+                "haplogroup": None,
+                "mean_depth": None,
+                "min_depth": None,
+                "depth_source": None,
+                "breadth": None,
+                "contamination": None,
+                "qc_status": "skip",
+                "qc_notes": [],
+            },
+        ],
+        "limits": {
+            "mtdna.contamination": {
+                "warn_value": 0.01,
+                "error_value": None,
+                "warn_profile_key": "long_read_wgs",
+                "error_profile_key": None,
+            }
+        },
+        "heteroplasmy_threshold": 0.02,
+        "homoplasmy_threshold": 0.95,
+        "small_variant_count": 34,
+        "reported_variants": [
+            {
+                "variant_id": "MT-3243-A-G",
+                "label": "m.3243A>G",
+                "levels": [
+                    {
+                        "sample_id": "PROBAND",
+                        "heteroplasmy": 0.62,
+                        "interval": {"low": 0.59, "high": 0.65},
+                        "depth": 1200,
+                        "alt_depth": 744,
+                        "zygosity": "heteroplasmic",
+                    }
+                ],
+                "maternal_transmission": "mother_not_assessed",
+                "differs_between_tissues": False,
+                "rises_from_mother": False,
+            }
+        ],
+        "structural_variants": [
+            {
+                "variant_id": "Sniffles2.DEL.1M0",
+                "sv_type": "DEL",
+                "start": 8482,
+                "end": 13460,
+                "length": 4978,
+                "genes": ["MT-ATP8", "MT-ATP6"],
+                "source": "sniffles2_mito",
+                "filters": ["PASS"],
+                "calls": [
+                    {"sample_id": "PROBAND", "genotype": "0/1", "heteroplasmy": 0.31, "read_support": 372}
+                ],
+            }
+        ],
+    },
     "coverage_tracks": {
         "tracks": [
             {
@@ -1269,6 +1344,15 @@ def record_sections() -> dict[str, Any]:
             "loci": [],
         },
         "paraphase": {"catalogue": {"regions": 0, "digest": "0" * 64}, "genes": []},
+        "mitochondrial": {
+            "samples": [],
+            "limits": {},
+            "heteroplasmy_threshold": 0.02,
+            "homoplasmy_threshold": 0.95,
+            "small_variant_count": 0,
+            "reported_variants": [],
+            "structural_variants": [],
+        },
         "coverage_tracks": {"tracks": []},
         "gene_coverage": {
             "limits": {
@@ -1519,15 +1603,25 @@ def sample_qc(**overrides: Any) -> dict[str, Any]:
 # --- Between the builders' models and the record's JSON -------------------------------------
 
 
-def freeze_no_gene_coverage(monkeypatch: Any) -> None:
-    """The record's gene coverage as a family without a per-gene depth has it, for the tests of
-    the other sections, whose sessions answer none of its queries."""
-    empty = built(SnapshotGeneCoverage, record_sections()["gene_coverage"])
+def freeze_no_gene_coverage_or_mtdna(monkeypatch: Any) -> None:
+    """The record's gene coverage and mitochondrial section as a family without a per-gene depth
+    and without mtDNA data has them, for the tests of the other sections, whose sessions answer
+    none of their queries."""
 
-    async def nothing_delivered(*_args: Any) -> SnapshotGeneCoverage:
-        return empty
+    def holds_nothing(section: str, model: type[SnapshotModel]) -> Any:
+        empty = built(model, record_sections()[section])
 
-    monkeypatch.setattr(signed_record_sections, "gene_coverage_record", nothing_delivered)
+        async def nothing_delivered(*_args: Any, **_kwargs: Any) -> SnapshotModel:
+            return empty
+
+        return nothing_delivered
+
+    monkeypatch.setattr(
+        signed_record_sections, "gene_coverage_record", holds_nothing("gene_coverage", SnapshotGeneCoverage)
+    )
+    monkeypatch.setattr(
+        signed_record_sections, "mitochondrial_results", holds_nothing("mitochondrial", SnapshotMitochondrial)
+    )
 
 
 def built(type_: Any, value: Any) -> Any:

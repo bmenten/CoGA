@@ -12,7 +12,8 @@ SV search (``get_family_structural_variants_page``) and the mtDNA workspace
   ``MOTHER_SALIVA``, in the proband's blood and the mother's saliva, her blood's call lacking it,
   is maternal;
 * a singleton sampled in blood, muscle and liver, without parents: a heteroplasmic chrM variant
-  in the muscle alone is the proband's, its mother not assessed, not private to the family.
+  in the muscle alone is the proband's, its mother not assessed, not private to the family. The
+  signed record (``mitochondrial_results``) freezes its level in each of the three tissues.
 
 Synthetic data only. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke``
 job sets it.
@@ -171,6 +172,7 @@ def answers() -> dict[str, Any]:
     )
     from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
     from backend.app.services.mitochondrial_analysis import get_family_mitochondrial_analysis_response
+    from backend.app.services.signed_record_mito import mitochondrial_results
     from backend.tests._mtdna_fakes import stub_mtdna_postgres_lookups
     from backend.tests._sv_fakes import stub_sv_postgres_lookups
 
@@ -196,7 +198,10 @@ def answers() -> dict[str, Any]:
             listed = await sv_page()
             ranked = await sv_page(prioritize=True)
             mtdna = await get_family_mitochondrial_analysis_response(None, context=singleton)  # type: ignore[arg-type]
+            signed = await mitochondrial_results(None, singleton, reported_ids=["MT-3243-A-G"])  # type: ignore[arg-type]
             return {
+                "mtdna": mtdna,
+                "signed_mtdna": signed,
                 "inheritance": {
                     str(variant.id): variant.annotation_extra.get("inheritance") for variant in listed.variants
                 },
@@ -239,3 +244,22 @@ def test_the_sv_ranking_reads_the_same_people(answers: dict[str, Any]) -> None:
 
 def test_a_singletons_mtdna_variant_in_one_tissue_is_the_probands(answers: dict[str, Any]) -> None:
     assert answers["transmission"] == {"MT-3243-A-G": "mother_not_assessed"}
+
+
+def test_the_record_freezes_the_mtdna_the_page_shows(answers: dict[str, Any]) -> None:
+    page, signed = answers["mtdna"], answers["signed_mtdna"]
+    [shown], [variant] = page.variants, signed.reported_variants
+
+    assert {level.sample_id: (level.heteroplasmy, level.interval, level.zygosity) for level in variant.levels} == {
+        sample: (call.allele_fraction, call.interval, call.zygosity) for sample, call in shown.calls.items()
+    }
+    assert {level.sample_id: level.zygosity for level in variant.levels} == {
+        _BLOOD: "reference",
+        _MUSCLE: "heteroplasmic",
+        _LIVER: "reference",
+    }
+    assert (variant.maternal_transmission, variant.differs_between_tissues) == ("mother_not_assessed", True)
+    assert [(sample.sample_id, sample.mean_depth, sample.depth_source) for sample in signed.samples] == [
+        (sample.sample_id, sample.qc.mean_depth, sample.coverage.source) for sample in page.samples
+    ]
+    assert signed.small_variant_count == 1

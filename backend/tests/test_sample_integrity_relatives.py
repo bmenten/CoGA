@@ -9,7 +9,7 @@ import random
 
 import pytest
 
-from backend.app.schemas.signed_record import SnapshotSampleQc
+from backend.app.schemas.signed_record_qc import SnapshotSampleQc
 from backend.app.services import signout_gate_messages as sgm
 from backend.app.services.sample_integrity_qc import (
     MIN_RELATEDNESS_SITES,

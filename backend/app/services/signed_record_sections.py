@@ -27,6 +27,10 @@ of its own:
 * ``paraphase`` — each Paraphase result of the family's samples, with its status as CoGA
   classifies it at sign-out and the catalogue rule behind it (``signed_record_findings``); the
   record of one analysis, as for the repeat calls;
+* ``mitochondrial`` — the mtDNA analysis as its page shows it: each sample's tissue, haplogroup,
+  chrM depth and contamination with the verdict and its limits, each reported chrM variant's level
+  per sample, and chrM's structural variants (``signed_record_mito``). Without a sample for a
+  family that holds no mtDNA data;
 * ``coverage_tracks`` — each coverage track of the family's samples, per sample and caller:
   what it holds as the depth readers read it (read depth, a log2 ratio or unknown: a coverage
   BED what it declared), and the file(s) it was loaded from, from where and when
@@ -64,7 +68,7 @@ Adding a section (as the PGT and NIPT results were added):
 
 1. write its model in ``schemas/signed_record.py`` and its builder here (or in a module of its
    own beside this one, as ``signed_record_variants``, ``signed_record_findings``,
-   ``signed_record_nipt`` and ``signed_record_cnipt``), ``async (session, inputs) -> <its
+   ``signed_record_mito``, ``signed_record_nipt`` and ``signed_record_cnipt``), ``async (session, inputs) -> <its
    model>``, deterministic (lists sorted, no clock, no random order), reading what the analysis
    showed the analyst;
 2. add it to ``RECORD_SECTIONS``, to ``RecordSections`` and to ``build_record_sections``, and to
@@ -117,6 +121,7 @@ from ..schemas.signed_record import (
     Unavailable,
 )
 from ..schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatExpansions
+from ..schemas.signed_record_mito import SnapshotMitochondrial
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .clinvar_releases import current_clinvar_release
 from .coverage_content import COVERAGE_CONTENT_KEY
@@ -128,6 +133,7 @@ from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
 from .signed_record_cnipt import cnipt_results, holds_ccnv_output
+from .signed_record_mito import mitochondrial_results
 from .signed_record_question import clinical_question
 from .signed_record_findings import (
     FINDING_KINDS,
@@ -193,6 +199,10 @@ REPEAT_EXPANSIONS = RecordSection(
 PARAPHASE = RecordSection(
     "paraphase", "Paraphase results", "The Paraphase results could not be read."
 )
+# Every family's: one without mtDNA data holds it without a sample.
+MITOCHONDRIAL = RecordSection(
+    "mitochondrial", "Mitochondrial DNA", "The mitochondrial analysis could not be read."
+)
 # Every family's: one without a coverage track holds none, so a track loaded after sign-out
 # reads as a change.
 COVERAGE_TRACKS = RecordSection(
@@ -238,6 +248,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     REFERENCE_DATA,
     REPEAT_EXPANSIONS,
     PARAPHASE,
+    MITOCHONDRIAL,
     COVERAGE_TRACKS,
     GENE_COVERAGE,
     PACKAGE_INTAKE,
@@ -631,6 +642,7 @@ class RecordSections:
     reference_data: SnapshotReferenceData
     repeat_expansions: SnapshotRepeatExpansions | Unavailable
     paraphase: SnapshotParaphase | Unavailable
+    mitochondrial: SnapshotMitochondrial | Unavailable
     coverage_tracks: SnapshotCoverageTracks | Unavailable
     gene_coverage: SnapshotGeneCoverage | Unavailable
     package_intake: SnapshotPackageIntake | Unavailable
@@ -708,6 +720,11 @@ async def build_record_sections(
             lambda: paraphase_results(
                 session, context, None if PARAPHASE_FINDINGS in finding_kinds else FamilyParaphaseTableOut()
             ),
+        ),
+        mitochondrial=await _guarded(
+            session,
+            MITOCHONDRIAL.unavailable,
+            lambda: mitochondrial_results(session, context, reported_ids=reported_ids),
         ),
         coverage_tracks=await _guarded(
             session, COVERAGE_TRACKS.unavailable, lambda: coverage_tracks(session, context, scope)
