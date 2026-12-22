@@ -45,6 +45,7 @@ export const useViewerIndications = (
         position: indication.position,
         label: indication.label,
         inheritanceModel: indication.inheritance_model ?? null,
+        clearDonor: indication.clear_donor,
         region: roiOnAssembly(indication.roi, assemblyId),
         members: membersForIndication(members, indication).map((member) => ({
           ...member,
