@@ -289,7 +289,7 @@ Under X-linked recessive inheritance two rules are cautious where the owner may 
 - The benchmark's "What would scale better": the cohort-wide annotation scans (the Variant Explorer's broad filters, read window by window; the family search's rsID and HGVS filters), a finer `entries` partition.
 - The variant summary's small-variant statistics are counted on each visit, from the family's rows alone: about 2.4 s, and up to 385 MiB for one query, for a synthetic whole-genome trio (6.3 M rows) on a laptop (`clickhouse-scale-benchmark.md`, "Variant statistics"). Time them on a real whole-genome family.
 - Each backend container runs one uvicorn process (`backend/Dockerfile`). Set the number of API replicas from a measurement, once every service runs on the VM with the test data.
-- The ClinVar re-analysis list (`clinvar_reanalysis.py`) reads the latest signed snapshot of each family, only the paths it uses. If it proves slow on the real stack, add an `analysis_type` column to `report_signouts` (a traceability baseline change); the owner decides that only then.
+- The two ClinVar lists after sign-out (`signed_analyses.py`) read the latest signed snapshot of each family, only the paths they use. If it proves slow on the real stack, add an `analysis_type` column to `report_signouts` (a traceability baseline change); the owner decides that only then.
 
 ## P3
 

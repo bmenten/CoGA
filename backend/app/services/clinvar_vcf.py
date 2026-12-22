@@ -19,17 +19,20 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from urllib.parse import unquote
 
 from .clickhouse_variant_ids import minimal_allele_id, small_allele_key
-from .clickhouse_variant_records import _status_terms
+from .clickhouse_variant_records import CLINVAR_OVERRIDE_TERMS, _status_filter_terms, _status_terms
 from .clinvar_review_status import clinvar_conditions, clinvar_review_status_words
 
 # NCBI's file name of a weekly release, which names its date.
 CLINVAR_FILE_NAME = re.compile(r"clinvar_(\d{8})\.vcf\.gz")
+
+# The terms (``classification_terms``) of a (likely) pathogenic allele, as the P/LP override reads them.
+PATHOGENIC_TERMS = frozenset(_status_filter_terms(CLINVAR_OVERRIDE_TERMS))
 
 # Why a record is not stored, as the job counts them (``clinvar_load_jobs.records_skipped``).
 SKIP_NO_ALT = "no ALT"
@@ -51,6 +54,7 @@ CLINVAR_ROW_COLUMNS: tuple[str, ...] = (
     "conditions",
     "genes",
     "included_only",
+    "pathogenic_since",
 )
 
 
@@ -86,8 +90,11 @@ class ClinvarRow:
     genes: tuple[str, ...]
     included_only: bool
 
-    def values(self, release: date) -> tuple[object, ...]:
-        """The row in ``CLINVAR_ROW_COLUMNS`` order, in the partition of ``release``."""
+    def values(self, release: date, pathogenic_since: Mapping[int, date]) -> tuple[object, ...]:
+        """The row in ``CLINVAR_ROW_COLUMNS`` order, in the partition of ``release``: a (likely)
+        pathogenic allele's ``pathogenic_since`` is the one the release before it gave the
+        allele (``pathogenic_since``, by allele key), else this release."""
+        pathogenic = not PATHOGENIC_TERMS.isdisjoint(self.classification_terms)
         return (
             release,
             self.allele_key,
@@ -101,6 +108,7 @@ class ClinvarRow:
             list(self.conditions),
             list(self.genes),
             self.included_only,
+            pathogenic_since.get(self.allele_key, release) if pathogenic else None,
         )
 
 

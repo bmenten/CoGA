@@ -74,12 +74,16 @@ def genotype_notation_refusal(gt: str) -> str:
     return f"is '{shown}', which is not VCF's allele notation (such as 0/1, 1|0 or ./.)"
 
 
+def genotype_alleles(gt: str | None) -> list[str]:
+    """The alleles of a VCF ``GT`` value as written, phased or not: ``["0", "2"]`` for ``0|2``."""
+    return _ALLELE_SEPARATOR.split((gt or "").strip())
+
+
 def classify_genotype(gt: str | None) -> GenotypeClass:
     """The class of a VCF ``GT`` value (see the module docstring)."""
-    raw = (gt or "").strip()
-    if not raw:
+    if not (gt or "").strip():
         return NO_CALL
-    alleles = _ALLELE_SEPARATOR.split(raw)
+    alleles = genotype_alleles(gt)
     if not all(_is_allele(allele) for allele in alleles):
         return NO_CALL
     if all(allele == "0" for allele in alleles):

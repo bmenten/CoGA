@@ -72,6 +72,8 @@ def _stored(allele: str, classification: str, status: str = "criteria provided, 
         included_only=False,
         conditions=(),
         conflicting=(),
+        genes=(),
+        pathogenic_since=None,
     )
 
 

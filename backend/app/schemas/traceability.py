@@ -117,6 +117,58 @@ class ClinvarReanalysisOut(BaseModel):
     items: List[ClinvarReanalysisItemOut]
 
 
+class SignedVariantCarrierOut(BaseModel):
+    """A member of a signed analysis who carries a listed variant, with the genotype called."""
+
+    sample_id: str
+    genotype: str
+
+
+class ClinvarNewPathogenicItemOut(BaseModel):
+    """An allele ClinVar classifies (likely) pathogenic since a release newer than the one the
+    analysis was signed with, that members of the analysis carry and nobody reported or
+    classified."""
+
+    family_id: str
+    analysis: Optional[str] = None
+    version: int
+    signed_out_at: datetime
+    report_code: str
+    variant_id: str
+    genes: List[str]
+    carriers: List[SignedVariantCarrierOut]
+    # The callset's filters the call did not pass; empty for one that passed.
+    failed_filters: List[str]
+    # The release the version was signed with (None: none), the allele's value now, and the
+    # release since which it is (likely) pathogenic.
+    clinvar_release_signed: Optional[date] = None
+    clinvar_coga: ClinvarCogaOut
+    pathogenic_since: date
+    # One heterozygous call in a gene curated for recessive disease only, without another variant
+    # of the gene listed or reported in the analysis.
+    recessive_carrier: bool
+
+
+class ClinvarNewPathogenicOffPanelOut(BaseModel):
+    """How many such alleles an analysis holds outside the gene panels it was signed with."""
+
+    family_id: str
+    analysis: Optional[str] = None
+    version: int
+    alleles: int
+
+
+class ClinvarNewPathogenicOut(BaseModel):
+    """A project's signed analyses with an allele ClinVar classifies (likely) pathogenic since
+    their sign-out and nobody reviewed; read only. ``releases``: the current release of each
+    assembly read (None: none loaded)."""
+
+    project_id: str
+    releases: Dict[str, Optional[date]]
+    items: List[ClinvarNewPathogenicItemOut]
+    off_panel: List[ClinvarNewPathogenicOffPanelOut]
+
+
 class StructuralClassificationDriftItem(BaseModel):
     """A structural-variant / CNV classification whose frozen evidence changed since it
     was made (services/structural_variant_evidence.py)."""

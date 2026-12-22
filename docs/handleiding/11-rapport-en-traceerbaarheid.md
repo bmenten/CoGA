@@ -419,7 +419,15 @@ Een variant staat op de lijst als de huidige release van de assembly een ALT een
 
 De lijst leest alleen: CoGA verandert niets aan de analyse, en een heranalyse is een nieuwe sign-out. Wie de lijst opvolgt en hoe, bepaalt de labo-procedure; er gaat geen mail uit. Een project buiten die van de gebruiker krijgt dezelfde `404` als een onbekend project. In de app staat de lijst onder **ClinVar reclassifications** in het hoofdmenu (`/clinvar-reanalysis?project=<id>`), elk item met een link naar zijn ondertekende versie.
 
-**Waar in de code:** `backend/app/services/clinvar_reanalysis.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ClinvarReanalysisPage.tsx`.
+Dezelfde pagina toont daaronder de varianten die niemand beoordeelde (**Newly pathogenic, not reviewed**; `GET /api/projects/{project_id}/clinvar-new-pathogenic`; beslissing van de eigenaar van 2026-12-22). Een allel staat op die lijst als:
+
+- de huidige release het (likely) pathogenic noemt met minstens twee sterren, en dat pas sinds een release na die waarmee de versie ondertekend werd (`pathogenic_since`, hoofdstuk 15);
+- een aangetast lid van het ondertekende record het draagt, in een callset van de analyse die niet geïmputeerd is. Is geen lid aangetast, dan telt elk lid;
+- het record de variant niet rapporteert en de review van de analyse ze niet classificeert. Wie ze classificeert, ook na de sign-out, haalt ze van de lijst.
+
+Ligt het gen buiten de genpanels die de versie bevroor, dan telt CoGA het allel alleen, per analyse. Zonder bevroren panel, of als CoGA een panelversie niet meer heeft, telt elk gen. Dragers van één heterozygote variant in een gen dat alleen voor recessieve ziekte bekend is, staan apart (`recessive_carrier`); een tweede variant die niemand beoordeelde, wordt niet gezocht. Een filter waarvoor de call faalde, wordt genoemd en niet toegepast.
+
+**Waar in de code:** `backend/app/services/clinvar_reanalysis.py`, `clinvar_new_pathogenic.py` en `signed_analyses.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ClinvarReanalysisPage.tsx`.
 
 ### Toont de rapportpagina het ondertekende rapport?
 
@@ -562,6 +570,7 @@ Deze keten is de technische invulling van de eis tot traceerbaarheid onder de IV
 | `backend/app/services/integrity_anchor_service.py` | Ondertekende ankers en hun controle |
 | `backend/app/services/classification_drift_service.py` | Drift |
 | `backend/app/services/clinvar_reanalysis.py` | De ClinVar-herclassificaties na de sign-out |
+| `backend/app/services/clinvar_new_pathogenic.py` | De varianten die sinds de sign-out pathogenic werden en die niemand beoordeelde |
 | `backend/app/services/structural_variant_evidence.py` | Het bewijs van een CNV-classificatie en zijn drift |
 | `backend/app/services/annotation_manifest_service.py` | Het annotatie- en referentiemanifest |
 | `backend/app/services/clickhouse_integrity_monitor.py` | Bewaking van de variantopslag |

@@ -720,6 +720,47 @@ export interface ClinvarLoadStatusOut {
 }
 
 /**
+ * An allele ClinVar classifies (likely) pathogenic since a release newer than the one the
+ * analysis was signed with, that members of the analysis carry and nobody reported or
+ * classified.
+ */
+export interface ClinvarNewPathogenicItemOut {
+  family_id: string;
+  analysis: string | null;
+  version: number;
+  signed_out_at: string;
+  report_code: string;
+  variant_id: string;
+  genes: string[];
+  carriers: SignedVariantCarrierOut[];
+  failed_filters: string[];
+  clinvar_release_signed: string | null;
+  clinvar_coga: ClinvarCogaOut;
+  pathogenic_since: string;
+  recessive_carrier: boolean;
+}
+
+/** How many such alleles an analysis holds outside the gene panels it was signed with. */
+export interface ClinvarNewPathogenicOffPanelOut {
+  family_id: string;
+  analysis: string | null;
+  version: number;
+  alleles: number;
+}
+
+/**
+ * A project's signed analyses with an allele ClinVar classifies (likely) pathogenic since
+ * their sign-out and nobody reviewed; read only. ``releases``: the current release of each
+ * assembly read (None: none loaded).
+ */
+export interface ClinvarNewPathogenicOut {
+  project_id: string;
+  releases: Record<string, string | null>;
+  items: ClinvarNewPathogenicItemOut[];
+  off_panel: ClinvarNewPathogenicOffPanelOut[];
+}
+
+/**
  * A variant of a signed analysis that CoGA's current ClinVar release classifies otherwise
  * than it was frozen (the ClinVar design's phase 3, B10): the family analysis's latest signed
  * version, the variant, whether the record reports it, its class, and its ClinVar per ALT as
@@ -5121,6 +5162,12 @@ export interface SignedClassificationOut {
   version: number;
   signed_out_at: string;
   classification: string | null;
+}
+
+/** A member of a signed analysis who carries a listed variant, with the genotype called. */
+export interface SignedVariantCarrierOut {
+  sample_id: string;
+  genotype: string;
 }
 
 /** A gate of the sign-out that the signer has to acknowledge with a reason. */

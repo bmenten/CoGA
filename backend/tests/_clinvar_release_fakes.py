@@ -28,6 +28,8 @@ def stored_allele(
     variation_id: int = 900001,
     conditions: tuple[str, ...] = ("Synthetic disorder",),
     conflicting: tuple[str, ...] = (),
+    genes: tuple[str, ...] = (),
+    pathogenic_since: date | None = None,
 ) -> ClinvarStoredAllele:
     """An allele as the release stores it: its classification with the terms the filters read
     (``_status_terms``, as ``clinvar_vcf`` stores them)."""
@@ -40,6 +42,8 @@ def stored_allele(
         included_only=False,
         conditions=conditions,
         conflicting=conflicting,
+        genes=genes,
+        pathogenic_since=pathogenic_since,
     )
 
 

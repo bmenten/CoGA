@@ -143,7 +143,8 @@ CREATE TABLE `GRCh38/SNV_INDEL/clinvar` (
     review_status        LowCardinality(String),
     conditions           Array(String),
     genes                Array(String),
-    included_only        Bool                           -- alleen CLNSIGINCL
+    included_only        Bool,                          -- alleen CLNSIGINCL
+    pathogenic_since     Nullable(Date)                 -- sinds welke release (likely) pathogenic
 )
 ENGINE = MergeTree
 PARTITION BY release
@@ -264,6 +265,12 @@ Een lijst, alleen lezen: ondertekende analyses waarvan een geclassificeerde of g
 variant in de huidige CoGA-release een andere ClinVar-classificatie heeft dan bevroren. CoGA
 verandert niets aan de analyse; wie de lijst opvolgt en hoe, bepaalt de labo-procedure. Er gaat
 geen mail uit (B10).
+
+Daaronder een tweede lijst (beslissing van de eigenaar van 2026-12-22): varianten die niemand
+rapporteerde of classificeerde, die een aangetast lid draagt (elk lid als er geen aangetast is), en
+die ClinVar met minstens twee sterren pas (likely) pathogenic noemt sinds een release na die van de
+ondertekening (`pathogenic_since`). Buiten de genpanels van het ondertekende record telt CoGA ze
+alleen; dragers van één recessieve variant staan apart.
 
 ## 7. Variant-identiteit en koppeling
 

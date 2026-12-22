@@ -59,7 +59,7 @@ Locus = tuple[str, int, str | None, str | None]
 NO_CLINVAR_COGA = ClinvarCogaRead("", None, False)
 
 
-def _alleles(read: ClinvarCogaRead, locus: Locus) -> list[tuple[str, int | None]]:
+def locus_allele_keys(assembly_name: str, locus: Locus) -> list[tuple[str, int | None]]:
     """Each ALT of a small variant with its allele key (None for one that names no allele)."""
     chrom, pos, ref, alts = locus
     if not ref or not alts:
@@ -67,11 +67,11 @@ def _alleles(read: ClinvarCogaRead, locus: Locus) -> list[tuple[str, int | None]
     alleles: list[tuple[str, int | None]] = []
     for alt in alts.split(","):
         allele = minimal_allele_id(chrom, pos, ref, alt)
-        alleles.append((alt, small_allele_key(read.assembly_name, allele) if allele is not None else None))
+        alleles.append((alt, small_allele_key(assembly_name, allele) if allele is not None else None))
     return alleles
 
 
-def _value(read: ClinvarCogaRead, alt: str, stored: ClinvarStoredAllele | None) -> ClinvarCogaOut:
+def clinvar_coga_value(read: ClinvarCogaRead, alt: str, stored: ClinvarStoredAllele | None) -> ClinvarCogaOut:
     if not read.available:
         return ClinvarCogaOut(alt=alt, status="not_available")
     if read.release is None:
@@ -95,10 +95,10 @@ def _value(read: ClinvarCogaRead, alt: str, stored: ClinvarStoredAllele | None) 
 async def clinvar_coga_values(read: ClinvarCogaRead, loci: Sequence[Locus]) -> list[list[ClinvarCogaOut]]:
     """Each small variant's ClinVar (CoGA), one value per ALT, in the order of ``loci``: from the
     release ``read`` names, looked up for these alleles alone."""
-    alleles = [_alleles(read, locus) for locus in loci]
+    alleles = [locus_allele_keys(read.assembly_name, locus) for locus in loci]
     keys = {key for pairs in alleles for _alt, key in pairs if key is not None}
     stored = await clinvar_alleles(read.assembly_name, read.release, keys) if read.release is not None else {}
-    return [[_value(read, alt, stored.get(key) if key is not None else None) for alt, key in pairs] for pairs in alleles]
+    return [[clinvar_coga_value(read, alt, stored.get(key) if key is not None else None) for alt, key in pairs] for pairs in alleles]
 
 
 def clinvar_coga_of(alt: str | None, alt_allele: str | None, values: Sequence[ClinvarCogaOut]) -> ClinvarCogaOut | None:

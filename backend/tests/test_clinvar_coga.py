@@ -214,10 +214,13 @@ def test_a_conflicting_record_serves_each_classification_with_its_submitters(
                 False,
                 ["Synthetic disorder"],
                 "Pathogenic(3)|Uncertain_significance(2)",
+                ["SYNG1"],
+                None,
             )
         ]
     ).values()
     assert stored.conflicting == ("Pathogenic(3)", "Uncertain_significance(2)")
+    assert (stored.genes, stored.pathogenic_since) == (("SYNG1",), None)
     wire_clinvar_alleles(monkeypatch, {"1-100-G-A": stored, "1-200-C-T": "Pathogenic"})
     conflicting = VariantOut(id="1-100-G-A", chr="1", start=100, end=100, type="SNV", ref="G", alt="A")
     agreed = VariantOut(id="1-200-C-T", chr="1", start=200, end=200, type="SNV", ref="C", alt="T")

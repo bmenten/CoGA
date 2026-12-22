@@ -835,7 +835,7 @@ python docs/handleiding/build_site.py
 </tr>
 <tr>
 <td><code>SNV_INDEL/clinvar</code></td>
-<td>De ClinVar-releases die CoGA zelf laadde (hoofdstuk 15): per release een partitie, per allel een rij met de sleutel van het allel in minimale vorm en de waarden van ClinVar zoals gepubliceerd. Alleen de huidige en de vorige release blijven; welke de huidige is, zegt Postgres</td>
+<td>De ClinVar-releases die CoGA zelf laadde (hoofdstuk 15): per release een partitie, per allel een rij met de sleutel van het allel in minimale vorm en de waarden van ClinVar zoals gepubliceerd. <code>pathogenic_since</code> zegt sinds welke release het allel (likely) pathogenic is. Alleen de huidige en de vorige release blijven; welke de huidige is, zegt Postgres</td>
 </tr>
 <tr>
 <td><code>SV/variants/details</code>, <code>SV/key_lookup</code>, <code>SV/entries</code>, <code>…/family_data_version</code></td>
@@ -2332,7 +2332,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>projects.py</code></td>
 <td><code>/projects</code></td>
-<td>Projecten, de eenheid van toegang, met hun aantal families en samples; de ClinVar-herclassificaties na de sign-out (hoofdstuk 11)</td>
+<td>Projecten, de eenheid van toegang, met hun aantal families en samples; de ClinVar-herclassificaties na de sign-out en de varianten die sindsdien pathogenic werden (hoofdstuk 11)</td>
 </tr>
 <tr>
 <td><code>species.py</code> · <code>assemblies.py</code></td>
@@ -4366,7 +4366,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>Een variant staat op de lijst als de huidige release van de assembly een ALT een andere classificatie geeft, gelezen op haar termen zoals de driftcontrole ze leest (<code>clinvar_coga_move</code>). Een andere reviewstatus of andere sterren van dezelfde classificatie staat er niet op (B5). Een assembly zonder release geeft niets; het antwoord noemt de release van elke assembly. Elk item noemt de familie, de analyse, de ondertekende versie met haar tijdstip en rapportcode, de variant, of het record ze rapporteert, haar klasse, en per ALT de waarde bevroren en nu.</p>
 <p>De lijst leest alleen: CoGA verandert niets aan de analyse, en een heranalyse is een nieuwe sign-out. Wie de lijst opvolgt en hoe, bepaalt de labo-procedure; er gaat geen mail uit. Een project buiten die van de gebruiker krijgt dezelfde <code>404</code> als een onbekend project. In de app staat de lijst onder <strong>ClinVar reclassifications</strong> in het hoofdmenu (<code>/clinvar-reanalysis?project=&lt;id&gt;</code>), elk item met een link naar zijn ondertekende versie.</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ClinvarReanalysisPage.tsx</code>.</p>
+<p>Dezelfde pagina toont daaronder de varianten die niemand beoordeelde (<strong>Newly pathogenic, not reviewed</strong>; <code>GET /api/projects/{project_id}/clinvar-new-pathogenic</code>; beslissing van de eigenaar van 2026-12-22). Een allel staat op die lijst als:</p>
+<ul>
+<li>de huidige release het (likely) pathogenic noemt met minstens twee sterren, en dat pas sinds een release na die waarmee de versie ondertekend werd (<code>pathogenic_since</code>, hoofdstuk 15);</li>
+<li>een aangetast lid van het ondertekende record het draagt, in een callset van de analyse die niet geïmputeerd is. Is geen lid aangetast, dan telt elk lid;</li>
+<li>het record de variant niet rapporteert en de review van de analyse ze niet classificeert. Wie ze classificeert, ook na de sign-out, haalt ze van de lijst.</li>
+</ul>
+<p>Ligt het gen buiten de genpanels die de versie bevroor, dan telt CoGA het allel alleen, per analyse. Zonder bevroren panel, of als CoGA een panelversie niet meer heeft, telt elk gen. Dragers van één heterozygote variant in een gen dat alleen voor recessieve ziekte bekend is, staan apart (<code>recessive_carrier</code>); een tweede variant die niemand beoordeelde, wordt niet gezocht. Een filter waarvoor de call faalde, wordt genoemd en niet toegepast.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>, <code>clinvar_new_pathogenic.py</code> en <code>signed_analyses.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ClinvarReanalysisPage.tsx</code>.</p>
 <h3>Toont de rapportpagina het ondertekende rapport?</h3>
 <p>Alleen de ondertekende versie is het ondertekende rapport. De rapportpagina heeft twee weergaven:</p>
 <ul>
@@ -4541,6 +4548,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/clinvar_reanalysis.py</code></td>
 <td>De ClinVar-herclassificaties na de sign-out</td>
+</tr>
+<tr>
+<td><code>backend/app/services/clinvar_new_pathogenic.py</code></td>
+<td>De varianten die sinds de sign-out pathogenic werden en die niemand beoordeelde</td>
 </tr>
 <tr>
 <td><code>backend/app/services/structural_variant_evidence.py</code></td>
@@ -5318,7 +5329,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <ul>
 <li>De load zoekt het nieuwste weekbestand dat NCBI toont. Is die release al de huidige, dan eindigt de job <code>unchanged</code> en wordt niets gedownload.</li>
 <li>Hij weigert een download waarvan de MD5 niet die van NCBI is, en een bestand waarvan <code>##fileDate</code> niet de datum in zijn naam is of <code>##reference</code> niet de assembly.</li>
-<li>Elk record komt in de partitie van zijn release in ClickHouse (<code>&lt;assembly&gt;/SNV_INDEL/clinvar</code>), met als sleutel het allel in minimale vorm. Zo vindt een niet-ingekort of multi-allelisch record van een callset het verankerde record van ClinVar.</li>
+<li>Elk record komt in de partitie van zijn release in ClickHouse (<code>&lt;assembly&gt;/SNV_INDEL/clinvar</code>), met als sleutel het allel in minimale vorm. Zo vindt een niet-ingekort of multi-allelisch record van een callset het verankerde record van ClinVar. Een allel dat (likely) pathogenic is, krijgt de release sinds wanneer dat zo is (<code>pathogenic_since</code>), overgenomen uit de vorige release.</li>
 <li>Pas als elke rij teruggeteld is en de release niet meer dan 5 % minder records heeft dan de huidige, wordt ze de huidige: geregistreerd in <code>reference_dataset_imports</code>, met een gebeurtenis in het klinische auditspoor <code>system:clinvar-releases</code>. Anders verdwijnt haar partitie en blijft de huidige release staan.</li>
 <li>ClickHouse bewaart de huidige en de vorige release.</li>
 <li>Met <code>CLINVAR_WEEKLY_LOAD</code> kijkt CoGA tien minuten na een start en daarna elke dag, voor elke assembly met een huidige release, of NCBI een nieuwere release heeft, en laadt die dan als aanvrager <code>clinvar-weekly</code> (<code>clinvar_weekly_load.py</code>; beslissingen B3 en B3b van de eigenaar). Een assembly zonder release laat de controle aan een start of een beheerder over. Weigeren de controles van de load het bestand (de job eindigt <code>refused</code>), dan blijft de huidige release staan, krijgt elke actieve beheerder één keer een mail (een mail die niet vertrekt, probeert de volgende controle opnieuw) en laadt de dagelijkse controle die release niet opnieuw. Kon de load niet afronden (de job eindigt <code>failed</code>: NCBI antwoordde niet of met een fout, de download brak af, de tijdslimiet of een herstart), dan gaat er geen mail uit en laadt de controle van de volgende dag die release opnieuw. De schakelaar staat standaard aan (beslissing van de eigenaar); met <code>false</code> laadt alleen een beheerder een nieuwere release. Of een wekelijkse release zonder major-wijziging de huidige mag worden, is vraag V1 aan QA. De pagina zegt of de controle aan staat.</li>
@@ -6081,7 +6092,7 @@ python docs/handleiding/build_site.py
 </tr>
 <tr>
 <td><code>SNV_INDEL/clinvar</code></td>
-<td>The ClinVar releases CoGA loaded itself (chapter 15): one partition per release, one row per allele with the key of the allele in minimal form and ClinVar's values as published. Only the current and the previous release are kept; Postgres says which is current</td>
+<td>The ClinVar releases CoGA loaded itself (chapter 15): one partition per release, one row per allele with the key of the allele in minimal form and ClinVar's values as published. <code>pathogenic_since</code> says since which release the allele is (likely) pathogenic. Only the current and the previous release are kept; Postgres says which is current</td>
 </tr>
 <tr>
 <td><code>SV/variants/details</code>, <code>SV/key_lookup</code>, <code>SV/entries</code>, <code>…/family_data_version</code></td>
@@ -7578,7 +7589,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>projects.py</code></td>
 <td><code>/projects</code></td>
-<td>Projects, the unit of access, with their numbers of families and samples; the ClinVar reclassifications after sign-out (chapter 11)</td>
+<td>Projects, the unit of access, with their numbers of families and samples; the ClinVar reclassifications after sign-out and the variants that became pathogenic since (chapter 11)</td>
 </tr>
 <tr>
 <td><code>species.py</code> · <code>assemblies.py</code></td>
@@ -9612,7 +9623,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>A variant is on the list if the assembly's current release gives an ALT another classification, read on its terms as the drift check reads them (<code>clinvar_coga_move</code>). Another review status or other stars of the same classification is not on it (B5). An assembly without a release gives nothing; the answer names the release of each assembly. Each item names the family, the analysis, the signed version with its time and report code, the variant, whether the record reports it, its class, and per ALT the value frozen and now.</p>
 <p>The list only reads: CoGA changes nothing of the analysis, and a re-analysis is a new sign-out. Who follows up the list and how is decided by the laboratory procedure; no mail goes out. A project outside the user's gets the same <code>404</code> as an unknown project. In the app the list is under <strong>ClinVar reclassifications</strong> in the main menu (<code>/clinvar-reanalysis?project=&lt;id&gt;</code>), each item with a link to its signed version.</p>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ClinvarReanalysisPage.tsx</code>.</p>
+<p>The same page shows below it the variants nobody reviewed (<strong>Newly pathogenic, not reviewed</strong>; <code>GET /api/projects/{project_id}/clinvar-new-pathogenic</code>; the owner's decision of 2026-12-22). An allele is on that list if:</p>
+<ul>
+<li>the current release calls it (likely) pathogenic with at least two stars, and only since a release after the one the version was signed with (<code>pathogenic_since</code>, chapter 15);</li>
+<li>an affected member of the signed record carries it, in a callset of the analysis that is not imputed. If no member is affected, every member counts;</li>
+<li>the record does not report the variant and the analysis's review does not classify it. Whoever classifies it, also after the sign-out, takes it off the list.</li>
+</ul>
+<p>If the gene lies outside the gene panels the version froze, CoGA only counts the allele, per analysis. Without a frozen panel, or if CoGA no longer has a panel version, every gene counts. Carriers of one heterozygous variant in a gene known for recessive disease only are listed apart (<code>recessive_carrier</code>); a second variant nobody reviewed is not looked for. A filter the call failed is named and not applied.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/clinvar_reanalysis.py</code>, <code>clinvar_new_pathogenic.py</code> and <code>signed_analyses.py</code>; <code>clinvar_coga_move</code> (<code>classification_drift_service.py</code>); <code>backend/app/routers/projects.py</code>; <code>frontend/src/pages/reports/ClinvarReanalysisPage.tsx</code>.</p>
 <h3>Does the report page show the signed report?</h3>
 <p>Only the signed version is the signed report. The report page has two views:</p>
 <ul>
@@ -9787,6 +9805,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/clinvar_reanalysis.py</code></td>
 <td>The ClinVar reclassifications after sign-out</td>
+</tr>
+<tr>
+<td><code>backend/app/services/clinvar_new_pathogenic.py</code></td>
+<td>The variants that became pathogenic since the sign-out and nobody reviewed</td>
 </tr>
 <tr>
 <td><code>backend/app/services/structural_variant_evidence.py</code></td>
@@ -10564,7 +10586,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <ul>
 <li>The load looks for the newest weekly file NCBI lists. If that release is the current one already, the job ends <code>unchanged</code> and nothing is downloaded.</li>
 <li>It refuses a download whose MD5 is not NCBI's, and a file whose <code>##fileDate</code> is not the date in its name or whose <code>##reference</code> is not the assembly.</li>
-<li>Each record goes into the partition of its release in ClickHouse (<code>&lt;assembly&gt;/SNV_INDEL/clinvar</code>), keyed by the allele in minimal form. So an untrimmed or multi-allelic record of a callset finds ClinVar's anchored record.</li>
+<li>Each record goes into the partition of its release in ClickHouse (<code>&lt;assembly&gt;/SNV_INDEL/clinvar</code>), keyed by the allele in minimal form. So an untrimmed or multi-allelic record of a callset finds ClinVar's anchored record. An allele that is (likely) pathogenic gets the release since which it is so (<code>pathogenic_since</code>), taken over from the previous release.</li>
 <li>Only when every row has been counted back and the release has no more than 5 % fewer records than the current one does it become the current one: recorded in <code>reference_dataset_imports</code>, with an event in the clinical audit trail <code>system:clinvar-releases</code>. Otherwise its partition is dropped and the current release stays.</li>
 <li>ClickHouse keeps the current and the previous release.</li>
 <li>With <code>CLINVAR_WEEKLY_LOAD</code>, CoGA looks ten minutes after a start and then every day, for each assembly with a current release, whether NCBI has a newer release, and then loads it as the requester <code>clinvar-weekly</code> (<code>clinvar_weekly_load.py</code>; the owner's decisions B3 and B3b). An assembly without a release the check leaves to a start or an administrator. If the load's checks refuse the file (the job ends <code>refused</code>), the current release stays, every active administrator gets a mail once (a mail that does not go out is tried again by the next check) and the daily check does not load that release again. If the load could not be completed (the job ends <code>failed</code>: NCBI did not answer or answered with an error, the download broke off, the time limit or a restart), no mail goes out and the next day's check loads that release again. The switch is on by default (the owner's decision); with <code>false</code> only an administrator loads a newer release. Whether a weekly release may become the current one without a major change is question V1 to QA. The page says whether the check is on.</li>
