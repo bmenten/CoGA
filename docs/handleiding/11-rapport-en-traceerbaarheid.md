@@ -497,7 +497,7 @@ Een anker maakt ook een herberekende keten zichtbaar. `create_integrity_anchor` 
 
 Wie de sleutel niet heeft, kan een keten herberekenen, maar geen geldig ondertekend anker vervalsen. Een controle vergelijkt de huidige ketens met het laatste anker, of loopt de hele ankerketen en alle handtekeningen na. Ze meldt `ok`, `diverged`, `chain_broken`, `signature_invalid`, `unknown_key` of `unverifiable_unsigned`, en `no_anchor` zolang er nog geen anker is.
 
-**Wanneer ontstaat een anker?** Een beheerder of een externe planner roept `POST /api/admin/integrity/anchor` aan; de controles zijn `GET /api/admin/integrity/anchor/verify` en `…/verify-chain`. De code plant dit niet in en er is geen scherm voor: hoe vaak een anker wordt gemaakt, is een procedureafspraak (OPS-7).
+**Wanneer ontstaat een anker?** Een beheerder roept `POST /api/admin/integrity/anchor` aan; de controles zijn `GET /api/admin/integrity/anchor/verify` en `…/verify-chain`. De code plant dit niet in en er is geen scherm voor: hoe vaak een anker wordt gemaakt, is een procedureafspraak (OPS-7).
 
 **Grenzen.** Een ankersleutel die in verkeerde handen valt (bv. bij een gecompromitteerde server), doorbreekt de bescherming; daartegen zou een hardwaresleutel (HSM) nodig zijn. Het wissen van de *laatste* ankers is alleen te zien met een kopie buiten de databank. Die export naar een externe opslag is voorzien maar niet gebouwd (`export_anchor` doet niets).
 

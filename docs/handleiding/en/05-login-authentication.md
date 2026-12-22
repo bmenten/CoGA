@@ -27,12 +27,15 @@ The endpoints are in `backend/app/routers/auth.py`, under `/api/auth/...`. Two e
 
 Both call `_authenticate_and_issue_token`. It does, in order:
 
-1. **Check the block.** If the e-mail address or the IP is blocked, the answer is `429` ("Too many login attempts") with a `Retry-After` header.
-2. **Look up the user and check the password.** An unknown address and a wrong password give the same message: `400 Incorrect email or password`.
-3. **Check that the account is active.** An account that is not yet activated gets `403 User not active`. That attempt also counts as failed.
-4. **On success:** clear the counter of failed attempts and issue a token.
+1. **Check the sign-in method.** With Microsoft or CAS sign-in and `AZURE_ADMIN_OVERRIDE` off, the answer is `403`, before any account is looked up.
+2. **Check the block.** If the e-mail address or the IP is blocked, the answer is `429` ("Too many login attempts") with a `Retry-After` header.
+3. **Look up the user and check the password.** An unknown address and a wrong password give the same message: `400 Incorrect email or password`.
+4. **Check that the account is active.** An account that is not yet activated gets `403 User not active`. That attempt also counts as failed. With Microsoft or CAS sign-in and the override on, every account but the emergency administrator's gets `403` here too, counted as failed.
+5. **On success:** clear the counter of failed attempts and issue a token.
 
 The response contains the token, the type (`bearer`) and the user's role, so that the frontend knows what to show.
+
+There is no sign-in for a program: no API key and no service account. With Microsoft or CAS sign-in a pipeline cannot call the API; it delivers through a watched import folder (chapter 6), and a person approves the delivery.
 
 **Protection against account enumeration.** If the server said "no" straight away for an unknown address, an attacker could tell from the *response time* which addresses exist: the bcrypt check is deliberately slow. That is why, for an unknown address, the code still runs the check, against a fixed dummy hash. Both cases thus take about as long and give the same message. The hashing runs in a separate thread, so that a slow check does not hold up the server.
 

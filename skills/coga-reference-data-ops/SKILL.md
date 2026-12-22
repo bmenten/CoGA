@@ -5,7 +5,7 @@ description: Bootstrap, refresh, upload, and troubleshoot CoGA's reference assem
 
 # Operating CoGA Reference Data & Knowledgebases
 
-Use this skill when checking, bootstrapping, refreshing, or troubleshooting reference data on a CoGA deployment. All mutation endpoints below require an `admin` account (`Authorization: Bearer <token>`).
+Use this skill when checking, bootstrapping, refreshing, or troubleshooting reference data on a CoGA deployment. All mutation endpoints below require an `admin` account (`Authorization: Bearer <token>`). The token is a signed-in person's session: `POST /api/auth/login` gives one only where the instance uses password sign-in (`GET /api/auth/config` answers neither `microsoft` nor `cas`). With organisation sign-in CoGA has no credential for a machine: an administrator does these steps in the interface, and an agent relies on what CoGA loads by itself (section 2).
 
 ## 1. Check Reference Readiness Before Importing Families
 

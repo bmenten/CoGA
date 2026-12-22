@@ -27,12 +27,15 @@ De endpoints staan in `backend/app/routers/auth.py`, onder `/api/auth/...`. Twee
 
 Beide roepen `_authenticate_and_issue_token` aan. Die doet, in volgorde:
 
-1. **De blokkering controleren.** Is het e-mailadres of het IP geblokkeerd, dan volgt `429` ("Too many login attempts") met een `Retry-After`-header.
-2. **De gebruiker opzoeken en het wachtwoord controleren.** Een onbekend adres en een verkeerd wachtwoord geven dezelfde melding: `400 Incorrect email or password`.
-3. **Controleren of het account actief is.** Een nog niet geactiveerd account krijgt `403 User not active`. Ook die poging telt als mislukt.
-4. **Bij succes:** de teller van mislukte pogingen wissen en een token uitgeven.
+1. **De aanmeldwijze controleren.** Met aanmelding via Microsoft of CAS en `AZURE_ADMIN_OVERRIDE` uit volgt `403`, nog voor een account wordt opgezocht.
+2. **De blokkering controleren.** Is het e-mailadres of het IP geblokkeerd, dan volgt `429` ("Too many login attempts") met een `Retry-After`-header.
+3. **De gebruiker opzoeken en het wachtwoord controleren.** Een onbekend adres en een verkeerd wachtwoord geven dezelfde melding: `400 Incorrect email or password`.
+4. **Controleren of het account actief is.** Een nog niet geactiveerd account krijgt `403 User not active`. Ook die poging telt als mislukt. Met aanmelding via Microsoft of CAS en de override aan krijgt elk account behalve dat van de noodbeheerder hier ook `403`, geteld als mislukt.
+5. **Bij succes:** de teller van mislukte pogingen wissen en een token uitgeven.
 
 Het antwoord bevat het token, het type (`bearer`) en de rol van de gebruiker, zodat de frontend weet wat hij moet tonen.
+
+Voor een programma bestaat geen aanmelding: geen API-sleutel en geen serviceaccount. Met aanmelding via Microsoft of CAS kan een pipeline de API niet aanroepen; ze levert via een bewaakte importmap (hoofdstuk 6), en een persoon keurt de levering goed.
 
 **Bescherming tegen accountopsomming.** Zei de server bij een onbekend adres meteen "nee", dan kon een aanvaller aan de *responstijd* zien welke adressen bestaan: de bcrypt-controle is bewust traag. Daarom controleert de code bij een onbekend adres toch, tegen een vaste dummy-hash. Beide gevallen duren zo ongeveer even lang en geven dezelfde melding. Het hashen draait in een aparte thread, zodat een trage controle de server niet ophoudt.
 
