@@ -51,6 +51,7 @@ def _indication(indication: FamilyIndicationOut, read_order: Mapping[str, int]) 
         roi_query=indication.roi_query,
         roi=SnapshotIndicationRegion(label=roi.label, chrom=roi.chr, start=roi.start, end=roi.end) if roi else None,
         inheritance_model=indication.inheritance_model,
+        clear_donor=indication.clear_donor,
         members=[
             SnapshotIndicationMember(
                 sample_id=member.sample_id,
