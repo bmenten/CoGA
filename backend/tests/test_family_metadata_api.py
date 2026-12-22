@@ -91,7 +91,7 @@ def test_update_family_metadata_endpoint_allows_any_user(family_metadata_client)
 
     response = client.put(
         "/api/families/FAM1/metadata",
-        json={"status_key": "solved", "assigned_to": "u1", "reviewed_by": None},
+        json={"status_key": "solved", "assigned_to": "u1", "reviewed_by": None, "case_version": "v1"},
     )
 
     assert response.status_code == 200
@@ -103,7 +103,26 @@ def test_update_family_metadata_endpoint_allows_any_user(family_metadata_client)
     # forwarded verbatim.
     assert captured["role"] == "viewer"
     assert captured["family_id"] == "FAM1"
-    assert captured["update"] == {"status_key": "solved", "assigned_to": "u1", "reviewed_by": None}
+    assert captured["update"] == {
+        "status_key": "solved",
+        "assigned_to": "u1",
+        "reviewed_by": None,
+        "case_version": "v1",
+    }
+
+
+def test_a_save_that_names_no_version_of_the_case_is_refused(family_metadata_client) -> None:
+    client, monkeypatch = family_metadata_client
+
+    async def never_called(*_args, **_kwargs):
+        raise AssertionError("a save without the version of the case reached the service")
+
+    monkeypatch.setattr(families_router, "update_family_metadata_for_user", never_called)
+
+    response = client.put("/api/families/FAM1/metadata", json={"status_key": "solved"})
+
+    assert response.status_code == 422
+    assert [error["loc"] for error in response.json()["detail"]] == [["body", "case_version"]]
 
 
 def test_list_family_statuses_endpoint(family_metadata_client) -> None:

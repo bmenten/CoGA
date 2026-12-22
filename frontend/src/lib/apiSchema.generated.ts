@@ -1360,15 +1360,19 @@ export interface FamilyMemberUpdateOut {
 }
 
 /**
- * Partial update of a family's workflow metadata.
+ * Partial update of a family's case: its status, assignee and reviewer.
  *
  * Only the fields actually present in the request body are applied (tracked
  * via ``model_fields_set``); a field sent explicitly as ``null`` clears it.
+ * ``case_version``: the version of the case the change was made from
+ * (``FamilyOut.case_version``); a save made from another is refused, so that it never
+ * replaces what another save changed since.
  */
 export interface FamilyMetadataUpdate {
   status_key?: string | null;
   assigned_to?: string | null;
   reviewed_by?: string | null;
+  case_version: string;
 }
 
 export interface FamilyMitoDNAAnalysisOut {
@@ -1403,6 +1407,11 @@ export interface FamilyOut {
   package_source_changes: FamilyPackageSourceChangeOut[];
   /** The version of ``indications`` an indication save names (``FamilyIndicationsUpdate``). */
   indications_version: string;
+  /**
+   * The version of the case (``status``, ``assigned_to``, ``reviewed_by``) a save of one of
+   * them names (``FamilyMetadataUpdate``).
+   */
+  case_version: string;
 }
 
 /** A package folder under the import roots that can be added to Deliveries by hand. */

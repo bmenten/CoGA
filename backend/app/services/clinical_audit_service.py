@@ -4,8 +4,9 @@ Records who classified / tagged / annotated which variant, when, and what change
 (before -> after), in the same transaction as the change itself, into the
 append-only ``clinical_audit_events`` table (see docs/clinical-traceability.md).
 Small-variant and structural-variant (SV / CNV) review saves, the reviews of a repeat locus
-and of a Paraphase region, compound-het pair reviews, pedigree changes (``family_structure_audit``) and report sign-out write here, all on the
-one per-family hash chain.
+and of a Paraphase region, compound-het pair reviews, pedigree changes (``family_structure_audit``),
+saves that change a family's status, assignee or reviewer (``family_status_service``) and report
+sign-out write here, all on the one per-family hash chain.
 
 This is the clinical *action* log; ``audit_log_pg`` remains the HTTP *access* log.
 """

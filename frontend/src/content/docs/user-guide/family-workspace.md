@@ -12,6 +12,10 @@ of them you can work on the case and move between analyses.
 - **Status**, **Assigned to** and **Reviewed by** track the case's workflow. An analyst of the family's
   project (role analyst or higher), a superuser or an administrator can change them; a viewer and a
   reader only see them.
+- Each save that changes one of the three is on the family's clinical audit trail, with who made it
+  and the value before and after. If a colleague changed one of them after you opened the page, your change
+  is not saved: the page says so and shows the current values. Check them, then make your change
+  again if it still applies.
 - **Assigned to** and **Reviewed by** offer the active analysts of the family's projects whose role is
   not viewer, the superusers and the administrators; never a reader or a viewer. Someone chosen before
   they became a reader or a viewer (or left the family's projects) stays shown, marked

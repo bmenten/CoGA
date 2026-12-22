@@ -17,7 +17,15 @@ client on one event loop, see test_e2e_api_contract.py) and Postgres:
   (``family_assignment_mail.py``);
 * the admin makes Carl a reader: the family still names him as its reviewer, its list no
   longer holds him, a save that leaves him as he is goes through, and naming him anew is
-  refused.
+  refused;
+* each save names the version of the case it was made from (``FamilyOut.case_version``): Ana
+  and the admin read the same case, Ana sets its status, and the admin's save, made from the
+  case as it was before hers, is refused with 409 and leaves her status; so is a save made
+  before the family's status was deleted from the catalogue; of two saves made from one case
+  and sent at the same time, one goes through and the other is refused;
+* the family's clinical audit trail holds one ``family_case_set`` event per save that changed
+  the case, with who made it and what changed, none for a refused save or one that left the
+  case as it was, and its chain verifies.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it. The values
 are synthetic, and what the test creates is removed at the end.
@@ -25,6 +33,7 @@ are synthetic, and what the test creates is removed at the end.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from uuid import uuid4
 
@@ -36,6 +45,12 @@ from backend.tests._smtp_fakes import FakeSmtp
 pytestmark = pytest.mark.integration
 
 HINT = "Choose an analyst of one of the family's projects, a superuser or an administrator."
+
+
+async def _save(client: Any, path: str, **fields: Any) -> Any:
+    """Save ``fields`` of the family's case, made from the case as the client reads it now."""
+    version = (await client.get(path)).json()["case_version"]
+    return await client.put(f"{path}/metadata", json={**fields, "case_version": version})
 
 
 def _listed(resp: Any) -> tuple[int, Any]:
@@ -52,9 +67,11 @@ async def _exercise(run: str) -> dict[str, Any]:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.dependencies import get_password_hash
     from backend.app.main import app
+    from backend.app.services.clinical_audit_service import verify_clinical_audit_chain
     from backend.tests.e2e import _harness
 
     family_id = f"ASSIGNEE_{run}"
+    status_label = f"Awaiting sample {run}"
     names = {"ana": "Ana", "carl": "Carl", "rita": "Rita", "ben": "Ben", "gil": "Gil"}
     emails = {who: f"{who}-{run}@example.org" for who in names}
     # Made at run time: the repository holds no password-shaped literal.
@@ -93,7 +110,14 @@ async def _exercise(run: str) -> dict[str, Any]:
             ).scalar_one()
         await session.commit()
 
-    out: dict[str, Any] = {"users": users, "admin": admin.id, "emails": emails, "family_id": family_id}
+    out: dict[str, Any] = {
+        "users": users,
+        "admin": admin.id,
+        "admin_name": admin.username,
+        "emails": emails,
+        "family_id": family_id,
+        "status_label": status_label,
+    }
     projects: dict[str, str] = {}
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     try:
@@ -139,7 +163,7 @@ async def _exercise(run: str) -> dict[str, Any]:
             out["listed_by_outsider"] = status_and_body(await ben.get(f"{path}/assignable-users"))
             out["unknown_family"] = status_and_body(await ben.get(f"/api/families/NO_{family_id}/assignable-users"))
 
-            saved = await ana.put(f"{path}/metadata", json={"assigned_to": users["ana"], "reviewed_by": users["carl"]})
+            saved = await _save(ana, path, assigned_to=users["ana"], reviewed_by=users["carl"])
             out["saved"] = (
                 saved.status_code,
                 (saved.json().get("assigned_to") or {}).get("id"),
@@ -148,18 +172,16 @@ async def _exercise(run: str) -> dict[str, Any]:
             # Ana assigned the case to herself: no mail. The admin's assignment to Carl mails
             # Carl; Ana then takes the case back, which mails no one.
             out["mails_after_own_assignment"] = len(FakeSmtp.sent)
-            out["assigned_to_carl"] = (
-                await admin_client.put(f"{path}/metadata", json={"assigned_to": users["carl"]})
-            ).status_code
-            out["taken_back"] = (await ana.put(f"{path}/metadata", json={"assigned_to": users["ana"]})).status_code
+            out["assigned_to_carl"] = (await _save(admin_client, path, assigned_to=users["carl"])).status_code
+            out["taken_back"] = (await _save(ana, path, assigned_to=users["ana"])).status_code
             out["mails"] = [(message["To"], message["Subject"], message.get_content()) for message in FakeSmtp.sent]
             out["refused"] = {
-                who: status_and_body(await ana.put(f"{path}/metadata", json={field: users[who]}))
+                who: status_and_body(await _save(ana, path, **{field: users[who]}))
                 for who, field in (("rita", "reviewed_by"), ("ben", "assigned_to"), ("gil", "assigned_to"))
             }
             # A refused field leaves the others of the save unwritten.
             out["refused_with_status"] = status_and_body(
-                await ana.put(f"{path}/metadata", json={"status_key": None, "assigned_to": users["rita"]})
+                await _save(ana, path, status_key="solved", assigned_to=users["rita"])
             )
             out["after_refusals"] = (await ana.get(path)).json()
 
@@ -171,9 +193,57 @@ async def _exercise(run: str) -> dict[str, Any]:
             out["kept"] = (await ana.get(path)).json()["reviewed_by"]
             out["listed_after_demotion"] = _listed(await ana.get(f"{path}/assignable-users"))
             out["left_as_he_is"] = status_and_body(
-                await ana.put(f"{path}/metadata", json={"assigned_to": users["ana"], "reviewed_by": users["carl"]})
+                await _save(ana, path, assigned_to=users["ana"], reviewed_by=users["carl"])
             )
-            out["named_anew"] = status_and_body(await ana.put(f"{path}/metadata", json={"assigned_to": users["carl"]}))
+            out["named_anew"] = status_and_body(await _save(ana, path, assigned_to=users["carl"]))
+
+            # Ana and the admin read the same case. Ana sets its status; the admin's save is
+            # made from the case as it was before hers.
+            opened = (await admin_client.get(path)).json()["case_version"]
+            out["first_save"] = (
+                await ana.put(f"{path}/metadata", json={"status_key": "solved", "case_version": opened})
+            ).status_code
+            out["stale_save"] = status_and_body(
+                await admin_client.put(f"{path}/metadata", json={"status_key": "closed", "case_version": opened})
+            )
+            out["after_stale_save"] = (await ana.get(path)).json()["status"]["key"]
+
+            # The admin gives the family a status of the catalogue and then deletes that status,
+            # which empties it on the family: a save made before is made from another case.
+            created = await admin_client.post("/api/admin/family-statuses", json={"label": status_label})
+            assert created.status_code == 201, created.text
+            out["status_key"] = created.json()["key"]
+            out["given_status"] = (await _save(admin_client, path, status_key=out["status_key"])).status_code
+            before_deletion = (await ana.get(path)).json()["case_version"]
+            deleted = await admin_client.delete(f"/api/admin/family-statuses/{out['status_key']}")
+            assert deleted.status_code == 204, deleted.text
+            out["save_made_before_deletion"] = status_and_body(
+                await ana.put(f"{path}/metadata", json={"reviewed_by": None, "case_version": before_deletion})
+            )
+            out["after_deletion"] = (await ana.get(path)).json()["status"]
+
+            # Two saves made from one case, sent at the same time: they wait for each other, so
+            # the second one to hold the family's row finds the first one's case and is refused.
+            shared = (await ana.get(path)).json()["case_version"]
+            at_once = await asyncio.gather(
+                ana.put(f"{path}/metadata", json={"status_key": "closed", "case_version": shared}),
+                admin_client.put(f"{path}/metadata", json={"status_key": "solved", "case_version": shared}),
+            )
+            out["at_once"] = sorted(resp.status_code for resp in at_once)
+            out["went_through"] = [
+                (who, resp.json()["status"]["label"])
+                for who, resp in zip((emails["ana"], out["admin_name"]), at_once)
+                if resp.status_code == 200
+            ]
+            out["after_at_once"] = (await ana.get(path)).json()["status"]["label"]
+
+            trail = await admin_client.get(f"{path}/clinical-audit", params={"limit": 50})
+            assert trail.status_code == 200, trail.text
+            out["case_events"] = [
+                (event["actor"], event["summary"], event["before"], event["after"])
+                for event in reversed(trail.json()["events"])
+                if event["action"] == "family_case_set"
+            ]
             for client in clients.values():
                 await client.aclose()
 
@@ -189,9 +259,12 @@ async def _exercise(run: str) -> dict[str, Any]:
                     )
                 ).mappings().one()
             )
+            chain = await verify_clinical_audit_chain(session, family_id)
+            out["chain"] = (chain.verified, chain.rows_checked)
     finally:
         async with sessionmaker() as session:
             await session.execute(text("DELETE FROM families WHERE family_id = :f"), {"f": family_id})
+            await session.execute(text("DELETE FROM family_statuses WHERE label = :label"), {"label": status_label})
             for project_id in projects.values():
                 await session.execute(text("DELETE FROM projects WHERE id = CAST(:id AS uuid)"), {"id": project_id})
             for user_id in users.values():
@@ -248,6 +321,7 @@ def test_a_save_names_an_analyst_and_is_refused_anyone_else(ran: dict[str, Any])
     }
     assert ran["refused_with_status"][0] == 422
     family = ran["after_refusals"]
+    assert family["status"] is None
     assert ((family["assigned_to"] or {}).get("id"), (family["reviewed_by"] or {}).get("id")) == (
         users["ana"],
         users["carl"],
@@ -277,3 +351,52 @@ def test_a_reviewer_who_became_a_reader_stays_until_changed(ran: dict[str, Any])
         {"detail": f"Carl Test cannot be assigned this case: they are a reader in this family's projects. {HINT}"},
     )
     assert ran["stored"] == {"assigned_to": users["ana"], "reviewed_by": users["carl"]}
+
+
+def test_a_save_made_from_another_version_of_the_case_is_refused(ran: dict[str, Any]) -> None:
+    conflict = {
+        "detail": "The status, assignee or reviewer of this family was changed after you opened it; "
+        "your change was not saved. Check the current values and make the change again."
+    }
+    # The first of two saves made from the same case goes through; the second is refused and
+    # the first one's status stands.
+    assert ran["first_save"] == 200
+    assert ran["stale_save"] == (409, conflict)
+    assert ran["after_stale_save"] == "solved"
+    # A status deleted from the catalogue leaves the family without one: a save made before
+    # is refused too.
+    assert ran["given_status"] == 200
+    assert ran["save_made_before_deletion"] == (409, conflict)
+    assert ran["after_deletion"] is None
+    # Of two saves made from one case and sent at the same time, one goes through, and its
+    # status is the one the family holds.
+    assert ran["at_once"] == [200, 409]
+    [(_who, status)] = ran["went_through"]
+    assert ran["after_at_once"] == status
+
+
+def test_each_change_of_the_case_is_on_the_clinical_audit_trail(ran: dict[str, Any]) -> None:
+    emails, users = ran["emails"], ran["users"]
+    ana, carl = emails["ana"], emails["carl"]
+    # The saves that changed the case, in order; the refused ones and the one that left the
+    # reviewer as he was recorded nothing. The last is the one of the two sent at the same time
+    # that went through.
+    [(winner, status)] = ran["went_through"]
+    assert [(actor, summary) for actor, summary, _before, _after in ran["case_events"]] == [
+        (ana, f"Assigned to nobody → {ana}; Reviewed by nobody → {carl}"),
+        (ran["admin_name"], f"Assigned to {ana} → {carl}"),
+        (ana, f"Assigned to {carl} → {ana}"),
+        (ana, "Status none → Solved"),
+        (ran["admin_name"], f"Status Solved → {ran['status_label']}"),
+        (winner, f"Status none → {status}"),
+    ]
+    _actor, _summary, before, after = ran["case_events"][4]
+    people = {
+        "assigned_to": {"id": users["ana"], "username": ana},
+        "reviewed_by": {"id": users["carl"], "username": carl},
+    }
+    assert before == {"status": {"key": "solved", "label": "Solved"}, **people}
+    assert after == {"status": {"key": ran["status_key"], "label": ran["status_label"]}, **people}
+    # The family's creation (its pedigree) and the six changes of its case, on one chain.
+    assert ran["chain"] == (True, 7)
+

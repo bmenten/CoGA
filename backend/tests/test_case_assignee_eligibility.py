@@ -28,6 +28,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.schemas import FamilyMetadataUpdate
+from backend.app.schemas.families import case_version
 from backend.app.services import family_status_service, metadata_service
 from backend.app.services.access_control import CurrentUser, RecordNotVisible
 from backend.app.services.family_assignment_mail import FamilyAssignment
@@ -109,13 +110,35 @@ def _ref(user_id: str) -> dict[str, Any]:
 
 
 class _Database:
-    """Answers the service's statements from ``ACCOUNTS``; records each list query's
-    parameters and each family update."""
+    """Answers the service's statements from ``ACCOUNTS`` and the case the families hold
+    (``stored``, which a save's update changes); records each list query's parameters and each
+    family update."""
 
     def __init__(self) -> None:
+        self.stored: dict[str, str | None] = {"status_id": None, "assigned_to_id": None, "reviewed_by_id": None}
         self.list_queries: list[dict[str, Any]] = []
         self.updates: list[dict[str, Any]] = []
         self.commits = 0
+
+    def case(self) -> dict[str, str | None]:
+        """The case as a family's row reads it: the status and each person with their name."""
+        people = {
+            f"{field}_{column}": value
+            for field in ("assigned_to", "reviewed_by")
+            for column, value in (
+                ("id", self.stored[f"{field}_id"]),
+                ("username", _username(self.stored[f"{field}_id"] or "")),
+            )
+        }
+        status = {"status_key": "solved", "status_label": "Solved"} if self.stored["status_id"] else {}
+        return {"status_key": None, "status_label": None, **status, **people}
+
+    def update(self, **fields: Any) -> FamilyMetadataUpdate:
+        """A save of ``fields`` made from the case as it is stored."""
+        case = self.case()
+        return FamilyMetadataUpdate(
+            case_version=case_version(case["status_key"], case["assigned_to_id"], case["reviewed_by_id"]), **fields
+        )
 
     async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> _Rows:
         sql = " ".join(str(statement).split())
@@ -159,8 +182,11 @@ class _Database:
             )
         if sql.startswith("SELECT id::text AS id FROM family_statuses"):
             return _Rows(value="status-1")
+        if sql.startswith("SELECT 1 FROM families WHERE id = CAST(:family_uuid AS uuid) FOR NO KEY UPDATE"):
+            return _Rows()
         if sql.startswith("UPDATE families SET"):
             self.updates.append(params)
+            self.stored.update({column: value for column, value in params.items() if column != "family_uuid"})
             return _Rows()
         raise AssertionError(f"unexpected statement: {sql[:80]}")
 
@@ -170,11 +196,9 @@ class _Database:
 
 @pytest.fixture()
 def database(monkeypatch: pytest.MonkeyPatch) -> _Database:
-    stored = {"assigned_to_id": None, "reviewed_by_id": None}
-
-    async def family_rows(_session: Any, *, family_identifiers: list[str] | None = None, **_kwargs: Any) -> list[dict]:
+    async def family_rows(session: _Database, *, family_identifiers: list[str] | None = None, **_kwargs: Any) -> list[dict]:
         return [
-            {"id": f"uuid-{family_id}", "family_id": family_id, "project_ids": FAMILIES[family_id], **stored}
+            {"id": f"uuid-{family_id}", "family_id": family_id, "project_ids": FAMILIES[family_id], **session.case()}
             for family_id in family_identifiers or []
             if family_id in FAMILIES
         ]
@@ -182,11 +206,13 @@ def database(monkeypatch: pytest.MonkeyPatch) -> _Database:
     async def family_record(_session: Any, family_id: str, _user: Any) -> str:
         return f"record of {family_id}"
 
-    database = _Database()
-    database.stored = stored  # type: ignore[attr-defined]
+    async def no_audit_event(_session: Any, **_event: Any) -> None:
+        """The event of a changed case is ``test_family_status_service.py``'s."""
+
     monkeypatch.setattr(metadata_service, "_fetch_family_rows", family_rows)
     monkeypatch.setattr(family_status_service, "get_family_record", family_record)
-    return database
+    monkeypatch.setattr(family_status_service, "record_clinical_event", no_audit_event)
+    return _Database()
 
 
 def _list(database: _Database, family_id: str, user: CurrentUser) -> list[str]:
@@ -200,7 +226,7 @@ def _save(database: _Database, user: CurrentUser, family_id: str = "FAM_AB", **f
         family_status_service.update_family_metadata_for_user(
             database,  # type: ignore[arg-type]
             family_id=family_id,
-            update=FamilyMetadataUpdate(**fields),
+            update=database.update(**fields),
             user=changing,
         )
     )
@@ -333,7 +359,7 @@ def test_an_unknown_user_is_not_found(database: _Database) -> None:
 
 def test_a_stored_assignee_who_became_a_reader_stays_until_it_is_changed(database: _Database) -> None:
     # Rita was assigned, and reviewed, before she became a reader.
-    database.stored.update(assigned_to_id=RITA, reviewed_by_id=RITA)  # type: ignore[attr-defined]
+    database.stored.update(assigned_to_id=RITA, reviewed_by_id=RITA)
 
     # A save that leaves her as she is (the status changed) is not refused, and keeps her.
     _save(database, _user(ANA), status_key="solved", assigned_to=RITA)
@@ -349,7 +375,7 @@ def test_a_stored_assignee_who_became_a_reader_stays_until_it_is_changed(databas
 
 
 def test_naming_a_stored_reviewer_as_the_assignee_is_a_change_that_is_checked(database: _Database) -> None:
-    database.stored.update(reviewed_by_id=RITA)  # type: ignore[attr-defined]
+    database.stored.update(reviewed_by_id=RITA)
     refused = _refusal(database, _user(ANA), assigned_to=RITA)
     assert refused.status_code == 422 and refused.detail.startswith("Rita Reader cannot be assigned this case")
 
@@ -366,7 +392,7 @@ def _save_handing_on(
         family_status_service.update_family_metadata_for_user(
             database,  # type: ignore[arg-type]
             family_id=family_id,
-            update=FamilyMetadataUpdate(**fields),
+            update=database.update(**fields),
             user=user.model_copy(update={"changes_records": True}),
             on_assignment=lambda assignment: handed.append((assignment, database.commits)),
         )
@@ -393,14 +419,14 @@ def test_a_new_assignee_is_handed_on_once_the_save_is_committed(database: _Datab
 
 
 def test_no_one_is_handed_on_for_a_kept_or_cleared_assignee_a_reviewer_or_oneself(database: _Database) -> None:
-    database.stored.update(assigned_to_id=ANA)  # type: ignore[attr-defined]
+    database.stored.update(assigned_to_id=ANA)
 
     # The assignee the family holds, however spelled; a status; a reviewer; a clearing.
     assert _save_handing_on(database, _user(ADMIN), assigned_to=ANA.upper(), status_key="solved") == []
     assert _save_handing_on(database, _user(ADMIN), reviewed_by=MIXED) == []
     assert _save_handing_on(database, _user(ADMIN), assigned_to=None) == []
     # Who assigns the case to themselves is not told of it.
-    database.stored.update(assigned_to_id=None)  # type: ignore[attr-defined]
+    database.stored.update(assigned_to_id=None)
     assert _save_handing_on(database, _user(ANA), family_id="FAM_A", assigned_to=ANA) == []
     assert database.commits == 4
 
@@ -412,7 +438,7 @@ def test_a_refused_assignment_hands_on_no_one(database: _Database) -> None:
             family_status_service.update_family_metadata_for_user(
                 database,  # type: ignore[arg-type]
                 family_id="FAM_AB",
-                update=FamilyMetadataUpdate(assigned_to=ANA, reviewed_by=RITA),
+                update=database.update(assigned_to=ANA, reviewed_by=RITA),
                 user=_user(ADMIN).model_copy(update={"changes_records": True}),
                 on_assignment=handed.append,
             )

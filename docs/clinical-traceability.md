@@ -24,7 +24,7 @@ Phase 2 clinical audit trail, Phase 3 sign-out.
 | --- | --- | --- |
 | Annotation manifest | `family_annotation_manifest` | per analysis of a family, the versions of the tools and databases that produced its annotated input (VEP, ClinVar, gnomAD, dbNSFP, SpliceAI, callers, pipeline) |
 | Evidence snapshot | `small_variant_reviews.acmg_evidence_snapshot`, `structural_variant_reviews.cnv_evidence_snapshot`, `repeat_expansion_reviews.evidence_snapshot`, `paraphase_reviews.evidence_snapshot` | what the classifier saw, per ACMG classification of a small variant and per CNV (ClinGen) classification of a structural variant or CNV; the calls a repeat-locus or Paraphase-region review rests on, when it carries a classification or the Report tag |
-| Clinical audit trail | `clinical_audit_events` | who changed what and when, with before and after: reviews and compound-het pairs, the pedigree, members, indications and phenotypes, the manifest, the NIPT artifact list, a gene-panel version's first use, the family's deletion, sign-out (below) |
+| Clinical audit trail | `clinical_audit_events` | who changed what and when, with before and after: reviews and compound-het pairs, the pedigree, members, indications and phenotypes, the case's status, assignee and reviewer, the manifest, the NIPT artifact list, a gene-panel version's first use, the family's deletion, sign-out (below) |
 | Pedigree history | `family_structure_versions` | the pedigree after each change (members with sex, role, affected and carrier status, and the relationships), one version per change, hash-chained per family |
 | Signed reports | `report_signouts` | each sign-out as a frozen, versioned, content-hashed snapshot, found again by its report code |
 | HTTP audit log | `audit_log_events` | every API request, with the user and a masked body |
@@ -163,6 +163,7 @@ family has its own chain; five system chains hold what belongs to no family.
 | `pedigree` | a change of the pedigree or its members |
 | `phenotype` | every change to a family's phenotypes |
 | `family_indications_set` | every change of a family's indications, with the indications before and after and what made it (`metadata.source`: `editor`, `import` or `ped_upload`); a write that leaves them as they were, such as an update import naming the same indications, records none |
+| `family_case_set` | every save that changes a family's status, assignee or reviewer, with the case before and after (the status by its key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all three as they were records none |
 | `family_deleted` | a family's deletion |
 | `annotation_manifest` | an admin's manifest replacement, with the old and the new manifest |
 | `panel_applied` | a gene-panel version's first use (*Gene panels applied*, below) |
@@ -368,6 +369,27 @@ Two people saving the same review cannot silently overwrite each other.
   way.
 - A refused save writes nothing, so it leaves no clinical audit event; the request log records the
   409 as for every refused save.
+
+### Concurrent saves of a family's case
+
+A family's status, assignee and reviewer are saved from the top card of every family page, one as
+it is picked, so two people can change the same case.
+
+- The family record carries `case_version`, a digest of the status key and the ids of the assignee
+  and the reviewer. A save (`PUT /families/{family_id}/metadata`) names the version it was made from
+  and is refused without one (422). It gets 409 when the family holds another version: a colleague's
+  save changed the case in between, or its status was deleted from the catalogue, or the account of
+  its assignee or reviewer was. The page then reads the family again and shows the case as it is,
+  with the refusal.
+- Saves of one family's case wait for each other (the family's row is held until the save commits),
+  so the check sees every earlier save, and the *before* of each `family_case_set` event is the case
+  the save replaced.
+- A status given another label, or a user another name, is the same version: only another status,
+  assignee or reviewer is a change.
+- A refused save writes nothing and e-mails nobody, so it leaves no clinical audit event.
+- Deleting a status from the catalogue, or a user's account, empties that field on every family
+  that held it (the foreign key's `ON DELETE SET NULL`) and writes no event to those families'
+  trails (TRACE-22).
 
 ## Evidence drift
 

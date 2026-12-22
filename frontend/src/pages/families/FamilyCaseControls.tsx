@@ -4,30 +4,46 @@ import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import { raw, routePath } from '../../lib/routePath';
 import type { ApiFamilyRecord, ApiUserRef } from '../../lib/apiTypes';
-import type { FamilyStatusOut } from '../../lib/apiSchema.generated';
+import type { FamilyMetadataUpdate, FamilyStatusOut } from '../../lib/apiSchema.generated';
 import QueryFailure from '../../components/QueryFailure';
 import { formatUserRef } from '../../lib/users';
 import { NOT_ASSIGNABLE_HINT, NOT_ASSIGNABLE_MARK, READ_ONLY_HINT } from '../../lib/familyAccess';
-import { getErrorMessage } from '../../lib/errorMessage';
+import { getErrorMessage, type ApiErrorLike } from '../../lib/errorMessage';
 import { Link } from 'react-router';
 import type { FamilyDataPresence } from './familyDataPresence';
 import { familyQueryKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 
+/** The one field of the case a pick saves. */
+type CasePatch = Omit<FamilyMetadataUpdate, 'case_version'>;
+
 /**
  * The case's workflow fields, in the top card of every family page: the status, who it is assigned
  * to and who reviewed it, each saved as it is picked. A reader in the family's projects changes
- * nothing: the server refuses it, and the controls say so.
+ * nothing: the server refuses it, and the controls say so. A save names the version of the case
+ * it was made from (`case_version`), and one made from a case a colleague has changed since is
+ * refused: the pickers then show the case as it is, with the server's message.
  */
 const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
   const queryClient = useQueryClient();
   // The family record every family page reads under this key.
   const { data: family } = useFamilyRecord(familyId);
   const readOnly = Boolean(family?.read_only);
+  // Nothing is picked before the record is read: a save names the version of the case it holds.
+  const locked = !family || readOnly;
 
-  const [statusDraft, setStatusDraft] = useState('');
-  const [assignedToDraft, setAssignedToDraft] = useState('');
-  const [reviewedByDraft, setReviewedByDraft] = useState('');
-  const [metadataBusy, setMetadataBusy] = useState(false);
+  // The pickers show the family record, and the value being saved in the picker it was picked in.
+  // When a save ends, whatever its outcome, they show the record as it is read then.
+  const [saving, setSaving] = useState<CasePatch | null>(null);
+  const shown = {
+    status_key: family?.status?.key,
+    assigned_to: family?.assigned_to?.id,
+    reviewed_by: family?.reviewed_by?.id,
+    ...saving,
+  };
+  const busy = saving !== null;
+  const statusKey = shown.status_key ?? '';
+  const assignedToId = shown.assigned_to ?? '';
+  const reviewedById = shown.reviewed_by ?? '';
   const [metadataStatus, setMetadataStatus] = useState<{
     tone: 'success' | 'error';
     message: string;
@@ -66,39 +82,42 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
   const notAssignable = (userId: string) =>
     usersListed && Boolean(userId) && !assignableUsers.some((candidate) => candidate.id === userId);
 
+  // A message is about the family it was shown on. It stays when the stored values change under
+  // it: a refused save's message is read beside the case as it is.
   useEffect(() => {
-    setStatusDraft(family?.status?.key ?? '');
-    setAssignedToDraft(family?.assigned_to?.id ?? '');
-    setReviewedByDraft(family?.reviewed_by?.id ?? '');
     setMetadataStatus(null);
-  }, [family?.status?.key, family?.assigned_to?.id, family?.reviewed_by?.id]);
+  }, [familyId]);
 
   // Each picker auto-saves the single field it changed (the backend applies a partial update).
-  // On failure the pickers roll back to the stored values.
-  const saveMetadata = async (patch: {
-    status_key?: string | null;
-    assigned_to?: string | null;
-    reviewed_by?: string | null;
-  }) => {
-    setMetadataBusy(true);
+  const saveMetadata = async (patch: CasePatch) => {
+    if (!family) return;
+    setSaving(patch);
     setMetadataStatus(null);
     try {
-      const response = await api.put(apiPath`/families/${familyId}/metadata`, patch);
+      const update: FamilyMetadataUpdate = { ...patch, case_version: family.case_version };
+      const response = await api.put(apiPath`/families/${familyId}/metadata`, update);
       queryClient.setQueryData(familyQueryKey(familyId), response.data as ApiFamilyRecord);
       // The dashboard's nested table is fed by the project catalog (['projects']), while the
-      // unassigned-families table uses ['families']: refresh both.
-      await queryClient.invalidateQueries({ queryKey: ['families'] });
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      // unassigned-families table uses ['families']: refresh both. The change is an event on the
+      // family's clinical audit trail, which the report page lists.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['families'] }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+        queryClient.invalidateQueries({ queryKey: familyQueryKey(familyId, 'clinical-audit') }),
+      ]);
     } catch (error) {
-      setStatusDraft(family?.status?.key ?? '');
-      setAssignedToDraft(family?.assigned_to?.id ?? '');
-      setReviewedByDraft(family?.reviewed_by?.id ?? '');
       setMetadataStatus({
         tone: 'error',
         message: getErrorMessage(error, 'Failed to update the family status.'),
       });
+      // A save made from a case a colleague has changed since (409): the record is read again,
+      // so that the pickers show the case as it is. The record alone (`exact`), not the tracks
+      // and variants kept under the family's key.
+      if ((error as ApiErrorLike).response?.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: familyQueryKey(familyId), exact: true });
+      }
     } finally {
-      setMetadataBusy(false);
+      setSaving(null);
     }
   };
 
@@ -110,13 +129,9 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
           <select
             className="family-workspace-select"
             aria-label="Family status"
-            value={statusDraft}
-            onChange={(event) => {
-              const value = event.target.value;
-              setStatusDraft(value);
-              saveMetadata({ status_key: value || null });
-            }}
-            disabled={readOnly || metadataBusy || statusesFailed}
+            value={statusKey}
+            onChange={(event) => saveMetadata({ status_key: event.target.value || null })}
+            disabled={locked || busy || statusesFailed}
             title={readOnly ? READ_ONLY_HINT : undefined}
           >
             <option value="">No status</option>
@@ -127,9 +142,9 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
             ))}
             {/* The current status stays shown when its list failed: it read "No
                 status" on a reviewed case. */}
-            {statusDraft && !familyStatusOptions.some((option) => option.key === statusDraft) ? (
-              <option value={statusDraft}>
-                {family?.status?.key === statusDraft ? family?.status.label : statusDraft}
+            {statusKey && !familyStatusOptions.some((option) => option.key === statusKey) ? (
+              <option value={statusKey}>
+                {family?.status?.key === statusKey ? family?.status.label : statusKey}
               </option>
             ) : null}
           </select>
@@ -139,14 +154,10 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
           <select
             className="family-workspace-select"
             aria-label="Assigned to"
-            value={assignedToDraft}
-            onChange={(event) => {
-              const value = event.target.value;
-              setAssignedToDraft(value);
-              saveMetadata({ assigned_to: value || null });
-            }}
-            disabled={readOnly || metadataBusy || usersFailed}
-            title={readOnly ? READ_ONLY_HINT : notAssignable(assignedToDraft) ? NOT_ASSIGNABLE_HINT : undefined}
+            value={assignedToId}
+            onChange={(event) => saveMetadata({ assigned_to: event.target.value || null })}
+            disabled={locked || busy || usersFailed}
+            title={readOnly ? READ_ONLY_HINT : notAssignable(assignedToId) ? NOT_ASSIGNABLE_HINT : undefined}
           >
             <option value="">Unassigned</option>
             {assignableUsers.map((candidate) => (
@@ -154,10 +165,10 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
                 {formatUserRef(candidate)}
               </option>
             ))}
-            {assignedToDraft && !assignableUsers.some((candidate) => candidate.id === assignedToDraft) ? (
-              <option value={assignedToDraft}>
-                {family?.assigned_to?.id === assignedToDraft ? formatUserRef(family?.assigned_to) : assignedToDraft}
-                {notAssignable(assignedToDraft) ? NOT_ASSIGNABLE_MARK : ''}
+            {assignedToId && !assignableUsers.some((candidate) => candidate.id === assignedToId) ? (
+              <option value={assignedToId}>
+                {family?.assigned_to?.id === assignedToId ? formatUserRef(family?.assigned_to) : assignedToId}
+                {notAssignable(assignedToId) ? NOT_ASSIGNABLE_MARK : ''}
               </option>
             ) : null}
           </select>
@@ -167,14 +178,10 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
           <select
             className="family-workspace-select"
             aria-label="Reviewed by"
-            value={reviewedByDraft}
-            onChange={(event) => {
-              const value = event.target.value;
-              setReviewedByDraft(value);
-              saveMetadata({ reviewed_by: value || null });
-            }}
-            disabled={readOnly || metadataBusy || usersFailed}
-            title={readOnly ? READ_ONLY_HINT : notAssignable(reviewedByDraft) ? NOT_ASSIGNABLE_HINT : undefined}
+            value={reviewedById}
+            onChange={(event) => saveMetadata({ reviewed_by: event.target.value || null })}
+            disabled={locked || busy || usersFailed}
+            title={readOnly ? READ_ONLY_HINT : notAssignable(reviewedById) ? NOT_ASSIGNABLE_HINT : undefined}
           >
             <option value="">Not reviewed</option>
             {assignableUsers.map((candidate) => (
@@ -182,22 +189,22 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
                 {formatUserRef(candidate)}
               </option>
             ))}
-            {reviewedByDraft && !assignableUsers.some((candidate) => candidate.id === reviewedByDraft) ? (
-              <option value={reviewedByDraft}>
-                {family?.reviewed_by?.id === reviewedByDraft ? formatUserRef(family?.reviewed_by) : reviewedByDraft}
-                {notAssignable(reviewedByDraft) ? NOT_ASSIGNABLE_MARK : ''}
+            {reviewedById && !assignableUsers.some((candidate) => candidate.id === reviewedById) ? (
+              <option value={reviewedById}>
+                {family?.reviewed_by?.id === reviewedById ? formatUserRef(family?.reviewed_by) : reviewedById}
+                {notAssignable(reviewedById) ? NOT_ASSIGNABLE_MARK : ''}
               </option>
             ) : null}
           </select>
         </div>
-        {(metadataBusy || metadataStatus) && (
+        {(busy || metadataStatus) && (
           <span
             className={`family-workspace-metadata-status${
               metadataStatus?.tone === 'error' ? ' family-workspace-metadata-status--error' : ''
             }`}
             role="status"
           >
-            {metadataBusy ? 'Saving…' : metadataStatus?.message}
+            {busy ? 'Saving…' : metadataStatus?.message}
           </span>
         )}
       </div>

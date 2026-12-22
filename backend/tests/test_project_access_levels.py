@@ -380,7 +380,7 @@ def test_a_mixed_member_is_refused_only_where_they_are_a_reader(api: dict) -> No
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
-        ("put", "/api/families/FAM_B/metadata", {"status_key": None}),
+        ("put", "/api/families/FAM_B/metadata", {"status_key": None, "case_version": "v1"}),
         ("put", "/api/families/FAM_B/small-variants/1-2000-C-T/review", {"note": "x"}),
         ("put", "/api/families/FAM_B/structural-variants/sv1/review", {"note": "x"}),
         ("put", "/api/families/FAM_B/repeat-expansions/FXS_FMR1/review", {"note": "x", "expected_updated_at": None}),
