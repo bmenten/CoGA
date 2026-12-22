@@ -3,24 +3,31 @@
 // worst of them on the track's border, as the family page reads an embryo's calls together.
 import { describe, expect, it } from 'vitest';
 
-import type { HaplotypeSample } from '../apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyMember } from '../apiTypes';
 import { membersForIndication } from '../familyIndication';
 import {
   describeIndicationRisks,
   readIndicationRisks,
   worstIndicationState,
+  type HaplotypePlace,
   type IndicationRisk,
   type TrackIndication,
 } from '../haplotypeIndicationRisk';
-import type { HaplotypeMemberLike, HaplotypeRiskRegion, HaplotypeRiskState, HaplotypeSampleLike } from '../haplotypeRisk';
+import {
+  defaultDiseaseHaplotypeModel,
+  type ClearDonor,
+  type HaplotypeMemberLike,
+  type HaplotypeRiskRegion,
+  type HaplotypeRiskState,
+  type HaplotypeSampleLike,
+} from '../haplotypeRisk';
 import parityCases from './fixtures/pgtEmbryoCallCases.json';
 import { trackIndication } from '../../test/trackIndication';
 
 interface IndicationCase {
   name: string;
   members: ApiFamilyMember[];
-  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side' | 'mothers_family'>)[];
+  samples: (HaplotypeSampleLike & HaplotypePlace)[];
   indications: (Pick<ApiFamilyIndication, 'position' | 'members'> & {
     inheritance_model: string | null;
     region: HaplotypeRiskRegion;
@@ -32,6 +39,7 @@ interface IndicationCase {
 interface FamilyCase {
   name: string;
   inheritance_model: string | null;
+  clear_donor?: ClearDonor | null;
   region: HaplotypeRiskRegion;
   members: HaplotypeMemberLike[];
   assessed_only?: HaplotypeMemberLike[];
@@ -46,7 +54,7 @@ const { indication_cases, cases } = parityCases as unknown as {
 // The families of several indications name no parent's side.
 const families: IndicationCase[] = indication_cases.map((family) => ({
   ...family,
-  samples: family.samples.map((sample) => ({ ...sample, parent_side: null, mothers_family: false })),
+  samples: family.samples.map((sample) => ({ ...sample, parent_side: null, may_be_father: false, mothers_family: false })),
 }));
 
 // The backend's order (pgt_analysis._WORST_FIRST): the first state one of the calls is, is the
@@ -67,6 +75,7 @@ const trackIndications = (family: IndicationCase): TrackIndication[] =>
         roi_query: null,
         roi: null,
         inheritance_model: indication.inheritance_model as ApiFamilyIndication['inheritance_model'],
+        clear_donor: null,
         members: indication.members,
       }),
     }),
@@ -75,7 +84,7 @@ const trackIndications = (family: IndicationCase): TrackIndication[] =>
 const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
   indication: trackIndication(),
   region: { chr: '1', start: 400, end: 600 },
-  model: { mode: 'dominant', signatures: [], informative: false, undecidedSides: [] },
+  model: defaultDiseaseHaplotypeModel('AD'),
   state: 'uninformative',
   uncalledWarning: null,
   ...overrides,
@@ -95,7 +104,6 @@ describe('readIndicationRisks', () => {
       chroms: family.indications.map((indication) => String(indication.region.chr)),
       samples: family.samples,
       member: { sample_id: sample, role: member.role, sex: member.sex },
-      hasSegments: true,
       blocksOutdated: false,
     });
 
@@ -110,24 +118,33 @@ describe('readIndicationRisks', () => {
   // the homologs of their side, as in the backend's calls.
   it.each(cases.filter(({ members }) => members.some((member) => member.parent_side)).map((entry) => [entry.name, entry] as const))(
     'reads the parents the samples name: %s',
-    (_name, { inheritance_model, region, members, samples, calls }) => {
+    (_name, { inheritance_model, clear_donor, region, members, samples, calls }) => {
       const indication = trackIndication({
         inheritanceModel: inheritance_model,
+        clearDonor: clear_donor ?? null,
         region,
-        members: members.map((member) => ({ ...member, parent_side: undefined, mothers_family: undefined })),
+        members: members.map((member) => ({
+          ...member,
+          parent_side: undefined,
+          may_be_father: undefined,
+          mothers_family: undefined,
+        })),
       });
-      const named = samples.map((sample) => ({
-        ...sample,
-        parent_side: members.find((member) => member.sample_id === sample.sample)?.parent_side ?? null,
-        mothers_family: members.find((member) => member.sample_id === sample.sample)?.mothers_family ?? false,
-      }));
+      const named = samples.map((sample) => {
+        const member = members.find(({ sample_id }) => sample_id === sample.sample);
+        return {
+          ...sample,
+          parent_side: member?.parent_side ?? null,
+          may_be_father: member?.may_be_father ?? false,
+          mothers_family: member?.mothers_family ?? false,
+        };
+      });
       Object.entries(calls).forEach(([sample, expected]) => {
         const [read] = readIndicationRisks({
           indications: [indication],
           chroms: [String(region.chr)],
           samples: named,
           member: members.find((member) => member.sample_id === sample)!,
-          hasSegments: true,
           blocksOutdated: false,
         });
         expect(read.state, sample).toBe(expected.state);
@@ -142,7 +159,6 @@ describe('readIndicationRisks', () => {
       chroms: ['chr2'],
       samples: family.samples,
       member: { sample_id: 'E1', role: 'embryo', sex: 'female' },
-      hasSegments: true,
       blocksOutdated: false,
     });
     expect(risks.map((read) => read.indication.position)).toEqual([2]);
@@ -154,19 +170,19 @@ describe('readIndicationRisks', () => {
   it('reads an indication nowhere without an ROI and a model, and uninformative where its calls cannot be read', () => {
     const [family] = families;
     const [first, second] = trackIndications(family);
-    const read = (indications: TrackIndication[], hasSegments = true, blocksOutdated = false) =>
+    const read = (indications: TrackIndication[], samples = family.samples, blocksOutdated = false) =>
       readIndicationRisks({
         indications,
         chroms: ['1', '2'],
-        samples: family.samples,
+        samples,
         member: { sample_id: 'E1', role: 'embryo', sex: 'female' },
-        hasSegments,
         blocksOutdated,
       }).map((entry) => entry.state);
 
     expect(read([{ ...first, region: null }, { ...second, inheritanceModel: 'mitochondrial' }])).toEqual([]);
-    expect(read([first, second], false)).toEqual(['uninformative', 'uninformative']);
-    expect(read([first, second], true, true)).toEqual(['uninformative', 'uninformative']);
+    const without = family.samples.map((entry) => (entry.sample === 'E1' ? { ...entry, segments: [] } : entry));
+    expect(read([first, second], without)).toEqual(['uninformative', 'uninformative']);
+    expect(read([first, second], family.samples, true)).toEqual(['uninformative', 'uninformative']);
     expect(read([first, { ...second, uncalled: new Map([['E1', 'mixed']]) }])).toEqual([
       'affected_or_at_risk',
       'uninformative',
@@ -185,7 +201,6 @@ describe('readIndicationRisks', () => {
         chroms: ['1', '2'],
         samples: family.samples,
         member: { sample_id, role: 'embryo', sex: 'female' },
-        hasSegments: true,
         blocksOutdated: false,
       });
 

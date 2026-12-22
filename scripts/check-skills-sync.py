@@ -188,6 +188,10 @@ def _check_package_skill_matches_schema(root: Path) -> list[str]:
             "PackageIndication.inheritance_model",
             _schema_enum_values(defs.get("PackageIndication", {}).get("properties", {}).get("inheritance_model", {})),
         ),
+        (
+            "PackageIndication.clear_donor",
+            _schema_enum_values(defs.get("PackageIndication", {}).get("properties", {}).get("clear_donor", {})),
+        ),
     ]
 
     for field_name, values in checks:
