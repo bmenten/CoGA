@@ -340,6 +340,7 @@ De tabel `signout_submissions` houdt één rij per ingediende analyse; opnieuw i
 
 | Veld | Inhoud |
 | --- | --- |
+| `record_format` | Het formaat waarin het record geschreven is: `coga-signed-record/1` |
 | `family_id`, `assembly` | De familie en de referentie-assembly |
 | `family_purpose` | Waarvoor de familie in CoGA staat (hoofdstuk 8, *Alleen patiënten*): `patient`, `control`, `eqa` of `training`. De ondertekende weergave van een dossier dat niet van een patiënt is, zegt dat bovenaan |
 | `analysis_type` | De analyse die het record afsluit; `null` voor een familie die er geen houdt, waarvan het record de hele familie dekt (zie *Eén ondertekening per analyse*) |
@@ -498,7 +499,7 @@ Verder:
 - De printknop drukt de ondertekende versie af. Bovenaan de afdruk staat een melding bij een record dat niet meer bij zijn inhoudshash past, bij een versie die door een latere vervangen is, en bij een versie waarvan niet vaststaat dat ze de laatste is.
 - Een controle (`GET /families/{id}/report/sign-out-check`) bouwt het snapshot van een analyse zoals het nu zou worden bevroren, en vergelijkt het sectie per sectie, elke sectie helemaal, met de laatste ondertekende versie van die analyse. Zo zegt het live rapport of het nog overeenkomt, welke delen wijzigden, of dat de controle niet kon draaien. Op de laatste ondertekende versie zegt dezelfde controle, alleen op het scherm, of de data van de familie sindsdien veranderde.
 - Elk proces van de server houdt het snapshot dat de controle bouwde bij, zolang niets wat het leest veranderde: elke invoer heeft een versie die bij elke wijziging verspringt, en de controle leest ze alle opnieuw vóór wat ze dekken. Een wijziging, ook een tijdens het bouwen, doet de controle opnieuw bouwen. De pakketmappen leest de controle bij elke weergave zelf. Het ondertekenen en het record dat het bevriest, worden altijd volledig gebouwd (`signout_check.py`).
-- Het bevroren record zelf is in beide weergaven als JSON te downloaden.
+- Het bevroren record zelf is in beide weergaven als JSON te downloaden. Het record noemt zijn formaat (`record_format`), en `docs/schemas/coga-signed-record-1.schema.json` beschrijft dat formaat als JSON Schema (REQ-TRACE-029), gemaakt uit de modellen die het record schrijven (`scripts/generate-json-schemas.py`). Zo kan een ander programma een record lezen en controleren zonder CoGA. Het nummer in het formaat verandert wanneer het record een andere vorm krijgt.
 - Mislukt tijdens het ondertekenen een opzoeking (bv. de QC-grenzen of de versie van de assembly, de genloci, Monarch of HPO), dan gaat de ondertekening door, maar bevriest het snapshot dat deel expliciet als *niet beschikbaar*, met de reden. Het auditevent en de ondertekende versie noemen die delen (`not_captured`, ook in het antwoord van `GET …/sign-outs/{version}`).
 - Ook een sectie die CoGA sindsdien anders berekent, leest als gewijzigd. De ondertekende versie toont wat er ondertekend werd; wie de nieuwe beoordeling wil vastleggen, ondertekent opnieuw.
 - CoGA leest één snapshotformaat: het formaat dat het zelf schrijft. Elk record bevat elke sectie en elk veld (een sectie van één toepassing alleen bij de families van die toepassing; de repeat- en Paraphase-secties alleen in het record van een analyse die zulke data houdt). De verificatie hasht het record zoals het bewaard is.

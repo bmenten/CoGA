@@ -525,6 +525,7 @@ async def _report_snapshot(
     # type checker, so nothing is frozen that the signed view cannot show. What is hashed and
     # stored is the model's JSON.
     return ReportSnapshotBody(
+        record_format="coga-signed-record/1",
         # What the record is: the analytical sign-off, to which the EPD's report refers.
         record_statement=ANALYTICAL_SIGN_OFF_STATEMENT,
         family_id=context.family_id,

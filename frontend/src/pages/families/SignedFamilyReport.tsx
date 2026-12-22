@@ -447,6 +447,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           <button type="button" className="button-secondary" onClick={() => void download(version)}>
             Download signed version {version} (JSON)
           </button>
+          {record ? <span className="table-subtle"> in the format {record.format}</span> : null}
           {downloadError ? (
             <span className="report-signout-download-error" role="alert">
               {' '}

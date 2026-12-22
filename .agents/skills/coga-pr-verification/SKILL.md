@@ -23,7 +23,7 @@ Verify every artifact that CI checks for drift:
    - Add a row to `docs/testing.md` for every new test file (backend `test_*.py`, frontend `*.test.ts(x)`, Playwright `frontend/e2e/*.spec.ts`), and remove rows for deleted test files.
 2. **Generated schemas & types:**
    - Changed a Pydantic API model? Run `python scripts/generate-api-types.py` and commit `frontend/src/lib/apiSchema.generated.ts`.
-   - Changed `backend/app/services/coga_package.py`? Run `python scripts/generate-coga-package-schema.py` and commit `docs/schemas/coga-package-1.schema.json`.
+   - Changed `backend/app/services/coga_package.py` or a model of the signed record? Run `python scripts/generate-json-schemas.py` and commit `docs/schemas/`.
    - Changed the CNV criterion catalogue (`backend/app/services/cnv_acmg_points.py`)? Run `python scripts/generate-cnv-criteria.py` and commit `frontend/src/lib/cnvAcmg/criteria.generated.ts`; update the second copy of the published values in `backend/tests/test_cnv_acmg_points.py` with it.
 3. **Clinical-critical mypy & coverage floors:**
    - Any file listed under `[tool.mypy]` in `pyproject.toml` MUST have a floor in `scripts/check-coverage-floor.py` (`MODULE_FLOORS` or `COMBINED_FLOORS`).
@@ -51,7 +51,7 @@ ruff check .
 mypy
 python scripts/check-mypy-ratchet.py
 python scripts/generate-api-types.py --check
-python scripts/generate-coga-package-schema.py --check
+python scripts/generate-json-schemas.py --check
 python scripts/generate-cnv-criteria.py --check
 python -m pytest -q
 ```

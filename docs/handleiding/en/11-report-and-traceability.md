@@ -340,6 +340,7 @@ The table `signout_submissions` holds one row per submitted analysis; submitting
 
 | Field | Content |
 | --- | --- |
+| `record_format` | The format the record is written in: `coga-signed-record/1` |
 | `family_id`, `assembly` | The family and the reference assembly |
 | `family_purpose` | What the family is in CoGA for (chapter 8, *Patients only*): `patient`, `control`, `eqa` or `training`. The signed view of a record that is no patient's says so at the top |
 | `analysis_type` | The analysis the record closes; `null` for a family that holds none, whose record covers the whole family (see *One sign-out per analysis*) |
@@ -498,7 +499,7 @@ In addition:
 - The print button prints the signed version. At the top of the printout there is a notice for a record that no longer matches its content hash, for a version that a later one has superseded, and for a version that is not established to be the latest.
 - A check (`GET /families/{id}/report/sign-out-check`) builds the snapshot of an analysis as it would be frozen now, and compares it section by section, each section as a whole, with that analysis's latest signed version. That way the live report says whether it still matches, which parts changed, or that the check could not run. On the latest signed version the same check says, on screen only, whether the family's data have changed since.
 - Each server process keeps the snapshot the check built, as long as nothing it reads has changed: each input has a version that moves on every change, and the check reads them all again before what they cover. A change, also one made during the build, makes the check build it again. The check reads the package folders itself at every view. The sign-out and the record it freezes are always built in full (`signout_check.py`).
-- The frozen record itself can be downloaded as JSON in both views.
+- The frozen record itself can be downloaded as JSON in both views. The record names its format (`record_format`), and `docs/schemas/coga-signed-record-1.schema.json` describes that format as a JSON Schema (REQ-TRACE-029), made from the models that write the record (`scripts/generate-json-schemas.py`). That way another program can read and check a record without CoGA. The number in the format changes when the record gets another shape.
 - If a lookup fails during sign-out (e.g. the QC limits or the version of the assembly, the gene loci, Monarch or HPO), the sign-out goes ahead, but the snapshot freezes that part explicitly as *not available*, with the reason. The audit event and the signed version name those parts (`not_captured`, also in the response of `GET …/sign-outs/{version}`).
 - A section that CoGA has since come to compute differently also reads as changed. The signed version shows what was signed out; whoever wants to record the new assessment signs out again.
 - CoGA reads one snapshot format: the format it writes itself. Every record contains every section and every field (a section of a single application only for the families of that application; the repeat and Paraphase sections only in the record of an analysis that holds such data). Verification hashes the record as it is stored.

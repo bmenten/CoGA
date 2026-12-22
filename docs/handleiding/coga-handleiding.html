@@ -4238,6 +4238,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </thead>
 <tbody>
 <tr>
+<td><code>record_format</code></td>
+<td>Het formaat waarin het record geschreven is: <code>coga-signed-record/1</code></td>
+</tr>
+<tr>
 <td><code>family_id</code>, <code>assembly</code></td>
 <td>De familie en de referentie-assembly</td>
 </tr>
@@ -4502,7 +4506,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>De printknop drukt de ondertekende versie af. Bovenaan de afdruk staat een melding bij een record dat niet meer bij zijn inhoudshash past, bij een versie die door een latere vervangen is, en bij een versie waarvan niet vaststaat dat ze de laatste is.</li>
 <li>Een controle (<code>GET /families/{id}/report/sign-out-check</code>) bouwt het snapshot van een analyse zoals het nu zou worden bevroren, en vergelijkt het sectie per sectie, elke sectie helemaal, met de laatste ondertekende versie van die analyse. Zo zegt het live rapport of het nog overeenkomt, welke delen wijzigden, of dat de controle niet kon draaien. Op de laatste ondertekende versie zegt dezelfde controle, alleen op het scherm, of de data van de familie sindsdien veranderde.</li>
 <li>Elk proces van de server houdt het snapshot dat de controle bouwde bij, zolang niets wat het leest veranderde: elke invoer heeft een versie die bij elke wijziging verspringt, en de controle leest ze alle opnieuw vóór wat ze dekken. Een wijziging, ook een tijdens het bouwen, doet de controle opnieuw bouwen. De pakketmappen leest de controle bij elke weergave zelf. Het ondertekenen en het record dat het bevriest, worden altijd volledig gebouwd (<code>signout_check.py</code>).</li>
-<li>Het bevroren record zelf is in beide weergaven als JSON te downloaden.</li>
+<li>Het bevroren record zelf is in beide weergaven als JSON te downloaden. Het record noemt zijn formaat (<code>record_format</code>), en <code>docs/schemas/coga-signed-record-1.schema.json</code> beschrijft dat formaat als JSON Schema (REQ-TRACE-029), gemaakt uit de modellen die het record schrijven (<code>scripts/generate-json-schemas.py</code>). Zo kan een ander programma een record lezen en controleren zonder CoGA. Het nummer in het formaat verandert wanneer het record een andere vorm krijgt.</li>
 <li>Mislukt tijdens het ondertekenen een opzoeking (bv. de QC-grenzen of de versie van de assembly, de genloci, Monarch of HPO), dan gaat de ondertekening door, maar bevriest het snapshot dat deel expliciet als <em>niet beschikbaar</em>, met de reden. Het auditevent en de ondertekende versie noemen die delen (<code>not_captured</code>, ook in het antwoord van <code>GET …/sign-outs/{version}</code>).</li>
 <li>Ook een sectie die CoGA sindsdien anders berekent, leest als gewijzigd. De ondertekende versie toont wat er ondertekend werd; wie de nieuwe beoordeling wil vastleggen, ondertekent opnieuw.</li>
 <li>CoGA leest één snapshotformaat: het formaat dat het zelf schrijft. Elk record bevat elke sectie en elk veld (een sectie van één toepassing alleen bij de families van die toepassing; de repeat- en Paraphase-secties alleen in het record van een analyse die zulke data houdt). De verificatie hasht het record zoals het bewaard is.</li>
@@ -9595,6 +9599,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </thead>
 <tbody>
 <tr>
+<td><code>record_format</code></td>
+<td>The format the record is written in: <code>coga-signed-record/1</code></td>
+</tr>
+<tr>
 <td><code>family_id</code>, <code>assembly</code></td>
 <td>The family and the reference assembly</td>
 </tr>
@@ -9859,7 +9867,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>The print button prints the signed version. At the top of the printout there is a notice for a record that no longer matches its content hash, for a version that a later one has superseded, and for a version that is not established to be the latest.</li>
 <li>A check (<code>GET /families/{id}/report/sign-out-check</code>) builds the snapshot of an analysis as it would be frozen now, and compares it section by section, each section as a whole, with that analysis's latest signed version. That way the live report says whether it still matches, which parts changed, or that the check could not run. On the latest signed version the same check says, on screen only, whether the family's data have changed since.</li>
 <li>Each server process keeps the snapshot the check built, as long as nothing it reads has changed: each input has a version that moves on every change, and the check reads them all again before what they cover. A change, also one made during the build, makes the check build it again. The check reads the package folders itself at every view. The sign-out and the record it freezes are always built in full (<code>signout_check.py</code>).</li>
-<li>The frozen record itself can be downloaded as JSON in both views.</li>
+<li>The frozen record itself can be downloaded as JSON in both views. The record names its format (<code>record_format</code>), and <code>docs/schemas/coga-signed-record-1.schema.json</code> describes that format as a JSON Schema (REQ-TRACE-029), made from the models that write the record (<code>scripts/generate-json-schemas.py</code>). That way another program can read and check a record without CoGA. The number in the format changes when the record gets another shape.</li>
 <li>If a lookup fails during sign-out (e.g. the QC limits or the version of the assembly, the gene loci, Monarch or HPO), the sign-out goes ahead, but the snapshot freezes that part explicitly as <em>not available</em>, with the reason. The audit event and the signed version name those parts (<code>not_captured</code>, also in the response of <code>GET …/sign-outs/{version}</code>).</li>
 <li>A section that CoGA has since come to compute differently also reads as changed. The signed version shows what was signed out; whoever wants to record the new assessment signs out again.</li>
 <li>CoGA reads one snapshot format: the format it writes itself. Every record contains every section and every field (a section of a single application only for the families of that application; the repeat and Paraphase sections only in the record of an analysis that holds such data). Verification hashes the record as it is stored.</li>

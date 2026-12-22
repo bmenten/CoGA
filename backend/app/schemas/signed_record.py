@@ -28,7 +28,7 @@ the mitochondrial section in ``signed_record_mito``, the NIPT and conventional N
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import JsonValue
 
@@ -637,6 +637,9 @@ class ReportSnapshotBody(SnapshotModel):
     looked at, and the repeat and Paraphase reviews with their drift and the findings without a
     review."""
 
+    # The format the record is written in, which its JSON Schema describes
+    # (``signed_record_json_schema``): another number once a record has another shape than that.
+    record_format: Literal["coga-signed-record/1"]
     record_statement: str
     family_id: str
     # What the family was in CoGA for: a record of a control, an EQA case or training is no patient's.
@@ -718,3 +721,20 @@ class ReportSnapshot(ReportSnapshotBody):
     # The signer confirmed the PGT indications the record's embryo calls were made for as exactly
     # those of the request (``signout_indications``); false in a record without them.
     indications_confirmed: bool
+
+
+def signed_record_json_schema() -> dict[str, Any]:
+    """The JSON Schema of ``coga-signed-record/1`` (draft 2020-12), the record as it is stored."""
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "coga-signed-record-1.schema.json",
+        **ReportSnapshot.model_json_schema(mode="serialization"),
+        "title": "coga-signed-record/1",
+        "description": (
+            "The record CoGA freezes when one analysis of a family is signed out: what `snapshot` "
+            "holds in the downloaded file of a signed version (docs/clinical-traceability.md). It "
+            "holds every key named here. A section that could not be read when the record was made "
+            "holds `unavailable` with the reason, and one application's section is null in every "
+            "other record."
+        ),
+    }

@@ -3940,8 +3940,9 @@ def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is
         "the medical sign-off of the patient report happens in the EPD, which refers to this "
         "record by its report code."
     )
+    assert snapshot["record_format"] == "coga-signed-record/1"
     # What the record is, not what it reports.
-    assert "record_statement" not in check.REPORT_CONTENT_SECTIONS
+    assert not {"record_statement", "record_format"} & set(check.REPORT_CONTENT_SECTIONS)
 
 
 @pytest.mark.parametrize(

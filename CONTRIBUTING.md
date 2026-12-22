@@ -52,6 +52,7 @@ Run the gates CI runs. From the repository root, with the backend tools installe
 ruff check . && mypy && python scripts/check-mypy-ratchet.py && python -m pytest -q
 python scripts/generate-api-types.py --check
 python scripts/generate-cnv-criteria.py --check
+python scripts/generate-json-schemas.py --check
 
 # frontend
 (cd frontend && npm run tsc && npm run lint && npx vitest run)

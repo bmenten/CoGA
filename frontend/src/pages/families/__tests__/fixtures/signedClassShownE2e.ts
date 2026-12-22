@@ -623,6 +623,7 @@ const SIGNED_SNAPSHOT = {
     }
   ],
   amendment: null,
+  record_format: "coga-signed-record/1",
   acknowledged_drift: true,
   unreviewed_findings: [
     {
@@ -1711,6 +1712,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     }
   ],
   amendment: null,
+  record_format: "coga-signed-record/1",
   acknowledged_drift: true,
   unreviewed_findings: [
     {

@@ -28,7 +28,6 @@ from backend.app.services.coga_package import (
     _identifier,
     _package_path,
     coga_package_json_schema,
-    coga_package_json_schema_text,
     literal_values,
     package_document,
     read_coga_package,
@@ -39,7 +38,6 @@ from backend.app.services.family_package_manifest import _PED_ROLE_VALUES
 from backend.app.schemas.families import InheritanceModel as IndicationInheritanceModel
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_FILE = ROOT / "docs" / "schemas" / "coga-package-1.schema.json"
 EXAMPLES = sorted((ROOT / "docs" / "schemas" / "examples").glob("*.json"))
 SHA = "0" * 64
 
@@ -113,12 +111,6 @@ def test_every_file_a_complete_examples_datasets_name_is_listed() -> None:
         listed = {entry["path"] for entry in payload["files"]}
         named = _named_paths(payload["datasets"])
         assert named and named <= listed, (example.name, sorted(named - listed))
-
-
-def test_the_committed_json_schema_is_the_models() -> None:
-    assert SCHEMA_FILE.read_text(encoding="utf-8") == coga_package_json_schema_text(), (
-        "Run python scripts/generate-coga-package-schema.py"
-    )
 
 
 def test_the_json_schema_asks_a_complete_file_where_it_belongs_and_each_files_size() -> None:

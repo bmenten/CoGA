@@ -95,8 +95,9 @@ REPORT_CONTENT_SECTIONS = (
 )
 # Each section is compared whole. A section of one application (the PGT embryo calls, the
 # NIPT results) that neither the record nor the family's current data holds is no section of
-# this family and is not compared. The record's statement of what it is ("record_statement")
-# is not report content either: it is the same sentence for every record of one build.
+# this family and is not compared. The record's format and its statement of what it is
+# ("record_format", "record_statement") are not report content either: they are the same for
+# every record of one build.
 
 logger = logging.getLogger(__name__)
 

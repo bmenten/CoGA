@@ -1,6 +1,6 @@
 ---
 name: coga-handleiding-and-docs
-description: Update CoGA's bilingual review-board manual (handleiding in Dutch and English), in-app user guide and clinical docs, technical docs, and generated package JSON Schema while preserving structural parity and clean-slate standards. Use when editing docs/handleiding/, frontend/src/content/docs/, docs/, or coga-package.json schema docs.
+description: Update CoGA's bilingual review-board manual (handleiding in Dutch and English), in-app user guide and clinical docs, technical docs, and the published JSON Schemas while preserving structural parity and clean-slate standards. Use when editing docs/handleiding/, frontend/src/content/docs/, docs/, or docs/schemas/.
 ---
 
 # CoGA Bilingual Handleiding & Documentation
@@ -70,13 +70,13 @@ The handleiding is the review-board manual in Dutch (`docs/handleiding/`) and En
   (cd frontend && COGA_REGENERATE_GOLDEN=1 npx vitest run src/pages/docs/__tests__/UserGuideContent.test.tsx)
   ```
 
-## Generated Package Schema (`coga-package.json`)
+## Published JSON Schemas (`docs/schemas/`)
 
-Whenever `backend/app/services/coga_package.py` changes, regenerate the JSON Schema documented in `docs/coga-package.md`, commit `docs/schemas/coga-package-1.schema.json`, and update `skills/coga-package-delivery/SKILL.md`:
+`python scripts/generate-json-schemas.py` writes the schemas in `docs/schemas/`. Run it whenever `backend/app/services/coga_package.py` changes, commit `docs/schemas/coga-package-1.schema.json` (documented in `docs/coga-package.md`), and update `skills/coga-package-delivery/SKILL.md`. Run it too whenever a model of the signed record changes, and commit `docs/schemas/coga-signed-record-1.schema.json` (documented in `docs/clinical-traceability.md`, *The record's format*):
 
 ```bash
-python scripts/generate-coga-package-schema.py
-python scripts/generate-coga-package-schema.py --check
+python scripts/generate-json-schemas.py
+python scripts/generate-json-schemas.py --check
 ```
 
 ## Agent Skills Sync (`.agents/skills/` & `skills/`)
