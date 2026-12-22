@@ -132,6 +132,22 @@ def test_two_samples_of_one_embryo_are_one_child_of_the_basis(children: tuple[st
     assert haplotype_block_basis(context, ["FATHER", "MOTHER", "E2"])["children"] == [["E2"]]
 
 
+def test_a_child_counts_whichever_samples_its_parent_links_name() -> None:
+    # E2 names the mother's other sample; E3 names its father, its second sample E3B its mother.
+    links = [("FATHER", "E1", "father"), ("MOTHER", "E1", "mother"),
+             ("FATHER", "E2", "father"), ("MOTHER2", "E2", "mother"),
+             ("FATHER", "E3", "father"), ("MOTHER", "E3B", "mother")]
+    rows = [{"relationship_type": "parent_child", "sample_id_a": parent, "sample_id_b": child, "role_a": role}
+            for parent, child, role in links]
+    context = _linked_as_one(_context(relationship_rows=rows), "MOTHER", "MOTHER2")
+    context = _linked_as_one(context, "E3", "E3B")
+
+    basis = haplotype_block_basis(context, [*_CALLSET, "E3", "E3B"])
+
+    assert (basis["father"], basis["mother"]) == ("FATHER", "MOTHER")
+    assert basis["children"] == [["E1"], ["E2"], ["E3", "E3B"]]
+
+
 def test_where_only_the_roles_name_the_couple_everyone_else_is_a_child() -> None:
     members = [*_MEMBERS, {"sample_id": "BLOOD2", "role": "father", "sex": "male", "clinical_status": "affected"}]
     context = _linked_as_one(_context(members, relationship_rows=[]), "FATHER", "BLOOD2")

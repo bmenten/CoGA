@@ -342,27 +342,12 @@ async def get_family_phased_markers_response(
     # inherited. Running it on a relative (e.g. the father's mother) is biologically
     # backwards and yields coincidental, wildly-switching noise. So compute markers
     # only for the index couple's children (single-parent/donor families: the one
-    # known parent's children); relatives still appear (for the tooltip) but carry no
-    # marker dots — their lineage block is the meaningful view.
+    # known parent's children), on every sample of a parent or child sampled twice;
+    # relatives still appear (for the tooltip) but carry no marker dots — their lineage
+    # block is the meaningful view.
     present_parents = [p for p in (father, mother) if p]
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
-
-    def _person_children(parent: str) -> set[str]:
-        person = pedigree.person.get(parent, parent)
-        aliases = {name for name, mapped in pedigree.person.items() if mapped == person} | {parent}
-        raw_children = {child for alias in aliases for child in pedigree.children_of.get(alias, set())}
-        # Include any same_individual sample aliases of those children so a dual-sampled
-        # embryo receives its ROI marker QC regardless of which sample carries the PED edge.
-        child_persons = {pedigree.person.get(child, child) for child in raw_children}
-        return raw_children | {
-            name for name, mapped in pedigree.person.items() if mapped in child_persons
-        }
-
-    if father and mother:
-        children = sorted(_person_children(father) & _person_children(mother))
-    else:
-        known_parent = father or mother
-        children = sorted(_person_children(known_parent)) if known_parent is not None else []
+    children = sorted(set.intersection(*(pedigree.children_of_person(parent) for parent in present_parents)))
     relatives = [
         name
         for name in context.sample_name_to_uuid

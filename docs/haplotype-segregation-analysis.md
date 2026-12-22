@@ -125,10 +125,10 @@ of those bins on the other homolog (0.84 to 0.89%); 20 read 1.4% and 500 read 1.
 ### How a parent's phase switch is read
 
 A parent's phase switch (`haplotype_phase_correction.py`) is read from the couple's children
-(`couple_children`: the pedigree's core children; where only the roles name the couple, everyone in
-the file but the couple), one chromosome at a time. A child counts once however often it was sampled:
-samples linked as the same individual show one child's crossovers, whichever of them records the
-parents. On each parent's side the child is read from the sample whose sites bear their reading out
+(`couple_children`: the children of both, whichever samples of a parent or child the pedigree links,
+`Pedigree.children_of_person`; where it names none, as when only the roles name the couple, everyone
+in the file but the couple), one chromosome at a time. A child counts once however often it was
+sampled: samples linked as the same individual show one child's crossovers. On each parent's side the child is read from the sample whose sites bear their reading out
 best (`haplotype_segmentation.reading_support`: the sites that name the homolog read, less those that
 name the other, less `SWITCH_PENALTY` a switch). The number of sites would not tell: allele dropout
 makes more of a sample's sites readable, some of them on the wrong homolog. The correction is applied

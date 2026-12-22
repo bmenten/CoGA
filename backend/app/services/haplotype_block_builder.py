@@ -348,21 +348,16 @@ def _couple_children(
     """The children of the couple ``father`` and ``mother`` (``_parent_sample_names``) among the
     samples ``holding`` (those whose phased genotypes are read), who alone tell a parent's phase
     switch from crossovers. Each child is given as its samples: samples linked as the same
-    individual show one child's crossovers, whichever of them records the parents. Where the
-    couple is known by its roles only, everyone but the couple is taken as a child. None without
-    both parents."""
+    individual show one child's crossovers. Where the pedigree names no child of both (the couple
+    is known by its roles only), everyone but the couple is taken as a child. None without both
+    parents."""
     if father is None or mother is None:
         return []
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
-
-    def person(name: str) -> str:
-        return pedigree.person.get(name, name)
-
-    children = {person(name) for name in identify_core(pedigree, holding).children} or (
-        {person(name) for name in holding} - {person(father), person(mother)}
+    children = pedigree.children_of_person(father) & pedigree.children_of_person(mother) or (
+        set(holding) - pedigree.samples_of(father) - pedigree.samples_of(mother)
     )
-    samples = [name for name in sorted(holding) if person(name) in children]
-    return persons(samples, same_individual_pairs(context.relationship_rows))
+    return persons(sorted(children & set(holding)), same_individual_pairs(context.relationship_rows))
 
 
 def haplotype_block_basis(context: FamilyMetadataContext, samples: Iterable[str]) -> dict[str, Any]:
