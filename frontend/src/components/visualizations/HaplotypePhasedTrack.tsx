@@ -250,10 +250,9 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
         chroms: [chrom],
         samples: haplotypeData?.samples || [],
         member: currentMember,
-        hasSegments: segments.length > 0,
         blocksOutdated,
       }),
-    [blocksOutdated, chrom, currentMember, haplotypeData?.samples, indications, segments.length],
+    [blocksOutdated, chrom, currentMember, haplotypeData?.samples, indications],
   );
   const markers = useMemo(
     (): PhasedMarker[] =>

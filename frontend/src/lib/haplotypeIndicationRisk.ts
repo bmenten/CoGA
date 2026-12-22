@@ -4,6 +4,8 @@ import {
   interpretSampleHaplotypeRisk,
   normalizeHaplotypeChrom,
   riskLocus,
+  withClearDonor,
+  type ClearDonor,
   type DiseaseHaplotypeKind,
   type DiseaseHaplotypeModel,
   type HaplotypeLane,
@@ -26,6 +28,8 @@ export interface TrackIndication {
   position: number;
   label: string;
   inheritanceModel: string | null;
+  /** The embryos' donor it states to be without its disease. */
+  clearDonor: ClearDonor | null;
   /** Its region of interest on the family's assembly. */
   region: HaplotypeRiskRegion | null;
   /** The family's members with their statuses for its disorder (`membersForIndication`), each with
@@ -50,6 +54,9 @@ export interface IndicationRisk {
   uncalledWarning: string | null;
 }
 
+/** A member's place in the pedigree of the embryos, as the haplotype response names it. */
+export type HaplotypePlace = Pick<HaplotypeSample, 'parent_side' | 'may_be_father' | 'mothers_family'>;
+
 /**
  * The member's risk at each indication whose ROI lies on a chromosome the track draws, each read
  * at its own ROI under its own model, with its own members' statuses. An indication without an
@@ -57,37 +64,40 @@ export interface IndicationRisk {
  * indication does not list is unknown for it. The samples name the embryos' parents, whose
  * statuses count for the homologs of their side.
  *
- * The state is uninformative where the track has no blocks of the member, where the blocks are
- * outdated or the disease haplotype is withheld (no disease haplotype is resolved from them: the
- * family page calls no embryo there), and where the indication's calls leave the embryo uncalled
- * for its phasing QC at the ROI (`qcHoldWarnings`).
+ * The state is uninformative where the blocks are outdated or the disease haplotype is withheld (no
+ * disease haplotype is resolved from them: the family page calls no embryo there), and where the
+ * indication's calls leave the embryo uncalled for its phasing QC at the ROI (`qcHoldWarnings`).
  */
 export const readIndicationRisks = ({
   indications,
   chroms,
   samples,
   member,
-  hasSegments,
   blocksOutdated,
 }: {
   indications: readonly TrackIndication[];
   /** The chromosomes the track draws. */
   chroms: readonly string[];
-  samples: (HaplotypeSampleLike & Pick<HaplotypeSample, 'parent_side' | 'mothers_family'>)[];
+  samples: (HaplotypeSampleLike & HaplotypePlace)[];
   /** The track's member: its sample, role and sex. */
   member: HaplotypeMemberLike;
-  hasSegments: boolean;
   blocksOutdated: boolean;
 }): IndicationRisk[] => {
   const drawn = new Set(chroms.map(normalizeHaplotypeChrom));
   const kinship = new Map(
-    samples.map(({ sample, parent_side, mothers_family }) => [sample, { parent_side, mothers_family }]),
+    samples.map(({ sample, parent_side, may_be_father, mothers_family }) => [
+      sample,
+      { parent_side, may_be_father, mothers_family },
+    ]),
   );
   return indications.flatMap((indication) => {
     const region = riskLocus(indication.region, indication.inheritanceModel);
     if (!region || !drawn.has(normalizeHaplotypeChrom(region.chr))) return [];
     const withheld = indication.diseaseHaplotypeWithheld;
-    const members = indication.members.map((listed) => ({ ...listed, ...kinship.get(listed.sample_id) }));
+    const members = withClearDonor(
+      indication.members.map((listed) => ({ ...listed, ...kinship.get(listed.sample_id) })),
+      indication.clearDonor,
+    );
     const model = inferDiseaseHaplotypes({
       samples: blocksOutdated || withheld !== null ? [] : samples,
       members,
@@ -97,9 +107,9 @@ export const readIndicationRisks = ({
     const uncalledWarning = withheld ?? indication.uncalled.get(member.sample_id) ?? null;
     const assessed = members.find((listed) => listed.sample_id === member.sample_id) ?? member;
     const state =
-      hasSegments && !blocksOutdated && !uncalledWarning
-        ? interpretSampleHaplotypeRisk({ model, samples, member: assessed, region })
-        : 'uninformative';
+      blocksOutdated || uncalledWarning
+        ? 'uninformative'
+        : interpretSampleHaplotypeRisk({ model, samples, member: assessed, region });
     return [{ indication, region, model, state, uncalledWarning }];
   });
 };

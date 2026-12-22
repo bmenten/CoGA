@@ -101,8 +101,9 @@ CREATE INDEX idx_family_members_sample_id ON family_members USING btree (sample_
 -- ---------------------------------------------------------------------------
 -- family_indications: what the family is analysed for, each with its own region of interest
 -- (resolved on the assembly when the query names a gene or a region; the locus stays empty while
--- it does not resolve), and in a PGT family its inheritance model. The embryo calls read the
--- indication and its members' statuses (family_indication_members), never family_members'.
+-- it does not resolve), and in a PGT family its inheritance model and, of an X-linked recessive
+-- disorder, the embryos' egg or sperm donor stated to be without the disease. The embryo calls read
+-- the indication and its members' statuses (family_indication_members), never family_members'.
 -- ---------------------------------------------------------------------------
 CREATE TABLE family_indications (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -117,12 +118,15 @@ CREATE TABLE family_indications (
     roi_start bigint,
     roi_end bigint,
     inheritance_model text,
+    clear_donor text,
     CONSTRAINT family_indications_pkey PRIMARY KEY (id),
     CONSTRAINT family_indications_family_position_key UNIQUE (family_id, position),
     CONSTRAINT family_indications_id_family_key UNIQUE (id, family_id),
     CONSTRAINT family_indications_position_check CHECK ((position >= 1)),
     CONSTRAINT family_indications_roi_source_check CHECK ((roi_source = ANY (ARRAY['gene'::text, 'region'::text]))),
     CONSTRAINT family_indications_inheritance_model_check CHECK ((inheritance_model = ANY (ARRAY['AD'::text, 'AR'::text, 'XLD'::text, 'XLR'::text, 'mitochondrial'::text]))),
+    CONSTRAINT family_indications_clear_donor_check CHECK ((clear_donor = ANY (ARRAY['egg'::text, 'sperm'::text]))),
+    CONSTRAINT family_indications_clear_donor_model_check CHECK (((clear_donor IS NULL) OR (inheritance_model IS NOT DISTINCT FROM 'XLR'::text))),
     CONSTRAINT family_indications_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
     CONSTRAINT family_indications_roi_assembly_id_fkey FOREIGN KEY (roi_assembly_id) REFERENCES assemblies(id) ON DELETE SET NULL
 );
