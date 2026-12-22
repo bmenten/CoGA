@@ -169,7 +169,7 @@ describe('the PGT embryo results as worded', () => {
     const [, , e3] = unresolved.embryos;
     expect(describeDiseaseHaplotypes(unresolved)).toBeNull();
     expect(describeNoCall({ ...e3, call: 'uninformative' }, unresolved, withUnresolved)).toBe(
-      'No disease haplotype could be resolved at the ROI (uninformative markers).',
+      'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.',
     );
     const sexDependent = { ...e3, call: 'uninformative' as const, sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'carrier' as const } };
     expect(describeNoCall(sexDependent, unresolved, withUnresolved)).toBe(

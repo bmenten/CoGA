@@ -17,14 +17,19 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
 * the disease haplotype: under a dominant model the one homolog every affected member and
   obligate carrier carries at the ROI (at least two people: two samples of one person, by
   ``person_id``, are one), less any a member recorded as not a carrier carries; under a
-  recessive model, on each parent's side the one homolog the affected members share; under X-linked recessive the homolog the affected males share, or
-  without one the affected females' on each side. Anything other than exactly one candidate
-  (one per side for recessive) resolves none, and every call is then uninformative;
+  recessive model, on each parent's side the one homolog the affected members share; under
+  X-linked recessive the homolog the affected males share, or without one the affected
+  females' on each side. Anything other than exactly one candidate (one per side for
+  recessive) resolves none, and every call is then uninformative;
+* a lane of unknown lineage may hold any homolog of the parents (an aunt read from one
+  grandparent has it on the side of the other). Under a dominant model, whose haplotype is on
+  one of a member's two homologs, a member with one is not counted; under the recessive models
+  each homolog an affected member is seen to carry is a disease haplotype, whatever the other;
 * a call that a member carries a disease haplotype needs it seen anywhere at the ROI; a call
   that it does not (*Unaffected*, the clear side of *Carrier*) needs the member's own homolog
-  of that parental side seen at every position of the ROI, else the call is uninformative
-  (``roi_not_covered``). A grey lane, a lane without a homolog label ('?', '.', '') and a
-  block over only part of the ROI are missing data;
+  of that parental side seen at every position of the ROI, and no lane of unknown lineage
+  there, else the call is uninformative (``roi_not_covered``). A grey lane, a lane without a
+  homolog label ('?', '.', '') and a block over only part of the ROI are missing data;
 * a male is read on one X only on blocks the backend marks ``hemizygous_in_males`` (chrX
   outside the pseudo-autosomal regions of the family's assembly);
 * X-linked recessive, an unaffected father's X is not at risk (the owner's confirmed rule of
@@ -297,6 +302,18 @@ def homologs_in_region(member: Member, segments: SegmentMap, region: Region) -> 
     return homologs
 
 
+def _has_unknown_lane(member: Member, segments: SegmentMap, region: Region) -> bool:
+    """Whether a lane of the member's blocks over the region is of unknown lineage: it may hold
+    any homolog of the parents, so what the member does not carry there cannot be said (an aunt
+    read from one grandparent). An untransmitted lane is told: it holds none of theirs."""
+    return any(
+        _lane_lineage(segment, lane) == "unknown"
+        for segment in segments.get(str(member.get("sample_id")), [])
+        if _overlaps(segment, region)
+        for lane in renderable_lanes(member, segment, region.chr or segment.get("chr"))
+    )
+
+
 def _carried(
     member: Member, segments: SegmentMap, region: Region, origin: Origin | None = None
 ) -> set[Signature]:
@@ -396,8 +413,14 @@ def reference_members(members: Sequence[Member], mode: Mode) -> list[Member]:
 
 
 def _dominant(members: Sequence[Member], segments: SegmentMap, region: Region) -> list[DiseaseSignature]:
+    # The haplotype is on one of a member's two homologs: a member with a lane nothing tells of
+    # may carry it there, and rules out none of the others' homologs.
     contributing = [
-        member for member in members if _is_dominant_informative(member) and _carried(member, segments, region)
+        member
+        for member in members
+        if _is_dominant_informative(member)
+        and _carried(member, segments, region)
+        and not _has_unknown_lane(member, segments, region)
     ]
     distinct_persons = {str(member.get("person_id") or member.get("sample_id")) for member in contributing}
     if len(distinct_persons) < 2:
@@ -551,9 +574,11 @@ def assess_member(
         )
 
     def clear_on(sides: Sequence[Origin], state: RiskState) -> Assessment:
-        if all(_covers_region_on_side(homologs, region, side) for side in sides):
-            return Assessment(state)
-        return Assessment("uninformative", roi_not_covered=True)
+        if _has_unknown_lane(member, segments, region) or not all(
+            _covers_region_on_side(homologs, region, side) for side in sides
+        ):
+            return Assessment("uninformative", roi_not_covered=True)
+        return Assessment(state)
 
     risk_sides = _risk_sides(model, member, segments, region)
 

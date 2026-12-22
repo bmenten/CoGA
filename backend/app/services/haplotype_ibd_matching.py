@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import bisect
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
 
 from .data_scope import is_autosome
 from .haplotype_pedigree import (
@@ -20,10 +20,11 @@ from .haplotype_pedigree import (
     UNTRANSMITTED,
     _alleles_by_member,
 )
+from .same_individual import links_per_person, same_individual_pairs
 
 # --- IBD homolog matching -----------------------------------------------------
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class HomologAssignment:
     """The colour identity of a single homolog: an origin + shade, or grey."""
 
@@ -35,7 +36,31 @@ class HomologAssignment:
         return self.origin in (PATERNAL, MATERNAL) and self.shade is not None
 
 
+# A homolog that is none of the parents', and one nothing tells of: it may be either of a parent's.
 GREY = HomologAssignment(origin=UNTRANSMITTED, shade=None)
+UNTRACED = HomologAssignment(origin=UNKNOWN, shade=None)
+
+
+def _homolog_block(
+    chrom: str, start: int, end: int, hap1: HomologAssignment, hap2: HomologAssignment
+) -> dict[str, Any]:
+    """A lineage-tagged block across ``[start, end)`` with each lane's homolog."""
+    return {
+        "chr": chrom,
+        "start": int(start),
+        "end": int(end),
+        "ps": None,
+        "hap1": str(hap1.shade or 0),
+        "hap2": str(hap2.shade or 0),
+        "hap1_lineage": hap1.origin,
+        "hap2_lineage": hap2.origin,
+    }
+
+
+def _lane_homolog(block: dict[str, Any], lane: str) -> HomologAssignment:
+    """The homolog a lane of a lineage-tagged block names (:func:`_homolog_block`)."""
+    origin = block[f"{lane}_lineage"]
+    return HomologAssignment(origin, int(block[lane]) if origin in (PATERNAL, MATERNAL) else None)
 
 
 @dataclass(slots=True)
@@ -46,10 +71,10 @@ class HomologResolver:
     its resolver is built from a flat ``{idx: assignment}`` map. A *relative* used as
     a downstream anchor may itself have crossed over mid-chromosome, so the founder
     colour carried by one of its raw homologs *changes with position*; its resolver
-    is built from per-homolog runs ``{idx: [(start_pos, assignment), ...]}`` produced
-    by :func:`_segment_relative_blocks`. Resolving by position is what lets a 3rd-
+    is built from per-homolog runs ``{idx: [(start_pos, assignment), ...]}``, read off its
+    blocks (:meth:`from_blocks`). Resolving by position is what lets a 3rd-
     generation relative track the 2nd-generation anchor's crossover instead of
-    inheriting one wrong shade across the whole region (fix H3)."""
+    inheriting one wrong shade across the whole region."""
 
     # raw homolog index (0/1) -> runs [(start_pos, assignment), ...], ascending by start.
     runs: dict[int, list[tuple[int, HomologAssignment]]]
@@ -59,10 +84,21 @@ class HomologResolver:
         """A position-independent resolver (founders, or a plain test fixture)."""
         return cls(runs={idx: [(0, a)] for idx, a in homologs.items()})
 
+    @classmethod
+    def from_blocks(cls, blocks: list[dict[str, Any]]) -> "HomologResolver":
+        """A relative's resolver, from its lineage-tagged blocks in position order: lane ``hap1``
+        is its raw homolog 0, ``hap2`` its raw homolog 1."""
+        return cls(
+            runs={
+                idx: _collapse_assignment_runs(
+                    [(int(block["start"]), _lane_homolog(block, lane)) for block in blocks]
+                )
+                for idx, lane in ((0, "hap1"), (1, "hap2"))
+            }
+        )
+
     def at(self, idx: int, pos: int) -> HomologAssignment:
-        runs = self.runs.get(idx)
-        if not runs:
-            return GREY
+        runs = self.runs[idx]
         value = runs[0][1]
         for start, assignment in runs:
             if start <= pos:
@@ -78,19 +114,11 @@ class ColouredMember:
     colour its pedigree neighbours."""
 
     name: str
-    # raw homolog index (0/1) -> assignment. For founders this is the genome-stable
-    # colour; for a relative it is the chromosome-level (global) assignment, kept for
-    # callers that want a single shade. Position-accurate propagation uses ``resolver``.
-    homologs: dict[int, HomologAssignment]
+    # Position-aware homolog colour: flat for a founder; for a relative its per-segment
+    # crossover runs, so the NEXT hop reads the correct shade at each position.
+    resolver: HomologResolver
     # pos -> (allele0, allele1) phased genotype, for IBD matching
     alleles: dict[int, tuple[int, int]]
-    # Position-aware homolog colour. For founders this is a flat (single-run) map; for
-    # a relative it carries the per-segment crossover runs so the NEXT hop reads the
-    # correct shade at each position (fix H3). Defaults to a flat view of ``homologs``.
-    resolver: HomologResolver | None = None
-
-    def homolog_resolver(self) -> HomologResolver:
-        return self.resolver if self.resolver is not None else HomologResolver.from_flat(self.homologs)
 
 
 @dataclass(slots=True)
@@ -370,9 +398,10 @@ def _segment_relative_blocks(
     anc_alleles: dict[int, tuple[int, int]],
     anchor_homologs: HomologResolver,
     match: MatchResult,
+    unshared: HomologAssignment,
     region_start: int,
     region_end: int,
-) -> tuple[list[dict[str, Any]], dict[int, HomologAssignment], "HomologResolver"]:
+) -> list[dict[str, Any]]:
     """Build recombination-segmented, lineage-tagged blocks for one relative on one
     chromosome.
 
@@ -380,22 +409,13 @@ def _segment_relative_blocks(
     *relative* homolog is shared (switches when the relative transmits a recombinant
     to the anchor — an upstream crossover) and which *anchor* homolog is shared
     (switches when the anchor transmits a recombinant to the relative — a downstream
-    crossover). At every base the shared relative lane is coloured with the anchor's
-    colour for the matched anchor homolog; the other lane is grey. Adjacent blocks
-    with the same colouring are merged.
+    crossover). At every base the shared relative lane takes the anchor's colour for the
+    matched anchor homolog; the other lane is ``unshared``. Adjacent blocks with the same
+    colouring are merged.
 
     The anchor's colour is resolved *per position*: ``anchor_homologs`` is a
     :class:`HomologResolver`, whose colour for a raw homolog changes mid-chromosome when
-    the anchor itself crossed over (a founder's is flat: ``HomologResolver.from_flat``).
-
-    Returns ``(blocks, global_assignment, resolver)``:
-      * ``global_assignment`` — the relative's chromosome-level homolog map (from the
-        global match), a single shade per raw homolog, for callers that want one.
-      * ``resolver`` — a position-aware :class:`HomologResolver` carrying the relative's
-        per-segment crossover runs, so the NEXT hop reads the correct shade at each
-        position instead of one wrong shade across a post-crossover span (fix H3).
-    """
-    resolver = anchor_homologs
+    the anchor itself crossed over (a founder's is flat: ``HomologResolver.from_flat``)."""
     rel_runs = _smooth_runs(
         _relative_index_pins(positions, rel_alleles, anc_alleles),
         fallback=match.relative_idx,
@@ -412,67 +432,35 @@ def _segment_relative_blocks(
     # ``match.anchor_idx`` fallback (e.g. only the relative side resolved the match, so
     # every site where the founder is het is a double-het carrying no transmission
     # direction). Trusting it would paint the shared lane with an arbitrary founder
-    # shade (dark vs light blue) — a wrong dominant signature. So a segment with no
-    # supporting anchor pin is greyed (shade UNKNOWN) rather than coloured.
+    # shade (dark vs light blue) — a wrong dominant signature. So the shared lane of a
+    # segment with no supporting anchor pin is unknown rather than coloured.
     anchor_pin_positions = sorted(pos for pos, _ in anchor_pins)
-    # The anchor's own colour may change mid-region (it is itself a relative that
-    # crossed over — fix H3). Those colour-change positions are extra block boundaries:
-    # without them the relative would be a single block and the anchor colour would be
-    # sampled once, dropping the anchor's crossover for this (and every downstream) hop.
-    anchor_colour_starts = {
-        start
-        for runs in resolver.runs.values()
-        for start, _ in runs
-        if region_start < start < region_end
-    }
-    boundaries = sorted(
-        {region_start}
-        | {start for start, _ in rel_runs if region_start < start < region_end}
-        | {start for start, _ in anc_runs if region_start < start < region_end}
-        | anchor_colour_starts
-    )
-
     raw_blocks: list[dict[str, Any]] = []
-    # Per raw homolog of the relative, the founder colour it carries across segments,
-    # for position-aware propagation to the next hop.
-    homolog_runs: dict[int, list[tuple[int, HomologAssignment]]] = {0: [], 1: []}
-    for i, seg_start in enumerate(boundaries):
-        seg_end = boundaries[i + 1] if i + 1 < len(boundaries) else region_end
-        rel_idx = _runs_value_at(rel_runs, seg_start)
-        anc_idx = _runs_value_at(anc_runs, seg_start)
-        # The founder shade is only trustworthy where an anchor-informative pin lies
-        # in this segment. Without one, ``anc_idx`` is a guess (coin-flip fallback) and
-        # the shared lane must be grey, not a definite founder shade.
-        if _any_pos_in_range(anchor_pin_positions, seg_start, seg_end):
-            shared = resolver.at(anc_idx, seg_start)
-            shared = shared if shared.is_founder else GREY
-        else:
-            shared = GREY
-        assignment = {rel_idx: shared, 1 - rel_idx: GREY}
-        homolog_runs[0].append((int(seg_start), assignment[0]))
-        homolog_runs[1].append((int(seg_start), assignment[1]))
-        block = {"chr": chrom, "start": int(seg_start), "end": int(seg_end), "ps": None}
-        for idx, lane in ((0, "hap1"), (1, "hap2")):
-            a = assignment[idx]
-            block[lane] = str(a.shade) if a.shade is not None else "0"
-            block[f"{lane}_lineage"] = a.origin
-        raw_blocks.append(block)
+    for start, end in _segment_spans(
+        [rel_runs, anc_runs, *anchor_homologs.runs.values()], region_start, region_end
+    ):
+        shared = (
+            anchor_homologs.at(_runs_value_at(anc_runs, start), start)
+            if _any_pos_in_range(anchor_pin_positions, start, end)
+            else UNTRACED
+        )
+        lanes = (shared, unshared) if _runs_value_at(rel_runs, start) == 0 else (unshared, shared)
+        raw_blocks.append(_homolog_block(chrom, start, end, *lanes))
+    return _merge_adjacent_blocks(raw_blocks)
 
-    blocks = _merge_adjacent_blocks(raw_blocks)
 
-    # Chromosome-level (single-shade) assignment, from the global match seed. Only
-    # trust the seed shade when at least one anchor-informative pin supported the
-    # chosen anchor homolog; otherwise the seed is the coin-flip fallback and the
-    # relative is greyed (never seeds a downstream hop with a guessed founder shade).
-    shared_global = resolver.at(match.anchor_idx, region_start) if anchor_pin_positions else GREY
-    global_assignment = {
-        match.relative_idx: shared_global if shared_global.is_founder else GREY,
-        1 - match.relative_idx: GREY,
-    }
-    rel_resolver = HomologResolver(
-        runs={idx: _collapse_assignment_runs(runs) for idx, runs in homolog_runs.items()}
+def _segment_spans(
+    step_functions: Iterable[Sequence[tuple[int, Any]]], region_start: int, region_end: int
+) -> list[tuple[int, int]]:
+    """The spans of ``[region_start, region_end)`` over which none of the step functions (runs
+    ``[(run_start, value), ...]``) changes. An anchor's colour is one of them: it may itself be a
+    relative that crossed over, and sampling its colour once would drop that crossover for this
+    relative and every one read from it."""
+    starts = sorted(
+        {region_start}
+        | {start for runs in step_functions for start, _ in runs if region_start < start < region_end}
     )
-    return blocks, global_assignment, rel_resolver
+    return list(zip(starts, [*starts[1:], region_end]))
 
 
 def _merge_adjacent_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -539,9 +527,10 @@ def _one_copy_relative_blocks(
     runs: list[tuple[int, int]],
     relative_has_one_copy: bool,
     anchor_homologs: HomologResolver,
+    unshared: HomologAssignment,
     region_start: int,
     region_end: int,
-) -> tuple[list[dict[str, Any]], dict[int, HomologAssignment], HomologResolver]:
+) -> list[dict[str, Any]]:
     """A relative's blocks on the X between the PARs, where one of it and its anchor is a man:
     ``runs`` (``one_copy_share_runs``) name the homolog of the one with two X's that he
     carries, run by run.
@@ -549,41 +538,19 @@ def _one_copy_relative_blocks(
     A relative that is the man carries the anchor's homolog of each run: his one X takes its
     colour, on both lanes, as the views draw a man's one X on one lane of their choosing. A
     relative with two X's carries the anchor's one X on the lane of each run's homolog, which
-    takes his colour; her other lane is grey (untransmitted). The anchor's colour is read per
-    position, as ``_segment_relative_blocks`` reads it. Returns ``(blocks,
-    global_assignment, resolver)`` as that function does."""
-    boundaries = sorted(
-        {region_start}
-        | {start for start, _ in runs if region_start < start < region_end}
-        | {
-            start
-            for homolog_runs in anchor_homologs.runs.values()
-            for start, _ in homolog_runs
-            if region_start < start < region_end
-        }
-    )
+    takes his colour; her other lane is ``unshared``. The anchor's colour is read per
+    position, as ``_segment_relative_blocks`` reads it."""
     raw_blocks: list[dict[str, Any]] = []
-    homolog_runs: dict[int, list[tuple[int, HomologAssignment]]] = {0: [], 1: []}
-    for i, seg_start in enumerate(boundaries):
-        seg_end = boundaries[i + 1] if i + 1 < len(boundaries) else region_end
-        idx = _runs_value_at(runs, seg_start)
-        # The man's one X is homolog 0 of a coloured man (``_one_copy_homologs``).
-        colour = anchor_homologs.at(idx if relative_has_one_copy else 0, seg_start)
-        colour = colour if colour.is_founder else GREY
-        assignment = {0: colour, 1: colour} if relative_has_one_copy else {idx: colour, 1 - idx: GREY}
-        homolog_runs[0].append((int(seg_start), assignment[0]))
-        homolog_runs[1].append((int(seg_start), assignment[1]))
-        block = {"chr": chrom, "start": int(seg_start), "end": int(seg_end), "ps": None}
-        for lane_idx, lane in ((0, "hap1"), (1, "hap2")):
-            lane_colour = assignment[lane_idx]
-            block[lane] = str(lane_colour.shade) if lane_colour.shade is not None else "0"
-            block[f"{lane}_lineage"] = lane_colour.origin
-        raw_blocks.append(block)
-    global_assignment = {idx: runs_of[0][1] for idx, runs_of in homolog_runs.items()}
-    resolver = HomologResolver(
-        runs={idx: _collapse_assignment_runs(runs_of) for idx, runs_of in homolog_runs.items()}
-    )
-    return _merge_adjacent_blocks(raw_blocks), global_assignment, resolver
+    for start, end in _segment_spans([runs, *anchor_homologs.runs.values()], region_start, region_end):
+        idx = _runs_value_at(runs, start)
+        if relative_has_one_copy:
+            lanes = (anchor_homologs.at(idx, start),) * 2
+        else:
+            # The man's one X is homolog 0 of a coloured man (``_one_copy_homologs``).
+            shared = anchor_homologs.at(0, start)
+            lanes = (shared, unshared) if idx == 0 else (unshared, shared)
+        raw_blocks.append(_homolog_block(chrom, start, end, *lanes))
+    return _merge_adjacent_blocks(raw_blocks)
 
 
 def _one_copy_homologs(homologs: dict[int, HomologAssignment]) -> dict[int, HomologAssignment]:
@@ -619,15 +586,16 @@ RELATIVE_PARENT_OR_CHILD_MIN_CHROMOSOMES = 15
 
 def relative_links(relationship_rows: Iterable[dict[str, Any]]) -> list[tuple[str, str]]:
     """``(member, linked member)`` of each ``relative`` edge: ``sample_id_b`` is related
-    through ``sample_id_a``."""
-    links: list[tuple[str, str]] = []
-    for rel in relationship_rows:
+    through ``sample_id_a``. An edge holds for every sample of each of the two persons."""
+    rows = list(relationship_rows)
+    links: list[tuple[str, str, None]] = []
+    for rel in rows:
         if str(rel.get("relationship_type")) != "relative":
             continue
         linked, member = str(rel.get("sample_id_a") or ""), str(rel.get("sample_id_b") or "")
         if linked and member and linked != member:
-            links.append((member, linked))
-    return links
+            links.append((member, linked, None))
+    return [(member, linked) for member, linked, _ in links_per_person(links, same_individual_pairs(rows))]
 
 
 def relative_link_matches(
@@ -733,6 +701,7 @@ def _locus_share_blocks(
     anchor_homolog: int,
     colour: HomologAssignment,
     window: tuple[int, int],
+    unshared: HomologAssignment,
     region_start: int,
     region_end: int,
     one_copy: bool = False,
@@ -740,7 +709,7 @@ def _locus_share_blocks(
     """A relative's blocks when it shares the member's homolog ``anchor_homolog`` across
     ``window`` (the region of interest and its flanks): there, the lane carrying it -- the
     one holding that homolog's allele at most of the relative's heterozygous sites -- takes
-    the member's colour and the other is grey; elsewhere both are grey (unknown). A relative
+    the member's colour and the other is ``unshared``; elsewhere both are unknown. A relative
     with ``one_copy`` (a man, on the X between the PARs) carries it on both lanes."""
     lo = min(max(window[0], region_start), region_end)
     hi = max(min(window[1], region_end), lo)
@@ -753,67 +722,43 @@ def _locus_share_blocks(
             votes[0] += 1
         elif r1 == shared:
             votes[1] += 1
-    lane = "hap1" if votes[0] >= votes[1] else "hap2"
-    other = "hap2" if lane == "hap1" else "hap1"
-    other_colour = (str(colour.shade), colour.origin) if one_copy else ("0", UNTRANSMITTED)
-    blocks: list[dict[str, Any]] = []
-    if region_start < lo:
-        blocks.append(
-            {"chr": chrom, "start": region_start, "end": lo, "ps": None, "hap1": "0", "hap2": "0",
-             "hap1_lineage": UNKNOWN, "hap2_lineage": UNKNOWN}
+    other = colour if one_copy else unshared
+    lanes = (colour, other) if votes[0] >= votes[1] else (other, colour)
+    return [
+        _homolog_block(chrom, start, end, *homologs)
+        for start, end, homologs in (
+            (region_start, lo, (UNTRACED, UNTRACED)),
+            (lo, hi, lanes),
+            (hi, region_end, (UNTRACED, UNTRACED)),
         )
-    if lo < hi:
-        blocks.append(
-            {"chr": chrom, "start": lo, "end": hi, "ps": None,
-             lane: str(colour.shade), f"{lane}_lineage": colour.origin,
-             other: other_colour[0], f"{other}_lineage": other_colour[1]}
-        )
-    if hi < region_end:
-        blocks.append(
-            {"chr": chrom, "start": hi, "end": region_end, "ps": None, "hap1": "0", "hap2": "0",
-             "hap1_lineage": UNKNOWN, "hap2_lineage": UNKNOWN}
-        )
-    return blocks
+        if start < end
+    ]
 
 
 def _merge_lane_claims(
     chrom: str,
-    claims_by_anchor: list[list[dict[str, Any]]],
+    claims: list[list[dict[str, Any]]],
     region_start: int,
     region_end: int,
 ) -> list[dict[str, Any]]:
-    """One relative's blocks from several colourings (each colours one lane of a block and
-    greys the other): one per linked member, and one per region of interest it is read at. A
-    lane takes the colour they give it; a lane they give two colours is grey (unknown), as
-    nothing tells which is right."""
-    unknown = HomologAssignment(origin=UNKNOWN, shade=None)
-    boundaries = sorted(
-        {region_start, region_end}
-        | {int(block["start"]) for blocks in claims_by_anchor for block in blocks}
-        | {int(block["end"]) for blocks in claims_by_anchor for block in blocks}
-    )
+    """One relative's blocks from its colourings (each tells of the lane it shares with one
+    member): one per member it is read from, and one per region of interest it is read at. A
+    lane takes the colour they give it, else it is untransmitted where one of them says so. A
+    lane none of them tells of is unknown, and so is one they give two colours, as nothing
+    tells which is right."""
     raw: list[dict[str, Any]] = []
-    for index, start in enumerate(boundaries[:-1]):
-        end = boundaries[index + 1]
-        if end <= region_start or start >= region_end:
-            continue
-        coloured: dict[str, list[tuple[str, str]]] = {"hap1": [], "hap2": []}
-        for blocks in claims_by_anchor:
-            for block in blocks:
-                if int(block["start"]) <= start and end <= int(block["end"]):
-                    for lane in ("hap1", "hap2"):
-                        if block[f"{lane}_lineage"] in (PATERNAL, MATERNAL):
-                            coloured[lane].append((str(block[lane]), str(block[f"{lane}_lineage"])))
-        block_out: dict[str, Any] = {"chr": chrom, "start": int(start), "end": int(end), "ps": None}
-        for lane in ("hap1", "hap2"):
-            other = "hap2" if lane == "hap1" else "hap1"
-            if len(set(coloured[lane])) == 1:
-                block_out[lane], block_out[f"{lane}_lineage"] = coloured[lane][0]
-            else:
-                block_out[lane] = "0"
-                block_out[f"{lane}_lineage"] = (
-                    unknown.origin if coloured[lane] or not coloured[other] else UNTRANSMITTED
-                )
-        raw.append(block_out)
+    for start, end in _segment_spans(
+        [[(int(block["start"]), None) for block in blocks] for blocks in claims], region_start, region_end
+    ):
+        here = [block for blocks in claims for block in blocks if block["start"] <= start and end <= block["end"]]
+        hap1, hap2 = (_told_homolog({_lane_homolog(block, lane) for block in here}) for lane in ("hap1", "hap2"))
+        raw.append(_homolog_block(chrom, start, end, hap1, hap2))
     return _merge_adjacent_blocks(raw)
 
+
+def _told_homolog(read: set[HomologAssignment]) -> HomologAssignment:
+    """The homolog several readings of one lane name together (:func:`_merge_lane_claims`)."""
+    coloured = {homolog for homolog in read if homolog.is_founder}
+    if len(coloured) == 1:
+        return coloured.pop()
+    return GREY if GREY in read and not coloured else UNTRACED

@@ -65,6 +65,10 @@ unread (grey): an embryo call that reads it is *Uninformative*, never read on th
 crossover closer to the end than that is not seen; an ROI past it has few markers on that flank, which
 **⚠ phasing QC** names when they are fewer than six.
 
+With one known parent the embryos' blocks are read as a relative's: they switch only where 50 markers
+over 500 kb name the other homolog, and no end is left unread (see [Known
+limitations](#known-limitations)).
+
 ### Phase switches in a parent
 
 A switch error in a parent's statistical phasing swaps that parent's two haplotypes from one site on.
@@ -152,10 +156,18 @@ recolours every relative from the raw phased genotypes:
 1. It starts from the nuclear family, already coloured.
 2. It walks the pedigree from parent to child and matches each relative's two homologs against the
    member they connect to (identity by descent). The shared homolog takes that member's colour; the
-   other homolog is greyed as untransmitted.
+   other homolog is grey.
 
 A paternal grandmother therefore gets one coloured homolog (the one she shares with the father) and one
 grey. That shows which paternal haplotype carries a dominant allele.
+
+An aunt or uncle has one homolog from each grandparent. CoGA reads each from the grandparent it came
+from, so both can be coloured when both grandparents are in the phased file. With one grandparent in
+the file, nothing shows which homolog came from the other one: it may be the one the parent carries.
+That lane is grey, and the aunt or uncle does not help find a dominant disease haplotype (see [Finding
+the disease haplotype](#finding-the-disease-haplotype)). On chrX outside the PARs an uncle has only his
+mother's X, so the grandmother alone is enough; and the father's sister is read from the father's
+mother alone, whose X is the only one the father has.
 
 The matching follows recombinations: a haplotype keeps its colour but can move to the other lane at a
 crossover. A member CoGA cannot place with confidence is shown entirely grey, never in the wrong colour.
@@ -181,14 +193,21 @@ indication that records a status for the relative.
 - When it is read at more than one ROI, a lane two readings colour differently stays grey.
 - A changed ROI, or a change in the members an indication records, is read again.
 
+A relative linked this way to another member than one of the parents (an aunt, a grandmother) may be
+the parent's own brother or sister. The haplotype it does not share with that member may then be the
+parent's, and the relative does not help find a dominant disease haplotype.
+
 A grey index does not help find the disease haplotype. To have it coloured, record how it is related
-through members that have data, if they are in the family.
+through members that have data, if they are in the family. An aunt or uncle of the embryos needs both
+grandparents in the phased file for that; with one of them or none, link the aunt or uncle as
+**Related to** the parent, and not under the grandparent.
 
 ### Single-parent (donor) families
 
 CoGA supports embryos with one known parent (a single woman, or a couple using a donor gamete) when the
-disorder runs in the known parent's family. The known parent's two homologs are the founders, phased by
-the grandparents; the embryos' known-parent lane is coloured and the donor lane is grey.
+disorder runs in the known parent's family. The known parent's two homologs are the founders, named by
+their order in the phased file. Each child has the known parent's homolog on that parent's lane, as in a
+couple's family, and the donor lane is grey. The marker checks at the ROI read the known parent's side.
 
 ### Relatives on chrX
 
@@ -228,7 +247,11 @@ GRCh38, GRCh37 and T2T-CHM13v2.0.
 | X-linked recessive | The haplotype the affected males share; without affected males, the affected females' haplotype on each side. | Affected members. |
 
 In the dominant models, only members recorded as **not a carrier** remove a false candidate. An
-unaffected member whose carrier status is unknown is not used.
+unaffected member whose carrier status is unknown is not used. Nor is an affected member or obligate
+carrier with a lane at the ROI that nothing tells of, such as an aunt recorded under one of the
+grandparents in the file: the disease haplotype may be on that lane. To use an aunt or uncle, have both
+grandparents in the phased file, or link the aunt or uncle as **Related to** the parent (see
+[Relatives of unknown degree](#relatives-of-unknown-degree)).
 
 If this does not lead to exactly one haplotype (for recessive, one on each side), the model is
 **uninformative**: no risk lane is drawn and every embryo reads *Uninformative*. So it is where a
@@ -541,6 +564,15 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
 - **Recessive single-parent families are uninformative at the ROI.** A recessive call needs both
   parental risk haplotypes, and the donor side is unknown. The known parent's risk haplotype is still
   coloured.
+- **One known parent and a sparse phased file.** An embryo's block switches only after 50 markers over
+  500 kb on the other homolog, and a chromosome's end is not left unread. With a site every 3 to 10 kb a
+  crossover within about 700 kb of the ROI, or near a chromosome's end, can be missed, and the call then
+  be wrong without a warning.
+- **Children recorded with one parent of a couple.** CoGA takes such a child for a half-sibling of the
+  embryos: its other homolog counts as none of the couple's. Record both parents of a full sibling.
+- **Related parents.** One homolog of a common ancestor can have come down to both parents. A relative
+  who carries it is grey there. When it holds the disease and is found on one parent's side alone, an
+  embryo that has it from the other parent reads as clear: record the status of both parents.
 - **Relatives stay grey on chrY and the mitochondrion**, and on chrX of an assembly whose PAR bounds
   CoGA does not have. The nuclear family keeps its colours there.
 - **Very large regions.** On a very large region the marker dots are hidden and the track asks you to

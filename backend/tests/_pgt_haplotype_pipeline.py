@@ -1,14 +1,14 @@
 """A PGT family's embryo calls from its phased genotypes, with only the stores stubbed: the real
 builder makes the haplotype blocks (``stored_blocks``), and the haplotype view, its lineage tags
 and one-copy marks, the phased markers, the QC and the calls run on them as they do for the
-family page (``analysed_indication``). Used by ``test_haplotype_block_builder_chrx.py`` and
-``test_pgt_parent_sampled_twice.py``. Synthetic genotypes only.
+family page (``analysed_indication``). Synthetic genotypes only.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,6 +30,30 @@ class _Call:
     sample: str
     gt: str
     ps: int | None = None
+
+
+def pgt_context(
+    members: Mapping[str, tuple[str, str]], links: list[dict[str, Any]], *, affected: Collection[str]
+) -> FamilyMetadataContext:
+    """A family of ``members`` (each one's role and sex), its relationship rows ``links``, and the
+    members recorded as affected; every other status is unknown."""
+    return FamilyMetadataContext(
+        family_uuid="11111111-1111-1111-1111-111111111111",
+        family_id="FAM_PGT",
+        project_ids=["p1"],
+        sample_rows=[
+            {"sample_id": name, "role": role, "sex": sex,
+             "clinical_status": "affected" if name in affected else "unknown",
+             "carrier_status": "unknown", "carrier_type": None}
+            for name, (role, sex) in members.items()
+        ],
+        sample_uuid_to_name={f"u-{name}": name for name in members},
+        sample_name_to_uuid={name: f"u-{name}" for name in members},
+        affected_sample_names=[name for name in members if name in affected],
+        assembly_id="a1",
+        assembly_name="GRCh38",
+        relationship_rows=links,
+    )
 
 
 def fed_builder(

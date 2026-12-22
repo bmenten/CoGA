@@ -49,7 +49,29 @@ parent-child share test above (`match_shared_homolog`) finds it sharing one of t
 haplotypes along at least 90% of the autosomes it could read, and it could read at least 15
 (`RELATIVE_PARENT_OR_CHILD_MIN_FRACTION`, `RELATIVE_PARENT_OR_CHILD_MIN_CHROMOSOMES`). It is then
 coloured as a parent or child is (`_segment_relative_blocks`; linked to both parents, a lane from
-each, `_merge_lane_claims`), and nothing is coloured through it.
+each, `_merge_lane_claims`), and nothing is coloured through it. Linked to another member than one of
+the embryos' parents, it may be the parent's own brother, sister or parent, so the lane it does not
+share with that member is unknown.
+
+A lane is grey for one of two reasons, and the calls tell them apart:
+
+- `untransmitted`: the lane holds none of the parents' homologs, such as the homolog a grandmother did
+  not pass on, or a half-sibling's from the mother's other partner.
+- `unknown`: nothing tells what the lane holds. A member without a match, a stretch of a chromosome
+  that was not read, and a lane that two readings colour differently are unknown.
+
+An aunt or uncle has one homolog from each grandparent, and each grandparent tells of that one alone.
+So a relative is read from every coloured parent and child of its own, and the readings are put
+together (`_merge_lane_claims`). A lane from a grandparent who is not read is unknown: it may be the
+homolog the embryos' parent has from the same grandparent (`_unshared_homolog`). So is the lane of a
+great-aunt from a great-grandparent who is not read. A half-aunt recorded with a father of her own has
+none of the mother's homologs from him, and that lane is untransmitted. On chrX between the PARs a
+son's one X is his mother's alone, so the other lane of the father's sister is untransmitted.
+
+Parents who are related can both have one homolog of a common ancestor. A member read from both sides
+gets two colours for it, and its lane is unknown. A common ancestor read from one of its children
+alone has its other lane tagged `untransmitted`, though the other parent may have that homolog
+(CLIN-85 in [open-issues.md](open-issues.md)).
 
 A more distant relative (a sibling, an aunt, a cousin) shares a haplotype only in stretches. On
 low-pass imputed genotypes such a stretch cannot be found site by site: it cannot be told from the
@@ -61,7 +83,7 @@ parent or child on 22 of 22 autosomes, and the unrelated father on none.
 Such a relative is read at the ROI only, as PGT-M reads a distant reference: from the informative
 sites on both sides of the ROI (`relative_share_at_locus`), at the ROI of each indication that records
 a status for it (`haplotype_view_service._relative_loci`). Each reading claims a lane; a lane that two
-readings colour differently stays grey (`_merge_lane_claims`).
+readings colour differently is unknown (`_merge_lane_claims`).
 
 - On each flank, the *pins* (sites where the member is heterozygous and the relative homozygous) say
   which of the member's haplotypes the relative carries there. Where it carries both, nearly no site
@@ -252,7 +274,15 @@ both.
   stretch at a time by the PARs of the family's assembly (`_lineage_stretches`). Between
   the PARs a man recorded as male is one copy; a man and a member with two copies are read from the
   runs of her homolog he carries (`one_copy_share_runs` and `_one_copy_relative_blocks`); two men
-  are not read at all. It greys chrY, chrM, unplaceable members and truncation tails. It is pure: the
+  are not read at all. It greys chrY, chrM, unplaceable members and truncation tails.
+  With one known parent, that parent's homologs are named by their number in the phased file, by the
+  blocks and the markers alike (`phased_marker_service._parent_block_shade_maps`). A child's block has
+  the known parent's homolog on that parent's lane, `hap1` for a father and `hap2` for a mother, as a
+  couple's child has it, whichever of the child's own phased alleles carries it (`_on_parental_lanes`).
+  So the marker gates, the recombinations near the ROI and the tracks read one lane, and a switch in
+  the child's own phase is no crossover. The family page reads the child over the ROI's window; the
+  whole-chromosome read of the genome overview needs one parental homolog shared along the chromosome
+  and can leave grey a child the page calls (CLIN-61). It is pure: the
   callers in `bed_service.py` fetch the data, including the genome-wide `/haplotypes/batch` path,
   and pass the family's assembly. The precompute's fingerprint holds each member's sex.
 - **Genome-overview precompute** — `backend/app/services/bed_service.py`
@@ -279,7 +309,9 @@ both.
   rows and the haplotype track's marker tooltip show a man's call there, and any call of one allele,
   as that one allele (`rowAlleles` in `frontend/src/lib/phasedMarkers.ts`).
 - **Disease haplotype and embryo call** — the backend makes the embryo calls in
-  `backend/app/services/pgt_embryo_calls.py`: `infer_disease_haplotypes`; `assess_member` (the call
+  `backend/app/services/pgt_embryo_calls.py`: `infer_disease_haplotypes` (under a dominant model a
+  affected member or obligate carrier with a lane of `unknown` lineage at the ROI is not counted, as it
+  may carry the haplotype there); `assess_member` (the call
   and, when it is uninformative or depends on the sex, why); `call_embryos` (each embryo's call with
   the homologs it carries at the ROI and the recombinations near it); `lane_signature`, which treats
   the lineage tags as authoritative over the flat `role`; `call_sides` (the parental sides a call
@@ -371,7 +403,9 @@ both.
   - Blocks built for another couple, other children or other sexes, or whose record cannot be
     read, are outdated. Linking two of the children's samples as the same individual, or removing
     such a link, makes them other children. Without both parents no phase switch is read and no
-    children are recorded, so such a link changes nothing.
+    children are recorded, so such a link changes nothing. A link between two samples of a parent
+    makes another couple when it changes which of them is read: the file holds only the one the
+    embryos do not name, or the embryos name both.
   - The analysis then reads them for the inputs' digest only: it calls every embryo
     *Uninformative* and says why (`inputs.blocks_outdated`), as the family page and the signed
     record do, until the phased genotypes are imported again (the owner's choice of 2026-10-27).

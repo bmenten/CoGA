@@ -1230,10 +1230,14 @@ describe('FamilyDetailPage', () => {
     );
     try {
       const e1 = await callAt('E1');
-      expect(
-        await within(e1).findByRole('button', { name: /No disease haplotype could be resolved at the ROI/ }),
-      ).toHaveTextContent('⚠ uninformative');
       const e2 = await callAt('E2');
+      // The recombination does not take the place of the reason.
+      for (const call of [e1, e2]) {
+        expect(
+          await within(call).findByRole('button', { name: /No disease haplotype could be resolved at the ROI/ }),
+        ).toHaveTextContent('⚠ uninformative');
+      }
+      expect(within(e1).queryByText('⚠ recombination')).not.toBeInTheDocument();
       expect(within(e2).getByRole('button', { name: /A recombination falls inside or close to the ROI/ })).toHaveTextContent(
         '⚠ recombination',
       );

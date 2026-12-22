@@ -8,12 +8,13 @@ Propagates founder haplotype colours outward through the pedigree from the nucle
 from __future__ import annotations
 
 import logging
-from typing import Any, Collection, Mapping
+from typing import AbstractSet, Any, Collection, Mapping
 
 from .data_scope import is_autosome
 from .haplotype_ibd_matching import (
     GREY,
     RELATIVE_LOCUS_FLANK,
+    UNTRACED,
     ColouredMember,
     HomologAssignment,
     HomologResolver,
@@ -21,6 +22,7 @@ from .haplotype_ibd_matching import (
     _anchor_index_pins,
     _collapse_assignment_runs,
     _colour_across,
+    _homolog_block,
     _homolog_consistency,
     _locus_share_blocks,
     _merge_adjacent_blocks,
@@ -81,6 +83,7 @@ __all__ = [
     "PATERNAL",
     "RELATIVE_LOCUS_FLANK",
     "UNKNOWN",
+    "UNTRACED",
     "UNTRANSMITTED",
     "ColouredMember",
     "HomologAssignment",
@@ -124,39 +127,15 @@ __all__ = [
 # --- orchestration ------------------------------------------------------------
 
 
-def _core_homologs(
-    name: str,
-    core: NuclearCore,
-    father_shade: dict[int, int],
-    mother_shade: dict[int, int],
-) -> dict[int, HomologAssignment]:
-    """Raw homolog -> assignment for a nuclear-core *parent* (used as an anchor).
-
-    Children are deliberately not exposed as anchors: their raw homolog order is
-    not trivially origin-labelled, and every relative of interest connects to the
-    core through a parent or grandparent, not through a proband's own child.
-
-    A founder shade is read from the parent's stored blocks. If a shade is missing
-    for a homolog (no stored block resolved it on this chromosome), we must NOT fall
-    back to the raw homolog index — that silently invents an orientation and can
-    flip dark/light. Instead the unresolved homolog is greyed, so a relative whose
-    shared homolog maps to it inherits grey rather than a guessed colour."""
-    if name == core.father:
-        return _shade_assignments(PATERNAL, father_shade)
-    if name == core.mother:
-        return _shade_assignments(MATERNAL, mother_shade)
-    return {}
-
-
 def _shade_assignments(origin: str, shade: dict[int, int]) -> dict[int, HomologAssignment]:
-    """Per raw homolog, a founder assignment when the shade is known, else GREY.
-
-    Never defaults a missing shade to the raw index (which would fabricate an
-    orientation); an unresolved founder homolog stays grey."""
+    """Per raw homolog of an embryos' parent, its founder assignment when the shade is known, else
+    UNTRACED: a missing shade (no stored block resolved it on this chromosome) never falls back to
+    the raw index, which would fabricate an orientation, so a relative sharing that homolog is
+    unknown there."""
     out: dict[int, HomologAssignment] = {}
     for i in (0, 1):
         value = shade.get(i)
-        out[i] = HomologAssignment(origin, value) if value in (0, 1) else GREY
+        out[i] = HomologAssignment(origin, value) if value in (0, 1) else UNTRACED
     return out
 
 
@@ -201,7 +180,10 @@ def annotate_lineage(
     relative coloured in one stretch and not another is grey (unknown) in the other.
     """
     pedigree = build_pedigree(sample_rows, relationship_rows)
-    core = identify_core(pedigree, holding={name for name, segments in segments_by_name.items() if segments})
+    # Of a parent sampled twice, the sample the blocks were built from: one with genotypes, as a
+    # man's one-allele X in a donor family gives him no block.
+    with_blocks = {name for name, segments in segments_by_name.items() if segments}
+    core = identify_core(pedigree, holding=with_blocks.union(*(row[-2] for row in genotype_rows)))
     result: dict[str, list[dict[str, Any]] | None] = {}
 
     two_parent = bool(core.father) and bool(core.mother)
@@ -310,7 +292,7 @@ def annotate_lineage(
         if genotype_truncated and region_full_end > eff_end:
             # No genotype evidence past the truncation point: grey the tail so the
             # coloured block does not imply a share we never observed.
-            segs = segs + [_grey_tail_block(chrom, eff_end, region_full_end)]
+            segs = segs + [_unknown_block(chrom, eff_end, region_full_end)]
         result[name] = segs
 
     return _grey_remaining(result, segments_by_name)
@@ -353,73 +335,74 @@ def _colour_stretch(
     ``one_copy`` holds the men where the stretch is the X between the PARs."""
     out: dict[str, list[dict[str, Any]]] = {}
     # Seed the BFS roots, then colour neighbours by IBD matching.
-    coloured: dict[str, ColouredMember] = {}
+    # A couple's homologs take the shades of the stored blocks. The one known parent of a donor
+    # family has no second parent to orient against: its homologs are named by their number in the
+    # file, and its children (the embryos) are read from it as relatives are.
+    founders = {
+        parent: _shade_assignments(
+            origin,
+            founder_shade_map(segments_by_name.get(parent, [])) if single_known is None else {0: 0, 1: 1},
+        )
+        for parent, origin in ((core.father, PATERNAL), (core.mother, MATERNAL))
+        if parent
+    }
+    coloured = {
+        parent: ColouredMember(
+            name=parent,
+            resolver=HomologResolver.from_flat(_one_copy_homologs(homologs) if parent in one_copy else homologs),
+            alleles=alleles.get(parent, {}),
+        )
+        for parent, homologs in founders.items()
+    }
     # Another sample of a core parent is no relative: read by the one homolog a relative shares
     # with it, it would count as a person carrying only that one. It stays grey.
-    visited = {sample for parent in (core.father, core.mother) if parent for sample in pedigree.samples_of(parent)}
+    visited = {sample for parent in founders for sample in pedigree.samples_of(parent)}
     if single_known is None:
-        father_shade = founder_shade_map(segments_by_name.get(core.father or "", []))
-        mother_shade = founder_shade_map(segments_by_name.get(core.mother or "", []))
-        parents = [parent for parent in (core.father, core.mother) if parent]
-        for parent in parents:
-            homologs = _core_homologs(parent, core, father_shade, mother_shade)
-            coloured[parent] = ColouredMember(
-                name=parent,
-                homologs=_one_copy_homologs(homologs) if parent in one_copy else homologs,
-                alleles=alleles.get(parent, {}),
-            )
-        frontier = list(parents)
         visited |= core.children
-    else:
-        # Single-parent (donor) family: root at the one known parent. Its two raw
-        # GLIMPSE homologs are the founders (one per grandparent), grounded by raw
-        # homolog index — there is no second parent to orient against, and the
-        # affected grandparent identifies which homolog carries the disease. The
-        # embryos are this root's children, so the BFS IBD-matches them: the
-        # known-parent-derived lane is coloured and the donor lane greyed automatically.
-        homologs = {i: HomologAssignment(single_origin, i) for i in (0, 1)}
-        coloured[single_known] = ColouredMember(
-            name=single_known,
-            homologs=_one_copy_homologs(homologs) if single_known in one_copy else homologs,
-            alleles=alleles.get(single_known, {}),
+    two_homolog_line = (founders.keys() | pedigree.ancestors(founders)) - one_copy
+
+    def blocks_from(
+        relative: str, anchor: ColouredMember, unshared: HomologAssignment
+    ) -> list[dict[str, Any]] | None:
+        return _colour_relative(
+            chrom=chrom,
+            relative=relative,
+            rel_alleles=alleles[relative],
+            anchor=anchor,
+            unshared=unshared,
+            one_copy=one_copy,
+            region_start=region_start,
+            region_end=region_end,
         )
-        frontier = [single_known]
+
+    frontier = list(founders)
     while frontier:
         anchor_name = frontier.pop(0)
-        anchor = coloured.get(anchor_name)
-        if anchor is None or not anchor.alleles:
+        if not coloured[anchor_name].alleles:
             continue
         for neighbor in sorted(pedigree.neighbors(anchor_name)):
-            if neighbor in visited or neighbor in coloured:
+            if neighbor in visited or not alleles.get(neighbor):
                 continue
-            rel_alleles = alleles.get(neighbor, {})
-            if not rel_alleles:
+            # From every coloured parent and child of it (an aunt from both grandparents): each tells
+            # of the one lane it shares.
+            readings = [
+                blocks_from(neighbor, anchor, _unshared_homolog(pedigree, neighbor, anchor.name, two_homolog_line))
+                for anchor in _coloured_persons(pedigree, pedigree.neighbors(neighbor), coloured)
+            ]
+            claims = [blocks for blocks in readings if blocks is not None]
+            if not claims:
                 continue
-            read = _colour_relative(
-                chrom=chrom,
-                relative=neighbor,
-                rel_alleles=rel_alleles,
-                anchor=anchor,
-                one_copy=one_copy,
-                region_start=region_start,
-                region_end=region_end,
-            )
-            if read is None:
-                continue
-            segs, assignment, rel_resolver = read
-            out[neighbor] = segs
+            out[neighbor] = _merge_lane_claims(chrom, claims, region_start, region_end)
             coloured[neighbor] = ColouredMember(
                 name=neighbor,
-                homologs=assignment,
-                alleles=rel_alleles,
-                resolver=rel_resolver,
+                resolver=HomologResolver.from_blocks(out[neighbor]),
+                alleles=alleles[neighbor],
             )
             visited.add(neighbor)
             frontier.append(neighbor)
 
-    # Relatives of unknown degree run AFTER the parent-child BFS finishes so every
-    # parent-child member is already coloured and ``linked`` sees all coloured anchors
-    # deterministically; nothing is coloured through an unknown-degree relative.
+    # Relatives of unknown degree run AFTER the parent-child BFS finishes, so that every member
+    # they can be read from is coloured; nothing is coloured through an unknown-degree relative.
     unknown_degree_candidates = sorted(
         {
             neighbor
@@ -429,53 +412,97 @@ def _colour_stretch(
         }
     )
     for neighbor in unknown_degree_candidates:
-        if neighbor in visited or neighbor in coloured:
+        if neighbor in visited or not alleles.get(neighbor):
             continue
-        rel_alleles = alleles.get(neighbor, {})
-        if not rel_alleles:
-            continue
-        linked = [
-            name
-            for name in sorted(pedigree.relatives(neighbor))
-            if name in coloured and coloured[name].alleles
-        ]
-        if not linked:
-            continue
-        visited.add(neighbor)
-        claims: list[list[dict[str, Any]]] = []
-        for name in linked:
-            anchor_member = coloured[name]
-            if (neighbor, name) in parent_or_child or (name, neighbor) in parent_or_child:
-                read = _colour_relative(
-                    chrom=chrom,
-                    relative=neighbor,
-                    rel_alleles=rel_alleles,
-                    anchor=anchor_member,
-                    one_copy=one_copy,
-                    region_start=region_start,
-                    region_end=region_end,
-                )
-                if read is not None:
-                    claims.append(read[0])
+        readings = []
+        for anchor in _coloured_persons(pedigree, pedigree.relatives(neighbor), coloured):
+            # The one homolog it shares with an embryos' parent is the only one of that parent's it
+            # has. Of any other member it may be the parent's own brother, sister or parent.
+            unshared = GREY if anchor.name in founders else UNTRACED
+            if (neighbor, anchor.name) in parent_or_child or (anchor.name, neighbor) in parent_or_child:
+                readings.append(blocks_from(neighbor, anchor, unshared))
                 continue
-            for start, end in relative_loci.get(neighbor, ()):
-                claim = _locus_claim(
+            readings.extend(
+                _locus_claim(
                     chrom=chrom,
-                    rel_alleles=rel_alleles,
-                    anchor=anchor_member,
-                    locus=(start, end),
+                    rel_alleles=alleles[neighbor],
+                    anchor=anchor,
+                    locus=locus,
+                    unshared=unshared,
                     region_start=region_start,
                     region_end=region_end,
                     one_copy=neighbor in one_copy,
                 )
-                if claim is not None:
-                    claims.append(claim)
-        if not claims:
-            continue
-        out[neighbor] = (
-            claims[0] if len(claims) == 1 else _merge_lane_claims(chrom, claims, region_start, region_end)
-        )
+                for locus in relative_loci.get(neighbor, ())
+            )
+        claims = [blocks for blocks in readings if blocks is not None]
+        if claims:
+            out[neighbor] = _merge_lane_claims(chrom, claims, region_start, region_end)
+    if single_known is not None:
+        for child in core.children & out.keys():
+            out[child] = _on_parental_lanes(out[child], single_origin)
     return out
+
+
+def _coloured_persons(
+    pedigree: Pedigree, names: Collection[str], coloured: Mapping[str, ColouredMember]
+) -> list[ColouredMember]:
+    """The members of ``names`` a relative can be read from (coloured, with genotypes), one sample
+    of each person."""
+    persons = {
+        pedigree.person.get(name, name): coloured[name]
+        for name in sorted(names)
+        if name in coloured and coloured[name].alleles
+    }
+    return list(persons.values())
+
+
+def _unshared_homolog(
+    pedigree: Pedigree, relative: str, anchor: str, two_homolog_line: AbstractSet[str]
+) -> HomologAssignment:
+    """What the lane a relative does not share with ``anchor``, its parent or child, holds.
+    ``two_homolog_line`` is the embryos' parents and their ancestors, less the men where a man has
+    one X.
+
+    An aunt read from the grandmother has her other lane from the grandfather, who gave the
+    parent a homolog too: it may be the same one, and nothing the grandmother holds tells, so it
+    is unknown. A son's one X is his mother's alone, so there the grandfather gave him none. Of
+    every other relative the lane is none of the parents': the homolog a grandparent did not pass
+    on, or the one a half-aunt, a half-sibling or a cousin has from a parent outside the line."""
+    if relative in pedigree.parents_of_person(anchor):
+        return GREY
+
+    def other_parent(child: str) -> set[str]:
+        return pedigree.parents_of_person(child) - pedigree.samples_of(anchor)
+
+    theirs = other_parent(relative)
+    in_line = [other_parent(child) for child in pedigree.children_of_person(anchor) & two_homolog_line]
+    # Two children recorded with two other parents are half-siblings.
+    half_sibling = theirs and all(others and not others & theirs for others in in_line)
+    return UNTRACED if in_line and not half_sibling else GREY
+
+
+def _on_parental_lanes(segments: list[dict[str, Any]], origin: str) -> list[dict[str, Any]]:
+    """The blocks of a donor family's child with the known parent's homolog on the lane a couple's
+    child has it on (``hap1`` the father's, ``hap2`` the mother's) and the donor's on the other, as
+    the phased markers, the marker gates and the tracks read a child. IBD matching colours the lane
+    of the child's own phase, which names no parent and may switch along the chromosome without a
+    crossover."""
+    donor_lane = "hap2" if origin == PATERNAL else "hap1"
+    return _merge_adjacent_blocks(
+        [
+            segment
+            if segment[f"{donor_lane}_lineage"] == UNTRANSMITTED
+            else {
+                **segment,
+                "hap1": segment["hap2"],
+                "hap2": segment["hap1"],
+                "hap1_lineage": segment["hap2_lineage"],
+                "hap2_lineage": segment["hap1_lineage"],
+            }
+            for segment in segments
+        ]
+    )
 
 
 def _locus_claim(
@@ -484,6 +511,7 @@ def _locus_claim(
     rel_alleles: dict[int, tuple[int, int]],
     anchor: ColouredMember,
     locus: tuple[int, int],
+    unshared: HomologAssignment,
     region_start: int,
     region_end: int,
     one_copy: bool,
@@ -495,7 +523,7 @@ def _locus_claim(
     if shared is None:
         return None
     window = (locus[0] - RELATIVE_LOCUS_FLANK, locus[1] + RELATIVE_LOCUS_FLANK)
-    colour = _colour_across(anchor.homolog_resolver(), shared, *window)
+    colour = _colour_across(anchor.resolver, shared, *window)
     if colour is None or not colour.is_founder:
         return None
     return _locus_share_blocks(
@@ -505,6 +533,7 @@ def _locus_claim(
         anchor_homolog=shared,
         colour=colour,
         window=window,
+        unshared=unshared,
         region_start=region_start,
         region_end=region_end,
         one_copy=one_copy,
@@ -517,15 +546,16 @@ def _colour_relative(
     relative: str,
     rel_alleles: dict[int, tuple[int, int]],
     anchor: ColouredMember,
+    unshared: HomologAssignment,
     one_copy: frozenset[str],
     region_start: int,
     region_end: int,
-) -> tuple[list[dict[str, Any]], dict[int, HomologAssignment], HomologResolver] | None:
-    """A relative's blocks, global assignment and resolver from a coloured anchor it is the
-    parent or child of, or None when the two are not read to share a haplotype. Two men
-    (``one_copy``) share no X; a man and a member with two X's are read from the runs of
-    her homolog he carries (``one_copy_share_runs``); two members with two copies as on the
-    autosomes."""
+) -> list[dict[str, Any]] | None:
+    """A relative's blocks from a coloured anchor it is the parent or child of, or None when
+    the two are not read to share a haplotype; ``unshared`` is the homolog on the lane it does
+    not share (:func:`_unshared_homolog`). Two men (``one_copy``) share no X; a man and a member
+    with two X's are read from the runs of her homolog he carries (``one_copy_share_runs``); two
+    members with two copies as on the autosomes."""
     relative_one, anchor_one = relative in one_copy, anchor.name in one_copy
     if relative_one and anchor_one:
         return None
@@ -538,7 +568,8 @@ def _colour_relative(
             chrom=chrom,
             runs=runs,
             relative_has_one_copy=relative_one,
-            anchor_homologs=anchor.homolog_resolver(),
+            anchor_homologs=anchor.resolver,
+            unshared=unshared,
             region_start=region_start,
             region_end=region_end,
         )
@@ -552,9 +583,10 @@ def _colour_relative(
         anc_alleles=anchor.alleles,
         # Position-aware anchor colour: if this anchor is itself a relative that
         # crossed over, its resolver hands the next hop the correct shade per
-        # position instead of one chromosome-wide shade (fix H3).
-        anchor_homologs=anchor.homolog_resolver(),
+        # position instead of one chromosome-wide shade.
+        anchor_homologs=anchor.resolver,
         match=match,
+        unshared=unshared,
         region_start=region_start,
         region_end=region_end,
     )
@@ -609,26 +641,11 @@ def _tag_segments(
     return tagged
 
 
-def _grey_tail_block(chrom: str, start: int, end: int) -> dict[str, Any]:
-    """A single grey (untransmitted) block spanning ``[start, end)`` — used to cover a
-    region with no genotype evidence (e.g. past a truncated per-chromosome fetch) so a
-    coloured relative block never extends beyond the data that confirmed it."""
-    return {
-        "chr": chrom,
-        "start": int(start),
-        "end": int(end),
-        "ps": None,
-        "hap1": "0",
-        "hap2": "0",
-        "hap1_lineage": UNTRANSMITTED,
-        "hap2_lineage": UNTRANSMITTED,
-    }
-
-
 def _unknown_block(chrom: str, start: int, end: int) -> dict[str, Any]:
-    """A block of both lanes grey (unknown) across ``[start, end)``: a stretch of chrX where
-    a relative coloured in another one was not read."""
-    return {**_grey_tail_block(chrom, start, end), "hap1_lineage": UNKNOWN, "hap2_lineage": UNKNOWN}
+    """A block of both lanes grey (unknown) across ``[start, end)``, where a relative was not
+    read: a stretch of chrX, or the region past a truncated genotype fetch, so that a coloured
+    block never extends beyond the data that confirmed it."""
+    return _homolog_block(chrom, start, end, UNTRACED, UNTRACED)
 
 
 def _founder_parent_blocks(
@@ -641,16 +658,9 @@ def _founder_parent_blocks(
     identifies which homolog carries the disease. A man's ``one_copy`` X is his homolog 0,
     dark on both lanes."""
     return [
-        {
-            "chr": chrom,
-            "start": int(start),
-            "end": int(end),
-            "ps": None,
-            "hap1": "0",
-            "hap2": "0" if one_copy else "1",
-            "hap1_lineage": origin,
-            "hap2_lineage": origin,
-        }
+        _homolog_block(
+            chrom, start, end, HomologAssignment(origin, 0), HomologAssignment(origin, 0 if one_copy else 1)
+        )
     ]
 
 
