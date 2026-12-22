@@ -237,8 +237,9 @@ Against the folder and CoGA, when the import watcher reads the file
 - the pipeline's QC, the project and its assembly;
 - a PED in the folder against the members (a warning when it says otherwise: the pipeline's tools
   may have read it);
-- the package's validation with the manifest made from the file, and every file the import reads
-  listed. A file the import reads that the file does not list (put into the folder after the file
+- the package's validation with the manifest made from the file, which refuses a VCF called on
+  another genome build and warns of a missing annotation or chromosome
+  ([data-import.md](data-import.md#validation)), and every file the import reads listed. A file the import reads that the file does not list (put into the folder after the file
   was written, such as a CRAM added later) is listed by CoGA in the package it keeps, with its size
   and no checksum, and its SHA-256 kept: the delivery warns (`package_files_proposed`), and an
   approver checks it;
