@@ -211,6 +211,8 @@ const SNAPSHOT: ReportSnapshot = {
       classification: 'Likely pathogenic - class 4',
       class_shown: 'Likely pathogenic - class 4',
       classified_for: { condition: 'Synthetic disorder 1', condition_id: 'MONDO:0000001', inheritance: 'AD' },
+      classified_by: null,
+      classified_at: null,
       acmg_class: 'acmg_class_4',
       acmg: {
         criteria: [
@@ -247,6 +249,8 @@ const SNAPSHOT: ReportSnapshot = {
       classification: null,
       class_shown: 'VUS - class 3',
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       acmg_class: null,
       acmg: null,
       tags: ['acmg_class_3', 'report'],
@@ -261,6 +265,8 @@ const SNAPSHOT: ReportSnapshot = {
       classification: null,
       class_shown: null,
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       cnv_class: 'cnv_class_5',
       cnv_point_total: 1,
       cnv_acmg: {

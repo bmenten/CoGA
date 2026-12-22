@@ -39,6 +39,7 @@ from .review_pg_utils import (
     _merge_tag_metadata,
     _normalize_tags,
     _note_authorship,
+    classification_authorship,
     _save_time,
     _stored_classification,
     ReviewFilter,
@@ -132,6 +133,8 @@ def _serialize_review(document: dict[str, Any]) -> SmallVariantReviewOut:
         acmg=acmg,
         acmg_unreadable=acmg is None and _has_stored_record(document.get("acmg")),
         classified_for=stored_classified_for(document),
+        classified_by=document["classified_by"],
+        classified_at=document["classified_at"],
     )
 
 
@@ -780,6 +783,8 @@ async def upsert_small_variant_review(
                 "acmg_class": None,
                 "acmg_evidence_snapshot": None,
                 "classified_for": None,
+                "classified_by": None,
+                "classified_at": None,
                 "updated_by": user.username,
                 "updated_at": now,
             }
@@ -814,6 +819,15 @@ async def upsert_small_variant_review(
         "updated_by": user.username,
         "updated_at": now,
     }
+    data.update(
+        classification_authorship(
+            existing=existing,
+            saved=data,
+            scoring_columns=("acmg", "acmg_evidence_snapshot"),
+            username=user.username,
+            timestamp=now,
+        )
+    )
     if compound_het_data is not None:
         data.update(compound_het_data)
 

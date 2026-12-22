@@ -10,7 +10,7 @@ import type {
   SmallVariantReviewSavePayload,
   SmallVariantTagDefinition,
 } from './smallVariantTypes';
-import { pendingNoteAuthorship } from './smallVariantResultUtils';
+import { pendingClassifier, pendingNoteAuthorship } from './smallVariantResultUtils';
 
 // Shared small-variant review helpers. The review endpoints are family +
 // variant-id scoped, so both the small-variant page and the monogenic NIPT page
@@ -110,6 +110,7 @@ export const buildOptimisticReview = (
     note: payload.note ?? null,
     classified_for:
       payload.classified_for === undefined ? (variant.review?.classified_for ?? null) : payload.classified_for,
+    ...pendingClassifier(variant.review, payload),
     ...pendingNoteAuthorship(variant.review, payload.note ?? null),
     updated_by: variant.review?.updated_by ?? null,
     // The version the save was made against, not a client clock: a following save sends

@@ -83,14 +83,14 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
             tags = [class_tag] if class_tag else ["report"]
             stamp = _DAY + timedelta(days=day)
             return await one(
-                "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, tags, tag_metadata, "
+                "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, tags, "
                 "note, note_updated_by, note_updated_at, acmg, acmg_point_total, acmg_class, classified_for, "
-                "updated_by, updated_at) "
-                "VALUES (CAST(:f AS uuid), :a, :v, :alleles, CAST(:t AS jsonb), CAST(:m AS jsonb), CAST(:note AS text), "
+                "classified_by, classified_at, updated_by, updated_at) "
+                "VALUES (CAST(:f AS uuid), :a, :v, :alleles, CAST(:t AS jsonb), CAST(:note AS text), "
                 ":note_by, :note_at, CAST(:acmg AS jsonb), :points, :acmg_class, CAST(:for AS jsonb), "
-                "'reviewer', :at) RETURNING id::text",
+                "'reviewer', :classified, 'reviewer', :at) RETURNING id::text",
                 f=family_uuid, a=analysis, v=variant_id, alleles=record_alleles(variant_id), t=json.dumps(tags),
-                m=json.dumps({tags[0]: {"updated_by": "reviewer", "updated_at": stamp.isoformat()}}),
+                classified=stamp,
                 note=values.get("note"), note_by="reviewer" if "note" in values else None,
                 note_at=stamp if "note" in values else None, acmg=json.dumps(values["acmg"]) if "acmg" in values else None,
                 points=values.get("points"), acmg_class=class_tag if "acmg" in values else None,

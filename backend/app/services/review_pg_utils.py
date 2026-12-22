@@ -433,3 +433,31 @@ def _note_authorship(
     if existing is not None and existing.get("note") == note:
         return {"note_updated_by": existing["note_updated_by"], "note_updated_at": existing["note_updated_at"]}
     return {"note_updated_by": username, "note_updated_at": timestamp}
+
+
+def _classification_held(review: Mapping[str, Any], scoring_columns: tuple[str, str]) -> tuple[Any, ...] | None:
+    """What a review holds as its classification: the class it shows, its scoring with the
+    evidence that froze, and its condition. None: neither a class nor a scoring."""
+    shown = review_class_label(review["classification"], review["tags"])
+    scoring, evidence = (review[column] for column in scoring_columns)
+    return (shown, scoring, evidence, review["classified_for"]) if shown or scoring else None
+
+
+def classification_authorship(
+    *,
+    existing: Mapping[str, Any] | None,
+    saved: Mapping[str, Any],
+    scoring_columns: tuple[str, str],
+    username: str,
+    timestamp: datetime,
+) -> dict[str, Any]:
+    """Who classified the variant last, and when, for the review ``saved`` replaces ``existing``
+    with: this save when it changes the class, the scoring or the condition, or scores the
+    variant again (which freezes its evidence anew); else, for a note, another tag or a pair, who
+    did before. ``scoring_columns``: the scoring's column and that of the evidence it froze."""
+    held = _classification_held(saved, scoring_columns)
+    if held is None:
+        return {"classified_by": None, "classified_at": None}
+    if existing is not None and _classification_held(existing, scoring_columns) == held:
+        return {"classified_by": existing["classified_by"], "classified_at": existing["classified_at"]}
+    return {"classified_by": username, "classified_at": timestamp}

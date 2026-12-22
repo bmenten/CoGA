@@ -325,6 +325,7 @@ const SIGNED_SNAPSHOT = {
       { sample_id: "PROBAND", role: "proband", sex: "male", clinical_status: "affected", tissue: null, same_individual_as: [] }
     ]
   },
+  clinical_question: { phenotypes: [], indications: [] },
   structural_drift: {
     checked: 2,
     drifted: [
@@ -506,6 +507,8 @@ const SIGNED_SNAPSHOT = {
       variant_id: "1-2000-C-T",
       class_shown: "VUS - class 3",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: "VUS - class 3",
       evidence_snapshot: {
         in_silico: {
@@ -570,6 +573,8 @@ const SIGNED_SNAPSHOT = {
       variant_id: "1-3000-G-A",
       class_shown: "Likely pathogenic - class 4",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: null,
       evidence_snapshot: null,
       compound_het: null
@@ -585,6 +590,8 @@ const SIGNED_SNAPSHOT = {
       variant_id: "1-4000-T-C",
       class_shown: "VUS - class 3",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: "VUS",
       evidence_snapshot: null,
       compound_het: null
@@ -599,6 +606,8 @@ const SIGNED_SNAPSHOT = {
       variant_id: "1-5000-A-T",
       class_shown: "Pathogenic - class 5",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: "Pathogenic",
       evidence_snapshot: null,
       compound_het: null
@@ -997,6 +1006,8 @@ const SIGNED_SNAPSHOT = {
       variant_id: "1-20000-20000-BND-5-3000000-3000000",
       class_shown: "Likely pathogenic - class 4",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: null,
       cnv_point_total: null,
       evidence_snapshot: null
@@ -1024,6 +1035,8 @@ const SIGNED_SNAPSHOT = {
       variant_id: "1-7000-12000-DEL---",
       class_shown: "Pathogenic - class 5",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: "Pathogenic - class 5",
       cnv_point_total: 1.0,
       evidence_snapshot: {
@@ -1388,6 +1401,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       { sample_id: "PROBAND", role: "proband", sex: "male", clinical_status: "affected", tissue: null, same_individual_as: [] }
     ]
   },
+  clinical_question: { phenotypes: [], indications: [] },
   structural_drift: {
     checked: 2,
     drifted: [
@@ -1569,6 +1583,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       variant_id: "1-2000-C-T",
       class_shown: "VUS - class 3",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: "VUS - class 3",
       evidence_snapshot: {
         in_silico: {
@@ -1633,6 +1649,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       variant_id: "1-3000-G-A",
       class_shown: "Likely pathogenic - class 4",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: null,
       evidence_snapshot: null,
       compound_het: null
@@ -1648,6 +1666,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       variant_id: "1-4000-T-C",
       class_shown: "Likely benign - class 2",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: "Likely benign",
       evidence_snapshot: null,
       compound_het: null
@@ -1662,6 +1682,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       variant_id: "1-5000-A-T",
       class_shown: "Pathogenic - class 5",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: "Pathogenic",
       evidence_snapshot: null,
       compound_het: null
@@ -2060,6 +2082,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       variant_id: "1-20000-20000-BND-5-3000000-3000000",
       class_shown: "Likely pathogenic - class 4",
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: null,
       cnv_point_total: null,
       evidence_snapshot: null
@@ -2087,6 +2111,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       variant_id: "1-7000-12000-DEL---",
       class_shown: null,
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       classification: null,
       cnv_point_total: 1.0,
       evidence_snapshot: {

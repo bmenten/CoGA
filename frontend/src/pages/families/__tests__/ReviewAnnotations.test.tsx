@@ -24,6 +24,18 @@ describe('ReviewAnnotations', () => {
     expect(screen.getByText('Classified for Synthetic disorder 1, X-linked recessive')).toBeInTheDocument();
   });
 
+  it('names who classified the variant last, and on which day', () => {
+    const classified = { variant_id: 'V1', classified_by: 'supervisor', classified_at: AT };
+    const { rerender } = render(<ReviewAnnotations review={review(classified)} tagKeys={[]} />);
+    expect(screen.getByText(/^Classified/)).toHaveTextContent(`Classified supervisor · ${formatDate(AT)}`);
+    rerender(
+      <ReviewAnnotations review={review({ ...classified, classified_for: { condition: 'Synthetic disorder 1' } })} tagKeys={[]} />,
+    );
+    expect(screen.getByText(/^Classified/)).toHaveTextContent(
+      `Classified for Synthetic disorder 1 supervisor · ${formatDate(AT)}`,
+    );
+  });
+
   it('opens the tag row with what the card adds, a review without tags or note too', () => {
     render(<ReviewAnnotations review={null} tagKeys={[]} leading={<span>Comp-het pair</span>} />);
     expect(screen.getByText('Comp-het pair').closest('.variant-card-tag-row')).toBeInTheDocument();

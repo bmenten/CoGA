@@ -270,6 +270,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the NIPT section of the signed analysis
     # record)
     "backend/app/services/signed_record_nipt.py": 97.0,
+    # (the phenotype and the indications the signed analysis record freezes)
+    "backend/app/services/signed_record_question.py": 95.0,
     # (100.0 measured locally: what the signed analysis record freezes of
     # what the analysis looked at)
     "backend/app/services/signed_record_sections.py": 97.0,

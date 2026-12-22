@@ -12,6 +12,7 @@ import {
 import type {
   SmallVariant,
   SmallVariantReview,
+  SmallVariantReviewSavePayload,
   SmallVariantReviewTagMetadata,
   SmallVariantTagDefinition,
 } from './smallVariantTypes';
@@ -490,6 +491,20 @@ export const pendingNoteAuthorship = (
   review && review.note === note
     ? { note_updated_by: review.note_updated_by, note_updated_at: review.note_updated_at }
     : { note_updated_by: null, note_updated_at: null };
+
+type Classifier = Pick<SmallVariantReview, 'classified_by' | 'classified_at'>;
+
+/**
+ * Who classified the variant while a review save is on its way: a save that leaves the class and
+ * its condition keeps them, any other names nobody until the saved review does.
+ */
+export const pendingClassifier = (
+  review: SmallVariantReview | null | undefined,
+  payload: Pick<SmallVariantReviewSavePayload, 'classification' | 'classified_for'>,
+): Classifier =>
+  review && (review.classification ?? null) === (payload.classification ?? null) && payload.classified_for === undefined
+    ? { classified_by: review.classified_by, classified_at: review.classified_at }
+    : { classified_by: null, classified_at: null };
 
 export const formatReviewTimestamp = (value?: string | null) => {
   if (!value) return null;

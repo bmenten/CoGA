@@ -4,7 +4,9 @@ Each review table holds ``note_updated_by`` and ``note_updated_at`` beside the n
 when the note is (``*_note_author_check``): a row with a note and no author, or an author and
 no note, is refused. The real writer records the saver for a note it writes or changes and keeps
 the author of a note it leaves as it is, while the review's own ``updated_by`` is its last
-saver's (review_pg_utils._note_authorship).
+saver's (review_pg_utils._note_authorship). A small- or structural-variant review names in the
+same way who gave it the class, scoring and condition it holds (``classified_by``,
+``classified_at``; review_pg_utils.classification_authorship).
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
 """
@@ -106,6 +108,7 @@ def test_the_note_keeps_its_writer_through_another_reviewer_s_save() -> None:
 
             written = await _save("analyst", StructuralVariantReviewUpdate(note="Breakpoints checked."))
             assert (written.note_updated_by, written.note_updated_at) == ("analyst", written.updated_at)
+            assert (written.classified_by, written.classified_at) == (None, None)
 
             classified = await _save(
                 "supervisor",
@@ -116,12 +119,14 @@ def test_the_note_keeps_its_writer_through_another_reviewer_s_save() -> None:
                 "analyst",
                 written.note_updated_at,
             )
+            assert (classified.classified_by, classified.classified_at) == ("supervisor", classified.updated_at)
 
             changed = await _save(
-                "supervisor",
+                "analyst",
                 StructuralVariantReviewUpdate(note="Breakpoints confirmed.", classification="Pathogenic - class 5"),
             )
-            assert (changed.note_updated_by, changed.note_updated_at) == ("supervisor", changed.updated_at)
+            assert (changed.note_updated_by, changed.note_updated_at) == ("analyst", changed.updated_at)
+            assert (changed.classified_by, changed.classified_at) == ("supervisor", classified.classified_at)
 
             cleared = await _save("supervisor", StructuralVariantReviewUpdate(classification="Pathogenic - class 5"))
             assert (cleared.note, cleared.note_updated_by, cleared.note_updated_at) == (None, None, None)

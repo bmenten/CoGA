@@ -78,6 +78,13 @@ async def read_signout_reviews(
     )
 
 
+def _classifier(row: Mapping[str, Any]) -> dict[str, str | None]:
+    """Who classified a reported variant last, and when, as the signed record stores every time:
+    ISO 8601 text."""
+    at = row["classified_at"]
+    return {"classified_by": row["classified_by"], "classified_at": at.isoformat() if at is not None else None}
+
+
 def reported_variants(reviews: Sequence[Mapping[str, Any]]) -> list[SnapshotReportedVariant]:
     """The small variants tagged for the report among ``reviews`` (the analysis's effective
     review of each variant, ``SignoutReviews.small``), each with its review as frozen.
@@ -128,6 +135,7 @@ def reported_variants(reviews: Sequence[Mapping[str, Any]]) -> list[SnapshotRepo
                 ),
                 class_shown=review_class_label(row["classification"], tags),
                 classified_for=stored_classified_for(row),
+                **_classifier(row),
             )
         )
     return reported
@@ -166,6 +174,7 @@ def reported_structural_variants(
                 ),
                 class_shown=review_class_label(row["classification"], tags),
                 classified_for=stored_classified_for(row),
+                **_classifier(row),
             )
         )
     return reported

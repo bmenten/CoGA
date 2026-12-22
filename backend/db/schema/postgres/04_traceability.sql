@@ -801,15 +801,15 @@ CREATE TRIGGER gene_penetrance_genes_no_mutation BEFORE UPDATE OR DELETE ON gene
 -- ---------------------------------------------------------------------------
 -- The family's Postgres rows the signed record reads (report_signout_service.build_report_snapshot)
 -- and nothing else versions: the family row (its metadata: intake, import marks, QC profile, ROI),
--- its projects, members, samples and relationships, its annotation manifest, its analyses' gene
--- panels and packages (family_package_deliveries, and the deliveries they name, whose
--- source_change says what changed in a folder since its import), its repeat and Paraphase calls,
--- its coverage files (sample_interval_track_sources), the four review tables (tags, notes, pair
--- reviews and ACMG included), the clinical audit trail (panel use) and the pedigree's structure
--- versions. Every insert, update and
--- delete of those rows adds one row per family and transaction here, by the statement-level
--- triggers below, so no writer can leave it out and a deleted review moves it as an edited one
--- does. The family's revision is the count of its rows (family_record_revision.py): every
+-- its projects, members (their phenotype included), samples and relationships, its indications,
+-- its annotation manifest, its analyses' gene panels, request numbers and packages
+-- (family_package_deliveries, and the deliveries they name, whose source_change says what changed
+-- in a folder since its import), its repeat and Paraphase calls, its coverage files
+-- (sample_interval_track_sources), the four review tables (tags, notes, pair reviews and ACMG
+-- included), the clinical audit trail (panel use) and the pedigree's structure versions. Every
+-- insert, update and delete of those rows adds one row per family and transaction here, by the
+-- statement-level triggers below, so no writer can leave it out and a deleted review moves it as
+-- an edited one does. The family's revision is the count of its rows (family_record_revision.py): every
 -- transaction that changes the family's record adds one, which shows when it commits, whichever
 -- commits first, and rows are removed only with the family, so the count never returns to an
 -- earlier value. One row per transaction, not per statement: an import's many statements add one.
@@ -903,6 +903,10 @@ CREATE TRIGGER family_analysis_gene_panels_record_change_insert AFTER INSERT ON 
 CREATE TRIGGER family_analysis_gene_panels_record_change_update_new AFTER UPDATE ON family_analysis_gene_panels REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_gene_panels_record_change_update_old AFTER UPDATE ON family_analysis_gene_panels REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_gene_panels_record_change_delete AFTER DELETE ON family_analysis_gene_panels REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER individual_hpo_record_change_insert AFTER INSERT ON individual_hpo REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER individual_hpo_record_change_update_new AFTER UPDATE ON individual_hpo REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER individual_hpo_record_change_update_old AFTER UPDATE ON individual_hpo REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER individual_hpo_record_change_delete AFTER DELETE ON individual_hpo REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_requests_record_change_insert AFTER INSERT ON family_analysis_requests REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_requests_record_change_update_new AFTER UPDATE ON family_analysis_requests REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_requests_record_change_update_old AFTER UPDATE ON family_analysis_requests REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

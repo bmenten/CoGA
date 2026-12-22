@@ -111,6 +111,8 @@ def _review(variant_id: str, classification=None, tags=(), pair_classification=N
         "compound_het_tag_metadata": _tag_metadata(pair_tags),
         "compound_het_note": None,
         "classified_for": None,
+        "classified_by": None,
+        "classified_at": None,
     }
 
 
@@ -189,6 +191,8 @@ async def test_get_small_variant_review_map_binds_variant_ids_as_one_array() -> 
                 "note_updated_by": "admin",
                 "note_updated_at": timestamp,
                 "classified_for": None,
+                "classified_by": None,
+                "classified_at": None,
                 "compound_het_group_id": None,
                 "compound_het_partner_variant_ids": [],
                 "compound_het_gene": None,
@@ -258,6 +262,8 @@ _STORED_REVIEW = {
     "acmg_class": "acmg_class_3",
     "acmg_evidence_snapshot": {"annotation_set_hash": "h"},
     "classified_for": None,
+    "classified_by": None,
+    "classified_at": None,
     "updated_by": "admin",
     "created_at": datetime(2026, 9, 1, tzinfo=timezone.utc),
     "updated_at": datetime(2026, 9, 2, tzinfo=timezone.utc),
@@ -407,6 +413,8 @@ def _stored_review(**fields) -> dict:
         "acmg_class": "acmg_class_4",
         "acmg_evidence_snapshot": None,
         "classified_for": None,
+        "classified_by": "bob",
+        "classified_at": datetime(2026, 9, 27, tzinfo=timezone.utc),
         "updated_by": "alice",
         "updated_at": datetime(2026, 9, 28, tzinfo=timezone.utc),
     }

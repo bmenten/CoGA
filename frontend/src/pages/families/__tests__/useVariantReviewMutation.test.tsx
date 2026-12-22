@@ -149,6 +149,16 @@ describe('useVariantReviewMutation', () => {
 });
 
 describe('the review helpers', () => {
+  it('names who classified while a save is on its way, until the save changes the class', () => {
+    const classified = { classification: 'VUS - class 3', classified_by: 'analyst', classified_at: '2026-11-20T10:00:00Z' };
+    const held = { ...variant, review: review({ variant_id: 'v1', ...classified }) };
+    const by = (payload: Partial<Parameters<typeof buildOptimisticReview>[1]>) =>
+      buildOptimisticReview(held, { tags: ['report'], classification: 'VUS - class 3', ...payload })?.classified_by;
+    expect(by({ note: 'Seen again.' })).toBe('analyst');
+    expect(by({ classification: 'Benign - class 1' })).toBeNull();
+    expect(by({ classified_for: { condition: 'Synthetic disorder 1' } })).toBeNull();
+  });
+
   const pair = review({ variant_id: 'v1', compound_het: { partner_variant_id: 'v2' } as never });
 
   it('keeps and counts a compound-het pair for a small variant, not for an SV', () => {

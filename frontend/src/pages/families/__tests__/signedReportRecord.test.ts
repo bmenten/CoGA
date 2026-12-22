@@ -121,6 +121,8 @@ const reported = (
   classification: null,
   class_shown: null,
   classified_for: null,
+  classified_by: null,
+  classified_at: null,
   acmg_class: null,
   acmg: null,
   tags: ['report'],
@@ -136,6 +138,8 @@ const reportedSv = (
   classification: null,
   class_shown: null,
   classified_for: null,
+  classified_by: null,
+  classified_at: null,
   cnv_class: null,
   cnv_point_total: null,
   cnv_acmg: null,
@@ -247,6 +251,8 @@ const SNAPSHOT: ReportSnapshot = {
       classification: 'Likely pathogenic - class 4',
       class_shown: 'Likely pathogenic - class 4',
       classified_for: null,
+      classified_by: null,
+      classified_at: null,
       acmg_class: 'acmg_class_4',
       acmg: {
         criteria: [

@@ -10,6 +10,7 @@ import { isNotFoundError } from '../../lib/errorMessage';
 import PageState from '../../components/PageState';
 import FamilyPageHeader from './FamilyPageHeader';
 import SignedMembersSection from './SignedMembersSection';
+import SignedQuestionSection from './SignedQuestionSection';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
 import { plural } from '../../lib/countOf';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
@@ -59,7 +60,7 @@ const NOT_IN_RECORD: string[] = [
   'the population frequency and the in silico predictions the live report shows',
   'the segregation in the family',
   'the gene description, its associated conditions and its gene panels',
-  'the phenotype (HPO) terms and their overlap with the gene',
+  'the overlap of the phenotype (HPO) terms with the gene',
   'the clinical audit trail and the analysis pipeline settings',
 ];
 
@@ -572,6 +573,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           </section>
 
           <SignedMembersSection record={record} version={version} />
+          <SignedQuestionSection record={record} version={version} />
           <NiptResults record={record} version={version} />
           <CniptResults record={record} version={version} />
 
@@ -581,6 +583,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
               variant={variant}
               descriptions={record.variantDescriptions}
               version={version}
+              signedBy={detail.signed_out_by}
             />
           ))}
           {record.reportedStructuralVariants.map((variant, index) => (
@@ -589,6 +592,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
               variant={variant}
               descriptions={record.variantDescriptions}
               version={version}
+              signedBy={detail.signed_out_by}
             />
           ))}
           {!record.reportedVariants.length && !record.reportedStructuralVariants.length ? (

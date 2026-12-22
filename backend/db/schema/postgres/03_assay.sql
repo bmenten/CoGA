@@ -644,7 +644,13 @@ CREATE TABLE small_variant_reviews (
     -- The condition the classification is for, by name and ontology ID, and its inheritance
     -- (schemas ClassifiedFor); NULL when the reviewer named none, and for a review without a class.
     classified_for jsonb,
+    -- Who gave the review the class, scoring and condition it holds, and when
+    -- (review_pg_utils.classification_authorship): a save that leaves them keeps both; NULL
+    -- for a review with neither a class nor a scoring.
+    classified_by text,
+    classified_at timestamp with time zone,
     CONSTRAINT small_variant_reviews_pkey PRIMARY KEY (id),
+    CONSTRAINT small_variant_reviews_classified_check CHECK (((classified_by IS NULL) = (classified_at IS NULL))),
     CONSTRAINT small_variant_reviews_note_author_check CHECK ((((note IS NULL) = (note_updated_by IS NULL)) AND ((note IS NULL) = (note_updated_at IS NULL)))),
     CONSTRAINT small_variant_reviews_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 );
@@ -747,9 +753,12 @@ CREATE TABLE structural_variant_reviews (
     -- (services/structural_variant_evidence.py); NULL when the scoring was saved without
     -- it. The sign-out drift gate compares it with the SV as it is now.
     cnv_evidence_snapshot jsonb,
-    -- As small_variant_reviews.classified_for.
+    -- As small_variant_reviews' columns of these names.
     classified_for jsonb,
+    classified_by text,
+    classified_at timestamp with time zone,
     CONSTRAINT structural_variant_reviews_pkey PRIMARY KEY (id),
+    CONSTRAINT structural_variant_reviews_classified_check CHECK (((classified_by IS NULL) = (classified_at IS NULL))),
     CONSTRAINT structural_variant_reviews_note_author_check CHECK ((((note IS NULL) = (note_updated_by IS NULL)) AND ((note IS NULL) = (note_updated_at IS NULL)))),
     CONSTRAINT structural_variant_reviews_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 );

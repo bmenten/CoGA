@@ -70,7 +70,8 @@ version also holds what the analysis looked at:
 - the laboratory's request number of the analysis;
 - the members whose samples the analysis read: each one's role, sex, affected status and tissue, and
   the other samples of the same person;
-- each reported variant's description as you reviewed it;
+- the HPO terms of those members, and the family's indications;
+- each reported variant's description as you reviewed it, and who classified it last and when;
 - the gene panels the family's searches applied;
 - the reference-data releases;
 - the repeat-expansion and Paraphase results, with each repeat count near a boundary marked, TRGT's own

@@ -19,7 +19,7 @@ import {
   hasReviewContent,
   quickTagTogglePayload,
 } from './smallVariantReview';
-import { pendingNoteAuthorship } from './smallVariantResultUtils';
+import { pendingClassifier, pendingNoteAuthorship } from './smallVariantResultUtils';
 import { useUnfoldedExcludedCards } from './ExcludedCardBar';
 import SmallVariantReviewDialog from './SmallVariantReviewDialog';
 import { apiPath } from '../../lib/apiPath';
@@ -224,6 +224,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
           classification: payload.classification ?? null,
           tags: payload.tags,
           note: payload.note ?? null,
+          ...pendingClassifier(review, payload),
           ...pendingNoteAuthorship(review, payload.note ?? null),
         } as SmallVariantReview;
         setCachedVariantReview(variantId, hasReviewContent(optimistic) ? optimistic : null);

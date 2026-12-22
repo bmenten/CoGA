@@ -287,7 +287,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           ;
         </li>
         <li>
-          the phenotype (HPO) terms and their overlap with the gene
+          the overlap of the phenotype (HPO) terms with the gene
           ;
         </li>
         <li>
@@ -416,6 +416,54 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           </strong>
            — 
           relative, female, affected status unknown, muscle; same individual as PROBAND
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Phenotype and indications
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The HPO terms of the members the analysis read, when this version was signed.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+           — 
+          Intellectual disability (HP:0001249) and Seizure (HP:0001250); absent: Hypotonia (HP:0001252); not known: Short stature (HP:0004322)
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        What the family was analysed for.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            Cystic fibrosis
+          </strong>
+           — 
+          CFTR, 7:117,480,025–117,668,665; AR; MOTHER proven carrier; PROBAND affected, index
+        </li>
+        <li>
+          <strong>
+            NOGENE
+          </strong>
+           — 
+          NOGENE, not found on the assembly; no inheritance model
         </li>
       </ul>
     </section>
@@ -908,7 +956,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <p
         class="report-signed-absent-line"
       >
-        Not in the signed record: the segregation, gene and phenotype.
+        Not in the signed record: the segregation, and what is known of the gene.
       </p>
     </article>
     <article
@@ -981,7 +1029,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <p
         class="report-signed-absent-line"
       >
-        Not in the signed record: the segregation, gene and phenotype.
+        Not in the signed record: the segregation, and what is known of the gene.
       </p>
     </article>
     <article
@@ -1145,7 +1193,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <p
         class="report-signed-absent-line"
       >
-        Not in the signed record: the segregation, gene and phenotype.
+        Not in the signed record: the segregation, and what is known of the gene.
       </p>
     </article>
     <section

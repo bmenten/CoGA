@@ -97,12 +97,11 @@ def test_an_sv_is_served_with_the_other_reviews_of_the_same_sv() -> None:
         async def review(family_uuid: str, variant_id: str, class_tag: str, *, day: int, analysis: str = "", **values: Any) -> str:
             stamp = _DAY + timedelta(days=day)
             return await one(
-                "INSERT INTO structural_variant_reviews (family_id, analysis, variant_id, tags, tag_metadata, "
-                "cnv_acmg, cnv_point_total, cnv_class, updated_by, updated_at) "
-                "VALUES (CAST(:f AS uuid), :a, :v, CAST(:t AS jsonb), CAST(:m AS jsonb), CAST(:cnv AS jsonb), "
-                ":points, :cnv_class, 'reviewer', :at) RETURNING id::text",
+                "INSERT INTO structural_variant_reviews (family_id, analysis, variant_id, tags, "
+                "cnv_acmg, cnv_point_total, cnv_class, classified_by, classified_at, updated_by, updated_at) "
+                "VALUES (CAST(:f AS uuid), :a, :v, CAST(:t AS jsonb), CAST(:cnv AS jsonb), "
+                ":points, :cnv_class, 'reviewer', :at, 'reviewer', :at) RETURNING id::text",
                 f=family_uuid, a=analysis, v=variant_id, t=json.dumps([class_tag]),
-                m=json.dumps({class_tag: {"updated_by": "reviewer", "updated_at": stamp.isoformat()}}),
                 cnv=json.dumps(values["cnv"]) if "cnv" in values else None, points=values.get("points"),
                 cnv_class=class_tag if "cnv" in values else None, at=stamp,
             )

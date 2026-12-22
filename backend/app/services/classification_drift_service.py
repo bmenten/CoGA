@@ -232,8 +232,10 @@ def _diff(snapshot: dict[str, Any], current: dict[str, Any] | None) -> dict[str,
 
 
 # The columns of a review each drift check reads (``read_scoped_reviews``).
-SMALL_VARIANT_DRIFT_COLUMNS = "variant_id, acmg_class, acmg_evidence_snapshot, updated_by"
-STRUCTURAL_DRIFT_COLUMNS = "variant_id, classification, cnv_class, cnv_evidence_snapshot, updated_by"
+SMALL_VARIANT_DRIFT_COLUMNS = "variant_id, acmg_class, acmg_evidence_snapshot, classified_by, classified_at"
+STRUCTURAL_DRIFT_COLUMNS = (
+    "variant_id, classification, cnv_class, cnv_evidence_snapshot, classified_by, classified_at"
+)
 
 
 async def evaluate_classification_drift(
@@ -297,9 +299,9 @@ async def small_variant_drift(
     session: AsyncSession, context: FamilyMetadataContext, reviews: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any]:
     """The evidence drift of the small-variant classifications in ``reviews`` (the analysis's
-    effective review of each variant, each with ``SMALL_VARIANT_DRIFT_COLUMNS`` and its
-    ``updated_at``): every one whose ACMG classification froze an evidence snapshot, compared
-    with the variant as it is now, most recently classified first."""
+    effective review of each variant, each with ``SMALL_VARIANT_DRIFT_COLUMNS``): every one whose
+    ACMG classification froze an evidence snapshot, compared with the variant as it is now, most
+    recently classified first."""
     scope = context.scope.require_named()
     # Each variant's evidence now is read from the analysis's own callsets, as its review froze
     # it (``small_variant_review_pg``): the other analyses' rows are left out.
@@ -307,7 +309,7 @@ async def small_variant_drift(
     # Most recently classified first: the live drift page's order.
     rows = sorted(
         (review for review in reviews if review["acmg_evidence_snapshot"] is not None),
-        key=lambda review: review["updated_at"],
+        key=lambda review: review["classified_at"],
         reverse=True,
     )
 
@@ -354,9 +356,9 @@ async def small_variant_drift(
             {
                 "variant_id": row["variant_id"],
                 "acmg_class": row["acmg_class"],
-                "classified_by": row["updated_by"],
+                "classified_by": row["classified_by"],
                 # As the signed record stores every time: ISO 8601 text.
-                "classified_at": row["updated_at"].isoformat(),
+                "classified_at": row["classified_at"].isoformat(),
                 **diff,
             }
         )
@@ -374,8 +376,8 @@ def _structural_drift_entry(row: dict[str, Any], diff: dict[str, Any]) -> dict[s
         "variant_id": str(row.get("variant_id") or ""),
         "classification": row.get("classification"),
         "cnv_class": row.get("cnv_class"),
-        "classified_by": row.get("updated_by"),
-        "classified_at": row["updated_at"].isoformat() if row.get("updated_at") else None,
+        "classified_by": row["classified_by"],
+        "classified_at": row["classified_at"].isoformat(),
         **diff,
     }
 
@@ -384,9 +386,9 @@ async def structural_classification_drift(
     context: FamilyMetadataContext, reviews: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any]:
     """Evidence drift of the SV/CNV classifications in ``reviews`` (the analysis's effective
-    review of each SV, each with ``STRUCTURAL_DRIFT_COLUMNS`` and its ``updated_at``): every
-    review whose CNV scoring froze an evidence snapshot, compared with the SV as it is now, in
-    the row of the caller the snapshot was frozen from.
+    review of each SV, each with ``STRUCTURAL_DRIFT_COLUMNS``): every review whose CNV scoring
+    froze an evidence snapshot, compared with the SV as it is now, in the row of the caller the
+    snapshot was frozen from.
 
     A snapshot that cannot be read counts as ``unknown`` rather than being skipped, so it
     can never clear the sign-out gate unexamined. Entries are sorted by variant id, which

@@ -9,6 +9,7 @@ import {
   ClassificationMotivationSentence,
   ReportClassificationChip,
   ReportCriteriaList,
+  ReportedClassifier,
   ReportedCondition,
 } from './ReportClassification';
 import { formatUtcMinute } from '../../lib/format';
@@ -31,7 +32,7 @@ import {
 } from './signedVariantDescriptions';
 
 const NO_CONDITION = 'The signed record names no condition for this class.';
-const NOT_IN_RECORD_PER_VARIANT = 'Not in the signed record: the segregation, gene and phenotype.';
+const NOT_IN_RECORD_PER_VARIANT = 'Not in the signed record: the segregation, and what is known of the gene.';
 
 const GenotypeList: React.FC<{ genotypes: SignedGenotype[] }> = ({ genotypes }) =>
   genotypes.length ? (
@@ -111,6 +112,8 @@ const VariantDescription: React.FC<{
 type CardContext = {
   descriptions: SignedRecordSection<SnapshotVariantDescriptions>;
   version: number;
+  /** Who signed the version. */
+  signedBy: string;
 };
 
 // A reported variant's class as its record holds it: the class shown, the score beside
@@ -131,6 +134,7 @@ export const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardCo
   variant,
   descriptions,
   version,
+  signedBy,
 }) => (
   <article className="surface-card report-variant">
     <div className="report-variant-head">
@@ -138,6 +142,7 @@ export const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardCo
       <ReportClassificationChip value={smallVariantClass(variant)} scoring="acmg" />
     </div>
     <ReportedCondition shown={variant.classification} classifiedFor={variant.classifiedFor} missing={NO_CONDITION} />
+    <ReportedClassifier by={variant.classifiedBy} at={variant.classifiedAt} signedBy={signedBy} />
     <VariantDescription
       variantId={variant.variantId}
       kind="small"
@@ -230,6 +235,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
   variant,
   descriptions,
   version,
+  signedBy,
 }) => {
   const evidenceVersions = variant.evidenceSnapshot
     ? describeStructuralEvidenceVersions(variant.evidenceSnapshot.versions)
@@ -241,6 +247,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
       <ReportClassificationChip value={structuralVariantClass(variant)} scoring="cnv" />
     </div>
     <ReportedCondition shown={variant.classification} classifiedFor={variant.classifiedFor} missing={NO_CONDITION} />
+    <ReportedClassifier by={variant.classifiedBy} at={variant.classifiedAt} signedBy={signedBy} />
     <VariantDescription variantId={variant.variantId} kind="structural" descriptions={descriptions} version={version} />
     <div className="report-section">
       <h3 className="report-subheading">Classification motivation</h3>

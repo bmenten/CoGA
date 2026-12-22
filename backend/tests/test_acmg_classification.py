@@ -218,6 +218,8 @@ _REVIEW_ROW = {
     "note_updated_by": None,
     "note_updated_at": None,
     "classified_for": None,
+    "classified_by": None,
+    "classified_at": None,
 }
 
 

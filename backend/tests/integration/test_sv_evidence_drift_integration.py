@@ -455,8 +455,15 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
             assert unverified.value.status_code == 409
             async with sm() as s:
                 body = json_of(await rss.build_report_snapshot(s, family_id=label, user=user))
+            [scored] = [sv for sv in body["reported_structural_variants"] if sv["variant_id"] == "needlr_DUP_7_1000000"]
+            assert scored["classified_by"] == user.username
             assert (
-                no_snapshot_structural_drift("needlr_DUP_7_1000000", cnv_class="cnv_class_5")
+                no_snapshot_structural_drift(
+                    "needlr_DUP_7_1000000",
+                    cnv_class="cnv_class_5",
+                    classified_by=scored["classified_by"],
+                    classified_at=scored["classified_at"],
+                )
                 in body["structural_drift"]["drifted"]
             )
 
@@ -656,8 +663,9 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
                 await s.execute(
                     text(
                         "INSERT INTO structural_variant_reviews "
-                        "(family_id, analysis, variant_id, cnv_class, cnv_evidence_snapshot, updated_by) "
-                        "VALUES (CAST(:f AS uuid), '', :v, 'cnv_class_5', CAST(:snapshot AS jsonb), 'reviewer')"
+                        "(family_id, analysis, variant_id, cnv_class, cnv_evidence_snapshot, classified_by, "
+                        "classified_at, updated_by) VALUES (CAST(:f AS uuid), '', :v, 'cnv_class_5', "
+                        "CAST(:snapshot AS jsonb), 'reviewer', now(), 'reviewer')"
                     ),
                     {"f": family_uuid, "v": _SV_ID, "snapshot": json.dumps(frozen)},
                 )

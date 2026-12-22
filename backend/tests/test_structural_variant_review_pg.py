@@ -226,6 +226,8 @@ _EMPTY_ROW = {
     "note_updated_at": None,
     "cnv_acmg": None,
     "classified_for": None,
+    "classified_by": None,
+    "classified_at": None,
 }
 
 def test_an_unreadable_stored_classification_is_flagged_not_dropped() -> None:
@@ -405,6 +407,8 @@ def test_the_reviews_of_the_listed_svs_are_read_with_their_ids_bound_as_one_arra
                 "note_updated_by": None,
                 "note_updated_at": None,
                 "classified_for": None,
+                "classified_by": None,
+                "classified_at": None,
             },
             {
                 "variant_id": None,
@@ -414,6 +418,8 @@ def test_the_reviews_of_the_listed_svs_are_read_with_their_ids_bound_as_one_arra
                 "note_updated_by": None,
                 "note_updated_at": None,
                 "classified_for": None,
+                "classified_by": None,
+                "classified_at": None,
             },
         ]
     )
@@ -488,7 +494,12 @@ class _ReviewTable:
             "cnv_acmg": json.loads(params["cnv_acmg_json"]) if params["cnv_acmg_json"] else None,
             "cnv_point_total": params["cnv_point_total"],
             "cnv_class": params["cnv_class"],
+            "cnv_evidence_snapshot": (
+                json.loads(params["cnv_evidence_snapshot_json"]) if params["cnv_evidence_snapshot_json"] else None
+            ),
             "classified_for": json.loads(params["classified_for_json"]) if params["classified_for_json"] else None,
+            "classified_by": params["classified_by"],
+            "classified_at": params["classified_at"],
             "updated_by": params["updated_by"],
             "updated_at": params["updated_at"],
         }
@@ -592,6 +603,30 @@ def test_the_note_names_who_wrote_it_and_keeps_them_through_another_reviewer_s_s
     assert (review.note_updated_by, review.note_updated_at) == ("second-reviewer", review.updated_at)
     review = _save(table, StructuralVariantReviewUpdate(classification="likely_pathogenic"))
     assert (review.note, review.note_updated_by, review.note_updated_at) == (None, None, None)
+
+
+def test_a_class_keeps_who_gave_it_until_another_save_changes_it() -> None:
+    table = _ReviewTable()
+    other = USER.model_copy(update={"id": "u2", "username": "second-reviewer"})
+
+    def _by(payload: StructuralVariantReviewUpdate, user: CurrentUser) -> tuple[str | None, bool]:
+        """Who classified the SV after the save, and whether that save is when they did."""
+        review = _save(table, payload, user=user)
+        return review.classified_by, review.classified_at == review.updated_at
+
+    scored = _payload("loss", ("2A", 1.0, True))
+    assert _by(StructuralVariantReviewUpdate(note="Breakpoints checked."), USER) == (None, False)
+    assert _by(StructuralVariantReviewUpdate(cnv_acmg=scored), USER) == ("reviewer", True)
+    # A note leaves the classification as it is; a class and a condition are the saver's.
+    assert _by(StructuralVariantReviewUpdate(note="Seen again."), other) == ("reviewer", False)
+    classed = StructuralVariantReviewUpdate(classification="likely_pathogenic")
+    assert _by(classed, other) == ("second-reviewer", True)
+    named = StructuralVariantReviewUpdate(
+        classification="likely_pathogenic", classified_for=ClassifiedFor(condition="Cystic fibrosis")
+    )
+    assert _by(named, USER) == ("reviewer", True)
+    # Without a class and a scoring there is nothing anyone classified.
+    assert _by(StructuralVariantReviewUpdate(note="Seen again.", cnv_acmg=None), other) == (None, False)
 
 
 def test_an_empty_save_deletes_the_review() -> None:
