@@ -30,9 +30,8 @@ export interface TrackIndication {
   /** The family's members with their statuses for its disorder (`membersForIndication`), each with
    * the person it is a sample of: the dominant rule needs two people, not two samples. */
   members: (HaplotypeMemberLike & { person_id: string })[];
-  /** The embryos its calls leave uncalled for their phasing QC at its ROI (markers mixing both of
-   * a parent's homologs, markers off their block, QC not counted), with the family page's
-   * warnings, by sample (`useUncalledEmbryos`). */
+  /** The embryos its calls leave uncalled for their phasing QC at its ROI (`qcHoldWarnings`),
+   * with the family page's warnings, by sample (`useUncalledEmbryos`). */
   uncalled: ReadonlyMap<string, string>;
   /** Why the tracks read no disease haplotype at it: a member it is read from fails a QC gate at
    * its ROI, in the family page's words, or the PGT analysis that says whether one does is not
@@ -59,7 +58,7 @@ export interface IndicationRisk {
  * The state is uninformative where the track has no blocks of the member, where the blocks are
  * outdated or the disease haplotype is withheld (no disease haplotype is resolved from them: the
  * family page calls no embryo there), and where the indication's calls leave the embryo uncalled
- * for markers mixing both of a parent's homologs or off its block (`qcGateWarnings`).
+ * for its phasing QC at the ROI (`qcHoldWarnings`).
  */
 export const readIndicationRisks = ({
   indications,

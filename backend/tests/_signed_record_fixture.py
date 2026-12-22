@@ -470,6 +470,7 @@ _PGT = {
                     "qc_verdict": {"status": "pass", "sides": [], "findings": []},
                     "mixed_homologs": [],
                     "markers_off_block": [],
+                    "sides_without_markers": [],
                 }
             ],
             "blocks_read": 1200,

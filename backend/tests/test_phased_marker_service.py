@@ -199,6 +199,53 @@ def test_a_donor_family_s_markers_are_read_for_the_known_parent_s_children(monke
     assert embryo.qc is not None and (embryo.qc.informative_sites, embryo.qc.mendel_errors) == (2, 0)
 
 
+def test_the_markers_of_a_mother_sampled_twice_are_read_against_the_sample_the_file_holds(monkeypatch):
+    # Two of the three embryos name her first sample; the phased file holds her second, with the
+    # third embryo.
+    members = ["FATHER", "MOTHER2", "E3"]
+    rows = [
+        (1000, "A", "G", members, ["0|1", "0|0", "1|0"]),
+        (2000, "C", "T", members, ["0|0", "0|1", "0|1"]),
+    ]
+    oriented_by = []
+
+    async def _fake_fetch(context, *, chrom, start, end, limit):
+        return rows
+
+    async def _fake_shade_maps(context, *, chr, father, mother, start, end):
+        oriented_by.append((father, mother))
+        return {}, {}
+
+    monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", _fake_fetch)
+    monkeypatch.setattr(phased_marker_service, "_parent_block_shade_maps", _fake_shade_maps)
+    roles = {"FATHER": "father", "MOTHER": "mother", "MOTHER2": "mother", "E1": "embryo", "E2": "embryo", "E3": "embryo"}
+    context = FamilyMetadataContext(
+        family_uuid="fam-uuid",
+        family_id="fam",
+        project_ids=[],
+        sample_rows=[_sample(name, role) for name, role in roles.items()],
+        sample_uuid_to_name={},
+        sample_name_to_uuid={name: f"u-{name}" for name in roles},
+        affected_sample_names=[],
+        assembly_id="assembly-uuid",
+        assembly_name="GRCh38",
+        relationship_rows=[
+            *(_parent_child("FATHER", embryo, "father") for embryo in ("E1", "E2", "E3")),
+            *(_parent_child(mother, embryo, "mother") for mother, embryo in (("MOTHER", "E1"), ("MOTHER", "E2"), ("MOTHER2", "E3"))),
+            {"relationship_type": "same_individual", "sample_id_a": "MOTHER", "sample_id_b": "MOTHER2"},
+        ],
+    )
+
+    response = asyncio.run(get_family_phased_markers_response(context, chr="1", start=0, end=10_000))
+
+    by_sample = {sample.sample: sample for sample in response.samples}
+    assert oriented_by == [("FATHER", "MOTHER2")]
+    assert [name for name, sample in by_sample.items() if sample.reference] == ["FATHER", "MOTHER2"]
+    embryo = by_sample["E3"]
+    assert [(m.pos, m.hap1, m.hap2) for m in embryo.markers] == [(1000, 1, None), (2000, None, 1)]
+    assert embryo.qc is not None and embryo.qc.informative_sites == 2
+
+
 def _rows(*variants):
     """variants: (pos, {sample: gt}) -> the (pos, sample_ids, gts) tuple shape."""
     return [(pos, list(gt.keys()), list(gt.values())) for pos, gt in variants]

@@ -846,8 +846,8 @@ family changes, so the import of the package that lists the sample clears it.
 - A package that makes a new family has its same-individual links checked as a structure edit
   checks them: the samples of one person agree on sex, clinical and carrier status and parents
   ([family-member-management.md](family-member-management.md#rules-checked-on-every-change)).
-- In a PGT family with both parents, two samples of one child of the couple are linked before the
-  phased genotypes are imported. A link made or removed later outdates the haplotype blocks
+- In a PGT family, two samples of one parent of the embryos, or of one child of the couple, are linked
+  before the phased genotypes are imported. A link made or removed later outdates the haplotype blocks
   ([haplotype-segregation-analysis.md](haplotype-segregation-analysis.md)) until the phased VCF is
   uploaded again with `overwrite=true` ([single-file uploads](#6-single-file-uploads)): a package's
   `update` skips haplotypes the family already holds, and its `overwrite` makes the package's links

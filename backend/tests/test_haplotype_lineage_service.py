@@ -131,7 +131,6 @@ def test_identify_core_excludes_grandmother():
     assert core.father == "F"
     assert core.mother == "M"  # the co-parent of the embryo, NOT the grandmother
     assert core.children == {"E1"}
-    assert "GM" not in core.members
 
 
 def test_identify_core_single_parent_donor_family():
@@ -153,7 +152,6 @@ def test_identify_core_single_parent_donor_family():
     assert core.father == "F"
     assert core.mother is None
     assert core.children == {"E1", "E2"}
-    assert "GM" not in core.members
 
 
 def _mother_sampled_twice():
@@ -162,9 +160,10 @@ def _mother_sampled_twice():
     members = [
         _member("F", "father"), _member("M", "mother"), _member("M2", "mother"),
         _member("E1", "embryo"), _member("E2", "embryo"), _member("E3", "embryo"),
+        _member("HALF", "sibling"),
     ]
     rels = [
-        *(_parent_child("F", embryo, "father") for embryo in ("E1", "E2", "E3")),
+        *(_parent_child("F", child, "father") for child in ("E1", "E2", "E3", "HALF")),
         _parent_child("M", "E1", "mother"), _parent_child("M", "E2", "mother"), _parent_child("M2", "E3", "mother"),
         {"relationship_type": "same_individual", "sample_id_a": "M2", "sample_id_b": "M"},
     ]
@@ -174,15 +173,127 @@ def _mother_sampled_twice():
 def test_identify_core_of_a_mother_sampled_twice_reads_the_sample_holding_the_data():
     members, rels = _mother_sampled_twice()
     pedigree = build_pedigree(members, rels)
-    # The sample whose blocks or phased genotypes are read is the core's mother, and its own
-    # embryos are the core's children: an embryo of the other sample is read as a relative.
+    # The sample whose blocks or phased genotypes are read is the core's mother. The embryos of
+    # either sample are her children, so they are the core's; the father's child by another
+    # partner is not.
     core = identify_core(pedigree, holding={"F", "M2", "E3"})
-    assert (core.father, core.mother, core.children) == ("F", "M2", {"E3"})
+    assert (core.father, core.mother, core.children) == ("F", "M2", {"E1", "E2", "E3"})
     core = identify_core(pedigree, holding={"F", "M", "E1", "E2"})
-    assert (core.father, core.mother, core.children) == ("F", "M", {"E1", "E2"})
+    assert (core.father, core.mother, core.children) == ("F", "M", {"E1", "E2", "E3"})
     # Neither or both hold data: the sample most embryos name.
     assert identify_core(pedigree).mother == "M"
     assert identify_core(pedigree, holding={"F", "M", "M2"}).mother == "M"
+
+
+def test_identify_core_reads_the_sample_holding_the_data_though_no_embryo_names_it():
+    members, rels = _mother_sampled_twice()
+    rels = [{**rel, "sample_id_a": "M"} if rel["sample_id_a"] == "M2" and rel["sample_id_b"] == "E3" else rel for rel in rels]
+    pedigree = build_pedigree(members, rels)
+
+    core = identify_core(pedigree, holding={"F", "M2", "E1", "E2", "E3"})
+
+    assert (core.father, core.mother, core.children) == ("F", "M2", {"E1", "E2", "E3"})
+
+
+def test_the_colours_of_a_mother_sampled_twice_rest_on_the_sample_with_blocks():
+    # Every member is given, one the phased file does not hold with no blocks: her first sample
+    # and its embryos.
+    members, rels = _mother_sampled_twice()
+    block = {"chr": "1", "start": 0, "end": 1_000, "hap1": "1", "hap2": "0", "ps": None}
+    annotated = annotate_lineage(
+        sample_rows=members,
+        relationship_rows=rels,
+        segments_by_name={
+            str(member["sample_id"]): [dict(block)] if member["sample_id"] in ("F", "M2", "E3") else []
+            for member in members
+        },
+        genotype_rows=[],
+        chrom="1",
+    )
+    lanes = {
+        name: [(segment["hap1_lineage"], segment["hap2_lineage"]) for segment in segments]
+        for name, segments in annotated.items()
+        if name in ("F", "M2", "E3")
+    }
+    assert lanes == {
+        "F": [("paternal", "paternal")],
+        "M2": [("maternal", "maternal")],
+        "E3": [("paternal", "maternal")],
+    }
+
+
+def test_the_relatives_of_a_known_mother_sampled_twice_are_coloured_from_either_sample():
+    # A donor family: the grandmother and the first cycle's embryo are recorded under the mother's
+    # first sample, the file holds her second one, and the grandmother's second one (GM2), which
+    # the pedigree names nowhere else. All are read against each other all the same.
+    members = [
+        _member("GM", "mother", affected=True), _member("GM2", "mother", affected=True),
+        _member("M", "mother"), _member("M2", "mother"),
+        _member("E1", "embryo"), _member("E3", "embryo"),
+    ]
+    rels = [
+        _parent_child("GM", "M", "mother"), _parent_child("M", "E1", "mother"), _parent_child("M2", "E3", "mother"),
+        {"relationship_type": "same_individual", "sample_id_a": "M", "sample_id_b": "M2"},
+        {"relationship_type": "same_individual", "sample_id_a": "GM", "sample_id_b": "GM2"},
+    ]
+    rng = random.Random(5)
+    rows = []
+    for pos in range(1_000, 2_001_000, 1_000):
+        (kept, shared), other, donor = (rng.randint(0, 1), rng.randint(0, 1)), rng.randint(0, 1), rng.randint(0, 1)
+        # Her homolog 0 is the grandmother's, which E1 inherits; E3 inherits her other one.
+        gts = {"GM2": f"{shared}|{kept}", "M2": f"{shared}|{other}", "E1": f"{shared}|{donor}", "E3": f"{other}|{donor}"}
+        rows.append((pos, list(gts), list(gts.values())))
+    block = {"chr": "1", "start": 0, "end": 2_001_000, "hap1": "0", "hap2": "1", "ps": None}
+    annotated = annotate_lineage(
+        sample_rows=members,
+        relationship_rows=rels,
+        segments_by_name={
+            name: [dict(block)] if name not in ("GM", "M") else [] for name in ("GM", "GM2", "M", "M2", "E1", "E3")
+        },
+        genotype_rows=rows,
+        chrom="1",
+    )
+
+    def maternal(name: str) -> set[str]:
+        return {str(segment[lane]) for segment in annotated[name] for lane in ("hap1", "hap2")
+                if segment[f"{lane}_lineage"] == "maternal"}
+
+    assert {name: maternal(name) for name in ("GM2", "E1", "E3")} == {"GM2": {"0"}, "E1": {"0"}, "E3": {"1"}}
+
+
+@pytest.mark.parametrize("donor", [False, True])
+def test_the_other_sample_of_a_core_parent_is_grey_and_no_relative(donor: bool) -> None:
+    # Both samples of the mother are in the file, with her mother and a child of hers. M is the
+    # core's; M2 shares one homolog with each of the two, and is a relative of neither.
+    members = [_member("GM", "mother"), _member("M", "mother"), _member("M2", "mother"), _member("E1", "embryo")]
+    rels = [
+        _parent_child("GM", "M", "mother"), _parent_child("M", "E1", "mother"),
+        {"relationship_type": "same_individual", "sample_id_a": "M", "sample_id_b": "M2"},
+    ]
+    if not donor:
+        members.append(_member("F", "father"))
+        rels.append(_parent_child("F", "E1", "father"))
+    names = [str(member["sample_id"]) for member in members]
+    rng = random.Random(5)
+    rows = []
+    for pos in range(1_000, 2_001_000, 1_000):
+        father, mother = ((rng.randint(0, 1), rng.randint(0, 1)) for _ in range(2))
+        gts = {"GM": f"{mother[0]}|{rng.randint(0, 1)}", "M": f"{mother[0]}|{mother[1]}", "M2": f"{mother[0]}|{mother[1]}",
+               "E1": f"{father[0]}|{mother[0]}", "F": f"{father[0]}|{father[1]}"}
+        rows.append((pos, names, [gts[name] for name in names]))
+    block = {"chr": "1", "start": 0, "end": 2_001_000, "hap1": "0", "hap2": "1", "ps": None}
+
+    annotated = annotate_lineage(
+        sample_rows=members,
+        relationship_rows=rels,
+        segments_by_name={name: [dict(block)] for name in names},
+        genotype_rows=rows,
+        chrom="1",
+    )
+
+    lanes = {name: {segment[f"{lane}_lineage"] for segment in annotated[name] for lane in ("hap1", "hap2")} for name in names}
+    assert lanes["M2"] == {"unknown"}
+    assert "maternal" in lanes["GM"] and "maternal" in lanes["E1"] and lanes["M"] == {"maternal"}
 
 
 def test_identify_core_of_embryos_naming_two_mothers_who_are_two_people_has_no_mother():
@@ -204,7 +315,7 @@ def test_identify_core_without_embryos_is_the_couple_sharing_the_most_children()
         *(_parent_child(parent, child, role) for child in ("C1", "C2") for parent, role in (("F", "father"), ("M", "mother"))),
     ]
     core = identify_core(build_pedigree(members, rels))
-    assert (core.father, core.mother, core.children, core.members) == ("F", "M", {"C1", "C2"}, {"F", "M", "C1", "C2"})
+    assert (core.father, core.mother, core.children) == ("F", "M", {"C1", "C2"})
 
 
 def test_identify_core_says_when_two_couples_share_as_many_children(caplog):
@@ -488,7 +599,7 @@ def test_annotate_lineage_not_truncated_extends_to_chromosome_end():
 def test_core_homologs_missing_shade_is_grey_not_raw_index():
     """H5(A): a missing founder shade must NOT silently fall back to the raw homolog
     index (which would fabricate an orientation). The unresolved homolog is greyed."""
-    core = NuclearCore(father="F", mother="M", children={"E1"}, members={"F", "M", "E1"})
+    core = NuclearCore(father="F", mother="M", children={"E1"})
     # Only homolog 0's shade is known for the father; homolog 1 is unresolved.
     homs = _core_homologs("F", core, father_shade={0: 1}, mother_shade={0: 0, 1: 1})
     assert homs[0].origin == PATERNAL and homs[0].shade == 1

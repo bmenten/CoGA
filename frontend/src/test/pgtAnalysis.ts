@@ -19,6 +19,7 @@ export const pgtEmbryo = (overrides: Partial<PgtEmbryoOut>): PgtEmbryoOut => ({
   qc_verdict: null,
   mixed_homologs: [],
   markers_off_block: [],
+  sides_without_markers: [],
   ...overrides,
 });
 

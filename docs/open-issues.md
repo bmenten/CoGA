@@ -139,7 +139,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 ### CLIN-61 · Provisional PGT phasing-QC thresholds
 
 - Warning: under 50 informative sites, Mendelian errors above 2 %, or under 6 markers on a flank, over the ROI ± 1 Mb.
-- Gate: an embryo more than 10 % off one homolog, or more than 10 % of its markers within 250 kb of the ROI off its block, over at least 20 markers, is uninformative. A child the disease haplotype is read from that fails either leaves the indication without one.
+- Gate: an embryo more than 10 % off one homolog, or more than 10 % of its markers within 250 kb of the ROI off its block, over at least 20 markers, is uninformative. So is one without a single marker over the ROI ± 1 Mb on a side its call reads (on a father's one X, without an informative site). A child the disease haplotype is read from that fails one of these leaves the indication without one.
 - A chromosome's end is left unread where at least 6 more of its sites name the other homolog than the end's own (`UNREAD_END_MIN_SITES`).
 - A switch in a block counts as 100 disagreeing sites (`SWITCH_PENALTY`, calibrated on two families' embryos), and a short swap in a parent's phase is read where, in all of three children or all but one of four or more, at least 20 more sites name the other homolog than the block's (`PHASE_SWAP_MIN_SITES`, checked on nine families).
 - At exactly 2 % the Sample QC warns and the haplotype track does not.

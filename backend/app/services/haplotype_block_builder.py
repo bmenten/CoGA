@@ -354,7 +354,7 @@ def _couple_children(
     if father is None or mother is None:
         return []
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
-    children = pedigree.children_of_person(father) & pedigree.children_of_person(mother) or (
+    children = pedigree.children_of_couple(father, mother) or (
         set(holding) - pedigree.samples_of(father) - pedigree.samples_of(mother)
     )
     return persons(sorted(children & set(holding)), same_individual_pairs(context.relationship_rows))

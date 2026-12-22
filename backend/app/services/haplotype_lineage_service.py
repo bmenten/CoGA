@@ -201,7 +201,7 @@ def annotate_lineage(
     relative coloured in one stretch and not another is grey (unknown) in the other.
     """
     pedigree = build_pedigree(sample_rows, relationship_rows)
-    core = identify_core(pedigree, holding=segments_by_name)
+    core = identify_core(pedigree, holding={name for name, segments in segments_by_name.items() if segments})
     result: dict[str, list[dict[str, Any]] | None] = {}
 
     two_parent = bool(core.father) and bool(core.mother)
@@ -354,6 +354,9 @@ def _colour_stretch(
     out: dict[str, list[dict[str, Any]]] = {}
     # Seed the BFS roots, then colour neighbours by IBD matching.
     coloured: dict[str, ColouredMember] = {}
+    # Another sample of a core parent is no relative: read by the one homolog a relative shares
+    # with it, it would count as a person carrying only that one. It stays grey.
+    visited = {sample for parent in (core.father, core.mother) if parent for sample in pedigree.samples_of(parent)}
     if single_known is None:
         father_shade = founder_shade_map(segments_by_name.get(core.father or "", []))
         mother_shade = founder_shade_map(segments_by_name.get(core.mother or "", []))
@@ -366,7 +369,7 @@ def _colour_stretch(
                 alleles=alleles.get(parent, {}),
             )
         frontier = list(parents)
-        visited = set(core.members)
+        visited |= core.children
     else:
         # Single-parent (donor) family: root at the one known parent. Its two raw
         # GLIMPSE homologs are the founders (one per grandparent), grounded by raw
@@ -381,7 +384,6 @@ def _colour_stretch(
             alleles=alleles.get(single_known, {}),
         )
         frontier = [single_known]
-        visited = {single_known}
     while frontier:
         anchor_name = frontier.pop(0)
         anchor = coloured.get(anchor_name)

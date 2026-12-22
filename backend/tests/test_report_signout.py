@@ -4213,6 +4213,7 @@ _PGT_ANALYSIS = {
                     "qc_verdict": None,
                     "mixed_homologs": [],
                     "markers_off_block": [],
+                    "sides_without_markers": [],
                 }
             ],
             "blocks_read": 4,

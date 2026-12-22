@@ -11,7 +11,10 @@ import {
   indicationNotCalledReason,
   markersOffBlockWarning,
   mixedHomologsWarning,
+  noMarkersWarning,
   qcGateWarnings,
+  qcNotCountedReason,
+  qcNotCountedWarning,
   qcVerdictWarning,
   segregationStateLabel,
   sexUnknownWarning,
@@ -77,18 +80,22 @@ describe('embryoClassificationsAt', () => {
       state: 'affected_or_at_risk',
       recombinationNearRoi: true,
       uninformative: false,
-      roiNotCovered: false,
+      noCallReason: null,
       sexDependent: null,
       phaseCorrectionsNearRoi: [correction],
       qcVerdict: null,
       qcNotCountedReason: 'the embryo is not recorded as a child of the couple',
-      blocksOutdated: false,
       mixedHomologs: [],
       markersOffBlock: [],
+      sidesWithoutMarkers: [],
       maxMarkerDiscordance: 0.1,
       diseaseHaplotypeWithheld: null,
     });
-    expect(out.get('E_GAP')).toMatchObject({ state: 'uninformative', uninformative: true, roiNotCovered: true });
+    expect(out.get('E_GAP')).toMatchObject({
+      state: 'uninformative',
+      uninformative: true,
+      noCallReason: expect.stringMatching(/^This embryo's haplotype does not cover the ROI/),
+    });
     expect(out.get('E_SEX')?.sexDependent).toEqual({ ifMale: 'affected_or_at_risk', ifFemale: 'carrier' });
     // The parents' corrections near the ROI flag every embryo.
     expect(out.get('E_GAP')?.phaseCorrectionsNearRoi).toEqual([correction]);
@@ -98,11 +105,33 @@ describe('embryoClassificationsAt', () => {
     const out = classify(
       analysis([embryo({ call: 'uninformative' })], { disease_haplotype_resolved: false, disease_haplotypes: [] }),
     );
-    expect(out.get('E1')).toMatchObject({ uninformative: true, roiNotCovered: false });
+    expect(out.get('E1')).toMatchObject({
+      uninformative: true,
+      noCallReason: 'No disease haplotype could be resolved at the ROI (uninformative markers).',
+    });
+  });
+
+  it("says when a recessive disorder's haplotype was resolved on one parent's side alone", () => {
+    const paternal = { origin: 'paternal', homolog: '1', kind: 'recessive-paternal' } as const;
+    const maternal = { origin: 'maternal', homolog: '0', kind: 'recessive-maternal' } as const;
+    const reason = (disease_haplotypes: PgtIndicationOut['disease_haplotypes']) =>
+      classify(analysis([embryo({ call: 'uninformative' })], { disease_haplotypes })).get('E1')?.noCallReason;
+    expect(reason([maternal])).toBe(
+      "A disease haplotype was resolved at the ROI on the mother's side only, and a recessive call needs both parents', so no call can be made.",
+    );
+    // Both sides, or a dominant haplotype: the blocks give a call, and something else is in its way.
+    expect(reason([paternal, maternal])).toBeNull();
+    expect(reason([{ origin: 'paternal', homolog: '1', kind: 'dominant' }])).toBeNull();
   });
 
   it("gives every embryo the indication's withheld disease haplotype, with the reason to give", () => {
-    const gated = { sample: 'INDEX', qc: QC_OFF_BLOCK, mixed_homologs: [], markers_off_block: ['paternal' as const] };
+    const gated = {
+      sample: 'INDEX',
+      qc: QC_OFF_BLOCK,
+      mixed_homologs: [],
+      markers_off_block: ['paternal' as const],
+      sides_without_markers: [],
+    };
     const withheld = (gated_members: PgtIndicationOut['gated_members']) =>
       analysis([embryo({ call: 'uninformative' }), embryo({ sample: 'E2', call: 'uninformative' })], {
         disease_haplotype_resolved: false,
@@ -126,6 +155,10 @@ describe('embryoClassificationsAt', () => {
       "INDEX's markers near the ROI disagree with its haplotype block on the father's side (100% of 55 markers off the block; above 10%); " +
         "SIBLING's markers at the ROI mix both of the father's homologs (",
     );
+    const unmarked = withheld([{ ...gated, markers_off_block: [], sides_without_markers: ['paternal'] }]);
+    expect(diseaseHaplotypeWithheldWarning(unmarked, unmarked.indications[0])).toContain(
+      "so no embryo is called: INDEX has no marker on the father's side at the ROI or its flanks. The disease haplotype is read from the haplotype blocks of INDEX",
+    );
     const none = withheld([]);
     expect(diseaseHaplotypeWithheldWarning(none, none.indications[0])).toBeNull();
   });
@@ -138,15 +171,15 @@ describe('embryoClassificationsAt', () => {
         { inputs: { haplotype_sources: [], blocks_outdated: true } },
       ),
     );
-    expect([...out.values()].map((call) => [call.sampleId, call.uninformative, call.blocksOutdated])).toEqual([
-      ['E1', true, true],
-      ['E2', true, true],
+    expect([...out.values()].map((call) => [call.sampleId, call.uninformative, call.noCallReason])).toEqual([
+      ['E1', true, BLOCKS_OUTDATED_WARNING],
+      ['E2', true, BLOCKS_OUTDATED_WARNING],
     ]);
     expect(BLOCKS_OUTDATED_WARNING).toBe(
       "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.",
     );
     // Current blocks: no such reason.
-    expect(classify(analysis([embryo({ call: 'carrier' })])).get('E1')?.blocksOutdated).toBe(false);
+    expect(classify(analysis([embryo({ call: 'carrier' })])).get('E1')?.noCallReason).toBeNull();
   });
 
   it('gives no badge to an embryo the analysis did not call', () => {
@@ -260,31 +293,41 @@ describe('the phasing-QC warning', () => {
 
   it('warns beside the call when the QC does not meet its thresholds, and says the call stands', () => {
     expect(
-      qcVerdictWarning(
-        verdict({
+      qcVerdictWarning({
+        qcVerdict: verdict({
           findings: [
             { measure: 'informative_sites', value: 6, threshold: 50, flank: null },
             { measure: 'paternal_markers', value: 3, threshold: 6, flank: 'right' },
           ],
         }),
-        'the embryo is not recorded as a child of the couple',
-      ),
+        qcNotCountedReason: qcNotCountedReason(false),
+        uninformative: false,
+      }),
     ).toBe(
       "The phasing QC at the ROI does not meet its thresholds: 6 informative sites (fewer than 50); 3 markers on the father's side right of the ROI (fewer than 6). " +
         'The call stands: review the ROI markers before relying on it.',
     );
   });
 
-  it('warns that a call was not checked when its QC was not counted, which is no pass', () => {
-    expect(qcVerdictWarning(verdict({ status: 'not_counted' }), 'the embryo is not recorded as a child of the couple')).toBe(
-      'The phasing QC at the ROI was not counted (the embryo is not recorded as a child of the couple), so this call ' +
-        'was not checked against the QC thresholds. Review the ROI markers.',
+  it('does not say a call stands for an uninformative embryo', () => {
+    const findings = [{ measure: 'informative_sites' as const, value: 6, threshold: 50, flank: null }];
+    const uncalled = { qcVerdict: verdict({ findings }), qcNotCountedReason: qcNotCountedReason(false), uninformative: true };
+    expect(qcVerdictWarning(uncalled)).toBe(
+      'The phasing QC at the ROI does not meet its thresholds: 6 informative sites (fewer than 50). Review the ROI markers.',
+    );
+  });
+
+  it('says no call is made when the QC was not counted, which is no pass', () => {
+    expect(qcNotCountedWarning(qcNotCountedReason(false))).toBe(
+      'The phasing QC at the ROI was not counted (the embryo is not recorded as a child of the couple), so nothing ' +
+        'checks a call there and none is made. Review the ROI markers.',
     );
   });
 
   it('says nothing for a QC that meets its thresholds, or without a verdict', () => {
-    expect(qcVerdictWarning(verdict({ status: 'pass' }), 'any')).toBeNull();
-    expect(qcVerdictWarning(null, 'any')).toBeNull();
+    for (const qcVerdict of [verdict({ status: 'pass' }), null]) {
+      expect(qcVerdictWarning({ qcVerdict, qcNotCountedReason: qcNotCountedReason(false), uninformative: false })).toBeNull();
+    }
   });
 });
 
@@ -375,7 +418,7 @@ describe('markers mixing both homologs of a parent', () => {
     ]);
   });
 
-  it('says whose sides are off the block, and gives both gates where both hold an embryo', () => {
+  it('says whose sides are off the block, and gives every gate that holds an embryo', () => {
     expect(
       markersOffBlockWarning(
         [
@@ -390,12 +433,29 @@ describe('markers mixing both homologs of a parent', () => {
     const both = {
       mixedHomologs: [{ side: 'maternal' as const, discordance: 0.475, markers: 80 }],
       markersOffBlock: [{ side: 'maternal' as const, discordance: 0.955, markers: 88 }],
+      sidesWithoutMarkers: ['paternal' as const],
       maxMarkerDiscordance: 0.1,
     };
     expect(qcGateWarnings(both)).toEqual([
       mixedHomologsWarning(both.mixedHomologs, 0.1),
       markersOffBlockWarning(both.markersOffBlock, 0.1),
+      noMarkersWarning(['paternal']),
     ]);
-    expect(qcGateWarnings({ mixedHomologs: [], markersOffBlock: [], maxMarkerDiscordance: 0.1 })).toEqual([]);
+    expect(
+      qcGateWarnings({ mixedHomologs: [], markersOffBlock: [], sidesWithoutMarkers: [], maxMarkerDiscordance: 0.1 }),
+    ).toEqual([]);
+  });
+
+  it('reads the sides without a single marker, and says what to check', () => {
+    const none = classify(
+      analysis([embryo({ sample: 'E_NONE', call: 'uninformative', qc, sides_without_markers: ['maternal'] })]),
+    ).get('E_NONE')!;
+    expect(none.sidesWithoutMarkers).toEqual(['maternal']);
+    expect(qcGateWarnings(none)).toEqual([
+      "This embryo has no marker on the mother's side at the ROI or its flanks: nothing there bears out its haplotype block, so no call is made. Check that the phased genotypes hold this embryo and its parents at the ROI.",
+    ]);
+    expect(noMarkersWarning(['paternal', 'maternal'])).toMatch(
+      /^This embryo has no marker on the father's or the mother's side at the ROI or its flanks: /,
+    );
   });
 });
