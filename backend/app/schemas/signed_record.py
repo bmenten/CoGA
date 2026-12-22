@@ -36,6 +36,7 @@ from ..services.sample_tissue import Tissue
 from .families import (
     CarrierStatus,
     CarrierType,
+    ClearDonor,
     ClinicalStatus,
     FamilyPurpose,
     InheritanceModel,
@@ -567,6 +568,8 @@ class SnapshotIndication(SnapshotModel):
     roi_query: Optional[str]
     roi: Optional[SnapshotIndicationRegion]
     inheritance_model: Optional[InheritanceModel]
+    # The embryos' donor it states to be without the disorder.
+    clear_donor: Optional[ClearDonor]
     # The members the analysis read that the indication names.
     members: List[SnapshotIndicationMember]
 

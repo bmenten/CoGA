@@ -43,7 +43,8 @@ disease allele, and calls each embryo from it.
 
 Each embryo's call is a badge in the **Embryo results** table on the family page: *Affected / at risk*,
 *Carrier*, *Unaffected* or *Uninformative*. To call an embryo free of a disease haplotype, CoGA needs
-the embryo's own haplotype across the ROI; without it the embryo reads *Uninformative*. The server
+the embryo's own haplotype across the ROI; without it the embryo reads *Uninformative*. The one exception
+is an egg donor's son under X-linked recessive (**⚠ donor's statement**, below). The server
 works the calls out from the stored haplotypes. **Sign out report** freezes the same calls into the
 signed version (*PGT embryo results*), each with the haplotypes it rests on, its warnings, its QC at the
 ROI and that QC's verdict against the thresholds. Next to the badge may be:
@@ -115,12 +116,28 @@ Under X-linked recessive an affected female may be a carrier with symptoms:
   of an affected daughter as *unaffected*, if he is. Where the mother is recorded as *not a carrier*, her
   other X is free of the disease, and beside an affected father both of hers are.
 - **An affected son and daughter, the father's status not recorded**: no daughter is called until he is
-  recorded as *affected* or *unaffected*.
+  recorded as *affected* or *unaffected*. Where the embryos have no father recorded, any affected daughter
+  of the mother counts so, whoever is recorded as her father, and so does an affected man who may be the
+  embryos' father, such as the recorded father of another child of hers.
+- **Only a daughter of the couple affected, and her X from her father not seen**: no daughter is called,
+  also where he is recorded as *unaffected* or *not a carrier*. An embryo with the same two X's as she has
+  may be affected too. Where the embryos have no father recorded, it is so for any daughter of the mother.
 
 An affected relative whose sex is not recorded leaves every embryo of an X-linked recessive disorder
 *Uninformative*: record it and import the phased genotypes again.
 
 In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative
-because the donor side is unknown.
+because the donor side is unknown. Under X-linked recessive, state on the indication what is known of the
+donor (**Egg or sperm donor**):
+
+- **Egg donor: not a carrier**: with an affected father the sons read *Unaffected* and the daughters
+  *Carrier*; without it no embryo is called. A son's call then rests on his recorded sex and on this
+  statement (**⚠ donor's statement**): no marker shows his X.
+- **Sperm donor: unaffected**: beside an affected son a daughter's call rests on her maternal X. Without it
+  none is called where the mother also has an affected daughter, or where an affected man may be the
+  embryos' father.
+
+State it only when you know it of this donor. CoGA does not read an egg donor's where the embryos' mother
+is among the members, nor a sperm donor's where their father is: record that parent's status instead.
 
 [Haplotype segregation reference (colours, inference rules, embryo calls)](/docs/reference/haplotype-segregation "further-reading")

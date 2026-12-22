@@ -241,9 +241,9 @@ def test_the_mother_s_family_holds_who_is_joined_to_her_and_none_who_may_have_a_
     ]
     family = {"M", "M2", "HALF2", "EX", "GM", "GF", "AUNT", "COUSIN", "KIN"}
     assert _mothers_family(members, rels) == family
-    # Without the father among the members they are still hers.
+    # Without a father recorded for the embryos, that man may be theirs: his child is none of hers.
     unrecorded = [rel for rel in rels if rel["sample_id_a"] not in ("F", "PGM")]
-    assert _mothers_family([m for m in members if m["sample_id"] != "F"], unrecorded) == family
+    assert _mothers_family([m for m in members if m["sample_id"] != "F"], unrecorded) == family - {"HALF2", "EX"}
     # A link between the two families: only she is certain. So it is with a child of both, whichever
     # links lead there.
     relative = {"relationship_type": "relative", "sample_id_a": "PAUNT", "sample_id_b": "F"}
@@ -256,6 +256,34 @@ def test_the_mother_s_family_holds_who_is_joined_to_her_and_none_who_may_have_a_
         assert _mothers_family(members, joined) == {"M", "M2"}
     # The embryos' mother is a donor nobody recorded.
     assert _mothers_family(members, [_parent_child("F", "E1", "father")]) == set()
+
+
+def test_who_may_be_the_embryos_father_where_none_is_recorded():
+    # With their mother the parent of another child, or a father by his role whom no link joins to her:
+    # not her own father, nor her sister's husband, whose child joins him to her, nor a relative of hers.
+    members = [
+        _member(name, role)
+        for name, role in {
+            "M": "mother", "E1": "embryo", "SIB": "sibling", "EX": "father", "ALONE": "father", "GF": "father",
+            "AUNT": "mother", "COUSIN": "cousin", "HUSBAND": "father", "KIN": "father", "MAN": "father", "GIRL": "sibling",
+        }.items()
+    ]
+    rels = [
+        _parent_child("M", "E1", "mother"), _parent_child("M", "SIB", "mother"), _parent_child("EX", "SIB", "father"),
+        _parent_child("GF", "M", "father"), _parent_child("GF", "AUNT", "father"),
+        _parent_child("AUNT", "COUSIN", "mother"), _parent_child("HUSBAND", "COUSIN", "father"),
+        {"relationship_type": "relative", "sample_id_a": "KIN", "sample_id_b": "M"},
+        # His child, whose mother is not recorded.
+        _parent_child("MAN", "GIRL", "father"),
+    ]
+
+    def possible(extra=()):
+        places = member_places(build_pedigree(members, [*rels, *extra]))
+        return {name for name, place in places.items() if place["may_be_father"]}
+
+    assert possible() == {"EX", "ALONE", "MAN"}
+    # Once the embryos have a father, nobody else may be him.
+    assert possible([_parent_child("ALONE", "E1", "father")]) == set()
 
 
 def test_identify_core_reads_the_sample_holding_the_data_though_no_embryo_names_it():

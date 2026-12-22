@@ -5,6 +5,7 @@ import type {
   SnapshotMemberPhenotype,
   SnapshotPhenotypeTerm,
 } from '../../lib/apiSchema.generated';
+import { CLEAR_DONOR_LABELS } from '../../lib/familyIndication';
 import { joinWithAnd } from '../../lib/format';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { describeRoiSpan } from './signedPgtWording';
@@ -48,6 +49,7 @@ export const describeSignedIndication = (indication: SnapshotIndication): string
         ? `${indication.roi_query}, not found on the assembly`
         : 'no region of interest',
     indication.inheritance_model ?? 'no inheritance model',
+    ...(indication.clear_donor ? [CLEAR_DONOR_LABELS[indication.clear_donor]] : []),
     ...indication.members.map(describeStatuses).filter(Boolean),
   ].join('; ');
 

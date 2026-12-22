@@ -1524,6 +1524,22 @@
           "default": null,
           "title": "Inheritance Model"
         },
+        "clear_donor": {
+          "anyOf": [
+            {
+              "enum": [
+                "egg",
+                "sperm"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clear Donor"
+        },
         "members": {
           "items": {
             "$ref": "#/$defs/PgtMemberOut"
@@ -3744,6 +3760,21 @@
           ],
           "title": "Inheritance Model"
         },
+        "clear_donor": {
+          "anyOf": [
+            {
+              "enum": [
+                "egg",
+                "sperm"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clear Donor"
+        },
         "members": {
           "items": {
             "$ref": "#/$defs/SnapshotIndicationMember"
@@ -3757,6 +3788,7 @@
         "roi_query",
         "roi",
         "inheritance_model",
+        "clear_donor",
         "members"
       ],
       "title": "SnapshotIndication",

@@ -104,11 +104,22 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
         "roi_start": 117480025,
         "roi_end": 117668665,
         "inheritance_model": "AR",
+        "clear_donor": None,
     }
-    unresolved = {
+    haemophilia = {
         **row,
         "id": "ind-2",
         "position": 2,
+        "label": "Haemophilia A",
+        "roi_query": "F8",
+        **dict.fromkeys(("roi_label", "roi_source", "roi_assembly_id", "roi_chr", "roi_start", "roi_end")),
+        "inheritance_model": "XLR",
+        "clear_donor": "sperm",
+    }
+    unresolved = {
+        **row,
+        "id": "ind-3",
+        "position": 3,
         "label": "NOGENE",
         "roi_query": "NOGENE",
         **dict.fromkeys(("roi_label", "roi_source", "roi_assembly_id", "roi_chr", "roi_start", "roi_end")),
@@ -116,7 +127,7 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
     }
     question = _question(
         {
-            "FROM family_indications": [row, unresolved],
+            "FROM family_indications": [row, haemophilia, unresolved],
             "FROM family_indication_members": [
                 _status("BROTHER", clinical_status="affected"),
                 _status("MOTHER", carrier_status="carrier", carrier_type="proven"),
@@ -132,6 +143,7 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
             "roi_query": "CFTR",
             "roi": {"label": "CFTR", "chrom": "7", "start": 117480025, "end": 117668665},
             "inheritance_model": "AR",
+            "clear_donor": None,
             "members": [
                 {
                     "sample_id": "PROBAND",
@@ -149,7 +161,23 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
                 },
             ],
         },
-        {"label": "NOGENE", "roi_query": "NOGENE", "roi": None, "inheritance_model": None, "members": []},
+        # What it states of the embryos' donor is part of what was asked.
+        {
+            "label": "Haemophilia A",
+            "roi_query": "F8",
+            "roi": None,
+            "inheritance_model": "XLR",
+            "clear_donor": "sperm",
+            "members": [],
+        },
+        {
+            "label": "NOGENE",
+            "roi_query": "NOGENE",
+            "roi": None,
+            "inheritance_model": None,
+            "clear_donor": None,
+            "members": [],
+        },
     ]
 
 
