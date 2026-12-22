@@ -223,6 +223,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3125rem;
+  white-space: nowrap;
 }
 
 .family-workspace-select {
