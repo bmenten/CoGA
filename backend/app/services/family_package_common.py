@@ -26,7 +26,7 @@ from ..schemas import (
     FamilyImportValidationIssue,
     FamilyPackageValidationOut,
 )
-from ..schemas.families import CarrierStatus, CarrierType, ClinicalStatus, InheritanceModel
+from ..schemas.families import CarrierStatus, CarrierType, ClearDonor, ClinicalStatus, InheritanceModel
 from .bounded_download import require_bgzf_path_end
 from .family_analysis_types import pregnancy_of
 from .family_identifiers import CONTROL_CHARACTERS, IDENTIFIER_RULE, identifier_problem, visible
@@ -181,16 +181,17 @@ class ManifestIndicationStatuses(BaseModel):
 
 class ManifestIndication(BaseModel):
     """One indication the manifest names, the package file's (``coga_package.PackageIndication``):
-    its label, its region of interest (a gene or a region), its inheritance model, the parent(s)
-    whose condition the PGT tests for, the relative(s) the risk haplotype is read from, and the
-    statuses each member has for its disorder. The import makes the manifest's indications the
-    family's (``family_package_roi._apply_manifest_indications``)."""
+    its label, its region of interest (a gene or a region), its inheritance model, the donor stated
+    to be without its disorder, the parent(s) whose condition the PGT tests for, the relative(s) the
+    risk haplotype is read from, and the statuses each member has for its disorder. The import makes
+    the manifest's indications the family's (``family_package_roi._apply_manifest_indications``)."""
 
     model_config = ConfigDict(extra="forbid")
 
     label: str | None = None
     roi: str | None = None
     inheritance_model: InheritanceModel | None = None
+    clear_donor: ClearDonor | None = None
     affected_parents: list[str] = Field(default_factory=list)
     indexes: list[str] = Field(default_factory=list)
     members: dict[str, ManifestIndicationStatuses] = Field(default_factory=dict)
