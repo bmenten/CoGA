@@ -670,7 +670,9 @@ folder:
 Add an imported folder again only to add or replace data, with update or overwrite. The list
 reads the families' records, not the folders: a folder whose family is deleted is not marked.
 
-The API behind the page:
+The API behind the page. Each call needs the session of a signed-in superuser or administrator:
+CoGA has no credential for a program ([security-posture.md](security-posture.md), section 1), so
+a pipeline delivers through the watched folder and a person decides here.
 
 | Call | Does |
 | --- | --- |

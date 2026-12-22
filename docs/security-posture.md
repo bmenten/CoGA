@@ -72,9 +72,14 @@ Legend: ✅ enforced in code · 🟡 partial, or depends on configuration or a f
   A changed address or user name keeps them the user's. An account that later signs in with an
   address or user name another account left behind gets none of them. Each record keeps, and
   shows, the address and user name as they were when it was made.
-- ✅ **Without Microsoft sign-in** (development), the password sign-in issues JWT bearer tokens
-  (HS256) for every account. See `backend/app/dependencies.py` (`get_current_user`,
-  `get_current_superuser`, `get_current_admin_user`).
+- ✅ **Without an organisation sign-in** (neither Microsoft nor CAS; development), the password
+  sign-in issues JWT bearer tokens (HS256) for every account. See `backend/app/dependencies.py`
+  (`get_current_user`, `get_current_superuser`, `get_current_admin_user`).
+- ⛔ **No credential for a machine (SEC-41).** Every `/api` request needs a person's session:
+  there is no API key, service account or client-credentials sign-in, and an Entra application
+  token is refused (it carries no `scp`). A pipeline delivers through a watched import folder,
+  which needs no API sign-in; a person approves the delivery. The emergency administrator is not
+  for automation.
 - ✅ **Five global roles, each with the rights of the ones below it** (the owner's decision of
   2026-11-04; `users.role`, `services/access_control.py`):
   - a **viewer** reads the records of their projects and changes none of them, whatever their

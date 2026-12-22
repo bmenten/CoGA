@@ -13,6 +13,8 @@ This directory contains self-contained, importable [Agent Skills](https://agents
 | `coga-reference-data-ops` | [`coga-reference-data-ops/SKILL.md`](coga-reference-data-ops/SKILL.md) | Bootstrap, refresh, and troubleshoot CoGA reference assemblies, ClinVar, clinical CNV KB, DGV, HPO, Monarch, gene reference, incomplete-penetrance lists, repeat count-unit corrections, and NIPT artifact lists. |
 | `coga-traceability-and-integrity-audit` | [`coga-traceability-and-integrity-audit/SKILL.md`](coga-traceability-and-integrity-audit/SKILL.md) | Look up frozen signed analysis records by report code (EPD linkage), check evidence drift and `sign-out-check`, verify per-family hash chains, manage Ed25519 integrity anchors, and verify stored source-file checksums. |
 
+The three API skills need the session of a signed-in person with the role each names: CoGA has no API key or service account for a machine, and where its users sign in through their organisation (Microsoft or CAS) a program cannot sign in at all. `coga-package-delivery` needs no sign-in.
+
 ## Importing Into Another Repository or Agent
 
 Each subdirectory under `skills/` is a standalone Agent Skill (`SKILL.md` with YAML frontmatter `name` and `description`):

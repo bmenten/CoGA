@@ -496,7 +496,7 @@ An anchor makes even a recomputed chain visible. `create_integrity_anchor` does 
 
 Anyone without the key can recompute a chain, but cannot forge a valid signed anchor. A check compares the current chains with the latest anchor, or goes through the whole anchor chain and all signatures. It reports `ok`, `diverged`, `chain_broken`, `signature_invalid`, `unknown_key` or `unverifiable_unsigned`, and `no_anchor` as long as there is no anchor yet.
 
-**When is an anchor created?** An administrator or an external scheduler calls `POST /api/admin/integrity/anchor`; the checks are `GET /api/admin/integrity/anchor/verify` and `…/verify-chain`. The code does not schedule this and there is no screen for it: how often an anchor is made is a procedural arrangement (OPS-7).
+**When is an anchor created?** An administrator calls `POST /api/admin/integrity/anchor`; the checks are `GET /api/admin/integrity/anchor/verify` and `…/verify-chain`. The code does not schedule this and there is no screen for it: how often an anchor is made is a procedural arrangement (OPS-7).
 
 **Limits.** An anchor key that falls into the wrong hands (e.g. through a compromised server) breaks the protection; guarding against that would need a hardware key (HSM). Deleting the *latest* anchors can only be seen with a copy outside the database. That export to external storage is planned but not built (`export_anchor` does nothing).
 

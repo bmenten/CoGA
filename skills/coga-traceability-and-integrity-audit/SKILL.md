@@ -1,11 +1,13 @@
 ---
 name: coga-traceability-and-integrity-audit
-description: Audit CoGA's frozen signed analysis records, look up analyses by EPD report code, inspect evidence drift and clinical audit trails, verify per-family hash chains, create and verify Ed25519 integrity anchors, and verify stored source-file SHA-256 checksums. Use for QA audits, EPD linkage checks, or scheduled integrity verification against a CoGA instance.
+description: Audit CoGA's frozen signed analysis records, look up analyses by EPD report code, inspect evidence drift and clinical audit trails, verify per-family hash chains, create and verify Ed25519 integrity anchors, and verify stored source-file SHA-256 checksums. Use for QA audits, EPD linkage checks, or integrity verification against a CoGA instance.
 ---
 
 # Auditing CoGA Signed Records & Tamper Evidence
 
-Use this skill when performing QA verification, EPD-to-CoGA traceability checks, or scheduled tamper-evidence monitoring against a CoGA deployment.
+Use this skill when performing QA verification, EPD-to-CoGA traceability checks, or tamper-evidence monitoring against a CoGA deployment.
+
+Every request carries `Authorization: Bearer <token>`. The token is a signed-in person's session: `POST /api/auth/login` gives one only where the instance uses password sign-in (`GET /api/auth/config` answers neither `microsoft` nor `cas`). With organisation sign-in CoGA has no credential for a machine, so a signed-in person runs these checks.
 
 ## 1. Device Boundary Reminder
 
@@ -24,9 +26,9 @@ CoGA's IVDR boundary is _annotated VCF → closed, frozen analysis in CoGA_. The
 | Annotation & tool manifest | `GET /api/families/{family_id}/annotation-manifest` | Tool and database versions extracted from VCF headers and package records. |
 | Sample integrity QC | `GET /api/families/{family_id}/qc/sample-integrity` | Sex, relatedness, Mendelian, and fetal-sex QC checks. |
 
-## 3. Tamper-Evidence Verification (Admin / Cron / Auditor)
+## 3. Tamper-Evidence Verification (Administrator)
 
-All endpoints below require an `admin` bearer token.
+All endpoints below require an `admin` bearer token: an administrator's session.
 
 ### A. Per-Family Hash-Chain Verification
 Re-walks every row's `row_hash` and `prev_row_hash` (and recomputes sign-out content hashes for `report_signouts`):
@@ -42,10 +44,10 @@ Valid `table` values:
 
 `verified: false` is a **finding**, not an HTTP error — inspect `first_bad_row` and `reason`. Retained chains remain verifiable by `family_id` even if the live family row was later deleted.
 
-### B. Ed25519 Signed Integrity Anchors (Scheduled Job & Audit)
+### B. Ed25519 Signed Integrity Anchors
 Anchors seal the head of every per-family hash chain with an external Ed25519 key (`INTEGRITY_ANCHOR_SIGNING_KEY`) that Postgres does not hold, making post-anchor database re-chaining or truncation detectable.
 
-1. **Create a new signed anchor (cron / scheduler target):**
+1. **Create a new signed anchor.** Nothing in CoGA makes anchors on a schedule, and with organisation sign-in no scheduler can sign in: an administrator makes each one, as often as the laboratory's procedure says.
    ```http
    POST /api/admin/integrity/anchor
    ```

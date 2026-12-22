@@ -41,6 +41,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | OPS-22 | P3 | Keep PRs that pass alone from failing together: a merge queue needs an organisation-owned repository | owner | |
 | SEC-19 | P3 | Accept in TF-13: best-effort ClickHouse shutdown, bucket-wide grants, VM restart after a certificate reissue | QA | |
 | SEC-23 | P3 | Close the HSTS gaps | QA, owner, developer | |
+| SEC-41 | P3 | Decide whether CoGA gets a credential for a machine: with organisation sign-in no program can call the API | owner, QA | |
 | UI-8 | P3 | Mark a held tag of a project the family left apart from a deleted one; show a detached tag's label in the Explorer | owner, developer | |
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
@@ -63,10 +64,10 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-72, CLIN-73, CLIN-74, CLIN-78, UI-8, TRACE-10, TRACE-21, SEC-23 (`/api` fallback), REG-17, OPS-15
+  CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-72, CLIN-73, CLIN-74, CLIN-78, UI-8, TRACE-10, TRACE-21, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, OPS-7, SEC-19; with RA, REG-11; with the DPO, SEC-6.
+  CLIN-70, CLIN-80, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
 - **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
@@ -263,6 +264,12 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 - After the first apply, QA checks the load balancer's and Cloud Armor's own answers (refusal, rate limit, 502).
 - The frontend's `/api` fallback reaches the backend only through VPC egress (owner).
 - Express's default 500 and Node's own 400 carry no headers.
+
+### SEC-41 · No credential for a machine
+
+- With Microsoft or CAS sign-in every API call needs a person's browser session (`dependencies.py`, `get_current_user`): no API key, no service account, and an Entra application token is refused (`core/azure.py`).
+- A pipeline delivers through a watched import folder without one. What cannot be automated: approving a delivery, polling its import job, refreshing reference data through the API, and making integrity anchors on a schedule (OPS-7).
+- The owner decides whether a credential is wanted, and for which of these. If so: its own identity in the audit trail, a narrow role, an expiry and revocation; it never signs an analysis out. QA weighs it in TF-13.
 
 ### UI-8 · Held tags and detached tags
 
