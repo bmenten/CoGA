@@ -1371,8 +1371,9 @@ export interface FamilyIndicationMemberUpdate {
 /**
  * What the family is analysed for (``family_indications``): its label, its region of
  * interest (``roi_query`` as given; ``roi`` the locus it resolved to on the family's assembly,
- * None while it does not resolve), its inheritance model, and each member's statuses for its
- * disorder (a member it does not list is unknown).
+ * None while it does not resolve), its inheritance model, the donor it states to be without its
+ * disease (``ClearDonor``), and each member's statuses for its disorder (a member it does not list
+ * is unknown).
  */
 export interface FamilyIndicationOut {
   position: number;
@@ -1380,6 +1381,7 @@ export interface FamilyIndicationOut {
   roi_query: string | null;
   roi: FamilyRegionOfInterestOut | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
+  clear_donor: "egg" | "sperm" | null;
   members: FamilyIndicationMemberOut[];
 }
 
@@ -1392,6 +1394,7 @@ export interface FamilyIndicationUpdate {
   label?: string;
   roi_query?: string | null;
   inheritance_model?: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
+  clear_donor?: "egg" | "sperm" | null;
   members?: FamilyIndicationMemberUpdate[];
 }
 
@@ -2485,7 +2488,9 @@ export interface HaplotypeResponse {
 export interface HaplotypeSample {
   sample: string;
   parent_side: "paternal" | "maternal" | null;
+  may_be_father: boolean;
   mothers_family: boolean;
+  has_blocks: boolean;
   segments: HaplotypeSegment[];
 }
 
@@ -3859,7 +3864,7 @@ export interface NiptVariantOut {
   kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
-  copy_change: "gain" | "loss" | null;
+  copy_change: "loss" | "gain" | null;
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;
@@ -4259,6 +4264,7 @@ export interface PgtIndicationOut {
   region_of_interest: PgtRegionOfInterestOut | null;
   window: PgtWindowOut | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
+  clear_donor: "egg" | "sperm" | null;
   members: PgtMemberOut[];
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
@@ -7362,7 +7368,7 @@ export interface VariantOut {
   kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
-  copy_change: "gain" | "loss" | null;
+  copy_change: "loss" | "gain" | null;
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;

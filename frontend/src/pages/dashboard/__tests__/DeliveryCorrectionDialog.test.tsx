@@ -13,47 +13,14 @@ import api from '../../../lib/api';
 import type { ImportDeliveryOut } from '../../../lib/apiSchema.generated';
 import { createAppQueryClient } from '../../../lib/queryClient';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { deliveryPackage as pkg } from '../../../test/deliveryPackage';
 import DeliveryCorrectionDialog from '../DeliveryCorrectionDialog';
 import { PackageFileDialog } from '../DeliveryPackageFiles';
-import {
-  changesBetween,
-  newIndication,
-  newMember,
-  packageJson,
-  toForm,
-  withoutMember,
-  type PackageDocument,
-} from '../deliveryCorrectionModel';
+import { packageJson, type PackageDocument } from '../deliveryCorrectionModel';
 
 vi.mock('../../../lib/api', () => ({
   default: { get: vi.fn(), post: vi.fn() },
 }));
-
-type PackageIndications = NonNullable<PackageDocument['family']>['indications'];
-
-// A synthetic PGT package as CoGA keeps it.
-const pkg: PackageDocument = {
-  project: 'PGT',
-  analysis_type: 'pgt',
-  family: { family_id: 'FAM001', indications: [{ inheritance_model: 'AR' }] },
-  members: [
-    { sample_id: 'FATHER1', sex: 'male', role: 'father' },
-    { sample_id: 'MOTHER', sex: 'female', role: 'mother' },
-    {
-      sample_id: 'EMB1',
-      sex: 'female',
-      father: 'FATHER1',
-      mother: 'MOTHER',
-      role: 'embryo',
-      hpo: { present: ['HP:0001250'], absent: [] },
-    },
-  ],
-  datasets: {
-    apcad: { per_sample: { EMB1: { file: 'apcad/EMB1.csv' } } },
-    qc: { enabled: false, report: 'qc.html' },
-  },
-  pipeline_used_pedigree: ['apcad'],
-};
 
 const delivery: ImportDeliveryOut = {
   id: 'id-FAM001',
@@ -116,267 +83,6 @@ const packageOut = {
     },
   ],
 };
-
-describe('changesBetween', () => {
-  it('finds nothing in a form left as it was', () => {
-    expect(changesBetween(pkg, toForm(pkg))).toEqual([]);
-  });
-
-  it('turns each edited field into one change, set or removed', () => {
-    const form = toForm(pkg);
-    form.project = ' PGT2 ';
-    form.indications[0] = { key: 0, roi: 'CFTR', inheritance_model: '', affected_parents: ['MOTHER'], indexes: [] };
-    form.members[2].clinical_status = 'affected';
-    form.members[2].sex = 'male';
-    form.members[0].role = '';
-    form.members[2].hpo_present = 'HP:0001250; HP:0004322';
-    form.members[2].hpo_absent = 'HP:0000001';
-    form.enabled.apcad = false;
-    form.enabled.qc = true;
-
-    expect(changesBetween(pkg, form)).toEqual([
-      { path: ['project'], value: 'PGT2' },
-      {
-        path: ['family', 'indications'],
-        value: [{ roi: 'CFTR', affected_parents: ['MOTHER'] }],
-      },
-      { path: ['members', 'FATHER1', 'role'], value: null },
-      { path: ['members', 'EMB1', 'sex'], value: 'male' },
-      { path: ['members', 'EMB1', 'clinical_status'], value: 'affected' },
-      {
-        path: ['members', 'EMB1', 'hpo'],
-        value: {
-          present: ['HP:0001250', 'HP:0004322'],
-          absent: ['HP:0000001'],
-        },
-      },
-      {
-        path: ['datasets', 'apcad'],
-        value: {
-          per_sample: { EMB1: { file: 'apcad/EMB1.csv' } },
-          enabled: false,
-        },
-      },
-      { path: ['datasets', 'qc'], value: { report: 'qc.html' } },
-    ]);
-  });
-
-  it("sets, corrects or clears a member's tissue, and adds a member with one", () => {
-    const withTissue: PackageDocument = {
-      ...pkg,
-      members: (pkg.members ?? []).map((member) =>
-        member.sample_id === 'MOTHER' ? { ...member, tissue: 'blood' } : member
-      ),
-    };
-    const form = toForm(withTissue);
-    form.members[1].tissue = '';
-    form.members[2].tissue = 'trophectoderm';
-    form.members.push({ ...newMember('MOTHER_M'), sex: 'female', tissue: 'muscle' });
-
-    expect(changesBetween(withTissue, form)).toEqual([
-      { path: ['members', 'MOTHER', 'tissue'], value: null },
-      { path: ['members', 'EMB1', 'tissue'], value: 'trophectoderm' },
-      { path: ['members', 'MOTHER_M'], value: { sex: 'female', role: 'relative', tissue: 'muscle' } },
-    ]);
-  });
-
-  it('removes HPO terms all cleared, and an indication left with nothing', () => {
-    const withIndexes: PackageDocument = {
-      ...pkg,
-      family: { family_id: 'FAM001', indications: [{ indexes: ['MOTHER'] }] },
-    };
-    const form = toForm(withIndexes);
-    form.members[2].hpo_present = '  ';
-    form.indications[0].indexes = [];
-
-    expect(changesBetween(withIndexes, form)).toEqual([
-      { path: ['family', 'indications'], value: null },
-      { path: ['members', 'EMB1', 'hpo'], value: null },
-    ]);
-  });
-
-  it("edits any indication and keeps its label, its members' statuses and the other indications", () => {
-    const indications = [
-      {
-        label: 'Cystic fibrosis',
-        roi: 'CFTR',
-        inheritance_model: 'AR',
-        affected_parents: [],
-        indexes: ['MOTHER', 'FATHER1'],
-        members: { FATHER1: { carrier_status: 'carrier', carrier_type: 'proven' } },
-      },
-      { roi: 'HTT', inheritance_model: 'AD' },
-    ];
-    const withTwo: PackageDocument = {
-      ...pkg,
-      family: { family_id: 'FAM001', indications },
-    };
-    const form = toForm(withTwo);
-    expect(form.indications).toEqual([
-      { key: 0, ...indications[0] },
-      { key: 1, roi: 'HTT', inheritance_model: 'AD', affected_parents: [], indexes: [] },
-    ]);
-    // An unset list and lists in another order are no change.
-    form.indications[0].indexes = ['FATHER1', 'MOTHER'];
-    expect(changesBetween(withTwo, form)).toEqual([]);
-
-    form.indications[0].roi = ' chr7:1000-2000 ';
-    form.indications[1].inheritance_model = 'AR';
-    expect(changesBetween(withTwo, form)).toEqual([
-      {
-        path: ['family', 'indications'],
-        value: [
-          {
-            label: 'Cystic fibrosis',
-            roi: 'chr7:1000-2000',
-            inheritance_model: 'AR',
-            indexes: ['FATHER1', 'MOTHER'],
-            members: indications[0].members,
-          },
-          { roi: 'HTT', inheritance_model: 'AR' },
-        ],
-      },
-    ]);
-  });
-
-  const withIndications = (indications: PackageIndications): PackageDocument => ({
-    ...pkg,
-    family: { family_id: 'FAM001', indications },
-  });
-  const sent = (from: PackageDocument, form: ReturnType<typeof toForm>) =>
-    changesBetween(from, form).find((change) => change.path[1] === 'indications')?.value;
-
-  it('removes an indication whole, with its label and statuses, and keeps one only cleared of its label', () => {
-    const first = { roi: 'CFTR', inheritance_model: 'AR' };
-    const labelled = {
-      label: 'Huntington',
-      roi: 'HTT',
-      inheritance_model: 'AD',
-      members: { FATHER1: { clinical_status: 'affected' } },
-    };
-    const two = withIndications([first, labelled]);
-    const removed = toForm(two);
-    removed.indications.splice(1, 1);
-    expect(sent(two, removed)).toEqual([first]);
-
-    // Cleared of all it states, an indication is removed; one with a label still states that.
-    const cleared = toForm(two);
-    cleared.indications[0] = { ...cleared.indications[0], roi: ' ', inheritance_model: '' };
-    expect(sent(two, cleared)).toEqual([labelled]);
-  });
-
-  it('removes an empty indication the package holds, and does not count it as a change by itself', () => {
-    const second = { roi: 'HTT', inheritance_model: 'AD' };
-    const emptyFirst = withIndications([{}, second]);
-    const form = toForm(emptyFirst);
-    expect(changesBetween(emptyFirst, form)).toEqual([]);
-    form.indications.splice(0, 1);
-    expect(sent(emptyFirst, form)).toEqual([second]);
-
-    const onlyEmpty = withIndications([{}]);
-    expect(changesBetween(onlyEmpty, { ...toForm(onlyEmpty), indications: [] })).toEqual([
-      { path: ['family', 'indications'], value: null },
-    ]);
-  });
-
-  it('adds an indication, and leaves out one added and not filled', () => {
-    const form = toForm(pkg);
-    form.indications.push(newIndication(form.indications));
-    expect(changesBetween(pkg, form)).toEqual([]);
-    form.indications[1].roi = 'HTT';
-    expect(sent(pkg, form)).toEqual([{ inheritance_model: 'AR' }, { roi: 'HTT' }]);
-  });
-
-  it('removes a member with every place the package names it', () => {
-    const carrier = { carrier_status: 'carrier' };
-    const listed = withIndications([
-      { roi: 'CFTR', affected_parents: ['MOTHER'], members: { MOTHER: carrier, FATHER1: carrier } },
-      { roi: 'HTT', indexes: ['MOTHER'], members: { MOTHER: carrier } },
-    ]);
-    expect(changesBetween(listed, withoutMember(toForm(listed), 'MOTHER'))).toEqual([
-      {
-        path: ['family', 'indications'],
-        value: [{ roi: 'CFTR', members: { FATHER1: carrier } }, { roi: 'HTT' }],
-      },
-      { path: ['members', 'MOTHER'], value: null },
-      { path: ['members', 'EMB1', 'mother'], value: null },
-    ]);
-    // Added back, the member has its statuses for each indication again.
-    const back = withoutMember(toForm(listed), 'MOTHER');
-    back.members.push(newMember('MOTHER'));
-    expect(sent(listed, back)).toEqual([
-      { roi: 'CFTR', members: { MOTHER: carrier, FATHER1: carrier } },
-      { roi: 'HTT', members: { MOTHER: carrier } },
-    ]);
-  });
-
-  it('does not take the spaces around a region for a change', () => {
-    const spaced = withIndications([{ roi: ' CFTR', inheritance_model: 'AR' }, { roi: ' ' }]);
-    expect(changesBetween(spaced, toForm(spaced))).toEqual([]);
-  });
-
-  it('adds a member whole, removes one, and changes whom a member is related to', () => {
-    const form = toForm(pkg);
-    form.members = form.members.filter((member) => member.sample_id !== 'EMB1');
-    form.members[1].related_to = ['FATHER1'];
-    form.members.push({
-      ...newMember('REL1'),
-      sex: 'male',
-      clinical_status: 'affected',
-      related_to: ['MOTHER'],
-      hpo_present: 'HP:0001250',
-    });
-
-    expect(changesBetween(pkg, form)).toEqual([
-      { path: ['members', 'MOTHER', 'related_to'], value: ['FATHER1'] },
-      { path: ['members', 'EMB1'], value: null },
-      {
-        path: ['members', 'REL1'],
-        value: {
-          sex: 'male',
-          role: 'relative',
-          clinical_status: 'affected',
-          hpo: { present: ['HP:0001250'], absent: [] },
-          related_to: ['MOTHER'],
-        },
-      },
-    ]);
-  });
-
-  it('corrects the pregnancy a NIPT package names', () => {
-    const nipt: PackageDocument = { project: 'NIPT', analysis_type: 'monogenic_nipt' };
-    const form = toForm(nipt);
-    expect(form.pregnancy_id).toBe('');
-    expect(changesBetween(nipt, { ...form, pregnancy_id: ' ZW1 ' })).toEqual([{ path: ['pregnancy_id'], value: 'ZW1' }]);
-    expect(changesBetween({ ...nipt, pregnancy_id: 'ZW1' }, { ...form, pregnancy_id: '' })).toEqual([
-      { path: ['pregnancy_id'], value: null },
-    ]);
-  });
-
-  it('corrects what the family is in CoGA for', () => {
-    const eqa: PackageDocument = { project: 'WGS', family: { family_id: 'FAM001', purpose: 'eqa' } };
-    const form = toForm(eqa);
-    expect(form.purpose).toBe('eqa');
-    expect(changesBetween(eqa, { ...form, purpose: 'control' })).toEqual([
-      { path: ['family', 'purpose'], value: 'control' },
-    ]);
-    expect(changesBetween(eqa, { ...form, purpose: '' })).toEqual([{ path: ['family', 'purpose'], value: null }]);
-  });
-
-  it('reads a package without members, datasets or a family', () => {
-    const bare: PackageDocument = { project: null };
-    expect(toForm(bare)).toEqual({
-      project: '',
-      analysis_type: '',
-      pregnancy_id: '',
-      purpose: '',
-      indications: [],
-      members: [],
-      enabled: {},
-    });
-    expect(changesBetween(bare, toForm(bare))).toEqual([]);
-  });
-});
 
 describe('DeliveryCorrectionDialog', () => {
   const onSaved = vi.fn();
@@ -614,6 +320,66 @@ describe('DeliveryCorrectionDialog', () => {
                   inheritance_model: 'AD',
                   affected_parents: ['FATHER1'],
                 },
+              ],
+            },
+          ],
+        })
+      )
+    );
+  });
+
+  it('states and clears the donor of an X-linked recessive indication', async () => {
+    const stated = { inheritance_model: 'AR', clear_donor: 'sperm' };
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        ...packageOut,
+        package: {
+          ...pkg,
+          family: {
+            family_id: 'FAM001',
+            indications: [{ inheritance_model: 'XLR' }, stated, { roi: 'HTT' }],
+          },
+        },
+      },
+    });
+    vi.mocked(api.post).mockResolvedValue({
+      data: { delivery, package: packageOut },
+    });
+    renderDialog();
+    const donor = (indication: number) =>
+      screen.queryByRole('combobox', {
+        name: `Egg or sperm donor (indication ${indication})`,
+      });
+    await screen.findByRole('textbox', {
+      name: 'Region of interest (indication 1)',
+    });
+    // Offered under a model that takes one, and shown under another until it is cleared: the check
+    // refuses a package that states one there.
+    expect(donor(1)).toHaveValue('');
+    expect(donor(2)).toHaveValue('sperm');
+    expect(donor(3)).not.toBeInTheDocument();
+    fireEvent.change(donor(1)!, { target: { value: 'egg' } });
+    fireEvent.change(donor(2)!, { target: { value: '' } });
+    expect(donor(2)).not.toBeInTheDocument();
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Reason for the correction' }),
+      { target: { value: 'The egg donor was tested.' } }
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save the correction' })
+    );
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/family-imports/deliveries/id-FAM001/revisions',
+        expect.objectContaining({
+          changes: [
+            {
+              path: ['family', 'indications'],
+              value: [
+                { inheritance_model: 'XLR', clear_donor: 'egg' },
+                { inheritance_model: 'AR' },
+                { roi: 'HTT' },
               ],
             },
           ],
@@ -901,30 +667,6 @@ describe('DeliveryCorrectionDialog', () => {
           reason: 'The uncle is in the phased VCF.',
           package: edited,
         }
-      )
-    );
-  });
-});
-
-describe('packageJson', () => {
-  it('writes the package in the format order, whatever order it was kept in', () => {
-    const kept = {
-      extra: { origin: 'manual' },
-      members: [{ role: 'father', sex: 'male', sample_id: 'FATHER_1' }],
-      family: { family_id: 'FAM001' },
-      schema: 'coga-package/1',
-    } as unknown as PackageDocument;
-
-    expect(packageJson(kept)).toBe(
-      JSON.stringify(
-        {
-          schema: 'coga-package/1',
-          family: { family_id: 'FAM001' },
-          members: [{ sample_id: 'FATHER_1', sex: 'male', role: 'father' }],
-          extra: { origin: 'manual' },
-        },
-        null,
-        2
       )
     );
   });
