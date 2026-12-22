@@ -947,6 +947,10 @@ CREATE TRIGGER paraphase_reviews_record_change_insert AFTER INSERT ON paraphase_
 CREATE TRIGGER paraphase_reviews_record_change_update_new AFTER UPDATE ON paraphase_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER paraphase_reviews_record_change_update_old AFTER UPDATE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER paraphase_reviews_record_change_delete AFTER DELETE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER cnipt_target_assessments_record_change_insert AFTER INSERT ON cnipt_target_assessments REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER cnipt_target_assessments_record_change_update_new AFTER UPDATE ON cnipt_target_assessments REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER cnipt_target_assessments_record_change_update_old AFTER UPDATE ON cnipt_target_assessments REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER cnipt_target_assessments_record_change_delete AFTER DELETE ON cnipt_target_assessments REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 -- The clinical audit trail and the pedigree's structure versions are append-only: only their
 -- inserts change them.
 CREATE TRIGGER clinical_audit_events_record_change_insert AFTER INSERT ON clinical_audit_events REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

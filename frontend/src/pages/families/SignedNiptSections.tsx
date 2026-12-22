@@ -14,7 +14,8 @@ import {
   CNIPT_CLAIM_NOTE,
   cniptTargetLabel,
   cniptVerdictLabel,
-  HEADLINE_TARGETS,
+  describeCniptAssessment,
+  orderCniptTargets,
   OUTSIDE_CLAIM,
   percent,
 } from './cniptResult';
@@ -309,14 +310,7 @@ const describeCniptFinding = (finding: CniptFindingOut): string => {
 };
 
 const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) => {
-  const headline = new Set<string>(HEADLINE_TARGETS);
-  const ordered = [
-    ...HEADLINE_TARGETS.map((key) => sample.targets.find((target) => target.target === key)).filter(
-      (target): target is SnapshotCniptSample['targets'][number] => target !== undefined,
-    ),
-    ...sample.targets.filter((target) => !headline.has(target.target) && target.verdict !== 'low_risk'),
-  ];
-  const otherLowRisk = sample.targets.filter((target) => !headline.has(target.target) && target.verdict === 'low_risk');
+  const { listed, lowRisk } = orderCniptTargets(sample.targets);
   const ff = sample.fetal_fraction;
   const estimates = [
     `active ${percent(ff.active)}${ff.active_se !== null ? ` ± ${percent(ff.active_se)}` : ''}${ff.active_source ? ` (${ff.active_source})` : ''}`,
@@ -335,16 +329,20 @@ const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) 
         </p>
       ) : null}
       <ul className="report-signed-list" aria-label={`Result of ${sample.sample_id}`}>
-        {ordered.map((target) => (
-          <li key={target.target}>
-            {cniptTargetLabel(target.target)}
-            {target.claimed ? '' : ` (${OUTSIDE_CLAIM})`}: {cniptVerdictLabel(target.verdict)}
-            {target.reasons.length ? ` — ${target.reasons.join('; ')}` : ''}
-          </li>
-        ))}
-        {otherLowRisk.length ? (
+        {listed.map((target) => {
+          const assessment = describeCniptAssessment(sample, target);
+          return (
+            <li key={target.target}>
+              {cniptTargetLabel(target.target)}
+              {target.claimed ? '' : ` (${OUTSIDE_CLAIM})`}: {cniptVerdictLabel(target.verdict)}
+              {target.reasons.length ? ` — ${target.reasons.join('; ')}` : ''}
+              {assessment ? <div>Assessment: {assessment}</div> : null}
+            </li>
+          );
+        })}
+        {lowRisk.length ? (
           <li>
-            {otherLowRisk.length === 1 ? cniptTargetLabel(otherLowRisk[0].target) : `The ${otherLowRisk.length} other autosomes`}
+            {lowRisk.length === 1 ? cniptTargetLabel(lowRisk[0].target) : `The ${lowRisk.length} other autosomes`}
             {` (${OUTSIDE_CLAIM})`}:{' '}Low risk
           </li>
         ) : null}

@@ -826,6 +826,33 @@ CREATE TABLE paraphase_reviews (
 CREATE UNIQUE INDEX idx_paraphase_reviews_key ON paraphase_reviews USING btree (family_id, assembly_id, gene_symbol);
 
 -- ---------------------------------------------------------------------------
+-- cnipt_target_assessments
+-- ---------------------------------------------------------------------------
+-- The analyst's assessment of a conventional NIPT's target (an autosome, the sex chromosomes or
+-- the segmental CNVs), one per maternal plasma and target, beside the automatic result, which it
+-- never changes. assessed_verdict and assessed_reasons are the result it was made of: a target
+-- whose result is another one now is asked for again at sign-out (cnipt_assessment_pg.py). Each
+-- change is a clinical audit event (modality "cnipt").
+CREATE TABLE cnipt_target_assessments (
+    family_id uuid NOT NULL,
+    sample_id uuid NOT NULL,
+    target text NOT NULL,
+    assessment text NOT NULL,
+    note text,
+    assessed_verdict text NOT NULL,
+    assessed_reasons jsonb NOT NULL,
+    updated_by text NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT cnipt_target_assessments_pkey PRIMARY KEY (sample_id, target),
+    CONSTRAINT cnipt_target_assessments_assessment_check CHECK ((assessment = ANY (ARRAY['agreed'::text, 'maternal_or_mosaic'::text, 'technical_artifact'::text, 'repeat_needed'::text]))),
+    CONSTRAINT cnipt_target_assessments_note_check CHECK (((assessment = 'agreed'::text) OR (note IS NOT NULL))),
+    CONSTRAINT cnipt_target_assessments_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+    CONSTRAINT cnipt_target_assessments_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_cnipt_target_assessments_family ON cnipt_target_assessments USING btree (family_id);
+
+-- ---------------------------------------------------------------------------
 -- structural_variant_filter_presets
 -- ---------------------------------------------------------------------------
 -- A structural-variant preset is its owner's, for one family or reusable. The owner is the

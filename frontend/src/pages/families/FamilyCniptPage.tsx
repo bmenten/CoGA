@@ -24,6 +24,7 @@ import {
   OUTSIDE_CLAIM,
   percent,
 } from './cniptResult';
+import { useCniptAssessments } from './useCniptAssessments';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const VerdictChip: React.FC<{ verdict: CniptTargetOut['verdict'] }> = ({ verdict }) => (
@@ -41,7 +42,14 @@ const Reasons: React.FC<{ reasons: readonly string[] }> = ({ reasons }) =>
     <span className="table-subtle">No finding.</span>
   );
 
-const TargetRows: React.FC<{ targets: readonly CniptTargetOut[] }> = ({ targets }) => (
+/** The analyst's assessment of a target of a plasma, as `useCniptAssessments` shows it. */
+type AssessmentCell = (sample: CniptSampleResultOut, target: CniptTargetOut) => React.ReactNode;
+
+const TargetRows: React.FC<{
+  sample: CniptSampleResultOut;
+  targets: readonly CniptTargetOut[];
+  assessment: AssessmentCell;
+}> = ({ sample, targets, assessment }) => (
   <>
     {targets.map((target) => (
       <tr key={target.target}>
@@ -55,6 +63,7 @@ const TargetRows: React.FC<{ targets: readonly CniptTargetOut[] }> = ({ targets 
         <td>
           <Reasons reasons={target.reasons} />
         </td>
+        <td>{assessment(sample, target)}</td>
       </tr>
     ))}
   </>
@@ -70,9 +79,9 @@ const CniptSampleResult: React.FC<{
   familyId: string;
   projectId?: string | null;
   sample: CniptSampleResultOut;
-}> = ({ familyId, projectId, sample }) => {
-  const { headline, others } = useMemo(() => orderCniptTargets(sample.targets), [sample.targets]);
-  const flaggedOthers = others.filter((target) => target.verdict !== 'low_risk');
+  assessment: AssessmentCell;
+}> = ({ familyId, projectId, sample, assessment }) => {
+  const { listed, lowRisk } = useMemo(() => orderCniptTargets(sample.targets), [sample.targets]);
   const project = projectId ? `&project_id=${encodeURIComponent(projectId)}` : '';
   const ff = sample.fetal_fraction;
   const anyProvisional = sample.bounds.some((bound) => bound.provisional);
@@ -100,11 +109,11 @@ const CniptSampleResult: React.FC<{
                 <th scope="col">Target</th>
                 <th scope="col">Result</th>
                 <th scope="col">Why</th>
+                <th scope="col">Assessment</th>
               </tr>
             </thead>
             <tbody>
-              <TargetRows targets={headline} />
-              <TargetRows targets={flaggedOthers} />
+              <TargetRows sample={sample} targets={listed} assessment={assessment} />
             </tbody>
           </table>
         </div>
@@ -113,13 +122,12 @@ const CniptSampleResult: React.FC<{
         </p>
         <details className="cnipt-other-autosomes">
           <summary>
-            Every other autosome ({others.length - flaggedOthers.length} low risk
-            {flaggedOthers.length ? `, ${flaggedOthers.length} listed above` : ''}; {OUTSIDE_CLAIM})
+            Every other autosome ({lowRisk.length}, each low risk; {OUTSIDE_CLAIM})
           </summary>
           <div className="data-table-shell data-table-shell--fit">
             <table className="cnipt-targets-table">
               <tbody>
-                <TargetRows targets={others} />
+                <TargetRows sample={sample} targets={lowRisk} assessment={assessment} />
               </tbody>
             </table>
           </div>
@@ -330,6 +338,11 @@ const FamilyCniptPage: React.FC = () => {
   const cniptAnalyses = pregnancyAnalyses(family?.metadata, 'conventional_nipt');
   const cniptAnalysis = pregnancyAnalysisOf(family?.metadata, 'conventional_nipt', location.search);
   const selectAnalysis = useAnalysisNavigation();
+  const params: Record<string, string> = {};
+  if (resolvedProjectId) params.project_id = resolvedProjectId;
+  // Named of a family that holds several (backend nipt.nipt_analysis_of).
+  if (cniptAnalysis && cniptAnalyses.length > 1) params[ANALYSIS_PARAM] = cniptAnalysis;
+  const queryKey = ['family', familyId, 'cnipt', resolvedProjectId, cniptAnalysis];
   const {
     data: result,
     isLoading: resultLoading,
@@ -337,15 +350,17 @@ const FamilyCniptPage: React.FC = () => {
     error: resultError,
     refetch: refetchResult,
   } = useQuery<FamilyCniptOut>({
-    queryKey: ['family', familyId, 'cnipt', resolvedProjectId, cniptAnalysis],
-    queryFn: async () => {
-      const params: Record<string, string> = {};
-      if (resolvedProjectId) params.project_id = resolvedProjectId;
-      // Named of a family that holds several (backend nipt.nipt_analysis_of).
-      if (cniptAnalysis && cniptAnalyses.length > 1) params[ANALYSIS_PARAM] = cniptAnalysis;
-      return (await api.get(apiPath`/families/${familyId}/cnipt`, { params })).data as FamilyCniptOut;
-    },
+    queryKey,
+    queryFn: async () =>
+      (await api.get(apiPath`/families/${familyId}/cnipt`, { params })).data as FamilyCniptOut,
     enabled: Boolean(familyId && family && (!family.projects?.length || !referenceLoading)),
+  });
+  const assessments = useCniptAssessments({
+    familyId,
+    params,
+    queryKey,
+    result,
+    readOnly: Boolean(family?.read_only),
   });
 
   if (familyLoading || resultLoading || (family?.projects?.length && referenceLoading)) {
@@ -411,8 +426,10 @@ const FamilyCniptPage: React.FC = () => {
           familyId={family.family_id}
           projectId={resolvedProjectId}
           sample={sample}
+          assessment={assessments.cell}
         />
       ))}
+      {assessments.dialog}
     </div>
   );
 };

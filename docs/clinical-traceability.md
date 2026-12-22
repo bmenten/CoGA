@@ -941,6 +941,9 @@ order (`samples`):
 - the status (`result`, or `no_result` with its reasons) and each target's verdict with its reasons
   (each autosome, `sex_chromosomes`, `segmental`) and whether the intended purpose claims it
   (`claimed`: chromosomes 21, 18 and 13 and the sex chromosomes);
+- each target's `assessment` by an analyst (null when none): what they made of the result, the note,
+  who saved it and when, the verdict it was made of, and whether that is still the target's result
+  (`current`; REQ-CNIPT-012);
 - the findings the rule looked at, each with ccnv's values (log2 ratio, z-score, implied fetal
   fraction, discordance, origin), whether it is read as an aneuploidy or a segmental CNV, and its
   verdict;
@@ -1440,7 +1443,8 @@ review is not finished, for one or more `reasons`:
 
 | Reason | The finding |
 | --- | --- |
-| `no_review` | A repeat locus or Paraphase region with an abnormal call, or a locked NIPT diagnostic candidate (REQ-NIPT-020), without a review: a classification, a tag or a note makes one |
+| `no_review` | A repeat locus or Paraphase region with an abnormal call, or a locked NIPT diagnostic candidate (REQ-NIPT-020), without a review: a classification, a tag or a note makes one. A conventional NIPT's target that is high risk, inconclusive or without a result, without an assessment (REQ-CNIPT-012) |
+| `result_changed` | A target of a conventional NIPT whose assessment was made of another result than the one it has now |
 | `unreadable` | Repeat or Paraphase calls that could not be read (`key` null) |
 | `to_review` | A small variant, SV/CNV, repeat locus or Paraphase region still tagged *Review* |
 | `awaiting_validation` | One tagged *Send for validation* without *Validated* or *Validation not confirmed* |
@@ -1455,10 +1459,14 @@ variant's tags are those of its own review and of its compound-het pair's.
 - The NIPT candidates are those of the de novo, the paternal and the recessive view. The maternal
   view lists every qualifying allele of the mother, whether or not the fetus inherited it, so only
   those ClinVar calls pathogenic count.
-- NIPT results that could not be read hold the sign-out at gate 5.
+- A conventional NIPT's targets count in a plasma that has a result. A target not assessed for its
+  resolution does not count.
+- NIPT results that could not be read, and a conventional NIPT's plasma without a result, hold the
+  sign-out at gate 5.
 
-The 409 lists each finding in `unreviewed_findings` (kind, key, gene, reasons, and for a repeat or
-Paraphase finding each abnormal member's sample and status, with `near_boundary` for a repeat), as
+The 409 lists each finding in `unreviewed_findings` (kind, key, gene, reasons, for a repeat or
+Paraphase finding each abnormal member's sample and status, with `near_boundary` for a repeat, and
+for a conventional NIPT's target the plasma and the verdict), as
 the record freezes it. The sign-out dialog lists them before the reason, each with a link that opens
 its review in a new tab (`UnfinishedReviewList.tsx`).
 
@@ -1734,7 +1742,8 @@ results). It shows:
 - in a conventional NIPT family, its results (*Conventional NIPT results*): per maternal plasma the
   verdict of chromosomes 21, 18 and 13, the sex chromosomes and the segmental CNVs, then every other
   autosome that is not low risk and a line for the rest, each target the record does not mark
-  `claimed` named *outside the validated claim*, and the claim stated; the fetal fractions, fetal sex and
+  `claimed` named *outside the validated claim*, and the claim stated; under each target its
+  assessment (*none* where one was asked for and is not there); the fetal fractions, fetal sex and
   sex-chromosome call; the findings; the bounds, each QA's or provisional, with a note when any was
   provisional; and the inputs (the QC file and its digest, the segments read and their digest, and
   the files they were loaded from);

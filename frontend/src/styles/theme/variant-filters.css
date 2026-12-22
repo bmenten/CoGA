@@ -1390,6 +1390,21 @@ span.nipt-coverage-gene {
   font-size: var(--fs-sm);
 }
 
+.cnipt-assessment-options {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--fs-sm);
+}
+
+.cnipt-assessment-options label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
 .cnipt-no-result {
   display: flex;
   gap: 0.5rem;

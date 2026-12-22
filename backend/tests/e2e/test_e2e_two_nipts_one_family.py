@@ -72,6 +72,8 @@ CNIPT_SIGN_OUT = {
     "analysis_type": CNIPT,
     "acknowledge_qc": True,
     "qc_acknowledgement_reason": "e2e: the synthetic ccnv output",
+    "acknowledge_unreviewed_findings": True,
+    "unreviewed_findings_acknowledgement_reason": "e2e: nobody assessed the synthetic targets",
 }
 MNIPT_SIGN_OUT = {
     "analysis_type": MNIPT,

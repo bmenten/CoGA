@@ -19,6 +19,8 @@ import into real Postgres and ClickHouse, as a family of its own (a new id each 
   fetal fraction, discordance, origin), which the views colour it by and show on hover;
 * ``GET /families/{family_id}/cnipt`` reads the conventional NIPT's result from the stored QC and
   segments: the chr21 gain a high risk, the bounds provisional in a new database;
+* the sign-out lists the targets without an assessment, and ``PUT …/cnipt/assessment`` saves the one
+  of chr21 beside its result, which the signed record then holds;
 * the sign-out (``POST /families/{family_id}/report/sign-out``) is refused under the Sample QC
   until acknowledged, naming the result on provisional bounds and nothing else (the cNIPT Sample
   QC runs no check); acknowledged, the signed record
@@ -164,7 +166,22 @@ async def _exercise(base: Path, family_id: str) -> dict:
         url = f"/api/families/{family_id}/report/sign-out"
         refused = await ac.post(url, json={})
         out["signout_refused"] = {"status": refused.status_code, "json": refused.json()}
-        signed = await _harness.sign_out(ac, url, _harness.DRIFT_AND_QC_ACKNOWLEDGED)
+        unassessed = await _harness.sign_out(ac, url, _harness.DRIFT_AND_QC_ACKNOWLEDGED)
+        out["signout_unassessed"] = {"status": unassessed.status_code, "json": unassessed.json()}
+        assessed = await ac.put(
+            f"/api/families/{family_id}/cnipt/assessment",
+            json={"sample_id": sample, "target": "21", "assessment": "agreed", "expected_updated_at": None},
+        )
+        out["assessed"] = {"status": assessed.status_code, "json": assessed.json()}
+        signed = await _harness.sign_out(
+            ac,
+            url,
+            {
+                **_harness.DRIFT_AND_QC_ACKNOWLEDGED,
+                "acknowledge_unreviewed_findings": True,
+                "unreviewed_findings_acknowledgement_reason": _harness.GATE_ACK,
+            },
+        )
         out["signout"] = {"status": signed.status_code, "json": signed.json()}
         check = await ac.get(f"/api/families/{family_id}/report/sign-out-check")
         out["signout_check"] = {"status": check.status_code, "json": check.json()}
@@ -308,6 +325,26 @@ def test_the_sign_out_holds_a_result_on_provisional_bounds_until_acknowledged(ru
     assert (detail["failed_checks"], detail["unverifiable_checks"], detail["warning_checks"]) == ([], [], []), detail
 
 
+def test_the_sign_out_lists_the_targets_nobody_assessed(run) -> None:
+    def listed(findings: list[dict]) -> dict[str, str]:
+        assert {finding["kind"] for finding in findings} == {"cnipt_target"}
+        assert {tuple(finding["reasons"]) for finding in findings} == {("no_review",)}
+        return {finding["key"]: finding["samples"][0]["status"] for finding in findings}
+
+    refused = run["signout_unassessed"]
+    assert refused["status"] == 409, refused
+    detail = refused["json"]["detail"]
+    assert detail["gate"] == "unreviewed_findings"
+    # The high risk, and each chromosome this synthetic output gives no segment of; never a low risk.
+    before = listed(detail["unreviewed_findings"])
+    assert before["21"] == "high_risk" and before["2"] == "no_result"
+    assert set(before) == {str(chrom) for chrom in range(2, 23)}
+    # The high risk assessed, the others are signed out over with a reason, and the record says so.
+    assert run["assessed"]["status"] == 200, run["assessed"]
+    after = listed(run["signout"]["json"]["snapshot"]["unreviewed_findings"])
+    assert set(before) - set(after) == {"21"}
+
+
 def test_the_signed_record_holds_the_cnipt_result_as_the_page_served_it(run) -> None:
     assert run["signout"]["status"] == 200, run["signout"]
     snapshot = run["signout"]["json"]["snapshot"]
@@ -315,8 +352,15 @@ def test_the_signed_record_holds_the_cnipt_result_as_the_page_served_it(run) -> 
     assert (snapshot["sample_qc"]["application"], snapshot["sample_qc"]["overall_status"]) == ("cnipt", "skip")
     (frozen,) = snapshot["cnipt"]["samples"]
     inputs = frozen.pop("inputs")
-    (served,) = run["cnipt"]["json"]["samples"]
+    # The page's own object, with the analyst's assessment beside the automatic result.
+    (served,) = run["assessed"]["json"]["samples"]
     assert frozen == served
+    (gain,) = [target for target in frozen["targets"] if target["target"] == "21"]
+    assert (gain["verdict"], gain["assessment"]["assessment"], gain["assessment"]["current"]) == (
+        "high_risk",
+        "agreed",
+        True,
+    )
     assert (len(inputs["qc_digest"]), inputs["segments"], len(inputs["segments_digest"])) == (64, 3, 64)
     assert [entry["file"] for entry in inputs["segment_files"]] == [f"{run['sample']}_segments.bed.gz"]
     assert "cnipt" not in [gap["section"] for gap in run["signout"]["json"].get("not_captured") or []]

@@ -143,6 +143,34 @@ value gives no result.
 The provisional values are for development. QA and the laboratory director confirm or change them
 before the release candidate.
 
+## The analyst's assessment
+
+An analyst says of a target what they make of its automatic result, which the assessment never
+changes (REQ-CNIPT-012, `cnipt_assessment_pg.py`). One assessment stands per maternal plasma and
+target (`cnipt_target_assessments`):
+
+| `assessment` | Shown as | Note |
+| --- | --- | --- |
+| `agreed` | Agreed with the result | optional |
+| `maternal_or_mosaic` | Maternal or mosaic signal | required |
+| `technical_artifact` | Technical artefact | required |
+| `repeat_needed` | Repeat or new sample needed | required |
+
+- An assessment keeps the verdict and the reasons it was made of. When the target's result is another
+  one now (a bound QA changed, a new ccnv output), it is no longer `current`: it is shown with the
+  verdict it was made of, and the sign-out asks for the target again.
+- Sign-out expects an assessment of each target that is high risk, inconclusive or without a result,
+  in a plasma that has a result (`ASSESSED_CNIPT_VERDICTS` in `unfinished_reviews.py`, gate 8 of
+  [clinical-traceability.md](clinical-traceability.md)). A low risk may be assessed and need not be.
+  A target not assessed for its resolution is not asked for, and a plasma without any result holds
+  the sign-out as a concern of the Sample QC's gate.
+- A save names the version it was made against and is refused (409) when another analyst changed the
+  assessment since. Each change is a clinical audit event (action `cnipt_assessment`, `variant_id`
+  `cnipt:<sample>:<target>`).
+
+It is not a third kind of the repeat and Paraphase reviews: it belongs to a plasma, which can be
+renamed or deleted, and a target is in the record whatever is said of it, so tags mean nothing on it.
+
 ## Endpoint and page
 
 - `GET /families/{family_id}/cnipt?analysis=` (`routers/families_cnipt.py`, `cnipt_service.py`,
@@ -152,6 +180,9 @@ before the release candidate.
   it applied, and the pregnancy's `fetuses` with `multiple_pregnancy_note` for a multiple pregnancy
   (a finding may be present in one fetus or in more than one; it does not apply to a monozygotic
   twin). A family without ccnv output answers 404.
+- `PUT /families/{family_id}/cnipt/assessment?analysis=`: saves the assessment of one target of one
+  plasma, or removes it (`assessment: null`), and answers the results with it. A plasma or target the
+  results do not hold answers 404.
 - The page `/families/{id}/cnipt` (`FamilyCniptPage.tsx`, `cniptResult.ts`) and its tab *cNIPT* in
   the family's module row, shown for a conventional NIPT family; it offers the pregnancy beside the
   family's name when the family holds several, the last imported first, and shows the note.
@@ -162,7 +193,7 @@ A conventional NIPT family is signed out like every family, from its report page
 live result above the reported findings (`CniptReportSummary.tsx`). The signed record holds the
 section `cnipt` (`signed_record_cnipt.py`) of the conventional NIPT signed out: the analysis, the
 pregnancy's fetuses and the multiple-pregnancy note, and each plasma's result, the same object the page shows
-(each target with its verdict, reasons and `claimed`), with the bounds it applied and its inputs (a digest of the kept QC object, the number and a digest of
+(each target with its verdict, reasons, `claimed` and the analyst's assessment), with the bounds it applied and its inputs (a digest of the kept QC object, the number and a digest of
 the segments read, the segments files). The signed view renders it (`CniptResults` in
 `SignedFamilyReport.tsx`, parsed in `signedReportRecord.ts`).
 
@@ -179,10 +210,12 @@ the result. The full description is in
 
 - Backend: `ccnv_output.py` (ccnv's files, the stored QC, the track summary), `family_package_ccnv.py`
   (the dataset, Discover), `cnipt_result.py` (the rule, pure), `cnipt_service.py`,
+  `cnipt_assessment_pg.py` (the analyst's assessments),
   `routers/families_cnipt.py`, `schemas/cnipt.py`, `signed_record_cnipt.py` (the record's section and
   the gate's concerns); the import in `family_package_datasets_copy_number.py`
   (`_import_ccnv_dataset`) and `family_package_tracks.py` (`_import_ccnv_track`).
-- Frontend: `FamilyCniptPage.tsx`, `cniptResult.ts`, `CniptReportSummary.tsx`; the signed view's
+- Frontend: `FamilyCniptPage.tsx`, `cniptResult.ts`, `CniptReportSummary.tsx`; the assessment's cell
+  and dialog in `useCniptAssessments.tsx` and `CniptAssessmentDialog.tsx`; the signed view's
   `CniptResults` (`SignedFamilyReport.tsx`, `signedReportRecord.ts`); the views' ccnv mode in
   `CoverageSegmentsChart.tsx`, `ccnvTracks.ts`, `CcnvTrackNote.tsx`.
 - Tests: listed in [testing.md](testing.md).

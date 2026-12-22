@@ -101,7 +101,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `families_small_variants.py` | `/families` (deel) | Small variants: pagina's, export, compound-het, presets, tags, review en ACMG, en de statistieken van de variantsamenvatting (hoofdstuk 8) |
 | `families_structural_variants.py` | `/families` (deel) | Structurele varianten van een familie |
 | `families_nipt.py` | `/families` (deel) | Monogene NIPT: samenvatting met de kwaliteitscontroles, varianten met de overervingsweergaven, dekking (ook per capture-target), van één zwangerschap tegelijk (`analysis`) (hoofdstuk 8) |
-| `families_cnipt.py` | `/families` (deel) | Conventionele NIPT: de automatische uitslag van elk maternaal plasma, van één zwangerschap tegelijk (`analysis`) (hoofdstuk 8) |
+| `families_cnipt.py` | `/families` (deel) | Conventionele NIPT: de automatische uitslag van elk maternaal plasma, van één zwangerschap tegelijk (`analysis`), en de beoordeling van een doel door de analist (hoofdstuk 8) |
 | `families_reports.py` | `/families` (deel) | Annotatiemanifest, drift, klinische audit, sample-QC, rapport en ondertekening (hoofdstuk 11) |
 | `families_submissions.py` | `/families` (deel) | Een analyse ter ondertekening indienen: de voorvertoning van de poorten, het indienen en het terugsturen (hoofdstuk 11) |
 | `families_tracks.py` | `/families` (deel) | Tracks: haplotypes, gefaseerde markers, repeats, mtDNA, Paraphase (hoofdstuk 9); voor de variantsamenvatting de SV-lengtes en de SV-tellingen per lid en per paar leden (hoofdstuk 8) |

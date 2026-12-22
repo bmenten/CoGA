@@ -4,7 +4,7 @@ ccnv QC (``samples.metadata["ccnv"]``) and segments (its ``segments`` track, und
 own ``ccnv`` source), judged by the result rule (``cnipt_result``) with the bounds of the profile
 ``nipt_conventional``. A family holds one conventional NIPT per pregnancy, read one at a time. The
 signed record's ``cnipt`` section (``signed_record_cnipt``) freezes the same results, from the same
-code."""
+code. An analyst's assessment stands beside each target (``cnipt_assessment_pg``)."""
 
 from __future__ import annotations
 
@@ -14,11 +14,12 @@ from typing import Any, Mapping
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schemas import CniptSampleResultOut, FamilyCniptOut
+from ..schemas import CniptAssessmentUpdate, CniptSampleResultOut, FamilyCniptOut
 from .access_control import CurrentUser
 from .bed_service import _segment_details
 from .ccnv_output import CCNV_SOURCE, stored_ccnv_qc
 from .clickhouse_interval_tracks import fetch_interval_track_rows
+from .cnipt_assessment_pg import cnipt_assessment_rows, save_cnipt_assessment, serialize_cnipt_assessment
 from .cnipt_result import (
     CNIPT_THRESHOLD_PROFILE,
     CcnvSegment,
@@ -101,12 +102,13 @@ def cnipt_pregnancy(context: FamilyMetadataContext, analysis: str) -> CniptPregn
 async def family_cnipt_results(
     session: AsyncSession, context: FamilyMetadataContext, pregnancy: CniptPregnancy
 ) -> list[CniptPlasmaResult]:
-    """Each maternal plasma's result of the conventional NIPT of one pregnancy, in sample order;
-    [] when its package lists no plasma with a ccnv output."""
+    """Each maternal plasma's result of the conventional NIPT of one pregnancy, each target with its
+    assessment, in sample order; [] when its package lists no plasma with a ccnv output."""
     plasmas = pregnancy.plasmas
     if not plasmas:
         return []
     bounds = resolve_cnipt_bounds(await resolve_profile_thresholds(session, CNIPT_THRESHOLD_PROFILE))
+    assessments = await cnipt_assessment_rows(session, context.family_uuid)
     results: list[CniptPlasmaResult] = []
     for row in plasmas:
         stored = row["sample_metadata"]["ccnv"]
@@ -134,6 +136,13 @@ async def family_cnipt_results(
             }
             for bound in result["bounds"]
         ]
+        for target in result["targets"]:
+            made = assessments.get((str(row["sample_uuid"]), target["target"]))
+            target["assessment"] = (
+                serialize_cnipt_assessment(made, verdict=target["verdict"], reasons=target["reasons"])
+                if made is not None
+                else None
+            )
         results.append(
             CniptPlasmaResult(
                 sample_uuid=str(row["sample_uuid"]),
@@ -152,18 +161,13 @@ async def family_cnipt_results(
     return results
 
 
-async def get_family_cnipt_result(
-    session: AsyncSession,
-    *,
-    family_id: str,
-    user: CurrentUser,
-    project_id: str | None = None,
-    analysis: str | None = None,
-) -> FamilyCniptOut:
-    """Each maternal plasma's result of the family's conventional NIPT ``analysis`` (one
+async def _read_family_cnipt(
+    session: AsyncSession, *, family_id: str, user: CurrentUser, project_id: str | None, analysis: str | None
+) -> tuple[FamilyMetadataContext, CniptPregnancy, list[CniptPlasmaResult]]:
+    """The family, the pregnancy and the plasmas' results of its conventional NIPT ``analysis`` (one
     pregnancy's, by its key; without one the family's only conventional NIPT,
-    ``nipt.nipt_analysis_of``), in sample order. A family without one, or whose package lists no
-    plasma with ccnv output, answers 404: there is nothing to judge."""
+    ``nipt.nipt_analysis_of``). A family without one, or whose package lists no plasma with ccnv
+    output, answers 404: there is nothing to judge."""
     context = await build_family_metadata_context(
         session, family_identifier=family_id, user=user, project_id=project_id
     )
@@ -174,10 +178,60 @@ async def get_family_cnipt_result(
     results = await family_cnipt_results(session, context, pregnancy)
     if not results:
         raise HTTPException(status_code=404, detail="This family holds no ccnv output")
+    return context, pregnancy, results
+
+
+async def get_family_cnipt_result(
+    session: AsyncSession,
+    *,
+    family_id: str,
+    user: CurrentUser,
+    project_id: str | None = None,
+    analysis: str | None = None,
+) -> FamilyCniptOut:
+    """Each maternal plasma's result of the family's conventional NIPT ``analysis``
+    (:func:`_read_family_cnipt`), in sample order, each target with its assessment."""
+    context, pregnancy, results = await _read_family_cnipt(
+        session, family_id=family_id, user=user, project_id=project_id, analysis=analysis
+    )
     return FamilyCniptOut(
         family_id=context.family_id,
-        analysis=own,
+        analysis=pregnancy.analysis,
         fetuses=list(pregnancy.fetuses),
         multiple_pregnancy_note=multiple_pregnancy_note(len(pregnancy.fetuses)),
         samples=[entry.result for entry in results],
     )
+
+
+async def assess_cnipt_target(
+    session: AsyncSession,
+    *,
+    family_id: str,
+    payload: CniptAssessmentUpdate,
+    user: CurrentUser,
+    project_id: str | None = None,
+    analysis: str | None = None,
+) -> FamilyCniptOut:
+    """Save the analyst's assessment of one target of a maternal plasma of the conventional NIPT
+    ``analysis``, or remove it, and answer the results as they are then. A plasma or target the
+    analysis does not hold answers 404."""
+    context, pregnancy, results = await _read_family_cnipt(
+        session, family_id=family_id, user=user, project_id=project_id, analysis=analysis
+    )
+    for plasma in results:
+        for target in plasma.result.targets:
+            if (plasma.result.sample_id, target.target) == (payload.sample_id, payload.target):
+                await save_cnipt_assessment(
+                    session,
+                    context=context,
+                    analysis=pregnancy.analysis,
+                    sample_uuid=plasma.sample_uuid,
+                    target=target,
+                    payload=payload,
+                    user=user,
+                )
+                await session.commit()
+                return await get_family_cnipt_result(
+                    session, family_id=family_id, user=user, project_id=project_id, analysis=analysis
+                )
+    raise HTTPException(status_code=404, detail="This analysis holds no such maternal plasma and target")

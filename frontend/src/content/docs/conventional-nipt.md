@@ -147,18 +147,39 @@ a **provisional** value, and the page marks it so:
 The provisional values are not validated: QA and the laboratory director confirm or change them
 before clinical use.
 
+## Your assessment
+
+The automatic result is the rule's. Beside it you say what you make of a target, with **Assess** in the
+*Assessment* column of the cNIPT page:
+
+| Assessment | Meaning |
+| --- | --- |
+| Agreed with the result | The automatic result stands. |
+| Maternal or mosaic signal | The signal is the mother's own, or of a mosaic (placental or fetal). |
+| Technical artefact | The signal is of the analysis, not of the pregnancy. |
+| Repeat or new sample needed | This plasma does not decide it. |
+
+Every assessment but *Agreed with the result* needs a note that says why. An assessment never changes
+the automatic result: the report page and the signed version show both, with who assessed it and when.
+
+The sign-out asks for an assessment of each target that is high risk, inconclusive or without a result;
+a low risk needs none. When the result of a target changes after you assessed it (QA changed a bound,
+or a new ccnv output was imported), the assessment says which result it was made of, and the sign-out
+asks for it again.
+
 ## Sign-out
 
 The family is signed out from its **Report** page, which shows the result above the reported
 findings. The signed version freezes the result of each plasma of the pregnancy as the cNIPT page showed it:
-the verdicts, each target in or outside the validated claim, the findings, the fetal fractions, the
+the verdicts, each target in or outside the validated claim, its assessment, the findings, the fetal fractions, the
 bounds (each QA's or provisional) and the files it was read from, with the pregnancy's fetuses and the
 multiple-pregnancy note. A family that also holds another analysis (the monogenic NIPT of the
 pregnancy, or another pregnancy's NIPT) signs out each analysis on its own: the **Report** page then
 signs out the conventional NIPT of the pregnancy you choose, and its record freezes and checks that
 analysis's data only (see *Report traceability & sign-out*, *One sign-out per analysis*).
 
-The sign-out asks for an acknowledgement with a reason, in the Sample QC's dialog, when a plasma has
+The sign-out asks for an acknowledgement with a reason while a target that needs an assessment has
+none (*Unfinished reviews*), and, in the Sample QC's dialog, when a plasma has
 no result or its result rests on provisional bounds. The Sample QC runs no check of its own here:
 ccnv's output holds no genotypes, and, as for a PGT embryo, the fetal sex is known only from the
 analysis (ccnv's call, in the result).

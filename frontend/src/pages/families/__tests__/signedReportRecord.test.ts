@@ -1005,6 +1005,22 @@ describe('the signed report’s wording', () => {
     ]);
   });
 
+  it('names an unassessed conventional NIPT target by its label, with its plasma and result', () => {
+    const target = {
+      kind: 'cnipt_target' as const,
+      key: '21',
+      gene: null,
+      status: null,
+      samples: [{ sample: 'PLASMA1', status: 'high_risk', near_boundary: false }],
+    };
+    expect(describeUnreviewedFinding({ ...target, reasons: ['no_review'] })).toBe(
+      'Chromosome 21 (T21) (conventional NIPT target): PLASMA1 high risk; not reviewed',
+    );
+    expect(describeUnreviewedFinding({ ...target, key: 'segmental', reasons: ['result_changed'] })).toBe(
+      'Segmental CNVs (conventional NIPT target): PLASMA1 high risk; its assessment was made of an earlier result',
+    );
+  });
+
   it('reads a moved consequence, LoF call and gene missense Z in the drift a version was signed with', () => {
     const record = parseSignedReport({
       ...SNAPSHOT,
@@ -1563,8 +1579,8 @@ describe('a conventional NIPT family’s results', () => {
         read_metrics: { usable_bins: 6 },
         warnings: [],
         targets: [
-          { target: '1', verdict: 'low_risk', reasons: [], claimed: false },
-          { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true },
+          { target: '1', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
+          { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true, assessment: null },
         ],
         findings: [
           {

@@ -832,6 +832,32 @@ export interface ClinvarReleaseOut {
 }
 
 /**
+ * The analyst's assessment of a target's automatic result, which it never changes: with its
+ * note, who saved it and when, the verdict it was made of, and whether that is the target's
+ * result now (``current``: the same verdict for the same reasons).
+ */
+export interface CniptAssessmentOut {
+  assessment: "agreed" | "maternal_or_mosaic" | "technical_artifact" | "repeat_needed";
+  note: string | null;
+  assessed_verdict: "high_risk" | "inconclusive" | "low_risk" | "no_result" | "not_assessed";
+  current: boolean;
+  updated_by: string;
+  updated_at: string;
+}
+
+/**
+ * An analyst's assessment of one target of one maternal plasma; ``assessment`` null removes
+ * it. One that does not agree with the automatic result says why (``note``).
+ */
+export interface CniptAssessmentUpdate {
+  sample_id: string;
+  target: string;
+  assessment: "agreed" | "maternal_or_mosaic" | "technical_artifact" | "repeat_needed" | null;
+  note?: string | null;
+  expected_updated_at: string | null;
+}
+
+/**
  * One bound of the rule as the result applied it: QA's, from the profile
  * ``nipt_conventional``, or the provisional value QA has not replaced (``provisional``).
  */
@@ -944,14 +970,16 @@ export interface CniptScaOut {
 
 /**
  * One target's result: an autosome (``1``…``22``), ``sex_chromosomes`` or ``segmental``,
- * with the reasons for it, and whether the intended purpose claims it (``claimed``: the
- * trisomies 21, 18 and 13 and the sex chromosomes; the rest is shown outside the claim).
+ * with the reasons for it, whether the intended purpose claims it (``claimed``: the
+ * trisomies 21, 18 and 13 and the sex chromosomes; the rest is shown outside the claim), and
+ * the analyst's assessment of it (null: none).
  */
 export interface CniptTargetOut {
   target: string;
   verdict: "high_risk" | "inconclusive" | "low_risk" | "no_result" | "not_assessed";
   reasons: string[];
   claimed: boolean;
+  assessment: CniptAssessmentOut | null;
 }
 
 /** ClinGen 2019 copy-number classification (structural variants only). */
@@ -3877,7 +3905,7 @@ export interface NiptVariantOut {
   kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
-  copy_change: "loss" | "gain" | null;
+  copy_change: "gain" | "loss" | null;
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;
@@ -7030,15 +7058,16 @@ export interface SnapshotUnfinishedImport {
 
 /**
  * A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a
- * repeat locus or a Paraphase region (none: the calls of its kind could not be read). An
- * abnormal repeat or Paraphase call without a review names the members it is of, and a repeat
- * its locus's ``status``.
+ * repeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind
+ * could not be read). An abnormal repeat or Paraphase call without a review names the members it
+ * is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
+ * plasma with the target's verdict.
  */
 export interface SnapshotUnreviewedFinding {
-  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate";
+  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target";
   key: string | null;
   gene: string | null;
-  reasons: ("no_review" | "unreadable" | "to_review" | "awaiting_validation" | "validation_not_confirmed")[];
+  reasons: ("no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed")[];
   status: string | null;
   samples: SnapshotUnreviewedSample[];
 }
@@ -7502,7 +7531,7 @@ export interface VariantOut {
   kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
-  copy_change: "loss" | "gain" | null;
+  copy_change: "gain" | "loss" | null;
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;

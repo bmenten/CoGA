@@ -29,6 +29,8 @@ export const unfinishedReviewPath = (
       return routePath`/families/${familyId}/paraphase${query}`;
     case 'nipt_candidate':
       return routePath`/families/${familyId}/nipt/report${query}`;
+    case 'cnipt_target':
+      return routePath`/families/${familyId}/cnipt${query}`;
     case 'structural_variant':
       return taggedVariantsPath(familyId, 'structural-variants', tag, analysis, undefined);
     case 'small_variant':
@@ -50,7 +52,7 @@ const UnfinishedReviewList: React.FC<{
 }> = ({ familyId, analysis, findings }) => (
   <ul className="report-drift-list" aria-label="Unfinished reviews">
     {findings.map((finding) => (
-      <li key={`${finding.kind}:${finding.key ?? 'unreadable'}`}>
+      <li key={[finding.kind, finding.key, ...finding.samples.map((sample) => sample.sample)].join(':')}>
         <a href={unfinishedReviewPath(familyId, finding, analysis)} target="_blank" rel="noreferrer">
           {describeUnreviewedFinding(finding)}
         </a>

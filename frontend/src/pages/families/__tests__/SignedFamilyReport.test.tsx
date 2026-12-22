@@ -46,8 +46,21 @@ const CNIPT = {
       read_metrics: { usable_bins: 6 },
       warnings: [],
       targets: [
-        { target: '1', verdict: 'low_risk', reasons: [], claimed: false },
-        { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true },
+        { target: '1', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
+        {
+          target: '21',
+          verdict: 'high_risk',
+          reasons: ['|z| 9.0 at or above 3'],
+          claimed: true,
+          assessment: {
+            assessment: 'maternal_or_mosaic',
+            note: 'The mother carries the gain.',
+            assessed_verdict: 'inconclusive',
+            current: false,
+            updated_by: 'analyst',
+            updated_at: '2026-11-20T13:00:00Z',
+          },
+        },
       ],
       findings: [
         {

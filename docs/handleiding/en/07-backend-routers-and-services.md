@@ -101,7 +101,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | `families_small_variants.py` | `/families` (part) | Small variants: pages, export, compound het, presets, tags, review and ACMG, and the statistics of the variant summary (chapter 8) |
 | `families_structural_variants.py` | `/families` (part) | Structural variants of a family |
 | `families_nipt.py` | `/families` (part) | Monogenic NIPT: summary with the quality checks, variants with the inheritance views, coverage (also per capture target), one pregnancy at a time (`analysis`) (chapter 8) |
-| `families_cnipt.py` | `/families` (part) | Conventional NIPT: the automatic result of each maternal plasma, one pregnancy at a time (`analysis`) (chapter 8) |
+| `families_cnipt.py` | `/families` (part) | Conventional NIPT: the automatic result of each maternal plasma, one pregnancy at a time (`analysis`), and the analyst's assessment of a target (chapter 8) |
 | `families_reports.py` | `/families` (part) | Annotation manifest, drift, clinical audit, sample QC, report and sign-out (chapter 11) |
 | `families_submissions.py` | `/families` (part) | Handing an analysis over for sign-out: the preview of the gates, the submission and the return (chapter 11) |
 | `families_tracks.py` | `/families` (part) | Tracks: haplotypes, phased markers, repeats, mtDNA, Paraphase (chapter 9); for the variant summary, the SV lengths and the SV counts per member and per pair of members (chapter 8) |

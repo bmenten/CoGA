@@ -140,6 +140,13 @@ _TABLES: dict[str, _Writes] = {
         "UPDATE repeat_expansion_reviews SET note = 'n', note_updated_by = 'u', note_updated_at = now() WHERE family_id = :fam",
         "DELETE FROM repeat_expansion_reviews WHERE family_id = :fam",
     ),
+    "cnipt_target_assessments": _Writes(
+        "INSERT INTO cnipt_target_assessments (family_id, sample_id, target, assessment, assessed_verdict, "
+        "assessed_reasons, updated_by, updated_at) "
+        "VALUES (:fam, :s1, '21', 'agreed', 'high_risk', '[]', 'u', now())",
+        "UPDATE cnipt_target_assessments SET note = 'n' WHERE family_id = :fam",
+        "DELETE FROM cnipt_target_assessments WHERE family_id = :fam",
+    ),
     "paraphase_reviews": _Writes(
         "INSERT INTO paraphase_reviews (family_id, assembly_id, gene_symbol, updated_by) VALUES (:fam, :asm, 'SMN1', 'u')",
         "UPDATE paraphase_reviews SET note = 'n', note_updated_by = 'u', note_updated_at = now() WHERE family_id = :fam",

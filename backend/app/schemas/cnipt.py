@@ -3,11 +3,15 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional
+from datetime import datetime
+from typing import Dict, List, Literal, Optional, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 CniptVerdict = Literal["high_risk", "inconclusive", "low_risk", "no_result", "not_assessed"]
+# What an analyst says of a target's automatic result: that it stands, that the signal is the
+# mother's or a mosaic's, that it is technical, or that a repeat or a new sample must decide.
+CniptAssessment = Literal["agreed", "maternal_or_mosaic", "technical_artifact", "repeat_needed"]
 
 
 class _StrictCniptModel(BaseModel):
@@ -49,15 +53,56 @@ class CniptLimitsOut(_StrictCniptModel):
     statement: str
 
 
+class CniptAssessmentOut(_StrictCniptModel):
+    """The analyst's assessment of a target's automatic result, which it never changes: with its
+    note, who saved it and when, the verdict it was made of, and whether that is the target's
+    result now (``current``: the same verdict for the same reasons)."""
+
+    assessment: CniptAssessment
+    note: Optional[str]
+    assessed_verdict: CniptVerdict
+    current: bool
+    updated_by: str
+    updated_at: datetime
+
+
+class CniptAssessmentUpdate(_StrictCniptModel):
+    """An analyst's assessment of one target of one maternal plasma; ``assessment`` null removes
+    it. One that does not agree with the automatic result says why (``note``)."""
+
+    sample_id: str
+    target: str
+    assessment: Optional[CniptAssessment]
+    note: Optional[str] = None
+    # The ``updated_at`` of the assessment the client loaded, null when it loaded none
+    # (REQ-TRACE-010).
+    expected_updated_at: Optional[datetime]
+
+    @field_validator("note")
+    @classmethod
+    def _blank_note_is_none(cls, note: Optional[str]) -> Optional[str]:
+        return (note or "").strip() or None
+
+    @model_validator(mode="after")
+    def _says_why(self) -> Self:
+        if self.assessment is None and self.note is not None:
+            raise ValueError("A note is saved with an assessment")
+        if self.assessment not in (None, "agreed") and self.note is None:
+            raise ValueError("An assessment that does not agree with the result needs a note that says why")
+        return self
+
+
 class CniptTargetOut(_StrictCniptModel):
     """One target's result: an autosome (``1``…``22``), ``sex_chromosomes`` or ``segmental``,
-    with the reasons for it, and whether the intended purpose claims it (``claimed``: the
-    trisomies 21, 18 and 13 and the sex chromosomes; the rest is shown outside the claim)."""
+    with the reasons for it, whether the intended purpose claims it (``claimed``: the
+    trisomies 21, 18 and 13 and the sex chromosomes; the rest is shown outside the claim), and
+    the analyst's assessment of it (null: none)."""
 
     target: str
     verdict: CniptVerdict
     reasons: List[str]
     claimed: bool
+    assessment: Optional[CniptAssessmentOut]
 
 
 class CniptFindingOut(_StrictCniptModel):

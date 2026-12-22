@@ -43,6 +43,12 @@ describe('unfinishedReviewPath', () => {
       'monogenic_nipt:ZW1',
       '/families/FAM1/nipt/report?analysis=monogenic_nipt%3AZW1',
     ],
+    [
+      'the conventional NIPT for a target nobody assessed',
+      { kind: 'cnipt_target', key: '21', reasons: ['no_review'] },
+      'conventional_nipt:ZW1',
+      '/families/FAM1/cnipt?analysis=conventional_nipt%3AZW1',
+    ],
   ])('opens %s', (_, fields, analysis, path) => {
     expect(unfinishedReviewPath('FAM1', finding(fields), analysis)).toBe(path);
   });

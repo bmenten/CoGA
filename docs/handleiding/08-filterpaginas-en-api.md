@@ -510,9 +510,11 @@ Conventionele NIPT onderzoekt een zwangerschap op aneuploïdieën en kopieaantal
 
 **De grenzen.** QA zet ze in het profiel *Conventional NIPT* van de QC-grenzen (hoofdstuk 15), elke wijziging met een reden. Zolang QA een grens niet zette, past de regel een voorlopige waarde toe (`PROVISIONAL_BOUNDS`), en de uitslag markeert die als voorlopig.
 
+**De beoordeling.** Naast de automatische uitslag zegt de analist per doel wat die ervan vindt (`PUT /api/families/{family_id}/cnipt/assessment`, tabel `cnipt_target_assessments`): *Agreed with the result*, *Maternal or mosaic signal*, *Technical artefact* of *Repeat or new sample needed*; behalve bij de eerste is een notitie verplicht. De uitslag zelf verandert nooit. De beoordeling bewaart de uitslag waarop ze steunt; is die intussen een andere, dan zegt de pagina dat, en vraagt de ondertekening ze opnieuw. De ondertekening verwacht een beoordeling van elk doel met hoog risico, een onbesliste uitslag of geen uitslag (hoofdstuk 11, poort 4). Elke wijziging komt in de klinische audittrail, en een bewaring op een verouderde versie wordt geweigerd (`409`).
+
 De klinische uitleg staat in de app (*Docs → Conventional NIPT (cell-free DNA)*, `frontend/src/content/docs/conventional-nipt.md`), het ontwerp in `docs/conventional-nipt.md`.
 
-**Waar in de code:** `backend/app/services/cnipt_result.py` (de regel), `cnipt_service.py` (koppeling met de data), `ccnv_output.py` (de uitvoer van ccnv), `routers/families_cnipt.py`; de pagina `FamilyCniptPage.tsx` met `cniptResult.ts`.
+**Waar in de code:** `backend/app/services/cnipt_result.py` (de regel), `cnipt_service.py` (koppeling met de data), `cnipt_assessment_pg.py` (de beoordelingen), `ccnv_output.py` (de uitvoer van ccnv), `routers/families_cnipt.py`; de pagina `FamilyCniptPage.tsx` met `cniptResult.ts` en `useCniptAssessments.tsx`.
 
 ### PGT: haplotype-segregatie
 

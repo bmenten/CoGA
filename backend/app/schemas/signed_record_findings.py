@@ -20,8 +20,10 @@ from .tracks import RepeatCountUnitWarningOut, RepeatStatus
 
 FindingKind = Literal["repeat", "paraphase"]
 # The findings a sign-out lists as not finished, and why (``services/unfinished_reviews.py``).
-UnfinishedKind = Literal["small_variant", "structural_variant", "repeat", "paraphase", "nipt_candidate"]
-UnfinishedReason = Literal["no_review", "unreadable", "to_review", "awaiting_validation", "validation_not_confirmed"]
+UnfinishedKind = Literal["small_variant", "structural_variant", "repeat", "paraphase", "nipt_candidate", "cnipt_target"]
+UnfinishedReason = Literal[
+    "no_review", "unreadable", "result_changed", "to_review", "awaiting_validation", "validation_not_confirmed"
+]
 
 
 # --- Repeat expansions ---------------------------------------------------------------------
@@ -237,9 +239,10 @@ class SnapshotUnreviewedSample(SnapshotModel):
 
 class SnapshotUnreviewedFinding(SnapshotModel):
     """A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a
-    repeat locus or a Paraphase region (none: the calls of its kind could not be read). An
-    abnormal repeat or Paraphase call without a review names the members it is of, and a repeat
-    its locus's ``status``."""
+    repeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind
+    could not be read). An abnormal repeat or Paraphase call without a review names the members it
+    is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
+    plasma with the target's verdict."""
 
     kind: UnfinishedKind
     key: Optional[str]

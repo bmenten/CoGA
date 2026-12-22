@@ -90,7 +90,8 @@ an ISO 15189-accredited laboratory.
   (for monogenic NIPT, also a failed quality check; for the conventional NIPT, a maternal plasma
   without a result or a result that rests on a provisional bound); an incomplete import; a
   package folder changed after its import; a finding whose review is not finished (or finish it):
-  an abnormal repeat or Paraphase call or a NIPT diagnostic candidate nobody reviewed, a finding
+  an abnormal repeat or Paraphase call or a NIPT diagnostic candidate nobody reviewed, a
+  conventional NIPT's target that is not low risk and nobody assessed, a finding
   still tagged *Review* or sent for validation without an outcome, or a reported one whose
   validation did not confirm it.
 - A family on an assembly outside the validated set, or with an import queued or running,
@@ -99,7 +100,7 @@ an ISO 15189-accredited laboratory.
 **Per application:**
 
 - Monogenic NIPT — see the in-app reference *Monogenic NIPT (cfDNA)* (`/docs/reference/monogenic-nipt`). Read the quality checks first (FF and CI, the expected fetal reads, paternity, fetal sex, the maternal-plasma sample, target coverage). After a failed QC gate, read a result without a fetal-specific allele as not reliable. After a failed paternity check, do not read the variants (another father, or a sample or file mix-up). Then read each variant's inheritance probability, not only its category, and the category-8 dropout. Before acting on a de novo candidate, confirm that it is absent in the father and check its reads.
-- Conventional NIPT — see the in-app reference *Conventional NIPT (cell-free DNA)* (`/docs/reference/conventional-nipt`). Read the fetal fraction and the warnings first (a low fetal fraction, ccnv's warnings, a twin pregnancy), and any bound marked provisional. Then read chromosomes 21, 18 and 13 and the sex chromosomes, the claimed targets, each with its reasons and findings; read the other autosomes and the segmental CNVs as findings outside the claim. Before acting on a finding, check it in the chromosome view (its implied fetal fraction and origin against a maternal copy-number change or mosaicism). A high risk calls for confirmatory diagnostic testing (§3 item 11).
+- Conventional NIPT — see the in-app reference *Conventional NIPT (cell-free DNA)* (`/docs/reference/conventional-nipt`). Read the fetal fraction and the warnings first (a low fetal fraction, ccnv's warnings, a twin pregnancy), and any bound marked provisional. Then read chromosomes 21, 18 and 13 and the sex chromosomes, the claimed targets, each with its reasons and findings; read the other autosomes and the segmental CNVs as findings outside the claim. Before acting on a finding, check it in the chromosome view (its implied fetal fraction and origin against a maternal copy-number change or mosaicism). Assess each target that is high risk, inconclusive or without a result (**Assess**, on the cNIPT page): agreed, a maternal or mosaic signal, a technical artefact, or a repeat needed, with why. A high risk calls for confirmatory diagnostic testing (§3 item 11).
 - PGT — see *Haplotype segregation analysis* (`/docs/reference/haplotype-segregation`). Read informative markers, Mendel errors, recombination near the ROI, "uninformative" results and donor-family limits. Judge each embryo's aneuploidy and large (>10 Mb) structural variants yourself, on its segment, copy-number and APCAD tracks in the genome overview and the chromosome view: CoGA makes no automatic aneuploidy call (TF-01 §3.3).
 - Carrier screening — couple-wise at-risk interpretation; reportable-variant confirmation. The *Expanded carrier screening* preset lists, on the gene panel named *BeGECS v3* in CoGA (its current version), the genes in which both partners carry a high- or moderate-impact variant below 5% in gnomAD, popmax included (ClinVar P/LP whatever its frequency or impact), and either partner's X-linked variant on its own; it leaves out ClinVar benign and likely benign variants. Check the *Gene panel* chip: without a panel of that name the preset sets none and the screen reads every gene.
 - Rare-disorder — multi-data-type review (SNV/SV/repeat/Paraphase/mtDNA); ACMG classification is overridable (*Semi-automatic ACMG classification*, `/docs/reference/acmg-classification`). An inheritance filter reads a member without calls in the analysis as reference: when the small-variant list names members without calls (a proband-only long-read analysis beside its parents), a variant the de novo / dominant filter keeps may be inherited from them.
@@ -124,7 +125,8 @@ version is the signed-out analysis, which the clinical report in the EPD refers 
 - in a PGT family, the embryo calls;
 - in a monogenic NIPT family, the NIPT results (of its candidates, those tagged for the report);
 - in a conventional NIPT family, each maternal plasma's result per target as the cNIPT page
-  showed it, each target outside the claim marked so, with the bounds it applied and its inputs.
+  showed it, each target outside the claim marked so and with its assessment, with the bounds it
+  applied and its inputs.
 
 It does not hold the population frequencies and in silico predictions the live report shows,
 the segregation, or the gene and phenotype context; the page says so. The live report shows
