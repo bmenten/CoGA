@@ -4024,7 +4024,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Poort 1 — drift</strong> (hieronder).</li>
 <li><strong>Poort 2 — sample-QC</strong> (hieronder).</li>
 <li><strong>Poort 3 — onvolledige import</strong> en <strong>poort 3b — een pakketmap die na de import wijzigde</strong> (hieronder).</li>
-<li><strong>Poort 4 — afwijkende repeat- of Paraphase-calls zonder review</strong> (hieronder).</li>
+<li><strong>Poort 4 — onafgewerkte reviews</strong> (hieronder).</li>
 <li><strong>Versie en keten vastleggen</strong> onder een slot per familie, zodat twee gelijktijdige ondertekeningen elkaar niet storen.</li>
 <li><strong>De hashes en de rapportcode berekenen</strong> onder één slot voor alle ondertekeningen (<code>report-code</code>). Heeft een ander record die code al, dan wordt opnieuw ondertekend, een microseconde later; dat verandert de inhoudshash en dus de code. Dan wordt de nieuwe rij <strong>toegevoegd</strong> aan <code>report_signouts</code> als volgende versie.</li>
 <li><strong>Een klinisch auditevent schrijven</strong> (<code>sign_out</code>), met de rapportcode, in dezelfde transactie.</li>
@@ -4165,17 +4165,24 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Een gearchiveerde map:</strong> een verdwenen map die een superuser bevestigde als bewust gearchiveerd (<code>archived</code>) houdt de ondertekening niet tegen. Het snapshot bevriest ze, met wie, wanneer en waarom, en de familiepagina zegt dat de bronbestanden gearchiveerd zijn. Vindt een controle die map anders terug, dan waarschuwt de poort opnieuw.</li>
 </ul>
 <p class="waar"><strong>Waar in de code:</strong> <code>sign_out_report</code> (<code>PACKAGE_SOURCE_GATE</code>) en <code>_package_source_changes_state</code> in <code>report_signout_service.py</code>; <code>package_changed_after_import.py</code> en <code>package_folder_sign_out.py</code>; de melding in <code>frontend/src/components/PackageSourceChangedBanner.tsx</code>, die <code>FamilyPageBanners.tsx</code> op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.</p>
-<h3>Poort 4 — geen afwijkende repeat- of Paraphase-call zonder review</h3>
+<h3>Poort 4 — geen onafgewerkte reviews</h3>
 <p>Een analist reviewt een repeatlocus en een Paraphase-regio per familie en assembly: tags (ook <em>Review</em>, <em>Exclude</em> en <em>Report</em>), een notitie en een classificatie op de eigen schaal van het type. Die staat naast de automatische status; de review wijzigt die status nooit (REQ-DIAG-009, beslissingen van de eigenaar van 2026-10-28 in <code>docs/repeat-paraphase-review-design.md</code>).</p>
-<p>Heeft een repeatlocus of een Paraphase-regio een afwijkende call en geen review, dan volgt <code>409</code> (<code>gate = "unreviewed_findings"</code>) met elke zo'n bevinding (<code>unreviewed_findings</code>: de soort, het locus of de regio, en elk afwijkend lid met zijn status).</p>
+<p>Is de review van een bevinding niet af, dan volgt <code>409</code> (<code>gate = "unreviewed_findings"</code>) met elke zo'n bevinding (<code>unreviewed_findings</code>: de soort, de variant, het locus of de regio, de redenen, en bij een repeat of Paraphase elk afwijkend lid met zijn status). De redenen:</p>
+<ul>
+<li><strong>Geen review</strong> (<code>no_review</code>): een repeatlocus of een Paraphase-regio met een afwijkende call, of een diagnostische NIPT-kandidaat, zonder classificatie, tag of notitie.</li>
+<li><strong>Nog te bekijken</strong> (<code>to_review</code>): een small variant, SV/CNV, repeatlocus of Paraphase-regio draagt nog de tag <em>Review</em>.</li>
+<li><strong>Wacht op validatie</strong> (<code>awaiting_validation</code>): de tag <em>Send for validation</em> staat er zonder <em>Validated</em> of <em>Validation not confirmed</em>.</li>
+<li><strong>Niet bevestigd, toch gerapporteerd</strong> (<code>validation_not_confirmed</code>): de bevinding draagt <em>Report</em> en <em>Validation not confirmed</em>.</li>
+</ul>
+<p>Een uitgesloten bevinding (<em>Excluded</em>) is af: <em>Review</em> en <em>Send for validation</em> tellen er niet meer. Bij een small variant tellen de tags van zijn eigen review en die van zijn compound-het-paar. De regels:</p>
 <ul>
 <li>Afwijkend bij een repeat: de status <em>pathogenic</em>, <em>premutation</em>, <em>review</em> of <em>not assessed</em>, of een telling dicht bij een grens. Een grijze zone alleen telt niet.</li>
 <li>Afwijkend bij Paraphase: <em>pathogenic</em>, <em>carrier</em> of <em>review</em>.</li>
-<li>Een review telt zodra ze een classificatie, een tag of een notitie heeft.</li>
-<li>Kon de repeat- of Paraphase-sectie niet gelezen worden, dan staat dat in de lijst.</li>
+<li>Van de NIPT-kandidaten tellen die van de de-novo-, de paternale en de recessieve view. De maternale view toont elk kwalificerend allel van de moeder, overgeërfd of niet; daarvan tellen alleen die die ClinVar pathogeen noemt.</li>
+<li>Kon de repeat- of Paraphase-sectie niet gelezen worden, dan staat dat in de lijst (<code>unreadable</code>).</li>
 </ul>
-<p>De ondertekenaar reviewt de bevindingen, of erkent ze met een reden (<code>acknowledge_unreviewed_findings</code>). De lijst wordt bevroren in het record en het auditevent (REQ-TRACE-016; <code>TF-06</code>, gevaar H1). Het record bevat ook de reviews met een classificatie of <em>Report</em>, met hun bevroren calls en hun drift (<code>repeat_expansion_reviews</code>, <code>paraphase_reviews</code>, REQ-TRACE-017), naast alle calls van de secties <code>repeat_expansions</code> en <code>paraphase</code>: een review markeert een bevinding, ze neemt er geen weg.</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>sign_out_report</code> (<code>UNREVIEWED_GATE</code>) in <code>report_signout_service.py</code>; <code>finding_reviews_for_record</code> in <code>finding_review_pg.py</code>.</p>
+<p>De dialoog somt de bevindingen op met hun redenen; elke regel opent de review in een nieuw tabblad. De ondertekenaar werkt de reviews af, of erkent ze met een reden (<code>acknowledge_unreviewed_findings</code>). De lijst wordt bevroren in het record en het auditevent (REQ-TRACE-016; <code>TF-06</code>, gevaar H1). Het record bevat ook de reviews met een classificatie of <em>Report</em>, met hun bevroren calls en hun drift (<code>repeat_expansion_reviews</code>, <code>paraphase_reviews</code>, REQ-TRACE-017), naast alle calls van de secties <code>repeat_expansions</code> en <code>paraphase</code>: een review markeert een bevinding, ze neemt er geen weg.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>sign_out_report</code> (<code>UNREVIEWED_GATE</code>) in <code>report_signout_service.py</code>; <code>unfinished_reviews.py</code>; <code>finding_reviews_for_record</code> in <code>finding_review_pg.py</code>; de lijst in <code>frontend/src/pages/families/UnfinishedReviewList.tsx</code>.</p>
 <h3>Wat een erkenning dekt</h3>
 <p>Een erkenning dekt precies de bevindingen die haar dialoog toonde. Elke <code>409</code> van poort 1, 2, 3, 3b en 4, en de bevestiging van poort 0c, geeft daarvoor <code>concerns_fingerprint</code> mee: een SHA-256 over de canonieke JSON (gesorteerde sleutels) van de poort en haar bevindingen zoals de <code>409</code> ze opsomt, elke lijst gesorteerd. De bevindingen per poort:</p>
 <ul>
@@ -4183,7 +4190,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>sample-QC: de vijf groepen (<code>failed_checks</code>, <code>unverifiable_checks</code>, <code>nipt_failed_checks</code>, <code>cnipt_concerns</code>, <code>warning_checks</code>);</li>
 <li>onvolledige import: <code>import_incomplete</code> en <code>import_unfinished</code>, elk zonder zijn <code>at</code> (de melding noemt het tijdstip; de jobs en de datasets zeggen welke mislukking het is);</li>
 <li>een pakketmap die na de import wijzigde: <code>package_source_changes</code>, elke wijziging die de poort doet waarschuwen (één per analyse), zonder <code>detected_at</code> (dezelfde wijziging later opnieuw gevonden is dezelfde bevinding);</li>
-<li>afwijkende calls zonder review: <code>unreviewed_findings</code>;</li>
+<li>onafgewerkte reviews: <code>unreviewed_findings</code>;</li>
 <li>de PGT-indicaties: <code>indications</code>.</li>
 </ul>
 <p>Er zit geen tijdstip in, en niets dat verandert terwijl de bevindingen gelijk blijven: dezelfde bevindingen geven dezelfde vingerafdruk. De dialoog stuurt de vingerafdruk terug met de erkenning (<code>drift_concerns_fingerprint</code>, <code>qc_concerns_fingerprint</code>, <code>import_incomplete_concerns_fingerprint</code>, <code>package_source_change_concerns_fingerprint</code>, <code>unreviewed_findings_concerns_fingerprint</code>, en met de bevestiging <code>indications_confirmation_fingerprint</code>). De ondertekening leest de poort opnieuw en vergelijkt. Ze krijgt:</p>
@@ -4356,7 +4363,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>unreviewed_findings</code></td>
-<td>De lijst van poort 4: elk repeatlocus en elke Paraphase-regio met een afwijkende call en geen review, met elk afwijkend lid en zijn status, en een sectie die niet gelezen kon worden (REQ-TRACE-016)</td>
+<td>De lijst van poort 4: elke bevinding waarvan de review niet af was, met de redenen, bij een repeat of Paraphase elk afwijkend lid en zijn status, en een sectie die niet gelezen kon worden (REQ-TRACE-016)</td>
 </tr>
 <tr>
 <td><code>version</code>, <code>generated_at</code>, <code>signed_out_by</code></td>
@@ -4462,7 +4469,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>de releases van de referentiedata;</li>
 <li>de gerapporteerde repeat-expansies en Paraphase-bevindingen (<em>Reported repeat expansions and Paraphase findings</em>): per bevinding het gen en de ziekte, de call van elk lid zoals de review ze bevroor met de status van CoGA, de classificatie en de notitie van de analist, en de markeringen <em>differs from CoGA's status</em> en <em>Changed since review</em>;</li>
 <li>de drift, ook die van de SV- en CNV-classificaties en van de repeat- en Paraphase-reviews;</li>
-<li>de sample-QC, de sequencing-QC, de afwijkende repeat- en Paraphase-calls zonder review, en de importstatus met de erkenningen;</li>
+<li>de sample-QC, de sequencing-QC, de onafgewerkte reviews, en de importstatus met de erkenningen;</li>
 <li>in de voettekst de bevroren versies met de referentiedata, de dekkingssporen op één regel (<em>Coverage tracks as signed: S1 coverage BED (package) — read depth; …</em>) en de rapportcode.</li>
 </ul>
 <p>Meteen na het ondertekenen zegt de pagina, alleen op het scherm, <em>Signed out as version N. Report code …</em>.</p>
@@ -4550,7 +4557,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Annotatiemanifest.</strong> De tool- en databankversies staan per analyse in <code>family_annotation_manifest</code> (hoofdstuk 6): uit de VCF-headers of het run-manifest van het pakket, met het referentie-FASTA dat het pakketbestand noemt. Een ondertekening bevriest die van haar analyse. Een vervanging door een beheerder komt in het klinische auditspoor.</li>
 <li><strong>Variant in ClickHouse.</strong> Elke variant draagt de hash van de annotatieset waarmee hij werd geannoteerd (hoofdstuk 3).</li>
 <li><strong>Classificatie en bewijs.</strong> Elke ACMG-classificatie van een small variant bevriest de annotatieversie, de hash van de annotatieset, het bewijs van het primaire transcript (consequentie, frequenties, in-silicoscores, bij missense de missense-Z met zijn bron), de ClinVar-waarde per ALT in CoGA's release, met die release, en het tijdstip. Elke CNV-classificatie bevriest het bewijs van de SV, een hash van zijn annotatie en de versies erachter (hoofdstuk 10).</li>
-<li><strong>Poorten.</strong> Vóór het ondertekenen worden de assembly, lopende schrijfacties, de drift, de sample-QC, een onvolledige import, een pakketmap die na de import wijzigde en afwijkende repeat- en Paraphase-calls zonder review gecontroleerd. De assembly en lopende schrijfacties zijn een harde weigering; de andere bevindingen moeten met een reden erkend worden.</li>
+<li><strong>Poorten.</strong> Vóór het ondertekenen worden de assembly, lopende schrijfacties, de drift, de sample-QC, een onvolledige import, een pakketmap die na de import wijzigde en onafgewerkte reviews gecontroleerd. De assembly en lopende schrijfacties zijn een harde weigering; de andere bevindingen moeten met een reden erkend worden.</li>
 <li><strong>Bevroren rapport.</strong> Het snapshot (manifest, softwareversie, drift, QC, gerapporteerde varianten en wat de analyse bekeek; zie <em>Het bevroren snapshot</em>) wordt gehasht en append-only opgeslagen als nieuwe versie, met een rapportcode die uit het record berekend wordt.</li>
 <li><strong>Keten en anker.</strong> De ondertekening komt in de hash-keten van de familie, er komt een <code>sign_out</code>-regel in het klinische auditspoor, en een ondertekend anker kan de ketenkoppen extern vastleggen.</li>
 <li><strong>Klinisch verslag (buiten CoGA).</strong> Opgesteld en medisch ondertekend in het EPD; het verwijst 1-op-1 naar de ondertekende versie, met haar rapportcode. Dat deel valt buiten het hulpmiddel en CoGA controleert het niet; met de rapportcode vindt men de versie terug.</li>
@@ -9356,7 +9363,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Gate 1 — drift</strong> (below).</li>
 <li><strong>Gate 2 — sample QC</strong> (below).</li>
 <li><strong>Gate 3 — incomplete import</strong> and <strong>gate 3b — a package folder that changed after the import</strong> (below).</li>
-<li><strong>Gate 4 — abnormal repeat or Paraphase calls without a review</strong> (below).</li>
+<li><strong>Gate 4 — unfinished reviews</strong> (below).</li>
 <li><strong>Recording the version and the chain</strong> under a lock per family, so that two simultaneous sign-outs do not interfere with each other.</li>
 <li><strong>Computing the hashes and the report code</strong> under one lock for all sign-outs (<code>report-code</code>). If another record already has that code, the record is signed again, a microsecond later; that changes the content hash and so the code. Then the new row is <strong>appended</strong> to <code>report_signouts</code> as the next version.</li>
 <li><strong>Writing a clinical audit event</strong> (<code>sign_out</code>), with the report code, in the same transaction.</li>
@@ -9497,17 +9504,24 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>An archived folder:</strong> a missing folder that a superuser confirmed as deliberately archived (<code>archived</code>) does not hold up the sign-out. The snapshot freezes it, with who, when and why, and the family page says that the source files are archived. If a check finds that folder again in a different state, the gate warns again.</li>
 </ul>
 <p class="waar"><strong>Where in the code:</strong> <code>sign_out_report</code> (<code>PACKAGE_SOURCE_GATE</code>) and <code>_package_source_changes_state</code> in <code>report_signout_service.py</code>; <code>package_changed_after_import.py</code> and <code>package_folder_sign_out.py</code>; the message in <code>frontend/src/components/PackageSourceChangedBanner.tsx</code>, which <code>FamilyPageBanners.tsx</code> shows on every family page, one per changed folder, naming the analysis.</p>
-<h3>Gate 4 — no abnormal repeat or Paraphase call without a review</h3>
+<h3>Gate 4 — no unfinished reviews</h3>
 <p>An analyst reviews a repeat locus and a Paraphase region per family and assembly: tags (including <em>Review</em>, <em>Exclude</em> and <em>Report</em>), a note and a classification on the type's own scale. That classification sits next to the automatic status; the review never changes that status (REQ-DIAG-009, the owner's decisions of 2026-10-28 in <code>docs/repeat-paraphase-review-design.md</code>).</p>
-<p>If a repeat locus or a Paraphase region has an abnormal call and no review, <code>409</code> follows (<code>gate = "unreviewed_findings"</code>) with every such finding (<code>unreviewed_findings</code>: the kind, the locus or the region, and every abnormal member with their status).</p>
+<p>If the review of a finding is not finished, <code>409</code> follows (<code>gate = "unreviewed_findings"</code>) with every such finding (<code>unreviewed_findings</code>: the kind, the variant, the locus or the region, the reasons, and for a repeat or Paraphase every abnormal member with their status). The reasons:</p>
+<ul>
+<li><strong>No review</strong> (<code>no_review</code>): a repeat locus or a Paraphase region with an abnormal call, or a NIPT diagnostic candidate, without a classification, tag or note.</li>
+<li><strong>Still to look at</strong> (<code>to_review</code>): a small variant, SV/CNV, repeat locus or Paraphase region still carries the tag <em>Review</em>.</li>
+<li><strong>Awaiting validation</strong> (<code>awaiting_validation</code>): the tag <em>Send for validation</em> is there without <em>Validated</em> or <em>Validation not confirmed</em>.</li>
+<li><strong>Not confirmed, yet reported</strong> (<code>validation_not_confirmed</code>): the finding carries <em>Report</em> and <em>Validation not confirmed</em>.</li>
+</ul>
+<p>An excluded finding (<em>Excluded</em>) is finished: <em>Review</em> and <em>Send for validation</em> no longer count on it. For a small variant, the tags of its own review and those of its compound-het pair count. The rules:</p>
 <ul>
 <li>Abnormal for a repeat: the status <em>pathogenic</em>, <em>premutation</em>, <em>review</em> or <em>not assessed</em>, or a count close to a boundary. A grey zone alone does not count.</li>
 <li>Abnormal for Paraphase: <em>pathogenic</em>, <em>carrier</em> or <em>review</em>.</li>
-<li>A review counts as soon as it has a classification, a tag or a note.</li>
-<li>If the repeat or Paraphase section could not be read, that is in the list.</li>
+<li>Of the NIPT candidates, those of the de novo, the paternal and the recessive view count. The maternal view shows every qualifying allele of the mother, inherited or not; of those only the ones ClinVar calls pathogenic count.</li>
+<li>If the repeat or Paraphase section could not be read, that is in the list (<code>unreadable</code>).</li>
 </ul>
-<p>The signer reviews the findings, or acknowledges them with a reason (<code>acknowledge_unreviewed_findings</code>). The list is frozen in the record and the audit event (REQ-TRACE-016; <code>TF-06</code>, hazard H1). The record also contains the reviews with a classification or <em>Report</em>, with their frozen calls and their drift (<code>repeat_expansion_reviews</code>, <code>paraphase_reviews</code>, REQ-TRACE-017), next to all calls of the sections <code>repeat_expansions</code> and <code>paraphase</code>: a review marks a finding, it takes none away.</p>
-<p class="waar"><strong>Where in the code:</strong> <code>sign_out_report</code> (<code>UNREVIEWED_GATE</code>) in <code>report_signout_service.py</code>; <code>finding_reviews_for_record</code> in <code>finding_review_pg.py</code>.</p>
+<p>The dialog lists the findings with their reasons; each line opens the review in a new tab. The signer finishes the reviews, or acknowledges them with a reason (<code>acknowledge_unreviewed_findings</code>). The list is frozen in the record and the audit event (REQ-TRACE-016; <code>TF-06</code>, hazard H1). The record also contains the reviews with a classification or <em>Report</em>, with their frozen calls and their drift (<code>repeat_expansion_reviews</code>, <code>paraphase_reviews</code>, REQ-TRACE-017), next to all calls of the sections <code>repeat_expansions</code> and <code>paraphase</code>: a review marks a finding, it takes none away.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>sign_out_report</code> (<code>UNREVIEWED_GATE</code>) in <code>report_signout_service.py</code>; <code>unfinished_reviews.py</code>; <code>finding_reviews_for_record</code> in <code>finding_review_pg.py</code>; the list in <code>frontend/src/pages/families/UnfinishedReviewList.tsx</code>.</p>
 <h3>What an acknowledgement covers</h3>
 <p>An acknowledgement covers exactly the findings its dialog showed. For that, every <code>409</code> of gates 1, 2, 3, 3b and 4, and the confirmation of gate 0c, includes <code>concerns_fingerprint</code>: a SHA-256 over the canonical JSON (sorted keys) of the gate and its findings as the <code>409</code> lists them, each list sorted. The findings per gate:</p>
 <ul>
@@ -9515,7 +9529,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>sample QC: the five groups (<code>failed_checks</code>, <code>unverifiable_checks</code>, <code>nipt_failed_checks</code>, <code>cnipt_concerns</code>, <code>warning_checks</code>);</li>
 <li>incomplete import: <code>import_incomplete</code> and <code>import_unfinished</code>, each without its <code>at</code> (the message names the time; the jobs and the datasets say which failure it is);</li>
 <li>a package folder that changed after the import: <code>package_source_changes</code>, each change that makes the gate warn (one per analysis), without <code>detected_at</code> (the same change found again later is the same finding);</li>
-<li>abnormal calls without a review: <code>unreviewed_findings</code>;</li>
+<li>unfinished reviews: <code>unreviewed_findings</code>;</li>
 <li>the PGT indications: <code>indications</code>.</li>
 </ul>
 <p>It holds no time, and nothing that changes while the findings stay the same: the same findings give the same fingerprint. The dialog sends the fingerprint back with the acknowledgement (<code>drift_concerns_fingerprint</code>, <code>qc_concerns_fingerprint</code>, <code>import_incomplete_concerns_fingerprint</code>, <code>package_source_change_concerns_fingerprint</code>, <code>unreviewed_findings_concerns_fingerprint</code>, and with the confirmation <code>indications_confirmation_fingerprint</code>). The sign-out reads the gate again and compares. It receives:</p>
@@ -9688,7 +9702,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>unreviewed_findings</code></td>
-<td>The list of gate 4: every repeat locus and every Paraphase region with an abnormal call and no review, with every abnormal member and their status, and a section that could not be read (REQ-TRACE-016)</td>
+<td>The list of gate 4: every finding whose review was not finished, with the reasons, for a repeat or Paraphase every abnormal member and their status, and a section that could not be read (REQ-TRACE-016)</td>
 </tr>
 <tr>
 <td><code>version</code>, <code>generated_at</code>, <code>signed_out_by</code></td>
@@ -9794,7 +9808,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>the releases of the reference data;</li>
 <li>the reported repeat expansions and Paraphase findings (<em>Reported repeat expansions and Paraphase findings</em>): per finding the gene and the disease, each member's call as the review froze it with CoGA's status, the analyst's classification and note, and the marks <em>differs from CoGA's status</em> and <em>Changed since review</em>;</li>
 <li>the drift, including that of the SV and CNV classifications and of the repeat and Paraphase reviews;</li>
-<li>the sample QC, the sequencing QC, the abnormal repeat and Paraphase calls without a review, and the import status with the acknowledgements;</li>
+<li>the sample QC, the sequencing QC, the unfinished reviews, and the import status with the acknowledgements;</li>
 <li>in the footer the frozen versions with the reference data, the coverage tracks on one line (<em>Coverage tracks as signed: S1 coverage BED (package) — read depth; …</em>) and the report code.</li>
 </ul>
 <p>Right after signing out, the page says, on screen only, <em>Signed out as version N. Report code …</em>.</p>
@@ -9882,7 +9896,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Annotation manifest.</strong> The tool and database versions are stored per analysis in <code>family_annotation_manifest</code> (chapter 6): from the VCF headers or the package's run manifest, with the reference FASTA that the package file names. A sign-out freezes those of its analysis. A replacement by an administrator goes into the clinical audit trail.</li>
 <li><strong>Variant in ClickHouse.</strong> Every variant carries the hash of the annotation set it was annotated with (chapter 3).</li>
 <li><strong>Classification and evidence.</strong> Every ACMG classification of a small variant freezes the annotation version, the hash of the annotation set, the evidence of the primary transcript (consequence, frequencies, in-silico scores, for missense the missense Z with its source), the ClinVar value per ALT in CoGA's release, with that release, and the time. Every CNV classification freezes the SV's evidence, a hash of its annotation and the versions behind it (chapter 10).</li>
-<li><strong>Gates.</strong> Before signing out, the assembly, ongoing writes, the drift, the sample QC, an incomplete import, a package folder that changed after the import and abnormal repeat and Paraphase calls without a review are checked. The assembly and ongoing writes are a hard refusal; the other findings must be acknowledged with a reason.</li>
+<li><strong>Gates.</strong> Before signing out, the assembly, ongoing writes, the drift, the sample QC, an incomplete import, a package folder that changed after the import and unfinished reviews are checked. The assembly and ongoing writes are a hard refusal; the other findings must be acknowledged with a reason.</li>
 <li><strong>Frozen report.</strong> The snapshot (manifest, software version, drift, QC, reported variants and what the analysis looked at; see <em>The frozen snapshot</em>) is hashed and stored append-only as a new version, with a report code computed from the record.</li>
 <li><strong>Chain and anchor.</strong> The sign-out goes into the family's hash chain, a <code>sign_out</code> entry goes into the clinical audit trail, and a signed anchor can record the chain heads externally.</li>
 <li><strong>Clinical report (outside CoGA).</strong> Drafted and medically signed in the EPD; it refers 1:1 to the signed version, with its report code. That part is outside the device and CoGA does not check it; the report code leads back to the version.</li>

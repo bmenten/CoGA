@@ -2,9 +2,9 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import NiptDiagnosticCandidatesSection, { describeDiagnosticCriteria } from '../NiptDiagnosticCandidates';
-import type { NiptDiagnosticCandidateOut, NiptDiagnosticCandidatesOut } from '../../../lib/apiSchema.generated';
+import type { NiptDiagnosticCandidate, NiptDiagnosticCandidates } from '../smallVariantTypes';
 
-const CRITERIA: NiptDiagnosticCandidatesOut['criteria'] = {
+const CRITERIA: NiptDiagnosticCandidates['criteria'] = {
   reference: 'R NIPT-M v0.7.3 diagnostic criteria (blinded analysis, step 15)',
   rare_max_af_dominant: 0.001,
   rare_max_af_recessive: 0.01,
@@ -15,13 +15,13 @@ const CRITERIA: NiptDiagnosticCandidatesOut['criteria'] = {
   repeat_min_units: 3,
 };
 
-const candidate = (id: string, gene: string, extra: Partial<NiptDiagnosticCandidateOut> = {}) =>
+const candidate = (id: string, gene: string, extra: Partial<NiptDiagnosticCandidate> = {}) =>
   ({
     variant: { id: id, gene },
     confidence: 'standard',
     flags: [],
     ...extra,
-  }) as unknown as NiptDiagnosticCandidateOut;
+  }) as unknown as NiptDiagnosticCandidate;
 
 const DATA = {
   family_id: 'NIPTFAM1',
@@ -63,9 +63,9 @@ const DATA = {
     },
   ],
   recessive_variants: [candidate('7-100-A-G', 'GENEA'), candidate('7-200-C-T', 'GENEA')],
-} as unknown as NiptDiagnosticCandidatesOut;
+} as unknown as NiptDiagnosticCandidates;
 
-const renderSection = (data: NiptDiagnosticCandidatesOut = DATA) =>
+const renderSection = (data: NiptDiagnosticCandidates = DATA) =>
   render(
     <NiptDiagnosticCandidatesSection
       data={data}

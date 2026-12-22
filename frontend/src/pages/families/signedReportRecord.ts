@@ -102,7 +102,22 @@ const loadedOrNone = <S extends object>(part: Unavailable | S | null): SignedRec
 
 // --- Reviews of repeat loci and Paraphase regions (finding_review_pg) -------------------
 
-export const FINDING_NOUN: Record<string, string> = { repeat: 'repeat locus', paraphase: 'Paraphase region' };
+export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
+  small_variant: 'small variant',
+  structural_variant: 'structural variant',
+  repeat: 'repeat locus',
+  paraphase: 'Paraphase region',
+  nipt_candidate: 'NIPT diagnostic candidate',
+};
+
+/** Why the review of a finding is not finished (`unfinished_reviews.py`), in the words of its line. */
+const UNFINISHED_WORDS: Record<SnapshotUnreviewedFinding['reasons'][number], string> = {
+  no_review: 'not reviewed',
+  unreadable: 'the calls could not be read',
+  to_review: 'still tagged Review',
+  awaiting_validation: 'sent for validation, without an outcome',
+  validation_not_confirmed: 'on the report, although its validation did not confirm it',
+};
 
 export const FINDING_DRIFT_WORDS: Record<string, string> = {
   changed: 'its calls changed since the review',
@@ -112,11 +127,11 @@ export const FINDING_DRIFT_WORDS: Record<string, string> = {
 };
 
 /**
- * A finding the gate of unreviewed findings lists, in words: "HTT (repeat locus): PROBAND
- * pathogenic"; a kind whose calls could not be read (no key) says so.
+ * A finding whose review was not finished, in words: "HTT (repeat locus): PROBAND pathogenic; not
+ * reviewed"; a kind whose calls could not be read (no key) says so.
  */
 export const describeUnreviewedFinding = (finding: SnapshotUnreviewedFinding): string => {
-  const noun = FINDING_NOUN[finding.kind] ?? finding.kind;
+  const noun = FINDING_NOUN[finding.kind];
   if (finding.key === null) return `The ${noun} calls could not be read`;
   const calls = finding.samples
     .map(
@@ -126,7 +141,10 @@ export const describeUnreviewedFinding = (finding: SnapshotUnreviewedFinding): s
         }`,
     )
     .join(', ');
-  return `${finding.gene || finding.key} (${noun}): ${calls}`;
+  // A repeat locus or a Paraphase region is known by its gene; a variant by its ID, beside the gene.
+  const variant = finding.kind !== 'repeat' && finding.kind !== 'paraphase';
+  const name = variant ? [finding.gene, finding.key].filter(Boolean).join(' ') : finding.gene || finding.key;
+  return `${name} (${noun}): ${[calls, ...finding.reasons.map((reason) => UNFINISHED_WORDS[reason])].filter(Boolean).join('; ')}`;
 };
 
 /** A member's call at a reviewed finding as the review froze it, with CoGA's status. */
@@ -158,7 +176,7 @@ export interface SignedFindingReview {
   drift: SnapshotFindingDrift;
 }
 
-/** The repeat and Paraphase reviews of a record, and the abnormal calls without a review the sign-out listed (REQ-TRACE-016). */
+/** The repeat and Paraphase reviews of a record, and the findings whose review was not finished, as the sign-out listed them (REQ-TRACE-016). */
 export interface SignedFindingReviews {
   reviews: SignedFindingReview[];
   unreviewed: SnapshotUnreviewedFinding[];
@@ -533,7 +551,7 @@ const REPORT_SECTION_LABELS: Record<string, string> = {
   repeat_expansion_reviews: 'repeat locus reviews',
   paraphase_reviews: 'Paraphase region reviews',
   finding_review_drift: 'repeat and Paraphase review drift',
-  unreviewed_findings: 'repeat and Paraphase calls without a review',
+  unreviewed_findings: 'findings whose review is not finished',
 };
 
 /** The sections the sign-out check names as changed: "reported small variants and …", with the

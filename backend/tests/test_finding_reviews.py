@@ -3,8 +3,8 @@
 What a review rests on and what the sign-out reads of it, without a database: the two
 classification scales (B4), the calls a review freezes (a repeat locus's record entry, a
 Paraphase region's without its load times), whether they are still the family's (B5), which
-reviews the record holds and the drift gate counts (B13), which abnormal calls the gate of
-unreviewed findings lists (B8, B12), and the clinical audit events of a save.
+reviews the record holds and the drift gate counts (B13), and the clinical audit events of a
+save. Which findings the sign-out lists as not finished is ``test_unfinished_reviews``'.
 """
 
 from __future__ import annotations
@@ -22,106 +22,16 @@ from pydantic import ValidationError
 from backend.app.schemas import ParaphaseReviewUpdate, RepeatExpansionReviewUpdate
 from backend.app.schemas.reviews import ParaphaseReviewClassification, RepeatReviewClassification
 from backend.app.services import clinical_audit_service as audit
-from backend.app.schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatExpansions, SnapshotUnreviewedFinding
 from backend.app.services import finding_review_pg as frp
-from backend.app.services.signed_record_sections import RecordSections
-from backend.tests._signed_record_fixture import built, json_of, record_sections
-
-
-def _call(sample: str, status: str, counts: list[int], warning: dict | None = None) -> dict[str, Any]:
-    return {
-        "sample": sample,
-        "genotype": "0/1",
-        "status": status,
-        "note": None,
-        "alleles": [
-            {
-                "repeat_count": count,
-                "trgt_repeat_count": count,
-                "bp_length": count * 3,
-                "length_range": f"{count * 3}-{count * 3 + 3}",
-                "support_reads": 20,
-                "purity": 0.98,
-                "methylation": None,
-                "interruption_label": None,
-                "status": status,
-                "count_unit_warning": warning if index == len(counts) - 1 else None,
-            }
-            for index, count in enumerate(counts)
-        ],
-    }
-
-
-def _locus(locus_id: str, gene: str, status: str, calls: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "locus_id": locus_id,
-        "gene": gene,
-        "disease": "A disease",
-        "inheritance": "AD",
-        "chrom": "4",
-        "start": 100,
-        "end": 160,
-        "motif": "CAG",
-        "thresholds": {
-            "intermediate_min": 27,
-            "premutation_min": None,
-            "pathogenic_min": 36,
-            "benign_min": None,
-            "benign_max": None,
-            "pathogenic_max": None,
-        },
-        "status": status,
-        "count_units": {"count_offset": 0, "reason": None, "updated_by": None, "updated_at": None},
-        "calls": calls,
-    }
-
-
-_WARNING = {"repeat_count": 34, "margin": 3, "boundaries": [{"repeat_count": 36, "status": "pathogenic"}]}
-
-
-def _repeat_section(*loci: dict[str, Any]) -> SnapshotRepeatExpansions:
-    return built(
-        SnapshotRepeatExpansions,
-        {"catalogue": {"loci": 2, "sources": [], "digest": "d"}, "count_unit_margin": 3, "loci": list(loci)},
-    )
-
-
-def _region(gene: str, statuses: dict[str, str]) -> dict[str, Any]:
-    return {
-        "gene": gene,
-        "region_id": gene,
-        "region": gene.upper(),
-        "medically_relevant": True,
-        "status_rule": None,
-        "allele_rule": None,
-        "expected_copy_number": None,
-        "samples": [
-            {
-                "sample": sample,
-                "status": status,
-                "copy_number_signal": True,
-                "total_cn": 2,
-                "gene_cn": 1,
-                "highest_total_cn": 2,
-                "sample_sex": None,
-                "copy_number": [],
-                "fusion_count": None,
-                "allele_reading": None,
-                "loaded_at": "2026-10-01T10:00:00+00:00",
-            }
-            for sample, status in statuses.items()
-        ],
-    }
-
-
-def _paraphase_section(*genes: dict[str, Any]) -> SnapshotParaphase:
-    return built(SnapshotParaphase, {"catalogue": {"regions": 1, "digest": "d"}, "genes": list(genes)})
-
-
-def _record_sections(**sections: Any) -> RecordSections:
-    """The record's sections as ``build_record_sections`` made them: the repeat and Paraphase
-    sections given, every other one empty."""
-    return built(RecordSections, {**record_sections(), **sections})
+from backend.tests._finding_calls import (
+    paraphase_region,
+    paraphase_section,
+    repeat_call,
+    repeat_locus,
+    repeat_section,
+    sections_with,
+)
+from backend.tests._signed_record_fixture import json_of
 
 
 # --- The scales -------------------------------------------------------------------------
@@ -159,9 +69,9 @@ def test_every_value_of_each_scale_has_its_label_and_the_tables_check_takes_it()
 
 
 def test_a_repeat_review_rests_on_its_locus_entry_alone() -> None:
-    htt = _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])])
-    fmr1 = _locus("FXS_FMR1", "FMR1", "normal", [_call("PROBAND", "normal", [29, 30])])
-    section = _repeat_section(htt, fmr1)
+    htt = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])
+    fmr1 = repeat_locus("FXS_FMR1", "FMR1", "normal", [repeat_call("PROBAND", "normal", [29, 30])])
+    section = repeat_section(htt, fmr1)
     assert frp.repeat_locus_evidence(section, "HTT") == htt
     assert frp.repeat_locus_evidence(section, "ATXN1") is None
     # A copy: freezing it never ties it to the section it came from.
@@ -172,18 +82,18 @@ def test_a_repeat_review_rests_on_its_locus_entry_alone() -> None:
 
 
 def test_a_paraphase_review_rests_on_its_region_without_the_load_times() -> None:
-    section = _paraphase_section(_region("smn1", {"PROBAND": "carrier"}))
+    section = paraphase_section(paraphase_region("smn1", {"PROBAND": "carrier"}))
     entry = frp.paraphase_region_evidence(section, "smn1")
     assert entry is not None and "loaded_at" not in entry["samples"][0]
     assert entry["samples"][0]["total_cn"] == 2
     # The same result loaded again changes no call: the evidence is the same.
-    again = _paraphase_section(_region("smn1", {"PROBAND": "carrier"}))
+    again = paraphase_section(paraphase_region("smn1", {"PROBAND": "carrier"}))
     again.genes[0].samples[0].loaded_at = "2026-10-28T09:00:00+00:00"
     assert frp.paraphase_region_evidence(again, "smn1") == entry
 
 
 def test_the_drift_of_a_review_says_whether_its_calls_are_the_familys() -> None:
-    frozen = _locus("HTT", "HTT", "intermediate", [_call("PROBAND", "intermediate", [18, 34])])
+    frozen = repeat_locus("HTT", "HTT", "intermediate", [repeat_call("PROBAND", "intermediate", [18, 34])])
     snapshot = {"captured_at": "2026-10-28T10:00:00+00:00", "evidence": frozen}
     assert frp.finding_drift(snapshot, frozen) == {"status": "unchanged", "changes": []}
     assert frp.finding_drift(None, frozen) == {"status": "no_snapshot", "changes": []}
@@ -191,7 +101,7 @@ def test_the_drift_of_a_review_says_whether_its_calls_are_the_familys() -> None:
     assert frp.finding_drift(snapshot, None) == {"status": "not_found", "changes": []}
     assert frp.finding_drift(snapshot, frozen, readable=False) == {"status": "unverifiable", "changes": []}
     # A re-import that reads 38 where the review froze 34: changed, naming the member's allele.
-    now = _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 38])])
+    now = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 38])])
     drift = frp.finding_drift(snapshot, now)
     assert drift["status"] == "changed"
     assert "calls[PROBAND].alleles[1].repeat_count: 34 → 38" in drift["changes"]
@@ -201,8 +111,8 @@ def test_the_drift_of_a_review_says_whether_its_calls_are_the_familys() -> None:
 
 
 def test_a_member_added_or_gone_is_named_as_absent() -> None:
-    before = _locus("HTT", "HTT", "normal", [_call("PROBAND", "normal", [18, 20])])
-    after = _locus("HTT", "HTT", "normal", [_call("PROBAND", "normal", [18, 20]), _call("MOTHER", "normal", [17, 19])])
+    before = repeat_locus("HTT", "HTT", "normal", [repeat_call("PROBAND", "normal", [18, 20])])
+    after = repeat_locus("HTT", "HTT", "normal", [repeat_call("PROBAND", "normal", [18, 20]), repeat_call("MOTHER", "normal", [17, 19])])
     changes = frp.evidence_changes(before, after)
     assert "calls[MOTHER].status: absent → normal" in changes
     assert frp.evidence_changes(after, before)[0].endswith("→ absent")
@@ -226,7 +136,7 @@ def test_only_a_classification_or_the_report_tag_bears_a_judgement() -> None:
 
 
 def test_the_evidence_digest_is_the_canonical_hash_of_the_frozen_calls() -> None:
-    entry = _locus("HTT", "HTT", "normal", [_call("PROBAND", "normal", [18, 20])])
+    entry = repeat_locus("HTT", "HTT", "normal", [repeat_call("PROBAND", "normal", [18, 20])])
     reordered = dict(reversed(list(entry.items())))
     assert frp.evidence_digest({"evidence": entry}) == frp.evidence_digest({"evidence": reordered})
     assert frp.evidence_digest(None) is None and frp.evidence_digest({"captured_at": "x"}) is None
@@ -294,8 +204,8 @@ def test_the_workspace_counts_the_reviews_that_say_anything(monkeypatch) -> None
 
 
 def test_the_record_holds_the_reviews_that_bear_a_judgement_with_their_drift(monkeypatch) -> None:
-    htt = _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])])
-    frozen_old = _locus("HTT", "HTT", "intermediate", [_call("PROBAND", "intermediate", [18, 34])])
+    htt = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])
+    frozen_old = repeat_locus("HTT", "HTT", "intermediate", [repeat_call("PROBAND", "intermediate", [18, 34])])
     _rows(
         monkeypatch,
         {
@@ -311,9 +221,9 @@ def test_the_record_holds_the_reviews_that_bear_a_judgement_with_their_drift(mon
         },
         {"smn1": _row("smn1", classification="carrier", evidence_snapshot=None)},
     )
-    sections = _record_sections(
-        repeat_expansions=_repeat_section(htt),
-        paraphase=_paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
+    sections = sections_with(
+        repeat_expansions=repeat_section(htt),
+        paraphase=paraphase_section(paraphase_region("smn1", {"PROBAND": "carrier"})),
     )
     record = json_of(_for_record(sections, _context()))
     [repeat] = record["repeat_expansion_reviews"]
@@ -330,16 +240,14 @@ def test_the_record_holds_the_reviews_that_bear_a_judgement_with_their_drift(mon
     ]
     # Nothing of when the review was saved is in what the gate lists.
     assert all("reviewed_at" not in item for item in drift["drifted"])
-    # Both findings have a review: none is listed as without one.
-    assert record["unreviewed_findings"] == []
 
 
 def test_a_record_of_an_analysis_without_a_kind_s_calls_holds_none_of_its_reviews(monkeypatch) -> None:
     # A sign-out of an analysis whose calls are not the repeat calls (a short-read analysis
     # beside a long-read one): its record's repeat section holds no call, and its repeat review
-    # list is empty, with no drift and no abnormal repeat call without a review. The list is
-    # there, as in the record of a family that holds no repeat call at all.
-    frozen = _locus("HTT", "HTT", "intermediate", [_call("PROBAND", "intermediate", [18, 34])])
+    # list is empty, with no drift. The list is there, as in the record of a family that holds no
+    # repeat call at all.
+    frozen = repeat_locus("HTT", "HTT", "intermediate", [repeat_call("PROBAND", "intermediate", [18, 34])])
     _rows(
         monkeypatch,
         {
@@ -351,9 +259,9 @@ def test_a_record_of_an_analysis_without_a_kind_s_calls_holds_none_of_its_review
         },
         {"smn1": _row("smn1", classification="carrier", evidence_snapshot=None)},
     )
-    sections = _record_sections(
-        repeat_expansions=_repeat_section(),
-        paraphase=_paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
+    sections = sections_with(
+        repeat_expansions=repeat_section(),
+        paraphase=paraphase_section(paraphase_region("smn1", {"PROBAND": "carrier"})),
     )
     record = json_of(_for_record(sections, _context(), kinds={"paraphase"}))
     assert record["repeat_expansion_reviews"] == []
@@ -366,96 +274,42 @@ def test_a_record_of_an_analysis_without_a_kind_s_calls_holds_none_of_its_review
         "repeat_expansion_reviews": [],
         "paraphase_reviews": [],
         "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
-        "unreviewed_findings": [],
     }
 
 
-def test_the_gate_lists_each_abnormal_call_without_a_review(monkeypatch) -> None:
-    _rows(monkeypatch, {"HTT": _row("HTT", tags=["excluded"])}, {})
-    sections = _record_sections(
-        repeat_expansions=_repeat_section(
-            # Reviewed (excluded): not listed.
-            _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])]),
-            # A grey zone alone is not abnormal (B12)...
-            _locus("ATXN2", "ATXN2", "intermediate", [_call("PROBAND", "intermediate", [22, 30])]),
-            # ...but a count near a boundary is, whatever its status.
-            _locus("ATXN1", "ATXN1", "normal", [_call("MOTHER", "normal", [30, 34], warning=_WARNING)]),
-            _locus("FXS_FMR1", "FMR1", "premutation", [_call("MOTHER", "premutation", [30, 60]), _call("PROBAND", "normal", [29, 30])]),
-        ),
-        paraphase=_paraphase_section(
-            _region("smn1", {"PROBAND": "carrier", "FATHER": "normal"}),
-            _region("gba", {"PROBAND": "normal"}),
-        ),
-    )
-    record = json_of(_for_record(sections, _context()))
-    assert record["unreviewed_findings"] == [
-        {
-            "kind": "paraphase",
-            "key": "smn1",
-            "gene": "SMN1",
-            "status": None,
-            "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
-        },
-        {
-            "kind": "repeat",
-            "key": "ATXN1",
-            "gene": "ATXN1",
-            "status": "normal",
-            "samples": [{"sample": "MOTHER", "status": "normal", "near_boundary": True}],
-        },
-        {
-            "kind": "repeat",
-            "key": "FXS_FMR1",
-            "gene": "FMR1",
-            "status": "premutation",
-            "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
-        },
-    ]
-    assert frp.unreviewed_finding_names(built(list[SnapshotUnreviewedFinding], record["unreviewed_findings"])) == [
-        "SMN1 (Paraphase region): PROBAND carrier",
-        "ATXN1 (repeat locus): MOTHER normal (near a boundary)",
-        "FMR1 (repeat locus): MOTHER premutation",
-    ]
-
-
-def test_calls_that_could_not_be_read_are_listed_as_such(monkeypatch) -> None:
-    frozen = _locus("HTT", "HTT", "normal", [_call("PROBAND", "normal", [18, 20])])
+def test_a_review_of_calls_that_could_not_be_read_is_unverifiable(monkeypatch) -> None:
+    frozen = repeat_locus("HTT", "HTT", "normal", [repeat_call("PROBAND", "normal", [18, 20])])
     _rows(
         monkeypatch,
         {"HTT": _row("HTT", classification="normal", evidence_snapshot={"captured_at": "x", "evidence": frozen})},
         {},
     )
-    sections = _record_sections(
+    sections = sections_with(
         repeat_expansions={"unavailable": "The repeat-expansion calls could not be read."},
-        paraphase=_paraphase_section(),
+        paraphase=paraphase_section(),
     )
     record = json_of(_for_record(sections, _context()))
     assert record["repeat_expansion_reviews"][0]["drift"]["status"] == "unverifiable"
-    assert record["unreviewed_findings"] == [
-        {"kind": "repeat", "key": None, "gene": None, "status": "unreadable", "samples": []}
-    ]
-    assert frp.unreviewed_finding_names(built(list[SnapshotUnreviewedFinding], record["unreviewed_findings"])) == ["the repeat locus calls could not be read"]
 
 
-def test_a_family_without_an_assembly_has_no_reviews_but_its_abnormal_calls_are_listed(monkeypatch) -> None:
+def test_a_family_without_an_assembly_has_no_reviews(monkeypatch) -> None:
     _rows(monkeypatch, {"HTT": _row("HTT", classification="normal")}, {})
-    sections = _record_sections(
-        repeat_expansions=_repeat_section(_locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])])),
-        paraphase=_paraphase_section(),
+    sections = sections_with(
+        repeat_expansions=repeat_section(repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])),
+        paraphase=paraphase_section(),
     )
     record = json_of(_for_record(sections, _context(assembly_id=None)))
     assert record["repeat_expansion_reviews"] == [] and record["finding_review_drift"]["checked"] == 0
-    assert [finding["key"] for finding in record["unreviewed_findings"]] == ["HTT"]
 
 
 def test_identical_content_gives_an_identical_record(monkeypatch) -> None:
     _rows(monkeypatch, {}, {})
     loci = [
-        _locus("ATXN1", "ATXN1", "pathogenic", [_call("PROBAND", "pathogenic", [30, 50])]),
-        _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])]),
+        repeat_locus("ATXN1", "ATXN1", "pathogenic", [repeat_call("PROBAND", "pathogenic", [30, 50])]),
+        repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])]),
     ]
-    one = json_of(_for_record(_record_sections(repeat_expansions=_repeat_section(*loci), paraphase=_paraphase_section()), _context()))
-    two = json_of(_for_record(_record_sections(repeat_expansions=_repeat_section(*reversed(loci)), paraphase=_paraphase_section()), _context()))
+    one = json_of(_for_record(sections_with(repeat_expansions=repeat_section(*loci), paraphase=paraphase_section()), _context()))
+    two = json_of(_for_record(sections_with(repeat_expansions=repeat_section(*reversed(loci)), paraphase=paraphase_section()), _context()))
     assert one == two
 
 

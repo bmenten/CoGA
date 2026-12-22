@@ -31,7 +31,6 @@ from .family_package_flags import (
 )
 from .family_package_marks import unfinished_entry_writer
 from .family_package_records import analysis_data_words, analysis_label
-from .finding_review_pg import unreviewed_finding_names
 from .hash_chain import canonical_timestamp
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE
 from .signout_gates import (
@@ -54,6 +53,7 @@ from .signed_record_cnipt import cnipt_signout_concerns
 from .signed_record_nipt import nipt_signout_concerns
 from .signed_record_sections import record_section_gaps
 from .signout_scope import SignoutScope
+from .unfinished_reviews import unfinished_reviews_message
 
 _QC_BLOCKING_STATUSES = {"fail"}
 # The recorded relationships whose reading confirms who a sample is: an unrelated person in
@@ -807,12 +807,7 @@ def build_signout_gate_context(
         "unreviewed_findings": [finding.model_dump(mode="json") for finding in unreviewed]
     }
     unreviewed_refusal = {
-        "message": (
-            f"{len(unreviewed)} repeat locus/loci or Paraphase region(s) hold an abnormal call "
-            "without a review: "
-            + "; ".join(unreviewed_finding_names(unreviewed))
-            + ". Review them, or acknowledge with a reason to sign out anyway."
-        ),
+        "message": unfinished_reviews_message(unreviewed),
         **unreviewed_concerns,
     }
 

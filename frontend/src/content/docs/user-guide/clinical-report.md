@@ -125,10 +125,19 @@ stops for eight things:
    checks the folder itself, so a change made just before counts too. The dialog lists the files that
    changed; the signed version keeps them with your reason. A gone folder confirmed as archived needs
    no reason: the signed version says the source files were archived.
-8. **Repeat and Paraphase calls without a review** (no tag, note or classification at the locus or
-   region): a repeat call reading *Pathogenic*, *Premutation*, *Review* or *Not assessed*, a count *Near
-   a boundary*, or a Paraphase call reading *Pathogenic*, *Carrier* or *Review*. Review it, or
-   acknowledge with a reason. A grey-zone call alone does not stop sign-out.
+8. **Unfinished reviews**: finish them, or acknowledge with a reason. The dialog lists each finding
+   with why, and opens its review in a new tab:
+   - a finding still tagged **Review**;
+   - one tagged **Send for validation** without **Validated** or **Validation not confirmed**;
+   - one on the report although its validation did not confirm it;
+   - an abnormal repeat or Paraphase call nobody reviewed (no tag, note or classification): a repeat
+     call reading *Pathogenic*, *Premutation*, *Review* or *Not assessed*, a count *Near a boundary*, or
+     a Paraphase call reading *Pathogenic*, *Carrier* or *Review*;
+   - a NIPT diagnostic candidate nobody assessed (of the mother's alleles, only those ClinVar calls
+     pathogenic).
+
+   A grey-zone repeat call alone does not stop sign-out, nor does a **Review** or **Send for
+   validation** tag on a finding you excluded.
 
 Your acknowledgement covers exactly what its dialog lists. If the concerns change before you click
 **Sign out anyway**, nothing is signed out: the dialog shows the current concerns, says they changed,

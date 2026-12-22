@@ -515,6 +515,12 @@ candidates are `capped`: the report says its lists may be incomplete, the record
 candidates", which gates the sign-out like the other NIPT checks until the panel is narrowed or a
 reason is recorded.
 
+**Assessing the candidates.** `NiptCandidateReviews.tsx` shows under each candidate of the report
+what its small-variant review says and writes it, as the cards of the NIPT page do. The sign-out
+lists the candidates without a review (`unfinished_reviews.py`, REQ-TRACE-016): those of the de novo,
+paternal and recessive views, and of the maternal view only those ClinVar calls pathogenic, because
+that view holds every qualifying allele of the mother.
+
 **The cohort count** (`cohort_count`, as the R validation counts an unannotated allele). An allele
 read off the plasma (a de novo, paternal or maternal candidate, the mother's allele of the recessive
 pairing) counts the assay's plasmas that show it: `other_cfdna_carriers`, plus this plasma when its

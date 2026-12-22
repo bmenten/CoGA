@@ -608,9 +608,10 @@ check, read it.
   REQ-TRACE-017): those in the family's assembly that carry a classification or the Report tag,
   each with its key, classification and label, tags, whether reported, note, who saved it last and
   when, the calls it froze, and whether they still are the family's (`drift`); those whose calls
-  are not (`finding_review_drift`); and each repeat locus and Paraphase region with an abnormal call
-  and no review (`unreviewed_findings`, gate 8). The `repeat_expansions` and `paraphase` sections
-  still freeze every call: a review marks a finding, it removes none.
+  are not (`finding_review_drift`). The `repeat_expansions` and `paraphase` sections still freeze
+  every call: a review marks a finding, it removes none.
+- **Unfinished reviews** (`unreviewed_findings`; REQ-TRACE-016): each finding of the analysis whose
+  review was not finished, with why (gate 8).
 - **Drift and QC:** the drift state (`drift` for the small variants, `structural_drift` for the SVs
   and CNVs), the sample-integrity QC result, and the sequencing QC with the cut-offs it was judged
   against (`sequencing_qc`). The sequencing QC is kept per analysis (`analyses`, keyed as the
@@ -1224,7 +1225,7 @@ is that analysis's own (*One sign-out per analysis*).
 | 5 | Sample-integrity QC | `gate: "sample_qc"` | `acknowledge_qc`, `qc_acknowledgement_reason` |
 | 6 | Incomplete import | `gate: "import_incomplete"` | `acknowledge_import_incomplete`, `import_incomplete_acknowledgement_reason` |
 | 7 | Package folder changed after its import | `gate: "package_source_change"` | `acknowledge_package_source_change`, `package_source_change_acknowledgement_reason` |
-| 8 | Findings without a review | `gate: "unreviewed_findings"` | `acknowledge_unreviewed_findings`, `unreviewed_findings_acknowledgement_reason` |
+| 8 | Unfinished reviews | `gate: "unreviewed_findings"` | `acknowledge_unreviewed_findings`, `unreviewed_findings_acknowledgement_reason` |
 
 The acknowledgements and their reasons, and whether the PGT indications were confirmed
 (`indications_confirmed`), are part of the hashed snapshot and the audit event.
@@ -1434,17 +1435,32 @@ folder's new delivery is refused with a reason. A gone folder a superuser confir
 gone (`archived`) does not gate: the snapshot freezes it, and the family page says the source files
 are archived; a check that finds that folder back otherwise gates again.
 
-**8. Findings without a review** (REQ-TRACE-016). A repeat locus or Paraphase region with an
-abnormal call and no review; a review with a classification, a tag or a note counts.
+**8. Unfinished reviews** (REQ-TRACE-016; `unfinished_reviews.py`). A finding of the analysis whose
+review is not finished, for one or more `reasons`:
+
+| Reason | The finding |
+| --- | --- |
+| `no_review` | A repeat locus or Paraphase region with an abnormal call, or a locked NIPT diagnostic candidate (REQ-NIPT-020), without a review: a classification, a tag or a note makes one |
+| `unreadable` | Repeat or Paraphase calls that could not be read (`key` null) |
+| `to_review` | A small variant, SV/CNV, repeat locus or Paraphase region still tagged *Review* |
+| `awaiting_validation` | One tagged *Send for validation* without *Validated* or *Validation not confirmed* |
+| `validation_not_confirmed` | One tagged *Report* and *Validation not confirmed*: the record would hold a finding the validation did not confirm |
+
+*Excluded* finishes a review, so it closes the tags *Review* and *Send for validation*. A small
+variant's tags are those of its own review and of its compound-het pair's.
 
 - A repeat call is abnormal when its status is `pathogenic`, `premutation`, `review` or
   `not_assessed`, or when one of its counts lies near a boundary (a grey zone alone is not).
 - A Paraphase call is abnormal when its status is `pathogenic`, `carrier` or `review`.
+- The NIPT candidates are those of the de novo, the paternal and the recessive view. The maternal
+  view lists every qualifying allele of the mother, whether or not the fetus inherited it, so only
+  those ClinVar calls pathogenic count.
+- NIPT results that could not be read hold the sign-out at gate 5.
 
-The 409 lists each finding in `unreviewed_findings` (kind, key, gene, and each abnormal member's
-sample and status, with `near_boundary` for a repeat), as the record freezes it. A repeat or
-Paraphase section that could not be read is listed as such (`key` null, `status: "unreadable"`). The
-sign-out dialog lists them before the reason.
+The 409 lists each finding in `unreviewed_findings` (kind, key, gene, reasons, and for a repeat or
+Paraphase finding each abnormal member's sample and status, with `near_boundary` for a repeat), as
+the record freezes it. The sign-out dialog lists them before the reason, each with a link that opens
+its review in a new tab (`UnfinishedReviewList.tsx`).
 
 ### An acknowledgement covers the concerns its dialog showed
 
@@ -1460,7 +1476,7 @@ acknowledgement.
 | Sample QC | its five groups (gate 5) | `qc_concerns_fingerprint` |
 | Incomplete import | `import_incomplete` and `import_unfinished`, each without its `at` (the message names the time; the jobs and datasets say which failure it is) | `import_incomplete_concerns_fingerprint` |
 | Package folder | `package_source_changes`: each change that gates (one per analysis), without `detected_at` (a change found again, as it was, is the same concern; a change the sign-out's own check found has none) | `package_source_change_concerns_fingerprint` |
-| Findings without a review | `unreviewed_findings` | `unreviewed_findings_concerns_fingerprint` |
+| Unfinished reviews | `unreviewed_findings` | `unreviewed_findings_concerns_fingerprint` |
 | PGT indications (gate 3) | `indications`, as listed | `indications_confirmation_fingerprint` |
 
 The sign-out reads the gate again and compares the fingerprint it was sent with:

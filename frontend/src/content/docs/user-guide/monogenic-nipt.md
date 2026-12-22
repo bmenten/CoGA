@@ -56,8 +56,11 @@ its data, reviews and sign-out are its own.
   criteria of the R validation (rare, protein-altering, ClinVar read strictly, from the ClinVar
   release CoGA loads; see the reference): the
   de novo and paternal alleles the fetus inherited, each of the mother's alleles with the probability
-  that the fetus inherited it, and the recessive genes left for further investigation. The sign-out
-  freezes them with the criteria's version. The page's filters stay adjustable, for exploring.
+  that the fetus inherited it, and the recessive genes left for further investigation. Under each
+  candidate stands its **assessment**: tag it there, or click **Assess** for a class or a note. The
+  sign-out asks for a reason when a candidate has none (of the mother's alleles, only those ClinVar
+  calls pathogenic), and freezes the candidates with the criteria's version. The page's filters stay
+  adjustable, for exploring.
 - **Quality checks** come first: the fetal fraction (with the per-site median and the de novo window),
   the **expected fetal reads**, the fetal sex from the father's X alleles and from the chrY coverage,
   **paternity**, the maternal plasma sample, the coverage of the capture targets and why cfDNA calls

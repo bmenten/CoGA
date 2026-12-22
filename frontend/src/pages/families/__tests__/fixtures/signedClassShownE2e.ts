@@ -628,6 +628,7 @@ const SIGNED_SNAPSHOT = {
       key: "GBA",
       gene: "GBA",
       kind: "paraphase",
+      reasons: ["no_review"],
       samples: [
         {
           sample: "PROBAND",
@@ -641,6 +642,7 @@ const SIGNED_SNAPSHOT = {
       key: "HD_HTT",
       gene: "HTT",
       kind: "repeat",
+      reasons: ["no_review"],
       status: "pathogenic",
       samples: [
         {
@@ -1713,6 +1715,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       key: "GBA",
       gene: "GBA",
       kind: "paraphase",
+      reasons: ["no_review"],
       samples: [
         {
           sample: "PROBAND",
@@ -1726,6 +1729,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       key: "HD_HTT",
       gene: "HTT",
       kind: "repeat",
+      reasons: ["no_review"],
       status: "pathogenic",
       samples: [
         {

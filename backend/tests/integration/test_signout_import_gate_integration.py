@@ -34,7 +34,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from backend.tests._signed_record_fixture import module, sequencing_qc
-from backend.tests._signout_dialogs import no_finding_reviews
+from backend.tests._signout_dialogs import stub_no_finding_reviews
 
 pytestmark = pytest.mark.integration
 
@@ -101,7 +101,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
     for builder in (rss, signout_check, signout_queries):
         monkeypatch.setattr(builder, "build_family_metadata_context", _ctx)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
-    monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
+    stub_no_finding_reviews(monkeypatch)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
     monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)

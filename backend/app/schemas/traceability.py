@@ -299,8 +299,7 @@ class ReportSignoutRequest(BaseModel):
 
     Evidence drift, a failing sample-integrity QC, an incomplete import (a family
     package import that partly failed), a package folder that changed or went after its import
-    and an abnormal repeat or Paraphase call without a review must each be explicitly
-    acknowledged, and each
+    and a finding whose review is not finished must each be explicitly acknowledged, and each
     acknowledgement requires a reason and the fingerprint of the concerns it covers: the
     ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
     concerns are no longer those is refused with them as they are now. A record that holds the
@@ -326,7 +325,7 @@ class ReportSignoutRequest(BaseModel):
     package_source_change_concerns_fingerprint: Optional[str] = Field(
         default=None, pattern=_CONCERNS_FINGERPRINT
     )
-    # An abnormal repeat or Paraphase call without a review (REQ-TRACE-016).
+    # A finding whose review is not finished (REQ-TRACE-016).
     acknowledge_unreviewed_findings: bool = False
     unreviewed_findings_acknowledgement_reason: Optional[str] = None
     unreviewed_findings_concerns_fingerprint: Optional[str] = Field(
@@ -381,8 +380,7 @@ class ReportSignoutSummary(BaseModel):
     import_incomplete_job_id: Optional[str] = None
     import_incomplete_acknowledged: Optional[bool] = None
     import_incomplete_acknowledgement_reason: Optional[str] = None
-    # The override of the gate for abnormal repeat and Paraphase calls without a review, and
-    # its reason.
+    # The override of the gate for findings whose review is not finished, and its reason.
     unreviewed_findings_acknowledged: Optional[bool] = None
     unreviewed_findings_acknowledgement_reason: Optional[str] = None
     # Re-verification of the stored content hash against the snapshot, done on detail

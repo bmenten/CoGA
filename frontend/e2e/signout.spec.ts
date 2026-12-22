@@ -18,7 +18,7 @@ async function currentVersion(page: Page): Promise<number> {
 
 /**
  * Wait for whichever comes next after a sign-out attempt: the evidence-drift override
- * dialog, the Sample-QC override dialog, the dialog of findings without a review, or the
+ * dialog, the Sample-QC override dialog, the dialog of unfinished reviews, or the
  * signed version advancing past `before`.
  */
 async function nextStep(page: Page, before: number): Promise<'drift' | 'qc' | 'unreviewed' | 'done'> {
@@ -51,8 +51,8 @@ test('signs out the family report from the browser (with gate handling)', async 
 
   // Each gate is an acknowledge-with-reason dialog. Evidence drift comes first, then the
   // sample-integrity gate — the seeded trio's sparse genotypes leave an asserted
-  // relationship unverifiable — and then the gate of abnormal repeat and Paraphase calls
-  // without a review. Each may be absent on a different seed, so each is handled only when
+  // relationship unverifiable — and then the gate of unfinished reviews, for the abnormal
+  // repeat and Paraphase calls nobody reviewed. Each may be absent on a different seed, so each is handled only when
   // it appears.
   let step = await nextStep(page, before);
   if (step === 'drift') {
@@ -76,7 +76,7 @@ test('signs out the family report from the browser (with gate handling)', async 
   // The seeded trio's abnormal repeat and Paraphase calls have no review (REQ-TRACE-016): the
   // dialog lists them, and the override needs a reason like the others.
   if (step === 'unreviewed') {
-    await expect(page.getByRole('list', { name: 'Findings without a review' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Unfinished reviews' })).toBeVisible();
     await page.locator('#unreviewed-ack-reason').fill('e2e override — seeded repeat and Paraphase calls are not reviewed');
     const overrideButton = page.getByRole('button', { name: /sign out anyway/i });
     await expect(overrideButton).toBeEnabled();

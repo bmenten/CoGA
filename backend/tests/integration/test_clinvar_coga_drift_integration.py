@@ -39,7 +39,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from backend.tests._signed_record_fixture import sequencing_qc
-from backend.tests._signout_dialogs import no_finding_reviews
+from backend.tests._signout_dialogs import stub_no_finding_reviews
 from backend.tests.integration._clinvar_source import (
     StandInNcbi,
     clinvar_file,
@@ -136,7 +136,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
     monkeypatch.setattr(settings, "validated_assemblies", [assembly])
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
-    monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
+    stub_no_finding_reviews(monkeypatch)
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
     user = SimpleNamespace(username="analyst", email="analyst@example.org", id=None, role="supervisor")

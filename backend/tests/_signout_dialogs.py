@@ -16,8 +16,10 @@ from __future__ import annotations
 
 from typing import Any, Awaitable, Callable, Mapping
 
+import pytest
 from fastapi import HTTPException
 
+from backend.app.services import report_signout_service as rss
 from backend.app.services.finding_review_pg import FindingReviews
 from backend.tests._signed_record_fixture import built
 
@@ -111,19 +113,20 @@ async def sign_out_report_through_the_dialogs(
             sent = following
 
 
-def no_finding_reviews(review_rows: Any, sections: Any) -> FindingReviews:
-    """``report_signout_service.finding_reviews_for_record`` for a test whose family holds no
-    repeat or Paraphase call and no review of one: its record holds none, and nothing gates.
+def stub_no_finding_reviews(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sign-out of a family that holds no repeat or Paraphase call, no review of one and no
+    finding whose review is not finished: its record holds none, and nothing gates.
 
     A test that stubs the family's context gets the record's repeat and Paraphase sections as
-    unavailable, which the gate of findings without a review lists as calls that could not be
-    read; a test of another gate stubs that away here."""
-    return built(FindingReviews, {
+    unavailable, which the gate of unfinished reviews lists as calls that could not be read; a
+    test of another gate stubs that away here."""
+    none = built(FindingReviews, {
         "repeat_expansion_reviews": [],
         "paraphase_reviews": [],
         "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
-        "unreviewed_findings": [],
     })
+    monkeypatch.setattr(rss, "finding_reviews_for_record", lambda review_rows, sections: none)
+    monkeypatch.setattr(rss, "unfinished_reviews", lambda reviews, sections: [])
 
 
 class NoEarlierSignout:

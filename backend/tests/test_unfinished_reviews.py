@@ -1,0 +1,258 @@
+"""The findings a sign-out lists because their review is not finished (REQ-TRACE-016): an
+abnormal repeat or Paraphase call and a locked NIPT candidate nobody reviewed, a review still
+tagged Review or sent for validation, and a reported finding whose validation failed."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from backend.app.services.signed_record_sections import RecordSections
+from backend.app.services.signout_reviews import SignoutReviews
+from backend.app.services.unfinished_reviews import (
+    open_tag_reasons,
+    unfinished_reviews,
+    unfinished_reviews_message,
+)
+from backend.tests._finding_calls import (
+    NEAR_BOUNDARY,
+    paraphase_region,
+    paraphase_section,
+    repeat_call,
+    repeat_locus,
+    repeat_section,
+    sections_with,
+)
+from backend.tests._signed_record_fixture import json_of, nipt_section
+
+_HTT = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])
+
+
+def _small(variant_id: str, **fields: Any) -> dict[str, Any]:
+    """A small-variant review row as the sign-out reads it."""
+    return {
+        "variant_id": variant_id,
+        "classification": None,
+        "acmg": None,
+        "tags": [],
+        "note": None,
+        "compound_het_group_id": None,
+        "compound_het_partner_variant_ids": [],
+        "compound_het_classification": None,
+        "compound_het_tags": [],
+        "compound_het_note": None,
+        **fields,
+    }
+
+
+def _finding(**fields: Any) -> dict[str, Any]:
+    return {"classification": None, "tags": [], "note": None, **fields}
+
+
+def _listed(
+    sections: RecordSections | None = None,
+    *,
+    small: list[dict[str, Any]] | None = None,
+    structural: list[dict[str, Any]] | None = None,
+    **findings: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """What the sign-out lists, of a family whose repeats and Paraphase results are the
+    analysis's unless ``findings`` names the kinds that are."""
+    reviews = SignoutReviews(
+        small=small or [], structural=structural or [], findings=findings or {"repeats": {}, "paraphase": {}}
+    )
+    return json_of(unfinished_reviews(reviews, sections or sections_with()))
+
+
+def _reasons(listed: list[dict[str, Any]]) -> dict[tuple[str, str | None], list[str]]:
+    return {(finding["kind"], finding["key"]): finding["reasons"] for finding in listed}
+
+
+@pytest.mark.parametrize(
+    ("tags", "reasons"),
+    [
+        ([], []),
+        (["report", "validated", "acmg_class_5"], []),
+        (["review"], ["to_review"]),
+        # The tag says it is still to look at, whatever else the review holds.
+        (["review", "acmg_class_3"], ["to_review"]),
+        (["send_for_validation"], ["awaiting_validation"]),
+        (["send_for_validation", "validated"], []),
+        # The validation is over; that it failed matters once the finding is on the report.
+        (["send_for_validation", "validation_not_confirmed"], []),
+        (["report", "validation_not_confirmed"], ["validation_not_confirmed"]),
+        (["review", "send_for_validation"], ["to_review", "awaiting_validation"]),
+        # An excluded finding is finished, unless the report holds it all the same.
+        (["excluded", "review", "send_for_validation"], []),
+        (["excluded", "report", "validation_not_confirmed"], ["validation_not_confirmed"]),
+    ],
+)
+def test_which_tags_leave_a_review_unfinished(tags: list[str], reasons: list[str]) -> None:
+    assert open_tag_reasons(tags) == reasons
+
+
+def test_every_kind_of_review_is_read_for_its_open_tags() -> None:
+    listed = _listed(
+        small=[
+            _small("1-100-A-G", tags=["review"]),
+            _small("1-200-C-T", classification="Likely pathogenic", tags=["report"]),
+            # The pair's own tags count for each of its two variants.
+            _small("2-300-G-A", tags=["report"], compound_het_tags=["send_for_validation"]),
+        ],
+        structural=[{"variant_id": "DEL-7", "tags": ["report", "validation_not_confirmed"]}],
+        repeats={"HTT": _finding(classification="pathogenic_expansion", tags=["send_for_validation"])},
+        paraphase={"smn1": _finding(tags=["review"])},
+    )
+    assert _reasons(listed) == {
+        ("paraphase", "smn1"): ["to_review"],
+        ("repeat", "HTT"): ["awaiting_validation"],
+        ("small_variant", "1-100-A-G"): ["to_review"],
+        ("small_variant", "2-300-G-A"): ["awaiting_validation"],
+        ("structural_variant", "DEL-7"): ["validation_not_confirmed"],
+    }
+    assert listed[0] == {
+        "kind": "paraphase", "key": "smn1", "gene": None, "reasons": ["to_review"], "status": None, "samples": []
+    }
+
+
+def test_each_abnormal_call_without_a_review_is_listed() -> None:
+    sections = sections_with(
+        repeat_expansions=repeat_section(
+            # Reviewed (excluded): not listed.
+            _HTT,
+            # A grey zone alone is not abnormal (B12)...
+            repeat_locus("ATXN2", "ATXN2", "intermediate", [repeat_call("PROBAND", "intermediate", [22, 30])]),
+            # ...but a count near a boundary is, whatever its status.
+            repeat_locus("ATXN1", "ATXN1", "normal", [repeat_call("MOTHER", "normal", [30, 34], NEAR_BOUNDARY)]),
+            repeat_locus(
+                "FXS_FMR1",
+                "FMR1",
+                "premutation",
+                [repeat_call("MOTHER", "premutation", [30, 60]), repeat_call("PROBAND", "normal", [29, 30])],
+            ),
+        ),
+        paraphase=paraphase_section(
+            paraphase_region("smn1", {"PROBAND": "carrier", "FATHER": "normal"}),
+            paraphase_region("gba", {"PROBAND": "normal"}),
+        ),
+    )
+    assert _listed(sections, repeats={"HTT": _finding(tags=["excluded"])}, paraphase={}) == [
+        {
+            "kind": "paraphase",
+            "key": "smn1",
+            "gene": "SMN1",
+            "reasons": ["no_review"],
+            "status": None,
+            "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
+        },
+        {
+            "kind": "repeat",
+            "key": "ATXN1",
+            "gene": "ATXN1",
+            "reasons": ["no_review"],
+            "status": "normal",
+            "samples": [{"sample": "MOTHER", "status": "normal", "near_boundary": True}],
+        },
+        {
+            "kind": "repeat",
+            "key": "FXS_FMR1",
+            "gene": "FMR1",
+            "reasons": ["no_review"],
+            "status": "premutation",
+            "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
+        },
+    ]
+
+
+def test_calls_that_could_not_be_read_are_listed_as_such() -> None:
+    unread = {"unavailable": "The calls could not be read."}
+    listed = _listed(sections_with(repeat_expansions=unread, paraphase=unread))
+    assert _reasons(listed) == {("paraphase", None): ["unreadable"], ("repeat", None): ["unreadable"]}
+
+
+def test_a_kind_of_finding_of_another_analysis_adds_nothing() -> None:
+    # A sign-out of an analysis whose calls are not the repeat calls: its reviews hold no such
+    # kind, whatever the section says.
+    unread = sections_with(repeat_expansions={"unavailable": "The repeat-expansion calls could not be read."})
+    assert _listed(unread, paraphase={}) == []
+
+
+def _candidate(variant_id: str, *, gene: str = "CFTR", pathogenic: bool = False) -> dict[str, Any]:
+    [template] = nipt_section()["diagnostic_candidates"]["de_novo"]
+    return {**template, "variant_id": variant_id, "genes": [gene], "clinvar_pathogenic": pathogenic}
+
+
+def _nipt_sections(**views: list[dict[str, Any]]) -> RecordSections:
+    section = nipt_section()
+    empty = {"de_novo": [], "paternal": [], "maternal": [], "recessive_genes": [], "recessive_variants": []}
+    section["diagnostic_candidates"] = {**section["diagnostic_candidates"], **empty, **views}
+    return sections_with(nipt=section)
+
+
+def test_each_locked_nipt_candidate_nobody_reviewed_is_listed_once() -> None:
+    sections = _nipt_sections(
+        de_novo=[_candidate("1-1-A-G"), _candidate("1-2-A-G")],
+        paternal=[_candidate("7-3-A-G", gene="CFTR")],
+        # Every one of the mother's qualifying alleles is a candidate: only ClinVar's count.
+        maternal=[_candidate("7-4-A-G"), _candidate("7-5-A-G", pathogenic=True)],
+        recessive_variants=[_candidate("7-3-A-G"), _candidate("7-6-A-G")],
+    )
+    listed = _listed(
+        sections,
+        small=[
+            _small("1-1-A-G", note="Seen in IGV: an artefact."),
+            # A review of the pair is a review of each of its variants.
+            _small(
+                "7-6-A-G",
+                compound_het_group_id="pair",
+                compound_het_partner_variant_ids=["7-3-A-G"],
+                compound_het_note="Both parents carry one.",
+            ),
+        ],
+    )
+    assert _reasons(listed) == {
+        ("nipt_candidate", "1-2-A-G"): ["no_review"],
+        ("nipt_candidate", "7-3-A-G"): ["no_review"],
+        ("nipt_candidate", "7-5-A-G"): ["no_review"],
+    }
+    assert {finding["gene"] for finding in listed} == {"CFTR"}
+
+
+def test_a_candidate_tagged_review_is_listed_for_its_tag() -> None:
+    listed = _listed(_nipt_sections(de_novo=[_candidate("1-1-A-G")]), small=[_small("1-1-A-G", tags=["review"])])
+    assert _reasons(listed) == {("small_variant", "1-1-A-G"): ["to_review"]}
+
+
+@pytest.mark.parametrize(
+    "nipt",
+    [None, {"unavailable": "The NIPT results could not be read."}, nipt_section(diagnostic_candidates=None)],
+)
+def test_a_record_without_nipt_candidates_lists_none(nipt: dict[str, Any] | None) -> None:
+    # NIPT results that could not be read gate the sign-out as a quality concern.
+    assert _listed(sections_with(nipt=nipt)) == []
+
+
+def test_identical_content_is_listed_identically() -> None:
+    atxn1 = repeat_locus("ATXN1", "ATXN1", "pathogenic", [repeat_call("PROBAND", "pathogenic", [30, 50])])
+    one, two = (sections_with(repeat_expansions=repeat_section(*loci)) for loci in ((_HTT, atxn1), (atxn1, _HTT)))
+    small = [_small("2-1-A-G", tags=["review"]), _small("1-1-A-G", tags=["review"])]
+    assert _listed(one, small=small) == _listed(two, small=small[::-1])
+
+
+def test_the_message_counts_the_findings_by_reason() -> None:
+    reviews = SignoutReviews(
+        small=[
+            _small("1-1-A-G", tags=["review", "send_for_validation"]),
+            _small("1-2-A-G", tags=["review"]),
+            _small("1-3-A-G", tags=["report", "validation_not_confirmed"]),
+        ],
+        structural=[],
+        findings={"repeats": {}},
+    )
+    findings = unfinished_reviews(reviews, sections_with(repeat_expansions=repeat_section(_HTT)))
+    assert unfinished_reviews_message(findings) == (
+        "The review of 4 finding(s) is not finished: 1 without a review, 2 still tagged Review, "
+        "1 sent for validation without an outcome, 1 on the report although the validation did not confirm it. "
+        "Finish them, or acknowledge with a reason to sign out anyway."
+    )

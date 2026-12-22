@@ -201,8 +201,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
 - the reported structural variants and CNVs, with their classification and its condition, CNV criteria,
   tags, note and frozen evidence;
 - the reviews of repeat loci and Paraphase regions that carry a classification or the **Report** tag,
-  each with the calls it froze, and every repeat locus or Paraphase region with an abnormal call and
-  no review;
+  each with the calls it froze;
+- every finding whose review was not finished when the version was signed, with why (*Unfinished
+  reviews*, below);
 - for each reported variant, the class its review shows, as the family page shows it (a class word in
   its text, else its most severe ACMG class tag, else its text), with that text. CoGA works it out
   from the saved review at sign-out. The ACMG classification and the CNV scoring are kept beside it,
@@ -436,7 +437,7 @@ Sign-out stops at each of these, in this order:
 | **Sample QC** | Sample QC failed, or a check that confirms the pedigree or a sample's identity could not run for lack of data: a relationship the pedigree records (parent and child, siblings, a second- or third-degree relative, a relative of unknown degree, two samples recorded as the same individual), a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no relatedness check covers (such as a NIPT parent, or a member whose only recorded relatives are of the third degree or of unknown degree). For a NIPT family, also a failed NIPT quality check: no fetal-fraction estimate, too few expected fetal reads (or a QC gate on the provisional bound QA has not set), fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the scope held more variants than the analysis classifies at once), or NIPT results the record could not read. For a conventional NIPT family, a maternal plasma without a result, a result that rests on provisional bounds, or a record of the conventional NIPT that holds no result (its results could not be read, or no plasma of the analysis holds one). | Acknowledge with a reason (*Sample-integrity QC — acknowledgement required*). |
 | **Incomplete import** | A data import for the family partly failed or stopped part-way, so some of its data is missing or partly written. The pages carry *Import incomplete* (below). | Import what failed again, or acknowledge with a reason (*Incomplete import — acknowledgement required*). |
 | **Package folder changed** | A package folder the family was imported from (one per analysis it was imported for) changed, or is gone, since its import, as the watcher or the sign-out's own check of the folder found. The pages carry *Package folder changed after import* (below). | Import the folder's new delivery with overwrite, or refuse it, or acknowledge with a reason (*Package folder changed after import — acknowledgement required*). A gone folder confirmed as archived needs no reason. |
-| **Findings without a review** | A repeat locus or Paraphase region has an abnormal call and no review (no classification, tag or note): a repeat call that reads *Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*; a Paraphase call that reads *Pathogenic*, *Carrier* or *Review*. A grey-zone repeat call alone does not stop. | Review it, or acknowledge with a reason (*Findings without a review — acknowledgement required*). |
+| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic). A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). |
 
 An acknowledgement and its reason are frozen into the signed version and written to the audit trail.
 So "signed out over a known problem, and why" is part of the permanent record. So is your confirmation
@@ -623,7 +624,7 @@ It shows what the record holds (section 4):
 - each reported structural variant or CNV, with its description, classification and ClinGen CNV
   criteria;
 - the repeat loci and Paraphase regions tagged **Report** (*Reported repeat expansions and Paraphase
-  findings*), and, with the checks, the *Repeat and Paraphase calls without a review*;
+  findings*), and, with the checks, the *Findings whose review was not finished*;
 - as each variant's class, the class its review showed when the version was signed, *Not classified*
   when it showed none, and beside it the ACMG (or CNV) score when that is another class: *VUS - class
   3 (ACMG score: Likely pathogenic - class 4 · 8 pts)*, *Not classified (CNV score: Pathogenic - class

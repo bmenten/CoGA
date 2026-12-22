@@ -959,23 +959,50 @@ describe('the signed report’s wording', () => {
           kind: 'repeat',
           key: 'HD_HTT',
           gene: 'HTT',
+          reasons: ['no_review'],
           status: 'pathogenic',
           samples: [
             { sample: 'PROBAND', status: 'pathogenic', near_boundary: false },
             { sample: 'MOTHER', status: 'intermediate', near_boundary: true },
           ],
         },
-        { kind: 'paraphase', key: 'smn1', gene: null, status: 'no_call', samples: [{ sample: 'PROBAND', status: 'no_call', near_boundary: false }] },
-        { kind: 'paraphase', key: null, gene: null, status: 'unreadable', samples: [] },
+        {
+          kind: 'paraphase',
+          key: 'smn1',
+          gene: null,
+          reasons: ['no_review'],
+          status: 'no_call',
+          samples: [{ sample: 'PROBAND', status: 'no_call', near_boundary: false }],
+        },
+        { kind: 'paraphase', key: null, gene: null, reasons: ['unreadable'], status: 'unreadable', samples: [] },
+        {
+          kind: 'small_variant',
+          key: '1-100-A-G',
+          gene: null,
+          reasons: ['to_review', 'awaiting_validation'],
+          status: null,
+          samples: [],
+        },
+        {
+          kind: 'structural_variant',
+          key: 'DEL-7',
+          gene: null,
+          reasons: ['validation_not_confirmed'],
+          status: null,
+          samples: [],
+        },
+        { kind: 'nipt_candidate', key: '7-200-C-T', gene: 'CFTR', reasons: ['no_review'], status: null, samples: [] },
       ],
     }).findingReviews;
-    const [repeat, paraphase, unreadable] = unreviewed;
-    expect(describeUnreviewedFinding(repeat)).toBe(
-      'HTT (repeat locus): PROBAND pathogenic, MOTHER intermediate (near a boundary)',
-    );
-    // Without a gene, by its key.
-    expect(describeUnreviewedFinding(paraphase)).toBe('smn1 (Paraphase region): PROBAND no call');
-    expect(describeUnreviewedFinding(unreadable)).toBe('The Paraphase region calls could not be read');
+    expect(unreviewed.map(describeUnreviewedFinding)).toEqual([
+      'HTT (repeat locus): PROBAND pathogenic, MOTHER intermediate (near a boundary); not reviewed',
+      // Without a gene, by its key.
+      'smn1 (Paraphase region): PROBAND no call; not reviewed',
+      'The Paraphase region calls could not be read',
+      '1-100-A-G (small variant): still tagged Review; sent for validation, without an outcome',
+      'DEL-7 (structural variant): on the report, although its validation did not confirm it',
+      'CFTR 7-200-C-T (NIPT diagnostic candidate): not reviewed',
+    ]);
   });
 
   it('reads a moved consequence, LoF call and gene missense Z in the drift a version was signed with', () => {

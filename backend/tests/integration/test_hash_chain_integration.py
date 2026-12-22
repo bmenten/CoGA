@@ -34,7 +34,7 @@ from sqlalchemy import text
 
 from backend.app.services import hash_chain
 from backend.tests._signed_record_fixture import quiet_body
-from backend.tests._signout_dialogs import no_finding_reviews
+from backend.tests._signout_dialogs import stub_no_finding_reviews
 from backend.tests.integration._datastores import fresh_family, tamper_behind_the_trigger
 from backend.app.schemas.signed_record import ReportSnapshotBody
 
@@ -655,7 +655,7 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
     monkeypatch.setattr(rss, "build_family_metadata_context", _stub_ctx)
     monkeypatch.setattr(signout_queries, "build_family_metadata_context", _stub_ctx)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
-    monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
+    stub_no_finding_reviews(monkeypatch)
     monkeypatch.setattr(rss, "build_report_snapshot", _stub_snapshot)
 
     async def _run() -> None:

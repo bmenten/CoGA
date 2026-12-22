@@ -3161,7 +3161,14 @@ describe('FamilyReportPage', () => {
             ],
           },
           unreviewed_findings: [
-            { kind: 'paraphase', key: 'smn1', gene: 'SMN1/SMN2', status: 'carrier', samples: [{ sample: 'PROBAND', status: 'carrier', near_boundary: false }] },
+            {
+              kind: 'paraphase',
+              key: 'smn1',
+              gene: 'SMN1/SMN2',
+              reasons: ['no_review'],
+              status: 'carrier',
+              samples: [{ sample: 'PROBAND', status: 'carrier', near_boundary: false }],
+            },
           ],
           acknowledged_drift: true,
           drift_acknowledgement_reason: 'Re-reviewed with the lab.',
@@ -5371,9 +5378,10 @@ describe('FamilyReportPage', () => {
   });
 
 
-  // An abnormal repeat or Paraphase call without a review (REQ-TRACE-016): the dialog lists each
-  // finding, and the sign-out goes on only with a reason and the fingerprint it was shown.
-  describe('when repeat or Paraphase findings have no review', () => {
+  // Findings whose review is not finished (REQ-TRACE-016): the dialog lists each finding with a
+  // link to its review, and the sign-out goes on only with a reason and the fingerprint it was
+  // shown.
+  describe('when the review of some findings is not finished', () => {
     const UNREVIEWED_FINGERPRINT = 'f'.repeat(64);
     const UNREVIEWED_409 = {
       response: {
@@ -5382,13 +5390,14 @@ describe('FamilyReportPage', () => {
           detail: {
             gate: 'unreviewed_findings',
             message:
-              '2 repeat locus/loci or Paraphase region(s) hold an abnormal call without a review: FMR1 (repeat locus): MOTHER intermediate (near a boundary); GBA (Paraphase region): PROBAND review. Review them, or acknowledge with a reason to sign out anyway.',
+              'The review of 2 finding(s) is not finished: 2 without a review. Finish them, or acknowledge with a reason to sign out anyway.',
             unreviewed_findings: [
-              { kind: 'paraphase', key: 'GBA', gene: 'GBA', samples: [{ sample: 'PROBAND', status: 'review' }] },
+              { kind: 'paraphase', key: 'GBA', gene: 'GBA', reasons: ['no_review'], samples: [{ sample: 'PROBAND', status: 'review' }] },
               {
                 kind: 'repeat',
                 key: 'FXS_FMR1',
                 gene: 'FMR1',
+                reasons: ['no_review'],
                 status: 'intermediate',
                 samples: [{ sample: 'MOTHER', status: 'intermediate', near_boundary: true }],
               },
@@ -5412,16 +5421,16 @@ describe('FamilyReportPage', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: /Sign out report/ }));
       const dialog = await screen.findByRole('dialog', {
-        name: /Findings without a review: acknowledgement required/i,
+        name: /Unfinished reviews: acknowledgement required/i,
       });
-      const list = within(dialog).getByRole('list', { name: 'Findings without a review' });
+      const list = within(dialog).getByRole('list', { name: 'Unfinished reviews' });
       expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-        'GBA (Paraphase region): PROBAND review',
-        'FMR1 (repeat locus): MOTHER intermediate (near a boundary)',
+        'GBA (Paraphase region): PROBAND review; not reviewed',
+        'FMR1 (repeat locus): MOTHER intermediate (near a boundary); not reviewed',
       ]);
       const confirm = within(dialog).getByRole('button', { name: /Sign out anyway/ });
       expect(confirm).toBeDisabled();
-      fireEvent.change(within(dialog).getByLabelText(/findings that have no review/), {
+      fireEvent.change(within(dialog).getByLabelText(/signing out with unfinished reviews/), {
         target: { value: `  ${REASON}  ` },
       });
       fireEvent.click(confirm);
@@ -5435,15 +5444,15 @@ describe('FamilyReportPage', () => {
       });
       await waitFor(() =>
         expect(
-          screen.queryByRole('dialog', { name: /Findings without a review: acknowledgement required/i }),
+          screen.queryByRole('dialog', { name: /Unfinished reviews: acknowledgement required/i }),
         ).not.toBeInTheDocument(),
       );
     });
 
     // An acknowledgement covers the findings the dialog listed. When another finding
-    // lost its review meanwhile, the dialog lists them as they are now and asks for the reason
+    // was tagged Review meanwhile, the dialog lists them as they are now and asks for the reason
     // again, then sends the new list's fingerprint.
-    it('lists the findings as they are now when another lost its review after the dialog listed them', async () => {
+    it('lists the findings as they are now when another was tagged Review after the dialog listed them', async () => {
       mockUnsignedFamily();
       const changedFingerprint = 'e'.repeat(64);
       const detail = UNREVIEWED_409.response.data.detail;
@@ -5455,7 +5464,7 @@ describe('FamilyReportPage', () => {
               ...detail,
               unreviewed_findings: [
                 ...detail.unreviewed_findings,
-                { kind: 'repeat', key: 'HD_HTT', gene: 'HTT', samples: [{ sample: 'PROBAND', status: 'pathogenic' }] },
+                { kind: 'small_variant', key: '1-100-A-G', gene: null, reasons: ['to_review'], status: null, samples: [] },
               ],
               concerns_fingerprint: changedFingerprint,
               concerns_changed: true,
@@ -5474,18 +5483,18 @@ describe('FamilyReportPage', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: /Sign out report/ }));
       const dialog = await screen.findByRole('dialog', {
-        name: /Findings without a review: acknowledgement required/i,
+        name: /Unfinished reviews: acknowledgement required/i,
       });
-      const reason = () => within(dialog).getByLabelText(/findings that have no review/);
+      const reason = () => within(dialog).getByLabelText(/signing out with unfinished reviews/);
       fireEvent.change(reason(), { target: { value: REASON } });
       fireEvent.click(within(dialog).getByRole('button', { name: /Sign out anyway/ }));
 
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Nothing was signed out/);
-      const list = within(dialog).getByRole('list', { name: 'Findings without a review' });
+      const list = within(dialog).getByRole('list', { name: 'Unfinished reviews' });
       expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-        'GBA (Paraphase region): PROBAND review',
-        'FMR1 (repeat locus): MOTHER intermediate (near a boundary)',
-        'HTT (repeat locus): PROBAND pathogenic',
+        'GBA (Paraphase region): PROBAND review; not reviewed',
+        'FMR1 (repeat locus): MOTHER intermediate (near a boundary); not reviewed',
+        '1-100-A-G (small variant): still tagged Review',
       ]);
       expect(reason()).toHaveValue('');
       expect(within(dialog).getByRole('button', { name: /Sign out anyway/ })).toBeDisabled();
@@ -5511,7 +5520,7 @@ describe('FamilyReportPage', () => {
           return Promise.reject(UNREVIEWED_409);
         });
         renderPage();
-        const dialogName = /Findings without a review: acknowledgement required/i;
+        const dialogName = /Unfinished reviews: acknowledgement required/i;
 
         fireEvent.click(await screen.findByRole('button', { name: /Sign out report/ }));
         const dialog = await screen.findByRole('dialog', { name: dialogName });
@@ -5523,7 +5532,7 @@ describe('FamilyReportPage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Sign out report/ }));
         const again = await screen.findByRole('dialog', { name: dialogName });
-        expect(within(again).getByLabelText(/findings that have no review/)).toHaveValue('');
+        expect(within(again).getByLabelText(/signing out with unfinished reviews/)).toHaveValue('');
         expect(within(again).getByRole('button', { name: /Sign out anyway/ })).toBeDisabled();
         expect(posts).toHaveLength(2);
         expect(posts[1]).toMatchObject({ acknowledge_unreviewed_findings: false });
@@ -5776,7 +5785,7 @@ describe('FamilyReportPage', () => {
 
       const { result, rerender } = renderHook(
         ({ familyId, analysisType }: { familyId: string; analysisType: string | null }) =>
-          useReportSignOut(familyId, onSigned, { readOnly: false, canSignOut: true, analysisType }),
+          useReportSignOut(familyId, onSigned, { readOnly: false, canSignOut: true, analysisType, recordAnalysis: analysisType }),
         {
           initialProps: { familyId: 'FAM1', analysisType: 'short_read_wgs' as string | null },
           wrapper,

@@ -197,7 +197,7 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
                 await ac.put(f"{family}/repeat-expansions/HD_HTT/review", json={"note": "x", "expected_updated_at": None})
             )
             r["paraphase_save"] = capture(
-                await ac.put(paraphase_review, json={"classification": "carrier", "tags": ["review"], "expected_updated_at": None})
+                await ac.put(paraphase_review, json={"classification": "carrier", "tags": ["secondary_finding"], "expected_updated_at": None})
             )
             r["repeat_table"] = capture(await ac.get(f"{family}/repeat-expansions"))
             r["paraphase_table"] = capture(await ac.get(f"{family}/paraphase"))
@@ -291,8 +291,9 @@ def test_an_abnormal_call_without_a_review_is_acknowledged_with_a_reason(run: di
     # The 53 is grey zone, listed because it lies near the premutation.
     [fmr1] = findings[("repeat", LOCUS)]["samples"]
     assert fmr1 == {"sample": run["sample"], "status": "intermediate", "near_boundary": True}
-    assert "FMR1 (repeat locus)" in detail["message"]
-    assert _detail(run, "gate_no_reason", 422) == "A reason is required to acknowledge findings without a review."
+    assert all(finding["reasons"] == ["no_review"] for finding in findings.values())
+    assert "2 without a review" in detail["message"]
+    assert _detail(run, "gate_no_reason", 422) == "A reason is required to acknowledge findings whose review is not finished."
 
 
 def test_a_review_saves_its_calls_and_refuses_what_it_must(run: dict[str, Any]) -> None:
@@ -310,7 +311,7 @@ def test_a_review_saves_its_calls_and_refuses_what_it_must(run: dict[str, Any]) 
     assert "no_such_tag" in _detail(run, "unknown_tag", 400)
     assert _detail(run, "no_call", 404) == "This family holds no call at that repeat locus"
     gba = ok_json(run, "paraphase_save")
-    assert (gba["classification"], gba["tags"]) == ("carrier", ["review"])
+    assert (gba["classification"], gba["tags"]) == ("carrier", ["secondary_finding"])
 
 
 def test_the_tables_carry_each_review(run: dict[str, Any]) -> None:

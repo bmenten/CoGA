@@ -30,8 +30,8 @@ import {
 import {
   FINDING_DRIFT_WORDS,
   FINDING_NOUN,
-  describeUnreviewedFinding,
 } from './signedReportRecord';
+import UnfinishedReviewList from './UnfinishedReviewList';
 import { describeSignedDrift, describeSignedStructuralDrift } from './signedDriftWording';
 import IndicationsConfirmationDialog, { type ConfirmedIndication } from './IndicationsConfirmationDialog';
 
@@ -220,11 +220,11 @@ const GATE_DIALOG_COPY: Record<AcknowledgedGate['kind'], GateDialogCopy> = {
     reasonLabel: 'Reason for signing out despite the changed package folder (required)',
   },
   unreviewed_findings: {
-    label: 'Findings without a review: acknowledgement required',
-    heading: 'Findings without a review — acknowledgement required',
+    label: 'Unfinished reviews: acknowledgement required',
+    heading: 'Unfinished reviews — acknowledgement required',
     instruction: 'To sign out anyway you must record a reason — it is frozen into the signed record.',
     reasonId: 'unreviewed-ack-reason',
-    reasonLabel: 'Reason for signing out with findings that have no review (required)',
+    reasonLabel: 'Reason for signing out with unfinished reviews (required)',
   },
 };
 
@@ -379,7 +379,7 @@ const parseGateRefusal = (
     return {
       active: {
         kind: 'unreviewed_findings',
-        message: unreviewed.message || 'Some repeat or Paraphase findings have no review.',
+        message: unreviewed.message || 'The review of some findings is not finished.',
         findings: unreviewed.unreviewed_findings ?? [],
         ...shownConcerns(detail),
         vars,
@@ -395,7 +395,11 @@ const parseGateRefusal = (
   };
 };
 
-const GateConcernsBody: React.FC<{ gate: AcknowledgedGate }> = ({ gate }) => {
+const GateConcernsBody: React.FC<{ gate: AcknowledgedGate; familyId: string; analysis: string | null }> = ({
+  gate,
+  familyId,
+  analysis,
+}) => {
   switch (gate.kind) {
     case 'evidence_drift':
       return gate.drifted.length || gate.structuralDrifted.length || gate.findingDrifted.length ? (
@@ -500,25 +504,21 @@ const GateConcernsBody: React.FC<{ gate: AcknowledgedGate }> = ({ gate }) => {
 
     case 'unreviewed_findings':
       return gate.findings.length ? (
-        <ul className="report-drift-list" aria-label="Findings without a review">
-          {gate.findings.map((finding) => (
-            <li key={`${finding.kind}:${finding.key ?? 'unreadable'}`}>
-              {describeUnreviewedFinding(finding)}
-            </li>
-          ))}
-        </ul>
+        <UnfinishedReviewList familyId={familyId} analysis={analysis} findings={gate.findings} />
       ) : null;
   }
 };
 
 const SignOutGateDialog: React.FC<{
   gate: AcknowledgedGate;
+  familyId: string;
+  analysis: string | null;
   reason: string;
   isPending: boolean;
   onReasonChange: (value: string) => void;
   onClose: () => void;
   onSubmit: () => void;
-}> = ({ gate, reason, isPending, onReasonChange, onClose, onSubmit }) => {
+}> = ({ gate, familyId, analysis, reason, isPending, onReasonChange, onClose, onSubmit }) => {
   const copy = GATE_DIALOG_COPY[gate.kind];
   return (
     <ModalDialog
@@ -538,7 +538,7 @@ const SignOutGateDialog: React.FC<{
       ) : null}
       <p className="report-paragraph">{gate.message}</p>
       <p className="report-paragraph">{copy.instruction}</p>
-      <GateConcernsBody gate={gate} />
+      <GateConcernsBody gate={gate} familyId={familyId} analysis={analysis} />
       <label className="report-footer-label" htmlFor={copy.reasonId}>
         {copy.reasonLabel}
       </label>
@@ -576,8 +576,16 @@ export const useReportSignOut = (
   {
     readOnly,
     canSignOut,
-    analysisType = null,
-  }: { readOnly: boolean; canSignOut: boolean; analysisType?: string | null },
+    analysisType,
+    recordAnalysis,
+  }: {
+    readOnly: boolean;
+    canSignOut: boolean;
+    /** The analysis signed out; null for a family signed out whole. */
+    analysisType: string | null;
+    /** The analysis whose record it is: `analysisType`, or the family's only one. */
+    recordAnalysis: string | null;
+  },
 ): ReportSignOut => {
   const queryClient = useQueryClient();
   const [activeGate, setActiveGate] = useState<ActiveSignOutGate | null>(null);
@@ -709,7 +717,7 @@ export const useReportSignOut = (
     signOut: handleSignOut,
     isPending: signOut.isPending,
     error: signOutError,
-    dialogs: !activeGate ? null : activeGate.kind === 'pgt_indications_confirmation' ? (
+    dialogs: !activeGate || !familyId ? null : activeGate.kind === 'pgt_indications_confirmation' ? (
       <IndicationsConfirmationDialog
         indications={activeGate.indications}
         message={activeGate.message}
@@ -723,6 +731,8 @@ export const useReportSignOut = (
       <SignOutGateDialog
         key={activeGate.kind}
         gate={activeGate}
+        familyId={familyId}
+        analysis={recordAnalysis}
         reason={gateReason}
         isPending={signOut.isPending}
         onReasonChange={setGateReason}

@@ -315,6 +315,7 @@ const SNAPSHOT: ReportSnapshot = {
       kind: 'repeat',
       key: 'FMR1',
       gene: 'FMR1',
+      reasons: ['no_review'],
       status: 'intermediate',
       samples: [{ sample: 'MOTHER', status: 'intermediate', near_boundary: true }],
     },

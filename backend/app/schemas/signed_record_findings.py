@@ -19,6 +19,9 @@ from .signed_record_base import Number, SnapshotModel
 from .tracks import RepeatCountUnitWarningOut, RepeatStatus
 
 FindingKind = Literal["repeat", "paraphase"]
+# The findings a sign-out lists as not finished, and why (``services/unfinished_reviews.py``).
+UnfinishedKind = Literal["small_variant", "structural_variant", "repeat", "paraphase", "nipt_candidate"]
+UnfinishedReason = Literal["no_review", "unreadable", "to_review", "awaiting_validation", "validation_not_confirmed"]
 
 
 # --- Repeat expansions ---------------------------------------------------------------------
@@ -233,11 +236,14 @@ class SnapshotUnreviewedSample(SnapshotModel):
 
 
 class SnapshotUnreviewedFinding(SnapshotModel):
-    """A repeat locus or Paraphase region with an abnormal call and no review (gate 7), or a
-    section whose calls could not be read (``status`` ``unreadable``, no key)."""
+    """A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a
+    repeat locus or a Paraphase region (none: the calls of its kind could not be read). An
+    abnormal repeat or Paraphase call without a review names the members it is of, and a repeat
+    its locus's ``status``."""
 
-    kind: FindingKind
+    kind: UnfinishedKind
     key: Optional[str]
     gene: Optional[str]
+    reasons: List[UnfinishedReason]
     status: Optional[str]
     samples: List[SnapshotUnreviewedSample]
