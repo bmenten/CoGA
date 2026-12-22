@@ -93,8 +93,8 @@ stops for eight things:
 3. **The PGT indications**, in a family whose record holds the PGT embryo calls. An indication without
    a region of interest or without an inheritance model the haplotypes trace, or a family without an
    indication, cannot be signed out: complete it on the family page first. Otherwise the dialog lists
-   each indication with its region, model and members' statuses, and you confirm that these are
-   exactly the indications of the request: CoGA cannot know whether one is missing. **Confirm and sign
+   each indication with its region, model, what it states of a donor where the calls read it, and its members' statuses, and you
+   confirm that these are exactly the indications of the request: CoGA cannot know whether one is missing. **Confirm and sign
    out** goes on; the signed version records that you confirmed them.
 4. **Evidence drift** of a small variant, a structural variant or a CNV, including a reported variant
    never saved through **ACMG classify** or **ACMG (CNV)** (its evidence cannot be checked), and of a

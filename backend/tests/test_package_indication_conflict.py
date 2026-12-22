@@ -5,10 +5,11 @@ As a member's known values (the owner's decision of 2026-11-20), a family that h
 analysis and an indication with a region keeps its indications, and a package gives them only to a
 family without. A package whose indication states otherwise is refused before anything is written
 (the owner's decision of 2026-12-21), in the delivery's check and in the registration: a region of
-interest that resolves to another locus, another inheritance model, a member's status, carrier
-status or role that the indication states or its model derives otherwise, or an indication the
-family does not hold. What the package does not state is not compared, so a package of a new cycle
-that lists new embryos imports. All values are synthetic.
+interest that resolves to another locus, another inheritance model, a donor without the disorder, a
+member's status, carrier status or role that the indication states or its model derives otherwise,
+or an indication the family does not hold. What the package does not state is not compared, so a
+package of a new cycle that lists new embryos imports; the check names a donor the family states and
+the package does not. All values are synthetic.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyIndicationMemberOut, FamilyIndicationOut, FamilyRegionOfInterestOut
+from backend.app.schemas.families import ClearDonor
 from backend.app.services import family_package_members, family_package_roi
 from backend.app.services.family_package_common import (
     ManifestIndication,
@@ -90,8 +92,10 @@ def family(monkeypatch: pytest.MonkeyPatch) -> _Family:
     return state
 
 
-def _ped_member(iid: str, *, pid: str = "0", mid: str = "0", sex: str = "1") -> PedMember:
-    return PedMember(family_id="F1", iid=iid, pid=pid, mid=mid, sex=sex, phen="0", line_no=1, clinical_status="unknown")
+def _ped_member(iid: str, *, pid: str = "0", mid: str = "0", sex: str = "1", role: str | None = None) -> PedMember:
+    return PedMember(
+        family_id="F1", iid=iid, pid=pid, mid=mid, sex=sex, phen="0", line_no=1, clinical_status="unknown", role_hint=role
+    )
 
 
 _MEMBERS = [
@@ -99,12 +103,12 @@ _MEMBERS = [
     _ped_member("MOTHER", sex="2"),
     _ped_member("PROBAND", pid="FATHER", mid="MOTHER", sex="2"),
     _ped_member("SIB", pid="FATHER", mid="MOTHER"),
-    _ped_member("EMB1", pid="FATHER", mid="MOTHER"),
+    _ped_member("EMB1", pid="FATHER", mid="MOTHER", role="embryo"),
 ]
 
 
-def _bundle(*indications: ManifestIndication) -> Any:
-    ped = ParsedPed(family_ids=["F1"], members=_MEMBERS, sample_ids=[member.iid for member in _MEMBERS], text="")
+def _bundle(*indications: ManifestIndication, members: list[PedMember] = _MEMBERS) -> Any:
+    ped = ParsedPed(family_ids=["F1"], members=members, sample_ids=[member.iid for member in members], text="")
     return SimpleNamespace(manifest=PackageManifest(analysis_type="pgt", indications=list(indications)), ped=ped)
 
 
@@ -155,6 +159,17 @@ def test_a_package_that_states_another_indication_is_refused(family: _Family) ->
     assert another_index is not None
     assert "SIB affected, the family's unknown" in another_index
     assert "SIB an index, the family's no role" in another_index
+    # A donor without the disorder: the family's calls would not read it.
+    xlr = ManifestIndication(roi="GENEA", inheritance_model="XLR", clear_donor="egg")
+    assert "the egg donor without the disorder, the family's none" in (_conflict(xlr) or "")
+    family.indications[0].inheritance_model = "XLR"
+    family.indications[0].clear_donor = "sperm"
+    assert "the egg donor without the disorder, the family's sperm" in (_conflict(xlr) or "")
+    family.indications[0].clear_donor = "egg"
+    assert _conflict(xlr) is None
+    # The package states none: that is not compared.
+    assert _conflict(xlr.model_copy(update={"clear_donor": None})) is None
+    family.indications = _Family().indications
     # An indication the family does not hold.
     assert "an indication 2, which the family does not hold" in (_conflict(_SAME, ManifestIndication(roi="GENEA")) or "")
 
@@ -176,6 +191,56 @@ def test_the_delivery_check_says_what_the_import_does_with_a_region_it_does_not_
     assert "keeps its indications and their regions of interest" in warning()
     family.others = ()
     assert "gives the indication no region of interest" in warning()
+
+
+def test_the_delivery_check_and_the_import_name_a_donor_the_family_states_and_the_package_does_not(family: _Family) -> None:
+    # The family keeps its indications, so its calls read the donor of an earlier cycle for this one's
+    # embryos too.
+    def named(*donors: ClearDonor | None, members: list[PedMember] = _MEMBERS) -> list[str]:
+        stated = [ManifestIndication(roi="GENEA", inheritance_model="XLR", clear_donor=donor) for donor in donors]
+        bundle = _bundle(*stated, members=members)
+        ahead = asyncio.run(
+            family_package_roi.manifest_indication_issues(None, bundle=bundle, project_id="p1", family_id="F1")  # type: ignore[arg-type]
+        )
+        # The import's result says the same, and it writes no indication.
+        context: Any = SimpleNamespace(family_uuid="fam-uuid", family_id="F1")
+        applied = asyncio.run(
+            family_package_roi._apply_manifest_indications(
+                None, bundle=bundle, context=context, actor="user", actor_id=None, keep_family_roi=True  # type: ignore[arg-type]
+            )
+        )
+        assert applied == ahead
+        assert {issue.code for issue in ahead} <= {family_package_roi.MANIFEST_CLEAR_DONOR_KEPT}
+        return [issue.message for issue in ahead]
+
+    first = family.indications[0]
+    assert named(None) == []
+    first.inheritance_model, first.clear_donor = "XLR", "egg"
+    assert named("egg") == []
+    assert named(None) == [
+        "The family's indication 1 (GENEA) states that the egg donor is not a carrier, which the package does not "
+        "state. The family keeps its indications, so the calls read it for this package's embryos too: change the "
+        "indication on the family page if they have another donor."
+    ]
+    # The family keeps an indication the package does not name, and all of them where it names none.
+    family.indications.append(first.model_copy(update={"position": 2, "label": "GENEB", "clear_donor": "sperm"}))
+    [second] = named("egg")
+    assert second.startswith("The family's indication 2 (GENEB) states that the sperm donor is unaffected, ")
+    assert len(named()) == 2
+    # No embryo reads it.
+    assert named(None, members=[member for member in _MEMBERS if member.role_hint != "embryo"]) == []
+
+
+def test_a_family_that_takes_the_packages_indications_keeps_no_donor_of_its_own(family: _Family) -> None:
+    family.others = ()
+    family.indications[0].inheritance_model, family.indications[0].clear_donor = "XLR", "egg"
+    bundle = _bundle(ManifestIndication(roi="GENEA", inheritance_model="XLR"))
+    assert (
+        asyncio.run(
+            family_package_roi.manifest_indication_issues(None, bundle=bundle, project_id="p1", family_id="F1")  # type: ignore[arg-type]
+        )
+        == []
+    )
 
 
 def test_the_delivery_check_names_an_indication_of_the_family_s_the_import_removes(family: _Family) -> None:

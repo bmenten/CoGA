@@ -560,7 +560,8 @@ def _stored_block(sample_uuid: str, chrom: str, start: int, end: int) -> dict[st
     return {"sample_uuid": sample_uuid, "chr": chrom, "start": start, "end": end, "hap1": "0", "hap2": "1", "ps": None}
 
 
-# GRCh38: one block inside PAR1, one past it, one reaching into PAR2, one on an autosome.
+# GRCh38: one block inside PAR1, one past it, one reaching into PAR2 (from 155,701,383), which is
+# served cut there, and one on an autosome.
 _STORED_BLOCKS = [
     _stored_block("u-son", "X", 500_000, 650_000),
     _stored_block("u-son", "X", 3_000_000, 40_000_000),
@@ -570,7 +571,8 @@ _STORED_BLOCKS = [
 _ONE_COPY = {
     ("SON", "X", 500_000): False,
     ("SON", "X", 3_000_000): True,
-    ("SON", "X", 150_000_000): False,
+    ("SON", "X", 150_000_000): True,
+    ("SON", "X", 155_701_383): False,
     ("DAD", "7", 1): False,
 }
 
@@ -653,7 +655,8 @@ async def test_t2t_marks_one_copy_by_its_own_pars(monkeypatch: pytest.MonkeyPatc
         ("SON", "X", 2_394_411): True,
         ("SON", "X", 2_394_410): False,
         ("SON", "X", 100_000_000): True,
-        ("SON", "X", 153_925_834): False,
+        ("SON", "X", 153_925_834): True,
+        ("SON", "X", 153_925_835): False,
     }
     # On GRCh38 the first two lie in its PAR1 (to 2,781,479).
     assert marks["GRCh38"][("SON", "X", 2_394_411)] is False

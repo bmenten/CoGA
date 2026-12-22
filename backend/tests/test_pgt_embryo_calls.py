@@ -112,7 +112,7 @@ def _assert_answers(samples: list[dict[str, Any]], members: list[dict[str, Any]]
 
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_the_backend_answers_each_parity_case_as_the_browser_does(case: dict[str, Any]) -> None:
-    _assert_answers(case["samples"], case["members"], case)
+    _assert_answers(case["samples"], calls.with_clear_donor(case["members"], case.get("clear_donor")), case)
 
 
 def _indication_members(case: dict[str, Any], indication: dict[str, Any]) -> list[dict[str, Any]]:
