@@ -271,8 +271,9 @@ def test_the_gnomad_datasets_pm2_reads_are_the_ones_the_import_names() -> None:
 
 
 def test_the_dialogs_cnv_tables_are_the_ones_written_from_the_servers_catalogue() -> None:
-    # Codes, sections, labels, default points, ranges, shared maxima and class labels: the file
-    # the dialog and the signed view read is the generator's output, to the byte.
+    # Codes, sections, labels, default points, ranges, the rows of which one applies, the shared
+    # maximum and class labels: the file the dialog and the signed view read is the generator's
+    # output, to the byte.
     spec = importlib.util.spec_from_file_location("generate_cnv_criteria", CNV_GENERATOR)
     assert spec is not None and spec.loader is not None
     generator = importlib.util.module_from_spec(spec)

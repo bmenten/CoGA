@@ -336,7 +336,6 @@ describe('CnvAcmgClassificationModal', () => {
     const save = screen.getByRole('button', { name: /save classification/i });
     // The section says what its criteria share.
     expect(screen.getByText('4A–4C count at most +0.90 together.')).toBeInTheDocument();
-    expect(screen.getByText('4F–4H count at most +0.45 together.')).toBeInTheDocument();
 
     // Two de novo rows of 0.45 each are the maximum, and can be saved.
     await userEvent.click(criterionBox('4A'));
@@ -363,12 +362,96 @@ describe('CnvAcmgClassificationModal', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(save).toBeEnabled();
     expect(save).not.toHaveAttribute('title');
+  });
 
-    // The segregation rows are fixed: 5–6 and 7 or more together pass their 0.45.
-    await userEvent.click(criterionBox('4G'));
-    await userEvent.click(criterionBox('4H'));
-    expect(screen.getByRole('alert')).toHaveTextContent('4F–4H count at most +0.45 together');
+  it('does not save two rows of which one applies', async () => {
+    let saved: StructuralVariantReviewSavePayload | undefined;
+    const onSave = vi.fn(async (payload: StructuralVariantReviewSavePayload) => {
+      saved = payload;
+    });
+    // A 30-gene deletion opens with 1A and the 3B of its gene count ticked.
+    render(<CnvAcmgClassificationModal variant={{ ...variant, gene_count: 30 }} onClose={vi.fn()} onSave={onSave} />);
+    const save = screen.getByRole('button', { name: /save classification/i });
+    // Each section says of which of its rows one applies.
+    expect(screen.getByText('Only one of 1A and 1B applies.')).toBeInTheDocument();
+    expect(screen.getByText('Only one of 3A–3C applies.')).toBeInTheDocument();
+    expect(screen.getByText('Only one of 4F–4H applies.')).toBeInTheDocument();
+    expect(criterionBox('1A')).toBeChecked();
+    expect(criterionBox('3B')).toBeChecked();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+
+    // The evaluator ticks 3C beside the 3B the dialog ticked: +1.35 and Pathogenic, where the
+    // gene count gives +0.90. The dialog says so beside Save, which names the reason, and does
+    // not save; it unticks neither row itself.
+    await userEvent.click(criterionBox('3C'));
+    expect(screen.getByText('+1.35 pts')).toBeInTheDocument();
+    const oneTier = 'Only one of 3A–3C applies: leave one ticked before you save.';
+    expect(screen.getByRole('alert')).toHaveTextContent(oneTier);
     expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(oneTier);
+    fireEvent.click(save);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(criterionBox('3B')).toBeChecked();
+    expect(criterionBox('3C')).toBeChecked();
+
+    // Unticking one of the two clears it.
+    await userEvent.click(criterionBox('3B'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+    expect(save).not.toHaveAttribute('title');
+
+    // Both answers of section 1, and two segregation tiers (4F with 4G is the 0.45 the tables
+    // print for the segregations, and still two tiers of one count): each is named.
+    await userEvent.click(criterionBox('1B'));
+    const oneAnswer = 'Only one of 1A and 1B applies: leave one ticked before you save.';
+    expect(screen.getByRole('alert')).toHaveTextContent(oneAnswer);
+    await userEvent.click(criterionBox('4F'));
+    expect(screen.getByRole('alert')).toHaveTextContent(oneAnswer);
+    await userEvent.click(criterionBox('4G'));
+    const both = `${oneAnswer} Only one of 4F–4H applies: leave one ticked before you save.`;
+    expect(screen.getByRole('alert')).toHaveTextContent(both);
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(both);
+
+    // One row left of each group: the save goes out with those rows accepted.
+    await userEvent.click(criterionBox('1A'));
+    await userEvent.click(criterionBox('4F'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(save);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const accepted = (saved?.cnv_acmg?.criteria ?? []).filter((criterion) => criterion.accepted);
+    expect(accepted.map((criterion) => criterion.code)).toEqual(['1B', '3C', '4G']);
+    expect(saved?.cnv_acmg?.point_total).toBe(0.6);
+  });
+
+  it('does not save two rows of which one applies of a gain either', async () => {
+    const onSave = vi.fn(async () => undefined);
+    // A 40-gene duplication opens as a gain with the 3B of its gene count (35–49) ticked.
+    render(
+      <CnvAcmgClassificationModal
+        variant={{ ...variant, type: 'DUP', gene_count: 40 }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    expect(screen.getByRole('combobox')).toHaveValue('gain');
+    expect(criterionBox('3B')).toBeChecked();
+    const save = screen.getByRole('button', { name: /save classification/i });
+    expect(save).toBeEnabled();
+
+    await userEvent.click(criterionBox('3A'));
+    const reason = 'Only one of 3A–3C applies: leave one ticked before you save.';
+    expect(screen.getByRole('alert')).toHaveTextContent(reason);
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(reason);
+    fireEvent.click(save);
+    expect(onSave).not.toHaveBeenCalled();
+
+    // The loss's rows are its own set: nothing there is broken by what was ticked as a gain.
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'loss');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
   });
 
   it('replaces the review’s ACMG class tags with the class it saves, keeping its other tags', async () => {

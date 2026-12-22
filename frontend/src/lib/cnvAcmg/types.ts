@@ -13,6 +13,21 @@ export interface CnvCriterionDef {
   maxPoints: number;
 }
 
+/**
+ * A rule the accepted rows of one group keep together: one row of them applies, or their points
+ * stay within the maximum they share. The server refuses a save that breaks one
+ * (cnv_acmg_points.ONE_OF_GROUPS, GROUP_MAXIMA).
+ */
+export interface CnvGroupRule {
+  codes: string[];
+  /** How the rule reads in its section: "4A–4C count at most +0.90 together". */
+  text: string;
+  /** What the evaluator does about accepted rows that break it: "leave one ticked". */
+  remedy: string;
+  /** Whether so many accepted rows of the group, counting for `points` together, keep it. */
+  allows: (rows: number, points: number) => boolean;
+}
+
 export interface CnvSuggestion {
   code: string;
   points: number;

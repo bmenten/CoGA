@@ -6,9 +6,9 @@ a (possibly signed) point value, the points sum, and the total maps onto the fiv
 classes. Unlike sequence-variant ACMG, the evidence sections and point weights
 differ between losses and gains, and within-criterion the evaluator may choose a
 value inside a suggested range, so the server keeps each submitted value within the
-criterion's allowed range, to two decimals, refuses criteria that pass the maximum they
-share and recomputes the total: a persisted classification never trusts a client-supplied
-total.
+criterion's allowed range, to two decimals, refuses two rows of which one applies and
+criteria that pass the maximum they share, and recomputes the total: a persisted
+classification never trusts a client-supplied total.
 
 This module is the one catalogue. The dialog's tables
 (``frontend/src/lib/cnvAcmg/criteria.generated.ts``) are written from it by
@@ -121,13 +121,22 @@ _CASES_AND_INHERITANCE: dict[str, dict] = {
 CNV_LOSS_CRITERIA: dict[str, dict] = {**_LOSS_CONTENT, **_CASES_AND_INHERITANCE}
 CNV_GAIN_CRITERIA: dict[str, dict] = {**_GAIN_CONTENT, **_CASES_AND_INHERITANCE}
 
-# The maximum the tables print once for several rows of one kind of evidence (the de novo
-# occurrences, the segregations): together those rows count at most it. The dialog does not
-# save over one; a save over one is refused (:func:`groups_over_maximum`).
-GROUP_MAXIMA: tuple[tuple[tuple[str, ...], float], ...] = (
-    (("4A", "4B", "4C"), 0.90),
-    (("4F", "4G", "4H"), 0.45),
+# The rows of which one applies: the two answers to one question (1A, 1B) and the tiers of one
+# count (the genes of section 3, the segregations of 4F to 4H). Two of them accepted would
+# count one observation twice: 3B beside 3C scores 1.35 where the tables give 0.90. The dialog
+# does not save two rows of a group; such a save is refused (:func:`one_of_rows_applied`).
+ONE_OF_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("1A", "1B"),
+    ("3A", "3B", "3C"),
+    ("4F", "4G", "4H"),
 )
+
+# The maximum the tables print once for several rows of one kind of evidence: together the
+# rows of the de novo occurrences count at most it. The dialog does not save over one; a save
+# over one is refused (:func:`groups_over_maximum`). The maximum the tables print for the
+# segregations (0.45) is the points of their highest tier, 4H, and one of 4F to 4H applies: no
+# save passes it.
+GROUP_MAXIMA: tuple[tuple[tuple[str, ...], float], ...] = ((("4A", "4B", "4C"), 0.90),)
 
 VALID_KINDS = frozenset({"loss", "gain"})
 
@@ -175,6 +184,14 @@ def class_key_for_points(points: float) -> str:
     return "cnv_class_1"
 
 
+def one_of_rows_applied(codes: Iterable[str]) -> list[tuple[str, ...]]:
+    """Per group of ``ONE_OF_GROUPS`` of which more than one row is among ``codes`` (the
+    accepted ones), those rows, in the table's order."""
+    applied = set(codes)
+    together = (tuple(code for code in group if code in applied) for group in ONE_OF_GROUPS)
+    return [rows for rows in together if len(rows) > 1]
+
+
 def groups_over_maximum(accepted: Collection[tuple[str, float]]) -> list[tuple[tuple[str, ...], float]]:
     """The groups of ``GROUP_MAXIMA`` whose accepted criteria, given as ``(code, points)``,
     together score more than the group's maximum, in the table's order. Compared to two
@@ -194,8 +211,8 @@ def compute_classification(
 
     Each item is a mapping with at least ``code``, ``points`` and ``accepted``.
     Points are clamped to each criterion's allowed range before summing. Every item
-    counts, so the caller passes each criterion once, and within the maxima several
-    criteria share (a save is checked so in
+    counts, so the caller passes each criterion once, one row of those of which one
+    applies, and within the maxima several criteria share (a save is checked so in
     ``structural_variant_review_pg._normalize_cnv_acmg_payload``).
     """
 
