@@ -97,7 +97,15 @@ describe('AcmgClassificationModal', () => {
       earlier_classifications: earlierClassifications(
         earlierClassification({
           criteria: [
-            { code: 'PS3', strength: 'moderate', accepted: true, evidence: 'Assay.', auto_suggested: false },
+            {
+              code: 'PS3',
+              strength: 'moderate',
+              accepted: true,
+              evidence: 'Assay.',
+              auto_suggested: false,
+              note: 'Reduced current.',
+              pmids: ['12345678'],
+            },
             { code: 'PP1', strength: 'strong', accepted: true, evidence: null, auto_suggested: false },
           ],
         }),
@@ -115,11 +123,24 @@ describe('AcmgClassificationModal', () => {
     await userEvent.click(ps3);
     // PVS1 + PM2 + PS3 at moderate: 11 points, pathogenic, where the other review says class 4.
     await userEvent.type(screen.getByLabelText(/Why does it differ/), 'Null variant.');
+    // It rests on what the other review rested it on, which the analyst may add to.
+    await userEvent.type(screen.getByRole('textbox', { name: 'Note for PS3' }), ' Seen again.');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Publications for PS3' }), ' 23456789');
+    await userEvent.type(screen.getByRole('combobox', { name: /^Condition/ }), 'Synthetic disorder 1');
     await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
 
     const payload = vi.mocked(onSave).mock.calls[0][0];
     expect(payload.classification).toBe('Pathogenic - class 5');
     expect(payload.class_difference_reason).toBe('Null variant.');
+    expect(payload.classified_for).toEqual({
+      condition: 'Synthetic disorder 1',
+      condition_id: null,
+      inheritance: null,
+    });
+    expect(payload.acmg?.criteria.find((criterion) => criterion.code === 'PS3')).toMatchObject({
+      note: 'Reduced current. Seen again.',
+      pmids: ['12345678', '23456789'],
+    });
     const saved = Object.fromEntries(payload.acmg!.criteria.map((criterion) => [criterion.code, criterion]));
     expect(saved.PS3).toMatchObject({ accepted: true, strength: 'moderate', evidence: 'Assay.' });
     expect(saved.PP1?.accepted ?? false).toBe(false);
@@ -179,7 +200,7 @@ describe('AcmgClassificationModal', () => {
   it('says the gene profile failed, and does not read PVS1 as an unconfirmed mechanism', async () => {
     let profileRequests = 0;
     mockedGet.mockImplementation((url: string) => {
-      if (url.includes('/hpo')) return Promise.resolve({ data: [] });
+      if (url.includes('/hpo') || url === '/genes/disease-links') return Promise.resolve({ data: [] });
       profileRequests += 1;
       return profileRequests === 1
         ? Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }))
@@ -495,7 +516,7 @@ describe('AcmgClassificationModal', () => {
     );
     const user = userEvent.setup();
 
-    await screen.findByText('PM2');
+    await screen.findByRole('checkbox', { name: /^PM2/ });
     await waitFor(() => expect(screen.getByText('VUS - class 3')).toBeInTheDocument());
     expect(screen.getByText('Cold VUS')).toBeInTheDocument();
 

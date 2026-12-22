@@ -17,6 +17,9 @@ It refers to exactly one signed version: the one it rests on.
   scoring, gives another class, that score stands beside it: *VUS - class 3 (ACMG score: Likely
   pathogenic - class 4 · 8 pts)*. A structural variant whose review shows no class reads *Not
   classified*, even with a CNV score.
+- The **condition** the class is given for, with its inheritance. A class 4 or 5 without one shows a
+  warning: name the condition in the variant's classification before the analysis is signed.
+- Each **criterion** behind the class with its note and its publications, as links to PubMed.
 - The **repeat expansions and Paraphase findings** marked **Report**: gene and disease, every member's
   call with CoGA's status, your classification and note, and the marks *differs from CoGA's status* and
   *Changed since review* where they apply. Without any, the section says so.
@@ -202,7 +205,8 @@ record: *Signed version N — signed out by … on …*, with its report code an
 was signed:
 
 - each reported variant's description, classification, criteria, evidence and note. The class is the
-  one its review showed when you signed, with the ACMG or CNV score beside it as on the live report;
+  one its review showed when you signed, with the ACMG or CNV score beside it as on the live report,
+  and the condition it was given for;
 - in a PGT family, the embryo calls (*PGT embryo results*, with each call's QC verdict and the
   thresholds);
 - in a monogenic NIPT family, the pregnancy's NIPT results (*NIPT results*), with the

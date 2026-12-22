@@ -23,13 +23,14 @@ _DAY = datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc)
 P, LP, VUS = "Pathogenic - class 5", "Likely pathogenic - class 4", "VUS - class 3"
 # One insertion, as two VCFs write it, and another variant.
 INSERTION, INSERTION_LONGER, SNV = "1-100-A-AT", "1-100-AC-ATC", "1-200-C-T"
+CONDITION = {"condition": "Synthetic disorder 1", "condition_id": "MONDO:0000001", "inheritance": "AD"}
 
 
 def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypatch) -> None:
     from sqlalchemy import text
 
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.schemas import SmallVariantReviewUpdate
+    from backend.app.schemas import ClassifiedFor, SmallVariantReviewUpdate
     from backend.app.services import small_variant_review_pg as reviews
     from backend.app.services.analysis_scope import AnalysisScope
     from backend.app.services.clickhouse_variant_ids import record_alleles
@@ -83,15 +84,18 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
             stamp = _DAY + timedelta(days=day)
             return await one(
                 "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, tags, tag_metadata, "
-                "note, note_updated_by, note_updated_at, acmg, acmg_point_total, acmg_class, updated_by, updated_at) "
+                "note, note_updated_by, note_updated_at, acmg, acmg_point_total, acmg_class, classified_for, "
+                "updated_by, updated_at) "
                 "VALUES (CAST(:f AS uuid), :a, :v, :alleles, CAST(:t AS jsonb), CAST(:m AS jsonb), CAST(:note AS text), "
-                ":note_by, :note_at, CAST(:acmg AS jsonb), :points, :acmg_class, 'reviewer', :at) RETURNING id::text",
+                ":note_by, :note_at, CAST(:acmg AS jsonb), :points, :acmg_class, CAST(:for AS jsonb), "
+                "'reviewer', :at) RETURNING id::text",
                 f=family_uuid, a=analysis, v=variant_id, alleles=record_alleles(variant_id), t=json.dumps(tags),
                 m=json.dumps({tags[0]: {"updated_by": "reviewer", "updated_at": stamp.isoformat()}}),
                 note=values.get("note"), note_by="reviewer" if "note" in values else None,
                 note_at=stamp if "note" in values else None, acmg=json.dumps(values["acmg"]) if "acmg" in values else None,
                 points=values.get("points"), acmg_class=class_tag if "acmg" in values else None,
                 at=stamp + timedelta(days=30),
+                **{"for": json.dumps(values["classified_for"]) if "classified_for" in values else None},
             )
 
         async def sign(family_uuid: str, label: str, version: int, analysis: str, variant_id: str, shown: str) -> None:
@@ -122,8 +126,14 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
 
         criteria = {
             "criteria": [
-                {"code": "PS3", "strength": "strong", "accepted": True, "evidence": "Assay of the lab."},
-                {"code": "PM2", "strength": "supporting", "accepted": False, "evidence": None},
+                {
+                    "code": "PS3", "strength": "strong", "accepted": True, "evidence": "Assay of the lab.",
+                    "note": "Two assays agree.", "pmids": ["12345678"],
+                },
+                {
+                    "code": "PM2", "strength": "supporting", "accepted": False, "evidence": None,
+                    "note": None, "pmids": [],
+                },
             ],
             "point_total": 7,
             "classification": "acmg_class_4",
@@ -133,7 +143,8 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
         own_other = await review(own, INSERTION, "acmg_class_4", day=2, analysis=LR)
         # The same insertion, written longer; signed as it stands.
         same_review = await review(
-            same, INSERTION_LONGER, "acmg_class_4", day=5, acmg=criteria, points=7, note="Functional assay."
+            same, INSERTION_LONGER, "acmg_class_4", day=5, acmg=criteria, points=7, note="Functional assay.",
+            classified_for=CONDITION,
         )
         await sign(same, "SAME", 1, SR, INSERTION_LONGER, VUS)
         await sign(same, "SAME", 2, SR, INSERTION_LONGER, LP)
@@ -184,7 +195,10 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
             (f"OWN-{tag}", mine, LR, LP, _DAY + timedelta(days=2)),
         ]
         assert (seen[0].point_total, seen[0].note) == (7, "Functional assay.")
-        assert [(c.code, c.strength, c.evidence) for c in seen[0].criteria] == [("PS3", "strong", "Assay of the lab.")]
+        assert [(c.code, c.strength, c.evidence, c.note, c.pmids) for c in seen[0].criteria] == [
+            ("PS3", "strong", "Assay of the lab.", "Two assays agree.", ["12345678"])
+        ]
+        assert [r.classified_for and r.classified_for.model_dump() for r in seen] == [CONDITION, None, None]
         # The latest signed version of the review's analysis, with the class it froze; none for a
         # review no signed version reports.
         assert [(r.signed.version, r.signed.classification) if r.signed else None for r in seen] == [
@@ -206,7 +220,9 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
                 context=context(projects=readable),
                 variant_id=INSERTION,
                 payload=SmallVariantReviewUpdate(
-                    classification=LP, class_difference_reason="Seen in a healthy relative."
+                    classification=LP,
+                    classified_for=ClassifiedFor(**CONDITION),
+                    class_difference_reason="Seen in a healthy relative.",
                 ),
                 user=SimpleNamespace(id=None, username="analyst", email="a@example.org"),  # type: ignore[arg-type]
             )
@@ -214,7 +230,7 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
             event = (
                 await s.execute(
                     text(
-                        "SELECT summary, metadata FROM clinical_audit_events WHERE family_id = CAST(:f AS uuid) "
+                        "SELECT summary, after, metadata FROM clinical_audit_events WHERE family_id = CAST(:f AS uuid) "
                         "AND action = 'classification'"
                     ),
                     {"f": own},
@@ -222,16 +238,20 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
             ).mappings().one()
             stored = (
                 await s.execute(
-                    text("SELECT alleles FROM small_variant_reviews WHERE family_id = CAST(:f AS uuid) AND analysis = :a"),
+                    text(
+                        "SELECT alleles, classified_for FROM small_variant_reviews "
+                        "WHERE family_id = CAST(:f AS uuid) AND analysis = :a"
+                    ),
                     {"f": own, "a": SR},
                 )
-            ).scalar_one()
+            ).mappings().one()
         assert event["summary"].endswith("differs from an earlier class in CoGA, reason: Seen in a healthy relative.")
         assert event["metadata"]["class_difference"] == {
             "review_ids": [shared_review],
             "reason": "Seen in a healthy relative.",
         }
         assert {own_other, same_review}.isdisjoint(event["metadata"]["class_difference"]["review_ids"])
-        assert stored == record_alleles(INSERTION)
+        assert dict(stored) == {"alleles": record_alleles(INSERTION), "classified_for": CONDITION}
+        assert event["after"]["classified_for"] == CONDITION
 
     run_closing_stores(_run, init_schema=True)

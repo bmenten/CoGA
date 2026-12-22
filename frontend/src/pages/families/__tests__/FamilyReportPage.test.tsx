@@ -206,6 +206,9 @@ describe('FamilyReportPage', () => {
     expect(screen.getByText('PP3')).toBeInTheDocument();
     expect(screen.getAllByText(/Likely pathogenic - class 4/).length).toBeGreaterThan(0);
 
+    // A class 4 or 5 that names no condition is marked, before the analysis is signed.
+    expect(screen.getByText(/This class names no condition: name it in the variant’s classification/)).toBeInTheDocument();
+
     // Gene description and HPO overlap.
     expect(screen.getByText(/tumour suppressor/)).toBeInTheDocument();
     expect(screen.getByText(/phenotype overlaps/)).toBeInTheDocument();
@@ -1681,6 +1684,7 @@ describe('FamilyReportPage', () => {
         variant_id: '17-43000000-A-G',
         classification: 'Likely pathogenic - class 4',
         class_shown: 'Likely pathogenic - class 4',
+        classified_for: { condition: 'Synthetic disorder 1', condition_id: 'MONDO:0000001', inheritance: 'AD' as const },
         acmg_class: 'acmg_class_4',
         acmg: {
           criteria: [
@@ -1727,6 +1731,7 @@ describe('FamilyReportPage', () => {
         variant_id: '2-1000-50000-DEL---',
         classification: 'Pathogenic - class 5',
         class_shown: 'Pathogenic - class 5',
+        classified_for: null,
         cnv_class: 'cnv_class_5',
         cnv_point_total: 1,
         cnv_acmg: {
@@ -1866,6 +1871,7 @@ describe('FamilyReportPage', () => {
       const variant = screen.getByRole('heading', { name: '17-43000000-A-G' }).closest('article')!;
       expect(variant).toHaveTextContent('Likely pathogenic - class 4 · 7 pts');
       expect(variant).toHaveTextContent('based on PS3, PM2 and PP3');
+      expect(variant).toHaveTextContent('Classified for Synthetic disorder 1 (MONDO:0000001), autosomal dominant.');
       expect(within(variant).queryByText('BP4')).not.toBeInTheDocument();
       expect(variant).toHaveTextContent('Evidence: Functional assay shows loss of function.');
       expect(variant).toHaveTextContent(
@@ -1878,6 +1884,7 @@ describe('FamilyReportPage', () => {
 
       const sv = screen.getByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' }).closest('article')!;
       expect(sv).toHaveTextContent('Pathogenic - class 5 · +1.00 pts');
+      expect(sv).toHaveTextContent('The signed record names no condition for this class.');
       expect(sv).toHaveTextContent('2A+1.00 pts');
       expect(sv).toHaveTextContent('Evidence: Covers the HI region.');
 
@@ -1930,6 +1937,7 @@ describe('FamilyReportPage', () => {
               variant_id: '2-1000-50000-DEL---',
               classification: 'Uncertain significance - class 3',
               class_shown: 'Uncertain significance - class 3',
+              classified_for: null,
               cnv_class: 'cnv_class_3',
               cnv_point_total: 0.6,
               evidence_snapshot: null,
@@ -3587,6 +3595,7 @@ describe('FamilyReportPage', () => {
               variant_id: '1-3001-A-G',
               classification: null,
               class_shown: null,
+              classified_for: null,
               acmg_class: null,
               acmg: null,
               tags: [],

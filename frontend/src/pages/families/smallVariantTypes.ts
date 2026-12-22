@@ -3,6 +3,7 @@
 
 import type { AcmgMitoContext } from '../../lib/acmg';
 import type {
+  ClassifiedFor,
   CompoundHetPairOut,
   GenotypeOut,
   NiptClassificationOut,
@@ -31,6 +32,9 @@ export interface AcmgReviewCriterion {
   strength: string;
   accepted: boolean;
   evidence?: string | null;
+  // What the analyst wrote for the criterion, and the PubMed numbers it rests on.
+  note: string | null;
+  pmids: string[];
   auto_suggested: boolean;
 }
 export interface AcmgReviewPayload {
@@ -45,6 +49,7 @@ export interface CnvAcmgReviewCriterion {
   points: number;
   accepted: boolean;
   evidence?: string | null;
+  pmids: string[];
   auto_suggested: boolean;
 }
 export interface CnvAcmgReviewPayload {
@@ -164,6 +169,9 @@ export type SmallVariantReviewSavePayload = {
   note?: string;
   // Why the class differs from one another review in CoGA gives the variant (ClassDifferenceReason).
   class_difference_reason?: string;
+  // The condition the class is given for (ClassifiedForFields): null clears it, left out the
+  // save keeps the stored one.
+  classified_for?: ClassifiedFor | null;
   acmg?: AcmgReviewPayload;
 };
 // A small-variant preset is its owner's, reusable in every family they can open.

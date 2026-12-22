@@ -641,6 +641,9 @@ CREATE TABLE small_variant_reviews (
     acmg_point_total integer,
     acmg_class text,
     acmg_evidence_snapshot jsonb,
+    -- The condition the classification is for, by name and ontology ID, and its inheritance
+    -- (schemas ClassifiedFor); NULL when the reviewer named none, and for a review without a class.
+    classified_for jsonb,
     CONSTRAINT small_variant_reviews_pkey PRIMARY KEY (id),
     CONSTRAINT small_variant_reviews_note_author_check CHECK ((((note IS NULL) = (note_updated_by IS NULL)) AND ((note IS NULL) = (note_updated_at IS NULL)))),
     CONSTRAINT small_variant_reviews_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
@@ -744,6 +747,8 @@ CREATE TABLE structural_variant_reviews (
     -- (services/structural_variant_evidence.py); NULL when the scoring was saved without
     -- it. The sign-out drift gate compares it with the SV as it is now.
     cnv_evidence_snapshot jsonb,
+    -- As small_variant_reviews.classified_for.
+    classified_for jsonb,
     CONSTRAINT structural_variant_reviews_pkey PRIMARY KEY (id),
     CONSTRAINT structural_variant_reviews_note_author_check CHECK ((((note IS NULL) = (note_updated_by IS NULL)) AND ((note IS NULL) = (note_updated_at IS NULL)))),
     CONSTRAINT structural_variant_reviews_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE

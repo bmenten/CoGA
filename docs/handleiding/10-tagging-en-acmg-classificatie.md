@@ -216,6 +216,16 @@ Een review is van één familie, in één van haar analyses. Twee families kunne
 
 **Waar in de code:** `backend/app/services/earlier_classifications.py` en `earlier_sv_classifications.py`; `EarlierClassifications.tsx` en `ClassDifferenceReason.tsx` in `frontend/src/pages/families/`; `frontend/src/lib/acmg/earlierCriteria.ts`.
 
+### De aandoening en de bronnen van een klasse
+
+Een klasse geldt voor een aandoening: dezelfde variant kan pathogeen zijn voor de ene en een VUS voor de andere. *Classified for*, in de ACMG- en de CNV-dialoog en in de reviewdialoog, legt die vast met de overerving.
+
+- **De aandoening.** De lijst biedt de aandoeningen van het gen in Monarch en OMIM (`/genes/disease-links`) en die van eerdere reviews aan; kiezen vult het MONDO- of OMIM-nummer in. Een eigen naam mag ook, dan zonder nummer. Ze staat in `classified_for` op `small_variant_reviews` en `structural_variant_reviews`. Een opslag die het veld niet stuurt, behoudt het; een review zonder klasse heeft er geen.
+- **De bronnen per criterium.** Elk aangevinkt ACMG-criterium krijgt een notitie (`note`) en PubMed-nummers (`pmids`); een CNV-criterium heeft de nummers naast zijn bewijstekst. De server weigert een waarde die geen PubMed-nummer is.
+- **In het rapport.** Beide staan in het live rapport en in het bevroren record, en elke wijziging in het klinische auditspoor. Bij een klasse 4 of 5 zonder aandoening staat een waarschuwing. Er wordt niets voor geweigerd: de velden zijn facultatief en veranderen geen punt en geen klasse.
+
+**Waar in de code:** `saved_classified_for` in `backend/app/services/review_pg_utils.py`; `ClassifiedForFields.tsx`, `CriterionSources.tsx` en `ReportClassification.tsx` in `frontend/src/pages/families/`.
+
 ### Mitochondriale varianten
 
 Een variant uit de mtDNA-analyse gaat naar een **aparte evaluator** volgens de ClinGen-specificaties voor mtDNA (McCormick 2020). mtDNA erft via de moeder en is haploïd. Daarom: geen de-novoregels, strengere frequentiedrempels, PVS1 alleen in eiwitcoderende loci, geen in-silicovoorspellers, en segregatie via de moederlijn en de heteroplasmie. Met gnomAD-MT of HelixMTdb in de annotatie lezen BA1 en BS1 de hoogste homoplasmische populatiefrequentie; PM2 wordt alleen toegepast als ook de heteroplasmische onder 0,002% ligt, anders *consider*. Waar twee mtDNA-genen overlappen (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4), toont de kaart de consequentie per gen. De moederlijn begint bij de moeder die de stamboom aan de proband koppelt; PP1 vraagt dat zij de variant draagt. De puntenschaal en de klassen zijn gelijk.

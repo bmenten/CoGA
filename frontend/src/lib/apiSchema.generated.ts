@@ -29,6 +29,8 @@ export interface AcmgCriterionSelection {
   accepted?: boolean;
   evidence?: string | null;
   auto_suggested?: boolean;
+  note?: string | null;
+  pmids?: string[];
 }
 
 export interface AlignmentHeaderOut {
@@ -477,6 +479,13 @@ export interface ClassificationDriftOut {
   drifted_count: number;
   drifted: ClassificationDriftItem[];
   structural: StructuralClassificationDriftOut;
+}
+
+/** The condition a variant's classification is for, and how that condition is inherited. */
+export interface ClassifiedFor {
+  condition: string;
+  condition_id?: string | null;
+  inheritance?: "AD" | "AR" | "SD" | "XLD" | "XLR" | "XL" | "MT" | "YL" | null;
 }
 
 export interface ClickHouseDetachedPartOut {
@@ -943,6 +952,7 @@ export interface CnvAcmgCriterion {
   accepted?: boolean;
   evidence?: string | null;
   auto_suggested?: boolean;
+  pmids?: string[];
 }
 
 /** Two variants of a compound-het gene that can be the recessive cause together. */
@@ -1050,6 +1060,7 @@ export interface EarlierClassificationOut {
   project_id: string;
   analysis: string | null;
   classification: string;
+  classified_for: ClassifiedFor | null;
   classified_at: string;
   point_total: number | null;
   criteria: AcmgCriterionSelection[];
@@ -5553,6 +5564,7 @@ export interface SmallVariantReviewOut {
   acmg: AcmgClassificationPayload | null;
   cnv_acmg: CnvAcmgClassificationPayload | null;
   acmg_unreadable: boolean;
+  classified_for: ClassifiedFor | null;
 }
 
 export interface SmallVariantReviewSummaryOut {
@@ -5567,6 +5579,7 @@ export interface SmallVariantReviewUpdate {
   tags?: string[];
   note?: string | null;
   class_difference_reason?: string | null;
+  classified_for?: ClassifiedFor | null;
   compound_het?: SmallVariantCompoundHetReviewUpdate | null;
   acmg?: AcmgClassificationPayload | null;
 }
@@ -6648,6 +6661,7 @@ export interface SnapshotReportedStructuralVariant {
   note: string | null;
   evidence_snapshot: SnapshotStructuralEvidenceSnapshot | null;
   class_shown: string | null;
+  classified_for: ClassifiedFor | null;
 }
 
 export interface SnapshotReportedVariant {
@@ -6660,6 +6674,7 @@ export interface SnapshotReportedVariant {
   evidence_snapshot: SnapshotSmallVariantEvidence | null;
   compound_het: SnapshotCompoundHetPair | null;
   class_shown: string | null;
+  classified_for: ClassifiedFor | null;
 }
 
 export interface SnapshotSampleQc {
@@ -6964,6 +6979,7 @@ export interface StructuralVariantReviewUpdate {
   tags?: string[];
   note?: string | null;
   class_difference_reason?: string | null;
+  classified_for?: ClassifiedFor | null;
   cnv_acmg?: CnvAcmgClassificationPayload | null;
   source?: string | null;
 }

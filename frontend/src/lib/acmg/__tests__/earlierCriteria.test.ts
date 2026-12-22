@@ -13,7 +13,10 @@ const criterion = (code: string, strength: string, evidence: string | null = nul
 
 describe('earlierCriteriaOf', () => {
   it('takes the criteria about the variant that an analyst judges, as the newest review applied them', () => {
-    const newest = earlierClassification({ family_id: 'FAM2', criteria: [criterion('PS3', 'moderate', 'Assay.')] });
+    const newest = earlierClassification({
+      family_id: 'FAM2',
+      criteria: [{ ...criterion('PS3', 'moderate', 'Assay.'), note: 'Reduced current.', pmids: ['12345678'] }],
+    });
     const older = earlierClassification({
       family_id: 'FAM3',
       criteria: [
@@ -26,7 +29,13 @@ describe('earlierCriteriaOf', () => {
     });
 
     expect(earlierCriteriaOf([newest, older])).toEqual({
-      PS3: { review: newest, strength: 'moderate', evidence: 'Assay.' },
+      PS3: {
+        review: newest,
+        strength: 'moderate',
+        evidence: 'Assay.',
+        note: 'Reduced current.',
+        pmids: ['12345678'],
+      },
       PM1: { review: older, strength: 'moderate', evidence: undefined },
     });
   });
@@ -35,13 +44,17 @@ describe('earlierCriteriaOf', () => {
 describe('offerEarlierCriteria', () => {
   const earlier = earlierCriteriaOf([
     earlierClassification({
-      criteria: [criterion('PS3', 'moderate', 'Assay.'), criterion('PM1', 'strong'), criterion('PM5', 'supporting')],
+      criteria: [
+        { ...criterion('PS3', 'moderate', 'Assay.'), note: 'Reduced current.', pmids: ['12345678'] },
+        criterion('PM1', 'strong'),
+        criterion('PM5', 'supporting'),
+      ],
     }),
   ]);
   const offered = (selections: AcmgSelection[], saved: AcmgSelection[] = []) =>
     Object.fromEntries(offerEarlierCriteria(selections, earlier, saved).map((s) => [s.code, s]));
 
-  it('offers each unchecked, at the strength and with the evidence it was applied', () => {
+  it('offers each unchecked, at the strength, with the evidence and on the sources it was applied', () => {
     const initial = buildInitialSelections([
       { code: 'PM2', strength: 'supporting', evidence: 'Rare.', disposition: 'applies' },
       { code: 'PM1', strength: 'moderate', evidence: 'In a domain.', disposition: 'consider' },
@@ -54,6 +67,8 @@ describe('offerEarlierCriteria', () => {
       accepted: false,
       strength: 'moderate',
       evidence: 'Assay.',
+      note: 'Reduced current.',
+      pmids: ['12345678'],
       autoSuggested: false,
     });
     // A criterion CoGA only suggests keeps its suggestion, and its evidence where theirs has none.

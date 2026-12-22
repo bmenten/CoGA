@@ -9,6 +9,7 @@ export const earlierClassification = (
   project_id: 'project-2',
   analysis: null,
   classification: 'Likely pathogenic - class 4',
+  classified_for: null,
   classified_at: '2026-11-05T09:00:00Z',
   point_total: null,
   criteria: [],

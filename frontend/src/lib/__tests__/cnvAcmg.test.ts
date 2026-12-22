@@ -30,9 +30,9 @@ describe('cnvAcmg score', () => {
 
   it('sums only accepted criteria and clamps to range', () => {
     const result = computeCnvClassification('loss', [
-      { code: '2A', points: 1.0, accepted: true, autoSuggested: false },
-      { code: '2H', points: 5.0, accepted: true, autoSuggested: false }, // clamps to 0.15
-      { code: '3B', points: 0.45, accepted: false, autoSuggested: false }, // ignored
+      { code: '2A', points: 1.0, accepted: true, pmids: [], autoSuggested: false },
+      { code: '2H', points: 5.0, accepted: true, pmids: [], autoSuggested: false }, // clamps to 0.15
+      { code: '3B', points: 0.45, accepted: false, pmids: [], autoSuggested: false }, // ignored
     ]);
     expect(result.pointTotal).toBe(1.15);
     expect(result.classKey).toBe('cnv_class_5');
@@ -41,8 +41,8 @@ describe('cnvAcmg score', () => {
   it('scores a criterion it does not know as nothing, never as NaN, which would read as benign', () => {
     // A selection with a code the criteria do not hold: the rest is scored alone.
     const result = computeCnvClassification('gain', [
-      { code: '2A', points: 1.0, accepted: true, autoSuggested: false },
-      { code: 'NOT-A-CODE', points: -0.9, accepted: true, autoSuggested: false },
+      { code: '2A', points: 1.0, accepted: true, pmids: [], autoSuggested: false },
+      { code: 'NOT-A-CODE', points: -0.9, accepted: true, pmids: [], autoSuggested: false },
     ]);
     expect(result.pointTotal).toBe(1);
     expect(result.classKey).toBe('cnv_class_5');
@@ -78,8 +78,8 @@ describe("a CNV criterion's points", () => {
 
   it('add up to the total the rows show, whatever was typed', () => {
     const typed: CnvSelection[] = [
-      { code: '4A', points: 0.444, accepted: true, autoSuggested: false },
-      { code: '5A', points: 0.444, accepted: true, autoSuggested: false },
+      { code: '4A', points: 0.444, accepted: true, pmids: [], autoSuggested: false },
+      { code: '5A', points: 0.444, accepted: true, pmids: [], autoSuggested: false },
     ];
     // Two rows of +0.44, not 0.888 read as +0.89.
     expect(computeCnvClassification('loss', typed).pointTotal).toBe(0.88);
@@ -87,8 +87,8 @@ describe("a CNV criterion's points", () => {
     // the maximum, where their sum as typed (0.906) would read 0.91 and pass it.
     expect(
       cnvGroupRulesBroken('loss', [
-        { code: '4A', points: 0.454, accepted: true, autoSuggested: false },
-        { code: '4B', points: 0.452, accepted: true, autoSuggested: false },
+        { code: '4A', points: 0.454, accepted: true, pmids: [], autoSuggested: false },
+        { code: '4B', points: 0.452, accepted: true, pmids: [], autoSuggested: false },
       ]),
     ).toEqual([]);
   });
@@ -96,11 +96,12 @@ describe("a CNV criterion's points", () => {
 
 describe('the rules over several CNV rows', () => {
   const accepted = (...criteria: [string, number][]): CnvSelection[] =>
-    criteria.map(([code, points]) => ({ code, points, accepted: true, autoSuggested: false }));
+    criteria.map(([code, points]) => ({ code, points, accepted: true, pmids: [], autoSuggested: false }));
   const unticked = (code: string, points: number): CnvSelection => ({
     code,
     points,
     accepted: false,
+    pmids: [],
     autoSuggested: false,
   });
   const broken = (kind: CnvKind, selections: CnvSelection[]) =>
@@ -418,7 +419,7 @@ describe('cnvAcmg evaluate', () => {
   it('builds a full selection list with saved precedence', () => {
     const suggestions = evaluateCnv({ type: 'DEL', gene: 'TCF4', genePli: 0.99 });
     const selections = buildInitialCnvSelections('loss', suggestions, [
-      { code: '2A', points: 1.0, accepted: true, auto_suggested: false },
+      { code: '2A', points: 1.0, accepted: true, pmids: [], auto_suggested: false },
     ]);
     const twoA = selections.find((s) => s.code === '2A');
     expect(twoA?.accepted).toBe(true);
@@ -429,6 +430,7 @@ describe('cnvAcmg evaluate', () => {
       points: 0.15,
       accepted: false,
       evidence: 'Constrained gene (pLI 0.990).',
+      pmids: [],
       autoSuggested: true,
     });
     // So it scores nothing until the evaluator ticks it.
@@ -441,9 +443,9 @@ describe('cnvAcmg evaluate', () => {
       { code: '5A', points: 0, evidence: 'De novo.', asks: 'Score as the row that fits.' },
     ]);
     const byCode = Object.fromEntries(selections.map((selection) => [selection.code, selection]));
-    expect(byCode['3B']).toEqual({ code: '3B', points: 0.45, accepted: true, evidence: '30 genes.', autoSuggested: true });
-    expect(byCode['5A']).toEqual({ code: '5A', points: 0, accepted: false, evidence: 'De novo.', autoSuggested: true });
-    expect(byCode['4I']).toEqual({ code: '4I', points: -0.45, accepted: false, evidence: undefined, autoSuggested: false });
+    expect(byCode['3B']).toEqual({ code: '3B', points: 0.45, accepted: true, evidence: '30 genes.', pmids: [], autoSuggested: true });
+    expect(byCode['5A']).toEqual({ code: '5A', points: 0, accepted: false, evidence: 'De novo.', pmids: [], autoSuggested: true });
+    expect(byCode['4I']).toEqual({ code: '4I', points: -0.45, accepted: false, evidence: undefined, pmids: [], autoSuggested: false });
     expect(selections.map((selection) => selection.code)).toEqual(cnvCriteriaForKind('loss').map((def) => def.code));
   });
 });

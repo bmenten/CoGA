@@ -18,9 +18,10 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend.tests._query_results import MappingRows
-from backend.app.schemas import AcmgClassificationPayload, AcmgCriterionSelection, SmallVariantReviewUpdate
+from backend.app.schemas import AcmgClassificationPayload, AcmgCriterionSelection, ClassifiedFor, SmallVariantReviewUpdate
 from backend.app.services import clinical_audit_service
 from backend.app.services import small_variant_review_acmg
 from backend.app.services import small_variant_review_pg
@@ -109,6 +110,7 @@ def _review(variant_id: str, classification=None, tags=(), pair_classification=N
         "compound_het_tags": list(pair_tags),
         "compound_het_tag_metadata": _tag_metadata(pair_tags),
         "compound_het_note": None,
+        "classified_for": None,
     }
 
 
@@ -186,6 +188,7 @@ async def test_get_small_variant_review_map_binds_variant_ids_as_one_array() -> 
                 "note": "kept",
                 "note_updated_by": "admin",
                 "note_updated_at": timestamp,
+                "classified_for": None,
                 "compound_het_group_id": None,
                 "compound_het_partner_variant_ids": [],
                 "compound_het_gene": None,
@@ -254,6 +257,7 @@ _STORED_REVIEW = {
     "acmg_point_total": 5,
     "acmg_class": "acmg_class_3",
     "acmg_evidence_snapshot": {"annotation_set_hash": "h"},
+    "classified_for": None,
     "updated_by": "admin",
     "created_at": datetime(2026, 9, 1, tzinfo=timezone.utc),
     "updated_at": datetime(2026, 9, 2, tzinfo=timezone.utc),
@@ -355,7 +359,14 @@ def test_report_tag_registered_as_default_collaboration_tag() -> None:
 
 # --- clearing a review is a clinical change too -------------------------------------------------
 
-_CLEARED = {"acmg_class": None, "acmg": None, "classification": None, "tags": [], "note": None}
+_CLEARED = {
+    "acmg_class": None,
+    "acmg": None,
+    "classification": None,
+    "classified_for": None,
+    "tags": [],
+    "note": None,
+}
 
 
 class _SaveSession:
@@ -395,6 +406,7 @@ def _stored_review(**fields) -> dict:
         "acmg_point_total": 8,
         "acmg_class": "acmg_class_4",
         "acmg_evidence_snapshot": None,
+        "classified_for": None,
         "updated_by": "alice",
         "updated_at": datetime(2026, 9, 28, tzinfo=timezone.utc),
     }
@@ -541,6 +553,64 @@ def test_a_strength_only_reclassification_is_audited(monkeypatch) -> None:
     [event] = clinical_audit_service.diff_review_changes(audit["existing"], audit["new_state"])
     assert event["action"] == "classification"
     assert "PM2 moderate → supporting" in event["summary"]
+
+
+# --- the condition a class is for, and what a criterion rests on --------------------------------
+
+
+_NAMED = {"condition": "Marfan syndrome", "condition_id": "MONDO:0007947", "inheritance": "AD"}
+
+
+@pytest.mark.parametrize(
+    ("sent", "stored"),
+    [
+        # Left out, as a tag toggle leaves it: kept.
+        ({}, _NAMED),
+        ({"classified_for": None}, None),
+        (
+            {"classified_for": {"condition": " Ectopia lentis "}},
+            {"condition": "Ectopia lentis", "condition_id": None, "inheritance": None},
+        ),
+    ],
+)
+def test_a_save_keeps_clears_or_replaces_the_condition_the_class_is_for(monkeypatch, sent, stored) -> None:
+    existing = _stored_review(classified_for=_NAMED)
+    payload = SmallVariantReviewUpdate(
+        classification="Pathogenic", tags=["acmg_class_5", "report"], note="reported", **sent
+    )
+    audits, _writes, session = _clear(monkeypatch, existing, payload)
+    assert session.written["classified_for"] == stored
+    [audit] = audits
+    assert audit["new_state"]["classified_for"] == stored
+
+
+def test_a_review_whose_class_is_taken_away_keeps_no_condition(monkeypatch) -> None:
+    existing = _stored_review(classified_for=_NAMED)
+    payload = SmallVariantReviewUpdate(
+        tags=["report"], note="reported", acmg=None, classified_for=ClassifiedFor.model_validate(_NAMED)
+    )
+    _audits, _writes, session = _clear(monkeypatch, existing, payload)
+    assert (session.written["classification"], session.written["classified_for"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [{"condition": "  "}, {"condition": "Marfan syndrome", "condition_id": "ORPHA:558"}, {"condition_id": "OMIM:154700"}],
+)
+def test_a_condition_without_a_name_or_with_another_id_is_refused(condition: dict) -> None:
+    with pytest.raises(ValidationError):
+        SmallVariantReviewUpdate.model_validate({"classified_for": condition})
+
+
+def test_a_criterion_keeps_the_note_and_the_publications_it_rests_on() -> None:
+    criterion = AcmgCriterionSelection(
+        code="PS3", strength="strong", accepted=True, note="  Reduced channel current. ", pmids=["12345678", "12345678"]
+    )
+    blob, _points, _class = _normalize_acmg_payload(AcmgClassificationPayload(criteria=[criterion]))
+    assert blob is not None
+    assert (blob["criteria"][0]["note"], blob["criteria"][0]["pmids"]) == ("Reduced channel current.", ["12345678"])
+    with pytest.raises(ValidationError):
+        AcmgCriterionSelection(code="PS3", strength="strong", pmids=["doi:10.1000/1"])
 
 
 # --- the classification text is audited, however the save changed it ----------------------------

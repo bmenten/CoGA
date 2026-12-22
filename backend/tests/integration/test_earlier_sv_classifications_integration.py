@@ -152,8 +152,8 @@ def test_an_sv_is_served_with_the_other_reviews_of_the_same_sv() -> None:
             scoring = {
                 "kind": "loss",
                 "criteria": [
-                    {"code": "2A", "points": 1.0, "accepted": True, "evidence": "Whole region."},
-                    {"code": "3A", "points": 0.0, "accepted": False},
+                    {"code": "2A", "points": 1.0, "accepted": True, "evidence": "Whole region.", "pmids": []},
+                    {"code": "3A", "points": 0.0, "accepted": False, "pmids": []},
                 ],
                 "point_total": 1.0,
                 "classification": P,

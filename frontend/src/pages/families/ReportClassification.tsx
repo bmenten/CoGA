@@ -7,8 +7,11 @@
 
 import React from 'react';
 
+import type { ClassifiedFor } from '../../lib/apiSchema.generated';
 import { joinWithAnd } from '../../lib/format';
-import type { ReportedClass } from './reportNarrative';
+import { describeClassifiedFor, isPathogenicClass } from './classifiedFor';
+import { CriterionSources } from './CriterionSources';
+import type { ReportCriterion, ReportedClass } from './reportNarrative';
 
 /** What scored the variant: a small variant's ACMG/AMP criteria, an SV's ClinGen CNV criteria. */
 export type ReportScoring = 'acmg' | 'cnv';
@@ -40,6 +43,42 @@ export const ReportClassificationChip: React.FC<{
     </span>
   );
 };
+
+/**
+ * The condition a reported variant's class is for, under its heading. A class 4 or 5 that names
+ * none says so (`missing`): it is no use to the reader without the disease it causes.
+ */
+export const ReportedCondition: React.FC<{
+  shown: string | null;
+  classifiedFor: ClassifiedFor | null;
+  missing: string;
+}> = ({ shown, classifiedFor, missing }) => {
+  if (classifiedFor) {
+    return <p className="report-paragraph">Classified for {describeClassifiedFor(classifiedFor)}.</p>;
+  }
+  return isPathogenicClass(shown) ? (
+    <p className="report-paragraph report-condition-missing" role="note">
+      {missing}
+    </p>
+  ) : null;
+};
+
+/** The ACMG/AMP criteria a class rests on, each with its evidence and the analyst's sources. */
+export const ReportCriteriaList: React.FC<{ criteria: ReportCriterion[] }> = ({ criteria }) => (
+  <ul className="report-criteria-list">
+    {criteria.map((criterion) => (
+      <li key={criterion.code} className={`report-criterion report-criterion--${criterion.direction}`}>
+        <span className="report-criterion-code">{criterion.code}</span>
+        <span className="report-criterion-strength">{criterion.strengthLabel}</span>
+        <span className="report-criterion-text">
+          <strong>{criterion.name}.</strong> {criterion.description}
+          {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
+          <CriterionSources note={criterion.note} pmids={criterion.pmids} />
+        </span>
+      </li>
+    ))}
+  </ul>
+);
 
 /**
  * The sentence that opens the classification motivation: the class and the criteria it rests

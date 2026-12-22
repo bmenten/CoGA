@@ -231,19 +231,20 @@ describe('collectReportCriteria', () => {
         tags: ['report', 'acmg_class_4'],
         acmg: {
           criteria: [
-            { code: 'PM2', strength: 'moderate', accepted: true, auto_suggested: true },
-            { code: 'PP3', strength: 'supporting', accepted: false, auto_suggested: true },
+            { code: 'PM2', strength: 'moderate', accepted: true, note: 'Absent from gnomAD.', pmids: ['12345678'], auto_suggested: true },
+            { code: 'PP3', strength: 'supporting', accepted: false, note: null, pmids: [], auto_suggested: true },
           ],
           point_total: 2,
           classification: 'Likely pathogenic - class 4',
         },
       }),
     });
-    const criteria = collectReportCriteria(variant);
+    const criteria = collectReportCriteria(variant.review?.acmg);
     expect(criteria).toHaveLength(1);
     expect(criteria[0].code).toBe('PM2');
     expect(criteria[0].strengthLabel).toBe('Moderate');
     expect(criteria[0].direction).toBe('pathogenic');
+    expect(criteria[0]).toMatchObject({ evidence: null, note: 'Absent from gnomAD.', pmids: ['12345678'] });
   });
 });
 
@@ -343,7 +344,7 @@ describe('the frequency and segregation of a structural variant', () => {
 // review shows, as the family page does, and the scoring's class beside it when that is another.
 describe('the class a reported variant shows on the report', () => {
   const ACMG_CLASS_4 = {
-    criteria: [{ code: 'PVS1', strength: 'very_strong', accepted: true, auto_suggested: false }],
+    criteria: [{ code: 'PVS1', strength: 'very_strong', accepted: true, note: null, pmids: [], auto_suggested: false }],
     point_total: 8,
     classification: 'Likely pathogenic - class 4',
   };
@@ -386,7 +387,7 @@ describe('the class a reported variant shows on the report', () => {
   it("is an SV's review class as the SV page shows it, its CNV scoring the score, never the class", () => {
     const scored = {
       kind: 'loss' as const,
-      criteria: [{ code: '2A', points: 1, accepted: true, auto_suggested: false }],
+      criteria: [{ code: '2A', points: 1, accepted: true, pmids: [], auto_suggested: false }],
       point_total: 1,
       classification: 'Pathogenic - class 5',
     };

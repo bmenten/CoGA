@@ -34,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 from ..services.sample_tissue import Tissue
 from .families import ClinicalStatus, FamilyPurpose, MemberRole, MemberSex
 from .pgt import PgtAnalysisOut
-from .reviews import AcmgClassificationPayload, CnvAcmgClassificationPayload
+from .reviews import AcmgClassificationPayload, ClassifiedFor, CnvAcmgClassificationPayload
 from .signed_record_findings import (
     SnapshotFindingReviewDrift,
     SnapshotParaphase,
@@ -386,6 +386,8 @@ class SnapshotReportedVariant(SnapshotModel):
     compound_het: Optional[SnapshotCompoundHetPair]
     # The class the review shows, by the family page's rule; null: *Not classified*.
     class_shown: Optional[str]
+    # The condition that class is for; null when the reviewer named none.
+    classified_for: Optional[ClassifiedFor]
 
 
 class SnapshotStructuralEvidenceSnapshot(SnapshotModel):
@@ -408,6 +410,7 @@ class SnapshotReportedStructuralVariant(SnapshotModel):
     note: Optional[str]
     evidence_snapshot: Optional[SnapshotStructuralEvidenceSnapshot]
     class_shown: Optional[str]
+    classified_for: Optional[ClassifiedFor]
 
 
 # --- What the analysis looked at: the record sections (``signed_record_sections``) ------------

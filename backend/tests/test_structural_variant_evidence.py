@@ -612,6 +612,7 @@ class _ReviewTable:
                 if params["cnv_evidence_snapshot_json"]
                 else None
             ),
+            "classified_for": json.loads(params["classified_for_json"]) if params["classified_for_json"] else None,
             "updated_by": params["updated_by"],
             "updated_at": params["updated_at"],
         }

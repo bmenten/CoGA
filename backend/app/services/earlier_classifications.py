@@ -46,7 +46,7 @@ from .clickhouse_variant_ids import record_alleles
 from .clinical_audit_service import ClassDifference
 from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import COUNTED_FAMILY
-from .review_pg_utils import review_class_label
+from .review_pg_utils import review_class_label, stored_classified_for
 from .small_variant_review_acmg import _deserialize_acmg
 
 # How many of a variant's other reviews are listed; the class counts hold them all.
@@ -83,7 +83,7 @@ class ReadOtherReviews(Protocol):
 # points (``point_total``) and the time its evidence was frozen (``captured_at``).
 OTHER_REVIEW_COLUMNS = """r.id::text AS review_id, r.family_id::text AS family_uuid, f.family_id,
     project.id AS project_id, r.analysis, r.variant_id, r.classification, r.tags, r.tag_metadata,
-    r.note, r.updated_at"""
+    r.note, r.classified_for, r.updated_at"""
 
 
 def other_reviews_from(table: str) -> str:
@@ -176,6 +176,7 @@ def other_review(row: Mapping[str, Any], **shown: Any) -> OtherReview | None:
             project_id=row["project_id"],
             analysis=row["analysis"] or None,
             classification=label,
+            classified_for=stored_classified_for(row),
             classified_at=_classified_at(row, label),
             point_total=row["point_total"],
             note=row["note"],

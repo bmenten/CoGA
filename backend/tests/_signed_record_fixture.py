@@ -740,7 +740,17 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "classification": "Pathogenic (class 5)",
             "acmg_class": "acmg_class_5",
             "acmg": {
-                "criteria": [{"code": "PVS1", "strength": "very_strong", "accepted": True, "evidence": None, "auto_suggested": True}],
+                "criteria": [
+                    {
+                        "code": "PVS1",
+                        "strength": "very_strong",
+                        "accepted": True,
+                        "evidence": None,
+                        "auto_suggested": True,
+                        "note": "Loss of function is the known mechanism.",
+                        "pmids": ["12345678"],
+                    }
+                ],
                 "point_total": 8,
                 "classification": "Pathogenic",
                 "vus_tier": None,
@@ -757,6 +767,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "phase_status": "trans",
             },
             "class_shown": "acmg_class_5",
+            "classified_for": {"condition": "Cystic fibrosis", "condition_id": "MONDO:0009061", "inheritance": "AR"},
         }
     ],
     "reported_structural_variants": [
@@ -767,7 +778,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "cnv_point_total": 0.9,
             "cnv_acmg": {
                 "kind": "loss",
-                "criteria": [{"code": "2A", "points": 1.0, "accepted": True, "evidence": None, "auto_suggested": False}],
+                "criteria": [{"code": "2A", "points": 1.0, "accepted": True, "evidence": None, "auto_suggested": False, "pmids": []}],
                 "point_total": 0.9,
                 "classification": "Likely pathogenic",
             },
@@ -780,6 +791,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "captured_at": "2026-11-20T11:00:00+00:00",
             },
             "class_shown": "cnv_class_4",
+            "classified_for": None,
         }
     ],
     # One person sampled in two tissues: two members, each read, told apart by tissue.
@@ -1110,6 +1122,7 @@ def reported_variant(variant_id: str = "1-1-A-G", **overrides: Any) -> dict[str,
         "evidence_snapshot": small_evidence(),
         "compound_het": None,
         "class_shown": None,
+        "classified_for": None,
         **overrides,
     }
 
@@ -1136,6 +1149,7 @@ def reported_structural_variant(variant_id: str = "1-7000-12000-DEL", **override
         "note": None,
         "evidence_snapshot": structural_evidence_snapshot(),
         "class_shown": None,
+        "classified_for": None,
         **overrides,
     }
 

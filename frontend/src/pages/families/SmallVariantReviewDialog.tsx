@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useModalDialog } from '../../lib/useModalDialog';
+import type { ClassifiedFor } from '../../lib/apiSchema.generated';
 import type {
   SmallVariant,
   SmallVariantPriority,
@@ -14,10 +15,12 @@ import {
   getClassificationLabelFromTagKey,
   getReviewClassTagKey,
   heldTagOptions,
+  normalizeReviewClassification,
   normalizeTagKeys,
   sortTagDefinitions,
 } from './smallVariantTags';
 import ClassDifferenceReason from './ClassDifferenceReason';
+import ClassifiedForFields from './ClassifiedForFields';
 import EarlierClassifications from './EarlierClassifications';
 import { formatLocus, SEGREGATION_MODE_LABELS } from './smallVariantResultUtils';
 import ReadOnlyNote from '../../components/ReadOnlyNote';
@@ -164,6 +167,7 @@ export default function SmallVariantReviewDialog({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [differenceReason, setDifferenceReason] = useState('');
+  const [classifiedFor, setClassifiedFor] = useState<ClassifiedFor | null>(null);
 
   useEffect(() => {
     // The class the review shows on the page, by the one rule: a class word in its
@@ -177,6 +181,7 @@ export default function SmallVariantReviewDialog({
     // The class tags are the class boxes, not tag options: the save keeps or replaces them all.
     setSelectedTags(normalizeTagKeys((variant.review?.tags || []).filter((tag) => !isClassTag(tag))));
     setNote(variant.review?.note || '');
+    setClassifiedFor(variant.review?.classified_for ?? null);
   }, [variant]);
 
   const classificationOptions = ACMG_CLASSIFICATION_TAGS.map((option) => ({
@@ -221,6 +226,12 @@ export default function SmallVariantReviewDialog({
     setSelected(normalizeTagKeys(next));
   };
 
+  const classLeftAlone = classificationTagKey === shownClassificationTagKey;
+  // The class the save leaves the variant: '' for none.
+  const nextClass = classLeftAlone
+    ? normalizeReviewClassification(variant.review?.classification, variant.review?.tags)
+    : getClassificationLabelFromTagKey(classificationTagKey);
+
   const handleSave = async () => {
     try {
       // Left alone, the class goes back as stored, its text and its class tags, as a
@@ -229,7 +240,6 @@ export default function SmallVariantReviewDialog({
       // without a class tag); left out, the save would erase it. A class the user chose, or
       // cleared, replaces the text and every class tag, so the review then shows that class:
       // a milder class tag kept beside it would not show, a more severe one would.
-      const classLeftAlone = classificationTagKey === shownClassificationTagKey;
       const heldClassTags = (variant.review?.tags || []).filter(isClassTag);
       const combinedTags = normalizeTagKeys(
         [...selectedTags, ...(classLeftAlone ? heldClassTags : [classificationTagKey])].filter(Boolean),
@@ -242,6 +252,7 @@ export default function SmallVariantReviewDialog({
         tags: combinedTags,
         note: note.trim() || undefined,
         class_difference_reason: differenceReason.trim() || undefined,
+        classified_for: classifiedFor,
       };
       await onSave(payload);
     } catch {
@@ -354,6 +365,13 @@ export default function SmallVariantReviewDialog({
                 )}
               </div>
             </div>
+            <ClassifiedForFields
+              gene={variant.gene}
+              earlier={variant.earlier_classifications}
+              nextClass={nextClass}
+              value={classifiedFor}
+              onChange={setClassifiedFor}
+            />
             <textarea
               className="variant-review-textarea"
               value={note}
@@ -380,6 +398,7 @@ export default function SmallVariantReviewDialog({
               setClassificationTagKey('');
               setSelectedTags([]);
               setNote('');
+              setClassifiedFor(null);
             }}
           >
             Clear

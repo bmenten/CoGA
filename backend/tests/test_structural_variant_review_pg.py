@@ -22,7 +22,12 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 
-from backend.app.schemas import CnvAcmgClassificationPayload, CnvAcmgCriterion, StructuralVariantReviewUpdate
+from backend.app.schemas import (
+    ClassifiedFor,
+    CnvAcmgClassificationPayload,
+    CnvAcmgCriterion,
+    StructuralVariantReviewUpdate,
+)
 from backend.app.services import clinical_audit_service as cas
 from backend.app.services import cnv_acmg_points
 from backend.app.services import structural_variant_review_pg as svr
@@ -215,18 +220,22 @@ def test_no_criteria_clears_the_classification() -> None:
 # --- stored classifications are read back, or flagged ---------------------------------------
 
 
+_EMPTY_ROW = {
+    "variant_id": "sv1",
+    "note_updated_by": None,
+    "note_updated_at": None,
+    "cnv_acmg": None,
+    "classified_for": None,
+}
+
 def test_an_unreadable_stored_classification_is_flagged_not_dropped() -> None:
-    review = svr._serialize_review(
-        {"variant_id": "sv1", "note_updated_by": None, "note_updated_at": None, "cnv_acmg": ["not an object"]}
-    )
+    review = svr._serialize_review({**_EMPTY_ROW, "cnv_acmg": ["not an object"]})
     assert review.cnv_acmg is None
     assert review.acmg_unreadable is True
 
 
 def test_a_stored_json_null_is_no_classification() -> None:
-    review = svr._serialize_review(
-        {"variant_id": "sv1", "note_updated_by": None, "note_updated_at": None, "cnv_acmg": None}
-    )
+    review = svr._serialize_review(_EMPTY_ROW)
     assert review.cnv_acmg is None
     assert review.acmg_unreadable is False
 
@@ -395,6 +404,7 @@ def test_the_reviews_of_the_listed_svs_are_read_with_their_ids_bound_as_one_arra
                 "note": None,
                 "note_updated_by": None,
                 "note_updated_at": None,
+                "classified_for": None,
             },
             {
                 "variant_id": None,
@@ -403,6 +413,7 @@ def test_the_reviews_of_the_listed_svs_are_read_with_their_ids_bound_as_one_arra
                 "note": None,
                 "note_updated_by": None,
                 "note_updated_at": None,
+                "classified_for": None,
             },
         ]
     )
@@ -477,6 +488,7 @@ class _ReviewTable:
             "cnv_acmg": json.loads(params["cnv_acmg_json"]) if params["cnv_acmg_json"] else None,
             "cnv_point_total": params["cnv_point_total"],
             "cnv_class": params["cnv_class"],
+            "classified_for": json.loads(params["classified_for_json"]) if params["classified_for_json"] else None,
             "updated_by": params["updated_by"],
             "updated_at": params["updated_at"],
         }
@@ -517,6 +529,39 @@ def test_a_second_save_updates_the_review_in_place() -> None:
     assert len(table.rows) == 1
     assert "UPDATE" in table.statements
     assert (review.note, review.classification) == ("second look", "likely_pathogenic")
+
+
+def test_the_condition_a_class_is_for_is_stored_kept_and_goes_with_the_class() -> None:
+    table = _ReviewTable()
+    named = ClassifiedFor(condition=" Hypochondroplasia ", condition_id="OMIM:146000", inheritance="AD")
+    review = _save(table, StructuralVariantReviewUpdate(classification="Likely pathogenic", classified_for=named))
+    assert review.classified_for == ClassifiedFor(
+        condition="Hypochondroplasia", condition_id="OMIM:146000", inheritance="AD"
+    )
+    # A save that leaves it out (a tag toggle) keeps it; one that sends null clears it.
+    kept = _save(table, StructuralVariantReviewUpdate(classification="Likely pathogenic", note="seen"))
+    assert kept.classified_for == review.classified_for
+    cleared = _save(table, StructuralVariantReviewUpdate(classification="Likely pathogenic", classified_for=None))
+    assert cleared.classified_for is None
+    # A review without a class holds no condition, whatever the save sends.
+    unclassified = _save(table, StructuralVariantReviewUpdate(note="seen", classified_for=named))
+    assert unclassified.classified_for is None
+
+    summaries = [event["summary"] for event in _audit_rows(table) if event["action"] == "classification"]
+    assert summaries == [
+        "Classification unclassified → Likely pathogenic; condition none → Hypochondroplasia (OMIM:146000), AD",
+        "Condition Hypochondroplasia (OMIM:146000), AD → none",
+        "Classification Likely pathogenic → unclassified",
+    ]
+
+
+def test_the_publications_of_a_criterion_are_stored_once_each() -> None:
+    payload = CnvAcmgClassificationPayload(
+        kind="loss",
+        criteria=[CnvAcmgCriterion(code="4A", points=0.45, accepted=True, pmids=["23757202", "19843651", "23757202"])],
+    )
+    blob, _points, _class = svr._normalize_cnv_acmg_payload(payload)
+    assert blob is not None and blob["criteria"][0]["pmids"] == ["23757202", "19843651"]
 
 
 def test_the_note_names_who_wrote_it_and_keeps_them_through_another_reviewer_s_save() -> None:
@@ -809,9 +854,10 @@ def test_a_cnv_classification_is_recorded_in_the_audit_trail() -> None:
         "cnv_point_total": 1.0,
         "cnv_criteria": [{"code": "2A", "points": 1.0}],
         "cnv_criteria_detail": [
-            {"code": "2A", "points": 1.0, "accepted": True, "evidence": None, "auto_suggested": False},
-            {"code": "3A", "points": 0.0, "accepted": False, "evidence": None, "auto_suggested": False},
+            {"code": "2A", "points": 1.0, "accepted": True, "evidence": None, "pmids": [], "auto_suggested": False},
+            {"code": "3A", "points": 0.0, "accepted": False, "evidence": None, "pmids": [], "auto_suggested": False},
         ],
+        "classified_for": None,
     }
     assert event["before"]["cnv_class"] is None and event["before"]["cnv_criteria"] == []
     # Marked as a structural variant, so its id is never read as a small variant's.

@@ -258,10 +258,11 @@ def test_structural_state_records_the_scoring_and_every_stored_criterion() -> No
         "cnv_criteria": [{"code": "2H", "points": 0.15}, {"code": "3B", "points": 0.45}],
         # Every stored criterion as stored, unaccepted ones and evidence included.
         "cnv_criteria_detail": [
-            {"code": "2A", "points": 1.0, "accepted": False, "evidence": "free text", "auto_suggested": False},
-            {"code": "2H", "points": 0.15, "accepted": True, "evidence": "free text", "auto_suggested": False},
-            {"code": "3B", "points": 0.45, "accepted": True, "evidence": "free text", "auto_suggested": False},
+            {"code": "2A", "points": 1.0, "accepted": False, "evidence": "free text", "pmids": [], "auto_suggested": False},
+            {"code": "2H", "points": 0.15, "accepted": True, "evidence": "free text", "pmids": [], "auto_suggested": False},
+            {"code": "3B", "points": 0.45, "accepted": True, "evidence": "free text", "pmids": [], "auto_suggested": False},
         ],
+        "classified_for": None,
         "tags": [],
         "note": None,
     }
@@ -316,6 +317,7 @@ def test_structural_diff_classification_label_and_cnv_class() -> None:
         "cnv_point_total",
         "cnv_criteria",
         "cnv_criteria_detail",
+        "classified_for",
     }
 
 
@@ -379,6 +381,7 @@ def test_structural_diff_deleted_review_records_every_aspect() -> None:
         "cnv_point_total": None,
         "cnv_criteria": [],
         "cnv_criteria_detail": [],
+        "classified_for": None,
     }
 
 
@@ -563,6 +566,35 @@ def test_diff_an_evidence_edit_alone_is_recorded() -> None:
     assert event["summary"] == "ACMG criteria updated (Likely pathogenic (class 4)): PS3 evidence edited"
     [ps3] = [c for c in event["after"]["criteria_detail"] if c["code"] == "PS3"]
     assert ps3["evidence"] == "functional study, replicated"
+
+
+def test_diff_a_note_and_publications_of_a_criterion_are_recorded() -> None:
+    before = _acmg(LP, PS3, PM2, point_total=6)
+    after = _acmg(LP, PS3, PM2, point_total=6)
+    before["acmg"]["criteria"][0]["pmids"] = ["111", "222"]
+    after["acmg"]["criteria"][0].update(note="Reduced channel current.", pmids=["222", "333"])
+    event = _classification_event(before, after)
+    assert event["summary"] == (
+        "ACMG criteria updated (Likely pathogenic (class 4)): PS3 note added, PMID 333 added, PMID 111 removed"
+    )
+    [ps3] = [c for c in event["after"]["criteria_detail"] if c["code"] == "PS3"]
+    assert (ps3["note"], ps3["pmids"]) == ("Reduced channel current.", ["222", "333"])
+
+
+def test_diff_the_condition_a_class_is_for_is_recorded() -> None:
+    named = {"condition": "Marfan syndrome", "condition_id": "MONDO:0007947", "inheritance": "AD"}
+    in_words = {"condition": "Ectopia lentis", "condition_id": None, "inheritance": None}
+    review = _acmg(LP, PS3, PM2, point_total=6)
+    given = _classification_event(review, {**review, "classified_for": named})
+    assert given["summary"] == "Condition none → Marfan syndrome (MONDO:0007947), AD"
+    assert (given["before"]["classified_for"], given["after"]["classified_for"]) == (None, named)
+    changed = _classification_event({**review, "classified_for": named}, {**review, "classified_for": in_words})
+    assert changed["summary"] == "Condition Marfan syndrome (MONDO:0007947), AD → Ectopia lentis"
+    # With a class change it is one event, and one line.
+    first = _classification_event(_acmg(None), {**review, "classified_for": in_words})
+    assert first["summary"] == (
+        "Classification unclassified → Likely pathogenic (class 4); condition none → Ectopia lentis"
+    )
 
 
 def test_diff_a_suggestion_that_appears_or_goes_is_recorded() -> None:

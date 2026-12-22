@@ -84,7 +84,11 @@ export interface AcmgSelection {
   code: AcmgCriterionCode;
   accepted: boolean;
   strength: AcmgStrength;
+  /** What CoGA read for the criterion. */
   evidence?: string;
+  /** What the analyst wrote for it, and the PubMed numbers it rests on. */
+  note?: string;
+  pmids?: string[];
   autoSuggested: boolean;
   contraindicated?: boolean;
   notApplicable?: boolean;

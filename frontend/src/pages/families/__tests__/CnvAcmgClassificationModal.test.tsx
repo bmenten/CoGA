@@ -3,7 +3,7 @@
 // (loss/gain) drives the applicable criteria, the classification recomputes from
 // the selections, and Save emits a payload reflecting them.
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +13,11 @@ import { FamilyReadOnlyContext } from '../../../lib/familyAccess';
 import type { StructuralVariant, StructuralVariantReviewSavePayload } from '../structuralVariantSearch';
 import { MemoryRouter } from 'react-router';
 import { earlierClassification, earlierClassifications } from '../../../test/earlierClassifications';
+import { renderWithQueries } from '../../../test/renderWithQueries';
 import { review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
+
+// The gene's conditions, which the dialog offers: none unless a test gives them.
+vi.mock('../../../lib/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
 
 const variant: StructuralVariant = structuralVariant({
   id: 'DEL-1-1000-2000000',
@@ -66,26 +70,26 @@ const serverRescoring = (scoring: SavedCnvScoring, catalogue: CnvCriterionDef[])
 
 describe('CnvAcmgClassificationModal', () => {
   it('renders the ClinGen decision-support header and confirm-before-use disclaimer', () => {
-    render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
 
     expect(screen.getByText(/ClinGen CNV classification/i)).toBeInTheDocument();
     expect(screen.getByText(/Confirm every criterion before clinical use/i)).toBeInTheDocument();
   });
 
   it('names the caller’s gene in its title, marked as such where another gene heads the card', () => {
-    const { unmount } = render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
+    const { unmount } = renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
     // On an assembly without transcripts the card is headed by the caller's gene too.
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/· GENEX$/);
     unmount();
     const ranked = { ...variant, gene_location: svGeneLocation('exonic', [svGeneOverlap('GENEY', { exons: [1] })]) };
-    render(<CnvAcmgClassificationModal variant={ranked} onClose={vi.fn()} onSave={noop} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={ranked} onClose={vi.fn()} onSave={noop} />);
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('· GENEX (caller’s gene)');
   });
 
   it('defaults the kind to loss for a deletion and lets it be switched to gain', async () => {
-    render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
 
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'CNV type' }) as HTMLSelectElement;
     expect(select.value).toBe('loss');
 
     await userEvent.selectOptions(select, 'gain');
@@ -93,7 +97,7 @@ describe('CnvAcmgClassificationModal', () => {
   });
 
   it('opens a tandem duplication on gain, without the loss criterion 2H', () => {
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={{ ...variant, id: 'DUP-1', type: 'DUP:TANDEM', gene_pli: 0.99 }}
         onClose={vi.fn()}
@@ -101,7 +105,7 @@ describe('CnvAcmgClassificationModal', () => {
       />,
     );
 
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('gain');
+    expect((screen.getByRole('combobox', { name: 'CNV type' }) as HTMLSelectElement).value).toBe('gain');
     // 2H of a loss (haploinsufficiency predictors) is not suggested: the gain's own 2H is
     // unmarked, without the constrained-gene note and without what the loss's 2H asks.
     expect(criterionBox('2H')).not.toBeChecked();
@@ -114,33 +118,33 @@ describe('CnvAcmgClassificationModal', () => {
     // A CNV names no direction in its type: three copies in its carrier are a gain, and a loss's
     // 2H is not suggested for it.
     const cnv = { ...variant, id: 'CNV-1', type: 'CNV', gene_pli: 0.99 };
-    const { unmount } = render(
+    const { unmount } = renderWithQueries(
       <CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'gain' }} onClose={vi.fn()} onSave={noop} />,
     );
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('gain');
+    expect((screen.getByRole('combobox', { name: 'CNV type' }) as HTMLSelectElement).value).toBe('gain');
     expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue('');
     unmount();
 
-    render(<CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'loss' }} onClose={vi.fn()} onSave={noop} />);
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('loss');
+    renderWithQueries(<CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'loss' }} onClose={vi.fn()} onSave={noop} />);
+    expect((screen.getByRole('combobox', { name: 'CNV type' }) as HTMLSelectElement).value).toBe('loss');
     expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
   });
 
   it('opens a saved classification on the kind it was scored as, whatever the copy change', () => {
     const saved = review({ variant_id: 'CNV-2', cnv_acmg: { kind: 'loss', criteria: [] } });
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={{ ...variant, id: 'CNV-2', type: 'CNV', copy_change: 'gain', review: saved }}
         onClose={vi.fn()}
         onSave={noop}
       />,
     );
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('loss');
+    expect((screen.getByRole('combobox', { name: 'CNV type' }) as HTMLSelectElement).value).toBe('loss');
   });
 
   it("scores a deletion switched to gain with the gain's own suggestions", async () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={constrainedDeletion}
         onClose={vi.fn()}
@@ -159,7 +163,7 @@ describe('CnvAcmgClassificationModal', () => {
     expect(screen.getAllByText(TWO_PREDICTORS_ASKED)).toHaveLength(1);
     expect(screen.getByText('+0.45 pts')).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'gain');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'gain');
 
     // As a gain: the 30 genes are 3A, and neither the loss's 3B nor its 2H and note come along.
     expect(criterionBox('3A')).toBeChecked();
@@ -183,10 +187,11 @@ describe('CnvAcmgClassificationModal', () => {
       points: 0,
       accepted: true,
       evidence: '30 overlapped protein-coding genes.',
+      pmids: [],
       auto_suggested: true,
     });
-    expect(sent['3B']).toEqual({ code: '3B', points: 0.45, accepted: false, evidence: undefined, auto_suggested: false });
-    expect(sent['2H']).toEqual({ code: '2H', points: 0, accepted: false, evidence: undefined, auto_suggested: false });
+    expect(sent['3B']).toEqual({ code: '3B', points: 0.45, accepted: false, evidence: undefined, pmids: [], auto_suggested: false });
+    expect(sent['2H']).toEqual({ code: '2H', points: 0, accepted: false, evidence: undefined, pmids: [], auto_suggested: false });
     expect(scoring.point_total).toBe(0);
     expect(scoring.classification).toBe('VUS - class 3');
     expect(saved?.classification).toBe('VUS - class 3');
@@ -200,7 +205,7 @@ describe('CnvAcmgClassificationModal', () => {
 
   it("scores a duplication switched to loss with the loss's own suggestions", async () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={{ ...constrainedDeletion, id: 'DUP-1', type: 'DUP', gene_count: 40 }}
         onClose={vi.fn()}
@@ -213,7 +218,7 @@ describe('CnvAcmgClassificationModal', () => {
     expect(criterionBox('3B')).toBeChecked();
     expect(screen.getByText('+0.45 pts')).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'loss');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'loss');
 
     // As a loss, 40 genes are 3C (35 or more), and the constrained gene marks 2H without
     // ticking it: its +0.15 would make the 3C's Likely pathogenic a Pathogenic by itself.
@@ -238,6 +243,7 @@ describe('CnvAcmgClassificationModal', () => {
       points: 0.15,
       accepted: false,
       evidence: CONSTRAINED_GENE_NOTE,
+      pmids: [],
       auto_suggested: true,
     });
     expect(scoring.point_total).toBe(0.9);
@@ -251,7 +257,7 @@ describe('CnvAcmgClassificationModal', () => {
 
   it('keeps what was changed by hand in the kind it was changed in', async () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={constrainedDeletion}
         onClose={vi.fn()}
@@ -269,7 +275,7 @@ describe('CnvAcmgClassificationModal', () => {
     });
 
     // On gain, none of it: 4A unticked at 0 without the note, and the gain's own 2H unticked.
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'gain');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'gain');
     expect(criterionBox('4A')).not.toBeChecked();
     expect(within(criterionRow('4A')).getByRole('spinbutton')).toHaveValue(0);
     expect(within(criterionRow('4A')).getByPlaceholderText('Note')).toHaveValue('');
@@ -278,7 +284,7 @@ describe('CnvAcmgClassificationModal', () => {
     await userEvent.click(criterionBox('5A'));
 
     // Back on loss, the loss's changes are as they were left, and the gain's 5A is not there.
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'loss');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'loss');
     expect(criterionBox('2H')).toBeChecked();
     expect(criterionBox('4A')).toBeChecked();
     expect(within(criterionRow('4A')).getByRole('spinbutton')).toHaveValue(0.45);
@@ -296,6 +302,7 @@ describe('CnvAcmgClassificationModal', () => {
       accepted: true,
       points: 0.15,
       evidence: CONSTRAINED_GENE_NOTE,
+      pmids: [],
       auto_suggested: true,
     });
     expect(JSON.stringify(saved)).not.toContain('asks for two');
@@ -309,7 +316,7 @@ describe('CnvAcmgClassificationModal', () => {
 
   it('marks a de novo SV on 5A without ticking it, and suggests nothing for an inherited one', () => {
     const withInheritance = (inheritance: string) => ({ ...variant, annotation_extra: { inheritance } });
-    const { unmount } = render(
+    const { unmount } = renderWithQueries(
       <CnvAcmgClassificationModal variant={withInheritance('de_novo')} onClose={vi.fn()} onSave={noop} />,
     );
     // Its points depend on the phenotype and on whether parentage is confirmed: the row opens at 0.
@@ -323,7 +330,7 @@ describe('CnvAcmgClassificationModal', () => {
     expect(screen.getByText('0.00 pts')).toBeInTheDocument();
     unmount();
 
-    render(<CnvAcmgClassificationModal variant={withInheritance('maternal')} onClose={vi.fn()} onSave={noop} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={withInheritance('maternal')} onClose={vi.fn()} onSave={noop} />);
     ['5A', '5B', '5C', '5D', '5E', '5F', '5G', '5H'].forEach((code) => {
       expect(criterionBox(code)).not.toBeChecked();
       expect(within(criterionRow(code)).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
@@ -333,7 +340,7 @@ describe('CnvAcmgClassificationModal', () => {
 
   it('does not save criteria that pass the maximum they share', async () => {
     const onSave = vi.fn(async () => undefined);
-    render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={onSave} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={onSave} />);
     const points = (code: string) => within(criterionRow(code)).getByRole('spinbutton');
     const save = screen.getByRole('button', { name: /save classification/i });
     // The section says what its criteria share.
@@ -372,7 +379,7 @@ describe('CnvAcmgClassificationModal', () => {
       saved = payload;
     });
     // A 30-gene deletion opens with 1A and the 3B of its gene count ticked.
-    render(<CnvAcmgClassificationModal variant={{ ...variant, gene_count: 30 }} onClose={vi.fn()} onSave={onSave} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={{ ...variant, gene_count: 30 }} onClose={vi.fn()} onSave={onSave} />);
     const save = screen.getByRole('button', { name: /save classification/i });
     // Each section says of which of its rows one applies.
     expect(screen.getByText('Only one of 1A and 1B applies.')).toBeInTheDocument();
@@ -430,14 +437,14 @@ describe('CnvAcmgClassificationModal', () => {
   it('does not save two rows of which one applies of a gain either', async () => {
     const onSave = vi.fn(async () => undefined);
     // A 40-gene duplication opens as a gain with the 3B of its gene count (35–49) ticked.
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={{ ...variant, type: 'DUP', gene_count: 40 }}
         onClose={vi.fn()}
         onSave={onSave}
       />,
     );
-    expect(screen.getByRole('combobox')).toHaveValue('gain');
+    expect(screen.getByRole('combobox', { name: 'CNV type' })).toHaveValue('gain');
     expect(criterionBox('3B')).toBeChecked();
     const save = screen.getByRole('button', { name: /save classification/i });
     expect(save).toBeEnabled();
@@ -451,7 +458,7 @@ describe('CnvAcmgClassificationModal', () => {
     expect(onSave).not.toHaveBeenCalled();
 
     // The loss's rows are its own set: nothing there is broken by what was ticked as a gain.
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'loss');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'loss');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(save).toBeEnabled();
   });
@@ -467,7 +474,7 @@ describe('CnvAcmgClassificationModal', () => {
       ...variant,
       review: { ...(variant.review ?? {}), tags: ['acmg_class_5', 'acmg_vus_hot', 'report', 'secondary_finding'], note: null },
     } as StructuralVariant;
-    render(<CnvAcmgClassificationModal variant={held} onClose={vi.fn()} onSave={onSave} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={held} onClose={vi.fn()} onSave={onSave} />);
 
     await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
 
@@ -481,7 +488,7 @@ describe('CnvAcmgClassificationModal', () => {
     const onSave = vi.fn(async (payload: StructuralVariantReviewSavePayload) => {
       saved = payload;
     });
-    render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={onSave} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={onSave} />);
 
     const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     expect(checkboxes.length).toBeGreaterThan(0);
@@ -502,6 +509,28 @@ describe('CnvAcmgClassificationModal', () => {
     expect(saved?.classification).toBe(acmg?.classification);
   });
 
+  it('saves the condition the class is for and the publications an accepted criterion rests on', async () => {
+    const onSave = vi.fn<(payload: StructuralVariantReviewSavePayload) => Promise<void>>(async () => undefined);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={onSave} />);
+    // Publications are asked of a criterion once it is accepted.
+    expect(screen.queryByRole('textbox', { name: 'Publications for 2A' })).toBeNull();
+    fireEvent.click(criterionBox('2A'));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Publications for 2A' }), 'PMID: 12345678');
+    await userEvent.type(screen.getByRole('combobox', { name: /^Condition/ }), 'Synthetic deletion syndrome');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Inheritance' }), 'AD');
+    await userEvent.click(screen.getByRole('button', { name: 'Save classification' }));
+
+    const payload = onSave.mock.calls[0][0];
+    expect(payload.classified_for).toEqual({
+      condition: 'Synthetic deletion syndrome',
+      condition_id: null,
+      inheritance: 'AD',
+    });
+    expect(payload.cnv_acmg?.criteria.filter((criterion) => criterion.pmids.length)).toEqual([
+      expect.objectContaining({ code: '2A', accepted: true, pmids: ['12345678'] }),
+    ]);
+  });
+
   it('names the caller of the row it was opened on, whose evidence the save freezes', async () => {
     const saves: StructuralVariantReviewSavePayload[] = [];
     const onSave = vi.fn(async (payload: StructuralVariantReviewSavePayload) => {
@@ -509,13 +538,13 @@ describe('CnvAcmgClassificationModal', () => {
     });
     // Two callers' rows of one SV share its id; each dialog names its own row's caller, in its
     // header too, so the two dialogs do not look the same.
-    const { unmount } = render(
+    const { unmount } = renderWithQueries(
       <CnvAcmgClassificationModal variant={{ ...variant, source: 'needlr' }} onClose={vi.fn()} onSave={onSave} />,
     );
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/· GENEX · needlr call$/);
     await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
     unmount();
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal variant={{ ...variant, source: 'sniffles' }} onClose={vi.fn()} onSave={onSave} />,
     );
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/· GENEX · sniffles call$/);
@@ -526,7 +555,7 @@ describe('CnvAcmgClassificationModal', () => {
 
   it('names no caller for a row without one, so the server takes the SV\'s one row', async () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={variant}
         onClose={vi.fn()}
@@ -543,7 +572,7 @@ describe('CnvAcmgClassificationModal', () => {
 
   it('records the points as they are typed, key by key', async () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={variant}
         onClose={vi.fn()}
@@ -605,18 +634,18 @@ describe('CnvAcmgClassificationModal', () => {
   });
 
   it('shows a kind its own points after a switch, whatever was typed in the other', async () => {
-    render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
     const points = (code: string) => within(criterionRow(code)).getByRole('spinbutton');
     // Typed and not left: the loss's 4E holds +0.25, the gain's its own default.
     fireEvent.change(points('4E'), { target: { value: '0.25' } });
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'gain' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'CNV type' }), { target: { value: 'gain' } });
     expect(points('4E')).toHaveValue(0.1);
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'loss' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'CNV type' }), { target: { value: 'loss' } });
     expect(points('4E')).toHaveValue(0.25);
   });
 
   it('writes the criteria ranges and the point total in one format, to two decimals', () => {
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={{
           ...variant,
@@ -624,7 +653,7 @@ describe('CnvAcmgClassificationModal', () => {
             variant_id: variant.id,
             cnv_acmg: {
               kind: 'loss',
-              criteria: [{ code: '2C-1', points: 0.9, accepted: true, auto_suggested: false }],
+              criteria: [{ code: '2C-1', points: 0.9, accepted: true, pmids: [], auto_suggested: false }],
             },
           }),
         }}
@@ -643,7 +672,7 @@ describe('CnvAcmgClassificationModal', () => {
   });
 
   it('warns before an unreadable stored CNV classification is overwritten', () => {
-    render(
+    renderWithQueries(
       <CnvAcmgClassificationModal
         variant={{
           ...variant,
@@ -666,7 +695,7 @@ describe('CnvAcmgClassificationModal', () => {
   it('asks before a backdrop click discards changed criteria', () => {
     const onClose = vi.fn();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const { container } = render(
+    const { container } = renderWithQueries(
       <CnvAcmgClassificationModal variant={variant} onClose={onClose} onSave={noop} />,
     );
     expect(screen.getByRole('dialog', { name: /DEL · chr1/ })).toBeInTheDocument();
@@ -684,14 +713,14 @@ describe('CnvAcmgClassificationModal', () => {
 
   it('closes an untouched dialog on Escape', () => {
     const onClose = vi.fn();
-    render(<CnvAcmgClassificationModal variant={variant} onClose={onClose} onSave={noop} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={onClose} onSave={noop} />);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('calls onClose from Cancel', async () => {
     const onClose = vi.fn();
-    render(<CnvAcmgClassificationModal variant={variant} onClose={onClose} onSave={noop} />);
+    renderWithQueries(<CnvAcmgClassificationModal variant={variant} onClose={onClose} onSave={noop} />);
 
     await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
     expect(onClose).toHaveBeenCalled();
@@ -702,7 +731,7 @@ describe('CnvAcmgClassificationModal', () => {
 describe('CnvAcmgClassificationModal for a reader', () => {
   it('does not save a reader’s classification and says why', () => {
     const onSave = vi.fn(async () => undefined);
-    render(
+    renderWithQueries(
       <FamilyReadOnlyContext.Provider value>
         <CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={onSave} />
       </FamilyReadOnlyContext.Provider>,
@@ -727,7 +756,7 @@ describe('CnvAcmgClassificationModal for a reader', () => {
         }),
       ),
     };
-    render(
+    renderWithQueries(
       <MemoryRouter>
         <CnvAcmgClassificationModal variant={seen} onClose={vi.fn()} onSave={onSave} />
       </MemoryRouter>,
@@ -741,6 +770,8 @@ describe('CnvAcmgClassificationModal for a reader', () => {
     await userEvent.type(screen.getByRole('textbox', { name: /Why does it differ\?/ }), 'Half of the region only.');
     await userEvent.click(screen.getByRole('button', { name: 'Save classification' }));
     expect(onSave.mock.calls[0][0].class_difference_reason).toBe('Half of the region only.');
+    // No condition was named: none is saved.
+    expect(onSave.mock.calls[0][0].classified_for).toBeNull();
 
     // The other review's class: nothing to explain.
     await userEvent.click(criterionBox('2A'));

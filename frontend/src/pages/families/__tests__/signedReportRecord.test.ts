@@ -7,7 +7,6 @@ import {
   describeAlleleRule,
   describeClinvarRelease,
   describeCnvKnowledgebase,
-  describeCompoundHetPair,
   describeCoverageContent,
   describeCoverageFiles,
   describeCoverageTrack,
@@ -29,6 +28,7 @@ import {
   reportViewSearch,
   type SignedReport,
 } from '../signedReportRecord';
+import { describeCompoundHetPair } from '../signedReportedVariants';
 import {
   describeClinvarCogaChange,
   describeSignedDrift,
@@ -120,6 +120,7 @@ const reported = (
 ): SnapshotReportedVariant => ({
   classification: null,
   class_shown: null,
+  classified_for: null,
   acmg_class: null,
   acmg: null,
   tags: ['report'],
@@ -134,6 +135,7 @@ const reportedSv = (
 ): SnapshotReportedStructuralVariant => ({
   classification: null,
   class_shown: null,
+  classified_for: null,
   cnv_class: null,
   cnv_point_total: null,
   cnv_acmg: null,
@@ -243,6 +245,7 @@ const SNAPSHOT: ReportSnapshot = {
       variant_id: '17-43000000-A-G',
       classification: 'Likely pathogenic - class 4',
       class_shown: 'Likely pathogenic - class 4',
+      classified_for: null,
       acmg_class: 'acmg_class_4',
       acmg: {
         criteria: [
@@ -658,6 +661,7 @@ describe('parseSignedReport', () => {
         name: 'Complete overlap of an established haploinsufficient (HI) gene or genomic region',
         points: 1,
         evidence: 'Covers the HI region.',
+        pmids: [],
       },
     ]);
     expect(sv.note).toBe('CNV note.');
@@ -681,7 +685,7 @@ describe('parseSignedReport', () => {
     expect(gain.score).toBeNull();
     expect(gain.pointTotal).toBeNull();
     expect(gain.criteria).toEqual([
-      { code: '2A', name: 'Complete overlap of an established triplosensitive (TS) gene or genomic region', points: 1, evidence: null },
+      { code: '2A', name: 'Complete overlap of an established triplosensitive (TS) gene or genomic region', points: 1, evidence: null, pmids: [] },
     ]);
   });
 

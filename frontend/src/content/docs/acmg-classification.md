@@ -81,10 +81,19 @@ Moderate takes PP3 Strong down to Moderate, PM1 Strong leaves no room for PP3. E
 strength it allows. The pre-evaluation keeps a saved criterion over a fresh suggestion, and the server
 refuses a save over the cap.
 
+**What a criterion rests on.** Under the criteria, each checked one takes a short note and the PubMed
+IDs of its publications, both optional. They are saved with the criterion, shown in the report as links
+to PubMed, and offered with it when the criterion is offered for the same variant in another family.
+
+**The condition the class is for.** A class is given for a condition. *Classified for* takes its name:
+pick one of the gene's conditions in Monarch and OMIM, or one an earlier review names, which fills in
+the MONDO or OMIM number, or type your own; then choose the inheritance. It changes no point and no
+class. It is optional, but the report says so where a class 4 or 5 names no condition.
+
 On save, CoGA writes the class to the variant as its classification and as the matching review tag,
-and stores every criterion with its strength and your note for the audit trail (see the
-[traceability reference](/docs/reference/clinical-traceability)). If you accept no criterion, no class
-is saved. Saving also freezes the evidence the criteria read, as the dialog shows it:
+and stores the condition and every criterion with its strength, note and publications for the audit
+trail (see the [traceability reference](/docs/reference/clinical-traceability)). If you accept no
+criterion, no class is saved. Saving also freezes the evidence the criteria read, as the dialog shows it:
 
 - the ClinVar of each ALT, in the ClinVar release CoGA loads;
 - the consequence, the HGVS c. description, the impact and the LoF call (LOFTEE);
@@ -456,7 +465,9 @@ ticked, or 4A–4C are over their maximum, the dialog says so beside **Save clas
 save. It unticks no row itself: CoGA ticks the tier of section 3 that fits the gene count it reads, so
 untick that tier when you tick another. On save, the server keeps each value within its allowed range,
 to two decimals, refuses a classification that lists a criterion twice, accepts two rows of which one
-applies or passes the shared maximum, and recomputes the total. Saving also freezes the evidence the
+applies or passes the shared maximum, and recomputes the total. A ticked criterion takes the PubMed IDs
+of its publications beside its note, and *Classified for* the condition the class is given for, as in
+the ACMG dialog. Saving also freezes the evidence the
 pre-selection reads, so the report can tell when it changes (see the
 [traceability reference](/docs/reference/clinical-traceability)). An event called by several callers is
 a row per caller, each with its own genes, pLI and inheritance: the classifier reads, and the save

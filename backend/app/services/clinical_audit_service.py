@@ -96,12 +96,17 @@ def _audit_total(value: Any) -> int | float | None:
     return _audit_points(value)
 
 
+# What a criterion says in words, by its weight: an ACMG criterion holds the reviewer's note beside
+# the evidence CoGA read, a CNV criterion one text.
+_CRITERION_TEXTS: dict[str, tuple[str, ...]] = {"strength": ("evidence", "note"), "points": ("evidence",)}
+
+
 def _criteria_detail(record: dict[str, Any] | None, value_key: str) -> list[dict[str, Any]]:
     """Every criterion the stored record holds, as stored, in a fixed order.
 
     ``value_key`` is the criterion's weight: ``strength`` (ACMG) or ``points`` (ClinGen
-    CNV). With whether it was accepted, its evidence text and whether it was an automatic
-    suggestion, this is the whole record: any change to it is a change to the
+    CNV). With whether it was accepted, its texts, its publications and whether it was an
+    automatic suggestion, this is the whole record: any change to it is a change to the
     classification, so the audit sees it.
     """
     raw = (record or {}).get("criteria")
@@ -117,7 +122,8 @@ def _criteria_detail(record: dict[str, Any] | None, value_key: str) -> list[dict
                     str(weight) if weight is not None else None
                 ),
                 "accepted": bool(criterion.get("accepted")),
-                "evidence": str(criterion.get("evidence") or "").strip() or None,
+                **{key: str(criterion.get(key) or "").strip() or None for key in _CRITERION_TEXTS[value_key]},
+                "pmids": list(criterion.get("pmids") or []),
                 "auto_suggested": bool(criterion.get("auto_suggested")),
             }
         )
@@ -135,9 +141,9 @@ def _criteria_detail(record: dict[str, Any] | None, value_key: str) -> list[dict
 
 def _acmg_state(review: dict[str, Any]) -> dict[str, Any]:
     """What a small-variant ``classification`` event records: the class, the accepted
-    codes, the point total, the VUS tier and every stored criterion, and the review's
+    codes, the point total, the VUS tier and every stored criterion, the review's
     classification text (the label the review dialog writes with the class tag, or a text
-    the API was sent), as the review stores it."""
+    the API was sent), as the review stores it, and the condition the class is for."""
     record = _json_record(review.get("acmg"))
     return {
         "acmg_class": review.get("acmg_class"),
@@ -146,17 +152,36 @@ def _acmg_state(review: dict[str, Any]) -> dict[str, Any]:
         "vus_tier": (record or {}).get("vus_tier") or None,
         "criteria_detail": _criteria_detail(record, "strength"),
         "classification": str(review.get("classification") or "").strip() or None,
+        "classified_for": review.get("classified_for"),
     }
+
+
+def _condition_text(classified_for: dict[str, Any] | None) -> str:
+    if classified_for is None:
+        return "none"
+    condition_id, inheritance = classified_for["condition_id"], classified_for["inheritance"]
+    named = f"{classified_for['condition']} ({condition_id})" if condition_id else str(classified_for["condition"])
+    return f"{named}, {inheritance}" if inheritance else named
+
+
+def _condition_changes(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """The phrase for a change of the condition the class is for; none when it is the same."""
+    was, now = _condition_text(before["classified_for"]), _condition_text(after["classified_for"])
+    return [f"condition {was} → {now}"] if was != now else []
+
+
+# What the ACMG record itself holds, beside the class it gives.
+_ACMG_RECORD_FIELDS = ("criteria", "point_total", "vus_tier", "criteria_detail")
 
 
 def _small_variant_classification_summary(before: dict[str, Any], after: dict[str, Any]) -> str:
     """The summary of a small variant's ``classification`` event: the ACMG class's change,
-    else the ACMG record's, and the classification text's change after it."""
+    else the ACMG record's, then the classification text's change and the condition's."""
     phrases: list[str] = []
     old_class, new_class = before["acmg_class"], after["acmg_class"]
     if old_class != new_class:
         phrases.append(f"Classification {_acmg_label(old_class)} → {_acmg_label(new_class)}")
-    elif {**before, "classification": None} != {**after, "classification": None}:
+    elif any(before[key] != after[key] for key in _ACMG_RECORD_FIELDS):
         phrases.append(
             _criteria_update_summary(
                 f"ACMG criteria updated ({_acmg_label(new_class)})",
@@ -169,12 +194,17 @@ def _small_variant_classification_summary(before: dict[str, Any], after: dict[st
             )
         )
     if before["classification"] != after["classification"]:
-        text_change = (
+        phrases.append(
             f"classification text {before['classification'] or 'none'} → "
             f"{after['classification'] or 'none'}"
         )
-        phrases.append(text_change if phrases else text_change[0].upper() + text_change[1:])
-    return "; ".join(phrases)
+    return _sentence([*phrases, *_condition_changes(before, after)])
+
+
+def _sentence(phrases: list[str]) -> str:
+    """The phrases as one summary line, its first letter a capital."""
+    summary = "; ".join(phrases)
+    return summary[:1].upper() + summary[1:]
 
 
 _MAX_SUMMARY_CHANGES = 5
@@ -212,12 +242,11 @@ def _criteria_changes(
         if was[value_key] != now[value_key]:
             change = f"{_format_weight(was[value_key], value_key)} → {_format_weight(now[value_key], value_key)}"
             bits.append(f"{change} points" if value_key == "points" else change)
-        if was["evidence"] != now["evidence"]:
-            bits.append(
-                "evidence added" if not was["evidence"]
-                else "evidence removed" if not now["evidence"]
-                else "evidence edited"
-            )
+        for key in _CRITERION_TEXTS[value_key]:
+            if was[key] != now[key]:
+                bits.append(f"{key} {'added' if not was[key] else 'removed' if not now[key] else 'edited'}")
+        for change, pmids, other in (("added", now["pmids"], was["pmids"]), ("removed", was["pmids"], now["pmids"])):
+            bits.extend(f"PMID {pmid} {change}" for pmid in pmids if pmid not in other)
         if was["auto_suggested"] != now["auto_suggested"]:
             bits.append("now suggested" if now["auto_suggested"] else "no longer suggested")
         phrases.append(f"{code} {', '.join(bits)}")
@@ -330,6 +359,7 @@ _STRUCTURAL_CLASSIFICATION_FIELDS = (
     "cnv_point_total",
     "cnv_criteria",
     "cnv_criteria_detail",
+    "classified_for",
 )
 
 
@@ -386,6 +416,7 @@ def structural_review_state(review: dict[str, Any] | None) -> dict[str, Any]:
         "cnv_point_total": _audit_points(prior.get("cnv_point_total")),
         "cnv_criteria": _accepted_cnv_criteria(cnv),
         "cnv_criteria_detail": _criteria_detail(cnv, "points"),
+        "classified_for": prior.get("classified_for"),
         "tags": sorted(prior.get("tags") or []),
         "note": str(prior.get("note") or "").strip() or None,
     }
@@ -418,7 +449,7 @@ def _structural_classification_summary(before: dict[str, Any], after: dict[str, 
                 kind_key="cnv_kind",
             )
         )
-    return "; ".join(parts)
+    return _sentence([*parts, *_condition_changes(before, after)])
 
 
 def diff_structural_review_changes(

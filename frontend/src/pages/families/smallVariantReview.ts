@@ -108,6 +108,8 @@ export const buildOptimisticReview = (
     tags: payload.tags,
     tag_metadata: variant.review?.tag_metadata || {},
     note: payload.note ?? null,
+    classified_for:
+      payload.classified_for === undefined ? (variant.review?.classified_for ?? null) : payload.classified_for,
     ...pendingNoteAuthorship(variant.review, payload.note ?? null),
     updated_by: variant.review?.updated_by ?? null,
     // The version the save was made against, not a client clock: a following save sends
@@ -159,7 +161,7 @@ export const updateSmallVariantPageReview = (
 };
 
 /** What a review save sends: the review's content (see SmallVariantReviewSavePayload). */
-export type ReviewSavePayload = { classification?: string | null; tags: string[]; note?: string };
+export type ReviewSavePayload = Pick<SmallVariantReviewSavePayload, 'classification' | 'classified_for' | 'tags' | 'note'>;
 
 export type VariantReviewMutationOptions<V extends ReviewedVariant, Page, Payload extends ReviewSavePayload> = {
   /** The cache key of every list the page's variants are cached under. */

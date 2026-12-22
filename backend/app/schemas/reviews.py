@@ -1,13 +1,14 @@
 """Variant reviews, ACMG criteria, filter presets and review tags."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .common import (
     ApiDocumentModel,
 )
+from .genes import InheritanceMode
 
 
 class SmallVariantCompoundHetReviewOut(BaseModel):
@@ -37,12 +38,31 @@ class SmallVariantCompoundHetReviewUpdate(BaseModel):
     note: Optional[str] = None
 
 
+class ClassifiedFor(BaseModel):
+    """The condition a variant's classification is for, and how that condition is inherited."""
+
+    condition: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    # The condition's ID in Mondo or OMIM; None for one named in words alone.
+    condition_id: Optional[Annotated[str, StringConstraints(pattern=r"^(MONDO|OMIM):\d{1,9}$")]] = None
+    inheritance: Optional[InheritanceMode] = None
+
+
+# The publications a criterion rests on, by PubMed ID.
+CriterionPmids = Annotated[
+    List[Annotated[str, StringConstraints(pattern=r"^[1-9]\d{0,8}$")]], Field(max_length=30)
+]
+
+
 class AcmgCriterionSelection(BaseModel):
     code: str
     strength: str
     accepted: bool = False
+    # What CoGA read from the variant's data for the criterion.
     evidence: Optional[str] = None
     auto_suggested: bool = False
+    # The reviewer's own ground for it, and the publications behind it.
+    note: Optional[str] = Field(default=None, max_length=1000)
+    pmids: CriterionPmids = Field(default_factory=list)
 
 
 class AcmgClassificationPayload(BaseModel):
@@ -59,8 +79,10 @@ class CnvAcmgCriterion(BaseModel):
     code: str
     points: float = Field(default=0.0, allow_inf_nan=False)
     accepted: bool = False
+    # The reviewer's note on it, which a suggestion prefills.
     evidence: Optional[str] = None
     auto_suggested: bool = False
+    pmids: CriterionPmids = Field(default_factory=list)
 
 
 class CnvAcmgClassificationPayload(BaseModel):
@@ -93,6 +115,8 @@ class SmallVariantReviewOut(BaseModel):
     # ``cnv_acmg`` is None although one exists — told apart from "never classified" so
     # the editor can warn before it is overwritten.
     acmg_unreadable: bool = False
+    # None for a review without a class, and where the reviewer named no condition.
+    classified_for: Optional[ClassifiedFor] = None
 
 
 class EarlierClassCountOut(BaseModel):
@@ -132,8 +156,9 @@ class EarlierClassificationOut(BaseModel):
     project_id: str
     # The family's analysis the review was made in, by its key; None for one made in none.
     analysis: Optional[str] = None
-    # The class the review shows (``review_class_label``).
+    # The class the review shows (``review_class_label``), and the condition it is for.
     classification: str
+    classified_for: Optional[ClassifiedFor] = None
     # When the review was given that class.
     classified_at: datetime
     # The points of its ACMG (or, of an SV, its ClinGen CNV) classification, when it has one.
@@ -172,23 +197,26 @@ class _VariantReviewUpdate(BaseModel):
     class_difference_reason: Optional[str] = Field(default=None, max_length=1000)
 
 
-class SmallVariantReviewUpdate(_VariantReviewUpdate):
+class ClassifiedVariantReviewUpdate(_VariantReviewUpdate):
+    """What the saves of a small and of a structural variant's review share."""
+
     # A field the save does not take is refused (422, naming it), not left out without a word:
-    # ``cnv_acmg``, a structural variant's CNV classification, among them.
+    # the other type of variant's classification (``cnv_acmg``, ``acmg``) among them.
     model_config = ConfigDict(extra="forbid")
 
+    # The condition the class is for: left out, the stored one is kept; sent, it replaces it;
+    # sent as null, it is cleared. A review saved without a class keeps none.
+    classified_for: Optional[ClassifiedFor] = None
+
+
+class SmallVariantReviewUpdate(ClassifiedVariantReviewUpdate):
     compound_het: Optional[SmallVariantCompoundHetReviewUpdate] = None
     # The ACMG classification: left out, the stored one is kept; sent, it replaces it; sent as
     # null or with no criteria, it is cleared.
     acmg: Optional[AcmgClassificationPayload] = None
 
 
-class StructuralVariantReviewUpdate(_VariantReviewUpdate):
-    # A field the save does not take is refused (422, naming it), as the small-variant save's
-    # is: a small variant's ``acmg`` and ``compound_het``, which the SV save never read, were
-    # left out without a word (owner's decision, 2026-11-04). No page sends them.
-    model_config = ConfigDict(extra="forbid")
-
+class StructuralVariantReviewUpdate(ClassifiedVariantReviewUpdate):
     # The CNV (ClinGen) classification: left out, the stored one is kept; sent, it replaces
     # it; sent as null or with no criteria, it is cleared.
     cnv_acmg: Optional[CnvAcmgClassificationPayload] = None

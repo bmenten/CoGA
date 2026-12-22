@@ -94,6 +94,7 @@ def _row(**values: Any) -> dict[str, Any]:
         "acmg": None,
         "point_total": None,
         "captured_at": None,
+        "classified_for": None,
         "updated_at": _DAY + timedelta(days=9),
         **values,
     }
