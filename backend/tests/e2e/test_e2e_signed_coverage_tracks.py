@@ -16,7 +16,8 @@ and S2 has WisecondorX bins too (log2 ratios). Through the API, this:
   time; a verified content hash and chain; a check that matches, with nothing of the section not
   captured;
 * uploads S2's BED again, declared as read depth: the check names the coverage tracks as changed
-  since sign-out, and a new sign-out freezes S2's BED as read depth from a single-file upload.
+  since sign-out, and the mitochondrial section, whose depth of S2 rests on them; a new sign-out
+  freezes S2's BED as read depth from a single-file upload.
 
 Everything runs in ONE event loop, with an in-process ``httpx.ASGITransport`` client for the API
 (see test_e2e_api_contract.py for why).
@@ -234,7 +235,8 @@ def test_a_coverage_bed_declared_again_since_sign_out_is_named_and_frozen_by_the
     ok_json(run, "upload")
     check = ok_json(run, "check_after_upload")
     assert check["matches"] is False
-    assert check["changed_sections"] == ["coverage_tracks"]
+    # S2 has a depth over chrM now, which the mitochondrial section holds.
+    assert sorted(check["changed_sections"]) == ["coverage_tracks", "mitochondrial"]
     tracks = _tracks(ok_json(run, "detail_after_upload")["snapshot"])
     [s2_bed] = [track for track in tracks if (track["sample"], track["source"]) == (s2, "web")]
     assert s2_bed["content"] == "read_depth"
