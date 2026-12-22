@@ -61,7 +61,8 @@ When you save a classification, CoGA freezes the evidence it rests on:
   - its ClinVar for each ALT: the classification, review status and stars in the ClinVar release
     CoGA loaded, with that release, or why it has none. The ClinVar in the callset's annotation is
     not frozen: CoGA neither shows nor uses it;
-  - its consequence, impact, LoF call (LOFTEE) with its flags, and VEP's NMD prediction;
+  - its consequence, HGVS c. description, impact, LoF call (LOFTEE) with its flags, and VEP's NMD
+    prediction;
   - the population frequencies and in-silico scores the dialog read: the gnomAD frequencies (overall,
     exomes, genomes, popmax, FAF95), the gnomAD datasets the variant's callset was annotated with
     (which say whether a variant without a gnomAD frequency is absent from gnomAD, for PM2), VEP's

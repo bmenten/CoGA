@@ -651,6 +651,7 @@ def test_the_snapshot_freezes_the_primary_transcripts_consequence_and_the_genes_
     snap = _freeze(_annotated("123", _OTHER, _MANE), gene_missense_z=3.52)
     assert snap["consequence"] == {
         "effect": "missense_variant",
+        "hgvsc": None,
         "impact": "MODERATE",
         "lof": None,
         "lof_flags": None,
@@ -662,6 +663,7 @@ def test_the_snapshot_freezes_the_primary_transcripts_consequence_and_the_genes_
     lof = _freeze(_annotated("123", _csq(transcript="ENST00000000002"), _LOF), gene_missense_z=3.52)
     assert lof["consequence"] == {
         "effect": "stop_gained",
+        "hgvsc": None,
         "impact": "HIGH",
         "lof": "HC",
         "lof_flags": None,
@@ -679,17 +681,20 @@ def test_the_snapshot_freezes_the_primary_transcripts_consequence_and_the_genes_
 
 
 def test_the_frozen_consequence_is_the_one_the_acmg_dialog_is_given() -> None:
-    for transcripts in (_annotations(_OTHER, _MANE), _annotations(_csq(transcript="ENST00000000002"), _LOF)):
+    for parsed in (_annotations(_OTHER, _MANE), _annotations(_csq(transcript="ENST00000000002"), _LOF)):
+        # Each transcript with an HGVS c. description of its own.
+        transcripts = [{**annotation, "hgvsc": f"{annotation['transcript_id']}.1:c.76A>T"} for annotation in parsed]
         served = _served(transcripts)
         snap = _freeze(types.SimpleNamespace(annotation_version="v1", annotation_set_hash="1", annotations=transcripts))
         assert snap["consequence"] == {
             "effect": served.effect,
+            "hgvsc": served.hgvsc,
             "impact": served.impact,
             "lof": served.lof,
             "lof_flags": served.lof_flags,
             "nmd": served.nmd,
         }
-    assert served.lof == "HC"
+    assert (served.lof, served.hgvsc) == ("HC", "ENST00000000001.1:c.76A>T")
 
 
 def test_the_missense_z_is_read_for_the_gene_the_variant_is_served_with() -> None:
@@ -796,6 +801,27 @@ def test_a_changed_consequence_and_impact_read_as_drift_naming_them() -> None:
     # A consequence term added beside the frozen one is a change as well.
     spliced = _csq(transcript="ENST00000000001", mane=True, consequence="missense_variant&splice_region_variant")
     assert cds._diff(frozen, _now(_annotated("h2", _OTHER, spliced)))["changed"] == ["effect", "annotations"]
+
+
+def test_a_changed_hgvs_c_description_reads_as_drift_naming_it() -> None:
+    # BP7 reads an intronic variant's distance to the splice site from its HGVS c. description:
+    # a re-annotation that places the variant elsewhere changes what the classification read.
+    def intronic(hash_: str, hgvsc: str | None):
+        entry = _csq(transcript="ENST00000000001", mane=True, consequence="intron_variant", impact="MODIFIER")
+        record = _annotated(hash_, entry)
+        record.annotations = [{**annotation, "hgvsc": hgvsc} for annotation in record.annotations]
+        return record
+
+    deep, near = "ENST00000000001.1:c.100+30A>G", "ENST00000000001.1:c.100+5A>G"
+    frozen = _stored(_freeze(intronic("h1", deep)))
+    assert frozen["consequence"]["hgvsc"] == deep
+    diff = cds._diff(frozen, _now(intronic("h2", near)))
+    assert diff["changed"] == ["hgvsc", "annotations"]
+    assert (diff["evidence_from"]["hgvsc"], diff["evidence_to"]["hgvsc"]) == (deep, near)
+    # A description that appears later is a change as well; the same one is none.
+    undescribed = _stored(_freeze(intronic("h1", None)))
+    assert cds._diff(undescribed, _now(intronic("h2", deep)))["changed"] == ["hgvsc", "annotations"]
+    assert cds._diff(frozen, _now(intronic("h1", deep)))["status"] == "current"
 
 
 def test_a_lof_call_that_appears_later_reads_as_drift() -> None:

@@ -1,8 +1,4 @@
-import {
-  SPLICEAI_NO_IMPACT,
-  SPLICEAI_PP3_MODERATE,
-  SPLICEAI_PP3_SUPPORTING,
-} from '../../lib/acmg/evaluate';
+import { SPLICEAI_NO_IMPACT, SPLICEAI_PP3_SUPPORTING } from '../../lib/acmg/evaluate';
 
 /**
  * How a predictor's value reads, as the mark beside it on a variant card shows it.
@@ -74,15 +70,6 @@ const SIFT: Ranges = [
   [Infinity, 'benign'],
 ];
 
-// SpliceAI by the cut-offs the ACMG evaluation reads for PP3, BP4 and BP7, so the card's mark
-// and the evidence the classifier proposes never disagree. seqr reads 0.5 and 0.8 instead.
-const SPLICE_AI: Ranges = [
-  [SPLICEAI_NO_IMPACT, 'benign'],
-  [SPLICEAI_PP3_SUPPORTING, 'indeterminate'],
-  [SPLICEAI_PP3_MODERATE, 'pathogenic-supporting'],
-  [Infinity, 'pathogenic'],
-];
-
 const toneIn = (ranges: Ranges, value?: number | null): PredictorTone | null => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   return ranges.find(([upper]) => value < upper)?.[1] ?? null;
@@ -96,7 +83,17 @@ const scoreInCall = (value?: string | null): number | null => {
 
 export const caddTone = (phred?: number | null) => toneIn(CADD_PHRED, phred);
 export const revelTone = (revel?: number | null) => toneIn(REVEL, revel);
-export const spliceAiTone = (maxDelta?: number | null) => toneIn(SPLICE_AI, maxDelta);
+/**
+ * SpliceAI by the cut-offs the ACMG evaluation reads for PP3, BP4 and BP7, so the card's mark and
+ * the evidence the classifier proposes never disagree: no predicted splice effect at
+ * SPLICEAI_NO_IMPACT or less, a predicted one (Supporting, whatever the score) from
+ * SPLICEAI_PP3_SUPPORTING. seqr reads 0.5 and 0.8 instead.
+ */
+export const spliceAiTone = (maxDelta?: number | null): PredictorTone | null => {
+  if (typeof maxDelta !== 'number' || !Number.isFinite(maxDelta)) return null;
+  if (maxDelta <= SPLICEAI_NO_IMPACT) return 'benign';
+  return maxDelta >= SPLICEAI_PP3_SUPPORTING ? 'pathogenic-supporting' : 'indeterminate';
+};
 export const siftTone = (call?: string | null) => toneIn(SIFT, scoreInCall(call));
 export const polyphenTone = (call?: string | null) => toneIn(POLYPHEN, scoreInCall(call));
 
