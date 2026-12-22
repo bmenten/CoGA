@@ -20,6 +20,54 @@ if os.environ.get("RUN_INTEGRATION") != "1":
 
 ROOT_DIR = Path(__file__).resolve().parent
 
+
+def _own_databases_for_the_worker(worker: str) -> None:
+    """Point this process at a Postgres and a ClickHouse database of its own.
+
+    The integration and end-to-end suites read whole databases and leave rows behind, so
+    parallel workers (``pytest -n``) never share one: each works in ``coga_<worker>`` on the
+    same two servers, empty as the servers are. Made here, before a test module imports the
+    settings. The app role belongs to the Postgres server, not to a database: the first worker
+    makes it, one worker at a time, because of two schema loads making it at once one fails."""
+    import asyncio
+
+    import asyncpg
+    import clickhouse_connect
+
+    env = os.environ
+    postgres_database = f"{env['POSTGRES_DB']}_{worker}"
+    clickhouse_database = f"{env['CLICKHOUSE_DATABASE']}_{worker}"
+
+    async def make_postgres_database() -> None:
+        connection = await asyncpg.connect(
+            host=env["POSTGRES_HOST"],
+            port=int(env["POSTGRES_PORT"]),
+            user=env["POSTGRES_USER"],
+            password=env["POSTGRES_PASSWORD"],
+            database=env["POSTGRES_DB"],
+        )
+        try:
+            await connection.execute("SELECT pg_advisory_lock(hashtext('coga test workers'))")
+            if not await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = 'coga_app'"):
+                await connection.execute("CREATE ROLE coga_app NOLOGIN")
+            await connection.execute(f'CREATE DATABASE "{postgres_database}"')
+        finally:
+            await connection.close()
+
+    asyncio.run(make_postgres_database())
+    with clickhouse_connect.get_client(
+        host=env["CLICKHOUSE_HOST"],
+        port=int(env["CLICKHOUSE_HTTP_PORT"]),
+        username=env["CLICKHOUSE_USER"],
+        password=env["CLICKHOUSE_PASSWORD"],
+    ) as client:
+        client.command(f"CREATE DATABASE `{clickhouse_database}`")
+    env["POSTGRES_DB"], env["CLICKHOUSE_DATABASE"] = postgres_database, clickhouse_database
+
+
+if os.environ.get("RUN_INTEGRATION") == "1" and "PYTEST_XDIST_WORKER" in os.environ:
+    _own_databases_for_the_worker(os.environ["PYTEST_XDIST_WORKER"])
+
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 

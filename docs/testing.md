@@ -40,6 +40,10 @@ python -m pytest -q
 RUN_INTEGRATION=1 python -m pytest backend/tests/integration -q
 RUN_INTEGRATION=1 python -m pytest backend/tests/e2e -q
 
+# Any of the three over four processes, as CI runs them
+python -m pytest -q -n 4
+RUN_INTEGRATION=1 python -m pytest backend/tests/integration -q -n 4 --dist loadfile
+
 # Frontend: the full gate, as in CI
 cd frontend && npm run tsc && npm run lint && npm run test
 ```
@@ -50,6 +54,13 @@ database (the ClickHouse integrity sweep, the ancestry reference, the Variant Ex
 and stops at once, with one message, on a database that holds the integration suite's data
 (`backend/tests/e2e/conftest.py`). Its modules leave the shared golden-trio family as they found
 it, so they pass in any order.
+
+With `-n` (pytest-xdist) each worker process of these two suites makes a Postgres and a ClickHouse
+database of its own on the same two servers (`coga_gw0`, `coga_gw1`, …; the repository's
+`conftest.py`), so no worker reads another's rows; `--dist loadfile` keeps a test file on one
+worker, whose tests share what they stored. A second run needs empty servers again, as a run
+without `-n` does. A test's parameters are the same in every process: one made at random
+(`uuid4()`) stops the run, since the workers must collect the same tests.
 
 Without `RUN_INTEGRATION=1` the integration and end-to-end tests are skipped. The
 repository's `conftest.py` points Postgres and ClickHouse at a closed loopback port, so a unit
@@ -62,13 +73,13 @@ settings are in `.github/workflows/ci.yml`.
 every merge-queue group (`merge_group`). The security gates (`deps`, `secret-scan`, `codeql`)
 are in `.github/workflows/security.yml`, which runs on the same events. The three jobs that
 start the app against the datastores (`smoke`, `e2e`, `e2e-playwright`) share one block of
-datastore settings.
+datastore settings; the datastores keep their data in memory, which goes with the job.
 
 | Job | What it runs | Notes |
 | --- | --- | --- |
-| **backend** | `pip install -r backend/requirements-dev.txt`, `ruff check .`, `mypy`, `scripts/check-mypy-ratchet.py`, `scripts/generate-api-types.py --check`, `pytest -q` | Lint (`[tool.ruff]` in `pyproject.toml`); a type check of the clinical-critical modules under `[tool.mypy]`; a check that every other module under `backend/app/` is in the ratchet's list of modules not yet type-checked, which only shrinks, so a new module is type-checked; a check that the frontend's generated API types (`frontend/src/lib/apiSchema.generated.ts`) match the backend's OpenAPI schema; then the unit suite with its coverage floors, which fail if a module the type check lists has none. The whole backend's floor is 74 %, in pytest's `--cov-fail-under` and in `scripts/check-coverage-floor.py`; pytest rounds the total to whole percent first, the script does not. |
-| **smoke** | `pytest backend/tests/integration` against Postgres and ClickHouse service containers | The real startup: schema migration (baselines and revisions), admin seed, health probe. Records coverage for the `coverage` job. |
-| **e2e** | `pytest backend/tests/e2e` against the same services | The golden-trio pipeline and the demo bundles against documented expected results (see [TF-09c](regulatory/TF-09c-e2e-pipeline-verification.md)). Records coverage for the `coverage` job. |
+| **backend** | `pip install -r backend/requirements-dev.txt`, `ruff check .`, `mypy`, `scripts/check-mypy-ratchet.py`, `scripts/generate-api-types.py --check`, `pytest -q -n 4` | Lint (`[tool.ruff]` in `pyproject.toml`); a type check of the clinical-critical modules under `[tool.mypy]`; a check that every other module under `backend/app/` is in the ratchet's list of modules not yet type-checked, which only shrinks, so a new module is type-checked; a check that the frontend's generated API types (`frontend/src/lib/apiSchema.generated.ts`) match the backend's OpenAPI schema; then the unit suite with its coverage floors, which fail if a module the type check lists has none. The whole backend's floor is 74 %, in pytest's `--cov-fail-under` and in `scripts/check-coverage-floor.py`; pytest rounds the total to whole percent first, the script does not. |
+| **smoke** | `pytest backend/tests/integration -n 4 --dist loadfile` against Postgres and ClickHouse service containers | The real startup: schema migration (baselines and revisions), admin seed, health probe. Records coverage for the `coverage` job. |
+| **e2e** | `pytest backend/tests/e2e -n 4 --dist loadfile` against the same services | The golden-trio pipeline and the demo bundles against documented expected results (see [TF-09c](regulatory/TF-09c-e2e-pipeline-verification.md)). Records coverage for the `coverage` job. |
 | **coverage** | combines the `backend`, `smoke` and `e2e` coverage data, then `scripts/check-coverage-floor.py --combined` | Floors on the combined figure for the modules only real datastores exercise (import pipeline, integrity anchors, sign-out), which the unit job under-reports. It installs coverage.py alone, with the pin and hashes of `backend/requirements-dev.txt`; the floor script needs only the standard library. A required check. |
 | **frontend** | `npm ci`, `npm run tsc`, `npm run lint`, `npm run test:coverage` | Type check, ESLint and vitest. Every API type in `apiTypes.ts` aliases the schema's own, so the type check fails where a backend change no longer fits the code that reads it. A response with a generated type is read through it. The React hooks and jsx-a11y rules are errors; `npm run lint` fails on any warning (`--max-warnings 0`). vitest fails below the coverage floors in `vite.config.mts`: a global one and one for `components/visualizations`. |
 | **e2e-playwright** | seeds the golden trio, then Playwright drives Chromium against a uvicorn backend and the production frontend (the built bundle served by `server.mjs`, with its CSP) | Browser journeys; see [TF-09d](regulatory/TF-09d-browser-e2e-verification.md), which includes a manual procedure for auditors. |

@@ -21,6 +21,7 @@ from backend.app.services.ui_event_pg import list_ui_events
 from backend.tests._query_results import MappingRows
 
 _STAMP = datetime(2026, 12, 1, 10, 0, 0, 123456, tzinfo=timezone.utc)
+_ROW_ID = "6f1c5b0e-8d41-4c6e-9a53-0d2a1b7e4c11"
 
 
 class _RecordingSession:
@@ -50,10 +51,10 @@ def _audit_row(n: int) -> dict[str, Any]:
 
 
 def test_a_cursor_round_trips_and_names_its_direction() -> None:
-    token = paging._encode_cursor("n", _STAMP, "6f1c5b0e-8d41-4c6e-9a53-0d2a1b7e4c11")
+    token = paging._encode_cursor("n", _STAMP, _ROW_ID)
     assert "|" not in token and "=" not in token
     cursor = paging._decode_cursor(token)
-    assert (cursor.direction, cursor.created_at, cursor.id) == ("n", _STAMP, "6f1c5b0e-8d41-4c6e-9a53-0d2a1b7e4c11")
+    assert (cursor.direction, cursor.created_at, cursor.id) == ("n", _STAMP, _ROW_ID)
 
 
 @pytest.mark.parametrize(
@@ -62,8 +63,8 @@ def test_a_cursor_round_trips_and_names_its_direction() -> None:
         "",
         "not a cursor",
         "bm8tcGlwZXM",  # "no-pipes"
-        paging._encode_cursor("x", _STAMP, str(uuid4())),
-        paging._encode_cursor("n", _STAMP.replace(tzinfo=None), str(uuid4())),
+        paging._encode_cursor("x", _STAMP, _ROW_ID),
+        paging._encode_cursor("n", _STAMP.replace(tzinfo=None), _ROW_ID),
         paging._encode_cursor("n", _STAMP, "not-a-uuid"),
         "éé",
     ],
