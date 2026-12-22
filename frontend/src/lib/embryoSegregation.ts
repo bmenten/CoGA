@@ -53,6 +53,7 @@ import {
   isRecordedClear,
   isRelativeOfUnknownSex,
   normalizeHaplotypeInheritance,
+  normalizeSex,
   type HaplotypeRiskAssessment,
   type HaplotypeRiskState,
 } from './haplotypeRisk';
@@ -145,7 +146,7 @@ export const BLOCKS_OUTDATED_WARNING =
  * member's QC, that is the reason to give (`diseaseHaplotypeWithheldWarning`), not this one.
  */
 export const noCallReason = (
-  embryo: Pick<PgtEmbryoOut, 'call' | 'roi_not_covered' | 'undecided_sides' | 'sex_dependent'>,
+  embryo: Pick<PgtEmbryoOut, 'call' | 'sex' | 'roi_not_covered' | 'undecided_sides'>,
   indication: Pick<
     PgtIndicationOut,
     'disease_haplotype_resolved' | 'disease_haplotypes' | 'inheritance_model' | 'members'
@@ -164,15 +165,14 @@ export const noCallReason = (
     }
     return 'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.';
   }
-  const reason = embryo.undecided_sides.map((side) => undecidedSideReason(side, indication)).join(' ');
-  // A son is read on fewer sides than a daughter: where the two calls differ, hers is held open.
-  return embryo.sex_dependent && reason ? `As a female: ${reason}` : reason || null;
+  return embryo.undecided_sides.map((side) => undecidedSideReason(side, embryo, indication)).join(' ') || null;
 };
 
 /** Why no embryo is called clear on a side the recorded statuses leave undecided
  * (`PgtEmbryoOut.undecided_sides`). */
 const undecidedSideReason = (
   side: PgtParentSide,
+  { sex }: Pick<PgtEmbryoOut, 'sex'>,
   { disease_haplotypes: diseaseHaplotypes, members }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'members'>,
 ): string => {
   if (diseaseHaplotypes.some(({ kind }) => kind.startsWith('recessive-'))) {
@@ -185,15 +185,20 @@ const undecidedSideReason = (
       ? "This embryo has the mother's other haplotype at the ROI, and she is recorded as affected: it may carry the disease too, or she may be a carrier with symptoms, so no call can be made."
       : "This embryo has the mother's other haplotype at the ROI. The affected members do not settle which of hers carries the disease, as an affected female may be ill through either of her X's: this one may carry it, so no call can be made.";
   }
+  // Only a daughter needs the father's X: of an embryo whose sex is not recorded, that call is held open.
+  const noCall =
+    side === 'paternal' && normalizeSex(sex) === 'unknown'
+      ? 'so no call can be made for a female embryo.'
+      : 'so no call can be made.';
   if (everyHomologDiseased(members, 'x_linked_recessive', side)) {
-    return "A father recorded for the embryos is affected or a carrier, and his X could not be told at the ROI from the haplotypes read there, so no call can be made.";
+    return `A father recorded for the embryos is affected or a carrier, and his X could not be told at the ROI from the haplotypes read there, ${noCall}`;
   }
   if (!isRecordedClear(members, side)) {
     return side === 'paternal'
-      ? 'It is not recorded for every embryo whether its father is affected or unaffected, and an affected relative may have his X, so no call can be made.'
-      : "No disease haplotype could be resolved at the ROI on the mother's side, and it is not recorded for every embryo that its mother is not a carrier, so no call can be made.";
+      ? `The recorded statuses do not say whether the embryos' father is affected, and an affected relative may have his X, ${noCall}`
+      : `No disease haplotype could be resolved at the ROI on the mother's side, and the recorded statuses do not rule out that the mother carries the disease, ${noCall}`;
   }
-  return `The affected members' haplotypes at the ROI on ${parent(side)} side do not single out the disease haplotype there, so no call can be made.`;
+  return `The affected members' haplotypes at the ROI on ${parent(side)} side do not single out the disease haplotype there, ${noCall}`;
 };
 
 /**

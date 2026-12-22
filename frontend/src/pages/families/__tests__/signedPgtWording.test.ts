@@ -187,11 +187,19 @@ describe('the PGT embryo results as worded', () => {
     // A daughter's call held open for a side the statuses leave undecided: the sex alone does not settle it.
     const heldOpen = {
       ...sexDependent,
+      sex: null,
       sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'uninformative' as const },
       undecided_sides: ['paternal' as const],
     };
-    expect(describeCallWarning(heldOpen, indication, analysis)).toMatch(
-      /^This embryo's sex is not recorded, .*unaffected if male, uninformative if female\. Record the sex .+ to know which applies\. As a female: .+ so no call can be made\.$/,
+    const [xLinked, withXLinked] = withIndication({
+      inheritance_model: 'XLR',
+      disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked' }],
+      members: indication.members.map((member) =>
+        member.parent_side === 'paternal' ? { ...member, affected: false, clinical_status: 'unknown' } : member,
+      ),
+    });
+    expect(describeCallWarning(heldOpen, xLinked, withXLinked)).toMatch(
+      /^This embryo's sex is not recorded, .*unaffected if male, uninformative if female\. Record the sex .+ to know which applies\. The recorded statuses do not say whether the embryos' father is affected, .+ so no call can be made for a female embryo\.$/,
     );
     expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
     expect(describePgtInputs({ ...analysis, inputs: { ...analysis.inputs, haplotype_sources: [] } })).toBe(

@@ -348,9 +348,9 @@ the ⚠ warning says why:
   *unaffected*; sons are (the owner's decision of 2026-12-22). The same goes for any other affected
   female, who may have his X too, but for those of the mother's family: everyone the recorded relations
   join to her other than through her children with him, unless they join her to him as well. A child of
-  hers without another father recorded counts as his; one with another father recorded does not, also
-  where the embryos have no father recorded. So in a family with the mother as the one known
-  parent an affected daughter may have the donor's X, and no daughter is called.
+  hers without another father recorded counts as his. So in a family with the mother as the one known
+  parent such an affected daughter may have the donor's X, and no daughter is called. A child with
+  another father recorded does not count as his, also where the embryos have no father recorded.
 - **X-linked recessive, an affected daughter against an affected male.** The daughter of a father recorded
   as *unaffected* or *not a carrier* can have the disease from her mother alone. When she shows another
   X of her mother's than the affected males do, an embryo with it reads *Uninformative*, unless the mother

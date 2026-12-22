@@ -168,9 +168,9 @@ describe('embryoClassificationsAt', () => {
     const affected = { clinical_status: 'affected', carrier_status: null };
     const clear = { clinical_status: 'unaffected', carrier_status: 'not_carrier' };
     const unrecorded = { clinical_status: 'unknown', carrier_status: null };
-    for (const mothers of [[carrier], [null], [clear, unrecorded]]) {
+    for (const mothers of [[carrier], [null], [clear, unrecorded], [clear, carrier]]) {
       expect(reason([x('paternal')], ['maternal'], ...mothers)).toMatch(
-        /^No disease haplotype could be resolved at the ROI on the mother's side, and it is not recorded for every embryo that its mother is not a carrier/,
+        /^No disease haplotype could be resolved at the ROI on the mother's side, and the recorded statuses do not rule out that the mother carries the disease, so no call can be made\.$/,
       );
     }
     expect(reason([x('paternal'), x('maternal')], ['maternal'], affected)).toMatch(
@@ -187,11 +187,11 @@ describe('embryoClassificationsAt', () => {
     );
     for (const fathers of [[unrecorded], [null], [clear, unrecorded]]) {
       expect(reason([x('maternal')], ['paternal'], ...fathers)).toMatch(
-        /^It is not recorded for every embryo whether its father is affected or unaffected, and an affected relative may have his X/,
+        /^The recorded statuses do not say whether the embryos' father is affected, and an affected relative may have his X, so no call can be made\.$/,
       );
     }
     // Both sides open: each gives its reason.
-    expect(reason([], ['paternal', 'maternal'], unrecorded)).toMatch(/^It is not recorded .* on the mother's side, /);
+    expect(reason([], ['paternal', 'maternal'], unrecorded)).toMatch(/^The recorded statuses do not say .* on the mother's side, /);
     // The parent is recorded as clear: the affected members' haplotypes contradict each other.
     expect(reason([x('paternal')], ['maternal'], clear)).toMatch(
       /^The affected members' haplotypes at the ROI on the mother's side do not single out the disease haplotype/,
