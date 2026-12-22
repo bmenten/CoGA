@@ -9,7 +9,8 @@ family's indications. Two rules guard what they were made for (the owner's decis
   haplotypes trace (``pgt_analysis.indication_lacks``), or a PGT analysis that could not be built.
   The analysis is then not the one of the request.
 - **The signer confirms the indications** as exactly those of the request, each with its region,
-  model and members' statuses as the calls read them: CoGA cannot know whether one is missing.
+  model, stated donor and members' statuses as the calls read them: CoGA cannot know whether one is
+  missing.
   The confirmation carries the fingerprint of the indications its dialog listed
   (``concerns_fingerprint``); a sign-out whose indications are no longer those is refused with
   them as they are now.
@@ -45,8 +46,8 @@ _NO_INDICATION = (
 )
 _CONFIRM = (
     "Sign-out freezes the PGT embryo calls at these indications. Confirm that they are exactly "
-    "the indications of the request, with their regions, models and members' statuses: CoGA "
-    "cannot know whether one is missing."
+    "the indications of the request, with their regions, models, stated donors and members' "
+    "statuses: CoGA cannot know whether one is missing."
 )
 
 
@@ -62,7 +63,8 @@ def _incomplete_message(lacking: list[tuple[PgtIndicationOut, tuple[str, ...]]])
 def _confirmed_item(indication: PgtIndicationOut) -> dict[str, Any]:
     """An indication as the confirmation lists it: what its calls were made for."""
     return indication.model_dump(
-        mode="json", include={"position", "label", "region_of_interest", "inheritance_model", "members"}
+        mode="json",
+        include={"position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members"},
     )
 
 

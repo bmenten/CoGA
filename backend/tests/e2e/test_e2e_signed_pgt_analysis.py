@@ -234,7 +234,8 @@ def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_rec
     assert refusal["gate"] == "pgt_indications_confirmation"
     [listed] = refusal["indications"]
     at = _at(_ok(pgt, "analysis"))
-    assert listed == {key: at[key] for key in ("position", "label", "region_of_interest", "inheritance_model", "members")}
+    confirmed = ("position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members")
+    assert listed == {key: at[key] for key in confirmed}
     assert len(refusal["concerns_fingerprint"]) == 64 and refusal["concerns_changed"] is False
     assert _ok(pgt, "detail")["snapshot"]["indications_confirmed"] is True
 
