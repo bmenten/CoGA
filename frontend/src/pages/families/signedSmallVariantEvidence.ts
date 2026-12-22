@@ -48,10 +48,11 @@ export interface EvidenceField {
   format: 'frequency' | 'count' | 'text' | 'names' | number;
 }
 
-// The consequence term(s), the impact and LOFTEE's loss-of-function call, as the variant card
-// names it (LoF HC).
+// The consequence term(s), the HGVS c. description whose intronic position BP7 reads, the impact
+// and LOFTEE's loss-of-function call, as the variant card names it (LoF HC).
 export const CONSEQUENCE_FIELDS: EvidenceField[] = [
   { key: 'effect', label: 'consequence', format: 'text' },
+  { key: 'hgvsc', label: 'HGVS c.', format: 'text' },
   { key: 'impact', label: 'impact', format: 'text' },
   { key: 'lof', label: 'LoF', format: 'text' },
   // LOFTEE's flags and VEP's NMD prediction, which make PVS1 Consider.

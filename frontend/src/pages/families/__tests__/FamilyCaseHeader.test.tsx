@@ -1,9 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import FamilyCaseControls from '../FamilyCaseControls';
 import FamilyCaseHeader from '../FamilyCaseHeader';
+import { familyQueryKey } from '../../../lib/useFamilyRecord';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
@@ -18,12 +20,15 @@ const family = {
   status: { key: 'in_review', label: 'In review' },
   assigned_to: null,
   reviewed_by: null,
+  case_version: 'case-v1',
 };
 
 // Which kinds of data the family has, as the presence checks answer.
 const answer = (url: string) => {
   if (url === '/families/F1') return { data: family };
-  if (url === '/family-statuses') return { data: [{ key: 'in_review', label: 'In review' }] };
+  if (url === '/family-statuses') {
+    return { data: [{ key: 'in_review', label: 'In review' }, { key: 'solved', label: 'Solved' }] };
+  }
   if (url === '/families/F1/assignable-users') return { data: [] };
   if (url === '/projects/summaries') return { data: [{ id: 'p1', name: 'Rare disease' }] };
   if (url.startsWith('/families/F1/small-variants?')) return { data: { total: 12 } };
@@ -34,9 +39,16 @@ const answer = (url: string) => {
   return { data: [] };
 };
 
-const renderHeader = (current: 'repeat-expansions' | 'paraphase' | 'report' | undefined) =>
+const REFUSAL =
+  'The status, assignee or reviewer of this family was changed after you opened it; your change was not saved. ' +
+  'Check the current values and make the change again.';
+
+const renderHeader = (
+  current: 'repeat-expansions' | 'paraphase' | 'report' | undefined,
+  client = createTestQueryClient(),
+) =>
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <FamilyCaseHeader
           kicker="Repeat expansions"
@@ -90,8 +102,131 @@ describe('FamilyCaseHeader', () => {
     apiMock.put.mockResolvedValue({ data: { ...family, status: null } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Family status' }), { target: { value: '' } });
     await waitFor(() =>
-      expect(apiMock.put).toHaveBeenCalledWith('/families/F1/metadata', { status_key: null }),
+      expect(apiMock.put).toHaveBeenCalledWith('/families/F1/metadata', { status_key: null, case_version: 'case-v1' }),
     );
+  });
+
+  it('offers no case field to pick before the family is read', async () => {
+    // The family's record does not answer: a save would name no version of the case.
+    apiMock.get.mockImplementation((url: string) =>
+      url === '/families/F1' ? new Promise(() => {}) : Promise.resolve(answer(url)),
+    );
+    renderHeader('repeat-expansions');
+    await screen.findByRole('option', { name: 'Solved' });
+    for (const name of ['Family status', 'Assigned to', 'Reviewed by']) {
+      expect(screen.getByRole('combobox', { name })).toBeDisabled();
+    }
+  });
+
+  it('shows the case as a colleague left it when a save made from the case before is refused', async () => {
+    renderHeader('repeat-expansions');
+    const status = screen.getByRole('combobox', { name: 'Family status' });
+    await waitFor(() => expect(status).toHaveValue('in_review'));
+
+    // A colleague set the status to Solved after this page read the family.
+    const current = { ...family, status: { key: 'solved', label: 'Solved' }, case_version: 'case-v2' };
+    apiMock.get.mockImplementation((url: string) =>
+      Promise.resolve(url === '/families/F1' ? { data: current } : answer(url)),
+    );
+    apiMock.put.mockRejectedValueOnce({ response: { status: 409, data: { detail: REFUSAL } } });
+    fireEvent.change(status, { target: { value: '' } });
+
+    // The family is read again, and the refusal stays beside the case as it is now.
+    await waitFor(() => expect(status).toHaveValue('solved'));
+    expect(screen.getByRole('status')).toHaveTextContent(REFUSAL);
+    expect(apiMock.put).toHaveBeenCalledTimes(1);
+    expect(apiMock.put).toHaveBeenLastCalledWith('/families/F1/metadata', { status_key: null, case_version: 'case-v1' });
+    await waitFor(() => expect(status).toBeEnabled());
+    // The family's record alone is read again, not what else is kept under the family's key.
+    expect(apiMock.get.mock.calls.filter(([url]) => url === '/families/F1/assignable-users')).toHaveLength(1);
+
+    // The change made again is made from the case as it was read again; its message goes.
+    apiMock.put.mockResolvedValueOnce({ data: { ...current, status: null, case_version: 'case-v3' } });
+    fireEvent.change(status, { target: { value: '' } });
+    await waitFor(() =>
+      expect(apiMock.put).toHaveBeenLastCalledWith('/families/F1/metadata', { status_key: null, case_version: 'case-v2' }),
+    );
+    await waitFor(() => expect(status).toHaveValue(''));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows the case as it is when the family was read again while the refused save was on its way', async () => {
+    const client = createTestQueryClient();
+    renderHeader('repeat-expansions', client);
+    const status = screen.getByRole('combobox', { name: 'Family status' });
+    await waitFor(() => expect(status).toHaveValue('in_review'));
+
+    let refuse: (reason: unknown) => void = () => {};
+    apiMock.put.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+    fireEvent.change(status, { target: { value: '' } });
+    await waitFor(() => expect(apiMock.put).toHaveBeenCalledTimes(1));
+
+    // The record is read again with a colleague's status while the save is on its way; then the
+    // save is refused.
+    const current = { ...family, status: { key: 'solved', label: 'Solved' }, case_version: 'case-v2' };
+    apiMock.get.mockImplementation((url: string) =>
+      Promise.resolve(url === '/families/F1' ? { data: current } : answer(url)),
+    );
+    await act(async () => {
+      client.setQueryData(familyQueryKey('F1'), current);
+    });
+    await act(async () => {
+      refuse({ response: { status: 409, data: { detail: REFUSAL } } });
+    });
+
+    await waitFor(() => expect(status).toBeEnabled());
+    expect(status).toHaveValue('solved');
+    expect(screen.getByRole('status')).toHaveTextContent(REFUSAL);
+  });
+
+  it("refreshes the family's clinical audit trail once a change of the case is saved", async () => {
+    const client = createTestQueryClient();
+    const invalidated = vi.spyOn(client, 'invalidateQueries');
+    renderHeader('repeat-expansions', client);
+    const status = screen.getByRole('combobox', { name: 'Family status' });
+    await waitFor(() => expect(status).toHaveValue('in_review'));
+
+    apiMock.put.mockResolvedValueOnce({ data: { ...family, status: null, case_version: 'case-v2' } });
+    fireEvent.change(status, { target: { value: '' } });
+
+    await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: familyQueryKey('F1', 'clinical-audit') }));
+    await waitFor(() => expect(status).toHaveValue(''));
+  });
+
+  it("drops a refused save's message when the page goes to another family", async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(familyQueryKey('F2'), { ...family, family_id: 'F2', case_version: 'case-f2' });
+    const controls = (familyId: string) => (
+      <QueryClientProvider client={client}>
+        <FamilyCaseControls familyId={familyId} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(controls('F1'));
+    const status = screen.getByRole('combobox', { name: 'Family status' });
+    await waitFor(() => expect(status).toHaveValue('in_review'));
+    apiMock.put.mockRejectedValueOnce({ response: { status: 409, data: { detail: REFUSAL } } });
+    fireEvent.change(status, { target: { value: '' } });
+    expect(await screen.findByRole('status')).toHaveTextContent(REFUSAL);
+    await waitFor(() => expect(status).toBeEnabled());
+
+    rerender(controls('F2'));
+
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+  });
+
+  it('keeps the stored case, without reading the family again, when a save fails otherwise', async () => {
+    renderHeader('repeat-expansions');
+    const status = screen.getByRole('combobox', { name: 'Family status' });
+    await waitFor(() => expect(status).toHaveValue('in_review'));
+    const familyReads = () => apiMock.get.mock.calls.filter(([url]) => url === '/families/F1').length;
+    const readsBefore = familyReads();
+
+    apiMock.put.mockRejectedValueOnce({ response: { status: 404, data: { detail: 'Unknown family status: solved' } } });
+    fireEvent.change(status, { target: { value: 'solved' } });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Unknown family status: solved');
+    expect(status).toHaveValue('in_review');
+    expect(familyReads()).toBe(readsBefore);
   });
 
   it("lists the family's analyses with the page it is on marked, and only those with data", async () => {

@@ -31,12 +31,13 @@ from .review_pg_utils import _json_payload, _normalize_tags, _read_stored_classi
 
 # The consequence a small-variant classification rests on, read from its primary transcript:
 # the consequence term(s) the criteria for a null, missense, synonymous or length-changing
-# variant read (PVS1, PM4, PP2, BP7, and the criteria a consequence rules out), the impact
-# beside them, and LOFTEE's loss-of-function call the PVS1 strength reads (HC: very strong),
+# variant read (PVS1, PM4, PP2, BP7, and the criteria a consequence rules out), the HGVS c.
+# description whose intronic position BP7 reads (at or beyond +7 / -21 of the splice sites), the
+# impact beside them, and LOFTEE's loss-of-function call the PVS1 strength reads (HC: very strong),
 # with LOFTEE's flags and VEP's NMD prediction, either of which makes PVS1 Consider (the
 # owner's choice of 2026-11-06). Frozen like the frequencies, also without a value, so one
 # that changes or appears later reads as a change.
-EVIDENCE_CONSEQUENCE_FIELDS: tuple[str, ...] = ("effect", "impact", "lof", "lof_flags", "nmd")
+EVIDENCE_CONSEQUENCE_FIELDS: tuple[str, ...] = ("effect", "hgvsc", "impact", "lof", "lof_flags", "nmd")
 # For a multi-allelic record (ALT ``G,T``) only: the ALT the consequence, frequencies and
 # scores are of, frozen in the consequence group. The transcript alone does not say which
 # allele's annotation the classification read.
@@ -322,6 +323,7 @@ def small_variant_evidence(record: Any, *, gene_missense_z: float | None) -> dic
         "transcript_id": _annotation_text(annotation, "transcript_id"),
         "consequence": {
             "effect": _annotation_effect(annotation),
+            "hgvsc": _annotation_text(annotation, "hgvsc"),
             "impact": _annotation_text(annotation, "impact"),
             "lof": _annotation_text(annotation, "lof"),
             "lof_flags": _annotation_text(annotation, "lof_flags"),

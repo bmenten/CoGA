@@ -212,8 +212,9 @@ Legend: ✅ enforced in code · 🟡 partial, or depends on configuration or a f
   reference data and uploads. These require `get_current_superuser`: gene panels, variant tag
   definitions, sequencing QC thresholds and package import. An analyst of a family's project can
   edit its phenotypes, reviews and workflow fields; a supervisor can also sign its report out; a
-  reader and a viewer can do none of these. Each phenotype change, also one an import makes, is
-  an event on the family's clinical audit trail. Every member saves their own filter presets.
+  reader and a viewer can do none of these. Each phenotype change, also one an import makes, and
+  each save that changes a workflow field (status, assignee, reviewer) is an event on the family's
+  clinical audit trail. Every member saves their own filter presets.
 - ✅ **A UUID a request names a record by is read once.** asyncpg's uuid codec takes only hex
   digits and hyphens, so a path or query value that is no UUID
   (`/api/admin/data/files/PROBEX/download`) would fail with a 500 if bound as received, as would
@@ -734,7 +735,8 @@ decision, 2026-10-28).
   those reads is configured only in the central infra template (§4).
 
 The clinical audit trail is separate: classifications, tags and notes, phenotype changes,
-compound-het pair reviews, pedigree and member changes, a family's deletion and sign-outs. It
+compound-het pair reviews, pedigree and member changes, saves that change a family's status,
+assignee or reviewer, a family's deletion and sign-outs. It
 is append-only and hash-chained per family, with the pedigree's structure versions on a chain
 of their own; see [clinical-traceability.md](clinical-traceability.md).
 

@@ -2972,6 +2972,10 @@ What the workflow should hold to:
   with `--custom`), not its exomes alone: a variant without a gnomAD frequency is then read as
   absent from gnomAD, and PM2 applies. A `--custom` file keeps its dataset in its name
   (`gnomad.genomes.…`, `gnomad.joint.…`), or its short name says it (`gnomADg`).
+- **SpliceAI.** Annotate SpliceAI's raw (not masked) delta scores, computed over the tool's widest
+  window (10,000 bases, ±4,999 around the variant): the ACMG suggestions read their maximum on ClinGen's cut-offs
+  for PP3, BP4 and BP7, which were calibrated on that score. CoGA reads the scores as annotated and
+  cannot tell how they were computed (CLIN-83).
 
 The mtDNA page also reads a mutserve table's columns (HelixMTdb's `Helix_vaf_hom` and
 `Helix_vaf_het`, among others; [Where each dataset lands](#where-each-dataset-lands)).

@@ -36,8 +36,8 @@ const ReportAuditTrail: React.FC<{
           <h2 className="report-audit-heading">Clinical audit trail</h2>
           <p className="report-paragraph report-audit-lead">
             An immutable record of who classified, tagged or annotated each variant, reviewed a
-            compound-heterozygous pair, or changed the pedigree or the family&rsquo;s phenotypes,
-            and when.
+            compound-heterozygous pair, or changed the pedigree, the family&rsquo;s phenotypes or
+            the case&rsquo;s status, assignee or reviewer, and when.
           </p>
           {shownNotice ? (
             // Printed with the list, as the notice at the top of the page is.

@@ -952,7 +952,7 @@ describe('evaluateAcmg — in-silico availability', () => {
     expect(find(greyWithAmBenign, 'BP4')).toBeUndefined();
     expect(find(greyWithAmBenign, 'PP3')).toBeUndefined();
 
-    // AlphaMissense likely_benign must not emit BP4 when SpliceAI >= SPLICEAI_NO_IMPACT (0.10).
+    // AlphaMissense likely_benign must not emit BP4 when SpliceAI is above SPLICEAI_NO_IMPACT (0.10).
     const spliceElevated = evaluateAcmg({
       effect: 'missense_variant',
       spliceai_max: 0.15,

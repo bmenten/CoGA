@@ -62,8 +62,9 @@ differs.
   (`small_variant_evidence`):
   - the annotation version and set hash, and each ALT's ClinVar in CoGA's release (`clinvar_coga`;
     the annotation's ClinVar is not frozen);
-  - the consequence, impact and LOFTEE call (read by PVS1, PM4, PP2, BP7 and the consequence's
-    not-applicable criteria);
+  - the consequence, HGVS c. description, impact and LOFTEE call (read by PVS1, PM4, PP2, BP7 and
+    the consequence's not-applicable criteria; BP7 reads an intronic variant's distance to the
+    splice sites from the HGVS c. description, `lib/acmg/bp7.ts`);
   - the population frequencies and in-silico scores the criteria read: gnomAD and the other
     frequencies and counts the filters read, the gnomAD datasets the callset was annotated with
     (`gnomad_annotated`, which PM2 reads for a variant without a gnomAD frequency), CADD, REVEL,

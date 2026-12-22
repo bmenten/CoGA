@@ -9,12 +9,12 @@
 
 import type { VariantOut } from '../apiSchema.generated';
 import { clinvarClass } from '../clinvar';
+import { bp7Suggestion } from './bp7';
 import { ACMG_CRITERIA_BY_CODE } from './criteria';
 import {
   MISSENSE_Z_SOURCE_NOTE,
   PP2_MISSENSE_Z,
   SPLICEAI_NO_IMPACT,
-  SPLICEAI_PP3_MODERATE,
   SPLICEAI_PP3_SUPPORTING,
   describeClinvar,
   inSilicoSuggestions,
@@ -44,7 +44,6 @@ import type {
 
 export {
   SPLICEAI_NO_IMPACT,
-  SPLICEAI_PP3_MODERATE,
   SPLICEAI_PP3_SUPPORTING,
   altAlleleCount,
   deNovoPhenotypeTier,
@@ -64,6 +63,7 @@ export type AcmgVariantInput = Partial<
   Pick<
     VariantOut,
     | 'effect'
+    | 'hgvsc'
     | 'gene'
     | 'impact'
     | 'clinvar'
@@ -179,6 +179,7 @@ export function evaluateAcmg(
     add(code, ACMG_CRITERIA_BY_CODE[code]?.defaultStrength ?? 'supporting', evidence, 'not_applicable');
 
   const effect = variant.effect;
+  const klass = molecularClass(effect);
 
   // ---- PVS1: predicted null in a LOF-mechanism gene ----
   if (effectIncludes(effect, LOF_EFFECTS)) {
@@ -243,20 +244,10 @@ export function evaluateAcmg(
   // ---- PP3 / BP4: in-silico evidence (REVEL preferred, then AlphaMissense) ----
   inSilicoSuggestions(variant).forEach((suggestion) => out.push(suggestion));
 
-  // ---- BP7: synonymous with no predicted splice impact ----
-  if (isSynonymous(effect)) {
-    if (variant.spliceai_max == null) {
-      add(
-        'BP7',
-        'supporting',
-        'Synonymous variant, but no SpliceAI score in the annotation — check the splice effect before applying.',
-        'consider',
-      );
-    } else if (variant.spliceai_max < SPLICEAI_NO_IMPACT) {
-      add('BP7', 'supporting', 'Synonymous variant with no predicted SpliceAI splice impact.');
-    } else {
-      against('BP7', `Synonymous, but SpliceAI ${variant.spliceai_max.toFixed(2)} predicts a possible splice effect.`);
-    }
+  // ---- BP7: synonymous or intronic, with no predicted splice effect ----
+  if (klass === 'synonymous') out.push(bp7Suggestion(variant, 'synonymous'));
+  else if (klass === 'splice_region' && effectIncludes(effect, ['intron_variant'])) {
+    out.push(bp7Suggestion(variant, 'intronic'));
   }
 
   // ---- PP5 / BP6: ClinVar reputable-source assertion ----
@@ -276,7 +267,6 @@ export function evaluateAcmg(
   evaluateFamily(family, add, notApplicable, hemizygousChromosome(variant), phenotype);
 
   // ---- Exclude criteria the molecular consequence rules out ----
-  const klass = molecularClass(effect);
   const { codes, reason } = NOT_APPLICABLE[klass];
   const emittedCodes = new Set(out.map((suggestion) => suggestion.code));
   for (const code of codes) {

@@ -254,7 +254,8 @@ def test_the_route_mails_the_assignment_the_save_hands_on(route: Any) -> None:
     handed.append(ASSIGNMENT)
 
     response = client.put(
-        "/api/families/FAM1/metadata", json={"assigned_to": "00000000-0000-4000-8000-000000000002"}
+        "/api/families/FAM1/metadata",
+        json={"assigned_to": "00000000-0000-4000-8000-000000000002", "case_version": "v1"},
     )
 
     assert response.status_code == 200
@@ -264,7 +265,7 @@ def test_the_route_mails_the_assignment_the_save_hands_on(route: Any) -> None:
 def test_the_route_mails_no_one_when_the_save_hands_nothing_on(route: Any) -> None:
     client, _handed, told = route
 
-    response = client.put("/api/families/FAM1/metadata", json={"status_key": None})
+    response = client.put("/api/families/FAM1/metadata", json={"status_key": None, "case_version": "v1"})
 
     assert response.status_code == 200
     assert told == []

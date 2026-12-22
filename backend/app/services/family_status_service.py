@@ -12,6 +12,11 @@ offer only them (``list_family_assignable_users``) and a save that names anyone 
 refused (422); a value the family already holds stays until it is changed, even when its
 user has since become a reader.
 
+Each save that changes a family's status, assignee or reviewer is on the family's clinical audit
+trail (``family_case_set``) with the case before and after. A save names the version of the case it
+was made from (``FamilyOut.case_version``), and one made from another is refused (409), so that
+it never replaces what another save set since the page was read.
+
 A save that assigns the case to someone the family did not already name there, other than the
 user saving it, hands that assignment to the caller once it is committed (``on_assignment``):
 the route e-mails the assignee (``family_assignment_mail.py``).
@@ -28,6 +33,7 @@ from sqlalchemy import RowMapping, String, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import canonical_uuid, require_uuid, uuid_list_bindparam, uuid_values
+from ..schemas.families import case_version
 from ..schemas import (
     ApiId,
     FamilyMetadataUpdate,
@@ -39,6 +45,7 @@ from ..schemas import (
 )
 from .metadata_service import get_accessible_family_mapping, get_family_record
 from .access_control import ANALYST, CHANGING_ROLES, READER, SUPERUSER_ROLES, CurrentUser
+from .clinical_audit_service import audit_actor, record_clinical_event
 from .family_assignment_mail import FamilyAssignment
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -399,6 +406,87 @@ def _newly_assigned(
     )
 
 
+# The clinical audit event of a change of a family's case: its status, assignee or reviewer.
+CASE_ACTION = "family_case_set"
+
+CASE_CHANGED = (
+    "The status, assignee or reviewer of this family was changed after you opened it; your "
+    "change was not saved. Check the current values and make the change again."
+)
+
+# The fields of a save that set a part of the case.
+_CASE_FIELDS = frozenset({"status_key", "assigned_to", "reviewed_by"})
+
+# Each part of the case in an audit event's summary: its name there, the entry of its recorded
+# state (``_case_state``) that says which status or user it is, the entry the summary shows, and
+# how an empty one reads.
+_CASE_PARTS = (
+    ("status", "Status", "key", "label", "none"),
+    ("assigned_to", "Assigned to", "id", "username", "nobody"),
+    ("reviewed_by", "Reviewed by", "id", "username", "nobody"),
+)
+
+# The family's row, held as the save's own UPDATE holds it: another save of the case waits for it,
+# and so does a deleted status or account emptying one of the three columns. Unlike FOR UPDATE, it
+# does not wait for the key-share lock that the insert of a row referencing the family takes: a
+# writer that holds the family's audit-chain lock and then inserts its event would otherwise wait
+# for this save, while this save waits for the chain.
+_LOCK_FAMILY_ROW = text("SELECT 1 FROM families WHERE id = CAST(:family_uuid AS uuid) FOR NO KEY UPDATE")
+
+
+def _case_state(family_row: Mapping[str, Any]) -> dict[str, dict[str, str] | None]:
+    """The family's case as an audit event records it: the status by its key and label, the
+    assignee and the reviewer each by their id and user name; None for one that is not set."""
+
+    def person(field: str) -> dict[str, str] | None:
+        if not family_row.get(f"{field}_id"):
+            return None
+        return {"id": str(family_row[f"{field}_id"]), "username": str(family_row[f"{field}_username"])}
+
+    return {
+        "status": (
+            {"key": str(family_row["status_key"]), "label": str(family_row["status_label"])}
+            if family_row.get("status_key")
+            else None
+        ),
+        "assigned_to": person("assigned_to"),
+        "reviewed_by": person("reviewed_by"),
+    }
+
+
+async def _record_case_change(
+    session: AsyncSession,
+    *,
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    user: CurrentUser,
+) -> None:
+    """Record on the family's clinical audit trail the case as a save found it (``before``, the
+    family's row) and as it left it (``after``), naming what changed: another status, another
+    assignee or another reviewer. A save that left all three as they were records nothing, as an
+    unchanged re-save of a review does not."""
+    was, now = _case_state(before), _case_state(after)
+    changes: list[str] = []
+    for part, title, identity, shown, empty in _CASE_PARTS:
+        old, new = was[part], now[part]
+        if (old and old[identity]) != (new and new[identity]):
+            changes.append(f"{title} {old[shown] if old else empty} → {new[shown] if new else empty}")
+    if not changes:
+        return
+    await record_clinical_event(
+        session,
+        family_uuid=str(after["id"]),
+        family_identifier=str(after["family_id"]),
+        variant_id=None,
+        actor=audit_actor(user),
+        actor_id=user.id,
+        action=CASE_ACTION,
+        summary="; ".join(changes),
+        before=was,
+        after=now,
+    )
+
+
 async def update_family_metadata_for_user(
     session: AsyncSession,
     *,
@@ -407,49 +495,57 @@ async def update_family_metadata_for_user(
     user: CurrentUser,
     on_assignment: Callable[[FamilyAssignment], None] | None = None,
 ) -> FamilyOut:
-    """Save the family's status, *Assigned to* and *Reviewed by*. Once the save is committed,
-    an assignment to someone the family did not name there, other than ``user``, is handed to
-    ``on_assignment``."""
-    # 404 if the family is unknown or outside the user's projects; 403 for a reader.
+    """Save the family's status, *Assigned to* and *Reviewed by*, and record the change on the
+    family's clinical audit trail in the same transaction. A save made from another version of
+    the case than the family holds (``case_version``: another save, or the removal of its status
+    or of a user's account, changed it since it was read) is refused (409), whatever it names.
+    Once the save is committed, an assignment to someone the family did not name there, other
+    than ``user``, is handed to ``on_assignment``."""
+    # 404 if the family is unknown or outside the user's projects; 403 for a reader. Decided
+    # before the family's row is held, so a caller who may not change the family never waits.
     family_row = await get_accessible_family_mapping(session, family_id, user)
-    family_uuid = family_row["id"]
+    fields = update.model_fields_set & _CASE_FIELDS
+    if not fields:
+        return await get_family_record(session, family_id, user)
 
-    fields = update.model_fields_set
-    assignments: list[str] = []
-    params: dict[str, Any] = {"family_uuid": family_uuid}
-    assignee: RowMapping | None = None
+    # One save of a family's case at a time: the row is held until the transaction ends, and the
+    # case read under it is the one this save is compared with and recorded against.
+    await session.execute(_LOCK_FAMILY_ROW, {"family_uuid": family_row["id"]})
+    before = await get_accessible_family_mapping(session, family_id, user)
+    if update.case_version != case_version(
+        before["status_key"], before["assigned_to_id"], before["reviewed_by_id"]
+    ):
+        raise HTTPException(status_code=409, detail=CASE_CHANGED)
 
     # Every field is checked before anything is written: a refused save changes nothing.
+    values: dict[str, str | None] = {}
+    assignee: RowMapping | None = None
     if "status_key" in fields:
-        status_id = (
+        values["status_id"] = (
             await _resolve_status_id(session, update.status_key) if update.status_key else None
         )
-        assignments.append("status_id = CAST(:status_id AS uuid)")
-        params["status_id"] = status_id
     for field in ("assigned_to", "reviewed_by"):
         if field not in fields:
             continue
         named = getattr(update, field)
-        assignments.append(f"{field}_id = CAST(:{field}_id AS uuid)")
-        params[f"{field}_id"] = None
+        values[f"{field}_id"] = None
         if named:
-            params[f"{field}_id"], candidate = await _assignable_user(
-                session, family_row, field=field, user_id=named
+            values[f"{field}_id"], candidate = await _assignable_user(
+                session, before, field=field, user_id=named
             )
             if field == "assigned_to":
                 assignee = candidate
 
-    if assignments:
-        await session.execute(
-            text(
-                f"UPDATE families SET {', '.join(assignments)} "
-                "WHERE id = CAST(:family_uuid AS uuid)"
-            ),
-            params,
-        )
-        await session.commit()
-        assignment = _newly_assigned(family_row, assignee, user)
-        if assignment is not None and on_assignment is not None:
-            on_assignment(assignment)
+    assignments = ", ".join(f"{column} = CAST(:{column} AS uuid)" for column in values)
+    await session.execute(
+        text(f"UPDATE families SET {assignments} WHERE id = CAST(:family_uuid AS uuid)"),
+        {"family_uuid": before["id"], **values},
+    )
+    after = await get_accessible_family_mapping(session, family_id, user)
+    await _record_case_change(session, before=before, after=after, user=user)
+    await session.commit()
+    assignment = _newly_assigned(before, assignee, user)
+    if assignment is not None and on_assignment is not None:
+        on_assignment(assignment)
 
     return await get_family_record(session, family_id, user)
