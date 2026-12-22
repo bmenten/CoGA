@@ -15,13 +15,14 @@ from ..schemas import (
     FamilyImportValidationIssue,
 )
 
-from .family_package_common import PCF_ROLE_KEYS, UNREADABLE_FILE_ERRORS, ParsedPed, _display_path, _issue, _package_path_or_none, _unreadable_reason, whole_package_text_handle
+from .family_package_common import PCF_ROLE_KEYS, UNREADABLE_FILE_ERRORS, _display_path, _issue, _package_path_or_none, _unreadable_reason, whole_package_text_handle
 from .ccnv_output import CcnvOutputError, ccnv_vcf_header_problems
 from .family_package_ccnv import CCNV_DATASET, ccnv_entry_paths, ccnv_sample_issues, check_ccnv_track_header, read_ccnv_qc_file, read_ccnv_vcf_header
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE
 from .nipt_target_coverage import target_table_missing_columns
+from .vcf_content import contig_lengths
 from .coverage_content import COVERAGE_CONTENT_KEY, DECLARED_COVERAGE_CONTENTS
-from .family_package_dataset_check import DatasetCheck, _note_family_vcf_index, _sample_entry_mapping, _validate_per_sample_id, _warn_file_without_a_record, _whole_vcf_or_refusal
+from .family_package_dataset_check import DatasetCheck, _note_family_vcf_index, _sample_entry_mapping, _validate_per_sample_id, _warn_file_without_a_record
 
 
 def _check_wisecondorx_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
@@ -83,6 +84,9 @@ def _check_ccnv_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]
             _issue("ccnv_file_invalid", error_text(exc), dataset=CCNV_DATASET, sample_id=sample_id, path=calls_path)
         )
         return
+    check.refuse_another_assembly(
+        contig_lengths(meta_lines), path=calls_path, label=f"The ccnv calls VCF of {sample_id}", sample_id=sample_id
+    )
     for problem in ccnv_vcf_header_problems(meta_lines, qc, file=vcf_file):
         errors.append(
             _issue("ccnv_results_disagree", problem, dataset=CCNV_DATASET, sample_id=sample_id, path=calls_path)
@@ -195,9 +199,7 @@ def _validate_apcad_family_files(check: DatasetCheck) -> FamilyImportDatasetSumm
     if dataset.family_vcf:
         family_vcf_path = check.require(dataset.family_vcf, "family_vcf")
         # Read whole as the import reads it: one it cannot read whole is refused by name.
-        read = _whole_vcf_or_refusal(
-            root, family_vcf_path, dataset="apcad", label="The family APCAD VCF", errors=errors
-        )
+        read = check.read_vcf(family_vcf_path, label="The family APCAD VCF")
         if read is not None:
             _warn_file_without_a_record(
                 root=root, dataset_type="apcad", path=family_vcf_path, warnings=check.warnings, read=read
@@ -233,26 +235,11 @@ def _check_apcad_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any
     # The embryo's segregation table (nf-cmgg/copgtm), read beside its APCAD.
     if entry.get("segregation"):
         check.require(entry.get("segregation"), "segregation", sample_id)
-    _check_apcad_sample_vcf_columns(
-        root=check.root,
-        sample_id=sample_id,
-        entry=entry,
-        ped=check.ped,
-        errors=check.errors,
-        warnings=check.warnings,
-    )
+    _check_apcad_sample_vcf_columns(check, sample_id, entry)
     _check_apcad_table_sample(root=check.root, sample_id=sample_id, entry=entry, errors=check.errors)
 
 
-def _check_apcad_sample_vcf_columns(
-    *,
-    root: Path,
-    sample_id: str,
-    entry: dict[str, Any],
-    ped: ParsedPed | None,
-    errors: list[FamilyImportValidationIssue],
-    warnings: list[FamilyImportValidationIssue] | None,
-) -> None:
+def _check_apcad_sample_vcf_columns(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
     """A per-sample APCAD VCF must hold the sample's column. A trio VCF (the PGT
     pipeline's) also holds the parents' columns, which give each site its parental
     origin: without one, the import still runs but cannot say which parent an allele
@@ -263,16 +250,14 @@ def _check_apcad_sample_vcf_columns(
     value = entry.get("vcf") or entry.get("bed") or entry.get("file")
     if not isinstance(value, str) or not value.lower().endswith((".vcf", ".vcf.gz")):
         return
-    path = _package_path_or_none(root, value)
-    read = _whole_vcf_or_refusal(
-        root, path, dataset="apcad", label=f"The APCAD VCF of {sample_id}", errors=errors, sample_id=sample_id
-    )
+    path = _package_path_or_none(check.root, value)
+    read = check.read_vcf(path, label=f"The APCAD VCF of {sample_id}", sample_id=sample_id)
     columns = read.columns if read is not None else []
     if not columns:
         return
     column = entry.get("vcf_sample") or entry.get("sample_name") or sample_id
     if column not in columns:
-        errors.append(
+        check.errors.append(
             _issue(
                 "dataset_vcf_sample_missing",
                 f"APCAD VCF {value} has no column '{column}' (it has {', '.join(columns)}); "
@@ -283,12 +268,12 @@ def _check_apcad_sample_vcf_columns(
             )
         )
         return
-    member = next((member for member in (ped.members if ped else []) if member.iid == sample_id), None)
-    if member is None or warnings is None or len(columns) < 2:
+    member = next((member for member in (check.ped.members if check.ped else []) if member.iid == sample_id), None)
+    if member is None or check.warnings is None or len(columns) < 2:
         return
     for parent in (member.pid, member.mid):
         if parent not in {"", "0"} and parent not in columns:
-            warnings.append(
+            check.warnings.append(
                 _issue(
                     "apcad_parent_column_missing",
                     f"APCAD VCF {value} has no column for {sample_id}'s parent {parent}: "

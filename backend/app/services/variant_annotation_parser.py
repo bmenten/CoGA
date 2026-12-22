@@ -198,6 +198,9 @@ _SPLICE_ALIASES = {
     "spliceai_ds_dl": ["SpliceAI_pred_DS_DL", "DS_DL", "SPLICEAI_DS_DL"],
 }
 
+# VEP's SpliceAI plugin's one field of all its values (``_parse_spliceai_pred``).
+SPLICEAI_COMBINED_FIELD = "SpliceAI_pred"
+
 # Where SpliceAI places each delta score's change, relative to the variant (bases; negative
 # upstream): the position the score describes.
 _POSITION_ALIASES = {
@@ -273,7 +276,7 @@ _ALL_ALIASES = _AliasTables(
     population=tuple(_POPULATION_ALIASES.items()),
     position=tuple(_POSITION_ALIASES.items()),
 )
-# Every key an annotation is read from, by its aliases or by name (SpliceAI_pred).
+# Every key an annotation is read from, by its aliases or by name (SPLICEAI_COMBINED_FIELD).
 _ANNOTATION_KEYS = frozenset(
     [alias for _key, aliases in _ALL_ALIASES.ann for alias in aliases]
     + [alias for _key, aliases in _ALL_ALIASES.score for alias in aliases]
@@ -282,8 +285,15 @@ _ANNOTATION_KEYS = frozenset(
     + [alias for _key, aliases in _ALL_ALIASES.splice for alias in aliases]
     + [alias for _key, aliases in _ALL_ALIASES.population for alias in aliases]
     + [alias for _key, aliases in _ALL_ALIASES.position for alias in aliases]
-    + ["SpliceAI_pred"]
+    + [SPLICEAI_COMBINED_FIELD]
 )
+
+
+def annotation_field_names(*keys: str) -> frozenset[str]:
+    """The fields, under any of their names, that the annotation values ``keys`` (each read from
+    one list of names) are read from."""
+    named = dict(_ALL_ALIASES.ann + _ALL_ALIASES.score + _ALL_ALIASES.splice + _ALL_ALIASES.population)
+    return frozenset(alias for key in keys for alias in named[key])
 
 
 def _declared(aliases: _Aliases, fields: frozenset[str]) -> tuple[str, ...]:
@@ -537,12 +547,17 @@ def update_annotation_header_state(state: AnnotationHeaderState, line: str) -> N
             state.gnomad_field_files[key] = file_name
 
 
+def declared_annotation_fields(state: AnnotationHeaderState) -> frozenset[str]:
+    """The fields a record's annotation is read from that the header declares: its INFO keys, and
+    the fields of its CSQ or ANN entries."""
+    return frozenset(state.info_ids).union(state.csq_fields or (), state.ann_fields or ())
+
+
 def clinvar_file_annotated(state: AnnotationHeaderState) -> bool:
     """Whether the header declares a ClinVar file's classification, as an INFO key or a CSQ or
     ANN field: then the records' ClinVar classification is that file's, and the VEP cache's
     is kept apart."""
-    declared = state.info_ids.union(state.csq_fields or (), state.ann_fields or ())
-    return not declared.isdisjoint(CLINVAR_FILE_ALIASES)
+    return not declared_annotation_fields(state).isdisjoint(CLINVAR_FILE_ALIASES)
 
 
 # --- The gnomAD datasets a callset was annotated with ---------------------------------- #
@@ -592,8 +607,9 @@ def gnomad_datasets(state: AnnotationHeaderState) -> tuple[str, ...]:
     """The gnomAD datasets whose allele frequency the header declares, as an INFO key or a CSQ
     or ANN field."""
     if state.gnomad_datasets_read is None:
-        declared = state.info_ids.union(state.csq_fields or (), state.ann_fields or ())
-        state.gnomad_datasets_read = declared_gnomad_datasets(declared, state.gnomad_field_files)
+        state.gnomad_datasets_read = declared_gnomad_datasets(
+            declared_annotation_fields(state), state.gnomad_field_files
+        )
     return state.gnomad_datasets_read
 
 
@@ -697,7 +713,7 @@ def _apply_numeric_and_population_aliases(
         position = None if _several_numbers(raw) else _parse_int(raw)
         if position is not None:
             annotation[key] = position
-    annotation.update(_parse_spliceai_pred(source.get("SpliceAI_pred")))
+    annotation.update(_parse_spliceai_pred(source.get(SPLICEAI_COMBINED_FIELD)))
 
     population_frequencies = dict(population_seed)
     for key, aliases in tables.population:

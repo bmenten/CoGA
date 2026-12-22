@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
 from .upload_safety import decode_upload_text
+from .assembly_lengths import refuse_another_assembly
 from .clickhouse_variant_records import (
     StoredStructuralVariantRow,
     StructuralVariantCall,
@@ -55,6 +56,7 @@ from .structural_variant_ingest import (
     sv_event,
 )
 from .variant_upload_files import _first_present_int, _text_lines
+from .vcf_content import contig_lengths
 from .vcf_fields import parse_info as _parse_info
 from .vcf_header_provenance import (
     extract_header_provenance,
@@ -281,12 +283,17 @@ def _structural_variant_upload_items(
     return [structural_variant_upload_scope(record_format, sample) for sample in sorted(samples)]
 
 
+def _meta_lines(text_value: str) -> list[str]:
+    """The ``##`` lines a VCF begins with; a manual TSV has none."""
+    return list(itertools.takewhile(lambda line: line.startswith("##"), io.StringIO(text_value)))
+
+
 def _structural_variant_header_provenance(text_value: str) -> dict[str, dict[str, Any]]:
     """The tool and database versions a structural-variant VCF's meta-header names: the
     caller (``##source=Sniffles2_2.2``, ``##source=Spectre``), ``##reference``, and the
     database releases in the ``##INFO`` descriptions, as the NeedlR package import reads
     them. A manual TSV has no meta-header and yields nothing."""
-    header_lines = list(itertools.takewhile(lambda line: line.startswith("##"), io.StringIO(text_value)))
+    header_lines = _meta_lines(text_value)
     return merge_module_maps(
         extract_header_provenance(header_lines, modality="sv").as_modules(),
         extract_info_description_provenance(header_lines),
@@ -382,6 +389,9 @@ async def upload_structural_variant_file(
     text_value = await decode_upload_text(file, kind="Structural variant")
     resolved_format = _detect_structural_variant_format(text_value, file.filename, format_hint)
     source_label = STRUCTURAL_VARIANT_SOURCE_LABELS[resolved_format]
+    refuse_another_assembly(
+        contig_lengths(_meta_lines(text_value)), family_context.assembly_name, label="The structural variant VCF"
+    )
     # The file's column for this sample, chosen before anything is read or written: a joint
     # VCF, or another member's file, must never be stored as this sample's calls.
     sample_column = await _structural_variant_sample_column(

@@ -5,8 +5,8 @@ The validation reads every package VCF to its end with the import's readers
 delivery is checked again when a superuser corrects it (Deliveries, *Correct…*), inside the
 request, and its files rarely change between two checks. So a file read whole is remembered in
 ``package_file_reads``, per file and reader, with its size and its modification and change
-times, and with what the read found (its sample columns, whether it holds a record). A later
-validation of the file with those three unchanged takes what was found and reads nothing (the
+times, and with what the read found (its sample columns, whether it holds a record, what it says
+of its genome and annotation: ``vcf_content``). A later validation of the file with those three unchanged takes what was found and reads nothing (the
 owner's decision of 2026-11-21); a file that changed is read again.
 
 Only a whole read that succeeded is remembered: a refusal is read again each time, so a file
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 from functools import partial
+import json
 import logging
 import os
 import threading
@@ -38,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
 from ..core.postgres import get_postgres_sessionmaker
+from .vcf_content import VcfContent
 
 if TYPE_CHECKING:
     from ..schemas import FamilyPackageValidationOut
@@ -56,6 +58,7 @@ class RememberedRead:
     version: FileVersion
     columns: tuple[str, ...]
     holds_a_line: bool
+    content: VcfContent
 
 
 @dataclass
@@ -106,14 +109,24 @@ def remembered_read(path: Path, reader: str) -> tuple[RememberedRead | None, Fil
 
 
 def remember_read(
-    path: Path, reader: str, version: FileVersion | None, *, columns: list[str], holds_a_line: bool
+    path: Path,
+    reader: str,
+    version: FileVersion | None,
+    *,
+    columns: list[str],
+    holds_a_line: bool,
+    content: VcfContent,
 ) -> None:
     """Remember that ``path``, of ``version``, read whole with ``reader``: only when the file is
     still that version, so a file that changed while it was read is read again next time."""
     reads = _REMEMBERED.get()
     if reads is None or version is None or file_version(path) != version:
         return
-    reads.keep(path, reader, RememberedRead(version=version, columns=tuple(columns), holds_a_line=holds_a_line))
+    reads.keep(
+        path,
+        reader,
+        RememberedRead(version=version, columns=tuple(columns), holds_a_line=holds_a_line, content=content),
+    )
 
 
 @contextmanager
@@ -129,7 +142,7 @@ def remembering(reads: RememberedReads) -> Iterator[RememberedReads]:
 
 _LOAD_SQL = text(
     """
-    SELECT path, reader, size, mtime_ns, ctime_ns, columns, holds_a_line
+    SELECT path, reader, size, mtime_ns, ctime_ns, columns, holds_a_line, content
     FROM package_file_reads
     WHERE starts_with(path, :prefix)
     """
@@ -137,14 +150,19 @@ _LOAD_SQL = text(
 
 _STORE_SQL = text(
     """
-    INSERT INTO package_file_reads (path, reader, size, mtime_ns, ctime_ns, columns, holds_a_line, read_at)
-    VALUES (:path, :reader, :size, :mtime_ns, :ctime_ns, :columns, :holds_a_line, now())
+    INSERT INTO package_file_reads (
+        path, reader, size, mtime_ns, ctime_ns, columns, holds_a_line, content, read_at
+    )
+    VALUES (
+        :path, :reader, :size, :mtime_ns, :ctime_ns, :columns, :holds_a_line, CAST(:content AS jsonb), now()
+    )
     ON CONFLICT (path, reader) DO UPDATE SET
         size = EXCLUDED.size,
         mtime_ns = EXCLUDED.mtime_ns,
         ctime_ns = EXCLUDED.ctime_ns,
         columns = EXCLUDED.columns,
         holds_a_line = EXCLUDED.holds_a_line,
+        content = EXCLUDED.content,
         read_at = EXCLUDED.read_at
     """
 )
@@ -185,6 +203,7 @@ async def load_remembered_reads(folder: str | Path) -> RememberedReads:
             version=(int(row["size"]), int(row["mtime_ns"]), int(row["ctime_ns"])),
             columns=tuple(str(column) for column in row["columns"]),
             holds_a_line=bool(row["holds_a_line"]),
+            content=VcfContent.from_json(row["content"]),
         )
     return reads
 
@@ -202,6 +221,7 @@ async def store_remembered_reads(reads: RememberedReads) -> None:
             "ctime_ns": found.version[2],
             "columns": list(found.columns),
             "holds_a_line": found.holds_a_line,
+            "content": json.dumps(found.content.as_json()),
         }
         for (path, reader), found in reads.read.items()
     ]
@@ -214,17 +234,24 @@ async def store_remembered_reads(reads: RememberedReads) -> None:
 
 
 async def validated_package(
-    folder_path: str | Path, *, manifest_text: str, proposal: bool = False
+    folder_path: str | Path, *, manifest_text: str, assembly: str | None = None, proposal: bool = False
 ) -> tuple[FamilyPackageValidationOut, FamilyPackageBundle | None]:
     """``family_package_validation.load_validated_family_package`` of ``folder_path`` in a
     thread, reading whole only the files it does not remember as they are now, and remembering
-    those it read whole. ``proposal``: Discover's draft of the folder, as that function reads one."""
+    those it read whole. ``assembly``: the one the package is stored under, which its VCFs'
+    chromosome lengths must be of. ``proposal``: Discover's draft of the folder, as that function reads one."""
     from .family_package_validation import load_validated_family_package
 
     reads = await load_remembered_reads(folder_path)
     with remembering(reads):
         result = await asyncio.to_thread(
-            partial(load_validated_family_package, folder_path, manifest_text=manifest_text, proposal=proposal)
+            partial(
+                load_validated_family_package,
+                folder_path,
+                manifest_text=manifest_text,
+                assembly=assembly,
+                proposal=proposal,
+            )
         )
     await store_remembered_reads(reads)
     return result

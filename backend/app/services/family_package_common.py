@@ -33,6 +33,7 @@ from .family_identifiers import CONTROL_CHARACTERS, IDENTIFIER_RULE, identifier_
 from .package_file_reads import remember_read, remembered_read
 from .family_package_records import package_record_key
 from .upload_safety import read_path_text_bounded
+from .vcf_content import VcfContent, VcfContentReader
 from .stored_values import list_or_empty
 
 
@@ -761,6 +762,8 @@ class PackageVcfRead:
     columns: list[str]
     # Whether it holds a line after its header, as ``vcf_holds_a_data_line`` reads it.
     holds_a_line: bool
+    # What its header and records say of its genome and its annotation.
+    content: VcfContent
 
 
 def read_package_vcf_whole(
@@ -783,14 +786,18 @@ def read_package_vcf_whole(
     The file is read once by each reader: a ``loader`` or ``track`` read streams it, holding a
     line at a time; a ``text`` read holds it whole, as the import does. A file a reader read
     whole before, unchanged since, is not read again (``package_file_reads``)."""
-    read = PackageVcfRead(columns=[], holds_a_line=False)
+    read = PackageVcfRead(columns=[], holds_a_line=False, content=VcfContent())
     for reader in dict.fromkeys(readers):
         remembered, version = remembered_read(path, reader)
         if remembered is not None:
-            read = PackageVcfRead(columns=list(remembered.columns), holds_a_line=remembered.holds_a_line)
+            read = PackageVcfRead(
+                columns=list(remembered.columns), holds_a_line=remembered.holds_a_line, content=remembered.content
+            )
             continue
         read = _read_package_vcf_with(path, label=label, reader=reader)
-        remember_read(path, reader, version, columns=read.columns, holds_a_line=read.holds_a_line)
+        remember_read(
+            path, reader, version, columns=read.columns, holds_a_line=read.holds_a_line, content=read.content
+        )
     return read
 
 
@@ -848,15 +855,23 @@ def _whole_vcf_lines(lines: Iterable[str], *, path: Path, label: str) -> Package
     width = 0
     holds_a_line = False
     last = ""
+    content = VcfContentReader()
     for line in lines:
         last = line
+        if line.startswith(content.on):
+            # On the contig of the record before, as nearly every record is.
+            continue
+        if line.startswith("##"):
+            content.header_line(line)
+            continue
         if line.startswith("#"):
             if not width and not holds_a_line and line.startswith("#CHROM"):
                 fields = line.rstrip("\n\r").split("\t")
                 columns, width = fields[9:], len(fields)
             continue
-        if not holds_a_line and line.strip():
+        if line.strip():
             holds_a_line = True
+            content.record_line(line)
     if (
         width
         and last.strip()
@@ -870,7 +885,7 @@ def _whole_vcf_lines(lines: Iterable[str], *, path: Path, label: str) -> Package
             problem="ends in a record cut short, as a copy cut short leaves it",
             code=DATASET_VCF_RECORD_CUT,
         )
-    return PackageVcfRead(columns=columns, holds_a_line=holds_a_line)
+    return PackageVcfRead(columns=columns, holds_a_line=holds_a_line, content=content.content())
 
 
 def vcf_holds_a_data_line(path: Path, *, label: str = "The VCF") -> bool:

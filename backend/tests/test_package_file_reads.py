@@ -20,11 +20,18 @@ import pytest
 from backend.app.services import family_package_common as common
 from backend.app.services import package_file_reads as reads_module
 from backend.app.services.package_file_reads import RememberedReads, remembering
+from backend.app.services.vcf_content import VcfContent
 
 _VCF = (
     "##fileformat=VCFv4.2\n"
+    "##contig=<ID=1,length=248956422>\n"
+    '##INFO=<ID=REVEL,Number=1,Type=Float,Description="REVEL">\n'
     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tPROBAND\tMOTHER\n"
     "1\t100\t.\tA\tG\t50\tPASS\t.\tGT\t0/1\t0/0\n"
+)
+# What that file says of its genome and annotation, remembered with the rest.
+_CONTENT = VcfContent(
+    contig_lengths={"1": 248956422}, annotation_fields=frozenset({"REVEL"}), chromosomes=frozenset({"1"})
 )
 
 
@@ -54,7 +61,9 @@ def test_an_unchanged_file_is_read_whole_once(tmp_path: Path, counted: list[tupl
         first = common.read_package_vcf_whole(path, label="The SNV VCF", readers=["loader"])
         again = common.read_package_vcf_whole(path, label="The SNV VCF", readers=["loader"])
     assert counted == [("family.vcf", "loader")]
-    assert first == again == common.PackageVcfRead(columns=["PROBAND", "MOTHER"], holds_a_line=True)
+    assert first == again == common.PackageVcfRead(
+        columns=["PROBAND", "MOTHER"], holds_a_line=True, content=_CONTENT
+    )
     # Kept to store after the validation, under the file's absolute path and the reader.
     assert list(remembered.read) == [(os.path.abspath(path), "loader")]
     # Another reader of the same file reads it.
@@ -116,16 +125,16 @@ def test_a_remembered_read_of_the_file_as_it_is_is_taken(tmp_path: Path, counted
     assert version is not None
     known = RememberedReads()
     known.known[(os.path.abspath(path), "loader")] = reads_module.RememberedRead(
-        version=version, columns=("PROBAND", "MOTHER"), holds_a_line=True
+        version=version, columns=("PROBAND", "MOTHER"), holds_a_line=True, content=_CONTENT
     )
     with remembering(known):
         found = common.read_package_vcf_whole(path, label="The SNV VCF", readers=["loader"])
     assert counted == []
-    assert found == common.PackageVcfRead(columns=["PROBAND", "MOTHER"], holds_a_line=True)
+    assert found == common.PackageVcfRead(columns=["PROBAND", "MOTHER"], holds_a_line=True, content=_CONTENT)
     # Of another version, it is not.
     stale = RememberedReads()
     stale.known[(os.path.abspath(path), "loader")] = reads_module.RememberedRead(
-        version=(version[0] + 1, version[1], version[2]), columns=("OTHER",), holds_a_line=True
+        version=(version[0] + 1, version[1], version[2]), columns=("OTHER",), holds_a_line=True, content=_CONTENT
     )
     with remembering(stale):
         found = common.read_package_vcf_whole(path, label="The SNV VCF", readers=["loader"])
@@ -147,7 +156,10 @@ def test_the_validation_thread_reads_the_remembered_reads_loaded_before_and_stor
     async def store(reads: RememberedReads) -> None:
         stored.append(reads)
 
-    def validate(folder_path: Any, *, manifest_text: str, proposal: bool) -> tuple[str, None]:
+    def validate(
+        folder_path: Any, *, manifest_text: str, assembly: str | None, proposal: bool
+    ) -> tuple[str, None]:
+        assert assembly == "GRCh38"
         seen.append(reads_module._REMEMBERED.get())
         return "validation", None
 
@@ -157,7 +169,7 @@ def test_the_validation_thread_reads_the_remembered_reads_loaded_before_and_stor
     monkeypatch.setattr(reads_module, "store_remembered_reads", store)
     monkeypatch.setattr(family_package_validation, "load_validated_family_package", validate)
 
-    result = asyncio.run(reads_module.validated_package(tmp_path, manifest_text="{}"))
+    result = asyncio.run(reads_module.validated_package(tmp_path, manifest_text="{}", assembly="GRCh38"))
 
     assert result == ("validation", None)
     assert seen == [loaded] and stored == [loaded]
@@ -173,7 +185,7 @@ def test_remembered_reads_that_cannot_be_loaded_or_stored_only_cost_the_reads(
     assert loaded.known == {}
     unsaved = RememberedReads()
     unsaved.read[("/somewhere/family.vcf", "loader")] = reads_module.RememberedRead(
-        version=(1, 2, 3), columns=(), holds_a_line=False
+        version=(1, 2, 3), columns=(), holds_a_line=False, content=VcfContent()
     )
     asyncio.run(reads_module.store_remembered_reads(unsaved))
     warnings = [record.getMessage() for record in caplog.records if record.name == reads_module.logger.name]

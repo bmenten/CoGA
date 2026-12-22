@@ -277,7 +277,8 @@ CREATE INDEX idx_family_import_jobs_requested_by_id ON family_import_jobs USING 
 -- ---------------------------------------------------------------------------
 -- The package files a validation read whole (package_file_reads.py): per file and reader, the
 -- file's size and modification and change times, and what the read found (its sample columns,
--- whether it holds a record). A validation of the file with those three unchanged takes what was
+-- whether it holds a record, and in content the chromosome lengths and annotation fields its
+-- header declares and the chromosomes its records lie on: vcf_content.py). A validation of the file with those three unchanged takes what was
 -- found and reads nothing. Only a whole read that succeeded is kept. A cache: a row is replaced
 -- when its file is read again, removed when the delivery of its folder is found gone, and no
 -- record or report reads it.
@@ -289,6 +290,7 @@ CREATE TABLE package_file_reads (
     ctime_ns bigint NOT NULL,
     columns text[] NOT NULL,
     holds_a_line boolean NOT NULL,
+    content jsonb NOT NULL,
     read_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
     CONSTRAINT package_file_reads_pkey PRIMARY KEY (path, reader),
     CONSTRAINT package_file_reads_reader_check CHECK ((reader = ANY (ARRAY['loader'::text, 'text'::text, 'track'::text])))

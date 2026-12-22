@@ -30,6 +30,7 @@ from .family_package_source import _ensure_authorized_package_path, manifest_par
 from .family_package_ccnv import CCNV_DATASET
 from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, is_pregnancy_analysis_type, pregnancy_id_problem
 from .family_identifiers import visible
+from .family_package_content_checks import content_warnings
 from .family_package_dataset_check import DatasetCheck, PerSampleRule, _validate_per_sample_dataset
 from .family_package_variant_checks import _check_haplotype_entry, _check_mito_entry, _check_paraphase_entry, _check_per_sample_snv_caller, _check_per_sample_snv_entry, _check_qc_entry, _check_qc_family_tables, _role_entry, _validate_family_vcf_dataset, _validate_haplotype_family_vcf
 from .family_package_track_checks import _check_apcad_entry, _check_ccnv_analysis_type, _check_ccnv_entry, _check_coverage_entry, _check_qdnaseq_entry, _check_wisecondorx_entry, _validate_apcad_family_files, _validate_pcf_dataset
@@ -206,6 +207,7 @@ def _validate_dataset(
     warnings: list[FamilyImportValidationIssue] | None = None,
     ped: ParsedPed | None = None,
     analysis_type: str | None = None,
+    assembly: str | None = None,
 ) -> FamilyImportDatasetSummary:
     if not dataset.enabled:
         return FamilyImportDatasetSummary(
@@ -223,29 +225,34 @@ def _validate_dataset(
         warnings=warnings,
         ped=ped,
         analysis_type=analysis_type,
+        assembly=assembly,
     )
     validate = _DATASET_VALIDATORS.get(dataset_type)
-    if validate is not None:
-        return validate(check)
     rule = _PER_SAMPLE_RULES.get(dataset_type)
-    if rule is not None:
-        return _validate_per_sample_dataset(check, rule)
-    # A dataset listed in SUPPORTED_DATASETS but with no validator branch: report it
-    # as an error instead of returning status="error" with nothing in `errors`, which
-    # would leave the package "valid" while its dataset row says otherwise.
-    errors.append(
-        _issue(
-            "dataset_validator_missing",
-            f"Dataset '{dataset_type}' is supported but has no validator",
-            dataset=dataset_type,
+    if validate is not None:
+        summary = validate(check)
+    elif rule is not None:
+        summary = _validate_per_sample_dataset(check, rule)
+    else:
+        # A dataset listed in SUPPORTED_DATASETS but with no validator branch: report it
+        # as an error instead of returning status="error" with nothing in `errors`, which
+        # would leave the package "valid" while its dataset row says otherwise.
+        errors.append(
+            _issue(
+                "dataset_validator_missing",
+                f"Dataset '{dataset_type}' is supported but has no validator",
+                dataset=dataset_type,
+            )
         )
-    )
-    return FamilyImportDatasetSummary(
-        dataset_type=dataset_type,
-        enabled=True,
-        status="error",
-        message="Supported dataset has no validator",
-    )
+        return FamilyImportDatasetSummary(
+            dataset_type=dataset_type,
+            enabled=True,
+            status="error",
+            message="Supported dataset has no validator",
+        )
+    if warnings is not None:
+        warnings.extend(content_warnings(check))
+    return summary
 
 
 def _manifest_hpo_rows(manifest: PackageManifest, family_id: str) -> list[HpoAnnotationImportRow]:
@@ -295,13 +302,15 @@ def load_validated_family_package(
     folder_path: str | Path,
     *,
     manifest_text: str,
+    assembly: str | None = None,
     proposal: bool = False,
 ) -> tuple[FamilyPackageValidationOut, FamilyPackageBundle | None]:
     """Validate the package at ``folder_path`` and load it for import.
 
     ``manifest_text`` is the manifest CoGA keeps for the import's job, the one a delivery's
     package makes (``_validate_and_load_package``): the import reads no file of the folder as its
-    manifest, and no PED. A ``proposal`` is Discover's draft of a folder, read for the members and
+    manifest, and no PED. ``assembly`` is the one the package is stored under: a VCF called on
+    another is refused (``DatasetCheck.refuse_another_assembly``); without one, none is. A ``proposal`` is Discover's draft of a folder, read for the members and
     datasets it proposes a package that leaves them out: the pregnancy of a NIPT is the package's,
     which the delivery's check reads (``coga_package.package_issues``), and is not read here.
 
@@ -314,7 +323,9 @@ def load_validated_family_package(
     fingerprint, refusal = take_package_fingerprint(folder_path, manifest_text=manifest_text)
     if refusal is not None:
         return FamilyPackageValidationOut(valid=False, errors=[refusal]), None
-    validation, bundle = _validate_and_load_package(folder_path, manifest_text=manifest_text, proposal=proposal)
+    validation, bundle = _validate_and_load_package(
+        folder_path, manifest_text=manifest_text, assembly=assembly, proposal=proposal
+    )
     if fingerprint is not None:
         validation = validation.model_copy(update={"package_fingerprint": fingerprint.sha256})
         if bundle is not None:
@@ -354,7 +365,8 @@ def _validate_and_load_package(
     folder_path: str | Path,
     *,
     manifest_text: str,
-    proposal: bool = False,
+    assembly: str | None,
+    proposal: bool,
 ) -> tuple[FamilyPackageValidationOut, FamilyPackageBundle | None]:
     """Validate the package at ``folder_path`` and load it for import.
 
@@ -541,6 +553,7 @@ def _validate_and_load_package(
                     warnings=warnings,
                     ped=ped,
                     analysis_type=manifest.analysis_type,
+                    assembly=assembly,
                 )
             )
         haplotypes = manifest.datasets.get("haplotypes")

@@ -53,6 +53,7 @@ MODULE_FLOORS: dict[str, float] = {
     # analyses reads, and which review a save in it writes)
     "backend/app/services/analysis_reviews.py": 97.0,
     "backend/app/services/annotation_manifest_service.py": 94.0,  # (97.1, 2026-11-03)
+    "backend/app/services/assembly_lengths.py": 97.0,
     "backend/app/services/assembly_scope.py": 97.0,  # (100.0)
     "backend/app/services/auth_rate_limit_pg.py": 89.0,
     # (89.4 measured locally: a conventional NIPT's ccnv output, read strictly)
@@ -118,6 +119,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (84.5 measured locally: a conventional NIPT package's ccnv entry, its checks and
     # Discover's draft)
     "backend/app/services/family_package_ccnv.py": 81.0,
+    "backend/app/services/family_package_content_checks.py": 97.0,
     "backend/app/services/family_package_dataset_check.py": 95.0,  # (98.3, measured locally)
     "backend/app/services/family_package_discovery.py": 91.0,  # (94.9, measured locally)
     # (100.0 measured locally: the package fingerprint an import is queued
@@ -351,9 +353,10 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/variant_upload_service.py": 94.0,
     # (98.3 measured locally: streaming small-variant VCF record parser)
     "backend/app/services/variant_upload_stream.py": 95.0,
+    "backend/app/services/vcf_content.py": 97.0,
+    "backend/app/services/wilson_interval.py": 97.0,
     # (100.0 measured locally: the stop of the package-import, import-watcher,
     # gene-reference and ancestry workers, which they share)
-    "backend/app/services/wilson_interval.py": 97.0,
     "backend/app/services/worker_tasks.py": 97.0,
 }
 

@@ -69,7 +69,7 @@ from .family_package_registration import (
     _merge_validation_metadata,
     _normalized_conflict_mode,
 )
-from .family_package_roi import manifest_indication_issues
+from .family_package_roi import manifest_indication_issues, package_assembly
 from .family_package_source import package_folder_path
 from .family_project_variants import copy_variants_to_linked_projects
 from .family_variant_write_lock import (
@@ -174,7 +174,12 @@ async def execute_family_package_import(
     requested_family_id = (requested_family_id or "").strip() or None
     # In a thread: the validation reads every package VCF whole that it has not read as it is
     # now, which for a genome's callset takes minutes, and the job's heartbeat beats meanwhile.
-    validation, bundle = await validated_package(folder_path, manifest_text=manifest_text)
+    assembly_name = None
+    if session is not None:
+        _assembly_id, assembly_name = await package_assembly(
+            session, project_id=project_id, family_id=requested_family_id
+        )
+    validation, bundle = await validated_package(folder_path, manifest_text=manifest_text, assembly=assembly_name)
     conflict_mode = _normalized_conflict_mode(conflict_mode)
     request_metadata = _execution_metadata(
         requested_family_id=requested_family_id,

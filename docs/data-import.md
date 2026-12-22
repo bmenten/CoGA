@@ -2885,6 +2885,31 @@ Discover, dry run and import check:
   line naming its samples is refused too (`dataset_vcf_no_sample_columns`): the import reads each
   member's genotypes from the member's own column. An APCAD VCF without sample columns is read
   from its records' INFO, and an APCAD file without a VCF record as a BED.
+- **The build a VCF was called on**: a VCF whose header (`##contig`) gives the primary chromosomes
+  other lengths than the assembly the package is stored under is refused
+  (`dataset_vcf_other_assembly`), with the build its lengths are of: under another build every
+  variant would lie at another place of the genome. It holds for every VCF read whole (above) and
+  for the calls VCF of ccnv. One length is enough: no chromosome is as long in GRCh38 as in GRCh37 or
+  T2T-CHM13v2.0 ([assembly_lengths.py](../backend/app/services/assembly_lengths.py)). A
+  header that gives no lengths says nothing of its build and is not refused, nor is any VCF of an
+  assembly other than those three, whose lengths CoGA does not hold. chrM and the scaffolds are not
+  compared. A single-file upload refuses such a VCF too (400).
+- **What a callset holds** ([family_package_content_checks.py](../backend/app/services/family_package_content_checks.py)),
+  read in the same pass as the whole file. Both are warnings, which the approver acknowledges:
+  - `dataset_annotation_missing`: an SNV callset whose header (its INFO keys and the fields of its
+    CSQ or ANN entries), with the header of its `annotation_tsv` where it has one, declares none of
+    the fields CoGA reads an annotation from. The warning names each and what goes without it: gene
+    and consequence (gene, panel and consequence filters), the gnomAD allele frequency (the
+    frequency filters, PM2), MANE (*MANE only*), LOFTEE (*LoF only*), SpliceAI, REVEL and CADD (their
+    cut-offs), AlphaMissense (PP3 and BP4 where REVEL is absent). ClinVar is not among them: CoGA
+    reads its own release. Checked for every analysis whose small variants are read by their
+    annotation: whole genomes, adaptive sampling, carrier screening and the monogenic NIPT;
+  - `dataset_chromosome_absent`: a whole genome's SNV or NeedlR callset without a record on a
+    chromosome of 1 to 22 or X. Y is never named: a woman's callset has none. A panel's, an enriched
+    region's or a PGT's callset is not checked.
+
+  Neither shows that a callset is right: a declared field can be empty in every record, and a
+  chromosome can lose most of its variants and keep one.
 - **APCAD tables**: an embryo's APCAD table and segregation table (`.csv` or `.bed`, gzipped or
   not) are read to their end; one that cannot be read (cut short or damaged, a BGZF file without
   its end-of-file block, a plain-text file named `.gz`) is refused by name
@@ -3115,7 +3140,8 @@ haplotype risk colours are derived is in
 
 Admins can also load one file at a time on the **Upload family and sample data** page
 (`/upload-data`). An upload refuses to replace existing data unless `overwrite=true`; the page
-asks before it sends that.
+asks before it sends that. A VCF called on another genome build than the family's is refused (400,
+[Validation](#validation), *The build a VCF was called on*).
 
 | Upload | Endpoint | Stored in |
 | --- | --- | --- |
@@ -3584,6 +3610,10 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `dataset_vcf_unreadable` | A package VCF could not be read to its end ([Validation](#validation), *Whole VCFs*): a `.vcf.gz` cut short or damaged in a copy, a BGZF file without its end-of-file block, a plain-text VCF named `.gz`, or a NeedlR, TRGT, HiFiCNV, chrM or chrM SV VCF that is not UTF-8 text. Discover refuses so an SNV file or a NIPT pair's parent VCF whose header it cannot read. The message names the file, and the sample where the file is a sample's. Copy the file again from where the pipeline wrote it. An import that meets such a file fails its dataset with "… could not be read: it is cut short or damaged, or is not gzip". |
 | `dataset_vcf_record_cut` | A package VCF's last line is a record cut short: no line end, and fewer columns than its `#CHROM` line names, as a plain-text copy cut short leaves it. The readers would skip that record without a word. Copy the file again from where the pipeline wrote it. |
 | `dataset_vcf_too_large` | A package VCF is larger than the import reads: an SNV, phased or chrM VCF with a line longer than 16 MiB, or a NeedlR, TRGT, HiFiCNV, chrM or chrM SV VCF, which the import reads whole, larger than `MAX_UPLOAD_BYTES` on disk or `MAX_DECOMPRESSED_UPLOAD_BYTES` unpacked. Check that the manifest names the right file; the import would refuse it. |
+| `dataset_vcf_other_assembly` | A package VCF was called on another genome build than the package's project: its header's chromosome lengths are another assembly's, which the message names ([Validation](#validation), *The build a VCF was called on*). Deliver the package for a project of that assembly, or the VCF called on this one. |
+| "… was called on GRCh37, not on GRCh38: its header gives GRCh37's chromosome lengths. Nothing was stored." (an upload of small variants, structural variants or TRGT calls, 400) | As above, for a single-file upload: the family's assembly is another than the file's. |
+| `dataset_annotation_missing` (warning) | The SNV callset's header declares none of the fields CoGA reads an annotation from; the message names each and what goes without it. Annotate the VCF with it and deliver it again, or acknowledge that the analysis runs without. |
+| `dataset_chromosome_absent` (warning) | A whole genome's SNV or NeedlR callset has no record on a chromosome of 1 to 22 or X: a calling or merging step probably lost it. Compare the file with the pipeline's output before approving the delivery. |
 | `dataset_table_unreadable` | An embryo's APCAD table or segregation table (`.csv` or `.bed`, gzipped or not), or a monogenic NIPT sample's coverage target table, could not be read to its end: cut short or damaged in a copy, a BGZF file without its end-of-file block, or a plain-text file named `.gz`. The message names the embryo or sample and the file. Copy the file again from where the pipeline wrote it. |
 | `dataset_vcf_no_sample_columns` | The phased family VCF of `haplotypes` has no `#CHROM` line naming its samples (none at all, or one with only the fixed columns): the import could give no member a genotype from it. Copy the file again from where the pipeline wrote it. |
 | `nipt_vcf_column_named_otherwise` (warning) | A NIPT pair's VCF names its one sample column neither as the member nor as the entry's `vcf_sample`; the import reads it as the member's calls ([Monogenic NIPT pairs](#monogenic-nipt-pairs)). If the file holds the member's verified tube, set the entry's `vcf_sample` to the column's name; if not, correct the manifest. |

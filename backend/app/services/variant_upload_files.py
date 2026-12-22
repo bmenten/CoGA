@@ -43,6 +43,7 @@ from .variant_annotation_parser import (
     update_annotation_header_state,
 )
 from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
+from .vcf_content import contig_length
 from .vcf_fields import field_float, field_int
 from .vcf_header_provenance import extract_header_provenance
 
@@ -305,15 +306,19 @@ class SnvMetaHeader:
     """What a small-variant VCF's meta-header (its ``##`` lines) tells the writer: the INFO
     fields its records' annotation is read by (``annotation_state``), and the lines that name
     tool and database versions (``provenance_lines``, at most ``_PROVENANCE_HEADER_CAP``),
-    for the family's annotation manifest."""
+    for the family's annotation manifest, and the primary chromosomes' lengths it declares
+    (``contig_lengths``)."""
 
     annotation_state: AnnotationHeaderState = field(default_factory=AnnotationHeaderState)
     provenance_lines: list[str] = field(default_factory=list)
+    contig_lengths: dict[str, int] = field(default_factory=dict)
 
     def observe(self, line: str) -> None:
         """Take in one ``##`` line of the header."""
         if line.startswith("##INFO"):
             update_annotation_header_state(self.annotation_state, line.strip())
+        elif (declared := contig_length(line)) is not None:
+            self.contig_lengths[declared[0]] = declared[1]
         elif not line.startswith(_PROVENANCE_SKIP_PREFIXES) and len(self.provenance_lines) < _PROVENANCE_HEADER_CAP:
             self.provenance_lines.append(line.rstrip())
 

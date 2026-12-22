@@ -851,6 +851,15 @@ Paraphase results are replaced.
   calls this read takes a minute or more, once: CoGA remembers a file it read whole, and does not read
   it again while the file is unchanged (a correction under Deliveries, say). CoGA refuses so too, when it proposes members, an SNV file or
   a NIPT pair's parent file whose header it cannot read.
+- A VCF called on another genome build than the project's is refused, naming the build
+  (`dataset_vcf_other_assembly`): its header's chromosome lengths are another assembly's, and every
+  variant would be stored at another place of the genome. Deliver it for a project of its own assembly.
+  A single-file upload refuses such a VCF too. A header that gives no chromosome lengths is not checked.
+- Two warnings are about what a callset holds; acknowledge them to import it all the same.
+  `dataset_annotation_missing` names the annotations an SNV callset lacks (gene and consequence, gnomAD
+  frequency, MANE, LOFTEE, SpliceAI, REVEL, AlphaMissense, CADD) and which filters or criteria do not
+  work without them. `dataset_chromosome_absent` names the chromosomes of 1 to 22 and X without a single
+  variant in a whole genome's SNV or NeedlR callset: the file may be incomplete.
 - An embryo's APCAD table and segregation table, gzipped or not, are read to their end too: one that
   cannot be read is an error naming the embryo and the file (`dataset_table_unreadable`). A phased
   family VCF without a `#CHROM` line naming its samples is an error too

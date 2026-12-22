@@ -73,8 +73,8 @@ def family(monkeypatch: pytest.MonkeyPatch) -> _Family:
     async def held(_session: Any, _family_uuid: str) -> list[FamilyIndicationOut]:
         return state.indications
 
-    async def assembly(_session: Any, *, project_id: Any, family_id: Any) -> str:
-        return "assembly-uuid"
+    async def assembly(_session: Any, *, project_id: Any, family_id: Any) -> tuple[str, str]:
+        return "assembly-uuid", "GRCh38"
 
     async def resolve(_session: Any, *, assembly_id: Any, query: str) -> Any:
         if query not in _LOCI:
@@ -85,7 +85,7 @@ def family(monkeypatch: pytest.MonkeyPatch) -> _Family:
     monkeypatch.setattr(family_package_roi, "other_analyses_of", others)
     monkeypatch.setattr(family_package_roi, "_fetch_existing_family", existing)
     monkeypatch.setattr(family_package_roi, "read_family_indications", held)
-    monkeypatch.setattr(family_package_roi, "_package_roi_assembly", assembly)
+    monkeypatch.setattr(family_package_roi, "package_assembly", assembly)
     monkeypatch.setattr(family_package_roi, "resolve_roi", resolve)
     return state
 

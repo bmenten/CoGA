@@ -200,7 +200,7 @@ async def test_vcf_allele_notation_is_stored_as_written(stores: dict[str, Any]) 
 
 def _per_sample_vcf(path: Path, sample: str, *genotypes_written: str) -> PerSampleVcf:
     path.write_text(
-        "##fileformat=VCFv4.2\n##contig=<ID=chr1,length=1000000>\n"
+        "##fileformat=VCFv4.2\n##contig=<ID=chr1,length=248956422>\n"
         f"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{sample}\n"
         + "".join(
             f"chr1\t{100 + index * 10}\t.\tA\tG\t30\tPASS\t.\tGT:GQ\t{gt}:30\n"

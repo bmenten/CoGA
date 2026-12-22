@@ -286,6 +286,14 @@ async def test_an_sv_upload(monkeypatch) -> None:
     assert await _sv_upload(monkeypatch) == [*_UPLOAD, _RESULT]
 
 
+async def test_an_sv_upload_called_on_another_build_reads_and_writes_nothing(monkeypatch) -> None:
+    body = _SNIFFLES.replace("##INFO", "##contig=<ID=chr1,length=248387328>\n##INFO", 1)
+    assert await _sv_upload(monkeypatch, body=body) == [
+        "raised HTTPException 400 The structural variant VCF was called on T2T-CHM13v2.0, not on GRCh38: its "
+        "header gives T2T-CHM13v2.0's chromosome lengths. Nothing was stored."
+    ]
+
+
 async def test_an_sv_upload_onto_a_sample_without_stored_metadata(monkeypatch) -> None:
     log = await _sv_upload(monkeypatch, metadata={})
     assert log[8] == 'update_metadata uuid-PROBAND {"sv_files": {"sniffles": "PROBAND.sniffles.vcf"}}'
