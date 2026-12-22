@@ -395,8 +395,13 @@ the gene–phenotype link is published.
 
 On the structural-variant page, **ACMG (CNV)** opens a separate classifier that follows the ClinGen /
 ACMG technical standard for copy-number variants (Riggs et al. 2020). Choose **Copy-number loss** or
-**Copy-number gain** at the top: the two have different criteria and point values. CoGA picks gain for a
-duplication or insertion, whatever its subtype (`DUP:TANDEM`, `INS:ME`), and loss otherwise.
+**Copy-number gain** at the top: the two have different criteria and point values. CoGA opens on the copy
+change it reads from the SV: loss for a deletion and gain for a duplication, whatever the subtype
+(`DEL:ME`, `DUP:TANDEM`), and for a `CNV` what the copy numbers of its carriers say. A `CNV` opens on
+loss when a carrier has fewer copies than usual, also when another carrier has more, and when no copy
+number is stored for its carriers: check the kind before you score. An SV that changes no copy number
+opens on gain when it is an insertion and on loss otherwise. A saved classification opens on the kind it
+was saved as.
 
 Each criterion carries a point value, some with an adjustable range, and counts once. On save, the
 server keeps each value within its allowed range, refuses a classification that lists a criterion

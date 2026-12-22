@@ -851,7 +851,11 @@ many targets are below 1000×, without flagging them. The coverage card on the N
 genes with a weak target, including a selected gene that is not a target at all. Its **Coverage
 details** link opens the coverage page over the same genes: the genes below target, where a fetal
 variant can be missed, and those above it, each opening to its targets with their depth, the share
-covered and why a target is weak.
+covered and why a target is weak. When the fetal fraction was estimated, the page also counts the
+targets below the depth this plasma needs for the QC gate's expected fetal reads, and lists apart, as
+**Too thin at this fetal fraction**, the genes that pass the target depth with a target below it: a
+fetal-specific allele there is less likely to be found. Open such a gene and the thin target is marked
+among its targets. The lower the fetal fraction, the higher that depth.
 
 Without the table, on-target coverage is the median depth of the cfDNA sample's coverage track over the
 selected genes, otherwise over the family's region of interest. A region is flagged when it has no

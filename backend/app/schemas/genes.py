@@ -89,11 +89,6 @@ class GeneHomologOut(BaseModel):
     homology_type: Optional[str] = None
 
 
-class GeneVariantCountsOut(BaseModel):
-    small_variants: int = 0
-    structural_variants: int = 0
-
-
 class GeneInfoSourceStatusOut(BaseModel):
     # "not_consulted" means the source was never queried for this gene, which is not a
     # statement about its coverage. The gene cache records it, so the profile serves it.
@@ -247,7 +242,6 @@ class GeneProfileOut(BaseModel):
     assembly_locations: List[GeneAssemblyLocationOut] = Field(default_factory=list)
     homologs: List[GeneHomologOut] = Field(default_factory=list)
     panels: List[GenePanelMembershipOut] = Field(default_factory=list)
-    family_counts: Optional[GeneVariantCountsOut] = None
     source_status: Dict[str, GeneInfoSourceStatusOut] = Field(default_factory=dict)
     external_links: List[GeneExternalLinkOut] = Field(default_factory=list)
     monarch_associations: List[GeneMonarchAssociationOut] = Field(default_factory=list)

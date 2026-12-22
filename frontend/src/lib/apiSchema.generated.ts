@@ -2146,7 +2146,6 @@ export interface GeneProfileOut {
   assembly_locations: GeneAssemblyLocationOut[];
   homologs: GeneHomologOut[];
   panels: GenePanelMembershipOut[];
-  family_counts: GeneVariantCountsOut | null;
   source_status: Record<string, GeneInfoSourceStatusOut>;
   external_links: GeneExternalLinkOut[];
   monarch_associations: GeneMonarchAssociationOut[];
@@ -2203,11 +2202,6 @@ export interface GeneTranscriptOut {
   ensembl_canonical: boolean;
   ccds_id: string | null;
   refseq_accessions: string[];
-}
-
-export interface GeneVariantCountsOut {
-  small_variants: number;
-  structural_variants: number;
 }
 
 export interface GenotypeOut {

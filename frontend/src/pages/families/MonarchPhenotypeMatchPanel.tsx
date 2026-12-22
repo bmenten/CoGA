@@ -107,8 +107,8 @@ export default function MonarchPhenotypeMatchPanel({ familyId, projectId }: Prop
         <div className="space-y-1">
           <h2 className="section-title">Phenotype match (Monarch)</h2>
           <p className="dashboard-link-note">
-            Rank candidate genes by phenotypic similarity to this family&apos;s observed
-            HPO terms, via the Monarch Initiative semantic-similarity service.
+            Rank candidate genes by phenotypic similarity to the observed HPO terms of this
+            family&apos;s affected members, via the Monarch Initiative semantic-similarity service.
           </p>
         </div>
         <button
@@ -139,7 +139,7 @@ export default function MonarchPhenotypeMatchPanel({ familyId, projectId }: Prop
         result.results.length === 0 ? (
           <p className="dashboard-link-note">
             {result.query_hpo_ids.length === 0
-              ? 'No present HPO phenotypes recorded for this family yet — add observed phenotypes to rank candidate genes.'
+              ? 'No present HPO phenotypes recorded for this family’s affected members yet (for any member, when none is marked affected) — add observed phenotypes to rank candidate genes.'
               : 'No phenotype matches were returned.'}
           </p>
         ) : (

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { ApiClinicalCnv, GenePanel } from '../lib/apiTypes';
@@ -20,8 +20,12 @@ const ROUTE_WORDS: Record<string, string> = {
   sv: 'SV',
 };
 
-/** The segments whose next segment is an identifier (a family, chromosome, panel or CNV). */
-const ID_PARENTS = new Set(['families', 'chromosome', 'panels', 'cnv-details']);
+/** What every browser tab of the application ends with, and a sign-in page's whole title. */
+const APP_NAME = 'CoGA';
+
+/** The segments whose next segment is an identifier (a family, chromosome, panel, CNV or report
+ *  code). */
+const ID_PARENTS = new Set(['families', 'chromosome', 'panels', 'cnv-details', 'report-codes']);
 
 /** A route word in sentence case: `small-variants` reads "Small variants". A word the table
  *  spells keeps its own case first too: `cnipt` reads "cNIPT". */
@@ -45,6 +49,11 @@ const idLabel = (segment: string): string => {
  * Renders a breadcrumb trail based on the current route.
  * Always begins with a link back to the dashboard and
  * skips rendering on auth pages.
+ *
+ * The trail names the browser tab too (`document.title`): the family first, then the page
+ * ("PROBAND · Small variants · CoGA"), so two families open side by side, or two pages of one
+ * family, are told apart in the tab bar, the history and a printed page's file name. A sign-in
+ * page is titled with the application's name alone: no identifier stays behind after a logout.
  */
 const Breadcrumbs: React.FC = () => {
   const { pathname, search } = useLocation();
@@ -87,9 +96,7 @@ const Breadcrumbs: React.FC = () => {
         )
       : undefined;
 
-  if (segments.length === 0 || ['login', 'signup'].includes(segments[0])) {
-    return null;
-  }
+  const signedOutPage = segments.length === 0 || ['login', 'signup'].includes(segments[0]);
 
   const crumbs: React.ReactNode[] = [
     <Link
@@ -101,6 +108,8 @@ const Breadcrumbs: React.FC = () => {
     </Link>,
   ];
 
+  // The pages the trail names, for the tab's title.
+  const pageNames: string[] = [];
   const others = segments.filter((s) => s !== 'dashboard');
   const isAdminPath = segments[0] === 'admin';
   let path = '';
@@ -115,6 +124,8 @@ const Breadcrumbs: React.FC = () => {
     } else if (index === 1 && segment === panelDetailId && panelCrumb?.name) {
       label = panelCrumb.name;
     }
+    // "Families" groups the family workspaces: the title starts at the family.
+    if (path !== '/families') pageNames.push(label);
     const isLast = index === others.length - 1;
     let to = path;
 
@@ -192,6 +203,17 @@ const Breadcrumbs: React.FC = () => {
       );
     }
   });
+
+  const title = signedOutPage
+    ? APP_NAME
+    : [...(pageNames.length ? pageNames : ['Dashboard']), APP_NAME].join(' · ');
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  if (signedOutPage) {
+    return null;
+  }
 
   return (
     <nav className="breadcrumb-shell text-sm">

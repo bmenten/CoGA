@@ -7,7 +7,7 @@ import { usePanel } from '../../lib/panels';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
 import PageState from '../../components/PageState';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
-import type { ApiNiptCoverageSummary, ApiNiptSummary, QcStatus } from '../../lib/apiTypes';
+import type { ApiNiptCoverageSummary, QcStatus } from '../../lib/apiTypes';
 import { QC_STATUS_LABEL } from '../../lib/qcStatus';
 import { useReportBuild } from '../../lib/appVersion';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
@@ -30,6 +30,7 @@ import type {
 } from './smallVariantTypes';
 import { apiPath } from '../../lib/apiPath';
 import { describeDiagnosticPanel, niptDiagnosticPanelKey } from './NiptDiagnosticPanel';
+import { useNiptSummary } from './useNiptSummary';
 import type { NiptDiagnosticCandidatesOut, NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import NiptDiagnosticCandidatesSection from './NiptDiagnosticCandidates';
 import { memberLabel } from '../../lib/familyMembers';
@@ -130,14 +131,7 @@ const FamilyNiptReportPage: React.FC = () => {
     isLoading: summaryLoading,
     isError: summaryFailed,
     refetch: refetchSummary,
-  } = useQuery<ApiNiptSummary>({
-    queryKey: ['family', familyId, 'nipt', 'summary', niptAnalysis],
-    enabled: queryReady,
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}/nipt/summary`, { params: analysisParams });
-      return res.data as ApiNiptSummary;
-    },
-  });
+  } = useNiptSummary(familyId, niptAnalysis, analysisParams, queryReady);
 
   // The depth the QC gate's fetal reads need at the analysis's fetal fraction, from the summary:
   // the coverage endpoint runs no analysis, so it counts the targets below the depth it is given.

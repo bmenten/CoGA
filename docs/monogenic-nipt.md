@@ -234,7 +234,10 @@ it.
   - The same bound gives `fetal_read_depth` (2 × bound / FF). The summary's and the record's target
     coverage count the targets below it (`below_fetal_read_depth`, overall, per gene and over the
     panel). `GET /nipt/coverage`, which runs no analysis, counts them against the depth it is
-    given (`fetal_read_depth`): the report passes the summary's; the coverage page none.
+    given (`fetal_read_depth`): the report and the coverage page pass the summary's
+    (`useNiptSummary.ts`, one request and one cache entry for the NIPT page, its report and its
+    coverage page). The coverage page lists apart the genes that pass the target depth with a
+    target below it; when the summary fails it says so and shows the coverage without the count.
   - The summary serves `qc.expected_fetal_reads`, and the record freezes
     `checks.expected_fetal_reads` with the bound it applied.
 - **Sign-out** — a NIPT family is signed out through the family sign-out, from the NIPT report or
@@ -324,8 +327,9 @@ it.
   inherits his mother's X alone, a daughter her father's.
 - **Target coverage** — `summarize_target_coverage` (weak: mean < 300× or uncovered bases; 1000×
   advisory). The NIPT page's card counts the genes with a weak target. The coverage page lists every
-  gene in scope (`include_passing`) and reads one gene's targets on demand
-  (`get_family_nipt_gene_targets`).
+  gene in scope (`include_passing`): those below target, those that pass with a target too thin for
+  the QC gate's fetal reads (below `fetal_read_depth`, see the QC gate above) and those above
+  target. It reads one gene's targets on demand (`get_family_nipt_gene_targets`).
   Without the plasma's table, `nipt_coverage.py` takes the median depth over the genes or the family
   ROI from the plasma's one coverage track of read depth (`_load_coverage_intervals`,
   `coverage_read_depth.py`). That is its coverage BED when declared as read depth (the upload's or

@@ -36,6 +36,8 @@ export const cnvGeneCountTier = (
 // An SV's type is read without its subtypes (`svKind`): DEL:ME is DEL and DUP:TANDEM is DUP,
 // as the server reads it (sv_copy_change.sv_kind): matched by its exact type, a tandem
 // duplication would open on the loss criteria, with 2H pre-selected in a constrained gene.
+// A CNV names no direction in its type, and reads as a loss here: the dialog opens it on the
+// copy change the server reads from its carriers' copy numbers (`VariantOut.copy_change`).
 const GAIN_TYPES = new Set(['DUP', 'GAIN', 'CNV_GAIN', 'INS']);
 
 export const cnvKindForType = (type?: string | null): CnvKind =>

@@ -56,7 +56,12 @@ export default function CnvAcmgClassificationModal({
   // A reader in the family's projects sees the review but cannot change it.
   const readOnly = useFamilyReadOnly();
   const savedKind = variant.review?.cnv_acmg?.kind;
-  const [kind, setKind] = useState<CnvKind>(savedKind ?? cnvKindForType(variant.type));
+  // The dialog opens on the kind a saved classification was scored as; else on the copy change
+  // the server reads from the SV (`copy_change`), which for a CNV is what its carriers' copy
+  // numbers say; else, for an SV that changes no copy number, on the kind of its type.
+  const [kind, setKind] = useState<CnvKind>(
+    savedKind ?? variant.copy_change ?? cnvKindForType(variant.type),
+  );
 
   // One set of selections per kind, each seeded from the suggestions for that kind
   // and from the saved criteria when the saved classification is of that kind. Switching kind

@@ -132,9 +132,9 @@ Why: for the Mendeliome (5,300 genes and, with one row per transcript, some 40,0
 
 ## Candidate genes on the family page
 
-The panel `MonarchPhenotypeMatchPanel.tsx` calls Monarch only after a click on *Find candidate genes* (`GET /api/families/{family_id}/phenotype-match`). That way the external service is not called at every page load. Every click, including one on *Re-run match*, asks the question again, with the terms of that moment. The backend reuses Monarch's response for the same terms for one hour (`monarch_semsim.py`). During a query the panel shows no previous result; a failed query appears as an error with the reason.
+The panel `MonarchPhenotypeMatchPanel.tsx` calls Monarch only after a click on *Find candidate genes* (`GET /api/families/{family_id}/phenotype-match`). That way the external service is not called at every page load. Every click, including one on *Re-run match*, asks the question again, with the terms of that moment: the present terms of the affected members, the ones the ranking reads (`phenotype_match_terms`; every member's when none is marked affected). The backend reuses Monarch's response for the same terms for one hour (`monarch_semsim.py`). During a query the panel shows no previous result; a failed query appears as an error with the reason.
 
-The endpoint collects the `present` terms of the family (or of one member) and enriches each gene found:
+The endpoint collects those `present` terms (or those of one member) and enriches each gene found:
 
 - Does the gene exist in CoGA? Then the UI links to the gene profile (chapter 13).
 - Which of the gene's phenotypes does the family have, and which not? The ontology counts: a general gene phenotype also counts if the patient has a more specific subtype.

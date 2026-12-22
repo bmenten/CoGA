@@ -219,15 +219,19 @@ def test_cache_round_trip_and_size_bound(monkeypatch: pytest.MonkeyPatch) -> Non
 
 # ---- The family's phenotype match (GET /families/{id}/phenotype-match) ------------------------
 #
-# Through the app, Monarch a mock transport: the family's annotations, the gene table's answer
-# and the local Monarch breakdown are the test's.
+# Through the app, Monarch a mock transport: the family's annotations, the terms the ranking
+# reads, the gene table's answer and the local Monarch breakdown are the test's.
 
 _ANNOTATIONS = [
     {"sample_id": "PROBAND", "hpo_id": "HP:0001250", "status": "present"},
     {"sample_id": "PROBAND", "hpo_id": "HP:0004322", "status": "absent"},
     {"sample_id": "MOTHER", "hpo_id": "HP:0000118", "status": "present"},
     {"sample_id": "FATHER1", "hpo_id": "HP:0001250", "status": "present"},
+    {"sample_id": "FATHER1", "hpo_id": "HP:0002069", "status": "present"},
 ]
+# What the ranking reads of them (``_affected_present_hpo``): the present terms of the affected
+# members, PROBAND and FATHER1, each once. The unaffected MOTHER's own finding is not among them.
+_RANKING_TERMS = (["HP:0002069", "HP:0001250"], {"HP:0001250": "Seizure"})
 _GENE_AND_DISEASE = [
     {"subject": {"id": "HGNC:11764", "name": "TG", "category": "biolink:Gene"}, "score": 12.3},
     {"subject": {"id": "MONDO:0005129", "name": "cataract", "category": "biolink:Disease"}, "score": 9.0},
@@ -260,10 +264,11 @@ def phenotype_match(monkeypatch: pytest.MonkeyPatch):
     from backend.app.main import app
     from backend.app.middleware import request_logging
     from backend.app.routers import families as families_router
+    from backend.app.services import clickhouse_family_phenotype as family_phenotype
     from backend.app.services.access_control import CurrentUser
 
     session = _GenesSession()
-    calls: dict[str, list] = {"annotations": [], "closure": [], "breakdown": []}
+    calls: dict[str, list] = {"annotations": [], "ranking_terms": [], "closure": [], "breakdown": []}
     viewer = CurrentUser(
         id="00000000-0000-4000-8000-0000000000c1",
         username="viewer@example.org",
@@ -272,12 +277,18 @@ def phenotype_match(monkeypatch: pytest.MonkeyPatch):
         created_at=datetime.now(timezone.utc),
     )
 
+    family = SimpleNamespace(family_uuid="family-uuid", family_id="FAM1")
+
     async def context(_session, **_kwargs):
-        return SimpleNamespace(family_uuid="family-uuid", family_id="FAM1")
+        return family
 
     async def annotations(_session, **kwargs):
         calls["annotations"].append(kwargs)
         return [row for row in _ANNOTATIONS if kwargs.get("sample_id") in (None, row["sample_id"])]
+
+    async def ranking_terms(_session, asked_of):
+        calls["ranking_terms"].append(asked_of)
+        return _RANKING_TERMS
 
     async def closure(_session, terms):
         calls["closure"].append(list(terms))
@@ -302,7 +313,8 @@ def phenotype_match(monkeypatch: pytest.MonkeyPatch):
         return None
 
     monkeypatch.setattr(families_router, "build_family_metadata_context", context)
-    monkeypatch.setattr(families_router, "list_family_hpo_annotations", annotations)
+    monkeypatch.setattr(family_phenotype, "list_family_hpo_annotations", annotations)
+    monkeypatch.setattr(family_phenotype, "_affected_present_hpo", ranking_terms)
     monkeypatch.setattr(families_router, "phenotype_closure", closure)
     monkeypatch.setattr(families_router, "gene_phenotype_breakdown", breakdown)
     monkeypatch.setattr(request_logging, "write_audit_log_event", keep_audit_row)
@@ -312,35 +324,36 @@ def phenotype_match(monkeypatch: pytest.MonkeyPatch):
     app.state.skip_startup_tasks = True
     try:
         with TestClient(app) as client:
-            yield client, calls, session
+            yield client, calls, session, family
     finally:
         app.dependency_overrides = original_overrides
         app.state.skip_startup_tasks = False
 
 
-def test_the_phenotype_match_sends_the_familys_present_terms_alone(
+def test_the_phenotype_match_sends_the_terms_the_ranking_reads(
     monkeypatch: pytest.MonkeyPatch, phenotype_match
 ) -> None:
-    client, calls, session = phenotype_match
+    client, calls, session, family = phenotype_match
     requests = _monarch(monkeypatch, lambda _request: httpx.Response(200, json=_GENE_AND_DISEASE))
 
     response = client.get("/api/families/FAM1/phenotype-match", params={"limit": 5})
 
     assert response.status_code == 200, response.text
     body = response.json()
-    # Each member's present terms, once each; an absent term is never sent as observed.
-    assert body["query_hpo_ids"] == ["HP:0000118", "HP:0001250"]
+    # The affected members' present terms, as the ranking reads them of this family: no term of
+    # an unaffected relative (MOTHER's HP:0000118) goes to the matching service.
+    assert body["query_hpo_ids"] == ["HP:0001250", "HP:0002069"]
     [request] = requests
     assert json.loads(request.content) == {
-        "termset": ["HP:0000118", "HP:0001250"],
+        "termset": ["HP:0001250", "HP:0002069"],
         "group": "Human Genes",
         "limit": 5,
     }
-    assert calls["annotations"] == [{"family_uuid": "family-uuid", "sample_id": None}]
+    assert calls["ranking_terms"] == [family] and calls["annotations"] == []
     # The gene is linked when the platform places it, and its phenotypes are split by what the
     # family shows; a disease is no gene.
     assert session.asked == [{"symbols": ["TG"]}]
-    assert calls["closure"] == [["HP:0000118", "HP:0001250"]]
+    assert calls["closure"] == [["HP:0001250", "HP:0002069"]]
     assert calls["breakdown"] == [({"TG"}, {"HP:0001250", "HP:0000118"})]
     gene, disease = body["results"]
     assert (gene["rank"], gene["symbol"], gene["gene_in_platform"]) == (1, "TG", True)
@@ -358,27 +371,39 @@ def test_the_phenotype_match_sends_the_familys_present_terms_alone(
 def test_a_members_phenotype_match_sends_that_members_present_terms(
     monkeypatch: pytest.MonkeyPatch, phenotype_match
 ) -> None:
-    client, calls, _session = phenotype_match
+    client, calls, _session, _family = phenotype_match
+    requests = _monarch(monkeypatch, lambda _request: httpx.Response(200, json=_GENE_AND_DISEASE))
+
+    response = client.get("/api/families/FAM1/phenotype-match", params={"sample_id": "MOTHER"})
+
+    # The member asked for, affected or not: their present terms, and no one else's.
+    assert response.status_code == 200, response.text
+    assert response.json()["query_hpo_ids"] == ["HP:0000118"]
+    assert json.loads(requests[0].content)["termset"] == ["HP:0000118"]
+    assert calls["annotations"] == [{"family_uuid": "family-uuid", "sample_id": "MOTHER"}]
+    assert calls["ranking_terms"] == []
+
+
+def test_a_members_absent_term_is_never_sent_as_observed(monkeypatch: pytest.MonkeyPatch, phenotype_match) -> None:
+    client, _calls, _session, _family = phenotype_match
     requests = _monarch(monkeypatch, lambda _request: httpx.Response(200, json=_GENE_AND_DISEASE))
 
     response = client.get("/api/families/FAM1/phenotype-match", params={"sample_id": "PROBAND"})
 
-    assert response.status_code == 200, response.text
     assert response.json()["query_hpo_ids"] == ["HP:0001250"]
     assert json.loads(requests[0].content)["termset"] == ["HP:0001250"]
-    assert calls["annotations"] == [{"family_uuid": "family-uuid", "sample_id": "PROBAND"}]
 
 
-async def _absent_only(_session, **_kwargs):
-    return [{"sample_id": "PROBAND", "hpo_id": "HP:0004322", "status": "absent"}]
+async def _no_terms(_session, _context):
+    return [], {}
 
 
 def test_without_a_present_term_monarch_is_not_asked(monkeypatch: pytest.MonkeyPatch, phenotype_match) -> None:
-    from backend.app.routers import families as families_router
+    from backend.app.services import clickhouse_family_phenotype as family_phenotype
 
-    client, calls, session = phenotype_match
+    client, calls, session, _family = phenotype_match
     requests = _monarch(monkeypatch, lambda _request: httpx.Response(200, json=_GENE_AND_DISEASE))
-    monkeypatch.setattr(families_router, "list_family_hpo_annotations", _absent_only)
+    monkeypatch.setattr(family_phenotype, "_affected_present_hpo", _no_terms)
 
     response = client.get("/api/families/FAM1/phenotype-match")
 
@@ -388,7 +413,7 @@ def test_without_a_present_term_monarch_is_not_asked(monkeypatch: pytest.MonkeyP
 
 
 def test_monarch_unavailable_answers_502_and_no_ranking(monkeypatch: pytest.MonkeyPatch, phenotype_match) -> None:
-    client, calls, session = phenotype_match
+    client, calls, session, _family = phenotype_match
     _monarch(monkeypatch, lambda _request: httpx.Response(503, text="unavailable"))
 
     response = client.get("/api/families/FAM1/phenotype-match")
@@ -404,10 +429,10 @@ def test_monarch_unavailable_answers_502_and_no_ranking(monkeypatch: pytest.Monk
 def test_an_unsupported_group_is_refused_before_anything_is_read(
     monkeypatch: pytest.MonkeyPatch, phenotype_match
 ) -> None:
-    client, calls, _session = phenotype_match
+    client, calls, _session, _family = phenotype_match
     requests = _monarch(monkeypatch, lambda _request: httpx.Response(200, json=_GENE_AND_DISEASE))
 
     response = client.get("/api/families/FAM1/phenotype-match", params={"group": "Mouse Genes"})
 
     assert response.status_code == 400
-    assert calls["annotations"] == [] and requests == []
+    assert calls["annotations"] == [] and calls["ranking_terms"] == [] and requests == []
