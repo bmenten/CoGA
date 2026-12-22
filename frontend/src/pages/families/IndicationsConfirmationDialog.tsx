@@ -1,13 +1,13 @@
 import React from 'react';
 import ModalDialog from '../../components/ModalDialog';
 import type { PgtIndicationOut } from '../../lib/apiSchema.generated';
-import { describePgtMembers, describeRoiSpan } from './signedPgtWording';
+import { describeClearDonor, describePgtMembers, describeRoiSpan } from './signedPgtWording';
 
 /** An indication as the sign-out's confirmation lists it: what its embryo calls were made for
  * (`signout_indications.py`). */
 export type ConfirmedIndication = Pick<
   PgtIndicationOut,
-  'position' | 'label' | 'region_of_interest' | 'inheritance_model' | 'members'
+  'position' | 'label' | 'region_of_interest' | 'inheritance_model' | 'clear_donor' | 'members'
 >;
 
 export const INDICATIONS_CHANGED =
@@ -54,6 +54,7 @@ const IndicationsConfirmationDialog: React.FC<{
             </strong>
             {roi ? ` — region of interest ${roi.label} (${describeRoiSpan(roi)})` : ''}
             , inheritance model {indication.inheritance_model}.
+            {indication.clear_donor ? ` ${describeClearDonor(indication.clear_donor)}` : ''}
             {members ? ` Members and their statuses for it: ${members}.` : ' It lists no member’s status.'}
           </li>
         );

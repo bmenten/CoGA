@@ -31,6 +31,9 @@ CarrierStatus = Literal["unknown", "not_carrier", "carrier"]
 CarrierType = Literal["obligate", "proven", "reported", "inferred"]
 # An indication's inheritance model: the values the family_indications CHECK constraint admits.
 InheritanceModel = Literal["AD", "AR", "XLD", "XLR", "mitochondrial"]
+# The embryos' donor an X-linked recessive indication states to be without its disease: an egg donor
+# who is not a carrier, or a sperm donor who is unaffected.
+ClearDonor = Literal["egg", "sperm"]
 # A member's role in an indication's PGT analysis.
 PgtRole = Literal["affected_parent", "index"]
 
@@ -107,14 +110,16 @@ class FamilyIndicationMemberOut(BaseModel):
 class FamilyIndicationOut(BaseModel):
     """What the family is analysed for (``family_indications``): its label, its region of
     interest (``roi_query`` as given; ``roi`` the locus it resolved to on the family's assembly,
-    None while it does not resolve), its inheritance model, and each member's statuses for its
-    disorder (a member it does not list is unknown)."""
+    None while it does not resolve), its inheritance model, the donor it states to be without its
+    disease (``ClearDonor``), and each member's statuses for its disorder (a member it does not list
+    is unknown)."""
 
     position: int
     label: str
     roi_query: Optional[str] = None
     roi: Optional[FamilyRegionOfInterestOut] = None
     inheritance_model: Optional[InheritanceModel] = None
+    clear_donor: Optional[ClearDonor] = None
     members: List[FamilyIndicationMemberOut] = Field(default_factory=list)
 
 
@@ -143,6 +148,8 @@ class FamilyIndicationUpdate(BaseModel):
     label: str = Field(default="", max_length=200)
     roi_query: Optional[str] = Field(default=None, max_length=200)
     inheritance_model: Optional[InheritanceModel] = None
+    # For an XLR indication only (``family_indications.takes_clear_donor``).
+    clear_donor: Optional[ClearDonor] = None
     members: List[FamilyIndicationMemberUpdate] = Field(default_factory=list)
 
 

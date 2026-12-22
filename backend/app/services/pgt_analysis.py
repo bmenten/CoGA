@@ -72,6 +72,7 @@ from .pgt_embryo_calls import (
     phase_corrections_near,
     reference_members,
     segment_map,
+    with_clear_donor,
 )
 from .pgt_embryo_qc import (
     QC_THRESHOLDS,
@@ -206,6 +207,7 @@ def _canonical_samples(samples: Sequence[Mapping[str, Any]]) -> list[dict[str, A
     return [
         {
             "sample": str(sample.get("sample")),
+            "has_blocks": sample["has_blocks"],
             "segments": sorted(
                 ({field: segment.get(field) for field in _BLOCK_FIELDS} for segment in sample.get("segments") or []),
                 key=lambda block: (int(block["start"]), int(block["end"]), canonical_json(block)),
@@ -401,12 +403,14 @@ async def _indication_analysis(
     """The disease haplotype at the indication's ROI and each embryo's call against it, from
     its members' statuses for its disorder."""
     rows = _with_pedigree(_with_indication_statuses(context.sample_rows, indication), context)
+    members = with_clear_donor(rows, indication.clear_donor)
     roi = _region_of_interest(indication)
     analysis = PgtIndicationOut(
         position=indication.position,
         label=indication.label,
         region_of_interest=roi,
         inheritance_model=indication.inheritance_model,
+        clear_donor=indication.clear_donor if len(members) > len(rows) else None,
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
     )
@@ -435,14 +439,14 @@ async def _indication_analysis(
         return analysis
     region = Region(roi.chrom, roi.start, roi.end)
     model = infer_disease_haplotypes(
-        samples=samples, members=rows, inheritance_model=indication.inheritance_model, region=region
+        samples=samples, members=members, inheritance_model=indication.inheritance_model, region=region
     )
     blocks = segment_map(samples)
     qc_by_sample, truncated = await _embryo_qc(context, roi, window, blocks)
     # On chrX outside the PARs the father has one X, which no marker tells from another.
     father_one_x = hemizygous_interval(context.assembly_name, region.chr, region.start, region.end) == "X"
     analysis.gated_members = _gated_members(
-        model, rows, qc_by_sample, blocks, region, father_one_x=father_one_x
+        model, members, qc_by_sample, blocks, region, father_one_x=father_one_x
     )
     if analysis.gated_members:
         # The disease haplotype is read from a block its member's markers bear out no better than an

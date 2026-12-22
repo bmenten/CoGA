@@ -333,13 +333,26 @@ def core_parent_sides(pedigree: Pedigree) -> dict[str, ParentSide]:
     return sides
 
 
+def possible_fathers(pedigree: Pedigree, sides: Mapping[str, ParentSide]) -> set[str]:
+    """Where the embryos have no father recorded (:func:`core_parent_sides`), who may be theirs: whoever
+    is recorded with their mother as a parent of a child (the owner's decision of 2026-12-22), and a
+    father by his role whom no recorded link joins to her."""
+    if "paternal" in sides.values():
+        return set()
+    children = {child for mother in sides for child in pedigree.children_of_person(mother)}
+    named = {parent for child in children for parent in pedigree.parents_of_person(child)}
+    joined = _reached(sides, lambda name: pedigree.neighbors(name) | pedigree.relatives(name))
+    strangers = {name for name, role in pedigree.roles.items() if role == "father"} - joined
+    return (named | strangers) - sides.keys()
+
+
 def mothers_family(pedigree: Pedigree, sides: Mapping[str, ParentSide]) -> set[str]:
     """The members who can have no homolog of the father, given the parents (:func:`core_parent_sides`):
-    the mother and everyone the recorded links join to her, but through her children with him, of whom
-    a child without another father recorded is one. She alone where they join her to him too. A father
-    recorded for another child of hers but not for the embryos is not theirs."""
+    the mother and everyone the recorded links join to her, but through her children with him, or with
+    whoever may be him (:func:`possible_fathers`); a child without another father recorded is one. She
+    alone where they join her to him too."""
     mother = {name for name, side in sides.items() if side == "maternal"}
-    father = {name for name, side in sides.items() if side == "paternal"}
+    father = (sides.keys() - mother) | possible_fathers(pedigree, sides)
     theirs = pedigree.kin_of(
         child
         for parent in mother
@@ -354,15 +367,19 @@ class MemberPlace(TypedDict):
     """A member's place in the pedigree of the embryos, as the calls and the tracks read it."""
 
     parent_side: ParentSide | None
+    may_be_father: bool
     mothers_family: bool
 
 
 def member_places(pedigree: Pedigree) -> dict[str, MemberPlace]:
-    """Each member's :class:`MemberPlace` (:func:`core_parent_sides`, :func:`mothers_family`)."""
+    """Each member's :class:`MemberPlace` (:func:`core_parent_sides`, :func:`possible_fathers`,
+    :func:`mothers_family`)."""
     sides = core_parent_sides(pedigree)
+    fathers = possible_fathers(pedigree, sides)
     family = mothers_family(pedigree, sides)
     return {
-        name: {"parent_side": sides.get(name), "mothers_family": name in family} for name in pedigree.roles
+        name: {"parent_side": sides.get(name), "may_be_father": name in fathers, "mothers_family": name in family}
+        for name in pedigree.roles
     }
 
 

@@ -20,6 +20,7 @@ export const indicationsAt = (
           roi_query: roi.query,
           roi: { source: 'gene', assembly_id: null, ...roi },
           inheritance_model: model,
+          clear_donor: null,
           members,
         },
       ]

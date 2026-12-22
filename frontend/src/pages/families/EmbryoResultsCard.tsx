@@ -4,8 +4,10 @@ import QueryFailure from '../../components/QueryFailure';
 import { describePhaseCorrection, phaseCorrectionsFromMetadata } from '../../lib/haplotypePhaseCorrections';
 import {
   BLOCKS_OUTDATED_WARNING,
+  DONOR_SON_WARNING,
   combinedCallBasis,
   diseaseHaplotypeWithheldWarning,
+  donorNotReadNote,
   embryoClassificationsAt,
   indicationNotCalledReason,
   markersOffBlockWarning,
@@ -100,6 +102,12 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
       {embryoClass.sexDependent && (
         <InfoTip className="segregation-warning" label={sexUnknownWarning(embryoClass.sexDependent)}>
           ⚠ sex unknown
+        </InfoTip>
+      )}
+      {/* A son of an egg donor stated not to be a carrier: no haplotype of his is read. */}
+      {embryoClass.restsOnDonor && (
+        <InfoTip className="segregation-warning" label={DONOR_SON_WARNING}>
+          ⚠ donor’s statement
         </InfoTip>
       )}
       {embryoClass.noCallReason && !explained && (
@@ -212,6 +220,15 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
         return withheld ? (
           <p className="status-note status-note--warning" role="note" key={indication.position}>
             ⚠ {indication.label}: {withheld}
+          </p>
+        ) : null;
+      })}
+      {indications.map((indication) => {
+        const stated = family.indications.find(({ position }) => position === indication.position)?.clear_donor;
+        const note = donorNotReadNote(stated, indication);
+        return note ? (
+          <p className="status-note" role="note" key={indication.position}>
+            {indication.label}: {note}
           </p>
         ) : null;
       })}
