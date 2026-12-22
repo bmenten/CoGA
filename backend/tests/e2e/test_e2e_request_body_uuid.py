@@ -64,6 +64,8 @@ UUID_BODY_FIELDS = {
 }
 TEXT_BODY_FIELDS = {
     "client_id",
+    # The condition a class is given for: a MONDO or OMIM number (schemas/reviews.py).
+    "condition_id",
     "event_id",
     "family_id",
     "father_id",
@@ -74,6 +76,8 @@ TEXT_BODY_FIELDS = {
     "partner_variant_id",
     # A NIPT's pregnancy, as the laboratory names it (coga_package.CogaPackage.pregnancy_id).
     "pregnancy_id",
+    # The laboratory's request number of an analysis (schemas/families.RequestNumber).
+    "request_id",
     "sample_id",
     "session_id",
     "target_id",
