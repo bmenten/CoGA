@@ -7,12 +7,11 @@ import {
   cnvCriterionMap,
   cnvGeneCountMode,
   cnvGeneCountTier,
-  cnvGroupsOverMaximum,
+  cnvGroupRulesBroken,
   cnvKindForType,
   cnvPointsInRange,
-  CNV_GROUP_MAXIMA,
+  CNV_GROUP_RULES,
   computeCnvClassification,
-  describeCnvGroupMaximum,
   evaluateCnv,
   formatCnvPoints,
   type CnvKind,
@@ -87,7 +86,7 @@ describe("a CNV criterion's points", () => {
     // A shared maximum is read on what the rows show: 0.454 and 0.452 are two rows of +0.45, at
     // the maximum, where their sum as typed (0.906) would read 0.91 and pass it.
     expect(
-      cnvGroupsOverMaximum('loss', [
+      cnvGroupRulesBroken('loss', [
         { code: '4A', points: 0.454, accepted: true, autoSuggested: false },
         { code: '4B', points: 0.452, accepted: true, autoSuggested: false },
       ]),
@@ -95,48 +94,95 @@ describe("a CNV criterion's points", () => {
   });
 });
 
-describe('the maxima several CNV criteria share', () => {
+describe('the rules over several CNV rows', () => {
   const accepted = (...criteria: [string, number][]): CnvSelection[] =>
     criteria.map(([code, points]) => ({ code, points, accepted: true, autoSuggested: false }));
-  const over = (kind: CnvKind, selections: CnvSelection[]) =>
-    cnvGroupsOverMaximum(kind, selections).map(describeCnvGroupMaximum);
+  const unticked = (code: string, points: number): CnvSelection => ({
+    code,
+    points,
+    accepted: false,
+    autoSuggested: false,
+  });
+  const broken = (kind: CnvKind, selections: CnvSelection[]) =>
+    cnvGroupRulesBroken(kind, selections).map((rule) => `${rule.text}: ${rule.remedy}`);
+  const ONE_ANSWER = 'Only one of 1A and 1B applies: leave one ticked';
+  const ONE_GENE_TIER = 'Only one of 3A–3C applies: leave one ticked';
+  const ONE_SEGREGATION_TIER = 'Only one of 4F–4H applies: leave one ticked';
+  const DE_NOVO_MAXIMUM = '4A–4C count at most +0.90 together: lower their points or untick one';
 
-  it('holds the de novo rows and the segregation rows, in both kinds', () => {
-    expect(CNV_GROUP_MAXIMA.map(describeCnvGroupMaximum)).toEqual([
+  it('are the rows of which one applies and the de novo maximum, in the tables’ order and in both kinds', () => {
+    expect(CNV_GROUP_RULES.map((rule) => rule.text)).toEqual([
+      'Only one of 1A and 1B applies',
+      'Only one of 3A–3C applies',
       '4A–4C count at most +0.90 together',
-      '4F–4H count at most +0.45 together',
+      'Only one of 4F–4H applies',
     ]);
     (['loss', 'gain'] as const).forEach((kind) => {
-      const codes = cnvCriteriaForKind(kind).map((def) => def.code);
-      expect(CNV_GROUP_MAXIMA.flatMap((group) => group.codes).filter((code) => !codes.includes(code))).toEqual([]);
+      const criteria = cnvCriterionMap(kind);
+      CNV_GROUP_RULES.forEach((rule) => {
+        // Every row of a rule is a row of the kind, and the rule's rows are of one section,
+        // where the dialog shows it.
+        expect(rule.codes.filter((code) => !criteria[code])).toEqual([]);
+        expect(new Set(rule.codes.map((code) => criteria[code].section)).size).toBe(1);
+      });
     });
   });
 
-  it('names a group whose accepted points pass its maximum', () => {
-    expect(over('loss', accepted(['4A', 0.45], ['4B', 0.45]))).toEqual([]);
-    expect(over('loss', accepted(['4A', 0.45], ['4B', 0.45], ['4C', 0.1]))).toEqual([
-      '4A–4C count at most +0.90 together',
-    ]);
-    expect(over('gain', accepted(['4A', 0.9], ['4H', 0.45], ['4G', 0.3]))).toEqual([
-      '4F–4H count at most +0.45 together',
-    ]);
-    // A row outside a group never counts toward it, and an unticked row counts for nothing.
-    expect(over('loss', accepted(['4A', 0.9], ['4E', 0.3], ['4L', 0.45]))).toEqual([]);
-    expect(
-      over('loss', [...accepted(['4A', 0.9]), { code: '4B', points: 0.45, accepted: false, autoSuggested: false }]),
-    ).toEqual([]);
+  it.each(['loss', 'gain'] as const)('name two accepted rows of which one applies, of a %s', (kind) => {
+    // A 3B left ticked beside a 3C scores 1.35, where the tables give 0.90 for the gene count.
+    expect(broken(kind, accepted(['3B', 0.45], ['3C', 0.9]))).toEqual([ONE_GENE_TIER]);
+    // A tier of no points beside another changes no total, and is still two tiers of one count.
+    expect(broken(kind, accepted(['3A', 0], ['3B', 0.45]))).toEqual([ONE_GENE_TIER]);
+    expect(broken(kind, accepted(['3A', 0], ['3B', 0.45], ['3C', 0.9]))).toEqual([ONE_GENE_TIER]);
+    expect(broken(kind, accepted(['1A', 0], ['1B', -0.6]))).toEqual([ONE_ANSWER]);
+    // 4F with 4G scores 0.45, where one segregation count gives at most 0.30.
+    expect(broken(kind, accepted(['4F', 0.15], ['4G', 0.3]))).toEqual([ONE_SEGREGATION_TIER]);
+    expect(broken(kind, accepted(['4G', 0.3], ['4H', 0.45]))).toEqual([ONE_SEGREGATION_TIER]);
+    expect(broken(kind, accepted(['4F', 0.15], ['4H', 0.45]))).toEqual([ONE_SEGREGATION_TIER]);
   });
 
-  it('compares to two decimals, as a total is', () => {
+  it.each(['loss', 'gain'] as const)('allow one accepted row of each group, of a %s', (kind) => {
+    expect(broken(kind, accepted(['1A', 0], ['3C', 0.9], ['4H', 0.45], ['2A', 1]))).toEqual([]);
+    // An unticked row counts for nothing: the dialog holds every row of the kind.
+    expect(
+      broken(kind, [
+        ...accepted(['1B', -0.6], ['3B', 0.45], ['4G', 0.3]),
+        unticked('1A', 0),
+        unticked('3A', 0),
+        unticked('3C', 0.9),
+        unticked('4F', 0.15),
+        unticked('4H', 0.45),
+      ]),
+    ).toEqual([]);
+    expect(broken(kind, [])).toEqual([]);
+  });
+
+  it('name every rule that is broken, in the tables’ order', () => {
+    expect(
+      broken('loss', accepted(['4H', 0.45], ['4B', 0.45], ['3C', 0.9], ['1B', -0.6], ['4A', 0.9], ['3A', 0], ['1A', 0], ['4F', 0.15])),
+    ).toEqual([ONE_ANSWER, ONE_GENE_TIER, DE_NOVO_MAXIMUM, ONE_SEGREGATION_TIER]);
+  });
+
+  it('name the de novo rows whose accepted points pass their maximum', () => {
+    expect(broken('loss', accepted(['4A', 0.45], ['4B', 0.45]))).toEqual([]);
+    expect(broken('loss', accepted(['4A', 0.45], ['4B', 0.45], ['4C', 0.1]))).toEqual([DE_NOVO_MAXIMUM]);
+    expect(broken('gain', accepted(['4A', 0.9], ['4C', 0.15]))).toEqual([DE_NOVO_MAXIMUM]);
+    // A row outside the group never counts toward it, and an unticked row counts for nothing.
+    expect(broken('loss', accepted(['4A', 0.9], ['4E', 0.3], ['4L', 0.45], ['4H', 0.45]))).toEqual([]);
+    expect(broken('loss', [...accepted(['4A', 0.9]), unticked('4B', 0.45)])).toEqual([]);
+  });
+
+  it('compare a maximum to two decimals, as a total is', () => {
     // 0.34 + 0.56 is 0.9000000000000001 in binary: the maximum, not past it.
     expect(0.34 + 0.56).toBeGreaterThan(0.9);
-    expect(over('loss', accepted(['4A', 0.34], ['4B', 0.56]))).toEqual([]);
-    expect(over('loss', accepted(['4A', 0.34], ['4B', 0.57]))).toEqual(['4A–4C count at most +0.90 together']);
+    expect(broken('loss', accepted(['4A', 0.34], ['4B', 0.56]))).toEqual([]);
+    expect(broken('loss', accepted(['4A', 0.34], ['4B', 0.57]))).toEqual([DE_NOVO_MAXIMUM]);
   });
 
-  it('reads each row within its own range first', () => {
-    // 4F is fixed at 0.15: a larger value sent for it counts as 0.15, so 4F with 4G is the 0.45.
-    expect(over('loss', accepted(['4F', 5], ['4G', 0.3]))).toEqual([]);
+  it('read each row within its own range first', () => {
+    // 4A takes at most 0.90: a larger value sent for it counts as 0.90, the maximum alone.
+    expect(broken('loss', accepted(['4A', 5]))).toEqual([]);
+    expect(broken('loss', accepted(['4A', 5], ['4C', 0.15]))).toEqual([DE_NOVO_MAXIMUM]);
   });
 });
 

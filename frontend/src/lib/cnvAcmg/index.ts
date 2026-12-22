@@ -8,13 +8,12 @@ export {
   CNV_CLASS_LABELS,
   CNV_LOSS_CRITERIA,
   CNV_GAIN_CRITERIA,
-  CNV_GROUP_MAXIMA,
+  CNV_GROUP_RULES,
   CNV_SECTION_TITLES,
   cnvCriteriaForKind,
   cnvCriterionMap,
-  describeCnvGroupMaximum,
 } from './criteria';
-export { computeCnvClassification, classKeyForPoints, cnvGroupsOverMaximum, cnvPointsInRange } from './score';
+export { computeCnvClassification, classKeyForPoints, cnvGroupRulesBroken, cnvPointsInRange } from './score';
 export { formatCnvPoints } from './format';
 export {
   evaluateCnv,

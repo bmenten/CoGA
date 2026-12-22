@@ -448,12 +448,16 @@ score per case, per family or per study (4A to 4E, 4I to 4N) takes the sum over 
 maximum. Points are read to two decimals. A points field shows what it recorded when you leave it,
 and an emptied one keeps the points it had.
 
-Two groups share a maximum: the de novo rows 4A–4C count at most +0.90 together, and the segregation
-rows 4F–4H at most +0.45. The dialog says so beside **Save classification** and does not save while a
-group is over its maximum. On save, the server keeps each value within its allowed range, to two
-decimals, refuses a classification that lists a criterion twice or passes a shared maximum, and
-recomputes the total. Saving also freezes the evidence the pre-selection reads, so the
-report can tell when it changes (see the
+Of some rows only one applies: 1A or 1B, the two answers to one question; one of 3A to 3C, the tiers
+of one gene count; and one of 4F to 4H, the tiers of one segregation count. The highest of those, 4H,
+is the +0.45 the tables give the segregations at most. The de novo rows 4A–4C share a maximum: they
+count at most +0.90 together. Each section names its rule. While two rows of which one applies are
+ticked, or 4A–4C are over their maximum, the dialog says so beside **Save classification** and does not
+save. It unticks no row itself: CoGA ticks the tier of section 3 that fits the gene count it reads, so
+untick that tier when you tick another. On save, the server keeps each value within its allowed range,
+to two decimals, refuses a classification that lists a criterion twice, accepts two rows of which one
+applies or passes the shared maximum, and recomputes the total. Saving also freezes the evidence the
+pre-selection reads, so the report can tell when it changes (see the
 [traceability reference](/docs/reference/clinical-traceability)). An event called by several callers is
 a row per caller, each with its own genes, pLI and inheritance: the classifier reads, and the save
 freezes, the row you opened it from.
