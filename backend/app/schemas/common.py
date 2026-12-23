@@ -1,10 +1,13 @@
-"""Shared API types: identifiers, the document base model, gene locations."""
+"""Shared API types: identifiers, the document base model, copy changes, gene locations."""
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel
 from pydantic_core import core_schema
+
+# Whether a copy-number change removes a copy of what it spans or adds one.
+CopyChange = Literal["loss", "gain"]
 
 
 class ApiId(str):

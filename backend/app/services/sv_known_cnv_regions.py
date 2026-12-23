@@ -18,8 +18,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import KnownCnvRegionOut
+from ..schemas.common import CopyChange
 from .data_scope import normalize_chromosome
-from .sv_copy_change import COPY_LOSS, CopyChange
+from .sv_copy_change import COPY_LOSS
 
 # ClinGen's score for sufficient evidence of dosage sensitivity: an established region, as the
 # ClinGen CNV criteria 2A and 2B name it.

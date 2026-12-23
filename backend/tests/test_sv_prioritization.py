@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas.common import CopyChange
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.monarch_phenotype_score import GenePhenotypeScore
-from backend.app.services.sv_copy_change import CopyChange
 from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.app.services.sv_gene_ranking import GeneReference
 from backend.app.services.sv_prioritization import (

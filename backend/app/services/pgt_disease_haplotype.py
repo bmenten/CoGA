@@ -74,6 +74,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
 from ..schemas.families import ClearDonor
+from ..schemas.pgt import PgtDiseaseHaplotypeKind
 from .haplotype_pedigree import MemberPlace
 from .pgt_haplotype_blocks import (
     SIDES,
@@ -98,11 +99,10 @@ from .pgt_haplotype_blocks import (
 )
 
 Mode = Literal["dominant", "recessive", "x_linked_dominant", "x_linked_recessive", "unknown"]
-Kind = Literal["dominant", "recessive-maternal", "recessive-paternal", "x-linked"]
 
 DOMINANT_MODES: tuple[Mode, ...] = ("dominant", "x_linked_dominant")
 _DONOR_SIDES: Mapping[ClearDonor, Origin] = {"egg": "maternal", "sperm": "paternal"}
-_RECESSIVE_KINDS: Mapping[Mode, Mapping[Origin, Kind]] = {
+_RECESSIVE_KINDS: Mapping[Mode, Mapping[Origin, PgtDiseaseHaplotypeKind]] = {
     "recessive": {"paternal": "recessive-paternal", "maternal": "recessive-maternal"},
     "x_linked_recessive": {"paternal": "x-linked", "maternal": "x-linked"},
 }
@@ -112,7 +112,7 @@ _RECESSIVE_KINDS: Mapping[Mode, Mapping[Origin, Kind]] = {
 class DiseaseSignature:
     origin: Origin
     value: str
-    kind: Kind
+    kind: PgtDiseaseHaplotypeKind
 
     @property
     def signature(self) -> Signature:

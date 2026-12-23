@@ -10,6 +10,8 @@ from .families import (
 )
 from .reviews import FindingReviewOut
 
+AlignmentFormat = Literal["bam", "cram"]
+
 
 class AlignmentManifestEntryOut(BaseModel):
     sample_id: str
@@ -17,7 +19,7 @@ class AlignmentManifestEntryOut(BaseModel):
     # found in the family's folders. A sample sequenced short-read and then long-read has one
     # entry of each.
     analysis_type: Optional[str] = None
-    format: Literal["bam", "cram"]
+    format: AlignmentFormat
     url: str
     index_url: str
 

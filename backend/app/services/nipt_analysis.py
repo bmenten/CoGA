@@ -1370,7 +1370,7 @@ def combined_fetal_sex(
     disagree, ``indeterminate`` when neither tells.
     """
     chry = chry_fetal_sex(chry_profile, ff)
-    calls: set[Literal["female", "male"]] = set()
+    calls: set[Literal["male", "female"]] = set()
     for call in (paternal_x, chry):
         if call == "female":
             calls.add("female")

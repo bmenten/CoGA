@@ -32,13 +32,14 @@ from __future__ import annotations
 import math
 from typing import Mapping, Sequence
 
+from ..schemas.common import CopyChange
 from .clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from .cytoband_labels import CytobandSpan
 from .compound_het_phase import FamilyPedigree
 from .data_scope import AUTOSOMES, normalize_chromosome
 from .genotypes import call_alleles, genotype_has_alt
 from .segment_calls import SEGMENT_CALLERS
-from .sv_copy_change import COPY_LOSS, CopyChange
+from .sv_copy_change import COPY_LOSS
 
 # How far from a whole number of copies a segment's level may read and still be that number:
 # two copies times 2^ratio, so a loss at −0.85 (1.11 copies) is one copy and one at −0.5 (1.41)

@@ -498,8 +498,8 @@
         },
         "direction": {
           "enum": [
-            "gain",
-            "loss"
+            "loss",
+            "gain"
           ],
           "title": "Direction",
           "type": "string"
@@ -536,8 +536,8 @@
           "anyOf": [
             {
               "enum": [
-                "gain",
-                "loss"
+                "loss",
+                "gain"
               ],
               "type": "string"
             },
