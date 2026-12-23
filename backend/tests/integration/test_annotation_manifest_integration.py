@@ -22,7 +22,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from backend.tests.integration._datastores import admin_account, fresh_family
+from backend.tests.integration._datastores import admin_account, backend_pid, fresh_family, wait_until_blocked
 
 pytestmark = pytest.mark.integration
 
@@ -149,28 +149,6 @@ def test_a_manifest_replacement_is_chained_and_atomic(monkeypatch) -> None:
 # --- an import and a replacement of the same family take turns ---
 
 
-async def _backend_pid(session) -> int:
-    return (await session.execute(text("SELECT pg_backend_pid()"))).scalar_one()
-
-
-async def _wait_until_blocked(sm, pid: int, timeout: float = 10.0) -> None:
-    """Return once backend ``pid`` is waiting on a lock."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout
-    async with sm() as s:
-        while loop.time() < deadline:
-            waiting = (
-                await s.execute(
-                    text("SELECT count(*) FROM pg_locks WHERE pid = :pid AND NOT granted"),
-                    {"pid": pid},
-                )
-            ).scalar_one()
-            if waiting:
-                return
-            await asyncio.sleep(0.05)
-    raise AssertionError(f"backend {pid} never waited on a lock")
-
-
 async def _finish(*tasks) -> None:
     for task in tasks:
         if task is not None and not task.done():
@@ -225,14 +203,14 @@ def test_an_import_cannot_overwrite_a_replacement_in_flight(monkeypatch) -> None
 
             # An import of the same family starts while the replacement is in flight.
             async with sm() as imp:
-                pid = await _backend_pid(imp)
+                pid = await backend_pid(imp)
                 import_task = asyncio.create_task(
                     ams.merge_vcf_header_provenance(
                         imp, family_uuid=family_uuid, assembly_id=None,
                         modules={"vep": {"version": "111"}}, analysis="unspecified", modality="snv",
                     )
                 )
-                await _wait_until_blocked(sm, pid)
+                await wait_until_blocked(sm, pid)
                 release.set()
                 await asyncio.wait_for(replace_task, timeout=10)
                 await asyncio.wait_for(import_task, timeout=10)
@@ -279,7 +257,7 @@ def test_a_replacement_waits_for_an_import_in_flight_and_records_it_as_the_prior
 
             async def _replace() -> None:
                 async with sm() as s:
-                    replacer["pid"] = await _backend_pid(s)
+                    replacer["pid"] = await backend_pid(s)
                     started.set()
                     await ams.set_family_annotation_manifest(
                         s, family_id=label, user=admin, modules={"vep": {"version": "112"}}
@@ -293,7 +271,7 @@ def test_a_replacement_waits_for_an_import_in_flight_and_records_it_as_the_prior
                 )
                 replace_task = asyncio.create_task(_replace())
                 await asyncio.wait_for(started.wait(), timeout=10)
-                await _wait_until_blocked(sm, replacer["pid"])
+                await wait_until_blocked(sm, replacer["pid"])
                 await imp.commit()
             await asyncio.wait_for(replace_task, timeout=10)
 

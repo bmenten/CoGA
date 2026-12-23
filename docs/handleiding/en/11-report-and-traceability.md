@@ -56,15 +56,16 @@ The NIPT report is a live report that is printed without a gate; with incomplete
 
 **Where in the code:** `useReportBuild` in `frontend/src/lib/appVersion.ts`, `frontend/src/pages/families/ReportSoftwareIdentity.tsx`, and the text of the label in `frontend/src/lib/deviceLabel.ts`.
 
-Besides the variants, the family report shows three provenance elements, each with its own endpoint in `backend/app/routers/families_reports.py`:
+Besides the variants, the family report shows four provenance elements, each with its own endpoint in `backend/app/routers/families_reports.py`:
 
 | Element | Shows | Endpoint |
 | --- | --- | --- |
 | Provenance footer | The annotation and reference versions (the assembly with the reference FASTA that the package names, VEP, ClinVar, gnomAD, GENCODE, Monarch, HPO, …), with deviations per modality | `GET /families/{id}/annotation-manifest` |
 | Drift notice | Classifications (small variants, SVs and CNVs) whose evidence changed since they were made | `GET /families/{id}/classification-drift` |
+| Reviewed variants an `overwrite` changed | The small variants and SVs with a review whose data a package import changed, or may have changed, since the review was saved (chapter 10) | `GET /families/{id}/reviewed-variant-changes` |
 | Clinical audit trail | Who did what and when, with the value before and after: classifying or tagging, assessing a compound heterozygous pair, changing the pedigree, the family members or a phenotype, changing the family's purpose or the case's status, assignee or reviewer, replacing the annotation manifest | `GET /families/{id}/clinical-audit` (not for a viewer or a reader, chapter 2) |
 
-The versions and the drift status are frozen at sign-out. The audit trail is not in the snapshot: it is itself append-only.
+The versions and the drift status are frozen at sign-out. The list of changed reviewed variants and the audit trail are not in the snapshot; the audit trail is itself append-only.
 
 **The audit trail comes in pages.** `GET /families/{id}/clinical-audit` returns the most recent entries first, in one fixed order: `created_at`, then `id` (the order of the hash chain, reversed).
 
@@ -329,7 +330,7 @@ That way a finding that turned up after the dialog showed the findings is never 
 An analyst whose analysis is ready submits it on its live report (or on the NIPT report): **Submit for sign-out**. A supervisor signs it out there or sends it back with a reason (**Send back**). Submitting is not required (the owner's decision of 2026-12-22): the sign-out needs no submission, reads none and evaluates every gate again.
 
 - **The preview.** Before the submission CoGA shows each gate the signer would have to acknowledge now, with the checks behind it. They are the sign-out's own gates over the same report (`read_signable_report`, `build_signout_gate_context`); what no acknowledgement lets through (gates 0, 0b and an incomplete PGT indication) therefore refuses the submission too. The preview acknowledges nothing: it carries no fingerprint.
-- **Changed since the submission.** The analysis stays in the queue if it changes afterwards, with the time of the last change: the last entry on the family's clinical audit trail since the submission, of that analysis or of no analysis. A change of the status, the assignee or the reviewer does not count; another purpose of the family does, as the signed record states it.
+- **Changed since the submission.** The analysis stays in the queue if it changes afterwards, with the time of the last change: the last entry on the family's clinical audit trail since the submission, of that analysis or of no analysis; of any analysis, if the family held none when it was submitted. A change of the status, the assignee or the reviewer does not count; another purpose of the family does, as the signed record states it.
 - **On the trail and by mail.** Each submission (`signout_submitted`, with the concerns shown) and each return (`signout_returned`, with the reason) is an entry on the clinical audit trail, in the same transaction. The family's reviewer gets a mail at a submission, the submitter at a return, except whoever did it themselves; the reason is never in the mail.
 
 The table `signout_submissions` holds one row per submitted analysis; submitting again replaces it and the analysis's sign-out deletes it. The queue (`GET /api/sign-out-queue`, **Sign-out queue** in the main menu) shows what waits and what was sent back in the user's projects, the longest waiting first, without evaluating a gate.

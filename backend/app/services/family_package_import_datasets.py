@@ -78,6 +78,7 @@ from .postgres_family_snapshot import (
     snapshot_family_postgres_state,
 )
 from .raw_import_files_pg import unlink_managed_files
+from .reviewed_variant_changes import record_interrupted_overwrites, record_reviewed_variant_changes
 
 logger = logging.getLogger(__name__)
 
@@ -257,6 +258,16 @@ async def _import_family_datasets(
                 family_uuid=family_context.family_uuid,
                 analysis=bundle.manifest.analysis_key,
             )
+            uncompared = await record_interrupted_overwrites(
+                session, context=family_context, user=user, import_key=import_key, job_id=job_id
+            )
+            await session.commit()
+            if uncompared:
+                logs.append(
+                    "An earlier import of the family stopped before it ended: what it changed in the "
+                    f"reviewed variants ({uncompared}) is not known. The family's page lists each whose data "
+                    "differs now, or cannot be compared."
+                )
 
         package_changed = False
         reference_recorded = False
@@ -556,6 +567,33 @@ async def _import_family_datasets(
                 "the family metadata as import-incomplete. Successfully-imported datasets are "
                 "kept; re-run the import to complete it."
             )
+
+        # The overwrite's data is the family's now, or what a restore that failed left of it: what
+        # changed in the variants the family has reviewed is read from the snapshot while it is
+        # still there, and recorded before the marks of an import that completed go.
+        if conflict_mode == "overwrite" and clickhouse_snapshot is not None and not restored:
+            reviewed = await record_reviewed_variant_changes(
+                session,
+                context=family_context,
+                snapshot=clickhouse_snapshot,
+                # A restore rewrites the rows of every analysis.
+                analysis=None if package_changed or failed_datasets else analysis_type,
+                import_key=import_key,
+                job_id=job_id,
+                user=user,
+            )
+            if reviewed.changed:
+                logs.append(
+                    f"The overwrite changed the data of reviewed variants ({reviewed.changed}). The family's "
+                    "page lists each whose data differs from the data before the first overwrite that changed it "
+                    "since its review was saved."
+                )
+            if reviewed.not_compared:
+                logs.append(
+                    "The data of reviewed variants could not be compared with the data before the overwrite "
+                    f"({reviewed.not_compared}). The family's page lists each whose data differs now, or cannot "
+                    "be compared."
+                )
 
         # Put back as it was before the import, so the import's entry goes; an earlier
         # import's entry stays, with the data it describes.

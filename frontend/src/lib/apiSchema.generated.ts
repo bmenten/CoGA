@@ -5254,6 +5254,30 @@ export interface ReportSnapshotGapOut {
   reason: string;
 }
 
+/**
+ * A review whose variant an overwrite import changed since the review was last saved
+ * (``reviewed_variant_changes``): what differs now, a line per callset or caller.
+ */
+export interface ReviewedVariantChangeOut {
+  variant_id: string;
+  modality: "small_variant" | "sv";
+  analysis: string | null;
+  status: "changed" | "gone" | "not_compared";
+  changes: string[];
+  now_as: SameSvCallOut[];
+  recorded_at: string;
+  class_shown: string | null;
+  tags: string[];
+  note: string | null;
+  reviewed_at: string;
+}
+
+/** A call of the family that is the same SV as another of its calls, and its caller. */
+export interface SameSvCallOut {
+  variant_id: string;
+  source: string;
+}
+
 export interface SampleChromosomeDepthOut {
   sample_id: string;
   analysis: string;

@@ -10,7 +10,11 @@ Scenarios (each on a fresh family id so the shared dev DB stays clean):
   * a malformed VCF body (passes validation, fails on import) -> failed + the
     freshly-created family shell is rolled back (the hardening);
   * a manifest that names a PED, which the import does not read -> validation fails;
-  * idempotent re-import (overwrite) -> no row duplication;
+  * idempotent re-import (overwrite) -> no row duplication, and nothing said of the reviews;
+  * an overwrite with another genotype -> the reviewed variant is on the job's log, the clinical
+    audit trail and the family's list (REQ-TRACE-030);
+  * an overwrite that stops once it has removed the reviewed variant -> the next import says that
+    what the stopped one changed is not known, and the family lists the variant as gone (REQ-TRACE-030);
   * job lifecycle: queue -> run -> terminal status (completed for a good package,
     failed for a malformed one, with no partial family).
 
@@ -19,6 +23,7 @@ Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets 
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 from pathlib import Path
@@ -104,6 +109,8 @@ async def _collect(base: Path) -> dict:
         count_family_small_variants,
         ensure_clickhouse_variant_tables,
     )
+    from backend.app.services.clickhouse_variant_ids import record_alleles
+    from backend.app.services.reviewed_variant_changes import list_reviewed_variant_changes
     from backend.tests.e2e import _harness
 
     await ensure_postgres_schema()
@@ -180,13 +187,69 @@ async def _collect(base: Path) -> dict:
     res1 = await run_import(root, conflict_mode="cancel")
     fu = await family_uuid(fid)
     count1 = await count_family_small_variants(_harness.ASSEMBLY, fu, project_ids=[project_id]) if fu else 0
+    async with sm() as s:
+        await s.execute(
+            text(
+                "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, tags, updated_by) "
+                "VALUES (CAST(:f AS uuid), '', '1-100-A-G', :alleles, '[\"report\"]', 'reviewer')"
+            ),
+            {"f": fu, "alleles": record_alleles("1-100-A-G")},
+        )
+        await s.commit()
+
+    async def changed_reviews() -> list[tuple[str, str, list[str]]]:
+        async with sm() as s:
+            listed = await list_reviewed_variant_changes(s, family_id=fid, user=admin)
+        return [(change.variant_id, change.status, change.changes) for change in listed]
+
     res2 = await run_import(root, conflict_mode="overwrite")
+    out["same_data_reviews"] = (await changed_reviews(), [line for line in res2.logs if "reviewed variant" in line])
     count2 = await count_family_small_variants(_harness.ASSEMBLY, fu, project_ids=[project_id]) if fu else 0
     out["idempotent"] = {
         "completed1": res1.completed,
         "completed2": res2.completed,
         "count1": count1,
         "count2": count2,
+    }
+
+    # --- an overwrite whose data differs, of a family with a reviewed variant ---
+    changed_root = _write_pkg(base / f"{fid}_HOM", family_id=fid, snv_body=_GOOD_VCF.replace("0/1", "1/1"))
+    res3 = await run_import(changed_root, conflict_mode="overwrite")
+    out["changed_review"] = {
+        "sample": f"{fid}_S1",
+        "completed": res3.completed,
+        "logged": [line for line in res3.logs if "reviewed variant" in line],
+        "listed": await changed_reviews(),
+    }
+
+    # --- an overwrite that stops once its data is written, and the import after it ---
+    from backend.app.services import family_package_import_datasets
+
+    real_import_dataset = family_package_import_datasets._import_dataset
+
+    async def _import_then_stop(*args, **kwargs):
+        await real_import_dataset(*args, **kwargs)
+        raise asyncio.CancelledError
+
+    # Another variant in the reviewed one's place: the stopped import removes it.
+    gone_root = _write_pkg(
+        base / f"{fid}_GONE", family_id=fid, snv_body=_GOOD_VCF.replace("\t100\t", "\t150\t")
+    )
+    family_package_import_datasets._import_dataset = _import_then_stop
+    try:
+        await run_import(gone_root, conflict_mode="overwrite")
+        stopped = False
+    except asyncio.CancelledError:
+        stopped = True
+    finally:
+        family_package_import_datasets._import_dataset = real_import_dataset
+    res4 = await run_import(gone_root, conflict_mode="overwrite")
+    out["review_after_a_stop"] = {
+        "sample": f"{fid}_S1",
+        "stopped": stopped,
+        "completed": res4.completed,
+        "logged": [line for line in res4.logs if "reviewed variant" in line],
+        "listed": await changed_reviews(),
     }
 
     # --- failed OVERWRITE of a PRE-EXISTING family: atomic ClickHouse restore ---
@@ -200,10 +263,6 @@ async def _collect(base: Path) -> dict:
     fu = await family_uuid(fid)
     count_before = await count_family_small_variants(_harness.ASSEMBLY, fu, project_ids=[project_id]) if fu else 0
     root_v2 = _write_pkg(base / f"{fid}_v2", family_id=fid, snv_body=_TWO_VARIANT_VCF)
-
-    from backend.app.services import family_package_import_datasets
-
-    real_import_dataset = family_package_import_datasets._import_dataset
 
     async def _import_then_fail(*args, **kwargs):
         # Let the dataset actually import (overwriting the family's ClickHouse rows),
@@ -463,6 +522,29 @@ def test_reimport_overwrite_does_not_duplicate(results):
     assert r["completed1"] is True and r["completed2"] is True, r
     assert r["count1"] == 1, r
     assert r["count2"] == r["count1"], r
+
+
+def test_an_overwrite_names_the_reviewed_variants_it_changed(results):
+    assert results["same_data_reviews"] == ([], [])
+    r = results["changed_review"]
+    assert r["completed"] is True, r
+    assert r["logged"] == [
+        "The overwrite changed the data of reviewed variants (1). The family's page lists each whose data "
+        "differs from the data before the first overwrite that changed it since its review was saved."
+    ], r
+    assert r["listed"] == [("1-100-A-G", "changed", [f"clair3: {r['sample']} 0/1 → 1/1"])], r
+
+
+def test_a_reviewed_variant_an_overwrite_that_stopped_removed_is_listed_as_gone(results):
+    # The next import's own copy holds what the stopped one wrote: it finds no row of the variant.
+    r = results["review_after_a_stop"]
+    assert (r["stopped"], r["completed"]) == (True, True), r
+    assert r["logged"] == [
+        "An earlier import of the family stopped before it ended: what it changed in the reviewed "
+        "variants (1) is not known. The family's page lists each whose data differs now, or cannot be compared."
+    ], r
+    # The overwrite before the one that stopped had been compared: the review was saved on 0/1.
+    assert r["listed"] == [("1-100-A-G", "gone", [f"clair3: no longer called (was {r['sample']} 0/1)"])], r
 
 
 # ------------------------------------------------------------------ import atomicity

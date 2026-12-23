@@ -35,6 +35,7 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.clickhouse_variant_storage import StructuralVariantsNotRestored
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_package_common import ManifestDataset, PedMember
+from backend.tests._family_import_fakes import admin_user
 from backend.tests._package_dataset_fakes import dataset_job, package_file, patch_dataset_modules
 
 pytestmark = pytest.mark.asyncio
@@ -197,6 +198,10 @@ def _install_sv_upload(monkeypatch: pytest.MonkeyPatch, log: _Log, *, stored: li
         log(f"mark {family_uuid} {items}")
         return "upload-mark"
 
+    async def stopped_restores(_session, *, context, user):
+        log(f"stopped_restores {context.family_uuid} {user.username}")
+        return 0
+
     async def record_upload(_session, *, family_uuid, dataset, scope, overwrite, mark):
         log(f"record_upload {family_uuid} {dataset} {scope} overwrite={overwrite} {mark}")
 
@@ -212,6 +217,7 @@ def _install_sv_upload(monkeypatch: pytest.MonkeyPatch, log: _Log, *, stored: li
         "fetch_family_structural_variant_rows": fetch,
         "_fetch_genes_for_chroms": genes,
         "mark_family_upload": mark,
+        "record_interrupted_overwrites": stopped_restores,
         "record_family_upload": record_upload,
         "rewrite_family_structural_variants": rewrite,
         "end_family_write_mark": end_mark,
@@ -233,7 +239,7 @@ async def _sv_upload(
     log = _Log(fail=(fail,) if isinstance(fail, str) else fail, fail_with=fail_with)
     _install_sv_upload(monkeypatch, log, stored=stored)
     options.setdefault("overwrite", True)
-    options.setdefault("record_upload", True)
+    options.setdefault("uploaded_by", admin_user())
     try:
         result = await structural_variant_upload.upload_structural_variant_file(
             _Session(log, _STORED_METADATA if metadata == "stored" else metadata),  # type: ignore[arg-type]
@@ -259,6 +265,8 @@ _MARK = (
     "mark family-uuid [('sv_sniffles', {'source': None, 'samples': ['MOTHER']}), "
     "('sv_sniffles', {'source': None, 'samples': ['PROBAND']})]"
 )
+# Before the upload can end a stopped restore's mark.
+_STOPPED = "stopped_restores family-uuid admin@example.com"
 _RECORD = "record_upload family-uuid sv_sniffles {'source': None, 'samples': ['PROBAND']} overwrite=True upload-mark"
 _REWRITE = (
     "rewrite GRCh38 family-uuid sniffles stored=1 rows=["
@@ -279,7 +287,9 @@ _RESULT = (
     f'result {{"annotation_provenance": {_MODULES}, "created": 1, "merged": 1, "processed": 2, '
     '"skipped_without_extent": 0, "source_format": "sniffles"}'
 )
-_UPLOAD = [_KNOWN, _LOCK, _FETCH, _GENES, _MARK, _RECORD, _REWRITE, _SELECT, _UPDATE, _PROVENANCE, "commit"]
+_UPLOAD = [
+    _KNOWN, _LOCK, _FETCH, _GENES, _MARK, _STOPPED, _RECORD, _REWRITE, _SELECT, _UPDATE, _PROVENANCE, "commit",
+]
 
 
 async def test_an_sv_upload(monkeypatch) -> None:
@@ -296,14 +306,14 @@ async def test_an_sv_upload_called_on_another_build_reads_and_writes_nothing(mon
 
 async def test_an_sv_upload_onto_a_sample_without_stored_metadata(monkeypatch) -> None:
     log = await _sv_upload(monkeypatch, metadata={})
-    assert log[8] == 'update_metadata uuid-PROBAND {"sv_files": {"sniffles": "PROBAND.sniffles.vcf"}}'
+    assert log[9] == 'update_metadata uuid-PROBAND {"sv_files": {"sniffles": "PROBAND.sniffles.vcf"}}'
     # A sample the read does not find: its metadata is written as if it held none.
     log = await _sv_upload(monkeypatch, metadata=None)
-    assert log[7:9] == [_SELECT, 'update_metadata uuid-PROBAND {"sv_files": {"sniffles": "PROBAND.sniffles.vcf"}}']
+    assert log[8:10] == [_SELECT, 'update_metadata uuid-PROBAND {"sv_files": {"sniffles": "PROBAND.sniffles.vcf"}}']
 
 
 async def test_an_sv_upload_without_its_record(monkeypatch) -> None:
-    log = await _sv_upload(monkeypatch, record_upload=False)
+    log = await _sv_upload(monkeypatch, uploaded_by=None)
     assert log == [_KNOWN, _LOCK, _FETCH, _GENES, _REWRITE, _SELECT, _UPDATE, _PROVENANCE, "commit", _RESULT]
 
 
@@ -341,12 +351,13 @@ async def test_an_sv_upload_refused(monkeypatch) -> None:
         ("fetch", _Injected, [_KNOWN, _LOCK, _FETCH]),
         ("genes", _Injected, [_KNOWN, _LOCK, _FETCH, _GENES]),
         ("mark", _Injected, [_KNOWN, _LOCK, _FETCH, _GENES, _MARK]),
-        ("record_upload", _Injected, [*_UPLOAD[:6], "end_mark family-uuid upload-mark"]),
-        ("rewrite", _Injected, [*_UPLOAD[:7], "end_mark family-uuid upload-mark"]),
-        ("rewrite", _not_restored, _UPLOAD[:7]),
-        ("select_metadata", _Injected, _UPLOAD[:8]),
-        ("update_metadata", _Injected, _UPLOAD[:9]),
-        ("provenance", _Injected, _UPLOAD[:10]),
+        ("stopped_restores", _Injected, [*_UPLOAD[:6], "end_mark family-uuid upload-mark"]),
+        ("record_upload", _Injected, [*_UPLOAD[:7], "end_mark family-uuid upload-mark"]),
+        ("rewrite", _Injected, [*_UPLOAD[:8], "end_mark family-uuid upload-mark"]),
+        ("rewrite", _not_restored, _UPLOAD[:8]),
+        ("select_metadata", _Injected, _UPLOAD[:9]),
+        ("update_metadata", _Injected, _UPLOAD[:10]),
+        ("provenance", _Injected, _UPLOAD[:11]),
         ("commit", _Injected, _UPLOAD),
     ],
 )

@@ -80,6 +80,7 @@ from backend.app.services.family_variant_write_lock import (
     watch_family_variant_holds,
 )
 from backend.tests._deletion_mark_fakes import UnmarkedDeletion
+from backend.tests._family_import_fakes import no_interrupted_overwrites
 from backend.tests._family_structure_fakes import admin_user
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests._package_dataset_fakes import patch_dataset_modules
@@ -1176,10 +1177,12 @@ async def test_the_package_import_holds_the_familys_locks_from_its_snapshot_unti
         ],
         "_import_dataset": failing_dataset,
         "copy_variants_to_linked_projects": step("copy to linked projects", False),
+        "record_interrupted_overwrites": no_interrupted_overwrites,
         "snapshot_family_postgres_state": step("snapshot", {"rows": []}),
         "snapshot_family_clickhouse_state": step("snapshot ClickHouse", object()),
         "restore_family_clickhouse_state": restore,
         "restore_family_postgres_state": step("restore Postgres"),
+        "put_back_family_package_record": _nothing,
         "discard_family_clickhouse_snapshot": step("discard snapshot"),
     }.items():
         patch_import_modules(monkeypatch, name, fn)

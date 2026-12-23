@@ -56,15 +56,16 @@ Het NIPT-rapport is een live rapport dat zonder poort afgedrukt wordt; bij onvol
 
 **Waar in de code:** `useReportBuild` in `frontend/src/lib/appVersion.ts`, `frontend/src/pages/families/ReportSoftwareIdentity.tsx`, en de tekst van het label in `frontend/src/lib/deviceLabel.ts`.
 
-Naast de varianten toont het familierapport drie herkomstelementen, elk met een eigen endpoint in `backend/app/routers/families_reports.py`:
+Naast de varianten toont het familierapport vier herkomstelementen, elk met een eigen endpoint in `backend/app/routers/families_reports.py`:
 
 | Element | Toont | Endpoint |
 | --- | --- | --- |
 | Herkomstvoettekst | De versies van annotatie en referentie (de assembly met het referentie-FASTA dat het pakket noemt, VEP, ClinVar, gnomAD, GENCODE, Monarch, HPO, …), met afwijkingen per modaliteit | `GET /families/{id}/annotation-manifest` |
 | Driftmelding | Classificaties (small variants, SV's en CNV's) waarvan het bewijs veranderde sinds ze gemaakt werden | `GET /families/{id}/classification-drift` |
+| Beoordeelde varianten die een `overwrite` wijzigde | De small variants en SV's met een review waarvan een pakketimport de data wijzigde, of kan gewijzigd hebben, sinds de review bewaard werd (hoofdstuk 10) | `GET /families/{id}/reviewed-variant-changes` |
 | Klinisch auditspoor | Wie wanneer wat deed, met de waarde ervoor en erna: classificeren of taggen, een compound-heterozygoot paar beoordelen, de stamboom, de familieleden of een fenotype wijzigen, het doel van de familie, de status, de toegewezene of de nakijker van de casus wijzigen, het annotatiemanifest vervangen | `GET /families/{id}/clinical-audit` (niet voor een viewer of een lezer, hoofdstuk 2) |
 
-De versies en de driftstatus worden bij het ondertekenen bevroren. Het auditspoor zit niet in het snapshot: het is zelf append-only.
+De versies en de driftstatus worden bij het ondertekenen bevroren. De lijst van gewijzigde beoordeelde varianten en het auditspoor zitten niet in het snapshot; het auditspoor is zelf append-only.
 
 **Het auditspoor komt per pagina.** `GET /families/{id}/clinical-audit` geeft de recentste regels eerst, in één vaste volgorde: `created_at`, dan `id` (de volgorde van de hash-keten, omgekeerd).
 
@@ -329,7 +330,7 @@ Zo wordt een bevinding die opdook nadat de dialoog ze toonde, nooit ongezien mee
 Een analist wiens analyse klaar is, dient ze in op haar live rapport (of op het NIPT-rapport): **Submit for sign-out**. Een supervisor ondertekent ze daar of stuurt ze terug met een reden (**Send back**). Indienen is niet verplicht (beslissing van de eigenaar van 2026-12-22): de ondertekening heeft geen indiening nodig, leest er geen en evalueert elke poort opnieuw.
 
 - **De voorvertoning.** Vóór het indienen toont CoGA elke poort die de ondertekenaar nu zou moeten erkennen, met de controles erachter. Het zijn de eigen poorten van de ondertekening over hetzelfde rapport (`read_signable_report`, `build_signout_gate_context`); wat geen erkenning doorlaat (poorten 0, 0b en een onvolledige PGT-indicatie), weigert dus ook de indiening. De voorvertoning erkent niets: ze draagt geen vingerafdruk.
-- **Gewijzigd sinds de indiening.** De analyse blijft in de wachtrij als ze daarna wijzigt, met het tijdstip van de laatste wijziging: de laatste regel op het klinische auditspoor van de familie sinds de indiening, van die analyse of van geen analyse. Een wijziging van de status, de toegewezene of de nakijker telt niet mee; een ander doel van de familie wel, want het ondertekende dossier vermeldt het.
+- **Gewijzigd sinds de indiening.** De analyse blijft in de wachtrij als ze daarna wijzigt, met het tijdstip van de laatste wijziging: de laatste regel op het klinische auditspoor van de familie sinds de indiening, van die analyse of van geen analyse; van elke analyse, als de familie bij de indiening geen analyse had. Een wijziging van de status, de toegewezene of de nakijker telt niet mee; een ander doel van de familie wel, want het ondertekende dossier vermeldt het.
 - **Op het spoor en per mail.** Elke indiening (`signout_submitted`, met de getoonde bezwaren) en elke terugzending (`signout_returned`, met de reden) is een regel op het klinische auditspoor, in dezelfde transactie. De nakijker van de familie krijgt een mail bij een indiening, de indiener bij een terugzending, behalve wie het zelf deed; de reden staat nooit in de mail.
 
 De tabel `signout_submissions` houdt één rij per ingediende analyse; opnieuw indienen vervangt ze en de ondertekening van de analyse wist ze. De wachtrij (`GET /api/sign-out-queue`, **Sign-out queue** in het hoofdmenu) toont wat wacht en wat teruggestuurd werd in de projecten van de gebruiker, het langst wachtende eerst, zonder een poort te evalueren.

@@ -247,6 +247,38 @@ RepeatReviewClassification = Literal[
 ParaphaseReviewClassification = Literal["affected", "carrier", "risk_allele", "normal", "uncertain"]
 
 
+class SameSvCallOut(BaseModel):
+    """A call of the family that is the same SV as another of its calls, and its caller."""
+
+    variant_id: str
+    source: str
+
+
+class ReviewedVariantChangeOut(BaseModel):
+    """A review whose variant an overwrite import changed since the review was last saved
+    (``reviewed_variant_changes``): what differs now, a line per callset or caller."""
+
+    variant_id: str
+    modality: Literal["small_variant", "sv"]
+    # The family's analysis that reads the review; None when the family holds none.
+    analysis: str | None
+    # ``gone``: no callset of the analysis holds the variant now. ``not_compared``: the import could
+    # not compare its rows, so what changed is not known.
+    status: Literal["changed", "gone", "not_compared"]
+    changes: List[str]
+    # The calls under another ID that were the same SV after the last import that changed it, of an
+    # SV that a caller no longer called.
+    now_as: List[SameSvCallOut]
+    # When its last change was recorded: at the end of the import that made it, or, of an import that
+    # stopped, at the start of the import or upload after it.
+    recorded_at: datetime
+    # The review: the class it shows, its tags and its note, and when it was last saved.
+    class_shown: str | None
+    tags: List[str]
+    note: str | None
+    reviewed_at: datetime
+
+
 class FindingReviewDriftOut(BaseModel):
     """Whether the calls a repeat or Paraphase review rests on are still those it froze.
 

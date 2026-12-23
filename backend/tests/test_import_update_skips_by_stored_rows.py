@@ -62,6 +62,7 @@ from backend.app.services.nipt_target_coverage import TARGET_COVERAGE_SOURCE, TA
 from backend.tests._family_import_fakes import (
     admin_user,
     no_family_import_hold,
+    no_interrupted_overwrites,
     no_records_to_clear,
     no_variant_copy,
     two_sample_context,
@@ -850,6 +851,7 @@ def package(stores: _Stores, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     patch_import_modules(monkeypatch, "hold_family_import", no_family_import_hold)
     patch_import_modules(monkeypatch, "copy_variants_to_linked_projects", no_variant_copy)
     patch_import_modules(monkeypatch, "clear_analysis_import_records", no_records_to_clear)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", no_interrupted_overwrites)
     patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
     monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)

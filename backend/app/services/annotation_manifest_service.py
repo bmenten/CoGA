@@ -157,7 +157,7 @@ def _as_module(value: Any) -> dict[str, Any]:
     return {"version": str(value)}
 
 
-async def _lock_family_manifest(session: AsyncSession, family_uuid: str) -> None:
+async def lock_family_manifest(session: AsyncSession, family_uuid: str) -> None:
     """Hold this family's manifest lock until the transaction ends.
 
     Both writers of ``family_annotation_manifest`` take it before they read the family's rows:
@@ -165,6 +165,9 @@ async def _lock_family_manifest(session: AsyncSession, family_uuid: str) -> None
     between an import's read and its write (the import would overwrite the manual
     manifest it never saw), and each replacement's audit event records the manifest it
     really replaced. A replacement waits for an import of the same family to commit.
+
+    A transaction that also records an event on the family's clinical audit chain takes this lock
+    first, as a replacement does, so that two of them never wait for each other.
     """
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
@@ -591,7 +594,7 @@ async def merge_vcf_header_provenance(
         async with session.begin_nested():
             # Taken inside the SAVEPOINT, but a released savepoint hands its locks to
             # the enclosing transaction, so it is held until the import commits.
-            await _lock_family_manifest(session, family_uuid)
+            await lock_family_manifest(session, family_uuid)
             existing = await _family_manifest_row(session, family_uuid, key)
             if existing and existing.get("source") == "manual":
                 return  # respect admin-curated provenance
@@ -737,7 +740,7 @@ async def set_family_annotation_manifest(
     )
     held = family_analyses(await _family_metadata(session, context.family_uuid))
     analysis = resolve_manifest_analysis(held, analysis_type)
-    await _lock_family_manifest(session, context.family_uuid)
+    await lock_family_manifest(session, context.family_uuid)
     # What the analysis's manifest stated until now: the modules a sign-out of it froze.
     prior_rows = _stated_rows(
         await _family_manifest_rows(session, context.family_uuid), analysis=analysis

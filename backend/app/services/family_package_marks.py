@@ -89,6 +89,34 @@ async def _write_unfinished_entry(
     await session.commit()
 
 
+# `reviews_recorded`, on an import's entry: what became of the family's reviewed variants is on its
+# clinical audit trail (``reviewed_variant_changes``), recorded by the import itself, which compared
+# them, or by the write after one that stopped. Set only when true.
+REVIEWS_RECORDED_KEY = "reviews_recorded"
+
+
+async def mark_reviews_recorded(session: AsyncSession, *, family_uuid: str, key: str) -> bool:
+    """Say so on the entry ``key`` of the family's ``import_unfinished``: False when there is none,
+    or it says so already, also once a writer this one waited for has committed. The caller commits
+    it with what it records."""
+    marked = await session.scalar(
+        text(
+            f"""
+            UPDATE families
+            SET metadata = jsonb_set(
+                metadata, ARRAY['import_unfinished', CAST(:key AS text), '{REVIEWS_RECORDED_KEY}'], 'true'
+            )
+            WHERE id = CAST(:family_uuid AS uuid)
+              AND (metadata -> 'import_unfinished') ? CAST(:key AS text)
+              AND NOT (metadata -> 'import_unfinished' -> CAST(:key AS text)) ? '{REVIEWS_RECORDED_KEY}'
+            RETURNING id
+            """
+        ),
+        {"family_uuid": family_uuid, "key": key},
+    )
+    return marked is not None
+
+
 async def _record_family_import_finished(
     session: AsyncSession,
     family_context: FamilyMetadataContext,

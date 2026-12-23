@@ -10,6 +10,7 @@ import { segmentalLoss } from '../../../test/cniptFinding';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { NOTHING_SIGNED_OUT, servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 import {
   SIGNED_ANALYSIS,
   SIGNED_PGT_ANALYSIS,
@@ -177,6 +178,7 @@ const mockApi = () => {
         },
       });
     }
+    if (url === '/families/F1/reviewed-variant-changes') return Promise.resolve({ data: [] });
     return Promise.resolve({ data: {} });
   });
 };
@@ -227,6 +229,20 @@ describe('FamilyReportPage', () => {
 
   // TF-15 §1: the version is "in every report footer" — it was only in the sign-out block of
   // a signed report.
+  it('names the reviewed variants whose data an overwrite import changed', async () => {
+    mockApi();
+    const answer = apiMock.get.getMockImplementation()!;
+    apiMock.get.mockImplementation((url: string) =>
+      url === '/families/F1/reviewed-variant-changes'
+        ? Promise.resolve({ data: [reviewedVariantChange({ tags: ['report'] })] })
+        : answer(url),
+    );
+    renderPage();
+
+    expect(await screen.findByText('⚠ An overwrite import changed the data of 1 reviewed variant')).toBeInTheDocument();
+    expect(screen.getByText(/clair3: PROBAND 0\/1 → 1\/1/)).toBeInTheDocument();
+  });
+
   it('names the running build and the device label in the report footer', async () => {
     mockApi();
     renderPage();

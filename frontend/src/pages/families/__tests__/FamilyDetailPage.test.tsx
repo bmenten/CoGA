@@ -9,6 +9,7 @@ import { asksBeforeUnload } from '../../../test/leavingPage';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import api from '../../../lib/api';
 import { indicationsAt } from '../../../test/familyIndication';
+import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 
 /**
  * The dashboard's variant links/buttons load behind a separate
@@ -27,6 +28,8 @@ const mockApiState = vi.hoisted(() => ({
   smallVariantTotal: 1,
   structuralVariantTotal: 1,
   hpoAnnotations: [] as unknown[],
+  // The reviewed variants whose data an overwrite import changed.
+  reviewedVariantChanges: [] as unknown[],
   members: [{ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' }] as unknown[],
   relationships: [] as unknown[],
   analysisType: null as string | null,
@@ -87,6 +90,9 @@ vi.mock('../../../lib/api', () => ({
       }
       if (url === '/families/F1/hpo') {
         return Promise.resolve({ data: mockApiState.hpoAnnotations });
+      }
+      if (url === '/families/F1/reviewed-variant-changes') {
+        return Promise.resolve({ data: mockApiState.reviewedVariantChanges });
       }
       if (url === '/families/F1/members/S1') {
         return Promise.resolve({
@@ -266,6 +272,7 @@ describe('FamilyDetailPage', () => {
     mockApiState.smallVariantTotal = 1;
     mockApiState.structuralVariantTotal = 1;
     mockApiState.hpoAnnotations = [];
+    mockApiState.reviewedVariantChanges = [];
     mockApiState.members = [
       { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' },
     ];
@@ -293,6 +300,21 @@ describe('FamilyDetailPage', () => {
     const members = screen.getByText('Family members').closest('section');
     expect(members).not.toBeNull();
     expect(members!.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('names the reviewed variants whose data an overwrite import changed', async () => {
+    mockApiState.reviewedVariantChanges = [
+      reviewedVariantChange({
+        status: 'gone',
+        changes: ['clair3: no longer called (was S1 0/1)'],
+        class_shown: 'Likely pathogenic - class 4',
+        tags: ['acmg_class_4'],
+      }),
+    ];
+    renderPage();
+
+    const notice = (await screen.findByText(/An overwrite import changed the data of 1 reviewed variant/)).closest('section')!;
+    expect(notice).toHaveTextContent('1-1000-A-G: not in the data now — clair3: no longer called (was S1 0/1)');
   });
 
   it('lets a signed-in user change and save the family status', async () => {

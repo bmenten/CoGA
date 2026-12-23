@@ -525,6 +525,7 @@ async def import_structural_variants(
     sample_contexts: dict[str, SampleMetadataContext],
     source: str,
     overwrite: bool,
+    user: CurrentUser,
 ) -> dict[str, dict[str, object]]:
     results: dict[str, dict[str, object]] = {}
     for sample_id, sample_context in sample_contexts.items():
@@ -538,7 +539,7 @@ async def import_structural_variants(
                 overwrite=overwrite,
                 format_hint=source,
                 # What it brings recorded for the family, as the single-file upload does.
-                record_upload=True,
+                uploaded_by=user,
             )
     return results
 
@@ -551,6 +552,7 @@ async def import_small_variants(
     sample_contexts: dict[str, SampleMetadataContext],
     source: str,
     overwrite: bool,
+    user: CurrentUser,
 ) -> dict[str, object]:
     path = small_variant_upload_path(bundle, source)
     async with local_upload(path) as upload:
@@ -562,7 +564,7 @@ async def import_small_variants(
             overwrite=overwrite,
             format_hint=source,
             # What it brings recorded for the family, as the single-file upload does.
-            record_upload=True,
+            uploaded_by=user,
         )
 
 
@@ -650,6 +652,7 @@ async def run_loader(args: argparse.Namespace) -> None:
                     sample_contexts=sample_contexts,
                     source=args.small_variants,
                     overwrite=args.overwrite,
+                    user=admin_user,
                 )
 
             if bed_types:
@@ -671,6 +674,7 @@ async def run_loader(args: argparse.Namespace) -> None:
                     sample_contexts=sample_contexts,
                     source=args.structural_variants,
                     overwrite=args.overwrite,
+                    user=admin_user,
                 )
 
             if not args.skip_repeat_expansions:

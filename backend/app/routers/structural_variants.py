@@ -50,7 +50,7 @@ async def upload_structural_variants(
         file=file,
         overwrite=overwrite,
         format_hint=source_format,
-        record_upload=True,
+        uploaded_by=user,
     )
     await record_upload_file_obj(
         session,

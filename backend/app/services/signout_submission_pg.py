@@ -22,7 +22,8 @@ RETURNED_ACTION = "signout_returned"
 _NOT_A_CHANGE = [CASE_ACTION, "sign_out", SUBMITTED_ACTION, RETURNED_ACTION]
 
 # A submission changed when the trail holds a later event of its analysis, or of none: a
-# review, a pair, the pedigree, a phenotype, the family's purpose, the annotation manifest.
+# review, a pair, the pedigree, a phenotype, the family's purpose, the annotation manifest. One of
+# a family that held no analysis is of the whole family: any later event is its.
 _SELECT = """
     SELECT f.family_id, NULLIF(s.analysis, '') AS analysis_type, s.submitted_by, s.submitted_at,
            s.concerns, s.returned_by, s.returned_at, s.return_reason,
@@ -32,7 +33,7 @@ _SELECT = """
                WHERE e.family_id = s.family_id AND e.created_at > s.submitted_at
                  AND (e.action <> ALL(CAST(:not_a_change AS text[]))
                       OR e.before->'purpose' IS DISTINCT FROM e.after->'purpose')
-                 AND COALESCE(e.metadata->>'analysis', s.analysis) = s.analysis
+                 AND s.analysis IN ('', COALESCE(e.metadata->>'analysis', s.analysis))
            ) AS changed_at
     FROM signout_submissions s
     JOIN families f ON f.id = s.family_id

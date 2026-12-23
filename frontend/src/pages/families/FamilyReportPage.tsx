@@ -57,6 +57,7 @@ import ReportedFindings, { reportedParaphaseFinding, reportedRepeatFinding } fro
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import ReportAuditTrail from './LiveReportAuditTrail';
 import ReportDrift from './LiveReportDrift';
+import ReviewedVariantChanges from './ReviewedVariantChanges';
 import { ReportedSmallVariants, ReportedStructuralVariants } from './LiveReportVariants';
 import { uniqueGeneSymbols, type FamilyHpoAnnotation, type GeneProfileResponse } from './liveReportGeneContext';
 
@@ -783,6 +784,8 @@ const LiveFamilyReport: React.FC = () => {
         noted={notedDrift}
         structural={structuralDrift}
       />
+
+      {familyId ? <ReviewedVariantChanges familyId={familyId} analysis={contentAnalysis} /> : null}
 
       {variants.length === 0 && structuralVariants.length === 0 ? (
         <section className="surface-card report-empty">

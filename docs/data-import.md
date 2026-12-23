@@ -1024,8 +1024,11 @@ which may be partly written or missing.
 
 **An overwrite's backups.** An `overwrite` of an existing family first copies the family's
 variant and track rows into backup tables in ClickHouse, to put the family back if a dataset
-fails, and drops them when it ends. A backup that fails stops the overwrite before it deletes
-anything: the job ends `failed`, with the family as it was. The backup, the restore and the copy
+fails, and drops them when it ends. Before it drops them, an overwrite that was not put back
+compares the family's reviewed small variants and SVs with their rows in them, and records each one
+it changed ([clinical-traceability.md](clinical-traceability.md#reviewed-variants-an-overwrite-changed)).
+A backup that fails stops the overwrite before it deletes anything: the job ends `failed`, with the
+family as it was. The backup, the restore and the copy
 of a family's variants to its projects write with one thread (`max_insert_threads`), which keeps
 the copy of a whole-genome family under ClickHouse's per-query memory cap. If its process
 stopped, the worker that ends its job drops them, and every start drops the backups no running

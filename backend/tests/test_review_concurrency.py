@@ -183,6 +183,14 @@ def test_a_current_small_variant_save_is_written(monkeypatch) -> None:
     assert writes == ["write"] and session.commits == 1
 
 
+@pytest.fixture(autouse=True)
+def _an_sv_the_family_holds(monkeypatch) -> None:
+    async def held(*_args, **_kwargs):
+        return [types.SimpleNamespace(source="sniffles")]
+
+    monkeypatch.setattr(strv, "fetch_structural_variant_records", held)
+
+
 def test_a_stale_structural_variant_save_writes_nothing(monkeypatch) -> None:
     async def _fetch(session, *, family_uuid, variant_id, scope):
         return ScopedReview(own=_existing(updated_at=T2, updated_by="bob"))

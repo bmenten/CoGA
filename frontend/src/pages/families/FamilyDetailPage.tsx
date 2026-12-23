@@ -15,6 +15,7 @@ import type {
 import type { FindingReviewSummaryOut } from '../../lib/apiSchema.generated';
 import type { SmallVariantTagDefinition } from './smallVariantTypes';
 import FamilyCaseHeader from './FamilyCaseHeader';
+import ReviewedVariantChanges from './ReviewedVariantChanges';
 import { useFamilyDataPresence } from './familyDataPresence';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
@@ -287,6 +288,8 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
         isWorkspace
         phenotypeSampleIds={phenotypeSampleIds}
       />
+
+      <ReviewedVariantChanges familyId={data.family_id} />
 
       <section className="family-workspace-grid">
         <article className="surface-card-flat family-workspace-card family-workspace-card--variants">

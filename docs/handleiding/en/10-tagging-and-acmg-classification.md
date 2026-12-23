@@ -279,7 +279,7 @@ Every change to a review, of a small variant, an SV or a CNV, writes a before-an
 - a hash of the SV's full annotation, and the time;
 - the versions the evidence comes from: that of the SV callset in the annotation manifest of the analysis whose call it is, the reference assembly and the gene loci.
 
-The evaluator does not read clinical CNVs, dosage scores or DGV; the analyst scores those criteria themselves. The genotypes are not in the snapshot. The drift key is `evidence_hash`, a SHA-256 over the evidence; the versions are recorded, not compared. The server refuses a CNV classification of an SV that is not in the family's data (`404`). If the family has no assembly, there is no SV store to read, and the classification is stored without a snapshot.
+The evaluator does not read clinical CNVs, dosage scores or DGV; the analyst scores those criteria themselves. The genotypes are not in the snapshot. The drift key is `evidence_hash`, a SHA-256 over the evidence; the versions are recorded, not compared. The server refuses a review of an SV that is not in the family's data, with or without a CNV classification (`404`). If the family has no assembly, there is no SV store to read, and the classification is stored without a snapshot.
 
 **Which row is frozen.** Several callers can call the same event under one SV id (the id of an uploaded SV names no caller, and that of a NeedlR SV has the same form). They then share one review, but each caller has its own row on the SV page, with its own genes, pLI and inheritance. The snapshot therefore comes from the row of the caller on which the classification was made: the CNV dialog sends that caller along in `source`.
 
@@ -331,6 +331,20 @@ The check compares only the fields the snapshot froze, and reads the SV as the S
 
 **Where in the code:** `backend/app/services/classification_drift_service.py` (the status logic in `_diff`; for SVs and CNVs `structural_classification_drift`, with `fetch_structural_variant_records`, `frozen_evidence_source` and `diff_structural_evidence` from `structural_variant_evidence.py`).
 
+### Reviewed variants an overwrite changed
+
+The drift check compares what a classification froze: the annotation, never the genotypes, and nothing of a variant that only has a tag or a note. A package import with `overwrite` can change the genotype under any review, or take the variant away. That is why such an import, once all its datasets are in, reads every small variant and SV with a filled-in review in the family's backup (chapter 6) and in the new rows (`record_reviewed_variant_changes`). Every variant that differs goes on the clinical audit trail (`reviewed_variant_data_replaced`), with the rows before and after per callset or caller. An import of one analysis compares the reviews that analysis reads, any other import those of every analysis.
+
+- **Compared:** whether a callset or caller now calls the variant or no longer does; each member's genotype (the alleles; if the genotype does not say the share of alt reads, as with Mutect2, which always writes 0/1 for the plasma of a monogenic NIPT, and with every mtDNA call, the class of that share: under 20 % (for mtDNA under 2 %, or 2 to 20 %), 20 to 80 %, 80 % or more, or too few reads, under 10), the copy number of an SV call and the filter; of a small variant the gene it is listed under and the most severe impact; of an SV the genes, and the length when the shorter is under 80 % of the longer (an insertion's ID holds no length). **Not compared:** depth, quality and an allele balance within its class, which differ in every run, the phase, a small variant's other genes, the heteroplasmy of an SV on chrM, and the category of a monogenic NIPT, which also reads the fetal fraction and the father.
+- **An SV with slightly other breakpoints** gets another ID. The line then names the calls that are the same SV after that import, each with its caller, by the rule of the *In CoGA* count; the review does not move along.
+- **Unreadable:** if the rows cannot be read, every reviewed variant is on the trail as not compared. The import stays completed.
+- **Stopped:** an import that stopped before it ended compared nothing, and its backup goes with its job. The family's next import finds its mark (chapter 6) and first puts every reviewed variant of the kinds it was writing on the trail as not compared (`record_interrupted_overwrites`), except reviews saved only after that job ended. A stopped `update` replaced nothing, unless it stopped while the family was being put back. The mark of an import that stopped there can also go with separate uploads with `overwrite`; such an upload of small variants or SVs then puts the reviewed variants on the trail first. Any other mark it leaves to the next import.
+- **Gone after a stop:** of such a variant that was not compared, the rows before the import are not known. A variant the stopped import took away is on the list as gone, as the list reads the rows the family has now.
+
+The family page, the live report and the NIPT report show the reviews whose variant changed since they were last saved (`GET /families/{family_id}/reviewed-variant-changes`), per analysis that reads the review. The list compares the rows from before the first overwrite import that changed the variant since that save with the rows the family has now: if the data are back as they were, also through a separate upload, the line goes. The time is when the last change went on the trail; for a stopped import that is at the start of the import or upload after it. Saving the review again, also unchanged, takes the variant off the list. That holds for a save from a page that was open before the import too, which still shows the old data; the notice asks to reload such a page. A variant that is gone cannot be saved and stays on it. The list does not stop a sign-out. A separate upload with `overwrite` is not compared: what it changed after a review counts as the data before the overwrite import that changes the variant next. Repeat loci and Paraphase regions compare what they froze themselves.
+
+**Where in the code:** `backend/app/services/reviewed_variant_changes.py`; `frontend/src/pages/families/ReviewedVariantChanges.tsx`.
+
 ## Key files
 
 | File | Role |
@@ -345,5 +359,6 @@ The check compares only the fields the snapshot froze, and reads the SV as the S
 | `backend/app/services/structural_variant_evidence.py` | The evidence snapshot of a CNV classification and its comparison |
 | `backend/app/services/small_variant_review_tags.py` | System tags, custom tags, permissions |
 | `backend/app/services/classification_drift_service.py` | Drift |
+| `backend/app/services/reviewed_variant_changes.py` | What an overwrite changed in reviewed variants |
 | `backend/app/services/earlier_classifications.py`, `earlier_sv_classifications.py` | How other reviews classify the variant |
 | `backend/app/services/clinical_audit_service.py` | The clinical audit trail |

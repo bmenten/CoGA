@@ -14,6 +14,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
+from .access_control import CurrentUser
 from .upload_safety import decode_upload_text
 from .assembly_lengths import refuse_another_assembly
 from .clickhouse_variant_records import (
@@ -48,6 +49,7 @@ from .family_variant_write_lock import (
     STRUCTURAL_VARIANTS,
     lock_family_variant_writes,
 )
+from .reviewed_variant_changes import record_interrupted_overwrites
 from .structural_variant_ingest import (
     ParsedStructuralVariant,
     SkippedRecords,
@@ -362,13 +364,13 @@ async def upload_structural_variant_file(
     file: UploadFile,
     overwrite: bool,
     format_hint: StructuralVariantFormat,
-    record_upload: bool = False,
+    uploaded_by: CurrentUser | None = None,
 ) -> dict[str, Any]:
     """Store one sample's SV calls from one caller's file, replacing (with ``overwrite``)
     that sample's calls from that source only. A Sniffles or Spectre VCF is read from the
     sample's own column (``_structural_variant_sample_column``).
 
-    ``record_upload`` is for the single-file upload: what it brought is recorded for the
+    ``uploaded_by`` is the user of a single-file upload: what it brought is recorded for the
     family, and with ``overwrite`` struck off a whole-family entry, in the transaction that
     commits its records (``record_family_upload``).
 
@@ -560,7 +562,7 @@ async def upload_structural_variant_file(
         project_ids=entry_project_ids(family_context.project_ids),
     )
     upload_mark: FamilyWriteMark | None = None
-    if record_upload:
+    if uploaded_by is not None:
         # Before the rewrite, which deletes every sample's calls of this caller before it
         # writes them back, committed whatever becomes of this transaction: a process that
         # stops in the rewrite leaves the family marked for each of them. Before
@@ -571,7 +573,10 @@ async def upload_structural_variant_file(
             items=_structural_variant_upload_items(resolved_format, rows),
         )
     try:
-        if record_upload:
+        if uploaded_by is not None:
+            if overwrite:
+                # The upload may end the mark of an import that stopped while putting the family back.
+                await record_interrupted_overwrites(session, context=family_context, user=uploaded_by)
             # What the upload brings, recorded for the family before its rows are
             # rewritten, in the transaction that commits them: a rewrite that fails takes the
             # record with it, and a record that cannot be written stops the upload first.

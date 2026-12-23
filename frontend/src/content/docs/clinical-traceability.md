@@ -122,6 +122,40 @@ is now.
 check. The banner does not list it, but sign-out does: it counts as drift and needs an acknowledgement
 (see *The sign-out checks*).
 
+### Reviewed variants an import changed
+
+A package import with *Overwrite* replaces the family's data under the reviews you made. CoGA then
+compares every small variant and structural variant with a class, a tag or a note, and lists the ones
+whose data now differ from the data before the first such import that changed them since the review was
+saved, on the family page, the live report and, for a monogenic NIPT, the NIPT report: *An overwrite
+import changed the data of 2 reviewed variants*. Each line says what differs, per callset or caller:
+
+- a member's genotype (*clair3: PROBAND 0/1 → 1/1*) or, for a structural variant, copy number. Mutect2
+  (a monogenic NIPT's plasma) writes 0/1 at any share of alt reads, and the genotype of an mtDNA call
+  does not give its heteroplasmy: for them the line gives the share of alt reads instead, as under
+  20 % (for mtDNA under 2 %, or 2 to 20 %), 20 to 80 %, 80 % or more, or *too few reads* (under 10);
+- that a callset or caller now calls the variant, or no longer does;
+- the filter; for a small variant the gene it is listed under and its most severe impact; for a
+  structural variant its genes, and its length when that is clearly another one;
+- that the variant is *not in the data now*. For a structural variant the line also names the call
+  that was the same one after that import, when a new run placed its breakpoints a little differently:
+  its review does not move to that call, so review the new call.
+
+Depth, quality, phase, a small variant's other genes and a smaller shift in the share of alt reads are not
+compared, and neither is the category of a monogenic NIPT variant or the heteroplasmy of a structural
+variant of the mtDNA. *Could not be compared* means that
+what changed is not known, for example because an import stopped before it ended; the time shown is then
+that of the import after it, which recorded this. A variant whose data is back as it was before the
+import leaves the list.
+
+A file uploaded on its own is not compared. What it changed after your review counts as the data before
+the next import: an import that puts the right data back then lists the variant too.
+
+Reload a page that was already open during the import: it still shows the earlier data, and saving a
+review there also takes the variant off the list. Look at each variant again and save its review, also
+when it stays as it is: the variant then leaves the list. One that is not in the data now stays listed,
+with its review. The list does not stop a sign-out. Every change is also on the clinical audit trail.
+
 ## 3. Clinical audit trail — who did what, when
 
 The **Clinical audit trail** lists every clinical action on the family, most recent first: who, when,

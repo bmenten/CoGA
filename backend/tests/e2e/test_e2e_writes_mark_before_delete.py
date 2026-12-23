@@ -216,7 +216,7 @@ async def _exercise(family_id: str) -> dict[str, Any]:
                         file=UploadFile(file=BytesIO((header + trio_calls(3)).encode()), filename="family.vcf"),
                         overwrite=True,
                         format_hint="clair3",
-                        record_upload=True,
+                        uploaded_by=admin,
                     )
                 except _ProcessStopped:
                     out["process_stopped"] = True

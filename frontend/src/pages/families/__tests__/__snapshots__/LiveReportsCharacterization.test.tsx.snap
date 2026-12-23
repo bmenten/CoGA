@@ -12,6 +12,7 @@ exports[`live NIPT report > requests and prints the same for a draft > requests 
   "/families/NIPT001/report/sign-outs null",
   "/families/NIPT001/nipt/coverage {"panel_id":"panel-1"}",
   "/families/NIPT001/nipt/diagnostic-candidates {}",
+  "/families/NIPT001/reviewed-variant-changes?analysis=monogenic_nipt null",
   "/families/NIPT001/small-variant-tags {"include_inactive":true}",
 ]
 `;
@@ -41,6 +42,7 @@ exports[`live report > requests and prints the same for a draft > requests 1`] =
   "/families/F1/paraphase?count_only=true null",
   "/families/F1/mitochondrial-dna?count_only=true null",
   "/families/F1/gene-coverage?count_only=true null",
+  "/families/F1/reviewed-variant-changes null",
   "/families/F1/annotation-manifest null",
   "/genes/profile {"symbol":"GENE1","family_id":"F1"}",
 ]

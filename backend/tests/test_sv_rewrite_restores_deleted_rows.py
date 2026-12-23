@@ -53,9 +53,9 @@ from backend.app.services.clickhouse_variant_records import (
     StructuralVariantRecord,
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.tests._family_import_fakes import no_family_import_hold, no_variant_copy
+from backend.tests._family_import_fakes import no_family_import_hold, no_interrupted_overwrites, no_variant_copy
 from backend.tests._kept_manifest import kept_manifest
-from backend.tests._package_dataset_fakes import patch_dataset_modules
+from backend.tests._package_dataset_fakes import patch_dataset_modules, patch_import_modules
 
 _SAMPLES = ("S1", "S2", "S3")
 _FAMILY = FamilyMetadataContext(
@@ -313,6 +313,7 @@ def stores(monkeypatch):
         monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
         monkeypatch.setattr(sv_router, "build_family_metadata_context", family_context)
         monkeypatch.setattr(sv_router, "record_upload_file_obj", nothing)
+        monkeypatch.setattr(structural_variant_upload, "record_interrupted_overwrites", no_interrupted_overwrites)
         monkeypatch.setattr(
             family_package_marks, "get_postgres_sessionmaker", lambda: database.connection, raising=False
         )
@@ -671,6 +672,7 @@ def mito_update(monkeypatch, tmp_path):
     monkeypatch.setattr(family_package_import, "hold_family_import", no_family_import_hold)
     monkeypatch.setattr(family_package_import, "copy_variants_to_linked_projects", no_variant_copy)
     monkeypatch.setattr(family_package_import, "_existing_package_entity_warnings", no_warnings)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", no_interrupted_overwrites)
     patch_dataset_modules(monkeypatch, "count_family_small_variants", none_stored)
     patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
     patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", chrm_calls)

@@ -16,6 +16,7 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
+from .access_control import CurrentUser
 from .annotation_table_parser import VepAnnotationLookup
 from .bed_service import get_track_presence_by_sample
 from .clickhouse_variant_records import (
@@ -54,6 +55,7 @@ from .family_variant_write_lock import (
     lock_family_variant_writes,
 )
 from .haplotype_block_builder import HaplotypeBlockBuilder
+from .reviewed_variant_changes import record_interrupted_overwrites
 from .haplotype_block_storage import (
     _delete_family_haplotype_blocks,
     _fetch_chromosome_sizes,
@@ -599,12 +601,14 @@ async def upload_family_small_variant_file(
     overwrite_scope: Literal["source", "samples"] = "source",
     record_filter: SmallVariantRecordFilter | None = None,
     sample_column: str | None = None,
-    record_upload: bool = False,
+    uploaded_by: CurrentUser | None = None,
     check_before_replacing: bool = True,
     write_state: SmallVariantWriteState | None = None,
     analysis: str = UNSPECIFIED_ANALYSIS,
 ) -> dict[str, Any]:
-    """Load a family's small-variant VCF into ClickHouse."""
+    """Load a family's small-variant VCF into ClickHouse. ``uploaded_by`` is the user of a single-file
+    upload, which marks the family and records what it brought (``mark_family_upload``,
+    ``record_family_upload``); None for a package import, which has a mark and records of its own."""
     if not context.assembly_name:
         raise HTTPException(
             status_code=400,
@@ -631,7 +635,6 @@ async def upload_family_small_variant_file(
             overwrite_scope=overwrite_scope,
             record_filter=record_filter,
             sample_column=sample_column,
-            record_upload=record_upload,
             check_before_replacing=check_before_replacing,
             analysis=analysis,
             bytes_total=_upload_size(file) if progress is not None else None,
@@ -687,7 +690,7 @@ async def upload_family_small_variant_file(
         if replaces_stored and check_before_replacing:
             await parser.read_file(write=False)
             observer.finish_check()
-        if record_upload:
+        if uploaded_by is not None:
             upload_write.mark = await mark_family_upload(
                 family_uuid=context.family_uuid,
                 items=[small_variant_upload_scope(resolved_format)],
@@ -704,7 +707,10 @@ async def upload_family_small_variant_file(
             filename=file.filename or "",
             metadata_json=config.metadata_json,
         )
-        if record_upload:
+        if uploaded_by is not None:
+            if overwrite:
+                # The upload may end the mark of an import that stopped while putting the family back.
+                await record_interrupted_overwrites(session, context=context, user=uploaded_by)
             dataset, scope = strategy.upload_scope(read)
             await record_family_upload(
                 session,

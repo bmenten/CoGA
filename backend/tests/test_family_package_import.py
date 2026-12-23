@@ -1500,6 +1500,7 @@ def _wire_total_failure(monkeypatch: pytest.MonkeyPatch, *, created: bool, delet
     # The analysis's earlier records are cleared through SQL this session does not model
     # (integration/test_analysis_import_records_cleared.py).
     patch_import_modules(monkeypatch, "clear_analysis_import_records", _no_clearing)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", _no_clearing)
 
 
 @pytest.mark.asyncio
@@ -1682,10 +1683,12 @@ async def test_the_import_names_who_runs_it_its_package_and_its_job_to_the_pheno
     patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", snapshot)
     patch_import_modules(monkeypatch, "restore_family_clickhouse_state", nothing)
     patch_import_modules(monkeypatch, "restore_family_postgres_state", restore_postgres)
+    patch_import_modules(monkeypatch, "put_back_family_package_record", _no_clearing)
     patch_import_modules(monkeypatch, "discard_family_clickhouse_snapshot", nothing)
     patch_import_modules(monkeypatch, "_mark_family_import_restoring", nothing)
     patch_import_modules(monkeypatch, "_delete_family_shell", delete_shell)
     patch_import_modules(monkeypatch, "clear_analysis_import_records", _no_clearing)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", _no_clearing)
 
     result = await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]
@@ -1757,10 +1760,12 @@ async def test_an_import_clears_its_analysis_records_after_the_snapshot_before_i
     patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", snapshot)
     patch_import_modules(monkeypatch, "restore_family_clickhouse_state", restore)
     patch_import_modules(monkeypatch, "restore_family_postgres_state", restore)
+    patch_import_modules(monkeypatch, "put_back_family_package_record", _no_clearing)
     patch_import_modules(monkeypatch, "discard_family_clickhouse_snapshot", _no_clearing)
     patch_import_modules(monkeypatch, "_mark_family_import_restoring", _no_clearing)
     patch_import_modules(monkeypatch, "_delete_family_shell", _no_clearing)
     patch_import_modules(monkeypatch, "clear_analysis_import_records", clear)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", _no_clearing)
 
     await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]
@@ -1928,6 +1933,7 @@ async def test_overwrite_import_fails_closed_when_pre_overwrite_snapshot_fails(
     patch_import_modules(monkeypatch, "snapshot_family_postgres_state", fake_postgres_snapshot)
     patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", failing_clickhouse_snapshot)
     patch_import_modules(monkeypatch, "clear_analysis_import_records", forbidden_clear)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", forbidden_clear)
     patch_import_modules(monkeypatch, "_import_dataset", forbidden_dataset)
 
     result = await package_import.execute_family_package_import(
