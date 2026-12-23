@@ -3,8 +3,8 @@
 The **Sample QC** page (the **Sample QC** button on the family page) checks that a family's samples are
 who the pedigree says they are. Run it **before** you trust any interpretation. It catches sample swaps,
 wrong relationships, wrong-sex labels and consanguinity — problems that quietly invalidate a variant
-call or a segregation analysis. It does not measure contamination, but some of its results can point
-to it (see *Sign-out and limits*).
+call or a segregation analysis. It also shows an estimate of each sample's contamination, which no
+check judges (see *Contamination estimate*).
 
 How to read the page: [user guide](/docs), section *Sample-integrity QC*. This page holds the checks and
 their thresholds.
@@ -215,6 +215,42 @@ child that shares no allele with that parent.
 A clear rate points to a swap, a wrong parent, contamination or genotyping noise. The **Review ROI
 markers** page highlights impossible genotypes by the same logic.
 
+### Contamination estimate
+
+The *Contamination (estimate)* column shows how much of a sample's DNA is estimated to be someone
+else's. **It has no cut-off yet: no check judges it, it changes no verdict and it stops no sign-out.**
+
+Where a sample is homozygous for the variant allele, a read of the reference allele is an error or
+comes from another person's DNA. How often another person carries the reference allele is known
+(gnomAD), so the share of such reads gives the share of foreign DNA. The estimate is the average over
+the sample's sites (the CHARR method, Lu et al., *American Journal of Human Genetics* 2023):
+
+- **Sites:** up to 30,000 of the family's SNVs on the autosomes with a gnomAD frequency between 5% and
+  95%, chosen in the same fixed way as those of the checks. A sample uses those it is homozygous for
+  the variant allele at, with a GQ of at least 20, at least 20 reads and at most twice the median depth
+  of all its homozygous sites with that GQ.
+- **Fewer than 500 usable sites:** *not estimated*, with the number of sites. A callset without read
+  depths or gnomAD frequencies has none.
+- **No estimate** of a maternal plasma, which is a mixture by nature, of a member without calls, nor from
+  imputed genotypes or a monogenic NIPT's per-sample calls. The column is absent when that leaves no
+  sample.
+
+Read it with care:
+
+- **A clean sample does not read 0%.** Read errors and misplaced reads count too. How much depends on
+  the sequencing, its depth and the caller, so compare a sample with others of the same kind and depth.
+  With few reads a site, only the sample's deepest sites count, and misplaced reads weigh more there.
+- **A relative's DNA reads low.** A parent or child holds one of the two variant alleles, so their DNA
+  reads about half its share.
+- **A low estimate does not rule contamination out.** With much foreign DNA, or few reads a site, the
+  sites that show it are called heterozygous or with an unsure genotype, and they do not count. Look at
+  the signs under *Sign-out and limits* as well. In simulated data the estimate reads:
+
+| True share of an unrelated person's DNA | 2% | 5% | 10% | 50% |
+| --- | --- | --- | --- | --- |
+| Estimate at a mean of 30 reads a site | 1.9% | 4% | 6% | under 1% |
+| Estimate at a mean of 18 reads a site | 1.6% | 3% | 4% | under 1% |
+
 ---
 
 ## Monogenic NIPT checks
@@ -393,7 +429,7 @@ because no read maps to a large part of it.
 - **Missing data gives a warning, not an error.** If the genotypes or the cfDNA analysis cannot be
   loaded, the page says so and shows what it could compute. A check that did not run makes the overall
   verdict a warning, which the signed report records. It stops sign-out only in the cases of the point
-  above.
+  above. A contamination estimate that could not be read only adds a note, as no check reads it.
 - **A screening check, not an identity test.** Relatedness and Mendelian errors read up to 90,000 sites
   from all autosomes, sex up to 20,000 X sites (see *Which sites are read*). A call set that covers
   only part of the genome (a few chromosomes or a region) cannot give a genome-wide sample; there,
@@ -401,8 +437,8 @@ because no read maps to a large part of it.
   than 20 of the 22 autosomes, the checks still run and the report warns: *The callset covers part of
   the genome: its sites lie on N of the 22 autosomes, so the checks read only that part.* The warning
   makes the verdict a warning, and the signed report records it.
-- **Contamination is not measured.** No check estimates how much of a sample's DNA comes from someone
-  else, so a pass does not rule contamination out. Some results fit it, among other causes:
+- **Contamination is not judged.** The page shows an estimate without a cut-off (see *Contamination
+  estimate*), so a pass does not rule contamination out. Some results fit it, among other causes:
   - a child's Mendelian-error rate at warn or fail (*Mendelian errors*);
   - heterozygous calls on a man's X outside the pseudo-autosomal regions, which raise his X
     heterozygosity so that his sex can read indeterminate, or female against the record (*Sex*);

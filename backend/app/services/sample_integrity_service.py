@@ -27,10 +27,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.coga_logging import describe_error
 from .clickhouse_family_genotypes import (
     GenotypeSampleScope,
+    fetch_common_site_depths,
     fetch_family_variant_sources,
     fetch_genotype_site_sample,
 )
 from .clickhouse_variant_storage import get_family_small_variant_data_version
+from .contamination_estimate import ContaminationEstimate, contamination_estimates
 from .data_scope import normalize_chromosome
 from .family_analysis_types import analysis_type_of, family_analyses
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
@@ -46,7 +48,7 @@ from .family_package_records import UNSPECIFIED_ANALYSIS
 from .pedigree_relationships import SAME_INDIVIDUAL_RELATION, pair_key, pedigree_relationships, sample_pairs
 from .same_individual import persons, same_individual_pairs
 from .signout_scope import WHOLE_FAMILY, SignoutScope
-from .small_variant_callsets import callset_preference
+from .small_variant_callsets import callset_preference, is_direct_callset
 from .sample_integrity_qc import (
     FetalSexCheck,
     Genotype,
@@ -83,6 +85,8 @@ logger = logging.getLogger(__name__)
 # as a no-call, which no check counts.
 QC_AUTOSOMAL_SITES = 90_000
 QC_X_SITES = 20_000
+# The common autosomal SNVs the contamination estimate reads (fetch_common_site_depths).
+QC_CONTAMINATION_SITES = 30_000
 # A callset whose sampled sites lie on fewer autosomes than this covers part of the genome
 # (one chromosome, a region): the checks still run on it, and the report warns that they
 # read only that part (the owner's decision of 2026-10-27).
@@ -193,6 +197,18 @@ def _genotype_arrays(
                     read_as_reference[sample] = read_as_reference.get(sample, 0) + 1
             arrays[sample].append(_parse_genotype(gt))
     return arrays
+
+
+async def _contamination(
+    context: FamilyMetadataContext, samples: list[str], source: str
+) -> list[ContaminationEstimate]:
+    """The contamination estimate of each of ``samples``. Only a caller's direct calls give one:
+    imputed genotypes hold no depths, and a monogenic NIPT's per-sample genotypes are themselves
+    read off them (``vaf_genotype``)."""
+    if not (samples and is_direct_callset(source)):
+        return []
+    calls = await fetch_common_site_depths(context, limit=QC_CONTAMINATION_SITES, source=source)
+    return await asyncio.to_thread(contamination_estimates, calls, samples)
 
 
 def _per_sample_callset_note(read_as_reference: dict[str, int], sites: int) -> str | None:
@@ -497,8 +513,11 @@ class _ReportInputs:
 # The note of each read a report could not make: a fixed sentence, never the error's text.
 NIPT_PARENT_SEX_UNREAD_NOTE = "The NIPT parents' sex could not be checked."
 GENOTYPES_UNREAD_NOTE = "Genotypes could not be loaded."
+CONTAMINATION_UNREAD_NOTE = "Contamination could not be estimated."
 NIPT_ANALYSIS_UNRUN_NOTE = "NIPT cfDNA analysis could not run."
-READ_FAILURE_NOTES = frozenset({NIPT_PARENT_SEX_UNREAD_NOTE, GENOTYPES_UNREAD_NOTE, NIPT_ANALYSIS_UNRUN_NOTE})
+READ_FAILURE_NOTES = frozenset(
+    {NIPT_PARENT_SEX_UNREAD_NOTE, GENOTYPES_UNREAD_NOTE, CONTAMINATION_UNREAD_NOTE, NIPT_ANALYSIS_UNRUN_NOTE}
+)
 
 
 class _ReadFailed(Exception):
@@ -613,6 +632,22 @@ async def _computed_report(inputs: _ReportInputs) -> SampleIntegrityReport:
         # is sexed from the sex the pipeline's ngs-bits read off its reads.
         read_sex=_read_sex_calls(context, sex_call_analyses(inputs.analyses)),
     )
+    # Read after the verdict: a value no check judges never changes it, nor does a read that fails.
+    if genotype_source:
+        # A member without a genotype was not sequenced: there is nothing to estimate.
+        genomes = [
+            sample
+            for sample in samples
+            if sample not in spec.mixtures and any(genotype is not None for genotype in autosomal[sample])
+        ]
+        try:
+            report.contamination = await _contamination(context, genomes, genotype_source)
+        except Exception as exc:  # noqa: BLE001 — degrade to a note, never 500 the page
+            logger.warning(
+                "Contamination could not be estimated for family %s: %s", context.family_uuid, describe_error(exc)
+            )
+            report.notes.append(CONTAMINATION_UNREAD_NOTE)
+            read_failed = True
     if read_failed:
         raise _ReadFailed(report)
     return report

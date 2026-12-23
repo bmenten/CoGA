@@ -727,6 +727,20 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": "pass",
             "message": "Maternal transmission near 50 %.",
         },
+        "contamination": [
+            {
+                "sample_id": "FATHER1",
+                "estimate": 0.004,
+                "sites": 9000,
+                "message": "About 0.4% of the DNA is estimated to be someone else's.",
+            },
+            {
+                "sample_id": "MOTHER",
+                "estimate": None,
+                "sites": 120,
+                "message": "Contamination not estimated: 120 usable homozygous-alternate sites.",
+            },
+        ],
         "autosomal_sites": 25000,
         "notes": ["NIPT checks read the analysis of pregnancy ZW1."],
     },
@@ -1689,6 +1703,7 @@ def sample_qc(**overrides: Any) -> dict[str, Any]:
         "paternity_check": None,
         "fetal_sex_check": None,
         "category_qc_check": None,
+        "contamination": [],
         "notes": [],
         **overrides,
     }

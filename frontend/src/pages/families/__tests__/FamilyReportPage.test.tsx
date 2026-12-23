@@ -1708,6 +1708,7 @@ describe('FamilyReportPage', () => {
         { sample_id: 'PROBAND', recorded_sex: 'male', inferred_sex: 'male', x_het_rate: 0.01, x_sites: 1000, status: 'pass', message: 'Recorded and inferred sex agree.' },
       ],
       relatedness_checks: [],
+      contamination: [],
       mendelian_checks: [],
       paternity_check: null,
       fetal_sex_check: null,

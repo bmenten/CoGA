@@ -145,6 +145,9 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
       { sample_id: 'P1', recorded_sex: 'male', inferred_sex: 'male', x_het_rate: 0.01, x_sites: 1000, status: 'pass', message: 'Sex matches.' },
     ],
     relatedness_checks: [],
+    contamination: [
+      { sample_id: 'P1', estimate: 0.004, sites: 9000, message: "About 0.4% of the DNA is estimated to be someone else's." },
+    ],
     mendelian_checks: [
       { child: 'P1', parents: ['F1'], informative_sites: 5000, mendel_errors: 50, mendel_rate: 0.01, status: 'warn', message: 'Elevated Mendelian-error rate.' },
     ],

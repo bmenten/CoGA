@@ -1970,6 +1970,20 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         <p
           class="report-paragraph"
         >
+          Contamination, estimated and not judged:
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            P1
+            : 
+            About 0.4% of the DNA is estimated to be someone else's.
+          </li>
+        </ul>
+        <p
+          class="report-paragraph"
+        >
           Genotypes from the trio callset.
         </p>
         <p

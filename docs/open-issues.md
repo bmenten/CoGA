@@ -55,6 +55,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
 | CLIN-84 | P3 | Keep both parents of a child whose two parent links carry the role `parent`: the pedigree the Sample QC reads keeps one | developer | |
+| CLIN-87 | P3 | Calibrate the contamination estimate (REQ-QC-011) per caller, depth and application on known mixtures; then decide on a cut-off | lab director, QA | |
 | CLIN-78 | P3 | Decide which class an Explorer row shows under a class filter: the most severe across families, or the one that matched | owner | |
 | CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
@@ -72,8 +73,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
   CLIN-17, CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
 

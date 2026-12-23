@@ -172,8 +172,19 @@ const QcRingLegend: React.FC = () => (
   </ul>
 );
 
-// The integrity columns after Sample and Role: recorded and genetic sex, Mendelian errors, status.
+// The integrity columns after Sample and Role: recorded and genetic sex, Mendelian errors, status,
+// and before the status the contamination estimate, when a member has one.
 const INTEGRITY_COLUMNS = 4;
+
+const ContaminationCell: React.FC<{ estimate?: ApiSampleIntegrityQc['contamination'][number] }> = ({ estimate }) =>
+  estimate ? (
+    <InfoTip label={estimate.message}>
+      {estimate.estimate === null ? 'not estimated' : `${(estimate.estimate * 100).toFixed(1)}%`}
+      <span className="qc-mendel-sub"> ({estimate.sites.toLocaleString()} sites)</span>
+    </InfoTip>
+  ) : (
+    <span className="dashboard-link-note">-</span>
+  );
 
 /**
  * One row per member: its sample-integrity checks and, beside them under their own heading, its
@@ -185,10 +196,13 @@ const SampleQcTable: React.FC<{
   members: ApiFamilyRecord['members'];
   sexChecks: ApiSampleIntegritySexCheck[];
   mendelianChecks: ApiSampleIntegrityMendelianCheck[];
+  contamination: ApiSampleIntegrityQc['contamination'];
   perSample: Record<string, PedigreeQcStatus>;
-}> = ({ members, sexChecks, mendelianChecks, perSample }) => {
+}> = ({ members, sexChecks, mendelianChecks, contamination, perSample }) => {
   const sexById = new Map(sexChecks.map((c) => [c.sample_id, c]));
   const mendelByChild = new Map(mendelianChecks.map((c) => [c.child, c]));
+  const contaminationById = new Map(contamination.map((estimate) => [estimate.sample_id, estimate]));
+  const showsContamination = contamination.length > 0;
   const sequencingColumns = sequencingQcColumns(members);
 
   return (
@@ -198,7 +212,7 @@ const SampleQcTable: React.FC<{
           {sequencingColumns.length ? (
             <tr>
               <th colSpan={2} aria-hidden="true" />
-              <th colSpan={INTEGRITY_COLUMNS} scope="colgroup" className="qc-column-group">
+              <th colSpan={INTEGRITY_COLUMNS + (showsContamination ? 1 : 0)} scope="colgroup" className="qc-column-group">
                 Sample integrity
               </th>
               <th colSpan={sequencingColumns.length + 1} scope="colgroup" className="qc-column-group">
@@ -212,6 +226,7 @@ const SampleQcTable: React.FC<{
             <th>Recorded sex</th>
             <th>Genetic sex</th>
             <th>Mendelian errors</th>
+            {showsContamination ? <th>Contamination (estimate)</th> : null}
             <th>Sample status</th>
             {sequencingColumns.map((column) => (
               <th key={column.key} title={column.label} className="qc-column-head--wrap">
@@ -272,6 +287,11 @@ const SampleQcTable: React.FC<{
                     <span className="dashboard-link-note">-</span>
                   )}
                 </td>
+                {showsContamination ? (
+                  <td>
+                    <ContaminationCell estimate={contaminationById.get(member.sample_id)} />
+                  </td>
+                ) : null}
                 <td>
                   {ring?.label ? (
                     <InfoTip label={ring.label}>
@@ -635,10 +655,19 @@ const FamilySampleQcPage: React.FC = () => {
           {hasSequencingQc ? (
             <p className="table-subtle">{sequencingQcNote(members, sequencingQcColumns(members))}</p>
           ) : null}
+          {qc.contamination.length ? (
+            <p className="table-subtle">
+              Contamination is an estimate of how much of a sample&apos;s DNA is someone else&apos;s. It has no cut-off
+              yet: no check judges it, and the sample status leaves it out. A low estimate does not rule
+              contamination out: much foreign DNA reads low, and so do a sample of few reads and the DNA of a parent or
+              child.
+            </p>
+          ) : null}
           <SampleQcTable
             members={members}
             sexChecks={qc.sex_checks}
             mendelianChecks={qc.mendelian_checks}
+            contamination={qc.contamination}
             perSample={perSample}
           />
         </section>

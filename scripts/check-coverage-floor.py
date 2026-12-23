@@ -107,6 +107,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the manifest the import reads for a package file)
     "backend/app/services/coga_package_manifest.py": 97.0,
     "backend/app/services/compound_het_phase.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/contamination_estimate.py": 97.0,
     "backend/app/services/pipeline_kinship.py": 97.0,
     "backend/app/services/segment_calls.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/coverage_content.py": 97.0,  # (100.0, measured locally)

@@ -27,6 +27,7 @@ from backend.tests.test_sample_integrity_service import (
     _autosomal_rows,
     _context,
     _frozen,
+    _no_common_sites,
     _x_rows,
 )
 
@@ -107,6 +108,7 @@ def _stub(monkeypatch, state: _World) -> None:
     monkeypatch.setattr(sample_integrity_service, "get_family_small_variant_data_version", _version)
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", _sources)
     monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", _sample)
+    monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _no_common_sites)
     monkeypatch.setattr(
         sample_integrity_service,
         "resolve_nipt_trio",

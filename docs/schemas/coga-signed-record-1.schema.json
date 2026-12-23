@@ -3169,6 +3169,46 @@
       "title": "SnapshotCompoundHetPair",
       "type": "object"
     },
+    "SnapshotContaminationEstimate": {
+      "additionalProperties": false,
+      "description": "A sample's estimated share of someone else's DNA, which no check judges\n(``services/contamination_estimate.py``).",
+      "properties": {
+        "sample_id": {
+          "title": "Sample Id",
+          "type": "string"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate"
+        },
+        "sites": {
+          "title": "Sites",
+          "type": "integer"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sample_id",
+        "estimate",
+        "sites",
+        "message"
+      ],
+      "title": "SnapshotContaminationEstimate",
+      "type": "object"
+    },
     "SnapshotCountUnits": {
       "additionalProperties": false,
       "description": "QA's record of a locus's counting units: its count correction, the reason, by whom and\nwhen (CLIN-57).",
@@ -9960,6 +10000,13 @@
             }
           ]
         },
+        "contamination": {
+          "items": {
+            "$ref": "#/$defs/SnapshotContaminationEstimate"
+          },
+          "title": "Contamination",
+          "type": "array"
+        },
         "autosomal_sites": {
           "title": "Autosomal Sites",
           "type": "integer"
@@ -9984,6 +10031,7 @@
         "paternity_check",
         "fetal_sex_check",
         "category_qc_check",
+        "contamination",
         "autosomal_sites",
         "notes"
       ],

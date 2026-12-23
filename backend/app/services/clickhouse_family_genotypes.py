@@ -9,6 +9,7 @@ from typing import Any, Literal, Sequence
 
 from ..schemas import MemberWithoutCallsOut
 from .analysis_scope import left_out_source_clauses
+from .contamination_estimate import MAX_ALT_FREQUENCY, MIN_ALT_FREQUENCY, SampleSiteDepths
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import source_base
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
@@ -125,26 +126,9 @@ async def fetch_genotype_site_sample(
     the whole family's QC) reads the one callset ``source`` names, whatever analysis lists it:
     the genotypes of one callset, which hold no review. Any other reading of such a family
     names its analysis (``_small_analysis_scope_clauses``)."""
-    if source and context.scope.unnamed_among:
-        context = replace(context, scope=replace(context.scope, unnamed_among=()))
     if not context.assembly_name:
         return []
-    filters = SmallVariantQueryFilters(page=1, page_size=1, source=source)
-    where_clauses, params = _small_query_filter_parts(context, filters)
-    first, last = _GENOTYPE_SAMPLE_RANKS[scope]
-    where_clauses.append("e.xpos BETWEEN %(sample_xpos_start)s AND %(sample_xpos_end)s")
-    # A single base for a single base: no indel, no MNV and no spanning deletion (``*``).
-    where_clauses.append("length(e.ref) = 1 AND length(e.alt) = 1 AND e.alt != '*'")
-    params["sample_xpos_start"] = _xpos(first, 0)
-    params["sample_xpos_end"] = _xpos(last, _XPOS_LAST_POSITION)
-    if scope == "chrX":
-        hemizygous = _small_hemizygous_position_condition(
-            context.assembly_name, prefix="sample_hemizygous", params=params
-        )
-        if hemizygous:
-            where_clauses.append(hemizygous)
-    entries_table = _small_table_name(context.assembly_name, "entries")
-    where = " AND ".join(where_clauses)
+    sampled, params = _sampled_site_rows(context, context.assembly_name, scope=scope, limit=limit, source=source)
     # A per-sample callset's GT says nothing of the genotype (Mutect2 tumour-only): read it
     # from the allele depths.
     per_sample = source_base(source) in PER_SAMPLE_SMALL_VARIANT_SOURCES
@@ -153,6 +137,98 @@ async def fetch_genotype_site_sample(
         SELECT e.key AS key, e.chrom AS chrom, e.pos AS pos, e.ref AS ref, e.alt AS alt,
                e.calls.sampleId AS sample_ids, e.calls.gt AS sample_gts,
                e.calls.gq AS sample_gqs{allele_depths}
+        {sampled}
+        -- The smallest keys are the sample. source and project_guid order the copies of
+        -- one variant, so the copy kept below is the same on every run.
+        ORDER BY e.key, e.source, e.project_guid
+        LIMIT %(sample_limit)s
+    """
+    rows = await _execute_clickhouse(query, params)
+    # Up to 90,000 rows, each with every sample's genotype: read in a worker thread, off the
+    # event loop.
+    return await asyncio.to_thread(_genotype_site_rows, rows, per_sample=per_sample)
+
+
+# The gnomAD frequency of an ``entries`` row's alternate allele; null without one.
+_ALT_FREQUENCY = "arrayMax(e.transcripts.gnomad_af)"
+
+
+async def fetch_common_site_depths(
+    context: FamilyMetadataContext, *, limit: int, source: str
+) -> list[SampleSiteDepths]:
+    """Each sample's reads of both alleles at up to ``limit`` of the family's common autosomal
+    SNVs, for the contamination estimate: the sites with the smallest storage keys among those
+    whose gnomAD frequency lies within the estimate's bounds, sampled as
+    ``fetch_genotype_site_sample`` samples its sites.
+
+    The frequency is the highest of the row's own transcripts, in the annotation it was imported
+    with, so another family's import never moves it. A call with a GQ below
+    ``MIN_GENOTYPE_QUALITY`` or without the depths of its two alleles is left out."""
+    if not context.assembly_name:
+        return []
+    sampled, params = _sampled_site_rows(
+        context,
+        context.assembly_name,
+        scope="autosomes",
+        limit=limit,
+        source=source,
+        conditions=(
+            f"{_ALT_FREQUENCY} > %(min_alt_frequency)s",
+            f"{_ALT_FREQUENCY} < %(max_alt_frequency)s",
+        ),
+    )
+    params |= {"min_alt_frequency": MIN_ALT_FREQUENCY, "max_alt_frequency": MAX_ALT_FREQUENCY}
+    query = f"""
+        SELECT e.calls.sampleId, e.calls.gt, e.calls.gq, e.calls.ad, {_ALT_FREQUENCY}
+        {sampled}
+        ORDER BY e.key, e.source, e.project_guid
+        LIMIT 1 BY e.key
+    """
+    rows = await _execute_clickhouse(query, params)
+    return await asyncio.to_thread(_site_depths, rows)
+
+
+def _site_depths(rows: Sequence[Sequence[Any]]) -> list[SampleSiteDepths]:
+    return [
+        SampleSiteDepths(str(sample), str(gt), int(ad[0]), int(ad[1]), float(alt_frequency))
+        for samples, gts, gqs, ads, alt_frequency in rows
+        for sample, gt, gq, ad in zip(samples, gts, gqs, ads)
+        if len(ad) == 2 and None not in ad and not _below_genotype_quality(gq)
+    ]
+
+
+def _sampled_site_rows(
+    context: FamilyMetadataContext,
+    assembly_name: str,
+    *,
+    scope: GenotypeSampleScope,
+    limit: int,
+    source: str | None,
+    conditions: Sequence[str] = (),
+) -> tuple[str, dict[str, Any]]:
+    """The ``FROM`` and ``WHERE`` of the rows of ``fetch_genotype_site_sample``'s sample, of the
+    sites that also meet ``conditions``, and their parameters (``sample_limit`` among them)."""
+    if source and context.scope.unnamed_among:
+        context = replace(context, scope=replace(context.scope, unnamed_among=()))
+    filters = SmallVariantQueryFilters(page=1, page_size=1, source=source)
+    where_clauses, params = _small_query_filter_parts(context, filters)
+    first, last = _GENOTYPE_SAMPLE_RANKS[scope]
+    where_clauses.append("e.xpos BETWEEN %(sample_xpos_start)s AND %(sample_xpos_end)s")
+    # A single base for a single base: no indel, no MNV and no spanning deletion (``*``).
+    where_clauses.append("length(e.ref) = 1 AND length(e.alt) = 1 AND e.alt != '*'")
+    where_clauses.extend(conditions)
+    params["sample_xpos_start"] = _xpos(first, 0)
+    params["sample_xpos_end"] = _xpos(last, _XPOS_LAST_POSITION)
+    if scope == "chrX":
+        hemizygous = _small_hemizygous_position_condition(
+            assembly_name, prefix="sample_hemizygous", params=params
+        )
+        if hemizygous:
+            where_clauses.append(hemizygous)
+    params["sample_limit"] = max(int(limit), 0)
+    entries_table = _small_table_name(assembly_name, "entries")
+    where = " AND ".join(where_clauses)
+    sampled = f"""
         FROM {entries_table} AS e
         WHERE {where}
           -- The sample's largest key, found from the keys alone: only the sample's rows
@@ -166,16 +242,8 @@ async def fetch_genotype_site_sample(
                   LIMIT %(sample_limit)s
               )
           )
-        -- The smallest keys are the sample. source and project_guid order the copies of
-        -- one variant, so the copy kept below is the same on every run.
-        ORDER BY e.key, e.source, e.project_guid
-        LIMIT %(sample_limit)s
     """
-    params["sample_limit"] = max(int(limit), 0)
-    rows = await _execute_clickhouse(query, params)
-    # Up to 90,000 rows, each with every sample's genotype: read in a worker thread, off the
-    # event loop.
-    return await asyncio.to_thread(_genotype_site_rows, rows, per_sample=per_sample)
+    return sampled, params
 
 
 def _genotype_site_rows(

@@ -271,6 +271,8 @@ export interface SignedSampleQc {
   applicationLabel: string;
   /** Every check, each labelled by what it checked, in the order the Sample QC page lists them. */
   checks: SignedQcCheck[];
+  /** Each sample's contamination estimate, which no check judges, as the page worded it. */
+  contamination: { sampleId: string; message: string }[];
   notes: string[];
 }
 
@@ -300,6 +302,7 @@ const sampleQc = (qc: SnapshotSampleQc): SignedSampleQc => ({
       ? [{ label: 'cfDNA category distribution', status: qc.category_qc_check.status, message: qc.category_qc_check.message }]
       : []),
   ],
+  contamination: qc.contamination.map(({ sample_id: sampleId, message }) => ({ sampleId, message })),
   notes: qc.notes,
 });
 

@@ -173,6 +173,7 @@ const SIGNED_SNAPSHOT = {
     fetal_sex_check: null,
     genotype_source: "clair3",
     paternity_check: null,
+    contamination: [],
     mendelian_checks: [
       {
         child: "PROBAND",
@@ -1262,6 +1263,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     fetal_sex_check: null,
     genotype_source: "clair3",
     paternity_check: null,
+    contamination: [],
     mendelian_checks: [
       {
         child: "PROBAND",

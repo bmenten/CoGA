@@ -132,6 +132,7 @@ describe('FamilySampleQcPage', () => {
           message: 'Parents look third-degree — possible consanguinity.',
         },
       ],
+      contamination: [],
       mendelian_checks: [
         {
           child: 'CHILD',
@@ -201,6 +202,7 @@ describe('FamilySampleQcPage', () => {
             notes: [],
             sex_checks: [],
             relatedness_checks: [],
+            contamination: [],
             mendelian_checks: [],
           },
         });
@@ -244,6 +246,7 @@ describe('FamilySampleQcPage', () => {
         },
       ],
       relatedness_checks: [],
+      contamination: [],
       mendelian_checks: [],
     });
 
@@ -257,6 +260,47 @@ describe('FamilySampleQcPage', () => {
     );
     expect(container.querySelector('.qc-genotype-sex--match')?.textContent).toBe('male ✓');
     expect(pedigreeTooltip(container, 'CHILD')).toBe('Sex male (matches record)');
+  });
+
+  it('shows each contamination estimate without a verdict, and leaves it out of the status', async () => {
+    const report = {
+      family_id: 'FAM1',
+      overall_status: 'pass',
+      application: 'wgs',
+      application_label: 'Family with parents',
+      application_summary: 'Full pedigree QC on the SNV call set.',
+      genotype_source: 'clair3',
+      paternity_check: null,
+      autosomal_sites: 90000,
+      notes: [],
+      sex_checks: [
+        { sample_id: 'CHILD', recorded_sex: 'male', inferred_sex: 'male', x_het_rate: 0.01, x_sites: 500, status: 'pass', message: 'Genotype sex matches the record.' },
+      ],
+      relatedness_checks: [],
+      mendelian_checks: [],
+      contamination: [
+        { sample_id: 'CHILD', estimate: 0.1234, sites: 9876, message: 'About 12.3% of the DNA is estimated.' },
+        { sample_id: 'MOTHER', estimate: null, sites: 120, message: 'Contamination not estimated: 120 sites.' },
+      ],
+    };
+    mockApi(report);
+    const { unmount } = renderPage();
+
+    expect(await screen.findByRole('columnheader', { name: 'Contamination (estimate)' })).toBeInTheDocument();
+    const child = memberRow('CHILD');
+    expect(within(child).getByText('12.3%')).toHaveTextContent('12.3% (9,876 sites)');
+    expect(within(memberRow('MOTHER')).getByText('not estimated')).toHaveTextContent('(120 sites)');
+    // A tenth of foreign DNA, and still the checks' own verdict.
+    expect(within(child).getByText('Pass')).toBeInTheDocument();
+    expect(screen.getByText(/no check judges it, and the sample status leaves it out/)).toHaveTextContent(
+      'A low estimate does not rule contamination out',
+    );
+    unmount();
+
+    mockApi({ ...report, contamination: [] });
+    renderPage();
+    expect(await screen.findByRole('columnheader', { name: 'Mendelian errors' })).toBeInTheDocument();
+    expect(screen.queryByText(/Contamination/)).not.toBeInTheDocument();
   });
 
   // The exploratory ancestry PCA is Sample QC's last section, marked as such, read for the
@@ -274,6 +318,7 @@ describe('FamilySampleQcPage', () => {
       notes: [],
       sex_checks: [],
       relatedness_checks: [],
+      contamination: [],
       mendelian_checks: [],
     });
 
@@ -327,6 +372,7 @@ describe('FamilySampleQcPage', () => {
         notes: [],
         sex_checks: [],
         relatedness_checks: [],
+        contamination: [],
         mendelian_checks: [],
       },
       {
@@ -468,6 +514,7 @@ describe('FamilySampleQcPage', () => {
             message: 'Relationship matches the pedigree.',
           },
         ],
+        contamination: [],
         mendelian_checks: [],
       },
       {
@@ -557,6 +604,7 @@ describe('FamilySampleQcPage', () => {
           readCheck('EMB1', 'unknown', 'female', 'pass', embryoUnrecorded),
         ],
         relatedness_checks: [],
+        contamination: [],
         mendelian_checks: [],
       },
       {
@@ -648,6 +696,7 @@ describe('FamilySampleQcPage', () => {
         passingSex('CHILD', 'male'),
       ],
       relatedness_checks: [parentChild('FATHER'), parentChild('MOTHER')],
+      contamination: [],
       mendelian_checks: [
         {
           child: 'CHILD',
@@ -723,6 +772,7 @@ describe('FamilySampleQcPage', () => {
           },
         ],
         relatedness_checks: [],
+        contamination: [],
         mendelian_checks: [],
         paternity_check: {
           father: 'FATHER',
@@ -803,6 +853,7 @@ describe('FamilySampleQcPage', () => {
       notes: [],
       sex_checks: [],
       relatedness_checks: [],
+      contamination: [],
       mendelian_checks: [],
     };
 

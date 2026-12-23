@@ -5313,6 +5313,17 @@ export interface SampleIntegrityCategoryQcOut {
   message: string;
 }
 
+/**
+ * A sample's estimated share of someone else's DNA (0–1), which no check judges; None with
+ * too few sites.
+ */
+export interface SampleIntegrityContaminationOut {
+  sample_id: string;
+  estimate: number | null;
+  sites: number;
+  message: string;
+}
+
 /** NIPT fetal sex from paternal X transmission (cfDNA). */
 export interface SampleIntegrityFetalSexCheckOut {
   inferred_sex: string;
@@ -5387,6 +5398,7 @@ export interface SampleIntegrityQcOut {
   paternity_check: SampleIntegrityPaternityCheckOut | null;
   fetal_sex_check: SampleIntegrityFetalSexCheckOut | null;
   category_qc_check: SampleIntegrityCategoryQcOut | null;
+  contamination: SampleIntegrityContaminationOut[];
   autosomal_sites: number;
   notes: string[];
 }
@@ -5959,6 +5971,17 @@ export interface SnapshotCompoundHetPair {
   tags: string[];
   note: string | null;
   phase_status: string | null;
+}
+
+/**
+ * A sample's estimated share of someone else's DNA, which no check judges
+ * (``services/contamination_estimate.py``).
+ */
+export interface SnapshotContaminationEstimate {
+  sample_id: string;
+  estimate: number | null;
+  sites: number;
+  message: string;
 }
 
 /**
@@ -6951,6 +6974,7 @@ export interface SnapshotSampleQc {
   paternity_check: SnapshotPaternityCheck | null;
   fetal_sex_check: SnapshotFetalSexCheck | null;
   category_qc_check: SnapshotNiptCategoryQc | null;
+  contamination: SnapshotContaminationEstimate[];
   autosomal_sites: number;
   notes: string[];
 }
