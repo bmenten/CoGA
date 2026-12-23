@@ -10,6 +10,7 @@
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { accessToken } from '../../test/accessToken';
 import api from '../api';
 import { getAuthToken, persistSession } from '../auth';
 import {
@@ -44,8 +45,11 @@ const MICROSOFT = {
   api_scope: 'api://coga-application/access_as_user',
 };
 const ACCOUNT = { homeAccountId: 'home', username: 'a.colleague@example.org' };
-const held = ['held', 'access'].join('-');
-const renewed = ['renewed', 'access'].join('-');
+const [ANALYST, COLLEAGUE] = ['analyst-object-id', 'colleague-object-id'];
+const HOUR = 60 * 60 * 1000;
+const NOW = Date.parse('2026-12-23T09:00:00Z');
+const held = accessToken(ANALYST, NOW);
+const renewed = accessToken(ANALYST, NOW + HOUR);
 
 // What the API saw: each request's path and Authorization header.
 let requests: Array<{ url: string | undefined; authorization: unknown }> = [];
@@ -140,6 +144,36 @@ describe('the API client', () => {
       { url: '/families', authorization: `Bearer ${renewed}` },
     ]);
     expect(getAuthToken()).toBe(renewed);
+  });
+
+  it.each([
+    // A tab left open with the account of an earlier session, after another one signed in elsewhere.
+    ['of another account', accessToken(COLLEAGUE, NOW + HOUR)],
+    // The one the API refused after a logout on another computer: MSAL holds it until it expires.
+    ['issued before the session’s', accessToken(ANALYST, NOW - HOUR)],
+    ['it cannot read', ['no', 'claims'].join('-')],
+  ])('keeps the session’s token over one of MSAL’s %s', async (_which, other) => {
+    persistSession(held, 'a.colleague@example.org', 'viewer', 'microsoft');
+    msal.client.acquireTokenSilent.mockResolvedValue({ accessToken: other });
+
+    await api.get('/families');
+
+    expect(requests.at(-1)).toEqual({ url: '/families', authorization: `Bearer ${held}` });
+    expect(getAuthToken()).toBe(held);
+  });
+
+  it('sends no token when another account has signed in while MSAL was asked', async () => {
+    persistSession(held, 'a.colleague@example.org', 'viewer', 'microsoft');
+    const next = accessToken(COLLEAGUE, NOW + HOUR);
+    msal.client.acquireTokenSilent.mockImplementation(async () => {
+      persistSession(next, 'b.colleague@example.org', 'viewer', 'microsoft');
+      return { accessToken: renewed };
+    });
+
+    await api.get('/families');
+
+    expect(requests.at(-1)).toEqual({ url: '/families', authorization: undefined });
+    expect(getAuthToken()).toBe(next);
   });
 
   it('sends the token the session holds when MSAL has none to give', async () => {

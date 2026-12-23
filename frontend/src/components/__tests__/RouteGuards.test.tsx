@@ -4,11 +4,12 @@
 // sign-in page with the page they asked for in `next` (query and hash included), which the
 // sign-in page opens afterwards (REQ-UI-006, `LoginPage.test.tsx`). `SessionRedirect` sends
 // the root to the dashboard or to the sign-in page.
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import type { FC } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { useUnsavedWork } from '../../lib/unsavedWork';
 import RequireAdmin from '../RequireAdmin';
 import RequireAuth from '../RequireAuth';
 import SessionRedirect from '../SessionRedirect';
@@ -61,6 +62,16 @@ describe.each([
 
     expect(screen.getByText(`Login page ?${next}`)).toBeInTheDocument();
     expect(screen.queryByText('Protected page')).not.toBeInTheDocument();
+  });
+
+  it('keeps the page of an expired session while it holds unsaved work, when its address changes too', () => {
+    signIn('admin');
+    localStorage.setItem('token', '');
+    renderHook(() => useUnsavedWork(() => true));
+
+    renderGuarded(Guard, requested, protectedPath);
+
+    expect(screen.getByText('Protected page')).toBeInTheDocument();
   });
 });
 

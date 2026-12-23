@@ -6,6 +6,7 @@ import PedUploadForm from './PedUploadForm';
 import { isAdmin } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { useProjectSummaries } from '../../lib/reference';
+import { useUnsavedWork } from '../../lib/unsavedWork';
 import { MONOGENIC_NIPT_ANALYSIS_TYPE } from '../families/niptClassification';
 import type { PedUploadResult } from '../../lib/apiSchema.generated';
 import {
@@ -58,6 +59,9 @@ const FamilyIntakePanel: React.FC = () => {
   const projectOptions = useMemo(
     () => (projectCatalog ?? []).filter((project) => !project.read_only),
     [projectCatalog],
+  );
+  useUnsavedWork(
+    () => pedFile !== null || familyId.trim() !== '' || members.some((member) => member.sampleId.trim() !== ''),
   );
   const readerOnly = (projectCatalog ?? []).length > 0 && projectOptions.length === 0;
 

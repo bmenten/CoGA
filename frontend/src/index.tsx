@@ -1,13 +1,14 @@
 import React, { Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Routes, Route } from 'react-router';
+import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import Layout from './components/Layout';
 import RequireAuth from './components/RequireAuth';
 import RequireAdmin from './components/RequireAdmin';
 import SessionRedirect from './components/SessionRedirect';
 import PageState from './components/PageState';
-import { lazyPage } from './lib/lazyPage';
+import UnsavedWorkGuard from './components/UnsavedWorkGuard';
+import { lazyPage, tab } from './lib/lazyPage';
 import { createAppQueryClient } from './lib/queryClient';
 import './styles/theme.css';
 import './index.css';
@@ -157,230 +158,249 @@ const routeElement = (element: React.ReactElement) => (
   <Suspense fallback={<RouteFallback />}>{element}</Suspense>
 );
 
+// A data router: only one can ask before a page with unsaved work is left (UnsavedWorkGuard).
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route
+      element={
+        <>
+          <UnsavedWorkGuard />
+          <Layout />
+        </>
+      }
+      errorElement={
+        <PageState
+          kicker="Error"
+          title="CoGA could not be displayed"
+          message="The page hit an unexpected error. Reload it to try again."
+          action={<button onClick={() => tab.reload()}>Reload page</button>}
+          narrow
+        />
+      }
+    >
+      <Route
+        path="/"
+        element={
+          <SessionRedirect
+            authenticatedTo="/dashboard"
+            unauthenticatedTo="/login"
+          />
+        }
+      />
+      <Route path="/login" element={routeElement(<LoginPage />)} />
+      {/* The emergency administrator's password sign-in beside Microsoft sign-in. */}
+      <Route path="/login/emergency" element={routeElement(<LoginPage emergency />)} />
+      <Route path="/signup" element={routeElement(<SignupPage />)} />
+      <Route element={<RequireAuth />}>
+        <Route path="/dashboard" element={routeElement(<Dashboard />)} />
+        <Route
+          path="/family-builder"
+          element={routeElement(<FamilyBuilderPage />)}
+        />
+        <Route
+          path="/families/:familyId"
+          element={routeElement(<FamilyDetailPage />)}
+        />
+        <Route
+          path="/families/:familyId/genome"
+          element={routeElement(<GenomeOverviewPage />)}
+        />
+        <Route
+          path="/families/:familyId/chromosome/:chrom"
+          element={routeElement(<ChromosomeViewPage />)}
+        />
+        <Route
+          path="/families/:familyId/circos"
+          element={routeElement(<CircosPlotPage />)}
+        />
+        <Route
+          path="/families/:familyId/structural-variants"
+          element={routeElement(<FamilyStructuralVariantsPage />)}
+        />
+        <Route
+          path="/families/:familyId/small-variants"
+          element={routeElement(<FamilySmallVariantsPage />)}
+        />
+        <Route
+          path="/families/:familyId/roi-markers/:position"
+          element={routeElement(<FamilyRoiMarkersPage />)}
+        />
+        <Route
+          path="/families/:familyId/report"
+          element={routeElement(<FamilyReportPage />)}
+        />
+        <Route
+          path="/families/:familyId/qc"
+          element={routeElement(<FamilySampleQcPage />)}
+        />
+        <Route
+          path="/families/:familyId/variant-summary"
+          element={routeElement(<FamilyVariantSummaryPage />)}
+        />
+        <Route
+          path="/families/:familyId/repeat-expansions"
+          element={routeElement(<FamilyRepeatExpansionsPage />)}
+        />
+        <Route
+          path="/families/:familyId/paraphase"
+          element={routeElement(<FamilyParaphasePage />)}
+        />
+        <Route
+          path="/families/:familyId/gene-coverage"
+          element={routeElement(<FamilyGeneCoveragePage />)}
+        />
+        <Route
+          path="/families/:familyId/mitochondrial-dna"
+          element={routeElement(<FamilyMitoDNAAnalysisPage />)}
+        />
+        <Route
+          path="/families/:familyId/nipt"
+          element={routeElement(<FamilyNiptPage />)}
+        />
+        <Route
+          path="/families/:familyId/cnipt"
+          element={routeElement(<FamilyCniptPage />)}
+        />
+        <Route
+          path="/families/:familyId/nipt/report"
+          element={routeElement(<FamilyNiptReportPage />)}
+        />
+        <Route
+          path="/families/:familyId/nipt/coverage"
+          element={routeElement(<FamilyNiptCoveragePage />)}
+        />
+        <Route
+          path="/families/:familyId/igv"
+          element={routeElement(<FamilyIgvPage />)}
+        />
+        <Route path="/genes" element={routeElement(<GeneInfoPage />)} />
+        <Route path="/sign-out-queue" element={routeElement(<SignoutQueuePage />)} />
+        <Route path="/report-codes" element={routeElement(<ReportCodeLookupPage />)} />
+        <Route path="/reanalysis" element={routeElement(<ReanalysisPage />)} />
+        <Route
+          path="/report-codes/:code"
+          element={routeElement(<ReportCodeLookupPage />)}
+        />
+        <Route
+          path="/variant-explorer"
+          element={routeElement(<GlobalSmallVariantExplorerPage />)}
+        />
+        <Route path="/hpo" element={routeElement(<HpoTermsPage />)} />
+        <Route
+          path="/settings"
+          element={routeElement(<SettingsPage />)}
+        />
+        <Route
+          path="/new-features"
+          element={routeElement(<NewFeaturesPage />)}
+        />
+        <Route
+          path="/reference-data"
+          element={routeElement(<ReferenceCatalogPage />)}
+        />
+        <Route
+          path="/cnv-explorer"
+          element={routeElement(<ClinicalCnvExplorerPage />)}
+        />
+        <Route
+          path="/cnv-details/:cnvId"
+          element={routeElement(<CnvDetailsPage />)}
+        />
+        <Route
+          path="/panels"
+          element={routeElement(<GenePanelsPage />)}
+        />
+        <Route
+          path="/panels/:panelId"
+          element={routeElement(<GenePanelDetailPage />)}
+        />
+        <Route path="/docs" element={routeElement(<UserGuidePage />)} />
+        <Route path="/docs/reference/:slug" element={routeElement(<ReferenceDocPage />)} />
+        {/* A superuser's workspaces: the admin dashboard, with the configuration the analyses
+            read and package import. The server is the gate (get_current_superuser). */}
+        <Route element={<RequireAdmin superuser />}>
+          <Route
+            path="/admin"
+            element={routeElement(<AdminDashboardPage />)}
+          />
+          <Route
+            path="/package-import"
+            element={routeElement(<PackageImportPage />)}
+          />
+          <Route
+            path="/admin/variants/tags"
+            element={routeElement(<AdminVariantTagsPage />)}
+          />
+          <Route
+            path="/admin/variants/presets"
+            element={routeElement(<AdminPresetFiltersPage />)}
+          />
+          <Route
+            path="/admin/data/qc-thresholds"
+            element={routeElement(<AdminQcThresholdsPage />)}
+          />
+        </Route>
+        {/* The rest of the administration: an admin's alone (get_current_admin_user). */}
+        <Route element={<RequireAdmin />}>
+          <Route
+            path="/admin/reference/gene-reference"
+            element={routeElement(<GeneReferenceAdminPage />)}
+          />
+          <Route
+            path="/admin/reference/hpo"
+            element={routeElement(<HpoTerminologyAdminPage />)}
+          />
+          <Route
+            path="/admin/reference/monarch"
+            element={routeElement(<MonarchDataAdminPage />)}
+          />
+          <Route
+            path="/admin/reference/repeat-loci"
+            element={routeElement(<AdminRepeatLociPage />)}
+          />
+          <Route
+            path="/admin/variants/nipt-artifacts"
+            element={routeElement(<AdminNiptArtifactsPage />)}
+          />
+          <Route
+            path="/admin/access/users"
+            element={routeElement(<UserListPage />)}
+          />
+          <Route
+            path="/admin/access/projects"
+            element={routeElement(<ProjectsPage />)}
+          />
+          <Route
+            path="/admin/data/families"
+            element={routeElement(<DataManagementPage />)}
+          />
+          <Route
+            path="/admin/operations/clickhouse"
+            element={routeElement(<AdminClickhouseManagementPage />)}
+          />
+          <Route
+            path="/admin/monitoring/audit-logs"
+            element={routeElement(<AdminAuditLogsPage />)}
+          />
+          <Route
+            path="/admin/data/family-statuses"
+            element={routeElement(<AdminFamilyStatusesPage />)}
+          />
+          <Route
+            path="/upload-data"
+            element={routeElement(<SampleUpload />)}
+          />
+        </Route>
+        <Route path="*" element={routeElement(<NotFound />)} />
+      </Route>
+    </Route>,
+  ),
+);
+
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route
-              path="/"
-              element={
-                <SessionRedirect
-                  authenticatedTo="/dashboard"
-                  unauthenticatedTo="/login"
-                />
-              }
-            />
-            <Route path="/login" element={routeElement(<LoginPage />)} />
-            {/* The emergency administrator's password sign-in beside Microsoft sign-in. */}
-            <Route path="/login/emergency" element={routeElement(<LoginPage emergency />)} />
-            <Route path="/signup" element={routeElement(<SignupPage />)} />
-            <Route element={<RequireAuth />}>
-              <Route path="/dashboard" element={routeElement(<Dashboard />)} />
-              <Route
-                path="/family-builder"
-                element={routeElement(<FamilyBuilderPage />)}
-              />
-              <Route
-                path="/families/:familyId"
-                element={routeElement(<FamilyDetailPage />)}
-              />
-              <Route
-                path="/families/:familyId/genome"
-                element={routeElement(<GenomeOverviewPage />)}
-              />
-              <Route
-                path="/families/:familyId/chromosome/:chrom"
-                element={routeElement(<ChromosomeViewPage />)}
-              />
-              <Route
-                path="/families/:familyId/circos"
-                element={routeElement(<CircosPlotPage />)}
-              />
-              <Route
-                path="/families/:familyId/structural-variants"
-                element={routeElement(<FamilyStructuralVariantsPage />)}
-              />
-              <Route
-                path="/families/:familyId/small-variants"
-                element={routeElement(<FamilySmallVariantsPage />)}
-              />
-              <Route
-                path="/families/:familyId/roi-markers/:position"
-                element={routeElement(<FamilyRoiMarkersPage />)}
-              />
-              <Route
-                path="/families/:familyId/report"
-                element={routeElement(<FamilyReportPage />)}
-              />
-              <Route
-                path="/families/:familyId/qc"
-                element={routeElement(<FamilySampleQcPage />)}
-              />
-              <Route
-                path="/families/:familyId/variant-summary"
-                element={routeElement(<FamilyVariantSummaryPage />)}
-              />
-              <Route
-                path="/families/:familyId/repeat-expansions"
-                element={routeElement(<FamilyRepeatExpansionsPage />)}
-              />
-              <Route
-                path="/families/:familyId/paraphase"
-                element={routeElement(<FamilyParaphasePage />)}
-              />
-              <Route
-                path="/families/:familyId/gene-coverage"
-                element={routeElement(<FamilyGeneCoveragePage />)}
-              />
-              <Route
-                path="/families/:familyId/mitochondrial-dna"
-                element={routeElement(<FamilyMitoDNAAnalysisPage />)}
-              />
-              <Route
-                path="/families/:familyId/nipt"
-                element={routeElement(<FamilyNiptPage />)}
-              />
-              <Route
-                path="/families/:familyId/cnipt"
-                element={routeElement(<FamilyCniptPage />)}
-              />
-              <Route
-                path="/families/:familyId/nipt/report"
-                element={routeElement(<FamilyNiptReportPage />)}
-              />
-              <Route
-                path="/families/:familyId/nipt/coverage"
-                element={routeElement(<FamilyNiptCoveragePage />)}
-              />
-              <Route
-                path="/families/:familyId/igv"
-                element={routeElement(<FamilyIgvPage />)}
-              />
-              <Route path="/genes" element={routeElement(<GeneInfoPage />)} />
-              <Route path="/sign-out-queue" element={routeElement(<SignoutQueuePage />)} />
-              <Route path="/report-codes" element={routeElement(<ReportCodeLookupPage />)} />
-              <Route path="/reanalysis" element={routeElement(<ReanalysisPage />)} />
-              <Route
-                path="/report-codes/:code"
-                element={routeElement(<ReportCodeLookupPage />)}
-              />
-              <Route
-                path="/variant-explorer"
-                element={routeElement(<GlobalSmallVariantExplorerPage />)}
-              />
-              <Route path="/hpo" element={routeElement(<HpoTermsPage />)} />
-              <Route
-                path="/settings"
-                element={routeElement(<SettingsPage />)}
-              />
-              <Route
-                path="/new-features"
-                element={routeElement(<NewFeaturesPage />)}
-              />
-              <Route
-                path="/reference-data"
-                element={routeElement(<ReferenceCatalogPage />)}
-              />
-              <Route
-                path="/cnv-explorer"
-                element={routeElement(<ClinicalCnvExplorerPage />)}
-              />
-              <Route
-                path="/cnv-details/:cnvId"
-                element={routeElement(<CnvDetailsPage />)}
-              />
-              <Route
-                path="/panels"
-                element={routeElement(<GenePanelsPage />)}
-              />
-              <Route
-                path="/panels/:panelId"
-                element={routeElement(<GenePanelDetailPage />)}
-              />
-              <Route path="/docs" element={routeElement(<UserGuidePage />)} />
-              <Route path="/docs/reference/:slug" element={routeElement(<ReferenceDocPage />)} />
-              {/* A superuser's workspaces: the admin dashboard, with the configuration the analyses
-                  read and package import. The server is the gate (get_current_superuser). */}
-              <Route element={<RequireAdmin superuser />}>
-                <Route
-                  path="/admin"
-                  element={routeElement(<AdminDashboardPage />)}
-                />
-                <Route
-                  path="/package-import"
-                  element={routeElement(<PackageImportPage />)}
-                />
-                <Route
-                  path="/admin/variants/tags"
-                  element={routeElement(<AdminVariantTagsPage />)}
-                />
-                <Route
-                  path="/admin/variants/presets"
-                  element={routeElement(<AdminPresetFiltersPage />)}
-                />
-                <Route
-                  path="/admin/data/qc-thresholds"
-                  element={routeElement(<AdminQcThresholdsPage />)}
-                />
-              </Route>
-              {/* The rest of the administration: an admin's alone (get_current_admin_user). */}
-              <Route element={<RequireAdmin />}>
-                <Route
-                  path="/admin/reference/gene-reference"
-                  element={routeElement(<GeneReferenceAdminPage />)}
-                />
-                <Route
-                  path="/admin/reference/hpo"
-                  element={routeElement(<HpoTerminologyAdminPage />)}
-                />
-                <Route
-                  path="/admin/reference/monarch"
-                  element={routeElement(<MonarchDataAdminPage />)}
-                />
-                <Route
-                  path="/admin/reference/repeat-loci"
-                  element={routeElement(<AdminRepeatLociPage />)}
-                />
-                <Route
-                  path="/admin/variants/nipt-artifacts"
-                  element={routeElement(<AdminNiptArtifactsPage />)}
-                />
-                <Route
-                  path="/admin/access/users"
-                  element={routeElement(<UserListPage />)}
-                />
-                <Route
-                  path="/admin/access/projects"
-                  element={routeElement(<ProjectsPage />)}
-                />
-                <Route
-                  path="/admin/data/families"
-                  element={routeElement(<DataManagementPage />)}
-                />
-                <Route
-                  path="/admin/operations/clickhouse"
-                  element={routeElement(<AdminClickhouseManagementPage />)}
-                />
-                <Route
-                  path="/admin/monitoring/audit-logs"
-                  element={routeElement(<AdminAuditLogsPage />)}
-                />
-                <Route
-                  path="/admin/data/family-statuses"
-                  element={routeElement(<AdminFamilyStatusesPage />)}
-                />
-                <Route
-                  path="/upload-data"
-                  element={routeElement(<SampleUpload />)}
-                />
-              </Route>
-              <Route path="*" element={routeElement(<NotFound />)} />
-            </Route>
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   </React.StrictMode>
 );

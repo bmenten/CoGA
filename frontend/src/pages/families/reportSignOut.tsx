@@ -35,6 +35,7 @@ import {
 import UnfinishedReviewList from './UnfinishedReviewList';
 import { describeSignedDrift, describeSignedStructuralDrift } from './signedDriftWording';
 import AmendmentDialog, { type AmendedVersion } from './AmendmentDialog';
+import SignOutFailure from './SignOutFailure';
 import IndicationsConfirmationDialog, { type ConfirmedIndication } from './IndicationsConfirmationDialog';
 
 /** What a page that signs a family out holds of the sign-out (`useReportSignOut`). */
@@ -531,11 +532,12 @@ const SignOutGateDialog: React.FC<{
   familyId: string;
   analysis: string | null;
   reason: string;
+  error: string | null;
   isPending: boolean;
   onReasonChange: (value: string) => void;
   onClose: () => void;
   onSubmit: () => void;
-}> = ({ gate, familyId, analysis, reason, isPending, onReasonChange, onClose, onSubmit }) => {
+}> = ({ gate, familyId, analysis, reason, error, isPending, onReasonChange, onClose, onSubmit }) => {
   const copy = GATE_DIALOG_COPY[gate.kind];
   return (
     <ModalDialog
@@ -566,6 +568,7 @@ const SignOutGateDialog: React.FC<{
         value={reason}
         onChange={(event) => onReasonChange(event.target.value)}
       />
+      <SignOutFailure error={error} />
       <div className="inline-actions modal-actions">
         <button type="button" className="form-button" onClick={onClose}>
           Cancel
@@ -686,8 +689,8 @@ export const useReportSignOut = (
       const response = (
         error as { response?: { status?: number; data?: { detail?: unknown } } }
       ).response;
+      // A gate the sign-out was made from stays open with its reason, and says what failed.
       if (response?.status !== 409) {
-        setActiveGate(null);
         setSignOutError(apiErrorMessage(error, 'The report could not be signed out'));
         return;
       }
@@ -696,7 +699,6 @@ export const useReportSignOut = (
         detail && typeof detail === 'object' ? (detail as { gate?: string }).gate : undefined;
       const parsed = parseGateRefusal(gate, detail, vars);
       if ('error' in parsed) {
-        setActiveGate(null);
         setSignOutError(parsed.error);
         return;
       }
@@ -729,6 +731,7 @@ export const useReportSignOut = (
   const closeGate = () => {
     setActiveGate(null);
     setGateReason('');
+    setSignOutError(null);
   };
 
   const gateDialog = (gate: ActiveSignOutGate, signedFamilyId: string) => {
@@ -739,6 +742,7 @@ export const useReportSignOut = (
             indications={gate.indications}
             message={gate.message}
             changed={gate.changed}
+            error={signOutError}
             canConfirm={Boolean(gate.fingerprint)}
             isPending={signOut.isPending}
             onClose={closeGate}
@@ -751,6 +755,7 @@ export const useReportSignOut = (
             amends={gate.amends}
             message={gate.message}
             changed={gate.changed}
+            error={signOutError}
             isPending={signOut.isPending}
             onClose={closeGate}
             onConfirm={(amendment) => void attemptSignOut({ ...gate.vars, amendment })}
@@ -764,6 +769,7 @@ export const useReportSignOut = (
             familyId={signedFamilyId}
             analysis={recordAnalysis}
             reason={gateReason}
+            error={signOutError}
             isPending={signOut.isPending}
             onReasonChange={setGateReason}
             onClose={closeGate}
@@ -776,7 +782,7 @@ export const useReportSignOut = (
   return {
     signOut: handleSignOut,
     isPending: signOut.isPending,
-    error: signOutError,
+    error: activeGate ? null : signOutError,
     dialogs: activeGate && familyId ? gateDialog(activeGate, familyId) : null,
   };
 };

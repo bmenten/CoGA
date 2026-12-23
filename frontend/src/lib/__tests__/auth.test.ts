@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { inAnotherTab } from '../../test/otherTab';
 import {
   clearSession,
+  expireSession,
   getAuthToken,
   getSessionSignIn,
   getStoredRole,
@@ -9,9 +10,11 @@ import {
   isAdmin,
   isAuthenticated,
   onSessionEndedElsewhere,
+  onSignedInAgainElsewhere,
   persistSession,
   updateSessionToken,
 } from '../auth';
+import { storage } from '../storage';
 
 describe('auth storage helpers', () => {
   beforeEach(() => {
@@ -26,6 +29,13 @@ describe('auth storage helpers', () => {
     expect(getStoredRole()).toBe('admin');
     expect(isAuthenticated()).toBe(true);
     expect(isAdmin()).toBe(true);
+  });
+
+  it('writes the token last, when the tabs it reaches know whose it is', () => {
+    const setItem = vi.spyOn(storage, 'setItem');
+    persistSession(['session', 'access'].join('-'), 'user@example.com', 'viewer');
+    expect(setItem.mock.calls.map(([key]) => key)).toEqual(['username', 'role', 'sign_in', 'token']);
+    setItem.mockRestore();
   });
 
   it('clears session state and ignores invalid roles', () => {
@@ -126,6 +136,7 @@ describe('a session shared by the tabs of a browser', () => {
 
     window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: token, newValue: null }));
     expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(onEnded).toHaveBeenLastCalledWith('ended');
     // Another tab cleared the storage.
     window.dispatchEvent(new StorageEvent('storage', { key: null }));
     expect(onEnded).toHaveBeenCalledTimes(2);
@@ -133,6 +144,30 @@ describe('a session shared by the tabs of a browser', () => {
     stop();
     window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: token, newValue: null }));
     expect(onEnded).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells an expired session from an ended one, and says when a sign-in follows it', () => {
+    const token = ['session', 'access'].join('-');
+    persistSession(token, 'user@example.com', 'viewer');
+    const onEnded = vi.fn();
+    const onSignedIn = vi.fn();
+    const stops = [onSessionEndedElsewhere(onEnded), onSignedInAgainElsewhere(onSignedIn)];
+
+    inAnotherTab(expireSession);
+    // No session, but its account: a sign-in of another one is told from a sign-in of this one.
+    expect(isAuthenticated()).toBe(false);
+    expect(getAuthToken()).toBeNull();
+    expect(getStoredUsername()).toBe('user@example.com');
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith('expired');
+
+    inAnotherTab(() => persistSession(token, 'user@example.com', 'viewer'));
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+    expect(onEnded).toHaveBeenCalledTimes(1);
+
+    inAnotherTab(expireSession);
+    inAnotherTab(() => persistSession(token, 'colleague@example.com', 'viewer'));
+    expect(onEnded).toHaveBeenLastCalledWith('ended');
+    stops.forEach((stop) => stop());
   });
 
   // A sign-in of another account in another tab (on a sign-in page left open there from before

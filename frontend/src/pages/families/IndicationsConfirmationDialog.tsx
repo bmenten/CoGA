@@ -2,6 +2,7 @@ import React from 'react';
 import ModalDialog from '../../components/ModalDialog';
 import type { PgtIndicationOut } from '../../lib/apiSchema.generated';
 import { describeClearDonor, describePgtMembers, describeRoiSpan } from './signedPgtWording';
+import SignOutFailure from './SignOutFailure';
 
 /** An indication as the sign-out's confirmation lists it: what its embryo calls were made for
  * (`signout_indications.py`). */
@@ -23,11 +24,13 @@ const IndicationsConfirmationDialog: React.FC<{
   indications: readonly ConfirmedIndication[];
   message: string;
   changed: boolean;
+  /** Why the sign-out made with the confirmation failed; null when it did not. */
+  error: string | null;
   canConfirm: boolean;
   isPending: boolean;
   onClose: () => void;
   onConfirm: () => void;
-}> = ({ indications, message, changed, canConfirm, isPending, onClose, onConfirm }) => (
+}> = ({ indications, message, changed, error, canConfirm, isPending, onClose, onConfirm }) => (
   <ModalDialog
     label="Confirm the indications"
     className="modal-surface surface-card report-qc-ack-modal"
@@ -60,6 +63,7 @@ const IndicationsConfirmationDialog: React.FC<{
         );
       })}
     </ol>
+    <SignOutFailure error={error} />
     <div className="inline-actions modal-actions">
       <button type="button" className="form-button" onClick={onClose}>
         Cancel

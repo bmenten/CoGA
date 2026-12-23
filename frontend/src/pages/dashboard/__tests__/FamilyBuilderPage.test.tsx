@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../../../lib/api';
+import { asksBeforeUnload } from '../../../test/leavingPage';
 import { AUTH_STORAGE_KEYS } from '../../../lib/auth';
 import { storage } from '../../../lib/storage';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
@@ -195,6 +196,7 @@ describe('FamilyBuilderPage', () => {
     });
 
     await renderReadyPage();
+    expect(asksBeforeUnload()).toBe(false);
 
     fireEvent.change(screen.getByLabelText(/family id/i), {
       target: { value: 'FAM-100' },
@@ -202,6 +204,7 @@ describe('FamilyBuilderPage', () => {
     fireEvent.change(screen.getByLabelText(/sample id/i), {
       target: { value: 'PROB-1' },
     });
+    expect(asksBeforeUnload()).toBe(true);
     fireEvent.click(screen.getByLabelText(/^affected$/i));
     fireEvent.click(screen.getByLabelText(/^carrier$/i));
     fireEvent.change(screen.getByLabelText(/carrier type/i), {
@@ -242,6 +245,7 @@ describe('FamilyBuilderPage', () => {
     expect(screen.getByLabelText(/family id/i)).toHaveValue('');
     expect(screen.getAllByLabelText(/^sample id$/i).map((input) => (input as HTMLInputElement).value)).toEqual(['']);
     expect(probandBoxes()).toEqual([true]);
+    expect(asksBeforeUnload()).toBe(false);
   });
 
   it('submits explicit partner relationships from the manual builder', async () => {

@@ -18,6 +18,7 @@ import {
   type IndicationDraft,
 } from '../../lib/familyIndication';
 import { routePath } from '../../lib/routePath';
+import { useUnsavedWork } from '../../lib/unsavedWork';
 import { familyQueryKey } from '../../lib/useFamilyRecord';
 import { formatRegion } from './familyDetailHelpers';
 import IndicationEditForm from './IndicationEditForm';
@@ -63,6 +64,9 @@ export default function FamilyIndicationCard({
   const queryClient = useQueryClient();
   const { indications } = family;
   const [draft, setDraft] = useState<IndicationDraft | null>(null);
+  // The draft as it was opened: another one now is an edit.
+  const [opened, setOpened] = useState<IndicationDraft | null>(null);
+  useUnsavedWork(() => draft !== null && draft !== opened);
   const [firstConfirmed, setFirstConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
@@ -93,6 +97,7 @@ export default function FamilyIndicationCard({
   const edit = (next: IndicationDraft) => {
     setStatus(null);
     setFirstConfirmed(false);
+    setOpened(next);
     setDraft(next);
   };
 

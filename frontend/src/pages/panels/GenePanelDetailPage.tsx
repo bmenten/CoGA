@@ -14,6 +14,7 @@ import type {
 import type { GenePanelCreateResponse, GeneSymbolCheckOut } from '../../lib/apiSchema.generated';
 import { apiPath } from '../../lib/apiPath';
 import { formatDateTime } from '../../lib/format';
+import { useUnsavedWork } from '../../lib/unsavedWork';
 import { panelAppSelectionLabel } from './panelAppConfidence';
 
 // The region table's columns: the field each sorts and filters on, and its heading.
@@ -196,6 +197,9 @@ const GenePanelDetailPage: React.FC = () => {
   const foldedKeys = symbolsFoldedIntoIds([...keptGenes, ...additions], geneSymbols);
   const nextGenes = [...keptGenes, ...additions].filter((gene) => !foldedKeys.has(geneKey(gene)));
   const hasChanges = removals.length > 0 || additions.length > 0;
+  useUnsavedWork(
+    () => hasChanges || addInput.trim() !== '' || (listEditing && listText !== nextGenes.join(', ')),
+  );
 
   const refreshPanel = () =>
     Promise.all([

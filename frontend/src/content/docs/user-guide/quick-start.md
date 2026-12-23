@@ -10,6 +10,11 @@ sign-in also creates the account, and an administrator approves it. Where CoGA r
 choose **Sign up** on the sign-in page and fill in **Create account**. You can sign in once an
 administrator has activated the account and given you access to your projects.
 
+CoGA asks before you leave a page with changes you have not saved: a half-written classification,
+an edit of a family's members. If your session ends while a page holds such changes, the page stays:
+choose **Sign in in a new tab**, sign in with the same account, come back to the first tab and save.
+Any other page opens the sign-in page, and returns once you have signed in.
+
 **Logout** signs you out of CoGA, on every computer and in every browser where you are signed in:
 each of them asks you to sign in again. On a shared computer, then also choose **Sign out of
 Microsoft** (or of your organisation) on the sign-in page.

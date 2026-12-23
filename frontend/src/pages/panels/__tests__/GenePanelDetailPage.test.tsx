@@ -5,6 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GenePanelDetailPage from '../GenePanelDetailPage';
 import api from '../../../lib/api';
+import { asksBeforeUnload } from '../../../test/leavingPage';
 import { hasSuperuserRights } from '../../../lib/auth';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 
@@ -189,6 +190,7 @@ describe('GenePanelDetailPage', () => {
 
       // Listed, its row struck through, nothing saved.
       expect(within(changes()).getByText('Remove (1)')).toBeInTheDocument();
+      expect(asksBeforeUnload()).toBe(true);
       expect(within(screen.getByRole('list', { name: 'Genes to remove in version 3' })).getByText('BRCA1')).toBeInTheDocument();
       const regionsTable = screen.getByPlaceholderText('Filter gene').closest('table') as HTMLElement;
       expect(within(regionsTable).getByText('BRCA1').closest('tr')).toHaveClass('panel-gene-row--removed');
@@ -202,6 +204,7 @@ describe('GenePanelDetailPage', () => {
         expect(api.put).toHaveBeenCalledWith('/panels/1', { genes: ['BRCA2'], expected_version: 2 }),
       );
       expect(await screen.findByText('Panel updated to version 3: 1 of 1 genes')).toBeInTheDocument();
+      expect(asksBeforeUnload()).toBe(false);
       expect(screen.queryByRole('region', { name: /Changes for version/ })).not.toBeInTheDocument();
     });
 

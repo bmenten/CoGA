@@ -35,7 +35,7 @@ Example: an analyst opens the small variants of a family.
 4. **The router checks access.** Every protected endpoint requires the *dependency* `get_current_user` (a function that FastAPI runs before the endpoint). It checks the token and loads the user fresh from Postgres. Access is **project-scoped** (RBAC: *Role-Based Access Control*); [chapter 2](02-security-roles-permissions.md) explains how.
 5. **A service does the actual work.** Routers stay thin; the clinical logic is in `backend/app/services/`, for family variants e.g. in `clickhouse_family_variants.py`.
 6. **The service queries the right database.** Metadata comes from Postgres (through SQLAlchemy, asynchronously), variants from ClickHouse (through a direct client). All values are passed as parameters, never as text in the query (chapter 7).
-7. **The response goes back.** FastAPI converts the result to JSON, the middleware adds the security headers and the browser shows it. If the client gets a `401` (not signed in), it clears the session and returns to `/login`.
+7. **The response goes back.** FastAPI converts the result to JSON, the middleware adds the security headers and the browser shows it. If the client gets a `401` (not signed in), the session has ended: it empties the token and opens `/login`, unless the page holds unsaved work, which then stays open (chapter 5).
 
 **Where in the code:** `frontend/src/lib/api.ts` (API client and interceptors), `frontend/vite.config.mts` (development proxy), `backend/app/main.py` (app, middleware and routers), `backend/app/dependencies.py` (`get_current_user`). The same flow is described in `docs/application-scheme.md`, section *Runtime flow*.
 
@@ -73,9 +73,11 @@ The repository holds two application folders (`backend/`, `frontend/`), the docu
 
 Routing uses `react-router`. Only the sign-in pages (`/login` and `/login/emergency`) and `/signup` are public. All other screens sit behind the guard `RequireAuth`. The administration screens (among others `/admin/...`, with the projects under `/admin/access/projects`) also sit behind `RequireAdmin`; the administration dashboard `/admin` and the workspaces of a superuser (among others `/package-import`) behind `<RequireAdmin superuser />`, which also lets a superuser through. Those guards are a convenience, not security (chapter 2).
 
+A page may hold work that is not saved yet: a dialog with changed fields, an edit of the family members or an indication, a new family, or changes listed for a gene panel. Each such form reports it (`useUnsavedWork` in `lib/unsavedWork.ts`; every dialog that asks before it discards input does so through `useModalDialog`). The browser then asks for confirmation before the page is closed or reloaded, and CoGA before another page opens (`UnsavedWorkGuard`, which is why the router is a data router). A page that only changes its own query string asks nothing.
+
 There is no navigation bar. The main sections (*Projects*, *Variant explorer*, *Gene explorer*, *CNV explorer*, *Panels*, *Report codes*, for a superuser or administrator *Admin*, and *User guide*) are in a menu behind a small arrow on the right of the header bar. Below the header bar, a breadcrumb trail follows the route. On a family, the project the workspace works in sits between *Families* and the family; it leads to the dashboard with that project expanded. The trail also names the browser tab, the family first and then the page (*PROBAND · Small variants · CoGA*), so two families open side by side are told apart; a sign-in page is titled *CoGA* alone.
 
-**Where in the code:** the route tree in `frontend/src/index.tsx`; the menu in `frontend/src/components/HeaderMenu.tsx` and the breadcrumb trail in `Breadcrumbs.tsx`.
+**Where in the code:** the route tree in `frontend/src/index.tsx`; the menu in `frontend/src/components/HeaderMenu.tsx` and the breadcrumb trail in `Breadcrumbs.tsx`; the question before unsaved work is left in `frontend/src/components/UnsavedWorkGuard.tsx`.
 
 ## Configuration
 

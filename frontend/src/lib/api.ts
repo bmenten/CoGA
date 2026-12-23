@@ -1,5 +1,16 @@
-import axios from 'axios';
-import { clearSession, getAuthToken, getSessionSignIn, signInPath, updateSessionToken } from './auth';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
+import { renewsToken } from './accessToken';
+import {
+  expireSession,
+  getAuthToken,
+  getSessionSignIn,
+  getStoredUsername,
+  onSignedInAgainElsewhere,
+  SESSION_CLEARED,
+  signInPath,
+  updateSessionToken,
+} from './auth';
+import { hasUnsavedWork } from './unsavedWork';
 import { buildApiUnavailableMessage, isNetworkTransportError } from './errorMessage';
 
 const DEFAULT_API_BASE_URL = '/api';
@@ -83,13 +94,19 @@ export const sessionAccessToken = async (): Promise<string | null> => {
   }
   // Microsoft's access token lives about an hour: MSAL hands back the one it holds, or a
   // renewed one when that is about to expire.
+  const username = getStoredUsername();
   const { freshMicrosoftAccessToken } = await import('./microsoftSignIn');
   const fresh = await freshMicrosoftAccessToken();
-  if (fresh && fresh !== token) {
-    updateSessionToken(fresh);
-    return fresh;
+  // A sign-in in another tab may have replaced the session since. With another account's: what one
+  // user asked for is never sent as another. Or with a later token of the same one, after the API
+  // refused the token MSAL still holds for this tab.
+  if (getStoredUsername() !== username) return null;
+  const held = getAuthToken();
+  if (!fresh || !held || !renewsToken(fresh, held)) {
+    return held;
   }
-  return token;
+  updateSessionToken(fresh);
+  return fresh;
 };
 
 api.interceptors.request.use(async (config) => {
@@ -107,15 +124,23 @@ api.interceptors.request.use(async (config) => {
 
 type PageLocation = Pick<Location, 'pathname' | 'search' | 'hash' | 'replace'>;
 
+/** The event a page gets when its session ends while it holds unsaved work (`SessionEndedDialog`). */
+export const SESSION_ENDED_UNDER_WORK = 'coga:session-ended-under-work';
+
 /**
- * A session the API refused (401): cleared, and the user sent to sign in, which returns to the
- * page the session expired on, as a sign-in RequireAuth sends does, never the dashboard. Not
- * from a sign-in page (/login, /login/emergency): it shows the refusal itself.
+ * A session the API refused (401): ended in every tab, and the user sent to sign in, which returns
+ * to the page the session expired on, as a sign-in RequireAuth sends does, never the dashboard. Not
+ * from a sign-in page (/login, /login/emergency): it shows the refusal itself. Nor from a page that
+ * holds unsaved work: it stays, and asks the user to sign in in another tab and save.
  */
 export const endExpiredSession = (
   location: PageLocation | undefined = typeof window !== 'undefined' ? window.location : undefined,
 ): void => {
-  clearSession();
+  expireSession();
+  if (hasUnsavedWork()) {
+    window.dispatchEvent(new Event(SESSION_ENDED_UNDER_WORK));
+    return;
+  }
   if (location && !/^\/login(\/|$)/.test(location.pathname)) {
     location.replace(signInPath(`${location.pathname}${location.search}${location.hash}`));
   }
@@ -178,12 +203,49 @@ export const endServerSession = (
   return done;
 };
 
+/** Whether a refused request (401) ends the session there is now. One sent with a token that has
+ * been replaced since, or before a sign-in in another tab, does not. Without a session, a page kept
+ * for its unsaved work asks to sign in again at each save, not at each read it repeats. */
+const endsSession = ({ config }: { config?: InternalAxiosRequestConfig }): boolean => {
+  const token = getAuthToken();
+  if (token !== null) return config?.headers.Authorization === `Bearer ${token}`;
+  return !hasUnsavedWork() || config?.method !== 'get';
+};
+
+/** Whether the user goes on with the session a read was refused in: at once when there is one, else
+ * once they have signed in again in another tab. Not when the next sign-in there is of another
+ * account: what one user asked for is never sent as another. Nor once a logout has ended the
+ * session, and with it the page that asked. */
+const sessionGoesOn = (): Promise<boolean> => {
+  const username = getStoredUsername();
+  return new Promise((resolve) => {
+    if (getAuthToken()) {
+      resolve(true);
+      return;
+    }
+    const settle = (goesOn: boolean) => {
+      stop();
+      window.removeEventListener(SESSION_CLEARED, loggedOut);
+      resolve(goesOn);
+    };
+    const loggedOut = () => settle(false);
+    const stop = onSignedInAgainElsewhere(() => settle(getStoredUsername() === username));
+    window.addEventListener(SESSION_CLEARED, loggedOut);
+  });
+};
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     normalizeApiTransportError(error, api.defaults.baseURL);
     if (error?.response?.status === 401) {
-      endExpiredSession();
+      if (endsSession(error)) endExpiredSession();
+      // A page shows a failed read in place of what it held, the open dialog included. So a read
+      // refused under unsaved work waits for the sign-in the page asks for, and is sent again.
+      if (hasUnsavedWork() && error.config?.method === 'get' && (await sessionGoesOn())) {
+        error.config.headers.delete('Authorization');
+        return api.request(error.config);
+      }
     }
     return Promise.reject(error);
   }

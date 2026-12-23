@@ -126,6 +126,16 @@ describe('LoginPage with Microsoft sign-in', () => {
     ).toBeInTheDocument();
   });
 
+  it('forgets the account an ended session left in the tab, before a new sign-in starts', async () => {
+    serve();
+    render('/login?next=%2Ffamilies%2FFAM1');
+    await waitFor(() => expect(msal.client.clearCache).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with Microsoft' }));
+    await waitFor(() => expect(msal.client.loginRedirect).toHaveBeenCalledTimes(1));
+    expect(msal.client.clearCache).toHaveBeenCalledTimes(1);
+  });
+
   it('goes to Microsoft for CoGA’s API scope, and the page asked for stays in this tab', async () => {
     serve();
     render(`/login?next=${encodeURIComponent('/families/FAM1/qc?tab=sex')}`);

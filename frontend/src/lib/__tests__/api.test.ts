@@ -1,4 +1,5 @@
 import type { InternalAxiosRequestConfig } from 'axios';
+import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api, {
@@ -8,9 +9,12 @@ import api, {
   LOGOUT_WAITS_FOR_EVENTS_MS,
   normalizeApiTransportError,
   resolveApiUrl,
+  SESSION_ENDED_UNDER_WORK,
   shouldAttachStoredToken,
 } from '../api';
-import { getAuthToken, persistSession } from '../auth';
+import { inAnotherTab } from '../../test/otherTab';
+import { clearSession, expireSession, getAuthToken, persistSession } from '../auth';
+import { useUnsavedWork } from '../unsavedWork';
 
 describe('api auth header handling', () => {
   it('detects authorization headers regardless of casing', () => {
@@ -103,6 +107,13 @@ describe('a request through the API client', () => {
       throw Object.assign(new Error(`Request failed with status code ${status}`), { config, response: { status } });
     });
 
+  // The same account signs in again in another tab, and the reads that waited for it are answered.
+  const signInAgain = async (reads: Promise<{ data: unknown }>[]) => {
+    answers.mockImplementation(async (config) => ({ data: ['F1'], status: 200, config }) as never);
+    inAnotherTab(() => persistSession('next-token', 'analyst', 'viewer'));
+    expect((await Promise.all(reads)).map(({ data }) => data)).toEqual(reads.map(() => ['F1']));
+  };
+
   it("carries the session's token, and ends the session only when the API refuses it (401)", async () => {
     refusedWith(500);
     await expect(api.get('/families')).rejects.toMatchObject({ response: { status: 500 } });
@@ -112,6 +123,82 @@ describe('a request through the API client', () => {
     refusedWith(401);
     await expect(api.get('/families')).rejects.toMatchObject({ response: { status: 401 } });
     expect(getAuthToken()).toBeNull();
+  });
+
+  it('keeps a session that replaced the one a late refusal is of', async () => {
+    answers.mockImplementation(async (config) => {
+      // The user signed in again in another tab while the request was under way.
+      persistSession('next-token', 'analyst', 'viewer');
+      throw Object.assign(new Error('refused'), { config, response: { status: 401 } });
+    });
+    await expect(api.get('/families')).rejects.toMatchObject({ response: { status: 401 } });
+    expect(getAuthToken()).toBe('next-token');
+  });
+
+  it('asks a page kept for its unsaved work to sign in at a refused save, not at each refused read', async () => {
+    const asked = vi.fn();
+    window.addEventListener(SESSION_ENDED_UNDER_WORK, asked);
+    const { unmount } = renderHook(() => useUnsavedWork(() => true));
+    refusedWith(401);
+
+    const reads = [api.get('/families')];
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    // Without a session now: the page's repeated reads say nothing new, a save does.
+    reads.push(api.get('/families/F1'));
+    await vi.waitFor(() => expect(answers).toHaveBeenCalledTimes(2));
+    await expect(api.put('/families/F1', {})).rejects.toBeDefined();
+    expect(asked).toHaveBeenCalledTimes(2);
+
+    await signInAgain(reads);
+    unmount();
+    window.removeEventListener(SESSION_ENDED_UNDER_WORK, asked);
+  });
+
+  it('holds a read refused under unsaved work until its account signs in again, and sends it then, once', async () => {
+    const { unmount } = renderHook(() => useUnsavedWork(() => true));
+    refusedWith(401);
+    const read = api.get('/families', { params: { page: 2 } });
+    await vi.waitFor(() => expect(getAuthToken()).toBeNull());
+
+    await signInAgain([read]);
+    expect(answers).toHaveBeenCalledTimes(2);
+    expect(answers.mock.calls[1][0]).toMatchObject({ url: '/families', params: { page: 2 } });
+    expect(answers.mock.calls[1][0].headers.Authorization).toBe('Bearer next-token');
+    unmount();
+  });
+
+  it('gives up a read refused under unsaved work when another account signs in', async () => {
+    const { unmount } = renderHook(() => useUnsavedWork(() => true));
+    refusedWith(401);
+    const read = api.get('/families');
+    await vi.waitFor(() => expect(getAuthToken()).toBeNull());
+
+    inAnotherTab(() => persistSession('other-token', 'colleague', 'viewer'));
+
+    await expect(read).rejects.toMatchObject({ response: { status: 401 } });
+    expect(answers).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it('gives up a read that waited at a logout, whoever signs in after it', async () => {
+    const { unmount } = renderHook(() => useUnsavedWork(() => true));
+    refusedWith(401);
+    const given = vi.fn();
+    void api.get('/families').then(given, given);
+    await vi.waitFor(() => expect(getAuthToken()).toBeNull());
+
+    clearSession();
+    await vi.waitFor(() => expect(given).toHaveBeenCalledTimes(1));
+    expect(given.mock.calls[0][0]).toMatchObject({ response: { status: 401 } });
+
+    // The same account, or another, signs in, its session expires, and it signs in again.
+    for (const username of ['analyst', 'analyst', 'colleague', 'colleague']) {
+      inAnotherTab(() => persistSession(`${username}-token`, username, 'viewer'));
+      inAnotherTab(expireSession);
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(answers).toHaveBeenCalledTimes(1);
+    unmount();
   });
 
   it('says the API cannot be reached when a request gets no answer', async () => {

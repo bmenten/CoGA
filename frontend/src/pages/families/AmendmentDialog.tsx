@@ -4,6 +4,7 @@ import ModalDialog from '../../components/ModalDialog';
 import type { ReportAmendment } from '../../lib/apiSchema.generated';
 import { formatUtcMinute } from '../../lib/format';
 import { AMENDMENT_CATEGORIES, type AmendmentCategory } from './amendment';
+import SignOutFailure from './SignOutFailure';
 
 /** The signed version a new sign-out amends, as the refusal names it (`signout_amendment.py`). */
 export interface AmendedVersion {
@@ -23,10 +24,12 @@ const AmendmentDialog: React.FC<{
   message: string;
   /** Another version was signed since the dialog opened: `amends` is that one. */
   changed: boolean;
+  /** Why the sign-out made with the reason failed; null when it did not. */
+  error: string | null;
   isPending: boolean;
   onClose: () => void;
   onConfirm: (amendment: ReportAmendment) => void;
-}> = ({ amends, message, changed, isPending, onClose, onConfirm }) => {
+}> = ({ amends, message, changed, error, isPending, onClose, onConfirm }) => {
   const [category, setCategory] = useState<AmendmentCategory | null>(null);
   const [reason, setReason] = useState('');
   return (
@@ -79,6 +82,7 @@ const AmendmentDialog: React.FC<{
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
+      <SignOutFailure error={error} />
       <div className="inline-actions modal-actions">
         <button type="button" className="form-button" onClick={onClose}>
           Cancel
