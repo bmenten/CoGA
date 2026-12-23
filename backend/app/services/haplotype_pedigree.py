@@ -103,7 +103,7 @@ class Pedigree:
     """Minimal pedigree graph derived from family member + relationship rows."""
 
     roles: dict[str, str]
-    # child sample name -> {"father": name, "mother": name} (parents by role_a)
+    # child sample name -> {"father": name, "mother": name}
     parents_of: dict[str, dict[str, str]]
     # parent sample name -> set of child sample names
     children_of: dict[str, set[str]]
@@ -112,9 +112,8 @@ class Pedigree:
     # sample name -> the person it is (``same_individual.person_of``): two samples of one person
     # linked as the same individual name one person; a sample no link names is its own.
     person: dict[str, str] = field(default_factory=dict)
-    # The members whose recorded sex is male, and those whose is female.
+    # The members whose recorded sex is male.
     men: frozenset[str] = frozenset()
-    women: frozenset[str] = frozenset()
     # The two partners of each couple whose context marks them as related (``marks_related``).
     consanguineous: frozenset[frozenset[str]] = frozenset()
 
@@ -123,19 +122,10 @@ class Pedigree:
 
     def parent_role(self, name: str) -> ParentRole | None:
         """Whether a parent-child link names the person ``name`` is a sample of as the father or as the mother,
-        whatever the member's own role. One without a recorded sex whose link says ``parent`` alone is the other
-        of the two than the child's other parent is named. None where no link tells it, or where two differ."""
+        whatever the member's own role and sex. None of one who is no parent."""
         samples = self.samples_of(name)
-        links = [parents for parents in self.parents_of.values() if not samples.isdisjoint(parents.values())]
-        others: dict[ParentRole, ParentRole] = {"father": "mother", "mother": "father"}
-        told = {role for role in others if any(parents.get(role) in samples for parents in links)}
-        if samples.isdisjoint(self.men | self.women):
-            told |= {
-                role
-                for role, other in others.items()
-                if any(other in parents and parents.get("parent") in samples for parents in links)
-            }
-        return told.pop() if len(told) == 1 else None
+        roles: tuple[ParentRole, ParentRole] = ("father", "mother")
+        return next((role for role in roles if any(one.get(role) in samples for one in self.parents_of.values())), None)
 
     def neighbors(self, name: str) -> set[str]:
         """Every sample of the parents and the children of the person ``name`` is a sample of:
@@ -239,12 +229,13 @@ def build_pedigree(
 ) -> Pedigree:
     relationship_rows = list(relationship_rows)
     roles: dict[str, str] = {}
-    by_sex: dict[str, set[str]] = {"male": set(), "female": set(), "unknown": set()}
+    men: set[str] = set()
     for row in sample_rows:
         name = str(row.get("sample_id") or "")
         if name:
             roles[name] = _normalize_role(row.get("role"))
-            by_sex[normalize_sex(row.get("sex"))].add(name)
+            if normalize_sex(row.get("sex")) == "male":
+                men.add(name)
     parents_of: dict[str, dict[str, str]] = {}
     children_of: dict[str, set[str]] = {}
     relatives_of: dict[str, set[str]] = {}
@@ -261,9 +252,7 @@ def build_pedigree(
         child = str(rel.get("sample_id_b") or "")
         if not parent or not child or parent == child:
             continue
-        role_a = _normalize_role(rel.get("role_a"))
-        side = "father" if role_a == "father" else "mother" if role_a == "mother" else role_a or "parent"
-        parents_of.setdefault(child, {})[side] = parent
+        parents_of.setdefault(child, {})[rel["role_a"]] = parent
         children_of.setdefault(parent, set()).add(child)
     return Pedigree(
         roles=roles,
@@ -271,8 +260,7 @@ def build_pedigree(
         children_of=children_of,
         relatives_of=relatives_of,
         person=person_of(same_individual_pairs(relationship_rows)),
-        men=frozenset(by_sex["male"]),
-        women=frozenset(by_sex["female"]),
+        men=frozenset(men),
         consanguineous=frozenset(
             frozenset((str(rel.get("sample_id_a") or ""), str(rel.get("sample_id_b") or "")))
             for rel in relationship_rows
@@ -384,9 +372,8 @@ def core_parent_sides(pedigree: Pedigree) -> dict[str, ParentSide]:
     """Which parent of the core's children (:func:`identify_core`; a PGT family's embryos) each sample
     of its father and mother is. No other member is one: a grandparent's role is father or mother too.
 
-    Where the embryos name one parent by role, whoever else they are recorded under is the other one: a
-    parent whose link says neither father nor mother, or each of two people. No lane names their
-    homologs, but what is recorded of them counts in the calls."""
+    Where the embryos name one of the two and two people as the other, each of those is that other one. No
+    lane names their homologs, but what is recorded of them counts in the calls."""
     core = identify_core(pedigree)
     sides: dict[str, ParentSide] = {}
     if core.father:

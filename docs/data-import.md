@@ -862,7 +862,8 @@ family changes, so the import of the package that lists the sample clears it.
   already included (also when no member differs). It keeps a same-individual link of the family
   that joins a member of another analysis's package to one this package lists, also when the
   package does not name it: the link is no more this package's than the other's. The package's
-  link and the family's of one pair are one link, whatever made each. A link to a member the
+  link and the family's of one pair are one link, whatever made each; a parent whom one names as
+  the father and the other as the mother is refused. A link to a member the
   overwrite makes inactive is refused before anything is written
   (`package_same_individual_outside`): with another analysis held, a member the package lacks
   that only its own analysis's record listed (a member added by hand, whom no record lists,

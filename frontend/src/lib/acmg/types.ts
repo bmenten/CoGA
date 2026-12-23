@@ -162,11 +162,11 @@ export interface AcmgFamilyMemberCall {
 }
 
 // One parent → child link of the pedigree: a parent_child relationship of the family, with the
-// role it gives the parent: father, mother or the generic 'parent' (see pedigree.ts).
+// role it gives the parent (see pedigree.ts).
 export interface AcmgParentLink {
   childId: string;
   parentId: string;
-  role: 'father' | 'mother' | 'parent';
+  role: 'father' | 'mother';
 }
 
 // What the Sample QC says of one proband–parent pair (see pedigree.ts, parentageFromSampleQc):

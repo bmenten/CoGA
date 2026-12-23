@@ -55,14 +55,13 @@ def _context(
     affected: Collection[str],
     carrier_status: Mapping[str, str] | None = None,
     grandmother_of: str | None = None,
-    fathers_link: str = "father",
 ) -> FamilyMetadataContext:
     """The couple and their children, each with the two as parents, and with ``grandmother_of`` that
-    parent's mother, who is not in the phased file. ``fathers_link``: what his links call him."""
+    parent's mother, who is not in the phased file."""
     links: list[dict[str, Any]] = [
         {
             "relationship_type": "parent_child", "sample_id_a": parent, "sample_id_b": child,
-            "role_a": fathers_link if parent == "FATHER" else "mother",
+            "role_a": "father" if parent == "FATHER" else "mother",
         }
         for child in homologs
         if child not in ("FATHER", "MOTHER")
@@ -211,17 +210,6 @@ def test_an_affected_grandmother_who_is_not_read_holds_back_the_daughters_only_a
     )
     embryos = ["EMB_SON_M0", "EMB_SON_M1", "EMB_DAUGHTER_M0", "EMB_DAUGHTER_M1"]
     assert _calls(indication) == dict(zip(embryos, [UNAFFECTED, AT_RISK, *daughters], strict=True))
-
-
-@pytest.mark.parametrize("affected", [["FATHER", "SON"], ["SON", "DAUGHTER"]])
-def test_a_father_whose_link_does_not_say_so_is_no_unknown_donor(monkeypatch, affected: list[str]) -> None:
-    # No lane names his X, so what is recorded of him, or not, leaves every daughter open.
-    indication = _indication(
-        monkeypatch, "XLR", {**CHR_X, **SON_M1, **DAUGHTER_M1}, affected=affected,
-        carrier_status={"MOTHER": "carrier"}, fathers_link="parent",
-    )
-    embryos = ["EMB_SON_M0", "EMB_SON_M1", "EMB_DAUGHTER_M0", "EMB_DAUGHTER_M1"]
-    assert _calls(indication) == dict(zip(embryos, [UNAFFECTED, AT_RISK, WITHHELD, WITHHELD], strict=True))
 
 
 def test_the_analysis_and_the_haplotype_views_name_the_same_parents(monkeypatch) -> None:

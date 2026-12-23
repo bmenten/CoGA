@@ -47,7 +47,7 @@ from .small_variant_gene_keys import _small_record_sort_key
 from .small_variant_inheritance_pairs import (
     _compound_het_genes,
     _compound_het_pairs,
-    _de_novo_parent_links,
+    _parents_by_child,
     _family_pedigree,
     _record_matches_de_novo,
     _sample_sex_map,
@@ -596,7 +596,7 @@ def _segregation_modes_by_variant(
 ) -> dict[str, list[str]]:
     people = context.people
     sample_sex = _sample_sex_map(context.sample_rows)
-    de_novo_parents = _de_novo_parent_links(context)
+    de_novo_parents = _parents_by_child(context)
     modes: dict[str, list[str]] = {record.variant_id: [] for record in records}
     if not people.affected:
         return modes

@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 
 from backend.app.services import family_package_provenance as provenance
 from backend.app.services import family_package_registration as registration
@@ -420,30 +421,28 @@ def test_a_family_holding_another_analysis_keeps_its_members_values_and_links(
     )
 
 
-def test_a_package_link_the_family_holds_under_another_parent_role_is_one_link(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The family records FATHER1 as the fetus's parent (a structure edit), the package as its
-    # father: one parent and child, the family's link, never two links of one pair, which the
-    # structure update refuses as a duplicate.
+def test_a_package_that_names_the_familys_father_as_the_mother_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The family records FATHER1 as SIB1's father and no mother; the package names FATHER1 as the mother.
     family = _PedigreeFamily(monkeypatch)
-    family.links[0] = {**family.links[0], "role_a": "parent"}
-    package_links = [
-        {"relationship_type": "parent_child", "sample_id_a": "FATHER1", "sample_id_b": "FETUS1", "role_a": "father", "source": "package"},
-        {"relationship_type": "parent_child", "sample_id_a": "CFDNA1", "sample_id_b": "SIB1", "role_a": "mother"},
+    family.links = [
+        *family.links,
+        {"relationship_type": "parent_child", "sample_id_a": "FATHER1", "sample_id_b": "SIB1", "role_a": "father"},
     ]
 
     taken = family.take(
-        replace=False, members=[{"sample_id": "SIB1", "sex": "female", "role": "sibling"}], relationships=package_links
+        replace=False,
+        members=[{"sample_id": "SIB1", "sex": "female", "role": "sibling"}],
+        relationships=[
+            {"relationship_type": "parent_child", "sample_id_a": "FATHER1", "sample_id_b": "SIB1", "role_a": "mother"}
+        ],
     )
 
-    assert sorted((link.parent, link.child, link.parent_role) for link in taken.relationships.parent_child) == [
-        ("CFDNA1", "FETUS1", "mother"),
-        ("CFDNA1", "SIB1", "mother"),
-        ("FATHER1", "FETUS1", "parent"),
-    ]
-    members = {structure._sample_key(sample): dict(row) for sample, row in family.held.items()}
+    members = {structure._sample_key(sample): dict(row) | {"sex": "und"} for sample, row in family.held.items()}
     members["sib1"] = {"sample_id": "SIB1", "sex": "female", "active": True}
     rows = structure._relationship_rows_from_payload(taken, target_members=members, current_relationships=family.links)
-    structure._validate_relationship_graph(rows, target_members=members)
+    with pytest.raises(HTTPException) as refused:
+        structure._validate_relationship_graph(rows, target_members=members)
+    assert refused.value.detail == "FATHER1 is recorded as a father and as a mother"
 
 
 def test_a_package_that_adds_nothing_to_a_family_holding_another_analysis_changes_nothing(

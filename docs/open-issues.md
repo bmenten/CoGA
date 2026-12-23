@@ -54,7 +54,6 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
-| CLIN-84 | P3 | Keep both parents of a child whose two parent links carry the role `parent`: the pedigree the Sample QC reads keeps one | developer | |
 | CLIN-87 | P3 | Calibrate the contamination estimate (REQ-QC-011) per caller, depth and application on known mixtures; then decide on a cut-off | lab director, QA | |
 | CLIN-78 | P3 | Decide which class an Explorer row shows under a class filter: the most severe across families, or the one that matched | owner | |
 | CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
@@ -351,13 +350,6 @@ What the pedigree does not record, no rule reads:
 ### CLIN-78 · An Explorer row's class under a class filter
 
 - The Explorer's class filter keeps a variant when any family's review shows the class, but its row shows the most severe class across families: a filter on class 3 can list a row shown as class 5. The user guide and handleiding chapter 14 say so. The owner decides whether the row shows the class that matched.
-
-### CLIN-84 · Two parents under the role `parent`
-
-- `haplotype_pedigree.build_pedigree` holds a child's parents by role. Of two parent links that both carry the role `parent`, it keeps one. The API accepts such links; the member table of the interface records a father or a mother.
-- The Sample QC then expects the other parent unrelated to the child: a true parent fails as *Recorded unrelated but genotypes look parent-child*, another person in that parent's place passes unlisted, and the two parents get no consanguinity reading.
-- An embryo's father under the role `parent` is read as a donor (`identify_core`): the blocks leave his lane grey, and only his recorded status counts in the calls (`core_parent_sides`). Whoever is linked as `parent` beside the mother is taken for him, also a woman: the signed record then names her as the embryos' father.
-- Every reader of the pedigree's parents shares it. To fix: hold every recorded parent, and give the readers that need a father and a mother the role or the parent's sex.
 
 ### CLIN-74 · Variants of taken-out members
 

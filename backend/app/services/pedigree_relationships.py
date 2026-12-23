@@ -39,9 +39,6 @@ Pair = tuple[str, str]
 # does not record, named by the pair (``_kinship_parents``).
 _Person = str | Pair
 
-# The roles one person can hold of a child once: a child has one father and one mother.
-_FATHER_AND_MOTHER = ("father", "mother")
-
 
 def pair_key(a: str, b: str) -> Pair:
     """A pair in sorted order, the key for expected relationships."""
@@ -67,18 +64,12 @@ def _sibling_relations(parents_of: Mapping[str, Mapping[str, str]]) -> dict[Pair
     children = sorted(parents_of)
     for i, c1 in enumerate(children):
         p1 = parents_of[c1]
-        s1 = set(p1.values())
         for c2 in children[i + 1:]:
             p2 = parents_of[c2]
-            s2 = set(p2.values())
-            shared = s1 & s2
-            if not shared:
+            if not set(p1.values()) & set(p2.values()):
                 continue
-            diff_other_parent = (len(shared) == 1) and (
-                (len(s1) >= 2 and len(s2) >= 2)
-                or any(p1.get(role) and p2.get(role) and p1[role] != p2[role] for role in _FATHER_AND_MOTHER)
-            )
-            relations[(c1, c2)] = "second-degree" if diff_other_parent else "sibling"
+            half = any(p1[role] != p2[role] for role in p1.keys() & p2.keys())
+            relations[(c1, c2)] = "second-degree" if half else "sibling"
     return relations
 
 
@@ -221,15 +212,12 @@ def pedigree_relationships(
             for other in samples_of.get(pair[1], [pair[1]]):
                 yield pair_key(one, other)
 
-    # The parents of each person, whichever of their samples records them. A parent recorded in
-    # another role than father or mother is held beside any other: two samples of one person can
-    # each record one.
+    # The parents of each person, whichever of their samples records them.
     parents_per_person: dict[str, dict[str, str]] = {}
     for child, parents in parents_of.items():
         held = parents_per_person.setdefault(person.get(child, child), {})
         for role, parent in parents.items():
-            parent_person = person.get(parent, parent)
-            held.setdefault(role if role in _FATHER_AND_MOTHER else f"{role}:{parent_person}", parent_person)
+            held.setdefault(role, person.get(parent, parent))
     links = {
         pair_key(person.get(a, a), person.get(b, b)) for a, b in relatives if person.get(a, a) != person.get(b, b)
     }

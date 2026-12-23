@@ -403,7 +403,6 @@ def pedigree_state(
             "active": bool(row.get("active", True)),
             "father": None,
             "mother": None,
-            "parents": [],
         }
     couples: list[dict[str, Any]] = []
     relatives: list[dict[str, Any]] = []
@@ -419,12 +418,7 @@ def pedigree_state(
             child = state_members.get(sample_b)
             if child is None:
                 continue
-            role = relationship.get("role_a")
-            if role in ("father", "mother") and child[str(role)] is None:
-                child[str(role)] = sample_a
-            else:
-                # A parent recorded without a sex-specific role ("parent").
-                child["parents"].append(sample_a)
+            child[relationship["role_a"]] = sample_a
         elif kind == "couple":
             couples.append({"partners": sorted([sample_a, sample_b]), "metadata": metadata})
         elif kind == "relative":
@@ -432,8 +426,6 @@ def pedigree_state(
             relatives.append({"member": sample_b, "related_to": sample_a, "metadata": metadata})
         elif kind == "same_individual":
             same_individuals.append({"samples": sorted([sample_a, sample_b]), "metadata": metadata})
-    for member in state_members.values():
-        member["parents"].sort()
     return {
         "members": state_members,
         "couples": sorted(couples, key=_canonical),
@@ -459,15 +451,12 @@ _MEMBER_FIELDS: tuple[tuple[str, str], ...] = (
     ("carrier_evidence", "carrier evidence"),
     ("father", "father"),
     ("mother", "mother"),
-    ("parents", "other parents"),
 )
 
 _REFERENCE_FIELDS = ("father", "mother")
 
 
 def _shown(field_name: str, value: Any) -> str:
-    if isinstance(value, list):
-        return ", ".join(str(item) for item in value) or "none"
     if value is None or value == "":
         return "none"
     if field_name == "sex" and value == "und":
@@ -532,7 +521,7 @@ def _with_ids(value: Any, ids: Mapping[str, str]) -> Any:
 def _member_with_ids(member: Mapping[str, Any], ids: Mapping[str, str]) -> dict[str, Any]:
     """A member whose references to other members (its parents) are under the mapped IDs."""
     mapped = dict(member)
-    for field_name in (*_REFERENCE_FIELDS, "parents"):
+    for field_name in _REFERENCE_FIELDS:
         mapped[field_name] = _with_ids(member.get(field_name), ids)
     return mapped
 

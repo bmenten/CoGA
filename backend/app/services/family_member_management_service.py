@@ -446,9 +446,7 @@ def _current_relationships_update(family: Any) -> FamilyStructureRelationshipsUp
                 FamilyStructureParentChildUpdate(
                     parent=relationship.sample_id_a,
                     child=relationship.sample_id_b,
-                    parent_role=relationship.role_a
-                    if relationship.role_a in {"father", "mother", "parent"}
-                    else "parent",
+                    parent_role=relationship.role_a,
                     metadata=relationship.metadata or {},
                 )
             )

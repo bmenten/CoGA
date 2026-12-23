@@ -1858,7 +1858,7 @@ export interface FamilyStructureMemberUpdate {
 export interface FamilyStructureParentChildUpdate {
   parent: string;
   child: string;
-  parent_role?: "father" | "mother" | "parent";
+  parent_role: "father" | "mother";
   metadata?: Record<string, unknown>;
 }
 

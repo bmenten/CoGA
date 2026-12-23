@@ -26,7 +26,7 @@ from backend.app.services.clickhouse_variant_queries import (
 )
 from backend.app.services.small_variant_gene_keys import _call_is_confident_hom_ref
 from backend.app.services.small_variant_inheritance_conditions import _small_native_inheritance_clauses
-from backend.app.services.small_variant_inheritance_pairs import _de_novo_parent_links, _record_matches_de_novo
+from backend.app.services.small_variant_inheritance_pairs import _parents_by_child, _record_matches_de_novo
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
@@ -92,8 +92,8 @@ def _trio_de_novo(record: SmallVariantRecord, parents: dict[str, str] | None = N
     )
 
 
-def test_de_novo_parent_links_extract_both_parents_with_their_roles() -> None:
-    assert _de_novo_parent_links(_TRIO_CONTEXT) == {"CH": {"FA": "father", "MO": "mother"}}
+def test_parents_by_child_extract_both_parents_with_their_roles() -> None:
+    assert _parents_by_child(_TRIO_CONTEXT) == {"CH": {"FA": "father", "MO": "mother"}}
 
 
 def test_de_novo_when_child_het_and_both_parents_hom_ref() -> None:
@@ -217,14 +217,6 @@ def test_t2t_reads_a_son_s_x_by_its_own_pars() -> None:
     assert _is_de_novo(just_past_par1, assembly="T2T-CHM13v2.0")
     in_par1 = _record("chrX", 2_394_410, _call("SON", "1/1"), _call("MOTHER", "0/0"), _call("FATHER", "0/0"))
     assert not _is_de_novo(in_par1, assembly="T2T-CHM13v2.0")
-
-
-def test_without_the_transmitting_parent_named_a_sons_x_is_not_assessed() -> None:
-    # Two parents linked without a father or mother role: who passes him his X is not known,
-    # so de novo is not assessed, even with both parents reference.
-    both_ref = _record("chrX", X_NON_PAR, _call("SON", "1"), _call("MOTHER", "0/0"), _call("FATHER", "0"))
-    generic = {"SON": {"MOTHER": "parent", "FATHER": "parent"}}
-    assert not _is_de_novo(both_ref, parents=generic)
 
 
 def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:

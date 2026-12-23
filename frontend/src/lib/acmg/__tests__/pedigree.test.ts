@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  biologicalParentsOf,
   parentageFromSampleQc,
   parentLinksFromRelationships,
   parentsOf,
@@ -40,14 +39,6 @@ describe('parentLinksFromRelationships', () => {
     ]);
   });
 
-  it('keeps a generic parent with their role, as the backend does', () => {
-    expect(
-      parentLinksFromRelationships([
-        { relationship_type: 'parent_child', sample_id_a: 'X', sample_id_b: 'P', role_a: 'parent', role_b: 'child' },
-      ]),
-    ).toEqual([{ childId: 'P', parentId: 'X', role: 'parent' }]);
-  });
-
   it('skips couples, incomplete links and links without a parent role, as the backend does', () => {
     expect(
       parentLinksFromRelationships([
@@ -78,32 +69,21 @@ describe('parentsOf', () => {
     expect(parentsOf('GF', links)).toEqual({ father: undefined, mother: undefined });
   });
 
-  it('names no father or mother from a generic parent link', () => {
-    expect(parentsOf('P', [{ childId: 'P', parentId: 'X', role: 'parent' }])).toEqual({
-      father: undefined,
-      mother: undefined,
-    });
-  });
-
   it('names no father when the pedigree gives the child two', () => {
     expect(parentsOf('P', [...links, { childId: 'P', parentId: 'X', role: 'father' }])).toEqual({
       father: undefined,
       mother: 'M',
     });
   });
-});
 
-describe('biologicalParentsOf', () => {
-  it('lists each parent person linked to the child in any role, once, across the child\'s samples', () => {
-    const links = [
+  it("reads the links of every sample of the child and of a parent", () => {
+    const sampledTwice = [
       { childId: 'P', parentId: 'M', role: 'mother' as const },
       { childId: 'P2', parentId: 'M2', role: 'mother' as const },
-      { childId: 'P2', parentId: 'X', role: 'parent' as const },
-      { childId: 'F', parentId: 'GF', role: 'father' as const },
+      { childId: 'P2', parentId: 'F', role: 'father' as const },
     ];
-    const personOf = { P2: 'P', P: 'P', M2: 'M', M: 'M' };
-    expect(biologicalParentsOf('P', links, personOf)).toEqual(['M', 'X']);
-    expect(biologicalParentsOf('P', links)).toEqual(['M']);
+    expect(parentsOf('P', sampledTwice, { P2: 'P', P: 'P', M2: 'M', M: 'M' })).toEqual({ father: 'F', mother: 'M' });
+    expect(parentsOf('P', sampledTwice)).toEqual({ father: undefined, mother: 'M' });
   });
 });
 

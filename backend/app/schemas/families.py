@@ -466,7 +466,7 @@ class FamilyStructureMemberUpdate(BaseModel):
 class FamilyStructureParentChildUpdate(BaseModel):
     parent: str = Field(min_length=1)
     child: str = Field(min_length=1)
-    parent_role: Literal["father", "mother", "parent"] = "parent"
+    parent_role: Literal["father", "mother"]
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 

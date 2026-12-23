@@ -82,10 +82,8 @@ export const parentChildDraftsFromRelationships = (family: ApiFamilyRecord | und
     id: relationship.id || `parent-child-${index}`,
     parent: relationship.sample_id_a,
     child: relationship.sample_id_b,
-    parent_role:
-      relationship.role_a === 'father' || relationship.role_a === 'mother'
-        ? relationship.role_a
-        : 'parent',
+    // A parent-child link names the parent as father or as mother (FamilyStructureParentChildUpdate).
+    parent_role: relationship.role_a as ParentChildDraft['parent_role'],
   }));
 };
 

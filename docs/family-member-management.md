@@ -31,7 +31,7 @@ Every pedigree change is kept twice; neither record can be edited or deleted:
   clinical audit trail ([database.md](database.md#04_traceabilitysql-provenance-audit-and-integrity));
 - **a `pedigree` event on the clinical audit trail**: who changed what and when, with the
   before and after values of each changed member (sex, tissue, role, affected status, carrier status,
-  type and evidence, whether it is active, its father, mother and other parents, and its sample
+  type and evidence, whether it is active, its father and mother, and its sample
   ID when renamed), and of the couples, links of unknown degree and same-individual links when
   any of them changed. Its summary names at most five changes (*Pedigree changed: P1 renamed P2:
   affected status unknown → affected*, *same individual PLASMA1 = PLASMA2 added*); the event
@@ -141,10 +141,13 @@ old ID of one it renames (400).
 - A request whose `expected_structure_version` no longer matches the family's is refused
   (409), so two admins cannot overwrite each other.
 - A family keeps at least one active member and at most one active proband.
-- Relationships must name active members. A child has at most two parents, at most one
-  father and one mother. Parent-child links cannot form a cycle, and no one is their own
-  parent; a new family is refused both too, whichever way it is made (a PED upload, the
-  Family Builder, a package import). Duplicate couples are refused.
+- Relationships must name active members. A parent-child link names the parent as the child's
+  father or mother (`parent_role`, required; anything else is refused, 422). A child has at most
+  one of each, and no one is a father by one link and a mother by another. A father cannot be a
+  member recorded as female, and a mother cannot be one recorded as male; a member of unknown sex
+  may be either. Parent-child links cannot form a cycle, and no one is their own parent. A new
+  family is refused all of these too, whichever way it is made (a PED upload, the Family Builder, a
+  package import). Duplicate couples are refused.
 - A link of unknown degree (`relationships.relatives`: a `member` and the member it is
   `related_to`) joins two different members once, and never two the family already links as
   parent and child or as a couple. A structure update without `relatives` keeps the family's
@@ -158,8 +161,8 @@ old ID of one it renames (400).
     known agrees with any), and a known sex holds for every sample: none of them is a father if
     one is recorded female, or a mother if one is recorded male;
   - a parent is read as the person it is: the samples of one person have one father and one
-    mother, no person is both, and they have no more than two parents (a `parent` link counted
-    too). Two samples of a child may each record another sample of one mother;
+    mother, and none is a father where another is a mother. Two samples of a child may each record
+    another sample of one mother;
   - a child's two parents are two people, and parent-child links read per person form no cycle
     (no one is the mother and the daughter of one person).
 
@@ -171,8 +174,6 @@ old ID of one it renames (400).
   statuses ([data-import.md](data-import.md#the-existing-familys-members)). A structure update
   without `same_individual` keeps the family's same-individual links between active members; a
   list replaces them. A renamed member keeps its links.
-- A father cannot be a member recorded as female, and a mother cannot be one recorded as
-  male. A member of unknown sex may be either.
 - Removing a member makes them inactive. The sample row is kept for auditability.
 - Renaming a member is refused while imported genomic data still uses the old sample ID, and
   when ClickHouse cannot be reached, because CoGA cannot then confirm that nothing would be
@@ -259,8 +260,7 @@ relationships:
 
 ## Limits of the pedigree model
 
-- A classic PED row holds only a father and a mother, and the editor allows at most two
-  parents per child.
+- A child has at most one father and one mother, as in a classic PED row.
 - A `couple` relationship can record a partnership without children, and in its context that the partners
   are related: *consanguineous*, or *related* (as in *related, first cousins*). They are drawn with a
   double line, and the PGT calls read the embryos' parents as related

@@ -30,7 +30,6 @@ export interface PedigreeRelationship {
 export type ParentInfo = {
   father?: string;
   mother?: string;
-  others: string[];
 };
 
 type FamilyUnit = {
@@ -214,6 +213,14 @@ export const addUnique = (values: string[], value?: string | null) => {
   if (cleaned && cleaned !== '0' && !values.includes(cleaned)) {
     values.push(cleaned);
   }
+};
+
+/** A child's recorded parents, the father first. */
+export const parentIdsOf = (info?: ParentInfo): string[] => {
+  const parents: string[] = [];
+  addUnique(parents, info?.father);
+  addUnique(parents, info?.mother);
+  return parents;
 };
 
 export const carrierFillFor = (
@@ -469,7 +476,7 @@ export const normalizePedigree = (
   const ensureParentInfo = (childId: string): ParentInfo => {
     const existing = parentInfoByChild.get(childId);
     if (existing) return existing;
-    const created: ParentInfo = { others: [] };
+    const created: ParentInfo = {};
     parentInfoByChild.set(childId, created);
     return created;
   };
@@ -486,29 +493,13 @@ export const normalizePedigree = (
     const childId = trimId(relationship.sample_id_b);
     if (!parentId || !childId || parentId === childId) return;
     const info = ensureParentInfo(childId);
-    const role = (relationship.role_a || '').toLowerCase();
-    if (role === 'father') {
-      info.father = parentId;
-    } else if (role === 'mother') {
-      info.mother = parentId;
-    } else {
-      addUnique(info.others, parentId);
-    }
+    if (relationship.role_a === 'father') info.father = parentId;
+    if (relationship.role_a === 'mother') info.mother = parentId;
   });
 
-  const parentIdsFor = (childId: string): string[] => {
-    const info = parentInfoByChild.get(childId);
-    if (!info) return [];
-    const parents: string[] = [];
-    addUnique(parents, info.father);
-    addUnique(parents, info.mother);
-    info.others.forEach((parentId) => addUnique(parents, parentId));
-    return parents;
-  };
-
   const childrenByParent = new Map<string, string[]>();
-  parentInfoByChild.forEach((_info, childId) => {
-    parentIdsFor(childId).forEach((parentId) => {
+  parentInfoByChild.forEach((info, childId) => {
+    parentIdsOf(info).forEach((parentId) => {
       const children = childrenByParent.get(parentId) || [];
       addUnique(children, childId);
       childrenByParent.set(parentId, children);
@@ -516,8 +507,8 @@ export const normalizePedigree = (
   });
 
   const familyUnitsByKey = new Map<string, FamilyUnit>();
-  parentInfoByChild.forEach((_info, childId) => {
-    const parents = parentIdsFor(childId);
+  parentInfoByChild.forEach((info, childId) => {
+    const parents = parentIdsOf(info);
     if (!parents.length) return;
     const key = familyKey(parents);
     if (!familyUnitsByKey.has(key)) {
@@ -552,11 +543,8 @@ export const normalizePedigree = (
   };
 
   familyUnitsByKey.forEach((unit) => {
-    for (let i = 0; i < unit.parents.length; i += 1) {
-      for (let j = i + 1; j < unit.parents.length; j += 1) {
-        addCoupleEdge(unit.parents[i], unit.parents[j], 'children');
-      }
-    }
+    const [first, second] = unit.parents;
+    if (second) addCoupleEdge(first, second, 'children');
     unit.children.sort(
       (left, right) =>
         sampleOrder(left, rowOrder) - sampleOrder(right, rowOrder)

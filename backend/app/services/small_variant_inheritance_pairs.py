@@ -53,16 +53,11 @@ from .small_variant_gene_keys import (
 )
 
 
-_NAMED_PARENT_ROLES = frozenset({"mother", "father"})
-# A biological parent the pedigree links without naming them father or mother.
-_GENERIC_PARENT_ROLE = "parent"
+_PARENT_ROLES = frozenset({"mother", "father"})
 
 
-def _parent_child_links(
-    context: FamilyMetadataContext, roles: Collection[str] = _NAMED_PARENT_ROLES
-) -> list[tuple[str, str, str]]:
-    """The pedigree's (child, parent, role) links whose parent holds one of ``roles``: by
-    default the parents named "mother" or "father"."""
+def _parent_child_links(context: FamilyMetadataContext) -> list[tuple[str, str, str]]:
+    """The pedigree's (child, parent, role) links, the role "mother" or "father"."""
     links: list[tuple[str, str, str]] = []
     for relationship in context.relationship_rows or []:
         if str(relationship.get("relationship_type")) != "parent_child":
@@ -71,30 +66,20 @@ def _parent_child_links(
         sample_b = relationship.get("sample_id_b")
         role_a = str(relationship.get("role_a") or "").lower()
         role_b = str(relationship.get("role_b") or "").lower()
-        if role_b == "child" and role_a in roles and sample_a and sample_b:
+        if role_b == "child" and role_a in _PARENT_ROLES and sample_a and sample_b:
             links.append((str(sample_b), str(sample_a), role_a))
-        elif role_a == "child" and role_b in roles and sample_a and sample_b:
+        elif role_a == "child" and role_b in _PARENT_ROLES and sample_a and sample_b:
             links.append((str(sample_a), str(sample_b), role_b))
     return links
 
 
-def _de_novo_parent_links(context: FamilyMetadataContext) -> dict[str, dict[str, str]]:
-    """Each child sample's linked biological parents, with the role that link gives each:
-    "mother", "father" or the generic "parent". The role is the link's, read per child, never a
-    parent sample's role towards another child. A generic parent is kept: they never count as
-    the parent who passes a son his X or Y, but an ALT call of theirs rules de novo out."""
+def _parents_by_child(context: FamilyMetadataContext) -> dict[str, dict[str, str]]:
+    """Each child sample's linked biological parents, with the role that link gives each,
+    "mother" or "father"."""
     links: dict[str, dict[str, str]] = {}
-    for child, parent, role in _parent_child_links(context, _NAMED_PARENT_ROLES | {_GENERIC_PARENT_ROLE}):
+    for child, parent, role in _parent_child_links(context):
         links.setdefault(child, {})[parent] = role
     return links
-
-
-def _child_parent_map(context: FamilyMetadataContext) -> dict[str, set[str]]:
-    """Map each child sample name to its parent sample names from the pedigree."""
-    parents: dict[str, set[str]] = {}
-    for child, parent, _role in _parent_child_links(context):
-        parents.setdefault(child, set()).add(parent)
-    return parents
 
 
 def _parent_roles(context: FamilyMetadataContext) -> dict[str, str]:
@@ -111,7 +96,7 @@ def _family_pedigree(context: FamilyMetadataContext) -> FamilyPedigree:
     """
     sample_sex = _sample_sex_map(context.sample_rows)
     return FamilyPedigree(
-        parents_of={child: frozenset(parents) for child, parents in _child_parent_map(context).items()},
+        parents_of={child: frozenset(parents) for child, parents in _parents_by_child(context).items()},
         parent_roles=_parent_roles(context),
         males=frozenset(sample for sample, value in sample_sex.items() if _is_male_sex(value)),
         assembly_name=context.assembly_name,
@@ -138,24 +123,24 @@ def _person_has_alt(call_map: dict[str, SmallVariantCall], samples: Sequence[str
     return any(_call_has_alt(call_map.get(sample)) for sample in samples)
 
 
-def _parent_roles_by_person(
+def _parent_role_by_person(
     child_person: Sequence[str],
     parent_links: Mapping[str, Mapping[str, str]],
     people: FamilyPeople,
-) -> dict[tuple[str, ...], frozenset[str]]:
+) -> dict[tuple[str, ...], str]:
     """The child person's biological parents, each a person (``people.samples_of``), with the
-    roles the links to any of the child's samples give them."""
-    roles: dict[tuple[str, ...], set[str]] = {}
-    for sample in child_person:
-        for parent, role in parent_links.get(sample, {}).items():
-            roles.setdefault(people.samples_of(parent), set()).add(role)
-    return {parent: frozenset(held) for parent, held in roles.items()}
+    role the links to the child's samples give them."""
+    return {
+        people.samples_of(parent): role
+        for sample in child_person
+        for parent, role in parent_links.get(sample, {}).items()
+    }
 
 
 def _hemizygous_inheritance_ruled_out(
     call_map: dict[str, SmallVariantCall],
     *,
-    parents: Mapping[tuple[str, ...], frozenset[str]],
+    parents: Mapping[tuple[str, ...], str],
     chromosome: SexChromosome,
 ) -> bool:
     """For a son at a position where he is hemizygous: can no parent have passed it on?
@@ -163,13 +148,12 @@ def _hemizygous_inheritance_ruled_out(
     His X comes from his mother and his Y from his father, so that parent, the one person the
     pedigree links to him in that role, must be confidently reference across their samples.
     Without exactly one such parent the transmitting parent is not known and de novo cannot be
-    assessed. Every other biological parent, the one named in the other role or linked as a
-    generic parent, does not pass that chromosome to a son and need not be genotyped, but must
-    not carry the ALT in any sample: an ALT there points to an artifact shared by the males, or
-    a sample problem, not to a de novo event (the laboratory's decision of 2026-09-29).
+    assessed. The other parent does not pass that chromosome to a son and need not be genotyped,
+    but must not carry the ALT in any sample: an ALT there points to an artifact shared by the
+    males, or a sample problem, not to a de novo event (the laboratory's decision of 2026-09-29).
     """
     wanted = "mother" if chromosome == "X" else "father"
-    transmitting = [parent for parent, roles in parents.items() if wanted in roles]
+    transmitting = [parent for parent, role in parents.items() if role == wanted]
     if len(transmitting) != 1:
         return False
     (transmitter,) = transmitting
@@ -189,15 +173,15 @@ def _record_matches_de_novo(
     """True de novo: carried by an affected person, and by no biological parent who could have
     passed it on. People, not samples, are read: a person carries the variant when one of their
     samples does, and the parents are those linked to any of the child's samples
-    (``_de_novo_parent_links``, the role each link gives).
+    (``_parents_by_child``, the role each link gives).
 
     On an autosome, in a PAR and in a daughter the child's call must be heterozygous in one of
-    their samples, and the two parents named father and mother both confidently reference
+    their samples, and the two parents both confidently reference
     (``_person_is_confident_hom_ref``); otherwise inheritance cannot be excluded and this returns
     False (the variant may still match the dominant pattern). A homozygous-alt child with
     reference parents is biologically implausible there (it would take two independent events)
     and almost always a repetitive-region artifact, so it is left to the homozygous-recessive
-    pattern. A generic parent's ALT call rules de novo out there too.
+    pattern.
 
     A son is hemizygous on chrX and chrY outside the PARs, so there his call is an ALT call
     of either ploidy: haploid ``1``, ``1/1``, or ``0/1`` (e.g. mosaic). Whether a parent
@@ -206,19 +190,16 @@ def _record_matches_de_novo(
     call_map = _small_call_map(record)
     hemizygous_on = hemizygous_chromosome(assembly_name, record.chr, record.start)
     for child in people.affected:
-        parents = _parent_roles_by_person(child, parent_links, people)
+        parents = _parent_role_by_person(child, parent_links, people)
         if hemizygous_on is not None and any(_is_male_sex(sample_sex.get(sample, "")) for sample in child):
             if _person_has_alt(call_map, child) and _hemizygous_inheritance_ruled_out(
                 call_map, parents=parents, chromosome=hemizygous_on
             ):
                 return True
             continue
-        named = [parent for parent, roles in parents.items() if roles & _NAMED_PARENT_ROLES]
-        if len(named) < 2 or not any(_call_is_het(call_map.get(sample)) for sample in child):
+        if len(parents) < 2 or not any(_call_is_het(call_map.get(sample)) for sample in child):
             continue
-        if all(_person_is_confident_hom_ref(call_map, parent) for parent in named) and not any(
-            _person_has_alt(call_map, parent) for parent in parents
-        ):
+        if all(_person_is_confident_hom_ref(call_map, parent) for parent in parents):
             return True
     return False
 

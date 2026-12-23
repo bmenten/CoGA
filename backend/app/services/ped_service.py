@@ -709,9 +709,9 @@ async def _create_family(
 ) -> dict[str, Any]:
     """Create a family of ``purpose`` with its members, relationships and ``indication`` (its
     first), store its pedigree as its first structure version and record it on the family's
-    clinical audit trail as made by ``actor`` (the user ``created_by``). A member recorded as their own parent, a
-    parent-child cycle and samples of one person that disagree are refused as an edit of the
-    family refuses them, before anything is written (400). No commit: the caller owns the
+    clinical audit trail as made by ``actor`` (the user ``created_by``). A member recorded as their own parent,
+    parents that contradict each other, a parent-child cycle and samples of one person that disagree are refused
+    as an edit of the family refuses them, before anything is written (400). No commit: the caller owns the
     transaction."""
     # Imported here: family_structure_validation imports this module.
     from .family_structure_validation import refuse_new_family_conflicts
