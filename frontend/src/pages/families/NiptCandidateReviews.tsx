@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { getErrorMessage } from '../../lib/errorMessage';
 import { FamilyReadOnlyContext } from '../../lib/familyAccess';
 import { reviewTagLabel } from '../../lib/reviewTags';
 import NiptDiagnosticCandidatesSection from './NiptDiagnosticCandidates';
 import { ReportVariant } from './niptReportParts';
+import { reviewedVariantChangesKey } from './ReviewedVariantChanges';
 import ReviewQuickTags from './ReviewQuickTags';
 import SmallVariantReviewDialog from './SmallVariantReviewDialog';
 import {
@@ -87,6 +89,7 @@ const NiptCandidateReviews: React.FC<{
 }> = ({ familyId, projectId, analysis, members, readOnly, data, scope }) => {
   const { data: tags = [] } = useFamilyReviewTags(familyId, projectId, true);
   const [open, setOpen] = useState<SmallVariant | null>(null);
+  const queryClient = useQueryClient();
   const mutation = useVariantReviewMutation<SmallVariant, NiptDiagnosticCandidates, SmallVariantReviewSavePayload>({
     queryKey: ['family', familyId, 'nipt', 'diagnostic-candidates'],
     summaryKey: ['family', familyId, 'small-variant-review-summary', analysis],
@@ -95,6 +98,10 @@ const NiptCandidateReviews: React.FC<{
     updatePage: withCandidateReview,
     // The locked criteria read no review.
     readsReviews: () => false,
+    // The report lists the reviewed variants an import changed until their review is saved.
+    onSaved: () => {
+      void queryClient.invalidateQueries({ queryKey: reviewedVariantChangesKey(familyId) });
+    },
   });
   const failure = mutation.isError ? getErrorMessage(mutation.error, 'Unable to save the variant review') : null;
 

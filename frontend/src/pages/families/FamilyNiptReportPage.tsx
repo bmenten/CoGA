@@ -34,6 +34,7 @@ import { describeDiagnosticPanel, niptDiagnosticPanelKey } from './NiptDiagnosti
 import { useNiptSummary } from './useNiptSummary';
 import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import NiptCandidateReviews from './NiptCandidateReviews';
+import ReviewedVariantChanges from './ReviewedVariantChanges';
 import { memberLabel } from '../../lib/familyMembers';
 import { formatCount, formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { useLiveReportSignOut } from './useLiveReportSignOut';
@@ -532,6 +533,8 @@ const FamilyNiptReportPage: React.FC = () => {
           </p>
         </section>
       ) : null}
+
+      {familyId ? <ReviewedVariantChanges familyId={familyId} analysis={niptAnalysis} /> : null}
 
       <section className="surface-card report-intro">
         <p className="report-paragraph">

@@ -135,8 +135,8 @@ A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its s
   not compared.
 
 The drift key is `evidence_hash`, SHA-256 over the evidence. Genotype calls are not held. A
-scoring for an SV not in the family's data gets 404; one saved for a family without an assembly
-(no SV storage to read) is stored without a snapshot.
+save, with a scoring or without, for an SV not in the family's data gets 404; a scoring saved for a
+family without an assembly (no SV storage to read) is stored without a snapshot.
 
 **One SV, several callers.** Several callers can call one event under one SV id (an uploaded SV's
 id names no caller, and a NeedlR SV's has the same form); they share its review. Each caller's call
@@ -162,6 +162,7 @@ family has its own chain; five system chains hold what belongs to no family.
 | `compound_het_pair` | a save that records, changes or breaks up a compound-het pair |
 | `pedigree` | a change of the pedigree or its members |
 | `phenotype` | every change to a family's phenotypes |
+| `reviewed_variant_data_replaced` | a package import with overwrite that changed, or may have changed, the data of a variant the family has reviewed, one event per variant (*Reviewed variants an overwrite changed*, below) |
 | `family_indications_set` | every change of a family's indications, with the indications before and after and what made it (`metadata.source`: `editor`, `import` or `ped_upload`); a write that leaves them as they were, such as an update import naming the same indications, records none |
 | `family_case_set` | every save that changes a family's purpose, status, assignee or reviewer, with the case before and after (the purpose and the status by their key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all four as they were records none |
 | `request_number_set` | every change of an analysis's request number, by a package's import or on the family page, with the number before and after, and the analysis (`metadata.analysis`) |
@@ -522,6 +523,64 @@ each changes what a review froze. The repeat and Paraphase tables
 member's call named by its sample (`calls[PROBAND].alleles[1].repeat_count: 34 → 38`); `not_found`
 (no call at the locus or region now); `no_snapshot`; or `unverifiable`. A review with only tags or
 a note is not checked.
+
+### Reviewed variants an overwrite changed
+
+The drift check compares what a classification froze: the annotation, never the genotypes, and
+nothing of a variant that is only tagged or noted. A package import with overwrite can change a
+genotype under any review, or take its variant away. So once the datasets of an overwrite are in,
+and before the copy of the family's rows it made is dropped, every small variant and SV with a
+review that holds anything is read in both (`services/reviewed_variant_changes.py`,
+REQ-TRACE-030). An import of one analysis compares the reviews that analysis reads, any other
+import those of every analysis. Each one that differs is an event of the family's clinical audit trail
+(`reviewed_variant_data_replaced`, as made by the user who runs the import), with its rows before
+and after per callset or caller, the import's job, its analysis when it names one, and a summary
+that says what differs. The import job's log gives the number that changed and the number that
+could not be compared. An overwrite that fails and is put back changed nothing; one that could not
+be put back is compared as it left the family.
+
+| Compared | Not compared |
+| --- | --- |
+| that a callset or caller now calls the variant, or no longer does; each member's genotype, by its alleles, or by the class of its share of alt reads, where the genotype does not say it (a small variant's call on chrM, in any callset, by the level the mtDNA page shows; a call of Mutect2's or a monogenic NIPT's callset, save one with a GQ and no TLOD, as the father's can be): under 20 % (on chrM under 2 %, or 2 to 20 %), 20 to 80 %, 80 % or more, or too few reads (under 10); an SV call's copy number; the filter; a small variant's gene (the one it is listed under) and most severe impact; an SV's genes, and its length when the shorter is under 80 % of the longer (an insertion's ID holds no length) | depth, quality and an allele balance within its class, which differ in every run; a monogenic NIPT's category, which also reads the fetal fraction and the father; the heteroplasmy level of a chrM SV; the phase; a small variant's other genes; two lengths a few bases apart |
+
+- An SV that a caller no longer calls names the calls that are the same SV in the data the import
+  left, each with its caller, by the rule of the *In CoGA* count
+  (`services/sv_cohort_recurrence.py`): a new run places its breakpoints a little differently, which
+  gives it another ID, and the review does not follow it. A later import can place them elsewhere
+  again.
+- When the rows of a kind cannot be read, every reviewed variant of that kind is recorded as not
+  compared: the import stays completed, and what became of the reviews is said to be unknown.
+- An import that stopped before it ended (a restart, a crash) compared nothing, and the copy of the
+  rows it replaced goes with its job. The family's next import finds its mark (`import_unfinished`)
+  and first records every reviewed variant of the kinds it was writing as not compared, once per
+  stopped import (`metadata.interrupted_import`; the mark then says so, `reviews_recorded`). A
+  review saved after the stopped import's job was ended is left out: it was made on the rows that
+  import left. Only an overwrite replaces rows, so another import that stopped records none, unless
+  it stopped while the family was being put back. The mark of an import that stopped there can also
+  be ended by single-file uploads with overwrite, so such an upload of small variants or SVs records
+  them first; any other mark it leaves to the next import.
+
+`GET /families/{family_id}/reviewed-variant-changes` lists the reviews whose variant changed since
+the review was last saved (`changed`, `gone` or `not_compared`): those the analysis named by
+`analysis` reads, or those of each of the family's analyses. The family page, the live report and the
+NIPT report show them. The list compares the variant's rows before the first overwrite import that changed it since
+that save, which its event holds, with the rows the family has now: data that is back as it was ends the entry,
+also when an upload brought it. Its time (`recorded_at`) is the last event's: the end of the import
+that made the change, or, for an import that stopped, the start of the import or upload after it, whose
+user that event names. A variant whose earlier rows are not known is `not_compared`, or
+`gone` when the callsets of the analysis do not hold it now: a stopped import can have removed it.
+Each analysis is told of the callsets it reads, and a review made while the family held no analysis is
+listed for each analysis that reads it. Saving the review again, also as it is, ends the entry. That holds for a save from a page opened before the import too, which still
+shows the earlier data: the notice asks to reload such a page. A variant that is gone cannot be
+saved (404) and stays listed with its review. The list is no gate: a sign-out is not refused for
+it, and the signed record does not hold it. A classified variant whose frozen evidence changed or
+that is gone is counted by the drift gate, and an analysis handed over for sign-out shows that it
+changed.
+
+A single-file upload with overwrite is not compared: what it changes in a variant no import changed
+is not listed, and what it changed after a review counts as the data before the overwrite import that
+next changes the variant, so an import that puts the right data back lists the variant. Repeat-locus
+and Paraphase-region reviews compare the calls they froze themselves (above).
 
 ## Sign-out
 
@@ -1590,7 +1649,8 @@ neither needs nor reads a submission.
   every gate again.
 - **Changed since submitted.** A submission stays in the queue when the analysis changes, marked with
   when it last did: the latest event on the family's clinical audit trail since the submission, of
-  that analysis or of no analysis. A change of the case's status, assignee or reviewer, a sign-out
+  that analysis or of no analysis; of any, when the family held no analysis when it was submitted. A
+  change of the case's status, assignee or reviewer, a sign-out
   and the hand-over's own events do not count; another purpose of the family does, as the signed
   record states it. The submission's time is taken before its report is
   read, so a change made meanwhile counts.
@@ -1948,9 +2008,10 @@ whether the family's data still matches it (`sign-out-check`) and links to it; a
 opens the new version on the report page. It offers no sign-out outside the validated assembly
 scope, nor while the sign-out record is loading or could not be loaded. Of a family that holds
 other analyses too, it signs out its pregnancy's monogenic NIPT (`analysis_type: monogenic_nipt:ZW1`,
-the pregnancy the page reads), and names and checks that analysis's latest signed version. The NIPT report is live too: it says so on
-screen, beside the latest signed version, and every printout starts with the live report's notice
-("Draft …", "Not the signed report …", "Not verified …").
+the pregnancy the page reads), and names and checks that analysis's latest signed version. The NIPT
+report is live too: it says so on screen, beside the latest signed version, it names the reviewed
+variants an overwrite import changed in its analysis, and every printout starts with the live
+report's notice ("Draft …", "Not the signed report …", "Not verified …").
 
 ### Adding a section to the signed record
 

@@ -368,8 +368,6 @@ def _classified_row(rows: Sequence[StructuralVariantRecord]) -> StructuralVarian
     SV, so it is refused rather than freezing another caller's evidence: 422, since the
     request lacks what the server needs, not 409, which here means another reviewer's save.
     """
-    if not rows:
-        raise HTTPException(status_code=404, detail="Structural variant not found")
     if len(rows) > 1:
         callers = ", ".join(sorted({row.source or "" for row in rows}))
         raise HTTPException(
@@ -411,13 +409,17 @@ async def upsert_structural_variant_review(
     # A scoring that is saved freezes the evidence it rests on, as an ACMG save does for a
     # small variant: the SV as the family's data holds it, in the row of the caller the
     # scoring was made on, and the annotation versions behind it, read before the lock.
+    # An SV the analysis's data does not hold cannot be reviewed, as a small variant cannot.
     # Without SV storage (no assembly) there is nothing to read, and the scoring is saved
     # without it; sign-out counts that as unverified.
+    rows: list[StructuralVariantRecord] = []
+    if context.assembly_name:
+        rows = await fetch_structural_variant_records(context, normalized_variant_id, source=payload.source)
+        if not rows:
+            raise HTTPException(status_code=404, detail="Structural variant not found")
     evidence_source: tuple[StructuralVariantRecord, dict[str, str]] | None = None
-    if cnv_requested and cnv_blob is not None and context.assembly_name:
-        sv_record = _classified_row(
-            await fetch_structural_variant_records(context, normalized_variant_id, source=payload.source)
-        )
+    if cnv_requested and cnv_blob is not None and rows:
+        sv_record = _classified_row(rows)
         evidence_source = (
             sv_record,
             await read_structural_evidence_versions(session, context=context, record=sv_record),

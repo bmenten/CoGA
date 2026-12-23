@@ -34,10 +34,13 @@ from backend.app.services import family_package_import as package_import
 from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services import sv_gene_index_service, variant_ranking_cache
 from backend.app.services.access_control import CurrentUser
+from backend.app.services.reviewed_variant_changes import ReviewedVariantCounts
 from backend.tests._family_import_fakes import (
     admin_user,
     no_family_import_hold,
+    no_interrupted_overwrites,
     no_records_to_clear,
+    no_reviewed_variant_changes,
     no_variant_copy,
     two_sample_context,
 )
@@ -160,6 +163,8 @@ def family(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Family:
     patch_import_modules(monkeypatch, "hold_family_import", no_family_import_hold)
     patch_import_modules(monkeypatch, "copy_variants_to_linked_projects", no_variant_copy)
     patch_import_modules(monkeypatch, "clear_analysis_import_records", no_records_to_clear)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", no_interrupted_overwrites)
+    patch_import_modules(monkeypatch, "record_reviewed_variant_changes", no_reviewed_variant_changes)
     patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
     patch_import_modules(monkeypatch, "snapshot_family_postgres_state", default_snapshot)
     patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", default_snapshot)
@@ -533,6 +538,68 @@ async def test_an_overwrite_that_imports_what_the_stopped_import_had_not_finishe
     assert result.completed is True
     assert family.unfinished == {} and family.incomplete is None
     assert not any("stays marked" in line for line in result.logs)
+
+
+@pytest.mark.parametrize(
+    ("conflict_mode", "coverage", "restore_fails", "steps"),
+    [
+        ("overwrite", "imported", False, ["compared", "dropped"]),
+        ("overwrite", RuntimeError("bad BED"), False, ["dropped"]),
+        ("overwrite", RuntimeError("bad BED"), True, ["compared", "dropped"]),
+        ("update", "imported", False, ["dropped"]),
+    ],
+    ids=["overwrite", "failed-overwrite", "failed-overwrite-not-put-back", "update"],
+)
+@pytest.mark.asyncio
+async def test_an_overwrite_compares_the_reviewed_variants_before_its_backup_goes(
+    family, monkeypatch, conflict_mode: str, coverage: Any, restore_fails: bool, steps: list[str]
+) -> None:
+    # Only an overwrite replaces rows a review was made on; one that failed puts them back, unless
+    # its restore fails too: the family then holds what is left.
+    _datasets(monkeypatch, {"snv": "imported", "coverage": coverage})
+    seen: list[str] = []
+    compared: dict[str, Any] = {}
+
+    async def compare(_session: Any, **kwargs: Any) -> ReviewedVariantCounts:
+        seen.append("compared")
+        compared.update(kwargs)
+        # The family is still marked: one that stops in here stays so.
+        assert "job-1" in family.unfinished or family.incomplete is not None
+        return ReviewedVariantCounts(changed=2, not_compared=1)
+
+    async def discard(*_args: Any, **_kwargs: Any) -> None:
+        seen.append("dropped")
+
+    async def restore(*_args: Any, **_kwargs: Any) -> None:
+        if restore_fails:
+            raise RuntimeError("ClickHouse went away")
+
+    for name, value in {
+        "record_reviewed_variant_changes": compare,
+        "discard_family_clickhouse_snapshot": discard,
+        "restore_family_clickhouse_state": restore,
+        "restore_family_postgres_state": restore,
+    }.items():
+        patch_import_modules(monkeypatch, name, value)
+
+    result = await _import(family, conflict_mode=conflict_mode)
+
+    assert seen == steps
+    told = [line for line in result.logs if "reviewed variant" in line]
+    if "compared" in steps:
+        # A restore rewrites the rows of every analysis.
+        analysis = None if restore_fails else "unspecified"
+        assert (compared["analysis"], compared["job_id"], compared["user"].id) == (analysis, "job-1", admin_user().id)
+        # Its entry on the family, which then says that the comparison is recorded.
+        assert compared["import_key"] == "job-1"
+        assert told == [
+            "The overwrite changed the data of reviewed variants (2). The family's page lists each whose data "
+            "differs from the data before the first overwrite that changed it since its review was saved.",
+            "The data of reviewed variants could not be compared with the data before the overwrite (1). The "
+            "family's page lists each whose data differs now, or cannot be compared.",
+        ]
+    else:
+        assert told == []
 
 
 # --- the import_incomplete flag stays until what failed is imported again ----------------

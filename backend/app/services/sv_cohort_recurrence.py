@@ -174,12 +174,17 @@ def _breakend_mates(details_table: str) -> str:
     )
 
 
-def _family_svs(assembly_name: str, family_rows: Sequence[str]) -> str:
-    """The rows ``e`` of the family's entries that ``family_rows`` keeps, each with the
-    columns the rule reads and its mate (``mate_chrom``, ``mate_pos``: none, ``''`` and 0, but
-    a breakend's), grouped by ``GROUP BY`` or ``LIMIT 1 BY`` of the caller."""
-    entries = _structural_table_name(assembly_name, "entries")
-    details = _structural_table_name(assembly_name, "variants/details")
+def _stored_tables(assembly_name: str) -> tuple[str, str]:
+    """The ``entries`` and ``details`` tables of the assembly's SVs."""
+    return _structural_table_name(assembly_name, "entries"), _structural_table_name(assembly_name, "variants/details")
+
+
+def _family_svs(tables: tuple[str, str], family_rows: Sequence[str]) -> str:
+    """The rows ``e`` of the family's entries (``tables``: ``entries`` and ``details``) that
+    ``family_rows`` keeps, each with the columns the rule reads and its mate (``mate_chrom``,
+    ``mate_pos``: none, ``''`` and 0, but a breakend's), grouped by ``GROUP BY`` or ``LIMIT 1 BY``
+    of the caller."""
+    entries, details = tables
     return f"""
         FROM {entries} AS e
         LEFT JOIN {_breakend_mates(details)} AS m ON m.key = e.key
@@ -209,7 +214,7 @@ def cohort_site_rows(assembly_name: str, family_rows: Sequence[str], *, params: 
         FROM (
             SELECT e.family_guid AS family_guid, e.source AS source, e.key AS key, {_sv_columns("e")}, {_MATE},
                    groupUniqArrayArray({carriers}) AS carriers
-            {_family_svs(assembly_name, family_rows)}
+            {_family_svs(_stored_tables(assembly_name), family_rows)}
             GROUP BY family_guid, source, key, sv_chrom, sv_kind, sv_first, sv_last, mate_chrom, mate_pos
             HAVING notEmpty(carriers)
         )
@@ -227,13 +232,15 @@ def _matches(
     others: str,
     uncounted: Sequence[str],
     params: dict[str, Any],
+    tables: tuple[str, str] | None = None,
 ) -> str:
     """The pairs of an SV of the family that ``family_rows`` keeps (clauses on the entries rows
     ``e``, binding ``family_guid``) and another call of it, among the ``cohort_sites`` rows the
     clause ``others`` keeps, alias ``p``: the family's SV (``key``, ``variant_id``), the other's
     ``family``, ``other_key`` and place, and the samples of theirs that carry it and count
     (``carriers``, none that ``uncounted`` names). A query reads only the columns it names. A
-    family none of whose carriers count does not carry it."""
+    family none of whose carriers count does not carry it. The family's rows are read from
+    ``tables`` (``entries`` and ``details``), the stored ones unless the caller names others."""
     _bind_rule(params)
     params["sv_recurrence_uncounted"] = sorted(uncounted)
     sites = _structural_table_name(assembly_name, "cohort_sites")
@@ -242,7 +249,7 @@ def _matches(
                bin_key.1 AS sv_width, bin_key.2 AS sv_bin
         FROM (
             SELECT e.key AS key, e.variantId AS variant_id, {_sv_columns("e")}, {_MATE}, {_WIDTH} AS own_width
-            {_family_svs(assembly_name, family_rows)}
+            {_family_svs(tables or _stored_tables(assembly_name), family_rows)}
             LIMIT 1 BY e.key
         )
         ARRAY JOIN {_BIN_KEYS} AS bin_key
@@ -336,4 +343,31 @@ def reviewed_structural_variants(
         SELECT DISTINCT p.variant_id, p.family, r.variantId, p.kind, p.chrom, p.first_pos, p.last_pos
         FROM {matches}
         INNER JOIN {lookup} AS r ON r.key = p.other_key
+    """
+
+
+def same_structural_variants_now(
+    assembly_name: str, family_rows: Sequence[str], *, tables: tuple[str, str], params: dict[str, Any]
+) -> str:
+    """A query of ``(variant_id, now, source)``: each SV that ``family_rows`` keeps (clauses on the
+    rows ``e`` of ``tables``, a copy of the family's ``entries`` and ``details`` made before they
+    were replaced, binding ``family_guid``), and each call of another ID the family holds now that is
+    the same SV, with its caller. A new run of a caller places a breakpoint a little differently,
+    so the SV's ID changes with it."""
+    matches = _matches(
+        assembly_name,
+        family_rows,
+        others="family_guid = %(family_guid)s",
+        uncounted=(),
+        params=params,
+        tables=tables,
+    )
+    return f"""
+        SELECT DISTINCT p.variant_id, now.variantId, toString(now.source)
+        FROM {matches}
+        INNER JOIN (
+            SELECT DISTINCT variantId, source, key FROM {_structural_table_name(assembly_name, "key_lookup")}
+            WHERE family_guid = %(family_guid)s
+        ) AS now ON now.key = p.other_key
+        WHERE now.variantId != p.variant_id
     """

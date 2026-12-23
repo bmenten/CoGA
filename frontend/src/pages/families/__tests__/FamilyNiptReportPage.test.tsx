@@ -8,11 +8,13 @@ import { READ_ONLY_HINT } from '../../../lib/familyAccess';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 import { INCOMPLETE_IMPORT_METADATA, findImportIncompleteBanner } from '../../../test/familyPageBanners';
 
 const apiMock = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  put: vi.fn(),
   // GET /version, the build the report footer names (TF-15 §1). Answered here for every
   // test, so each test's fake backend serves only the family.
   version: vi.fn(),
@@ -30,6 +32,7 @@ vi.mock('../../../lib/api', () => ({
           ? apiMock.diagnosticCandidates(...args)
           : servingSignouts(args[0], apiMock.get(...args)),
     post: (...args: unknown[]) => apiMock.post(...args),
+    put: (...args: unknown[]) => apiMock.put(...args),
   },
 }));
 
@@ -124,6 +127,34 @@ const renderPage = (search = '?panel_id=panel-1') => {
 };
 
 describe('FamilyNiptReportPage', () => {
+  it('names the reviewed variants an overwrite import changed in its analysis, until their review is saved', async () => {
+    const changes = '/families/NIPT001/reviewed-variant-changes?analysis=monogenic_nipt';
+    const answers: Record<string, unknown> = {
+      '/families/NIPT001': { family_id: 'NIPT001', members: [], metadata: { analyses: ['monogenic_nipt'] } },
+      '/families/NIPT001/nipt/variants': { family_id: 'NIPT001', total: 0, variants: [] },
+      '/families/NIPT001/small-variant-tags': [{ key: 'report', label: 'Report', group: 'collaboration' }],
+      [changes]: [reviewedVariantChange({ variant_id: 'v1', analysis: 'monogenic_nipt' })],
+    };
+    apiMock.diagnosticCandidates.mockResolvedValue({
+      data: {
+        ...NO_DIAGNOSTIC_CANDIDATES,
+        de_novo: [{ variant: niptVariant('v1', 'ARID1B', 1, 'De novo in fetus'), confidence: 'standard', flags: [] }],
+      },
+    });
+    apiMock.put.mockImplementation(() => {
+      answers[changes] = [];
+      return Promise.resolve({ data: { classification: null, tags: ['report'], note: null } });
+    });
+    apiMock.get.mockImplementation((url: string) => Promise.resolve({ data: answers[url] ?? {} }));
+    renderPage();
+
+    const notice = await screen.findByText('⚠ An overwrite import changed the data of 1 reviewed variant');
+    const candidates = await screen.findByRole('region', { name: 'Diagnostic candidates' });
+    fireEvent.click(within(candidates).getByRole('button', { name: 'Report' }));
+    await waitFor(() => expect(notice).not.toBeInTheDocument());
+    expect(within(candidates).getByText('Assessment:').parentElement).toHaveTextContent('Assessment: Report');
+  });
+
   it('renders fetal fraction, coverage QC and inheritance-grouped candidates', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/NIPT001') {

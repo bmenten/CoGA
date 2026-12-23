@@ -570,6 +570,10 @@ def _sv_save(monkeypatch, store: _SvStore, payload: StructuralVariantReviewUpdat
     async def tag_definitions(*_args: Any, **_kwargs: Any) -> list[Any]:
         return [SimpleNamespace(key=key) for key in ("review", "report")]
 
+    async def held(*_args: Any, **_kwargs: Any) -> list[Any]:
+        return [SimpleNamespace(source="sniffles")]
+
+    monkeypatch.setattr(structural_variant_review_pg, "fetch_structural_variant_records", held)
     monkeypatch.setattr(structural_variant_review_pg, "_lock_review", lock)
     monkeypatch.setattr(structural_variant_review_pg, "list_small_variant_tag_definitions", tag_definitions)
     monkeypatch.setattr(clinical_audit_service, "record_clinical_event", record)

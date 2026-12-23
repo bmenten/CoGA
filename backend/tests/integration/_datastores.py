@@ -44,6 +44,28 @@ def run_closing_stores(make_coro: Callable[[], Awaitable[_T]], *, init_schema: b
     return asyncio.run(_wrapped())
 
 
+async def backend_pid(session: Any) -> int:
+    return (await session.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+
+
+async def wait_until_blocked(sm: Any, pid: int, timeout: float = 10.0) -> None:
+    """Return once backend ``pid`` is waiting on a lock."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    async with sm() as s:
+        while loop.time() < deadline:
+            waiting = (
+                await s.execute(
+                    text("SELECT count(*) FROM pg_locks WHERE pid = :pid AND NOT granted"),
+                    {"pid": pid},
+                )
+            ).scalar_one()
+            if waiting:
+                return
+            await asyncio.sleep(0.05)
+    raise AssertionError(f"backend {pid} never waited on a lock")
+
+
 async def drop_assembly_tables(assembly: str) -> None:
     """Drop every ClickHouse table of ``assembly``: the dataset a test made for itself."""
     from backend.app.core.clickhouse import execute_clickhouse

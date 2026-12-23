@@ -14,6 +14,7 @@ from ..schemas import (
     ReportSignoutDetail,
     ReportSignoutListOut,
     ReportSignoutRequest,
+    ReviewedVariantChangeOut,
     SampleIntegrityQcOut,
 )
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
@@ -34,6 +35,7 @@ from ..services.report_signout_service import (
     list_report_signouts,
     sign_out_report,
 )
+from ..services.reviewed_variant_changes import list_reviewed_variant_changes
 from ..services.signout_check import compare_report_with_latest_signout
 
 
@@ -91,6 +93,23 @@ async def get_family_classification_drift_endpoint(
         await evaluate_classification_drift(
             session, family_id=family_id, user=user, project_id=project_id, analysis=analysis
         )
+    )
+
+
+@router.get("/{family_id}/reviewed-variant-changes", response_model=list[ReviewedVariantChangeOut])
+async def list_family_reviewed_variant_changes_endpoint(
+    family_id: str,
+    project_id: str | None = None,
+    analysis: str | None = Query(
+        default=None,
+        max_length=ANALYSIS_KEY_MAX_LENGTH,
+        description="The family's analysis whose reviews are read (its key); every analysis's without one.",
+    ),
+    session: AsyncSession = Depends(get_postgres_session),
+    user: CurrentUser = Depends(get_current_user),
+) -> list[ReviewedVariantChangeOut]:
+    return await list_reviewed_variant_changes(
+        session, family_id=family_id, user=user, project_id=project_id, analysis=analysis
     )
 
 

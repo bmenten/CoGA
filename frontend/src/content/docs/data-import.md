@@ -659,7 +659,7 @@ superseded deliveries are listed on request; their issues are those of their las
 | *The family exists already* | What happens |
 | --- | --- |
 | **Update: add the missing datasets and members** | the data is added to the existing family; datasets that already hold data are skipped (tracks and Paraphase results sample by sample), and a dataset skipped whole shows *skipped*. The package's new members are added |
-| **Overwrite: replace its datasets and pedigree (administrators)** | the data is added to the existing family; the datasets in the import are replaced, and the package's members become the family's pedigree. A superuser may run it as a dry run |
+| **Overwrite: replace its datasets and pedigree (administrators)** | the data is added to the existing family; the datasets in the import are replaced, and the package's members become the family's pedigree. A superuser may run it as a dry run. The family page then lists the [reviewed variants whose data changed](/docs/reference/clinical-traceability#reviewed-variants-an-import-changed) |
 
 A new family's delivery is approved without this choice: if the family exists by the time the job
 runs, the import stops.

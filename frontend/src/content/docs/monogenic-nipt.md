@@ -678,8 +678,9 @@ again.
 Its header carries the warnings of every family page when they apply, *Import incomplete* and
 *Not validated for clinical use*, and prints them: the report itself prints without a sign-out to
 stop on a partly imported family. It is a live report: beside the latest signed version it says
-*This is the live report, not signed version N*, or that the analysis has not been signed out. Every
-printout starts with *Draft* or *Not the signed report*, as the live family report's does.
+*This is the live report, not signed version N*, or that the analysis has not been signed out. It
+names the reviewed variants whose data an overwrite import changed (see *Report traceability &
+sign-out*, *Reviewed variants an import changed*). Every printout starts with *Draft* or *Not the signed report*, as the live family report's does.
 
 ---
 

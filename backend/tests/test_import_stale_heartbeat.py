@@ -63,7 +63,9 @@ from backend.app.services.signout_scope import WHOLE_FAMILY
 from backend.tests._family_import_fakes import (
     admin_user,
     no_family_import_hold,
+    no_interrupted_overwrites,
     no_records_to_clear,
+    no_reviewed_variant_changes,
     no_variant_copy,
     two_sample_context,
 )
@@ -356,6 +358,8 @@ def job(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Store:
         "hold_family_import": no_family_import_hold,
         "copy_variants_to_linked_projects": no_variant_copy,
         "clear_analysis_import_records": no_records_to_clear,
+        "record_interrupted_overwrites": no_interrupted_overwrites,
+        "record_reviewed_variant_changes": no_reviewed_variant_changes,
         "_existing_package_entity_warnings": no_warnings,
         "build_family_metadata_context": nothing,
         "precompute_family_haplotype_lineage": nothing,

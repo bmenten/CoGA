@@ -78,7 +78,6 @@ class SmallVariantUploadConfig:
     overwrite_scope: Literal["source", "samples"]
     record_filter: SmallVariantRecordFilter | None
     sample_column: str | None
-    record_upload: bool
     check_before_replacing: bool
     analysis: str
     bytes_total: int | None

@@ -21,6 +21,7 @@ import pytest
 
 from backend.app.services import annotation_manifest_service, variant_upload_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
+from backend.tests._family_import_fakes import admin_user, no_interrupted_overwrites
 
 pytestmark = pytest.mark.asyncio
 
@@ -189,6 +190,7 @@ class _Stores:
             "refresh_family_small_variant_summaries": refresh,
             "_insert_haplotype_rows": insert_haplotypes,
             "record_haplotype_phase_corrections": phase_corrections,
+            "record_interrupted_overwrites": no_interrupted_overwrites,
             "record_family_upload": record_upload,
             "drop_staged_family_small_variant_entries": drop_staged,
             "record_family_upload_failure": upload_failure,
@@ -223,7 +225,7 @@ async def _upload(
     stores.install(monkeypatch)
     upload = UploadFile(filename="calls.vcf", file=BytesIO(body.encode()))
     options.setdefault("overwrite", True)
-    options.setdefault("record_upload", True)
+    options.setdefault("uploaded_by", admin_user())
     try:
         await variant_upload_service.upload_family_small_variant_file(
             _Session(stores),  # type: ignore[arg-type]
@@ -362,22 +364,22 @@ async def test_an_upload_whose_clean_up_fails(monkeypatch, fail, options, expect
     ],
 )
 async def test_a_package_import_load(monkeypatch, stored, fail, expected) -> None:
-    log = await _upload(monkeypatch, stored=stored, fail=fail, record_upload=False, check_before_replacing=False)
+    log = await _upload(monkeypatch, stored=stored, fail=fail, uploaded_by=None, check_before_replacing=False)
     assert log == [*expected, *(["raised _Injected"] if fail else [])]
 
 
 async def test_a_package_import_load_tells_its_write_state_when_it_begins(monkeypatch) -> None:
     # The delete fails: the load had begun writing.
     state = variant_upload_service.SmallVariantWriteState()
-    await _upload(monkeypatch, stored=4, fail="delete", record_upload=False, write_state=state)
+    await _upload(monkeypatch, stored=4, fail="delete", uploaded_by=None, write_state=state)
     assert state.began
     # The lock fails: it had not.
     state = variant_upload_service.SmallVariantWriteState()
-    await _upload(monkeypatch, stored=4, fail="lock", record_upload=False, write_state=state)
+    await _upload(monkeypatch, stored=4, fail="lock", uploaded_by=None, write_state=state)
     assert not state.began
     # With nothing stored it begins at its first insert.
     state = variant_upload_service.SmallVariantWriteState()
-    await _upload(monkeypatch, fail="begin_write", record_upload=False, write_state=state)
+    await _upload(monkeypatch, fail="begin_write", uploaded_by=None, write_state=state)
     assert state.began
 
 
@@ -472,14 +474,14 @@ async def test_a_per_sample_upload_refused_by_the_conflict(monkeypatch) -> None:
     # The conflict is read from the #CHROM line, as its write reads the file: what it staged
     # goes. (Only a package import, which writes no mark, uploads per sample.)
     stored = frozenset({"PROBAND"})
-    log = await _upload(monkeypatch, **_per_sample(stored_samples=stored, overwrite=False, record_upload=False))
+    log = await _upload(monkeypatch, **_per_sample(stored_samples=stored, overwrite=False, uploaded_by=None))
     assert log == [_LOCK, _S_STAGE, _S_DROP, "raised HTTPException"]
     log = await _upload(monkeypatch, **_per_sample(stored_samples=stored, overwrite=False))
     assert log == [_LOCK, _S_STAGE, _S_MARK, _S_DROP, _S_END_MARK, "raised HTTPException"]
 
 
 async def test_a_per_sample_upload_without_a_mark(monkeypatch) -> None:
-    log = await _upload(monkeypatch, **_per_sample(fail="insert", record_upload=False))
+    log = await _upload(monkeypatch, **_per_sample(fail="insert", uploaded_by=None))
     assert log == [_LOCK, _S_STAGE, _S_INSERT_2, _S_DROP, "raised _Injected"]
 
 

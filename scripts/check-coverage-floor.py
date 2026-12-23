@@ -258,6 +258,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/report_code.py": 97.0,
     "backend/app/services/report_signout_service.py": 96.0,  # (99.9, 2026-11-03)
     "backend/app/services/review_pg_utils.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/reviewed_variant_changes.py": 95.0,
     # (100.0 measured locally: the gene look-up of a region of interest, which the family
     # page and the package import share)
     "backend/app/services/roi_gene_lookup.py": 97.0,

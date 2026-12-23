@@ -100,6 +100,11 @@ class FamilyClickHouseSnapshot:
     token: str
     specs: list[tuple[str, str]]
 
+    def tables(self, rel: str) -> tuple[str, str]:
+        """The live table ``rel`` (one of ``_FAMILY_TABLE_RELS``) and the backup of the family's
+        rows in it."""
+        return self.specs[_FAMILY_TABLE_RELS.index(rel)]
+
 
 class FamilyRestoreRefused(RuntimeError):
     """A restore that deleted nothing: a backup table it needs is missing, so the family
@@ -121,11 +126,14 @@ def _backup_table_names(assembly_name: str, token: str) -> list[str]:
     return [f"{dataset}/SNAPSHOT/{token}/{rel}" for rel in _FAMILY_TABLE_RELS]
 
 
+def live_family_table(assembly_name: str, rel: str) -> str:
+    """The live table ``rel`` (one of ``_FAMILY_TABLE_RELS``) of an assembly."""
+    return f"{settings.clickhouse_database}.`{_require_clickhouse_identifier(assembly_name)}/{rel}`"
+
+
 def _snapshot_specs(assembly_name: str, token: str) -> list[tuple[str, str]]:
-    database = settings.clickhouse_database
-    dataset = _require_clickhouse_identifier(assembly_name)
     return [
-        (f"{database}.`{dataset}/{rel}`", f"{database}.`{backup}`")
+        (live_family_table(assembly_name, rel), f"{settings.clickhouse_database}.`{backup}`")
         for rel, backup in zip(
             _FAMILY_TABLE_RELS, _backup_table_names(assembly_name, token), strict=True
         )

@@ -31,6 +31,7 @@ import pytest
 from backend.app.core.config import settings
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.family_metadata_context import FamilyMetadataContext
+from backend.app.services.reviewed_variant_changes import ReviewedVariantCounts
 
 FAMILY = "FAM001"
 ADMIN_ID = "00000000-0000-0000-0000-000000000001"
@@ -50,6 +51,19 @@ async def no_variant_copy(*_args: Any, **_kwargs: Any) -> bool:
     """Nothing copied: every project of the family holds each of its callsets
     (``family_project_variants.copy_variants_to_linked_projects``)."""
     return False
+
+
+async def no_reviewed_variant_changes(*_args: Any, **_kwargs: Any) -> ReviewedVariantCounts:
+    """No reviewed variant an overwrite changed
+    (``reviewed_variant_changes.record_reviewed_variant_changes``, whose reads these tests' sessions
+    do not model; integration/test_reviewed_variant_changes_integration.py runs them)."""
+    return ReviewedVariantCounts()
+
+
+async def no_interrupted_overwrites(*_args: Any, **_kwargs: Any) -> int:
+    """No import of the family that stopped before it ended
+    (``reviewed_variant_changes.record_interrupted_overwrites``, run by the same integration test)."""
+    return 0
 
 
 async def no_records_to_clear(*_args: Any, **_kwargs: Any) -> None:

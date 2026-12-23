@@ -279,7 +279,7 @@ Elke wijziging van een review, van een small variant, een SV of een CNV, schrijf
 - een hash van de volledige annotatie van de SV, en het tijdstip;
 - de versies waar het bewijs vandaan komt: die van de SV-callset in het annotatiemanifest van de analyse waarvan de call is, de referentie-assembly en de genloci.
 
-De evaluator leest geen klinische CNV's, dosagescores of DGV; die criteria scoort de analist zelf. De genotypes zitten niet in het snapshot. De driftsleutel is `evidence_hash`, een SHA-256 over het bewijs; de versies worden vastgelegd, niet vergeleken. Een CNV-classificatie van een SV die niet in de data van de familie zit, weigert de server (`404`). Heeft de familie geen assembly, dan is er geen SV-opslag om te lezen, en wordt de classificatie zonder snapshot bewaard.
+De evaluator leest geen klinische CNV's, dosagescores of DGV; die criteria scoort de analist zelf. De genotypes zitten niet in het snapshot. De driftsleutel is `evidence_hash`, een SHA-256 over het bewijs; de versies worden vastgelegd, niet vergeleken. Een review van een SV die niet in de data van de familie zit, met of zonder CNV-classificatie, weigert de server (`404`). Heeft de familie geen assembly, dan is er geen SV-opslag om te lezen, en wordt de classificatie zonder snapshot bewaard.
 
 **Welke rij bevroren wordt.** Meerdere callers kunnen dezelfde gebeurtenis onder één SV-id oproepen (de id van een geüploade SV noemt geen caller, en die van een NeedlR-SV heeft dezelfde vorm). Ze delen dan één review, maar elke caller heeft een eigen rij op de SV-pagina, met eigen genen, pLI en overerving. Het snapshot komt daarom van de rij van de caller waarop de classificatie gemaakt werd: de CNV-dialoog stuurt die caller mee in `source`.
 
@@ -331,6 +331,20 @@ De controle vergelijkt alleen de velden die het snapshot bevroor, en leest de SV
 
 **Waar in de code:** `backend/app/services/classification_drift_service.py` (de statuslogica in `_diff`; voor SV's en CNV's `structural_classification_drift`, met `fetch_structural_variant_records`, `frozen_evidence_source` en `diff_structural_evidence` uit `structural_variant_evidence.py`).
 
+### Beoordeelde varianten die een overwrite wijzigde
+
+De driftcontrole vergelijkt wat een classificatie bevroor: de annotatie, nooit de genotypes, en niets van een variant die alleen een tag of een notitie heeft. Een pakketimport met `overwrite` kan onder elke review het genotype wijzigen of de variant wegnemen. Daarom leest zo'n import, als al zijn datasets binnen zijn, elke small variant en SV met een ingevulde review in de back-up van de familie (hoofdstuk 6) en in de nieuwe rijen (`record_reviewed_variant_changes`). Elke variant die verschilt, komt op het klinische auditspoor (`reviewed_variant_data_replaced`), met de rijen ervoor en erna per callset of caller. Een import van één analyse vergelijkt de reviews die deze analyse leest, elke andere import die van alle analyses.
+
+- **Vergeleken:** of een callset of caller de variant nu callt of niet meer callt; het genotype van elk lid (de allelen; zegt het genotype het aandeel alt-reads niet, zoals bij Mutect2, dat voor het plasma van een monogene NIPT altijd 0/1 schrijft, en bij elke mtDNA-call, dan de klasse van dat aandeel: onder 20 % (bij mtDNA onder 2 %, of 2 tot 20 %), 20 tot 80 %, 80 % of meer, of te weinig reads, onder 10), het kopieaantal van een SV-call en de filter; van een small variant het gen waaronder hij staat en de zwaarste impact; van een SV de genen, en de lengte als de kortste onder 80 % van de langste ligt (de ID van een insertie bevat geen lengte). **Niet vergeleken:** diepte, kwaliteit en een allelbalans binnen haar klasse, die bij elke run verschillen, de fase, de andere genen van een small variant, de heteroplasmie van een SV op chrM, en de categorie van een monogene NIPT, die ook de foetale fractie en de vader leest.
+- **Een SV met iets andere breekpunten** krijgt een andere ID. De regel noemt dan de calls die na die import dezelfde SV zijn, elk met zijn caller, volgens de regel van de telling *In CoGA*; de review verhuist niet mee.
+- **Niet te lezen:** kunnen de rijen niet gelezen worden, dan staat elke beoordeelde variant op het spoor als niet vergeleken. De import blijft geslaagd.
+- **Gestopt:** een import die stopte voor hij klaar was, vergeleek niets, en zijn back-up verdwijnt met zijn job. De volgende import van de familie vindt zijn merkteken (hoofdstuk 6) en zet eerst elke beoordeelde variant van de soorten die hij schreef als niet vergeleken op het spoor (`record_interrupted_overwrites`), behalve reviews die pas na het einde van die job bewaard werden. Een gestopte `update` verving niets, tenzij hij stopte terwijl de familie teruggezet werd. Het merkteken van een import die dáárbij stopte, kan ook met losse uploads met `overwrite` verdwijnen; zo'n upload van small variants of SV's zet de beoordeelde varianten dan eerst op het spoor. Elk ander merkteken laat hij aan de volgende import.
+- **Weg na een stop:** van zo'n niet vergeleken variant zijn de rijen van voor de import niet gekend. Een variant die de gestopte import wegnam, staat als weg op de lijst, want die leest de rijen die de familie nu heeft.
+
+De familiepagina, het live rapport en het NIPT-rapport tonen de reviews waarvan de variant wijzigde sinds ze het laatst bewaard werden (`GET /families/{family_id}/reviewed-variant-changes`), per analyse die de review leest. De lijst vergelijkt de rijen van voor de eerste overwrite-import die de variant sinds die opslag wijzigde met de rijen die de familie nu heeft: zijn de data terug zoals ze waren, ook door een losse upload, dan vervalt de regel. Het tijdstip is dat waarop de laatste wijziging op het spoor kwam; voor een gestopte import is dat bij het begin van de import of upload erna. De review opnieuw bewaren, ook ongewijzigd, haalt de variant van de lijst. Dat geldt ook voor een opslag vanaf een pagina die voor de import al openstond en nog de oude data toont; de melding vraagt zo'n pagina te herladen. Een variant die weg is, kan niet bewaard worden en blijft staan. De lijst houdt een ondertekening niet tegen. Een losse upload met `overwrite` wordt niet vergeleken: wat hij na een review wijzigde, telt als de data van voor de overwrite-import die de variant daarna wijzigt. Repeatloci en Paraphase-regio's vergelijken zelf wat ze bevroren.
+
+**Waar in de code:** `backend/app/services/reviewed_variant_changes.py`; `frontend/src/pages/families/ReviewedVariantChanges.tsx`.
+
 ## Belangrijkste bestanden
 
 | Bestand | Rol |
@@ -345,5 +359,6 @@ De controle vergelijkt alleen de velden die het snapshot bevroor, en leest de SV
 | `backend/app/services/structural_variant_evidence.py` | Het bewijssnapshot van een CNV-classificatie en de vergelijking ervan |
 | `backend/app/services/small_variant_review_tags.py` | Systeemtags, eigen tags, rechten |
 | `backend/app/services/classification_drift_service.py` | Drift |
+| `backend/app/services/reviewed_variant_changes.py` | Wat een overwrite wijzigde aan beoordeelde varianten |
 | `backend/app/services/earlier_classifications.py`, `earlier_sv_classifications.py` | Hoe andere reviews de variant classificeren |
 | `backend/app/services/clinical_audit_service.py` | Het klinische auditspoor |

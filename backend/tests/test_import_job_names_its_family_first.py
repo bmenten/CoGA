@@ -40,6 +40,7 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._family_import_fakes import (
     admin_user,
     no_family_import_hold,
+    no_interrupted_overwrites,
     no_records_to_clear,
     no_variant_copy,
     two_sample_context,
@@ -267,6 +268,7 @@ def jobs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _JobTable:
         "hold_family_import": no_family_import_hold,
         "copy_variants_to_linked_projects": no_variant_copy,
         "clear_analysis_import_records": no_records_to_clear,
+        "record_interrupted_overwrites": no_interrupted_overwrites,
         "_enabled_dataset_summaries": lambda _validation: [
             FamilyImportDatasetSummary(dataset_type="snv", status="valid")
         ],

@@ -1969,7 +1969,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 </li>
 <li><strong>Een import die halverwege stopt</strong>, omdat zijn proces weg is, voert niets van het bovenstaande meer uit. Daarom zet een import een merkteken op de familie vóór hij er iets van schrijft: een item in <code>import_unfinished</code> in de familiemetadata, met de job, het begin, de analyse van zijn pakket en de datasets (een nieuwe familie wordt er meteen mee aangemaakt). Hij noteert daar elke dataset die hij afrondt, en haalt het item weg als hij eindigt, tenzij zijn herstel halverwege mislukte (zie hieronder). Blijft het staan, dan noemt het een gestopte import en de datasets die hij niet afrondde: die kunnen half geschreven zijn of ontbreken. De familie staat dan op <em>Import incomplete</em>. Alleen een import die met <code>overwrite</code> slaagt en die datasets opnieuw importeert, voor dezelfde samples en (bij de small variants) dezelfde callset, wist het item: meer vervangt een overwrite niet. Een <code>update</code> kan dat niet, want die slaat een dataset over waarvoor al data bestaan, ook half geschreven data. Faalt een import na het merkteken maar vóór zijn eerste dataset (bv. bij het registreren), dan schreef hij geen van zijn datasets: zijn item wordt dan de vlag <code>import_incomplete</code>, met al zijn datasets als mislukt.</li>
-<li><strong>De back-up van een gestopte <code>overwrite</code>:</strong> een <code>overwrite</code> van een bestaande familie kopieert eerst haar variant- en trackrijen naar back-uptabellen in ClickHouse (<code>&lt;assembly&gt;/SNAPSHOT/&lt;import-job&gt;/…</code>), om de familie bij een fout terug te zetten, en verwijdert ze als hij eindigt.<ul>
+<li><strong>De back-up van een gestopte <code>overwrite</code>:</strong> een <code>overwrite</code> van een bestaande familie kopieert eerst haar variant- en trackrijen naar back-uptabellen in ClickHouse (<code>&lt;assembly&gt;/SNAPSHOT/&lt;import-job&gt;/…</code>), om de familie bij een fout terug te zetten, en verwijdert ze als hij eindigt. Een geslaagde <code>overwrite</code> vergelijkt eerst de beoordeelde varianten met die kopie (hoofdstuk 10).<ul>
 <li><strong>Back-up mislukt:</strong> lukt die kopie niet, dan stopt de <code>overwrite</code> vóór hij iets wist: de job eindigt <code>failed</code>, de familie blijft zoals ze was, en het pakketrecord dat de registratie schreef, wordt teruggezet (<code>put_back_family_package_record</code>). Lukt ook dat terugzetten niet, dan noemt het record nog de levering van de import, en krijgt de familie de vlag <code>import_incomplete</code>, met de datasets van de import als mislukt: ze noemt nooit een levering waarvan ze de data niet heeft. De kopie, het herstel en de kopie van de varianten van een familie naar haar projecten schrijven met één thread (<code>max_insert_threads</code>): zo blijft de kopie van een familie met een heel genoom onder de geheugengrens per query van ClickHouse.</li>
 <li><strong>Proces gestopt:</strong> de worker die de job beëindigt, verwijdert die tabellen, en bij elke start verdwijnt elke back-up waarvan geen lopende import eigenaar is. De familie wordt er niet mee teruggezet: het Postgres-deel van de back-up zat in het gestopte proces, en intussen kan er naar de familie geschreven zijn.</li>
 <li><strong>Back-up al weg:</strong> een import die nog leefde toen zijn job beëindigd werd, kan zijn herstel bereiken vóór zijn heartbeat hem stopt, met de back-up al weg. Daarom controleert een herstel eerst dat elke back-uptabel er is, en wist het niets als er een ontbreekt. De familie houdt dan wat de import achterliet en krijgt de vlag <code>import_incomplete</code>, met de mislukte en de gelukte datasets.</li>
@@ -3819,7 +3819,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>een hash van de volledige annotatie van de SV, en het tijdstip;</li>
 <li>de versies waar het bewijs vandaan komt: die van de SV-callset in het annotatiemanifest van de analyse waarvan de call is, de referentie-assembly en de genloci.</li>
 </ul>
-<p>De evaluator leest geen klinische CNV's, dosagescores of DGV; die criteria scoort de analist zelf. De genotypes zitten niet in het snapshot. De driftsleutel is <code>evidence_hash</code>, een SHA-256 over het bewijs; de versies worden vastgelegd, niet vergeleken. Een CNV-classificatie van een SV die niet in de data van de familie zit, weigert de server (<code>404</code>). Heeft de familie geen assembly, dan is er geen SV-opslag om te lezen, en wordt de classificatie zonder snapshot bewaard.</p>
+<p>De evaluator leest geen klinische CNV's, dosagescores of DGV; die criteria scoort de analist zelf. De genotypes zitten niet in het snapshot. De driftsleutel is <code>evidence_hash</code>, een SHA-256 over het bewijs; de versies worden vastgelegd, niet vergeleken. Een review van een SV die niet in de data van de familie zit, met of zonder CNV-classificatie, weigert de server (<code>404</code>). Heeft de familie geen assembly, dan is er geen SV-opslag om te lezen, en wordt de classificatie zonder snapshot bewaard.</p>
 <p><strong>Welke rij bevroren wordt.</strong> Meerdere callers kunnen dezelfde gebeurtenis onder één SV-id oproepen (de id van een geüploade SV noemt geen caller, en die van een NeedlR-SV heeft dezelfde vorm). Ze delen dan één review, maar elke caller heeft een eigen rij op de SV-pagina, met eigen genen, pLI en overerving. Het snapshot komt daarom van de rij van de caller waarop de classificatie gemaakt werd: de CNV-dialoog stuurt die caller mee in <code>source</code>.</p>
 <ul>
 <li>Noemt de opslag geen caller, dan neemt CoGA de enige rij van de SV.</li>
@@ -3882,6 +3882,17 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>De controle vergelijkt alleen de velden die het snapshot bevroor, en leest de SV zoals de SV-pagina hem leest. De header van de CNV-dialoog noemt de caller van de rij waarop hij geopend werd; de SV-tabel toont de kolom <em>Source</em> standaard.</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/classification_drift_service.py</code> (de statuslogica in <code>_diff</code>; voor SV's en CNV's <code>structural_classification_drift</code>, met <code>fetch_structural_variant_records</code>, <code>frozen_evidence_source</code> en <code>diff_structural_evidence</code> uit <code>structural_variant_evidence.py</code>).</p>
+<h3>Beoordeelde varianten die een overwrite wijzigde</h3>
+<p>De driftcontrole vergelijkt wat een classificatie bevroor: de annotatie, nooit de genotypes, en niets van een variant die alleen een tag of een notitie heeft. Een pakketimport met <code>overwrite</code> kan onder elke review het genotype wijzigen of de variant wegnemen. Daarom leest zo'n import, als al zijn datasets binnen zijn, elke small variant en SV met een ingevulde review in de back-up van de familie (hoofdstuk 6) en in de nieuwe rijen (<code>record_reviewed_variant_changes</code>). Elke variant die verschilt, komt op het klinische auditspoor (<code>reviewed_variant_data_replaced</code>), met de rijen ervoor en erna per callset of caller. Een import van één analyse vergelijkt de reviews die deze analyse leest, elke andere import die van alle analyses.</p>
+<ul>
+<li><strong>Vergeleken:</strong> of een callset of caller de variant nu callt of niet meer callt; het genotype van elk lid (de allelen; zegt het genotype het aandeel alt-reads niet, zoals bij Mutect2, dat voor het plasma van een monogene NIPT altijd 0/1 schrijft, en bij elke mtDNA-call, dan de klasse van dat aandeel: onder 20 % (bij mtDNA onder 2 %, of 2 tot 20 %), 20 tot 80 %, 80 % of meer, of te weinig reads, onder 10), het kopieaantal van een SV-call en de filter; van een small variant het gen waaronder hij staat en de zwaarste impact; van een SV de genen, en de lengte als de kortste onder 80 % van de langste ligt (de ID van een insertie bevat geen lengte). <strong>Niet vergeleken:</strong> diepte, kwaliteit en een allelbalans binnen haar klasse, die bij elke run verschillen, de fase, de andere genen van een small variant, de heteroplasmie van een SV op chrM, en de categorie van een monogene NIPT, die ook de foetale fractie en de vader leest.</li>
+<li><strong>Een SV met iets andere breekpunten</strong> krijgt een andere ID. De regel noemt dan de calls die na die import dezelfde SV zijn, elk met zijn caller, volgens de regel van de telling <em>In CoGA</em>; de review verhuist niet mee.</li>
+<li><strong>Niet te lezen:</strong> kunnen de rijen niet gelezen worden, dan staat elke beoordeelde variant op het spoor als niet vergeleken. De import blijft geslaagd.</li>
+<li><strong>Gestopt:</strong> een import die stopte voor hij klaar was, vergeleek niets, en zijn back-up verdwijnt met zijn job. De volgende import van de familie vindt zijn merkteken (hoofdstuk 6) en zet eerst elke beoordeelde variant van de soorten die hij schreef als niet vergeleken op het spoor (<code>record_interrupted_overwrites</code>), behalve reviews die pas na het einde van die job bewaard werden. Een gestopte <code>update</code> verving niets, tenzij hij stopte terwijl de familie teruggezet werd. Het merkteken van een import die dáárbij stopte, kan ook met losse uploads met <code>overwrite</code> verdwijnen; zo'n upload van small variants of SV's zet de beoordeelde varianten dan eerst op het spoor. Elk ander merkteken laat hij aan de volgende import.</li>
+<li><strong>Weg na een stop:</strong> van zo'n niet vergeleken variant zijn de rijen van voor de import niet gekend. Een variant die de gestopte import wegnam, staat als weg op de lijst, want die leest de rijen die de familie nu heeft.</li>
+</ul>
+<p>De familiepagina, het live rapport en het NIPT-rapport tonen de reviews waarvan de variant wijzigde sinds ze het laatst bewaard werden (<code>GET /families/{family_id}/reviewed-variant-changes</code>), per analyse die de review leest. De lijst vergelijkt de rijen van voor de eerste overwrite-import die de variant sinds die opslag wijzigde met de rijen die de familie nu heeft: zijn de data terug zoals ze waren, ook door een losse upload, dan vervalt de regel. Het tijdstip is dat waarop de laatste wijziging op het spoor kwam; voor een gestopte import is dat bij het begin van de import of upload erna. De review opnieuw bewaren, ook ongewijzigd, haalt de variant van de lijst. Dat geldt ook voor een opslag vanaf een pagina die voor de import al openstond en nog de oude data toont; de melding vraagt zo'n pagina te herladen. Een variant die weg is, kan niet bewaard worden en blijft staan. De lijst houdt een ondertekening niet tegen. Een losse upload met <code>overwrite</code> wordt niet vergeleken: wat hij na een review wijzigde, telt als de data van voor de overwrite-import die de variant daarna wijzigt. Repeatloci en Paraphase-regio's vergelijken zelf wat ze bevroren.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/reviewed_variant_changes.py</code>; <code>frontend/src/pages/families/ReviewedVariantChanges.tsx</code>.</p>
 <h2>Belangrijkste bestanden</h2>
 <div class="scroll"><table>
 <thead>
@@ -3930,6 +3941,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/classification_drift_service.py</code></td>
 <td>Drift</td>
+</tr>
+<tr>
+<td><code>backend/app/services/reviewed_variant_changes.py</code></td>
+<td>Wat een overwrite wijzigde aan beoordeelde varianten</td>
 </tr>
 <tr>
 <td><code>backend/app/services/earlier_classifications.py</code>, <code>earlier_sv_classifications.py</code></td>
@@ -3990,7 +4005,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>Dezelfde versie en hetzelfde label staan in de voettekst van elke pagina van de app.</li>
 </ul>
 <p class="waar"><strong>Waar in de code:</strong> <code>useReportBuild</code> in <code>frontend/src/lib/appVersion.ts</code>, <code>frontend/src/pages/families/ReportSoftwareIdentity.tsx</code>, en de tekst van het label in <code>frontend/src/lib/deviceLabel.ts</code>.</p>
-<p>Naast de varianten toont het familierapport drie herkomstelementen, elk met een eigen endpoint in <code>backend/app/routers/families_reports.py</code>:</p>
+<p>Naast de varianten toont het familierapport vier herkomstelementen, elk met een eigen endpoint in <code>backend/app/routers/families_reports.py</code>:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -4011,13 +4026,18 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td><code>GET /families/{id}/classification-drift</code></td>
 </tr>
 <tr>
+<td>Beoordeelde varianten die een <code>overwrite</code> wijzigde</td>
+<td>De small variants en SV's met een review waarvan een pakketimport de data wijzigde, of kan gewijzigd hebben, sinds de review bewaard werd (hoofdstuk 10)</td>
+<td><code>GET /families/{id}/reviewed-variant-changes</code></td>
+</tr>
+<tr>
 <td>Klinisch auditspoor</td>
 <td>Wie wanneer wat deed, met de waarde ervoor en erna: classificeren of taggen, een compound-heterozygoot paar beoordelen, de stamboom, de familieleden of een fenotype wijzigen, het doel van de familie, de status, de toegewezene of de nakijker van de casus wijzigen, het annotatiemanifest vervangen</td>
 <td><code>GET /families/{id}/clinical-audit</code> (niet voor een viewer of een lezer, hoofdstuk 2)</td>
 </tr>
 </tbody>
 </table></div>
-<p>De versies en de driftstatus worden bij het ondertekenen bevroren. Het auditspoor zit niet in het snapshot: het is zelf append-only.</p>
+<p>De versies en de driftstatus worden bij het ondertekenen bevroren. De lijst van gewijzigde beoordeelde varianten en het auditspoor zitten niet in het snapshot; het auditspoor is zelf append-only.</p>
 <p><strong>Het auditspoor komt per pagina.</strong> <code>GET /families/{id}/clinical-audit</code> geeft de recentste regels eerst, in één vaste volgorde: <code>created_at</code>, dan <code>id</code> (de volgorde van de hash-keten, omgekeerd).</p>
 <ul>
 <li>Standaard 200 regels per pagina, ten hoogste 500 (<code>limit</code>).</li>
@@ -4236,7 +4256,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>Een analist wiens analyse klaar is, dient ze in op haar live rapport (of op het NIPT-rapport): <strong>Submit for sign-out</strong>. Een supervisor ondertekent ze daar of stuurt ze terug met een reden (<strong>Send back</strong>). Indienen is niet verplicht (beslissing van de eigenaar van 2026-12-22): de ondertekening heeft geen indiening nodig, leest er geen en evalueert elke poort opnieuw.</p>
 <ul>
 <li><strong>De voorvertoning.</strong> Vóór het indienen toont CoGA elke poort die de ondertekenaar nu zou moeten erkennen, met de controles erachter. Het zijn de eigen poorten van de ondertekening over hetzelfde rapport (<code>read_signable_report</code>, <code>build_signout_gate_context</code>); wat geen erkenning doorlaat (poorten 0, 0b en een onvolledige PGT-indicatie), weigert dus ook de indiening. De voorvertoning erkent niets: ze draagt geen vingerafdruk.</li>
-<li><strong>Gewijzigd sinds de indiening.</strong> De analyse blijft in de wachtrij als ze daarna wijzigt, met het tijdstip van de laatste wijziging: de laatste regel op het klinische auditspoor van de familie sinds de indiening, van die analyse of van geen analyse. Een wijziging van de status, de toegewezene of de nakijker telt niet mee; een ander doel van de familie wel, want het ondertekende dossier vermeldt het.</li>
+<li><strong>Gewijzigd sinds de indiening.</strong> De analyse blijft in de wachtrij als ze daarna wijzigt, met het tijdstip van de laatste wijziging: de laatste regel op het klinische auditspoor van de familie sinds de indiening, van die analyse of van geen analyse; van elke analyse, als de familie bij de indiening geen analyse had. Een wijziging van de status, de toegewezene of de nakijker telt niet mee; een ander doel van de familie wel, want het ondertekende dossier vermeldt het.</li>
 <li><strong>Op het spoor en per mail.</strong> Elke indiening (<code>signout_submitted</code>, met de getoonde bezwaren) en elke terugzending (<code>signout_returned</code>, met de reden) is een regel op het klinische auditspoor, in dezelfde transactie. De nakijker van de familie krijgt een mail bij een indiening, de indiener bij een terugzending, behalve wie het zelf deed; de reden staat nooit in de mail.</li>
 </ul>
 <p>De tabel <code>signout_submissions</code> houdt één rij per ingediende analyse; opnieuw indienen vervangt ze en de ondertekening van de analyse wist ze. De wachtrij (<code>GET /api/sign-out-queue</code>, <strong>Sign-out queue</strong> in het hoofdmenu) toont wat wacht en wat teruggestuurd werd in de projecten van de gebruiker, het langst wachtende eerst, zonder een poort te evalueren.</p>
@@ -7343,7 +7363,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 </li>
 <li><strong>An import that stops halfway</strong>, because its process is gone, carries out none of the above. That is why an import puts a marker on the family before it writes anything of it: an item in <code>import_unfinished</code> in the family metadata, with the job, the start, the analysis of its package and the datasets (a new family is created with it straight away). It records there every dataset it finishes, and removes the item when it ends, unless its restore failed halfway (see below). If the item stays, it names a stopped import and the datasets it did not finish: those may be half-written or missing. The family is then on <em>Import incomplete</em>. Only an import that succeeds with <code>overwrite</code> and imports those datasets again, for the same samples and (for the small variants) the same callset, wipes the item: an overwrite replaces no more than that. An <code>update</code> cannot do it, because it skips a dataset for which data already exist, even half-written data. If an import fails after the marker but before its first dataset (e.g. during registration), it wrote none of its datasets: its item then becomes the flag <code>import_incomplete</code>, with all its datasets as failed.</li>
-<li><strong>The backup of a stopped <code>overwrite</code>:</strong> an <code>overwrite</code> of an existing family first copies its variant and track rows to backup tables in ClickHouse (<code>&lt;assembly&gt;/SNAPSHOT/&lt;import-job&gt;/…</code>), to restore the family on an error, and deletes them when it ends.<ul>
+<li><strong>The backup of a stopped <code>overwrite</code>:</strong> an <code>overwrite</code> of an existing family first copies its variant and track rows to backup tables in ClickHouse (<code>&lt;assembly&gt;/SNAPSHOT/&lt;import-job&gt;/…</code>), to restore the family on an error, and deletes them when it ends. A completed <code>overwrite</code> first compares the reviewed variants with that copy (chapter 10).<ul>
 <li><strong>Backup failed:</strong> if that copy fails, the <code>overwrite</code> stops before it wipes anything: the job ends <code>failed</code>, the family stays as it was, and the package record the registration wrote is put back (<code>put_back_family_package_record</code>). If that put-back fails too, the record still names the import's delivery, and the family gets the <code>import_incomplete</code> flag, with the import's datasets as failed: it never names a delivery whose data it does not hold. The copy, the restore and the copy of a family's variants to its projects write with one thread (<code>max_insert_threads</code>): so the copy of a whole-genome family stays under ClickHouse's per-query memory cap.</li>
 <li><strong>Process stopped:</strong> the worker that ends the job deletes those tables, and at every start every backup that no running import owns disappears. The family is not restored with it: the Postgres part of the backup was in the stopped process, and the family may have been written to in the meantime.</li>
 <li><strong>Backup already gone:</strong> an import that was still alive when its job was ended can reach its restore before its heartbeat stops it, with the backup already gone. That is why a restore first checks that every backup table is there, and wipes nothing if one is missing. The family then keeps what the import left behind and gets the flag <code>import_incomplete</code>, with the failed and the successful datasets.</li>
@@ -9193,7 +9213,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>a hash of the SV's full annotation, and the time;</li>
 <li>the versions the evidence comes from: that of the SV callset in the annotation manifest of the analysis whose call it is, the reference assembly and the gene loci.</li>
 </ul>
-<p>The evaluator does not read clinical CNVs, dosage scores or DGV; the analyst scores those criteria themselves. The genotypes are not in the snapshot. The drift key is <code>evidence_hash</code>, a SHA-256 over the evidence; the versions are recorded, not compared. The server refuses a CNV classification of an SV that is not in the family's data (<code>404</code>). If the family has no assembly, there is no SV store to read, and the classification is stored without a snapshot.</p>
+<p>The evaluator does not read clinical CNVs, dosage scores or DGV; the analyst scores those criteria themselves. The genotypes are not in the snapshot. The drift key is <code>evidence_hash</code>, a SHA-256 over the evidence; the versions are recorded, not compared. The server refuses a review of an SV that is not in the family's data, with or without a CNV classification (<code>404</code>). If the family has no assembly, there is no SV store to read, and the classification is stored without a snapshot.</p>
 <p><strong>Which row is frozen.</strong> Several callers can call the same event under one SV id (the id of an uploaded SV names no caller, and that of a NeedlR SV has the same form). They then share one review, but each caller has its own row on the SV page, with its own genes, pLI and inheritance. The snapshot therefore comes from the row of the caller on which the classification was made: the CNV dialog sends that caller along in <code>source</code>.</p>
 <ul>
 <li>If the save names no caller, CoGA takes the SV's only row.</li>
@@ -9256,6 +9276,17 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>The check compares only the fields the snapshot froze, and reads the SV as the SV page reads it. The header of the CNV dialog names the caller of the row on which it was opened; the SV table shows the <em>Source</em> column by default.</p>
 <p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/classification_drift_service.py</code> (the status logic in <code>_diff</code>; for SVs and CNVs <code>structural_classification_drift</code>, with <code>fetch_structural_variant_records</code>, <code>frozen_evidence_source</code> and <code>diff_structural_evidence</code> from <code>structural_variant_evidence.py</code>).</p>
+<h3>Reviewed variants an overwrite changed</h3>
+<p>The drift check compares what a classification froze: the annotation, never the genotypes, and nothing of a variant that only has a tag or a note. A package import with <code>overwrite</code> can change the genotype under any review, or take the variant away. That is why such an import, once all its datasets are in, reads every small variant and SV with a filled-in review in the family's backup (chapter 6) and in the new rows (<code>record_reviewed_variant_changes</code>). Every variant that differs goes on the clinical audit trail (<code>reviewed_variant_data_replaced</code>), with the rows before and after per callset or caller. An import of one analysis compares the reviews that analysis reads, any other import those of every analysis.</p>
+<ul>
+<li><strong>Compared:</strong> whether a callset or caller now calls the variant or no longer does; each member's genotype (the alleles; if the genotype does not say the share of alt reads, as with Mutect2, which always writes 0/1 for the plasma of a monogenic NIPT, and with every mtDNA call, the class of that share: under 20 % (for mtDNA under 2 %, or 2 to 20 %), 20 to 80 %, 80 % or more, or too few reads, under 10), the copy number of an SV call and the filter; of a small variant the gene it is listed under and the most severe impact; of an SV the genes, and the length when the shorter is under 80 % of the longer (an insertion's ID holds no length). <strong>Not compared:</strong> depth, quality and an allele balance within its class, which differ in every run, the phase, a small variant's other genes, the heteroplasmy of an SV on chrM, and the category of a monogenic NIPT, which also reads the fetal fraction and the father.</li>
+<li><strong>An SV with slightly other breakpoints</strong> gets another ID. The line then names the calls that are the same SV after that import, each with its caller, by the rule of the <em>In CoGA</em> count; the review does not move along.</li>
+<li><strong>Unreadable:</strong> if the rows cannot be read, every reviewed variant is on the trail as not compared. The import stays completed.</li>
+<li><strong>Stopped:</strong> an import that stopped before it ended compared nothing, and its backup goes with its job. The family's next import finds its mark (chapter 6) and first puts every reviewed variant of the kinds it was writing on the trail as not compared (<code>record_interrupted_overwrites</code>), except reviews saved only after that job ended. A stopped <code>update</code> replaced nothing, unless it stopped while the family was being put back. The mark of an import that stopped there can also go with separate uploads with <code>overwrite</code>; such an upload of small variants or SVs then puts the reviewed variants on the trail first. Any other mark it leaves to the next import.</li>
+<li><strong>Gone after a stop:</strong> of such a variant that was not compared, the rows before the import are not known. A variant the stopped import took away is on the list as gone, as the list reads the rows the family has now.</li>
+</ul>
+<p>The family page, the live report and the NIPT report show the reviews whose variant changed since they were last saved (<code>GET /families/{family_id}/reviewed-variant-changes</code>), per analysis that reads the review. The list compares the rows from before the first overwrite import that changed the variant since that save with the rows the family has now: if the data are back as they were, also through a separate upload, the line goes. The time is when the last change went on the trail; for a stopped import that is at the start of the import or upload after it. Saving the review again, also unchanged, takes the variant off the list. That holds for a save from a page that was open before the import too, which still shows the old data; the notice asks to reload such a page. A variant that is gone cannot be saved and stays on it. The list does not stop a sign-out. A separate upload with <code>overwrite</code> is not compared: what it changed after a review counts as the data before the overwrite import that changes the variant next. Repeat loci and Paraphase regions compare what they froze themselves.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/reviewed_variant_changes.py</code>; <code>frontend/src/pages/families/ReviewedVariantChanges.tsx</code>.</p>
 <h2>Key files</h2>
 <div class="scroll"><table>
 <thead>
@@ -9304,6 +9335,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/classification_drift_service.py</code></td>
 <td>Drift</td>
+</tr>
+<tr>
+<td><code>backend/app/services/reviewed_variant_changes.py</code></td>
+<td>What an overwrite changed in reviewed variants</td>
 </tr>
 <tr>
 <td><code>backend/app/services/earlier_classifications.py</code>, <code>earlier_sv_classifications.py</code></td>
@@ -9364,7 +9399,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>The same version and the same label are in the footer of every page of the app.</li>
 </ul>
 <p class="waar"><strong>Where in the code:</strong> <code>useReportBuild</code> in <code>frontend/src/lib/appVersion.ts</code>, <code>frontend/src/pages/families/ReportSoftwareIdentity.tsx</code>, and the text of the label in <code>frontend/src/lib/deviceLabel.ts</code>.</p>
-<p>Besides the variants, the family report shows three provenance elements, each with its own endpoint in <code>backend/app/routers/families_reports.py</code>:</p>
+<p>Besides the variants, the family report shows four provenance elements, each with its own endpoint in <code>backend/app/routers/families_reports.py</code>:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -9385,13 +9420,18 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td><code>GET /families/{id}/classification-drift</code></td>
 </tr>
 <tr>
+<td>Reviewed variants an <code>overwrite</code> changed</td>
+<td>The small variants and SVs with a review whose data a package import changed, or may have changed, since the review was saved (chapter 10)</td>
+<td><code>GET /families/{id}/reviewed-variant-changes</code></td>
+</tr>
+<tr>
 <td>Clinical audit trail</td>
 <td>Who did what and when, with the value before and after: classifying or tagging, assessing a compound heterozygous pair, changing the pedigree, the family members or a phenotype, changing the family's purpose or the case's status, assignee or reviewer, replacing the annotation manifest</td>
 <td><code>GET /families/{id}/clinical-audit</code> (not for a viewer or a reader, chapter 2)</td>
 </tr>
 </tbody>
 </table></div>
-<p>The versions and the drift status are frozen at sign-out. The audit trail is not in the snapshot: it is itself append-only.</p>
+<p>The versions and the drift status are frozen at sign-out. The list of changed reviewed variants and the audit trail are not in the snapshot; the audit trail is itself append-only.</p>
 <p><strong>The audit trail comes in pages.</strong> <code>GET /families/{id}/clinical-audit</code> returns the most recent entries first, in one fixed order: <code>created_at</code>, then <code>id</code> (the order of the hash chain, reversed).</p>
 <ul>
 <li>200 entries per page by default, at most 500 (<code>limit</code>).</li>
@@ -9610,7 +9650,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>An analyst whose analysis is ready submits it on its live report (or on the NIPT report): <strong>Submit for sign-out</strong>. A supervisor signs it out there or sends it back with a reason (<strong>Send back</strong>). Submitting is not required (the owner's decision of 2026-12-22): the sign-out needs no submission, reads none and evaluates every gate again.</p>
 <ul>
 <li><strong>The preview.</strong> Before the submission CoGA shows each gate the signer would have to acknowledge now, with the checks behind it. They are the sign-out's own gates over the same report (<code>read_signable_report</code>, <code>build_signout_gate_context</code>); what no acknowledgement lets through (gates 0, 0b and an incomplete PGT indication) therefore refuses the submission too. The preview acknowledges nothing: it carries no fingerprint.</li>
-<li><strong>Changed since the submission.</strong> The analysis stays in the queue if it changes afterwards, with the time of the last change: the last entry on the family's clinical audit trail since the submission, of that analysis or of no analysis. A change of the status, the assignee or the reviewer does not count; another purpose of the family does, as the signed record states it.</li>
+<li><strong>Changed since the submission.</strong> The analysis stays in the queue if it changes afterwards, with the time of the last change: the last entry on the family's clinical audit trail since the submission, of that analysis or of no analysis; of any analysis, if the family held none when it was submitted. A change of the status, the assignee or the reviewer does not count; another purpose of the family does, as the signed record states it.</li>
 <li><strong>On the trail and by mail.</strong> Each submission (<code>signout_submitted</code>, with the concerns shown) and each return (<code>signout_returned</code>, with the reason) is an entry on the clinical audit trail, in the same transaction. The family's reviewer gets a mail at a submission, the submitter at a return, except whoever did it themselves; the reason is never in the mail.</li>
 </ul>
 <p>The table <code>signout_submissions</code> holds one row per submitted analysis; submitting again replaces it and the analysis's sign-out deletes it. The queue (<code>GET /api/sign-out-queue</code>, <strong>Sign-out queue</strong> in the main menu) shows what waits and what was sent back in the user's projects, the longest waiting first, without evaluating a gate.</p>

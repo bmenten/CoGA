@@ -40,6 +40,7 @@ from app.services import (
 from app.services import family_package_marks
 from app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
 from backend.tests._bgzf import bgzip_cut_after
+from backend.tests._family_import_fakes import no_interrupted_overwrites
 from backend.tests._family_import_state_fakes import FamilyImportState
 
 _SAMPLE_ROWS = [
@@ -188,6 +189,7 @@ def stores(monkeypatch):
     monkeypatch.setattr(variant_upload_stream, "_iter_upload_text_lines", recorded_lines)
     patches = {
         "lock_family_variant_writes": lock,
+        "record_interrupted_overwrites": no_interrupted_overwrites,
         "count_family_small_variants": clickhouse.count,
         "delete_family_small_variants": clickhouse.delete,
         "insert_small_variant_records": clickhouse.insert,

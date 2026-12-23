@@ -41,7 +41,7 @@ from app.services.hpo_service import PhenotypeImport
 from app.services import family_package_registration as registration
 from app.services import family_package_flags, family_package_marks
 from app.services.family_package_common import PackageManifest
-from backend.tests._family_import_fakes import no_family_import_hold
+from backend.tests._family_import_fakes import no_family_import_hold, no_interrupted_overwrites
 from backend.tests._package_dataset_fakes import patch_dataset_modules, patch_import_modules
 
 
@@ -1121,8 +1121,9 @@ def uploads(monkeypatch):
     monkeypatch.setattr(sv_router, "build_family_metadata_context", family_context)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
     # The small-variant and structural-variant stores.
-    monkeypatch.setattr(variant_upload_service, "lock_family_variant_writes", lock)
-    monkeypatch.setattr(structural_variant_upload, "lock_family_variant_writes", lock)
+    for module in (variant_upload_service, structural_variant_upload):
+        monkeypatch.setattr(module, "lock_family_variant_writes", lock)
+        monkeypatch.setattr(module, "record_interrupted_overwrites", no_interrupted_overwrites)
     monkeypatch.setattr(
         variant_upload_service, "count_family_small_variants", recorder("count", lambda: existing["rows"])
     )
@@ -2618,6 +2619,7 @@ async def test_an_import_clears_what_it_registered_carrying_nothing_or_imported_
     # The analysis's earlier records are cleared through SQL this row does not model
     # (integration/test_analysis_import_records_cleared.py).
     patch_import_modules(monkeypatch, "clear_analysis_import_records", nothing)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", nothing)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
     monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
 

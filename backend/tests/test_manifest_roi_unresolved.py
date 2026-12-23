@@ -35,7 +35,7 @@ from backend.app.services import family_indication_writer, family_package_roi
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_package_common import PackageManifest
 from backend.app.services.family_package_manifest import _parse_ped_text_strict
-from backend.tests._family_import_fakes import admin_user, no_family_import_hold
+from backend.tests._family_import_fakes import admin_user, no_family_import_hold, no_interrupted_overwrites
 from backend.tests._kept_manifest import kept_manifest
 
 FAMILY_UUID = "00000000-0000-0000-0000-00000000f001"
@@ -573,6 +573,7 @@ def package(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
     patch_import_modules(monkeypatch, "hold_family_variant_writes", hold)
     patch_import_modules(monkeypatch, "hold_family_import", no_family_import_hold)
+    patch_import_modules(monkeypatch, "record_interrupted_overwrites", no_interrupted_overwrites)
     for name in (
         "_mark_family_import_unfinished",
         "_end_import_failed_before_datasets",

@@ -46,6 +46,7 @@ from backend.app.services import (
 from backend.app.services import family_package_marks
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.signout_scope import WHOLE_FAMILY
+from backend.tests._family_import_fakes import no_interrupted_overwrites
 from backend.tests._family_import_state_fakes import FamilyImportState
 from backend.app.schemas.signed_record import SnapshotUnfinishedImport
 from backend.tests._signed_record_fixture import built, json_of
@@ -193,6 +194,7 @@ def stores(monkeypatch):
 
         for name, value in {
             "lock_family_variant_writes": nothing,
+            "record_interrupted_overwrites": no_interrupted_overwrites,
             "count_family_small_variants": clickhouse.count,
             "delete_family_small_variants": clickhouse.delete,
             "insert_small_variant_records": clickhouse.insert,

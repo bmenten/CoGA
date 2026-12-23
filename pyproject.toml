@@ -251,6 +251,7 @@ files = [
     "backend/app/services/report_code.py",
     "backend/app/services/report_signout_service.py",
     "backend/app/services/review_pg_utils.py",
+    "backend/app/services/reviewed_variant_changes.py",
     "backend/app/services/roi_gene_lookup.py",
     "backend/app/services/same_individual.py",
     "backend/app/services/sample_integrity_qc.py",

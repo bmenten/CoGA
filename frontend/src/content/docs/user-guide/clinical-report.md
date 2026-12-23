@@ -33,6 +33,11 @@ It refers to exactly one signed version: the one it rests on.
   variant's gene, or a structural variant that now overlaps other genes. Re-review those variants. A
   new review status or other stars of the same ClinVar classification is listed apart (*Noted, not
   counted at sign-out*). The ClinVar in the callset's annotation is not compared.
+- The **reviewed variants an overwrite import changed**, also on the family page: another genotype,
+  copy number, filter, gene, impact or structural-variant length than before the first such import since
+  the review was saved, a caller that now calls the variant or no longer does, a variant that is not in
+  the data now, or one that could not be compared. Reload a page that was open
+  during the import, look at each variant again and save its review, also when it stays as it is.
 - The **Clinical audit trail**: who classified, tagged or annotated what, who reviewed a
   compound-heterozygous pair, who changed the pedigree, the family's phenotypes, its purpose or the
   case's status, assignee or reviewer, and when. Entries can never be changed or deleted. Only analysts, superusers and administrators see it; a viewer, or a

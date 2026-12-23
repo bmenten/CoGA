@@ -671,18 +671,17 @@ def test_saving_a_cnv_scoring_freezes_the_evidence_it_rests_on(monkeypatch) -> N
     assert table.steps[:3] == ["EVIDENCE", "LOCK", "READ"]
 
 
-def test_a_save_that_leaves_the_scoring_out_keeps_its_evidence_and_reads_nothing(monkeypatch) -> None:
+def test_a_save_that_leaves_the_scoring_out_keeps_its_evidence(monkeypatch) -> None:
     table = _ReviewTable()
-    reads = _patch_evidence(monkeypatch, table, _record())
+    _patch_evidence(monkeypatch, table, _record())
     _save(table, StructuralVariantReviewUpdate(cnv_acmg=_scoring(("2A", 1.0, True))))
     frozen = table.rows["sv1"]["cnv_evidence_snapshot"]
 
     # The tag toggle and the review dialog send no cnv_acmg.
-    later_reads = _patch_evidence(monkeypatch, table, _record(gene_symbols=["TCF4"]))
+    _patch_evidence(monkeypatch, table, _record(gene_symbols=["TCF4"]))
     _save(table, StructuralVariantReviewUpdate(note="checked the breakpoints"))
 
     assert table.rows["sv1"]["cnv_evidence_snapshot"] == frozen
-    assert (reads, later_reads) == ([("sv1", None)], [])  # only the scoring save read the SV
 
 
 def test_saving_the_scoring_again_freezes_the_evidence_as_it_is_now(monkeypatch) -> None:
@@ -706,11 +705,21 @@ def test_clearing_the_scoring_clears_its_evidence(monkeypatch) -> None:
     assert table.rows["sv1"]["cnv_evidence_snapshot"] is None
 
 
-def test_a_scoring_of_an_sv_not_in_the_data_is_refused_and_writes_nothing(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "payload",
+    [
+        StructuralVariantReviewUpdate(cnv_acmg=_scoring(("2A", 1.0, True))),
+        # A save without a scoring too: a page opened before an overwrite still shows an SV that
+        # is gone, and its save would take the change off the family's list.
+        StructuralVariantReviewUpdate(note="checked the breakpoints"),
+    ],
+    ids=["scoring", "note"],
+)
+def test_a_save_of_an_sv_not_in_the_data_is_refused_and_writes_nothing(monkeypatch, payload) -> None:
     table = _ReviewTable()
     _patch_evidence(monkeypatch, table)
     with pytest.raises(HTTPException) as refused:
-        _save(table, StructuralVariantReviewUpdate(cnv_acmg=_scoring(("2A", 1.0, True))))
+        _save(table, payload)
 
     assert refused.value.status_code == 404
     assert table.rows == {}
@@ -827,7 +836,7 @@ def test_a_scoring_named_for_a_caller_without_a_row_is_refused(monkeypatch) -> N
     assert table.rows == {}
 
 
-def test_a_save_without_a_scoring_reads_no_caller(monkeypatch) -> None:
+def test_a_save_without_a_scoring_needs_no_caller(monkeypatch) -> None:
     # The caller matters only to the evidence a scoring freezes: a note save of an SV two
     # callers share is kept, whatever caller it names or leaves out.
     table = _ReviewTable()
@@ -837,7 +846,7 @@ def test_a_save_without_a_scoring_reads_no_caller(monkeypatch) -> None:
     assert (table.rows["sv1"]["note"], table.rows["sv1"]["cnv_evidence_snapshot"], reads) == (
         "seen twice",
         None,
-        [],
+        [("sv1", None), ("sv1", "needlr")],
     )
 
 
