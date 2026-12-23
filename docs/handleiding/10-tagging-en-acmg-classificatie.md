@@ -205,15 +205,16 @@ Elk criterium telt dus één keer, op een sterkte die de dialoog ervoor aanbiedt
 
 ### Eerdere classificaties in CoGA
 
-Een review is van één familie, in één van haar analyses. Twee families kunnen dus twee klassen van dezelfde variant bevatten. Daarom toont CoGA bij elke small variant, ook op mtDNA, hoe de andere reviews hem classificeren: op de kaart, in de reviewdialoog en in de ACMG-dialoog.
+Een review is van één familie, in één van haar analyses. Twee families kunnen dus twee klassen van dezelfde variant bevatten. Daarom toont CoGA bij elke small variant, ook op mtDNA, en bij elke SV hoe de andere reviews hem classificeren: op de kaart, in de reviewdialoog en in de ACMG- of CNV-dialoog.
 
 - **Welke reviews.** Die van andere families, en die van deze familie in haar andere analyses, op dezelfde assembly. Alleen families in de projecten van de lezer tellen mee; over andere zegt CoGA niets, ook niet dat ze bestaan.
-- **Dezelfde variant.** CoGA vergelijkt de allelen in hun minimale vorm (`alleles` op `small_variant_reviews`), zodat ook een variant die een andere VCF anders schrijft, gevonden wordt.
+- **Dezelfde small variant.** CoGA vergelijkt de allelen in hun minimale vorm (`alleles` op `small_variant_reviews`), zodat ook een variant die een andere VCF anders schrijft, gevonden wordt.
+- **Dezelfde SV.** De regel van de telling *In CoGA*: dezelfde soort en minstens 80 % overlap, of voor een insertie of breakend hoogstens 1 kb uit elkaar (`reviewed_structural_variants` in `sv_cohort_recurrence.py`). Een SV die alleen een embryo draagt, telt niet mee. Elke review toont waar de call van haar eigen familie ligt, want de twee dekken niet altijd dezelfde genen.
 - **Wat er staat.** Het aantal reviews per klasse en, van de nieuwste, de familie, de datum, de punten, de aanvaarde criteria, de notitie en of de laatste getekende versie van die analyse dezelfde klasse bevat.
-- **Criteria hergebruiken.** De dialoog biedt de criteria aan die over de variant zelf gaan en die een analist met de hand beoordeelde (PS1, PS3, PS4, PM1, PM5, BS3, BP1, BP3), met **↺**, de sterkte en het bewijs van toen, maar **niet aangevinkt**: de analist bevestigt ze. Criteria die op de familie steunen (de novo, segregatie, in trans, fenotype) worden nooit aangeboden; criteria uit de data van de variant worden opnieuw berekend.
+- **Criteria hergebruiken.** De dialoog biedt de criteria aan die over de variant zelf gaan en die een analist met de hand beoordeelde (PS1, PS3, PS4, PM1, PM5, BS3, BP1, BP3), met **↺**, de sterkte en het bewijs van toen, maar **niet aangevinkt**: de analist bevestigt ze. Criteria die op de familie steunen (de novo, segregatie, in trans, fenotype) worden nooit aangeboden; criteria uit de data van de variant worden opnieuw berekend. Van een SV wordt geen criterium aangeboden: de ClinGen-score hangt af van wat de SV zelf dekt.
 - **Een andere klasse.** Wijkt de nieuwe klasse af van een andere review, dan vraagt de dialoog een korte reden. Die komt met de wijziging in het klinische auditspoor. Zonder reden opslaan kan ook: de klasse is de keuze van de analist.
 
-**Waar in de code:** `backend/app/services/earlier_classifications.py`; `EarlierClassifications.tsx` en `ClassDifferenceReason.tsx` in `frontend/src/pages/families/`; `frontend/src/lib/acmg/earlierCriteria.ts`.
+**Waar in de code:** `backend/app/services/earlier_classifications.py` en `earlier_sv_classifications.py`; `EarlierClassifications.tsx` en `ClassDifferenceReason.tsx` in `frontend/src/pages/families/`; `frontend/src/lib/acmg/earlierCriteria.ts`.
 
 ### Mitochondriale varianten
 
@@ -334,5 +335,5 @@ De controle vergelijkt alleen de velden die het snapshot bevroor, en leest de SV
 | `backend/app/services/structural_variant_evidence.py` | Het bewijssnapshot van een CNV-classificatie en de vergelijking ervan |
 | `backend/app/services/small_variant_review_tags.py` | Systeemtags, eigen tags, rechten |
 | `backend/app/services/classification_drift_service.py` | Drift |
-| `backend/app/services/earlier_classifications.py` | Hoe andere reviews de variant classificeren |
+| `backend/app/services/earlier_classifications.py`, `earlier_sv_classifications.py` | Hoe andere reviews de variant classificeren |
 | `backend/app/services/clinical_audit_service.py` | Het klinische auditspoor |

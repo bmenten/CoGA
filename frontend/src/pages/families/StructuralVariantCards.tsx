@@ -23,6 +23,7 @@ import {
 } from './structuralVariantSearch';
 import { buildStructuralVariantNavigation } from './structuralVariantNavigation';
 import CardCollapseToggle from './CardCollapseToggle';
+import EarlierClassifications from './EarlierClassifications';
 import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeTone } from './FamilyGenotypeGrid';
 import FindingCard, { FindingLinks, FindingMore, type FindingFold } from './FindingCard';
 import ReviewAnnotations from './ReviewAnnotations';
@@ -359,6 +360,9 @@ function StructuralVariantCard({
         <>
           {/* What the analysts wrote, first under the heading, with who wrote it and when. */}
           <ReviewAnnotations review={variant.review} tagKeys={reviewClass.tagKeys} tagMap={list.tagMap} />
+
+          {/* The classes CoGA's other reviews give the SV. */}
+          <EarlierClassifications earlier={variant.earlier_classifications} />
 
           {/* The diseases the first gene the heading names is linked to, then its curated modes of
               inheritance and its ClinGen dosage curation; every link is under "More annotations &

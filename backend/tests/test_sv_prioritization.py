@@ -382,6 +382,7 @@ async def _ranked(monkeypatch: pytest.MonkeyPatch, phenotype: dict[str, float]) 
     patch_family_variant_name(monkeypatch, "score_genes_for_hpo", _phenotype_scores)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", _nothing)
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     place_svs_in_genes(

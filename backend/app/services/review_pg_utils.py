@@ -20,7 +20,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 
 from ..core.coga_logging import scrub_log
-from ..schemas import SmallVariantReviewSummaryOut
+from ..schemas import CnvAcmgClassificationPayload, SmallVariantReviewSummaryOut
 from . import acmg_points
 
 logger = logging.getLogger(__name__)
@@ -364,6 +364,11 @@ def _read_stored_classification(
     except Exception as exc:  # noqa: BLE001 - served as unreadable, never raised
         _log_unreadable_classification(kind, exc)
         return None
+
+
+def _deserialize_cnv_acmg(value: Any) -> CnvAcmgClassificationPayload | None:
+    """The stored CNV classification, or None (see ``_read_stored_classification``)."""
+    return _read_stored_classification(value, CnvAcmgClassificationPayload, "CNV classification")
 
 
 def _merge_tag_metadata(

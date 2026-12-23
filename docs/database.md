@@ -1409,7 +1409,7 @@ names start with the assembly, for example `GRCh38/SNV_INDEL/entries`.
 | `SNV_INDEL/carrier_generations` | what each family's contribution to the carrier summary was computed from |
 | `SNV_INDEL/clinvar` | the ClinVar releases CoGA loaded (`clinvar_release_store.py`): one row per allele of a release, `PARTITION BY release`, `ORDER BY allele_key`, the key of the allele in its minimal form (`clickhouse_variant_ids.small_allele_key`). Each row holds ClinVar's values as published: the classification (CLNSIG) with its terms as the import stores the annotated ClinVar's (`classification_terms`, by `_status_terms`), the conflicting classifications, the review status as words, the conditions, the genes, VariationID and AlleleID, and `included_only` for a variant classified only as part of a combination. Created by the first ClinVar load of the assembly. A release is written into its own partition and removed by dropping it, never by a mutation; the current release and the one before it are kept, and Postgres says which is current ([data-import.md](data-import.md#clinvar)) |
 | `SV/variants/details` | one row per SV key, that is per family, structural variant and source: type, span, the SVLEN its caller wrote (`svLen`; the SV length filters measure it), the full annotation. A call written as a sequence allele without SVLEN (VCF 4.4 writes it `.`) is stored with the length its alleles state, len(ALT) − len(REF), negative for a deletion; any other call without SVLEN is stored with none and measured by END − POS. Sorted by the family, then the key (`family_guid, key`), and every read filters the family, so it reads the family's own rows: the SV page and an SV's classification evidence the details of the keys of the `entries` rows of their scope (`_structural_row_details`), the write path's read of a family's stored SVs (`fetch_family_structural_variant_rows`) those of its rows. A key is a hash: sorted by the key alone, one family's SVs would lie across the whole table, and a family's page would read about a granule per SV |
-| `SV/key_lookup` | maps a family's variant ids, per source, to their internal keys |
+| `SV/key_lookup` | maps a family's variant ids, per source, to their internal keys; the reviews of other families' SVs find those SVs by it (`reviewed_structural_variants`) |
 | `SV/entries` | the structural-variant calls per family and sample |
 | `SV/cohort_sites` | the "In CoGA" count's read of every family's SVs: one row per family, SV (key) and span that a sample of the family carries, with the samples that carry it and a breakend's mate, sorted by chromosome, kind and a bin of the start (below, "The SV cohort sites") |
 | `SV/family_data_version` | one token per change to a family's structural variants (below) |
@@ -2432,6 +2432,10 @@ plain `MergeTree` sorted by `chrom, kind, width, bin` with `index_granularity = 
   the span; `bin` is the start divided by it. A match of an SV lies in the SV's own bin or one
   beside it, at the SV's width, or for a span also at half or twice it (`_BIN_KEYS`), so the
   count reads those bins alone, by the sort key, and holds each pair it finds to the rule.
+- The classes other reviews in CoGA give an SV are read by the same rule and bins
+  (`reviewed_structural_variants`, for `services/earlier_sv_classifications.py`): Postgres names the
+  classed SVs of the families the reader's projects hold and of this family's other analyses,
+  `SV/key_lookup` gives their keys, and only the matching reviews are then read in full.
 - The page's counts read the bins of the page's SVs. The search's `max_other_families` reads
   the bins of every SV of the family's scope once per search, counting families only
   (`recurrent_structural_variant_keys`), and each of the search's queries leaves those keys out

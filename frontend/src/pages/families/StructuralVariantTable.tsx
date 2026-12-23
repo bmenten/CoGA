@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { formatGt } from '../../lib/genotypes';
 import { isFiniteNumber } from '../../lib/number';
+import EarlierClassifications from './EarlierClassifications';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
 import ReviewQuickTags from './ReviewQuickTags';
 import ReviewTagChip from './ReviewTagChip';
@@ -235,6 +236,7 @@ export default function StructuralVariantTable({
                         Kept: known CNV
                       </p>
                     ) : null}
+                    <EarlierClassifications earlier={variant.earlier_classifications} />
                   </td>
                 )}
                 {visible.phenotype && (

@@ -638,6 +638,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", gene_filter)
     patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", panel)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
+    patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", nothing)
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", nothing)

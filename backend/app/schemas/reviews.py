@@ -110,10 +110,23 @@ class SignedClassificationOut(BaseModel):
     classification: Optional[str] = None
 
 
+class EarlierSvCallOut(BaseModel):
+    """The SV another review classifies, where its own family's call lies: the same SV by its
+    overlap (``sv_cohort_recurrence``), so not always on the same bases. ``type`` is without a
+    subtype."""
+
+    type: str
+    chr: str
+    start: int
+    end: int
+
+
 class EarlierClassificationOut(BaseModel):
     """Another review in CoGA that classifies the variant: another family's, or this family's
     review in another of its analyses."""
 
+    # The review's own ID, which the clinical audit trail names it by.
+    id: str
     family_id: str
     # A project of the reader's that holds the family, for the link to it.
     project_id: str
@@ -125,8 +138,11 @@ class EarlierClassificationOut(BaseModel):
     classified_at: datetime
     # The points of its ACMG (or, of an SV, its ClinGen CNV) classification, when it has one.
     point_total: Optional[float] = None
-    # A small variant's accepted ACMG criteria, and the review's note.
+    # The accepted criteria: a small variant's by ACMG, an SV's by ClinGen's CNV scoring.
     criteria: List[AcmgCriterionSelection] = Field(default_factory=list)
+    cnv_criteria: List[CnvAcmgCriterion] = Field(default_factory=list)
+    # Structural variants only.
+    sv_call: Optional[EarlierSvCallOut] = None
     note: Optional[str] = None
     # None when no signed version of the analysis reports the variant.
     signed: Optional[SignedClassificationOut] = None

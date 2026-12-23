@@ -7,15 +7,15 @@ import asyncio
 from dataclasses import replace
 from itertools import zip_longest
 from typing import Any, Sequence
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
 from ..core.coga_logging import describe_error
-from ..schemas import SmallVariantReviewOut, SvRecurrenceOut, SvSecondHitOut, VariantOut
+from ..schemas import EarlierClassificationsOut, SmallVariantReviewOut, SvRecurrenceOut, SvSecondHitOut, VariantOut
 from .cytoband_labels import CytobandSpan, fetch_cytoband_spans
+from .earlier_sv_classifications import earlier_structural_variant_classifications
 from .family_metadata_context import FamilyMetadataContext
-from .sv_cohort_recurrence import structural_recurrence_counts, uncounted_carrier
+from .sv_cohort_recurrence import structural_recurrence_counts, uncounted_carriers
 from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
@@ -53,18 +53,6 @@ async def _fetch_structural_cytoband_map(
         assembly_id=assembly_id,
         loci=[(record.variant_id, record.chr, record.start, record.end) for record in records],
     )
-
-
-async def _uncounted_carriers(session: AsyncSession) -> list[str]:
-    """The samples whose calls count for no family in the recurrence: every family's embryos
-    (``sv_cohort_recurrence.uncounted_carrier``)."""
-    rows = await session.execute(
-        text(
-            "SELECT fm.family_id::text, s.sample_id FROM family_members fm"
-            " JOIN samples s ON s.id = fm.sample_id WHERE fm.role = 'embryo'"
-        )
-    )
-    return [uncounted_carrier(family, sample) for family, sample in rows.all()]
 
 
 async def _fetch_structural_recurrence_map(
@@ -146,8 +134,8 @@ async def _structural_page_variants(
     track_mode: bool = False,
 ) -> list[VariantOut]:
     """A page's SVs as served, in the order of ``records``, which are read without their
-    annotation (``_fetch_structural_variant_rows``): each with its annotation, its review, its
-    cytoband, where it lies against the genes (``sv_gene_location``) with those genes ranked for
+    annotation (``_fetch_structural_variant_rows``): each with its annotation, its review, how
+    CoGA's other reviews classify it (``earlier_sv_classifications``), its cytoband, where it lies against the genes (``sv_gene_location``) with those genes ranked for
     reading (``sv_gene_ranking``), the known CNV regions its loss or gain matches
     (``sv_known_cnv_regions``), whether the search kept it as one however common it is
     (``rarity``), and how many other families in CoGA carry it
@@ -165,12 +153,14 @@ async def _structural_page_variants(
         dict[str, SvGeneLocation],
         dict[str, GeneReference],
         list[KnownCnvRegion] | None,
+        dict[str, EarlierClassificationsOut],
     ]:
+        variant_ids = [record.variant_id for record in records]
         reviews = await get_structural_variant_review_map(
             session,
             family_uuid=context.family_uuid,
             scope=context.scope,
-            variant_ids=[record.variant_id for record in records],
+            variant_ids=variant_ids,
         )
         cytobands = await _fetch_structural_cytoband_map(
             session, assembly_id=context.assembly_id, records=records
@@ -185,13 +175,16 @@ async def _structural_page_variants(
             symbols=(gene.gene for location in gene_locations.values() for gene in location.genes),
         )
         known_regions = await fetch_known_cnv_regions(session, assembly_id=context.assembly_id)
-        return reviews, cytobands, gene_locations, references, known_regions
+        earlier = await earlier_structural_variant_classifications(
+            session, context=context, variant_ids=variant_ids
+        )
+        return reviews, cytobands, gene_locations, references, known_regions, earlier
 
     # The recurrence and the annotations are read from ClickHouse while Postgres answers the rest;
     # the samples the recurrence leaves out are read first, the session serving one query at once.
-    uncounted = await _uncounted_carriers(session)
+    uncounted = await uncounted_carriers(session)
     (
-        (review_map, cytoband_map, gene_locations, references, known_regions),
+        (review_map, cytoband_map, gene_locations, references, known_regions, earlier_map),
         recurrence_map,
         annotated,
     ) = await asyncio.gather(
@@ -217,6 +210,7 @@ async def _structural_page_variants(
         row.known_cnv_regions = known_cnv_region_overlaps(
             chrom=record.chr, start=record.start, end=record.end, change=row.copy_change, regions=known_regions
         )
+        row.earlier_classifications = earlier_map.get(record.variant_id)
         row.kept_as_known_cnv = record.variant_key in rarity.known_cnvs
         rows.append(row)
     return rows

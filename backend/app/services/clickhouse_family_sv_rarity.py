@@ -19,7 +19,6 @@ from collections.abc import Collection, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .clickhouse_family_shared import _execute_clickhouse
-from .clickhouse_family_sv_annotations import _uncounted_carriers
 from .clickhouse_variant_ids import _structural_table_name
 from .compound_het_phase import FamilyPedigree
 from .family_metadata_context import FamilyMetadataContext
@@ -30,7 +29,7 @@ from .structural_variant_sql_filters import (
     _structural_too_common_clauses,
     _structural_variant_scope_clauses,
 )
-from .sv_cohort_recurrence import recurrent_structural_variant_keys
+from .sv_cohort_recurrence import recurrent_structural_variant_keys, uncounted_carriers
 from .sv_copy_change import copy_change
 from .sv_known_cnv_regions import KNOWN_CNV_SHARE, KnownCnvRegion, fetch_known_cnv_regions
 from .variant_query_common import _chromosome_match_key, _clickhouse_chromosome_match_expr
@@ -60,7 +59,7 @@ async def _recurrent_structural_variant_keys(
         context.assembly_name,
         scope_clauses,
         filters.max_other_families,
-        uncounted=await _uncounted_carriers(session),
+        uncounted=await uncounted_carriers(session),
         params=params,
     )
     return frozenset(int(key) for (key,) in await _execute_clickhouse(keys, params))

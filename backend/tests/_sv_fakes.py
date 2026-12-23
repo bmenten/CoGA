@@ -230,12 +230,13 @@ def count_embryos_of(monkeypatch: pytest.MonkeyPatch, embryos: Sequence[str] = (
     async def uncounted(*_args: Any, **_kwargs: Any) -> list[str]:
         return list(embryos)
 
-    patch_family_variant_name(monkeypatch, "_uncounted_carriers", uncounted)
+    patch_family_variant_name(monkeypatch, "uncounted_carriers", uncounted)
 
 
 def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch, *, embryos: Sequence[str] = ()) -> None:
-    """Postgres holds no SV reviews, cytobands, transcripts or phenotypes for the SV search, and
-    of the samples the recurrence leaves out, ``embryos`` alone (``count_embryos_of``)."""
+    """Postgres holds no SV reviews, this family's or another's, cytobands, transcripts or
+    phenotypes for the SV search, and of the samples the recurrence leaves out, ``embryos``
+    alone (``count_embryos_of``)."""
 
     async def no_review_ids(*_args: Any, **_kwargs: Any) -> set[str]:
         return set()
@@ -248,6 +249,7 @@ def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch, *, embryos: Sequen
 
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", no_review_ids)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
+    patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", no_phenotypes)
     count_embryos_of(monkeypatch, embryos)

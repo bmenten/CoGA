@@ -26,7 +26,7 @@ from .clinical_audit_service import (
     record_compound_het_pair_changes,
     record_review_changes,
 )
-from .earlier_classifications import small_variant_class_difference
+from .earlier_classifications import class_difference, other_small_variant_reviews
 from .analysis_reviews import ScopedReview, effective_reviews_with_content, scope_review_clause
 from .analysis_scope import AnalysisScope
 from .family_metadata_context import FamilyMetadataContext
@@ -693,7 +693,8 @@ async def upsert_small_variant_review(
             )
         compound_het_data = _compound_het_clear_payload()
 
-    class_difference = await small_variant_class_difference(
+    difference = await class_difference(
+        other_small_variant_reviews,
         session,
         context=context,
         variant_id=variant_id,
@@ -716,7 +717,7 @@ async def upsert_small_variant_review(
             existing=existing,
             new_state=new_state,
             analysis=scope.review_analysis,
-            class_difference=class_difference,
+            class_difference=difference,
         )
         await record_compound_het_pair_changes(
             session,

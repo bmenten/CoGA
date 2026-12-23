@@ -17,9 +17,11 @@ import {
   type CnvSelection,
   type CnvVariantInput,
 } from '../../lib/cnvAcmg';
+import ClassDifferenceReason from './ClassDifferenceReason';
 import CnvPointsInput from './CnvPointsInput';
 import CnvScaleBar from './CnvScaleBar';
-import { ACMG_CLASSIFICATION_TAG_KEYS } from './smallVariantTags';
+import EarlierClassifications from './EarlierClassifications';
+import { ACMG_CLASSIFICATION_TAG_KEYS, normalizeReviewClassification } from './smallVariantTags';
 import { svReportedAsGene } from './svGeneLocation';
 import type {
   StructuralVariant,
@@ -98,6 +100,10 @@ export default function CnvAcmgClassificationModal({
       ? brokenRules.map((rule) => `${rule.text}: ${rule.remedy} before you save.`).join(' ')
       : null;
 
+  // Why the class differs from one another review in CoGA gives the SV.
+  const [differenceReason, setDifferenceReason] = useState('');
+  const shownClass = normalizeReviewClassification(variant.review?.classification, variant.review?.tags);
+
   const updateSelection = (code: string, patch: Partial<CnvSelection>) => {
     setSelectionsByKind((current) => ({
       ...current,
@@ -166,6 +172,7 @@ export default function CnvAcmgClassificationModal({
       // The caller whose row this dialog was opened on: the save freezes that row's
       // evidence, the one the criteria above were suggested from.
       source: variant.source ?? null,
+      class_difference_reason: differenceReason.trim() || undefined,
     };
     await onSave(payload);
   };
@@ -231,6 +238,15 @@ export default function CnvAcmgClassificationModal({
               shown below. Saving replaces it with what you select here.
             </div>
           ) : null}
+
+          <EarlierClassifications earlier={variant.earlier_classifications} open />
+          <ClassDifferenceReason
+            earlier={variant.earlier_classifications}
+            shownClass={shownClass}
+            nextClass={classification.classLabel}
+            reason={differenceReason}
+            onChange={setDifferenceReason}
+          />
 
           <div className="cnv-sections-grid">
           {sections.map(([section, defs]) => (
