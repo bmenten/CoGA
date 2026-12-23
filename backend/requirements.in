@@ -12,11 +12,11 @@
 # build must be byte-for-byte reproducible and supply-chain-verifiable
 # (technical file TF-08 SOUP register, TF-13 cybersecurity).
 
-fastapi==0.165.2
+fastapi==0.168.3
 # Starlette is pinned explicitly: it is the ASGI core the app's middleware and routing build
 # on directly. Re-verify the middleware chain in app/main.py before moving the pin.
-starlette==1.10.0
-uvicorn[standard]==0.55.0
+starlette==1.11.2
+uvicorn[standard]==0.58.0
 sqlalchemy>=2.1.10
 greenlet>=3.5.6
 asyncpg
@@ -36,7 +36,7 @@ bcrypt>=5.1.0,<6
 python-multipart
 # The Prometheus exposition behind GET /metrics (operations monitoring, outside the
 # clinical path; app/services/operational_metrics.py). It has no dependencies of its own.
-prometheus-client==0.26.0
+prometheus-client==0.27.0
 # Reads the .env file (config.py passes env_file to pydantic-settings, which calls it).
 python-dotenv
 httpx
