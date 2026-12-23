@@ -104,7 +104,8 @@ until an administrator uploads them again.
 **Tissue** is the tissue a sample's DNA was taken from, from a fixed list, and is always optional. A
 person sampled from more than one tissue (blood, and a muscle and a liver biopsy for a mitochondrial
 disorder) is one sample per tissue, linked as the same individual: hover the person's symbol in the
-pedigree to see each sample's tissue. Setting or correcting a tissue is recorded like any member
+pedigree to see each sample's tissue. The **mtDNA analysis** page names it beside each sample's
+heteroplasmy and compares the levels of a person's tissues. Setting or correcting a tissue is recorded like any member
 change, and leaves every analysis as it is. A signed version holds each member's tissue, so the
 report page says when a tissue changed after a version was signed.
 

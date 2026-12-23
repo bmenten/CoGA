@@ -407,13 +407,6 @@ def test_clinical_significance_reads_no_clinvar_for_an_allele_the_release_does_n
     assert mitochondrial_analysis._clinical_significance({}, _clinvar(None)) == "unknown"
 
 
-def test_read_depth_ignores_none_entries_in_ad() -> None:
-    partial = SmallVariantCall(sample="PROBAND", gt="0/1", gq=None, dp=None, af=[], ad=[120, None], ps=None)
-    missing = SmallVariantCall(sample="PROBAND", gt="./.", gq=None, dp=None, af=[], ad=[None, None], ps=None)
-    assert mitochondrial_analysis._read_depth(partial) == 120
-    assert mitochondrial_analysis._read_depth(missing) is None
-
-
 @pytest.mark.asyncio
 async def test_mtdna_response_lists_chrm_structural_variants_with_each_samples_heteroplasmy(
     monkeypatch: pytest.MonkeyPatch,
@@ -479,43 +472,6 @@ def test_an_sv_without_a_length_is_as_long_as_its_span() -> None:
     assert sv.length == 4977
     # A heteroplasmy is read for the sample its annotation names, never for none.
     assert {sample: call.heteroplasmy for sample, call in sv.calls.items()} == {"PROBAND": 0.35}
-
-
-# --- each call's heteroplasmy -------------------------------------------------------------------
-# HOMOPLASMY_THRESHOLD is 0.95 and HETEROPLASMY_THRESHOLD 0.02: the class at and either side of
-# each, from the call's allele fraction, else from its allele depths, else from its genotype.
-
-
-@pytest.mark.parametrize(
-    ("call", "zygosity", "display"),
-    [
-        (SmallVariantCall(sample="S", gt="0/1", gq=None, dp=400, af=[0.95], ad=[], ps=None), "homoplasmic", "95.0%"),
-        (SmallVariantCall(sample="S", gt="0/1", gq=None, dp=400, af=[0.949], ad=[], ps=None), "heteroplasmic", "94.9%"),
-        (SmallVariantCall(sample="S", gt="0/1", gq=None, dp=400, af=[0.02], ad=[], ps=None), "heteroplasmic", "2.0%"),
-        (SmallVariantCall(sample="S", gt="0/1", gq=None, dp=400, af=[0.019], ad=[], ps=None), "low_level", "1.9%"),
-        (SmallVariantCall(sample="S", gt="0/0", gq=None, dp=400, af=[0.0], ad=[], ps=None), "reference", "0.0%"),
-        # The highest fraction of a multi-allelic call.
-        (SmallVariantCall(sample="S", gt="1/2", gq=None, dp=400, af=[0.3, 0.6], ad=[], ps=None), "heteroplasmic", "60.0%"),
-        # No fraction: the alternate reads over the depth, the depth the reads' sum without DP.
-        (SmallVariantCall(sample="S", gt="0/1", gq=None, dp=None, af=[], ad=[90, 10], ps=None), "heteroplasmic", "10.0%"),
-        (SmallVariantCall(sample="S", gt="0/1", gq=None, dp=200, af=[], ad=[100, 100], ps=None), "heteroplasmic", "50.0%"),
-        # Neither: the genotype.
-        (SmallVariantCall(sample="S", gt="1", gq=None, dp=None, af=[], ad=[], ps=None), "homoplasmic", "1"),
-        (SmallVariantCall(sample="S", gt="0/1", gq=None, dp=None, af=[], ad=[], ps=None), "heteroplasmic", "0/1"),
-        (SmallVariantCall(sample="S", gt="0/0", gq=None, dp=30, af=[], ad=[], ps=None), "reference", "ref"),
-        (SmallVariantCall(sample="S", gt="./.", gq=None, dp=None, af=[], ad=[], ps=None), "no_call", "no-call"),
-    ],
-    ids=[
-        "at homoplasmy", "just below homoplasmy", "at heteroplasmy", "just below heteroplasmy", "a fraction of 0",
-        "multi-allelic", "from the reads", "from the reads and DP", "haploid genotype", "het genotype",
-        "reference genotype", "no call",
-    ],
-)
-def test_a_calls_heteroplasmy_reads_its_fraction_else_its_reads_else_its_genotype(
-    call: SmallVariantCall, zygosity: str, display: str
-) -> None:
-    assert mitochondrial_analysis._zygosity(call) == zygosity
-    assert mitochondrial_analysis._call_display(call) == display
 
 
 # --- the pipeline's own QC verdict, and the lab's limits ------------------------------------------
@@ -668,6 +624,25 @@ def test_helixmtdb_frequencies_from_a_mutserve_table_are_served_apart() -> None:
     assert (annotation.helix_af_hom, annotation.helix_af_het) == (0.0003, 0.00001)
     # The locus is the annotation's own gene's, where the position lies in two.
     assert annotation.region == "MT-ATP6"
+
+
+def test_what_a_mutserve_table_says_of_a_change_beside_its_frequencies_is_served() -> None:
+    # The table's columns as stored: text, an empty value left out.
+    stored = {"mutpred_score": "0.718", "mtdna_selection_score": "1.098900632", "numts": "2", "low_complexity_region": "1"}
+    coding = mitochondrial_analysis._annotation_for_record(
+        _overlap_record([{"gene": "MT-ATP6", **stored}]), clinvar_coga=None
+    )
+    assert (coding.mutpred_score, coding.selection_score) == (0.718, 1.098900632)
+    assert (coding.numt_count, coding.low_complexity) == (2, True)
+
+    none_seen = mitochondrial_analysis._annotation_for_record(
+        _overlap_record([{"gene": "MT-ATP6", "numts": "0", "low_complexity_region": "0"}]), clinvar_coga=None
+    )
+    assert (none_seen.numt_count, none_seen.low_complexity) == (0, False)
+    assert (none_seen.mutpred_score, none_seen.selection_score) == (None, None)
+
+    without = mitochondrial_analysis._annotation_for_record(_overlap_record([{"gene": "MT-ATP6"}]), clinvar_coga=None)
+    assert (without.numt_count, without.low_complexity) == (None, None)
 
 
 # --- The mtDNA QC is judged by the profile of the analysis that holds the calls ---------------

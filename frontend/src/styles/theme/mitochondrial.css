@@ -175,6 +175,39 @@
   gap: 0.25rem;
 }
 
+/* A sample's heteroplasmy between 0 and 100% (mitoGenotypes): its 95% interval as a line, the
+   level itself as a dot, on one scale for every sample of the card. */
+.mito-level {
+  position: relative;
+  display: inline-block;
+  width: 7rem;
+  height: 0.75rem;
+  margin: 0 0.25rem;
+  background: linear-gradient(var(--color-border-strong) 0 0) center / 100% 1px no-repeat;
+  vertical-align: middle;
+}
+
+.mito-level-interval,
+.mito-level-dot {
+  position: absolute;
+  top: 50%;
+}
+
+.mito-level-interval {
+  height: 2px;
+  background: var(--color-heading);
+  transform: translateY(-50%);
+}
+
+.mito-level-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-heading);
+  box-shadow: 0 0 0 1px var(--color-surface);
+  transform: translate(-50%, -50%);
+}
+
 @media (max-width: 960px) {
   .family-mtdna-filter-count {
     width: 100%;

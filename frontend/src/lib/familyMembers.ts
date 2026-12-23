@@ -1,8 +1,8 @@
 export interface FamilyMemberLike {
   sample_id: string;
-  role?: string;
-  affected?: boolean;
-  sex?: string;
+  role?: string | null;
+  affected?: boolean | null;
+  sex?: string | null;
 }
 
 const ROLE_PRIORITY: Record<string, number> = {

@@ -299,6 +299,9 @@ The filter `exonic_only` (*Over exons only*, under *Locations*) leaves out the S
 - **a categorisation per call:** homoplasmic, heteroplasmic, low level or reference, with fixed thresholds in the service;
 - **the gene or region** of each position, with links to MITOMAP and VarSome (on rCRS, as `MT` on hg38, whatever assembly the family has). A protein-altering change of one base in one of the 13 protein-coding genes also links to MitImpact, which contains only such changes;
 - **the maternal line:** whether a variant is shared through the maternal line, with the mother that the pedigree links to the proband (a variant only in the father is suspicious). The proband is a person: a variant in one of their tissues (samples linked as the same individual, such as blood, muscle and liver) is the proband's, with or without a mother in the pedigree. *Not seen in mother* requires a mother who was assessed: linked to the proband, with mtDNA data and no no-call at that position. If there is no such mother (a singleton, a father–child duo, a mother without mtDNA data), it says *Mother not assessed*; without a proband (a couple in carrier screening), *No proband*. Neither goes into the maternal review;
+- **the level per sample:** the heteroplasmy as a dot between 0 and 100%, with its 95% interval (Wilson) at the depth read. The interval covers the sampling of the reads alone, not the bias of the assay. A person's samples stand together, each with its tissue;
+- **the comparison of the levels:** *differs between tissues* when the intervals of two samples of one person do not overlap (two samples recorded as the same tissue are not compared), and *rises from mother to child* when a sample of a child lies above every sample of the mother. Two homoplasmic samples, or two below 2%, count as the same; a sample with mtDNA data and no call counts as below 2%, and a no-call is not compared. Each has a filter;
+- **what mutserve annotates besides the frequencies:** MutPred with the selection score made from it, the number of nuclear copies of mtDNA (NUMT) that carry the change, and whether it lies in a homopolymer. This is information: no ACMG criterion reads it;
 - **the mitochondrial structural variants** (under *Mitochondrial structural variants*), if there are any: large deletions and duplications on chrM from each sample's chrM SV file (source `mito_sv`), with the heteroplasmy per family member.
 
 Classifying uses the same ACMG dialog as small variants, with its own mtDNA evaluator (chapter 10).
@@ -611,7 +614,7 @@ Every request runs through the family's access checkpoint, like the other endpoi
 | `backend/app/services/clickhouse_variant_rows.py` | A row's own transcripts (`ENTRY_TRANSCRIPT_FIELDS`) |
 | `backend/app/services/family_variant_filters.py` · `genotypes.py` | The filter set and the genotype classes |
 | `backend/app/routers/families_tracks.py` · `families_nipt.py` · `families_reports.py` | mtDNA, Paraphase, repeats, haplotypes; NIPT; sample QC |
-| `backend/app/services/mitochondrial_analysis.py` · `sample_integrity_service.py` | mtDNA interpretation; sample QC |
+| `backend/app/services/mitochondrial_analysis.py` · `mito_heteroplasmy.py` · `sample_integrity_service.py` | mtDNA interpretation, a sample's level and its comparisons; sample QC |
 | `backend/app/services/paraphase_pg.py` · `repeat_expansion_pg.py` | Paraphase; repeat expansions |
 | `backend/app/services/nipt_service.py` · `nipt_analysis.py` · `nipt_triage.py` | Monogenic NIPT |
 | `backend/app/services/haplotype_lineage_service.py` · `phased_marker_service.py` | PGT: colouring and raw markers |

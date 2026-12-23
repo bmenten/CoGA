@@ -245,10 +245,10 @@ describe('FamilyMitoDNAAnalysisPage', () => {
     const summary = document.querySelector('.family-mtdna-summary-table') as HTMLElement;
     expect(Array.from(summary.querySelectorAll('tbody tr')).map((row) => row.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Maternal line 1 mother · 1 child sample',
-      '♀PROBANDprobandH1420.4x98%0.20%Pass',
-      '♀MOMmotherH1390.0x97%1.20%WarningContamination estimate is elevated.',
+      '♀PROBANDprobandnot recordedH1420.4x98%0.20%Pass',
+      '♀MOMmothernot recordedH1390.0x97%1.20%WarningContamination estimate is elevated.',
       'Father',
-      '♂DADfatherJ1300.0x96%0.10%Pass',
+      '♂DADfathernot recordedJ1300.0x96%0.10%Pass',
     ]);
 
     const pathogenicRow = screen.getByRole('article', { name: /m\.3243A>G/i });
@@ -290,6 +290,9 @@ describe('FamilyMitoDNAAnalysisPage', () => {
     expect(
       Array.from(samplePart.querySelectorAll('.variant-card-gtgroup')).map((group) => group.textContent),
     ).toEqual(['Mother(s) and children', 'Father']);
+    // One sample per person and no tissue recorded: the grid names none, and no filter compares them.
+    expect(within(samplePart).queryByText('Tissue')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Differs between tissues' })).not.toBeInTheDocument();
     const footer = pathogenicRow.querySelector('.variant-card-footer') as HTMLElement;
     expect(
       Array.from(footer.querySelectorAll('.variant-card-nav > *')).map((link) => link.textContent),
@@ -332,6 +335,141 @@ describe('FamilyMitoDNAAnalysisPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /maternal review/i }));
     expect(screen.getByText(/1 of 2 variants/)).toBeInTheDocument();
     expect(screen.getByRole('article', { name: /m\.73A>G/i })).toBeInTheDocument();
+  });
+
+  it('compares a person’s tissues and a mother with her child, on one scale', async () => {
+    const sample = (sample_id: string, person_id: string, role: string, tissue: string | null) => ({
+      sample_id,
+      person_id,
+      maternal_line: true,
+      role,
+      affected: person_id === 'PROBAND',
+      sex: 'female',
+      tissue,
+      haplogroup: null,
+      coverage: { mean_depth: 900, source: 'coverage', regions: 1 },
+      qc: { status: 'pass', notes: [] },
+    });
+    const call = (id: string, fraction: number, depth: number, interval: { low: number; high: number } | null) => ({
+      [id]: {
+        sample: id,
+        genotype: '0/1',
+        allele_fraction: fraction,
+        interval,
+        depth,
+        alt_depth: null,
+        zygosity: 'heteroplasmic',
+        display: `${(fraction * 100).toFixed(1)}%`,
+      },
+    });
+    const variant = (label: string, overrides: object, annotation: object = {}) => ({
+      variant_id: label,
+      position: 3243,
+      ref: 'A',
+      alt: 'G',
+      label,
+      type: 'SNV',
+      maternal_transmission: 'maternal_shared',
+      differs_between_tissues: false,
+      rises_from_mother: false,
+      calls: {},
+      annotation: {
+        gene: 'MT-TL1',
+        region: 'MT-TL1',
+        consequence_terms: [],
+        clinical_significance: 'unknown',
+        disorders: [],
+        polymorphism_notes: [],
+        mitomap_query: label,
+        mitomap_url: 'https://www.mitomap.org/',
+        source_keys: [],
+        ...annotation,
+      },
+      ...overrides,
+    });
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/F1') {
+        return Promise.resolve({ data: { family_id: 'F1', members: [], projects: [], metadata: {} } });
+      }
+      if (url === '/families/F1/mitochondrial-dna') {
+        return Promise.resolve({
+          data: {
+            heteroplasmy_threshold: 0.02,
+            homoplasmy_threshold: 0.95,
+            qc_notes: [],
+            // The muscle comes from the pedigree as a relative without a status of its own.
+            samples: [
+              sample('PROBAND', 'PROBAND', 'proband', 'blood'),
+              sample('MOM', 'MOM', 'mother', null),
+              sample('PROBAND_M', 'PROBAND', 'relative', 'muscle'),
+            ],
+            variants: [
+              variant(
+                'm.3243A>G',
+                {
+                  differs_between_tissues: true,
+                  calls: {
+                    ...call('PROBAND', 0.18, 1100, { low: 0.158, high: 0.204 }),
+                    ...call('PROBAND_M', 0.62, 900, { low: 0.588, high: 0.651 }),
+                  },
+                },
+                { mutpred_score: 0.718, selection_score: 1.098900632, numt_count: 2, low_complexity: true },
+              ),
+              variant(
+                'm.8344A>G',
+                { rises_from_mother: true, calls: call('PROBAND', 0.5, 0, null) },
+                { mutpred_score: null, selection_score: null, numt_count: 0, low_complexity: false },
+              ),
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    renderPage();
+    const card = await screen.findByRole('article', { name: /m\.3243A>G/ });
+
+    // The muscle stands under the proband's blood, with the proband's role, before the mother.
+    const grid = card.querySelector('.variant-card-gtlist') as HTMLElement;
+    const cells = (row: Element) => Array.from(row.children, (cell) => cell.textContent);
+    expect(Array.from(grid.querySelectorAll('.variant-card-gthead, .variant-card-gtline'), cells)).toEqual([
+      ['Sample', 'Role', 'Heteroplasmy', 'Tissue', '0–100%', 'DP', 'AD', 'Status'],
+      ['♀PROBAND', 'proband', '18.0%', 'blood', '', '1,100', 'n/a', 'Heteroplasmic'],
+      ['♀PROBAND_M', 'proband', '62.0%', '↳ muscle', '', '900', 'n/a', 'Heteroplasmic'],
+      ['♀MOM', 'mother', 'Not called', 'not recorded', '—', '—', '—', ''],
+    ]);
+    expect(within(grid).getByTitle('Another sample of PROBAND')).toHaveTextContent('↳ muscle');
+    const muscle = within(grid).getByRole('img', { name: '62.0%, 95% interval 58.8%–65.1%' });
+    expect(muscle.querySelector('.mito-level-dot')).toHaveStyle({ left: '62%' });
+    expect(muscle.querySelector('.mito-level-interval')).toHaveStyle({ left: '58.8%' });
+
+    // What the comparison and the mutserve table say; nothing where they say nothing.
+    const facts = (article: HTMLElement) =>
+      Array.from(article.querySelectorAll('.variant-card-mini-dl > div'), (row) => row.textContent);
+    expect(facts(card)).toEqual(
+      expect.arrayContaining([
+        'Leveldiffers between tissues',
+        'MutPred0.72 · selection score 1.10',
+        'NUMTseen in 2 nuclear copies',
+        'Low complexityhomopolymer',
+      ]),
+    );
+    const other = screen.getByRole('article', { name: /m\.8344A>G/ });
+    expect(facts(other)).toContain('Levelrises from mother to child');
+    expect(facts(other).join()).not.toMatch(/MutPred|NUMT|Low complexity/);
+    // A level without its depth is drawn without an interval.
+    expect(within(other).getByRole('img', { name: '50.0%' }).querySelector('.mito-level-interval')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Differs between tissues' }));
+    expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual([
+      'm.3243A>G in MT-TL1',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Rises from mother to child' }));
+    expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual([
+      'm.8344A>G in MT-TL1',
+    ]);
+    // The mother is one person, the proband's two samples two child samples.
+    expect(screen.getByText('1 mother · 2 child samples')).toBeInTheDocument();
   });
 
   it('filters on gnomAD frequency and consequence, and opens the ACMG modal', async () => {
