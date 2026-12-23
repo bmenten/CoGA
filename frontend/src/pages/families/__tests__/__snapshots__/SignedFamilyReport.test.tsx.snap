@@ -78,6 +78,36 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       class="surface-card report-signout report-signed-record"
     >
       <p
+        class="report-signout-outcome"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Analytical outcome
+        </span>
+         
+        <strong>
+          Only uncertain findings
+        </strong>
+      </p>
+      <p
+        class="report-signed-warning"
+      >
+        Signed although: 
+        Classified but not on the report: GENE2 c.20C&gt;T (Pathogenic - class 5).
+      </p>
+      <p
+        class="report-signout-status"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Reason for this outcome
+        </span>
+         
+        GENE2 does not explain the phenotype.
+      </p>
+      <p
         class="report-signout-line"
       >
         Signed version 
@@ -1272,6 +1302,32 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           >
             Reviewed.
           </p>
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Class 4 and 5 variants not on the report
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The variants classified as class 4 or 5 without the Report tag when this version was signed
+        :
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            GENE2 c.20C&gt;T
+          </strong>
+           — 
+          Pathogenic - class 5
         </li>
       </ul>
     </section>

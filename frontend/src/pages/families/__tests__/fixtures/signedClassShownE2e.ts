@@ -661,6 +661,7 @@ const SIGNED_SNAPSHOT = {
       compound_het: null
     }
   ],
+  outcome: { code: "inconclusive", label: "Inconclusive", contradicted_by: [], reason: "Signed by the test." },
   amendment: null,
   record_format: "coga-signed-record/1",
   acknowledged_drift: true,
@@ -699,6 +700,7 @@ const SIGNED_SNAPSHOT = {
     drifted: [],
     drifted_count: 0
   },
+  unreported_pathogenic: { variants: [], one_partner_only: 0 },
   variant_descriptions: {
     small: [
       {
@@ -1757,6 +1759,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       compound_het: null
     }
   ],
+  outcome: { code: "inconclusive", label: "Inconclusive", contradicted_by: [], reason: "Signed by the test." },
   amendment: null,
   record_format: "coga-signed-record/1",
   acknowledged_drift: true,
@@ -1795,6 +1798,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     drifted: [],
     drifted_count: 0
   },
+  unreported_pathogenic: { variants: [], one_partner_only: 0 },
   variant_descriptions: {
     small: [
       {

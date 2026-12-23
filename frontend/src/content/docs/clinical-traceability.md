@@ -227,6 +227,7 @@ every page.
 **Sign out report** freezes the reported result into a numbered version with a unique fingerprint (a
 SHA-256 content hash), the version the clinical report in the EPD refers to. It holds:
 
+- the **outcome** the signer chose, with its reason (*The outcome*, below);
 - the provenance footer (the versions);
 - the reported small variants, each with its classification, the condition the class is given for, its
   ACMG criteria with their notes and publications, its tags, note and frozen evidence. A variant is reported when its own review or its compound-het pair review is tagged
@@ -236,6 +237,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   tags, note and frozen evidence;
 - the reviews of repeat loci and Paraphase regions that carry a classification or the **Report** tag,
   each with the calls it froze;
+- the class 4 and 5 variants that are not on the report;
 - every finding whose review was not finished when the version was signed, with why (*Unfinished
   reviews*, below);
 - for each reported variant, the class its review shows, as the family page shows it (a class word in
@@ -407,7 +409,8 @@ next to the latest signed version, and in the sign-out's audit trail entry. Stra
 the page confirms *Signed out as version N. Report code …*.
 
 To find a signed record from its code, open **Report codes** in the main menu (the arrow at the right of
-the header), enter the code, and open the signed version it names. The EPD can link to
+the header), enter the code, and open the signed version it names. The page shows its outcome too, and
+says when a later signed version of the analysis supersedes it. The EPD can link to
 `/report-codes/<code>` directly. A code that no record you can open has gets the same answer whether no
 record has it or it belongs to a family outside your projects.
 
@@ -599,6 +602,41 @@ CoGA writes each of these marks in one shape. If a family's marks are not in tha
 incomplete* says so and names nothing: the family's data may be missing or partly written, and signing
 out fails until the marks are put right. Report it as a defect.
 
+### The outcome
+
+After the last warning CoGA asks **What does this analysis conclude?** This is the analytical outcome;
+the medical conclusion is made in the EPD. CoGA proposes none and selects none beforehand.
+
+| Diagnostic analysis | Carrier screening | Monogenic NIPT |
+| --- | --- | --- |
+| Reportable finding | Increased risk for the couple | Reportable finding in the fetus |
+| Only uncertain findings | Uncertain risk for the couple | Only uncertain findings in the fetus |
+| No reportable finding | No increased risk found for the couple | No reportable finding in the fetus |
+| Inconclusive | Inconclusive | Inconclusive |
+
+- The dialog lists what is on the report. When your choice does not fit it, the dialog says why and asks
+  for a reason. It never refuses a choice.
+- A finding, or only uncertain findings, does not fit while nothing is on the report. No finding does
+  not fit while something is.
+- Only uncertain findings does not fit while the report holds a class 4 or 5 variant, a repeat locus
+  classified *Pathogenic expansion* or a Paraphase region classified *Affected*. In carrier screening it
+  does: one partner's class 5 variant beside an uncertain one of the other is an uncertain risk.
+- Neither no finding nor only uncertain findings fits while a class 4 or 5 variant, a repeat locus
+  classified *Pathogenic expansion* or a Paraphase region classified *Affected* is not on the report. In
+  carrier screening that holds for a *Premutation* and a *Carrier* region too: the review of a region does
+  not say whether one partner carries it or both.
+- In carrier screening, a class 4 or 5 variant that only one partner carries asks for no reason, unless
+  it is X-linked. That holds for a dominant gene too.
+- **Inconclusive** always asks for a reason. An outcome that fits takes none.
+- *No reportable finding* does not say that there is no disease. Read it with the gene coverage and the
+  gene panels of the signed version.
+- If the report changes before you sign out, nothing is signed out: the dialog shows the report as it is
+  now, and you choose again.
+- A PGT and a conventional NIPT are not asked: their record holds a result per embryo or per target.
+
+The outcome is frozen in the signed version and written to the audit trail. It is never edited: another
+outcome is a new signed version.
+
 ### Who may sign out
 
 A supervisor of the family's project, a superuser or an administrator. For an analyst, a viewer or a
@@ -622,7 +660,7 @@ case is signed out, the button on the live report reads **Amend sign-out** (of a
 analyses, **Amend sign-out of the …**, naming the analysis). A clinical report that rests on the amended
 analysis refers to the new version.
 
-Signing out again asks why, after the last warning: a category and a reason, both required. They are
+Signing out again asks why, after the outcome: a category and a reason, both required. They are
 frozen in the new version, which states them under its report code with the version it amends.
 
 | Category | When |
@@ -633,8 +671,8 @@ frozen in the new version, which states them under its report code with the vers
 | Changed question | The request, the phenotype or an indication changed |
 | Other | The reason says it |
 
-A version with earlier ones of the same analysis shows **What changed since signed version N**: each
-reported variant and each repeat or Paraphase review that was added, is no longer in the record or
+A version with earlier ones of the same analysis shows **What changed since signed version N**: first
+the outcome when it differs, then each reported variant and each repeat or Paraphase review that was added, is no longer in the record or
 changed, with its class, condition, criteria, tags, note and classifier before and after, and the
 other sections that differ. It compares the two signed records themselves, never the family's current
 data. You can pick an earlier version to compare with. The list is not printed: it is no part of the
@@ -655,8 +693,8 @@ The report page has two views. Only the signed version is the signed report.
 ### The signed version
 
 A signed-out case opens on its **latest signed version**. The page is drawn from the frozen record
-alone; nothing on it is read from the family's current data. Its top card says *Signed version 2 —
-signed out by … on …*, with the report code, the sentence that says what the record is, the
+alone; nothing on it is read from the family's current data. Its top card opens with the outcome, what
+did not fit it and the reason. Then it says *Signed version 2 — signed out by … on …*, with the report code, the sentence that says what the record is, the
 fingerprint (content hash), the build that signed it, and whether the stored record still matches its
 fingerprint.
 
@@ -678,6 +716,7 @@ It shows what the record holds (section 4):
   partner, the gene, the phase, the pair's tags and classification, and its note);
 - each reported structural variant or CNV, with its description, classification and ClinGen CNV
   criteria;
+- the class 4 and 5 variants that were not on the report (*Class 4 and 5 variants not on the report*);
 - the repeat loci and Paraphase regions tagged **Report** (*Reported repeat expansions and Paraphase
   findings*), and, with the checks, the *Findings whose review was not finished*;
 - as each variant's class, the class its review showed when the version was signed, *Not classified*

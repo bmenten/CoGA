@@ -34,7 +34,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from backend.tests._signed_record_fixture import module, sequencing_qc
-from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, sign_out_report_with_an_outcome, stub_no_finding_reviews
 
 pytestmark = pytest.mark.integration
 
@@ -182,7 +182,8 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
             # Read back through JSONB, the flag still has the fingerprint the refusal gave.
             shown: Any = refused.value.detail
             async with sm() as s:
-                signed = await rss.sign_out_report(
+                signed = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report,
                     s,
                     family_id=label,
                     user=user,
@@ -253,7 +254,9 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
                 assert check["version"] == 1
                 assert check["changed_sections"] == ["import_incomplete"]
             async with sm() as s:
-                complete = await rss.sign_out_report(s, family_id=label, user=user, amendment=amending(1))
+                complete = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report, s, family_id=label, user=user, amendment=amending(1)
+                )
             assert complete["version"] == 2
             assert complete["snapshot"]["import_incomplete"] is None
             assert complete["snapshot"]["acknowledged_import_incomplete"] is False

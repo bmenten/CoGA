@@ -105,6 +105,12 @@ const REVIEW = {
 // carries the PGT, NIPT and conventional NIPT results, which no real record holds at once).
 export const COMPLETE_SNAPSHOT: ReportSnapshot = {
   ...SIGNED_ANALYSIS,
+  unreported_pathogenic: {
+    variants: [
+      { kind: 'small_variant', variant_id: '2-200-C-T', name: 'GENE2 c.20C>T', class_shown: 'Pathogenic - class 5' },
+    ],
+    one_partner_only: 0,
+  },
   family_id: 'F1',
   family_purpose: 'patient' as const,
   request_id: null,
@@ -326,6 +332,12 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
   version: 2,
   generated_at: '2026-06-25T10:00:00+00:00',
   signed_out_by: 'lab-signer',
+  outcome: {
+    code: 'uncertain',
+    label: 'Only uncertain findings',
+    contradicted_by: ['Classified but not on the report: GENE2 c.20C>T (Pathogenic - class 5).'],
+    reason: 'GENE2 does not explain the phenotype.',
+  },
   amendment: null,
   acknowledged_drift: true,
   drift_acknowledgement_reason: 'Reviewed at the case meeting.',

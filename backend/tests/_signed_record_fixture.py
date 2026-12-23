@@ -1022,6 +1022,17 @@ SNAPSHOT_BODY: dict[str, Any] = {
             }
         ],
     },
+    "unreported_pathogenic": {
+        "variants": [
+            {
+                "kind": "small_variant",
+                "variant_id": "13-32338200-G-T",
+                "name": "GENE2 c.100G>T p.(Glu34Ter)",
+                "class_shown": "Pathogenic - class 5",
+            }
+        ],
+        "one_partner_only": 0,
+    },
     "gene_panels": {
         "applied": [
             {
@@ -1311,6 +1322,12 @@ SIGNOUT_FIELDS: dict[str, Any] = {
     "version": 2,
     "generated_at": "2026-11-21T09:00:00+00:00",
     "signed_out_by": "supervisor",
+    "outcome": {
+        "code": "finding",
+        "label": "Reportable finding in the fetus",
+        "contradicted_by": [],
+        "reason": None,
+    },
     "amendment": {
         "version": 1,
         "report_code": "7KQM2X-1-4PHT",
@@ -1475,6 +1492,7 @@ def record_sections() -> dict[str, Any]:
         "members": {"members": []},
         "clinical_question": {"phenotypes": [], "indications": []},
         "variant_descriptions": {"small": [], "structural": []},
+        "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
         "gene_panels": {"applied": []},
         "reference_data": {
             "gene_reference": {"genes": [], "sources": [], "not_in_reference": []},
@@ -1637,6 +1655,7 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "package_source_changes": [],
             "reported_variants": [],
             "reported_structural_variants": [],
+            "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
             "pgt_analysis": None,
             "nipt": None,
             "cnipt": None,
@@ -1754,6 +1773,17 @@ def sample_qc(**overrides: Any) -> dict[str, Any]:
 
 
 # --- Between the builders' models and the record's JSON -------------------------------------
+
+
+# What ``build_record_sections`` is given for an analysis that reports nothing and classified
+# nothing as class 4 or 5.
+NOTHING_REPORTED: dict[str, Any] = {
+    "reported_ids": [],
+    "structural_ids": [],
+    "pathogenic_small": {},
+    "pathogenic_structural": {},
+    "carrier_screen": False,
+}
 
 
 def freeze_no_gene_coverage_or_mtdna(monkeypatch: Any) -> None:

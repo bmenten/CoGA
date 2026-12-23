@@ -1,6 +1,6 @@
-"""The clinical-audit event of a sign-out: which analysis the signed record closes and what it
-reports, the concerns each gate listed and the acknowledgement that covered them, and what the
-record could not capture."""
+"""The clinical-audit event of a sign-out: which analysis the signed record closes, what its signer
+concluded and what it reports, the concerns each gate listed and the acknowledgement that covered
+them, and what the record could not capture."""
 
 from __future__ import annotations
 
@@ -39,10 +39,12 @@ def sign_out_event(
     # that holds no analysis, signed out whole).
     analysis = body.analysis_type
     analysis_words = f" of the {analysis_label(analysis) or analysis}" if analysis else ""
+    outcome = snapshot["outcome"]
     amends = snapshot["amendment"]
     summary = (
         f"Report{analysis_words} signed out (v{snapshot['version']}, report code {report_code})"
         f"{f', amending v{amends['version']} ({amends['category']})' if amends else ''} — "
+        f"{f'outcome {outcome['label']}, ' if outcome else ''}"
         f"{len(body.reported_variants)} "
         f"reported variant(s), "
         f"{len(body.reported_structural_variants)} reported structural "
@@ -62,6 +64,9 @@ def sign_out_event(
         "content_hash": content_hash,
         # The code the EPD report quotes for this record (report_code.py).
         "report_code": report_code,
+        # What the signer concluded, what did not fit it and the reason (None: a PGT or a
+        # conventional NIPT, whose signer is not asked).
+        "outcome": outcome,
         # The version of the analysis it amends, and why (None: the analysis's first).
         "amendment": amends,
         "software_version": body.software.version,

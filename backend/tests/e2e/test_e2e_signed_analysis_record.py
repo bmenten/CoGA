@@ -48,6 +48,8 @@ SIGN_OUT_BODY = {
     # The abnormal repeat and Paraphase calls are not reviewed here (REQ-TRACE-016).
     "acknowledge_unreviewed_findings": True,
     "unreviewed_findings_acknowledgement_reason": "e2e: the repeat and Paraphase calls are not reviewed",
+    # The report holds the class 5 variant.
+    "outcome": {"code": "finding"},
     # A module run before this one may have signed FAM_TRIO out.
     "amendment": SIGNED_AGAIN,
 }
@@ -191,6 +193,7 @@ async def _collect(root: Path) -> dict:
             r["detail"] = capture(await ac.get(f"{family}/report/sign-outs/{version}"))
             r["list"] = capture(await ac.get(f"{family}/report/sign-outs"))
             r["check"] = capture(await ac.get(f"{family}/report/sign-out-check"))
+            r["signed_audit"] = capture(await ac.get(f"{family}/clinical-audit", params={"limit": 20}))
             r["chain"] = capture(
                 await ac.get("/api/admin/integrity/verify", params={"table": "report_signouts", "family_id": FAMILY})
             )
@@ -288,6 +291,20 @@ def test_the_sign_out_carries_a_report_code_made_from_the_record(signed) -> None
     assert detail["verified"] is True
     listed = {entry["version"]: entry for entry in ok_json(signed, "list")["signouts"]}
     assert listed[signout["version"]]["report_code"] == signout["report_code"]
+
+
+def test_the_outcome_the_signer_chose_is_in_the_record_the_list_the_lookup_and_the_audit_trail(signed) -> None:
+    chosen = {"code": "finding", "label": "Reportable finding", "contradicted_by": [], "reason": None}
+    signout = ok_json(signed, "signout")
+    [listed] = [entry for entry in ok_json(signed, "list")["signouts"] if entry["version"] == signout["version"]]
+    [event] = [
+        event
+        for event in ok_json(signed, "signed_audit")["events"]
+        if event["action"] == "sign_out" and event["after"]["version"] == signout["version"]
+    ]
+    assert _snapshot(signed)["outcome"] == signout["outcome"] == listed["outcome"] == chosen
+    assert ok_json(signed, "lookup")["outcome"] == event["after"]["outcome"] == chosen
+    assert "outcome Reportable finding" in event["summary"]
 
 
 def test_the_record_says_what_it_is(signed) -> None:

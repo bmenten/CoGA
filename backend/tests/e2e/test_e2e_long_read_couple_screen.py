@@ -13,7 +13,10 @@ per-sample SNV callsets. Here it goes through the front door end to end:
 * the couple's carrier screen keeps the gene both partners carry a variant in and each
   partner's X-linked variant, and nothing else, ranked by phenotype priority or not;
 * sample-integrity QC reads the couple as a couple, sexes both partners, and says that
-  the call set was made one sample at a time.
+  the call set was made one sample at a time;
+* the sign-out asks what the screen concludes, in a couple's words, and names the class 5 variants
+  that are not on the report and put a child at risk, never the one the mother carries alone; "no
+  increased risk" is signed beside them only with a reason (REQ-TRACE-031).
 
 Everything runs in ONE event loop, with an in-process ``httpx.ASGITransport`` client for
 the API (see test_e2e_api_contract.py for why). All samples and values are synthetic.
@@ -36,6 +39,20 @@ from backend.tests.e2e._harness import ensure_postgres_schema
 pytestmark = pytest.mark.integration
 
 _CSQ_FORMAT = "Allele|Consequence|IMPACT|SYMBOL|Gene|MAX_AF|ClinVar_CLNSIG"
+
+
+# What the analyst classifies as class 5 and leaves off the report: GENE1 in both partners, GENE2 in the
+# mother alone, and the father's X-linked GENEY; and the SV of GENEX.
+_CLASSIFIED = ("7-117500100-G-A", "7-117600200-C-T", "2-50000100-C-T", "X-40000100-A-G")
+_REASON = "e2e: discussed with the couple before"
+_ACKNOWLEDGED = {
+    "acknowledge_drift": True,
+    "drift_acknowledgement_reason": "e2e: no evidence was frozen",
+    "acknowledge_qc": True,
+    "qc_acknowledgement_reason": "e2e: synthetic genotypes",
+    "acknowledge_unreviewed_findings": True,
+    "unreviewed_findings_acknowledgement_reason": "e2e: the Paraphase calls are not reviewed",
+}
 
 
 def _header(column: str) -> str:
@@ -252,6 +269,23 @@ async def _exercise(base: Path, suffix: str) -> dict:
         out["qc"] = {"status": qc.status_code, "json": qc.json()}
         svs = await ac.get(f"/api/families/{family_id}/structural-variants", params=[("page_size", "10")])
         out["svs"] = {"status": svs.status_code, "json": svs.json()}
+
+        reviews = [("small-variants", variant_id) for variant_id in _CLASSIFIED]
+        reviews.append(("structural-variants", svs.json()["variants"][0]["id"]))
+        out["reviews"] = [
+            (await ac.put(f"/api/families/{family_id}/{kind}/{key}/review", json={"tags": ["acmg_class_5"]})).status_code
+            for kind, key in reviews
+        ]
+        sign_out = f"/api/families/{family_id}/report/sign-out"
+        for key, outcome in (
+            ("asked", None),
+            ("without_reason", {"code": "no_finding"}),
+            ("signed", {"code": "no_finding", "reason": _REASON}),
+        ):
+            out[key] = _harness.capture(
+                await _harness.sign_out(ac, sign_out, {**_ACKNOWLEDGED, "outcome": outcome})
+            )
+        out["check"] = _harness.capture(await ac.get(f"/api/families/{family_id}/report/sign-out-check"))
     return out
 
 
@@ -402,3 +436,46 @@ def test_each_partners_needlr_calls_are_theirs(run) -> None:
     [deletion] = svs["json"]["variants"]
     called = {genotype["sample"]: genotype["gt"] for genotype in deletion["genotypes"]}
     assert called == {mother: "0/1", father: "1/1"}
+
+
+def test_the_sign_out_names_the_class_5_variants_that_put_a_child_at_risk(run) -> None:
+    assert run["reviews"] == [200] * 5
+    assert run["asked"]["status"] == 409, run["asked"]
+    detail = run["asked"]["json"]["detail"]
+    assert (detail["gate"], detail["reported"]) == ("outcome", [])
+    options = {option["code"]: option for option in detail["options"]}
+    assert options["no_finding"]["label"] == "No increased risk found for the couple"
+    [named] = options["no_finding"]["contradicted_by"]
+    # GENE1, which both partners carry one in, and the X-linked genes; never GENE2, the mother's alone.
+    assert [gene in named for gene in ("GENE1", "GENEX", "GENEY", "GENE2")] == [True, True, True, False]
+    assert options["inconclusive"] == {
+        "code": "inconclusive",
+        "label": "Inconclusive",
+        "contradicted_by": [],
+        "asks_reason": True,
+    }
+
+
+def test_no_increased_risk_is_signed_beside_them_only_with_a_reason(run) -> None:
+    assert run["without_reason"]["status"] == 422, run["without_reason"]
+    assert run["signed"]["status"] == 200, run["signed"]["text"][:2000]
+    [named] = [
+        option["contradicted_by"]
+        for option in run["asked"]["json"]["detail"]["options"]
+        if option["code"] == "no_finding"
+    ]
+    snapshot = run["signed"]["json"]["snapshot"]
+    # The folder names no analysis: its Sample QC reads the two as a couple.
+    assert (snapshot["analysis_type"], snapshot["sample_qc"]["application"]) == (None, "couple")
+    assert snapshot["outcome"] == {
+        "code": "no_finding",
+        "label": "No increased risk found for the couple",
+        "contradicted_by": named,
+        "reason": _REASON,
+    }
+    listed = {(item["kind"], item["variant_id"]) for item in snapshot["unreported_pathogenic"]["variants"]}
+    assert {key for kind, key in listed if kind == "small_variant"} == set(_CLASSIFIED) - {"2-50000100-C-T"}
+    assert sum(kind == "structural_variant" for kind, _key in listed) == 1
+    assert snapshot["unreported_pathogenic"]["one_partner_only"] == 1
+    # The outcome is the sign-out's own: the check compares the report, which has not changed.
+    assert run["check"]["json"]["matches"] is True, run["check"]

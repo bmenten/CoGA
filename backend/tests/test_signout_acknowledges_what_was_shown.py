@@ -41,7 +41,7 @@ from backend.tests._signed_record_fixture import (
     structural_evidence_snapshot,
     unfinished_import,
 )
-from backend.tests._signout_dialogs import FirstSignoutSession
+from backend.tests._signout_dialogs import FirstSignoutSession, sign_out_report_with_an_outcome
 
 _SECTIONS = record_sections()
 _REASON = "Reviewed with the laboratory director; the concerns listed do not affect this report."
@@ -171,7 +171,17 @@ def family(monkeypatch) -> _Family:
         return True
 
     async def _sections(
-        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
+        session,
+        *,
+        context,
+        reported_ids,
+        structural_ids,
+        pathogenic_small,
+        pathogenic_structural,
+        carrier_screen,
+        shared_nipt=None,
+        scope=None,
+        finding_kinds=None,
     ):
         return built(RecordSections, copy.deepcopy(_SECTIONS))
 
@@ -213,7 +223,11 @@ def _user():
 def _sign_out(session=None, **kwargs):
     # A fingerprint the dialog was not given is not sent, as the dialog leaves it out.
     sent = {key: value for key, value in kwargs.items() if not (key.endswith("_concerns_fingerprint") and value is None)}
-    return asyncio.run(rss.sign_out_report(session or _Session(), family_id="FAM1", user=_user(), **sent))
+    return asyncio.run(
+        sign_out_report_with_an_outcome(
+            rss.sign_out_report, session or _Session(), family_id="FAM1", user=_user(), **sent
+        )
+    )
 
 
 def _refusal(session=None, **kwargs) -> tuple[int, Any]:

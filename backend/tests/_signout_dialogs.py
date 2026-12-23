@@ -5,10 +5,12 @@ concerns its gate's refusal listed, and a sign-out whose concerns are no longer 
 refused with them as they are now (``report_signout_service.concerns_fingerprint``). So no
 test acknowledges a gate blind. It signs out with no acknowledgement first and, each time a
 gate refuses that it acknowledges, again with that acknowledgement and the fingerprint the
-refusal carried, as the analyst does in the dialogs (``reportSignOut.tsx``).
+refusal carried, as the analyst does in the dialogs (``reportSignOut.tsx``). It answers the
+outcome every analysis is asked too: the test's own, else ``INCONCLUSIVE``, which any report takes.
 
 ``sign_out_report_through_the_dialogs`` calls the service, as the unit and integration tests
-do; ``backend/tests/e2e/_harness.py::sign_out`` posts to the API with the same steps.
+do, and ``sign_out_report_with_an_outcome`` answers the outcome alone;
+``backend/tests/e2e/_harness.py::sign_out`` posts to the API with the same steps.
 ``FirstSignoutSession`` is the fake session the unit tests sign a family out through.
 """
 
@@ -19,7 +21,7 @@ from typing import Any, Awaitable, Callable, Mapping
 import pytest
 from fastapi import HTTPException
 
-from backend.app.schemas.traceability import ReportAmendment
+from backend.app.schemas.traceability import ReportAmendment, ReportOutcome
 from backend.app.services import report_signout_service as rss
 from backend.app.services.finding_review_pg import FindingReviews
 from backend.tests._signed_record_fixture import built
@@ -51,6 +53,12 @@ GATE_FIELDS: dict[str, tuple[str, str, str]] = {
 CONFIRMATION_GATE = "pgt_indications_confirmation"
 CONFIRMATION_FINGERPRINT = "indications_confirmation_fingerprint"
 CONFIRM = "confirm_indications"
+# What the signer concludes (signout_outcome.py): a code, with a reason where the option asks one, and
+# the fingerprint of the options the refusal listed. A test gives the first two in ``outcome``, or None
+# there to see the refusal.
+OUTCOME_GATE = "outcome"
+OUTCOME = "outcome"
+INCONCLUSIVE = {"code": "inconclusive", "reason": "Signed by the test."}
 # Why an analysis with a signed version is signed again (signout_amendment.py): the category and the
 # reason the signer gives in their dialog, for the version it named. A test gives the two in
 # ``amendment``; the version is the refusal's.
@@ -65,7 +73,13 @@ def amending(version: int, **overrides: Any) -> ReportAmendment:
 
 
 _ACKNOWLEDGEMENT_FIELDS = frozenset(
-    {*(field for fields in GATE_FIELDS.values() for field in fields), CONFIRM, CONFIRMATION_FINGERPRINT, AMENDMENT}
+    {
+        *(field for fields in GATE_FIELDS.values() for field in fields),
+        CONFIRM,
+        CONFIRMATION_FINGERPRINT,
+        OUTCOME,
+        AMENDMENT,
+    }
 )
 
 
@@ -82,8 +96,9 @@ def acknowledging(
 ) -> dict[str, Any] | None:
     """What the dialogs send after a refusal: ``sent`` with the refused gate acknowledged as
     ``acknowledgements`` acknowledges it, with the fingerprint the refusal carried; for the
-    PGT indications ``acknowledgements`` confirms, with the fingerprint of those listed; or, for the
-    signed version ``acknowledgements`` amends, with its number.
+    PGT indications ``acknowledgements`` confirms, with the fingerprint of those listed; for the
+    outcome, with the one ``acknowledgements`` gives, else ``INCONCLUSIVE``; or, for the signed
+    version ``acknowledgements`` amends, with its number.
 
     None when the refusal is no gate ``acknowledgements`` acknowledges, and when that gate
     was acknowledged already: its concerns changed since, and the test sees that refusal.
@@ -94,6 +109,11 @@ def acknowledging(
         if not acknowledgements.get(CONFIRM) or CONFIRMATION_FINGERPRINT in sent:
             return None
         return {**sent, CONFIRMATION_FINGERPRINT: detail.get("concerns_fingerprint")}
+    if detail.get("gate") == OUTCOME_GATE:
+        chosen = acknowledgements.get(OUTCOME, INCONCLUSIVE)
+        if chosen is None or OUTCOME in sent:
+            return None
+        return {**sent, OUTCOME: {**chosen, "concerns_fingerprint": detail["concerns_fingerprint"]}}
     if detail.get("gate") == AMENDMENT_GATE:
         if AMENDMENT not in acknowledgements or AMENDMENT in sent:
             return None
@@ -112,6 +132,10 @@ def acknowledging(
     }
 
 
+# The parts of a request the service takes as their models.
+_MODELS = {OUTCOME: ReportOutcome, AMENDMENT: ReportAmendment}
+
+
 async def sign_out_report_through_the_dialogs(
     sign_out_report: Callable[..., Awaitable[dict[str, Any]]],
     session: Any,
@@ -123,7 +147,9 @@ async def sign_out_report_through_the_dialogs(
     acknowledge."""
     sent = without_acknowledgements(kwargs)
     while True:
-        asked = {**sent, AMENDMENT: ReportAmendment.model_validate(sent[AMENDMENT])} if AMENDMENT in sent else sent
+        asked = {
+            field: _MODELS[field].model_validate(value) if field in _MODELS else value for field, value in sent.items()
+        }
         try:
             return await sign_out_report(session, **asked)
         except HTTPException as exc:
@@ -131,6 +157,22 @@ async def sign_out_report_through_the_dialogs(
             if following is None:
                 raise
             sent = following
+
+
+async def sign_out_report_with_an_outcome(
+    sign_out_report: Callable[..., Awaitable[dict[str, Any]]],
+    session: Any,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """``sign_out_report(session, **kwargs)`` for a test of anything but the outcome: once that is
+    all the sign-out asks for, it is answered ``INCONCLUSIVE``. Every other refusal is raised."""
+    try:
+        return await sign_out_report(session, **kwargs)
+    except HTTPException as exc:
+        answered = acknowledging({}, exc.status_code, exc.detail, {})
+        if answered is None:
+            raise
+    return await sign_out_report(session, **kwargs, outcome=ReportOutcome.model_validate(answered[OUTCOME]))
 
 
 def stub_no_finding_reviews(monkeypatch: pytest.MonkeyPatch) -> None:

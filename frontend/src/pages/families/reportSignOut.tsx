@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import type {
   ReportAmendment,
+  ReportOutcome,
   ReportSignoutRequest,
   SnapshotClassificationDrift,
   SnapshotFindingDriftItem,
@@ -32,6 +33,7 @@ import { FINDING_DRIFT_WORDS, FINDING_NOUN } from './signedFindingWording';
 import UnfinishedReviewList from './UnfinishedReviewList';
 import { describeSignedDrift, describeSignedStructuralDrift } from './signedDriftWording';
 import AmendmentDialog, { type AmendedVersion } from './AmendmentDialog';
+import OutcomeDialog, { type OutcomeRefusal } from './OutcomeDialog';
 import SignOutFailure from './SignOutFailure';
 import IndicationsConfirmationDialog, { type ConfirmedIndication } from './IndicationsConfirmationDialog';
 
@@ -134,6 +136,8 @@ type SignOutVars = {
   unreviewedFingerprint?: string;
   /** The PGT indications confirmed: the fingerprint of those the confirmation listed. */
   indicationsFingerprint?: string;
+  /** What the signer concludes of the analysis. */
+  outcome?: ReportOutcome;
   /** Why an analysis with a signed version is signed out again. */
   amendment?: ReportAmendment;
 };
@@ -181,6 +185,13 @@ type IndicationsConfirmation = ShownConcerns & {
   indications: ConfirmedIndication[];
 };
 
+/** The outcome the signer chooses, in `OutcomeDialog`. */
+interface OutcomeRequired {
+  kind: 'outcome';
+  vars: SignOutVars;
+  refusal: OutcomeRefusal;
+}
+
 /** The signed version the sign-out amends, whose reason the signer gives in `AmendmentDialog`. */
 interface AmendmentRequired {
   kind: 'amendment';
@@ -190,7 +201,7 @@ interface AmendmentRequired {
   amends: AmendedVersion;
 }
 
-type ActiveSignOutGate = AcknowledgedGate | IndicationsConfirmation | AmendmentRequired;
+type ActiveSignOutGate = AcknowledgedGate | IndicationsConfirmation | OutcomeRequired | AmendmentRequired;
 
 interface GateDialogCopy {
   label: string;
@@ -299,6 +310,9 @@ const parseGateRefusal = (
         vars,
       },
     };
+  }
+  if (gate === 'outcome') {
+    return { active: { kind: 'outcome', refusal: detail as OutcomeRefusal, vars } };
   }
   if (gate === 'amendment') {
     const { message, changed, amends } = detail as Pick<AmendmentRequired, 'message' | 'changed' | 'amends'>;
@@ -644,6 +658,7 @@ export const useReportSignOut = (
         unreviewed_findings_acknowledgement_reason: vars.unreviewedReason,
         unreviewed_findings_concerns_fingerprint: vars.unreviewedFingerprint,
         indications_confirmation_fingerprint: vars.indicationsFingerprint,
+        outcome: vars.outcome,
         amendment: vars.amendment,
         analysis_type: targetAnalysisType ?? undefined,
       };
@@ -744,6 +759,18 @@ export const useReportSignOut = (
             isPending={signOut.isPending}
             onClose={closeGate}
             onConfirm={() => void attemptSignOut({ ...gate.vars, indicationsFingerprint: gate.fingerprint })}
+          />
+        );
+      case 'outcome':
+        return (
+          <OutcomeDialog
+            // A report that changed is another choice: nothing stays chosen.
+            key={gate.refusal.concerns_fingerprint}
+            refusal={gate.refusal}
+            error={signOutError}
+            isPending={signOut.isPending}
+            onClose={closeGate}
+            onConfirm={(outcome) => void attemptSignOut({ ...gate.vars, outcome })}
           />
         );
       case 'amendment':

@@ -9,6 +9,7 @@ import SignedMembersSection from './SignedMembersSection';
 import SignedQuestionSection from './SignedQuestionSection';
 import SignedVersionChanges from './SignedVersionChanges';
 import { describeAmendment } from './amendment';
+import SignedUnreportedSection from './SignedUnreportedSection';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
 import { plural } from '../../lib/countOf';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
@@ -306,6 +307,21 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
         }`}
         aria-label={`Signed version ${version}`}
       >
+        {record?.outcome ? (
+          <>
+            <p className="report-signout-outcome">
+              <span className="report-footer-label">Analytical outcome</span> <strong>{record.outcome.label}</strong>
+            </p>
+            {record.outcome.contradicted_by.length ? (
+              <p className="report-signed-warning">Signed although: {record.outcome.contradicted_by.join(' ')}</p>
+            ) : null}
+            {record.outcome.reason ? (
+              <p className="report-signout-status">
+                <span className="report-footer-label">Reason for this outcome</span> {record.outcome.reason}
+              </p>
+            ) : null}
+          </>
+        ) : null}
         <p className="report-signout-line">
           Signed version {version}
           {analysisWords} — signed out by <strong>{detail.signed_out_by}</strong> on{' '}
@@ -619,6 +635,8 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           <ReportedFindings
             findings={record.findingReviews.reviews.map(signedReportedFinding).filter((finding) => finding !== null)}
           />
+
+          <SignedUnreportedSection record={record} version={version} />
 
           {otherFindingReviews.length ? (
             <section

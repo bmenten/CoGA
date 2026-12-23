@@ -167,7 +167,8 @@ async def latest_signout(session: AsyncSession, family_uuid: str, analysis: str 
 _REPORT_CODE_CANDIDATES = text(
     """
     SELECT family_id::text AS family_uuid, family_identifier, version, content_hash,
-           signed_out_at, signed_out_by
+           signed_out_at, signed_out_by, snapshot->>'analysis_type' AS analysis_type,
+           NULLIF(snapshot->'outcome', 'null'::jsonb) AS outcome
     FROM report_signouts
     WHERE version = :version
       AND lower(left(content_hash, 3)) = :prefix
@@ -214,6 +215,7 @@ def _serialize_signout(row: dict[str, Any]) -> dict[str, Any]:
         "report_code": report_code(
             row.get("family_identifier"), row.get("version"), row.get("content_hash")
         ),
+        "outcome": row.get("outcome"),
         "amendment": row.get("amendment"),
         "software_version": row.get("software_version"),
         "git_sha": row.get("git_sha"),
@@ -245,6 +247,7 @@ def _serialize_signout(row: dict[str, Any]) -> dict[str, Any]:
 _SIGNOUT_SUMMARY_COLUMNS = """
     version, signed_out_by, signed_out_at, content_hash, family_identifier,
     snapshot->>'analysis_type' AS analysis_type,
+    NULLIF(snapshot->'outcome', 'null'::jsonb) AS outcome,
     NULLIF(snapshot->'amendment', 'null'::jsonb) AS amendment,
     snapshot->'software'->>'version' AS software_version,
     snapshot->'software'->>'git_sha'  AS git_sha,
@@ -405,6 +408,8 @@ async def find_report_signout_by_code(
     if context.family_uuid != record["family_uuid"]:
         # A family made since under the identifier of a deleted one does not own its record.
         raise HTTPException(status_code=404, detail=_UNKNOWN_REPORT_CODE)
+    # The outcome of a version signed again since is no longer the analysis's.
+    latest = await latest_signout(session, context.family_uuid, record["analysis_type"])
     return {
         "report_code": parsed.code,
         "family_id": context.family_id,
@@ -412,6 +417,8 @@ async def find_report_signout_by_code(
         "signed_out_at": record["signed_out_at"],
         "signed_out_by": record["signed_out_by"],
         "content_hash": record["content_hash"],
+        "outcome": record["outcome"],
+        "superseded_by": latest["version"] if latest and latest["version"] > record["version"] else None,
     }
 
 

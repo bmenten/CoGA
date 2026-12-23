@@ -37,7 +37,6 @@ from ..schemas.signed_record import (
 )
 from ..schemas.tracks import UnansweredLociOut
 from .access_control import CurrentUser
-from .acmg_points import CLASS_LABELS
 from .analysis_reviews import read_scoped_reviews
 from .analysis_scope import AnalysisScope
 from .clickhouse_family_small_reads import _fetch_small_variant_rows
@@ -51,13 +50,12 @@ from .genotypes import genotype_has_alt
 from .panel_use_audit import applied_gene_panels, panel_version_genes, record_family_panel_use, stored_panel
 from .paraphase_pg import get_family_paraphase_table_response, paraphase_catalogue_loci
 from .repeat_expansion_queries import get_family_repeat_expansion_table_response, repeat_catalogue_loci
-from .review_pg_utils import review_class_label
+from .review_pg_utils import PATHOGENIC_CLASS_LABELS, review_class_label
 from .signout_scope import WHOLE_FAMILY, SignoutScope
 from .stored_values import iso_or_text
 from .unanswered_loci import CatalogueLocus, samples_without_answer
 from .variant_query_common import _select_primary_annotation
 
-_PATHOGENIC_CLASSES = frozenset({CLASS_LABELS["acmg_class_5"], CLASS_LABELS["acmg_class_4"]})
 _WORST_FIRST: Mapping[GeneCoverageStatus, int] = {"not_assessed": 0, "partly": 1, "assessed": 2}
 
 
@@ -129,7 +127,7 @@ async def _pathogenic_carriers(session: AsyncSession, context: FamilyMetadataCon
     classified = [
         review["variant_id"]
         for review in reviews
-        if review_class_label(review["classification"], review["tags"]) in _PATHOGENIC_CLASSES
+        if review_class_label(review["classification"], review["tags"]) in PATHOGENIC_CLASS_LABELS
     ]
     if classified:
         records += await _fetch_small_variant_rows(

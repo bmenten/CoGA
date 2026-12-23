@@ -1,7 +1,7 @@
 // What changed between two signed versions of an analysis (REQ-TRACE-028), read from their two
-// frozen records alone: each reported variant and each repeat or Paraphase review that one of the
-// two holds or holds otherwise, part by part, and every other section of the report's content that
-// differs. Nothing is left out: a part or section whose record differs is named, also when its
+// frozen records alone: the outcome, each reported variant and each repeat or Paraphase review that
+// one of the two holds or holds otherwise, part by part, and every other section of the report's
+// content that differs. Nothing is left out: a part or section whose record differs is named, also when its
 // words read the same.
 
 import type {
@@ -20,11 +20,12 @@ import {
   REPORT_CONTENT_SECTIONS,
   type ReportContentSection,
 } from './reportContentSections';
+import { describeOutcome } from './outcome';
 import { FINDING_DRIFT_WORDS, FINDING_NOUN } from './signedFindingWording';
 import { describeSmallVariantDescription, describeStructuralVariantDescription } from './signedVariantDescriptions';
 
-/** A part of a finding's review the two versions hold otherwise, in the words of each: the same
- * words, or none (null), when what differs is not in them. */
+/** The outcome, or a part of a finding's review, the two versions hold otherwise, in the words of
+ * each: the same words, or none (null), when what differs is not in them. */
 export interface PartChange {
   part: string;
   before: string | null;
@@ -43,6 +44,8 @@ export interface FindingChange {
 }
 
 export interface SignedVersionChanges {
+  /** Null when both versions hold the same outcome, or none is asked. */
+  outcome: PartChange | null;
   findings: FindingChange[];
   /** The other sections of the report's content that differ, in words; empty when none does. */
   sections: string;
@@ -281,6 +284,13 @@ const changedIndications = (from: ReportSnapshot, to: ReportSnapshot): number[] 
 
 /** What the signed version `to` holds otherwise than the earlier one `from` of its analysis. */
 export const signedVersionChanges = (from: ReportSnapshot, to: ReportSnapshot): SignedVersionChanges => ({
+  outcome: same(from.outcome, to.outcome)
+    ? null
+    : {
+        part: 'Outcome',
+        before: from.outcome && describeOutcome(from.outcome),
+        after: to.outcome && describeOutcome(to.outcome),
+      },
   findings: [
     ...findingChanges(SMALL_VARIANTS, from, to),
     ...findingChanges(STRUCTURAL_VARIANTS, from, to),

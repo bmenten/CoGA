@@ -51,7 +51,13 @@ from backend.app.services.family_package_common import (
 )
 from backend.tests._query_results import MappingRows as _Result
 from backend.tests._signout_check_fakes import check_against
-from backend.tests._signed_record_fixture import built, freeze_no_gene_coverage_or_mtdna, json_of, quiet_body
+from backend.tests._signed_record_fixture import (
+    NOTHING_REPORTED,
+    built,
+    freeze_no_gene_coverage_or_mtdna,
+    json_of,
+    quiet_body,
+)
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.tests._package_dataset_fakes import patch_dataset_modules
 
@@ -371,7 +377,7 @@ def test_every_family_holds_the_coverage_tracks(monkeypatch) -> None:
     monkeypatch.setattr(srf, "get_family_paraphase_table_response", _empty)
     session = _TrackSession([_record("S1", "web", "S1.bed", declared="read_depth", loaded_from="web")])
     sections = json_of(asyncio.run(
-        srs.build_record_sections(session, context=_context(), reported_ids=[], structural_ids=[])  # type: ignore[arg-type]
+        srs.build_record_sections(session, context=_context(), **NOTHING_REPORTED)  # type: ignore[arg-type]
     ))
     assert srs.COVERAGE_TRACKS.application is None
     assert sections["coverage_tracks"]["tracks"][0]["content"] == "read_depth"
@@ -389,7 +395,7 @@ def test_coverage_tracks_that_cannot_be_read_are_frozen_as_unavailable_and_named
     monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _empty)
     monkeypatch.setattr(srf, "get_family_paraphase_table_response", _empty)
     sections = json_of(asyncio.run(
-        srs.build_record_sections(_TrackSession([]), context=_context(), reported_ids=[], structural_ids=[])  # type: ignore[arg-type]
+        srs.build_record_sections(_TrackSession([]), context=_context(), **NOTHING_REPORTED)  # type: ignore[arg-type]
     ))
     # A fixed sentence, never the error's text, which may quote what it read.
     assert sections["coverage_tracks"] == {"unavailable": "The coverage tracks could not be read."}

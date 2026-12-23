@@ -56,7 +56,15 @@ describe('signedVersionChanges', () => {
           software: { version: '0.2.0', git_sha: 'def5678' },
         },
       ),
-    ).toEqual({ findings: [], sections: '' });
+    ).toEqual({ outcome: null, findings: [], sections: '' });
+  });
+
+  it('gives another outcome before and after, with its reason', () => {
+    const { outcome } = changes(
+      { outcome: { code: 'finding', label: 'Reportable finding', contradicted_by: [], reason: null } },
+      { outcome: { code: 'inconclusive', label: 'Inconclusive', contradicted_by: [], reason: 'Too little DNA.' } },
+    );
+    expect(outcome && describePartChange(outcome)).toBe('Outcome: Reportable finding → Inconclusive — Too little DNA.');
   });
 
   it('names a variant added to the report and one no longer in it, with the class of each', () => {

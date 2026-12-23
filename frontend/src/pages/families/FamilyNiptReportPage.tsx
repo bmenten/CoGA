@@ -470,6 +470,7 @@ const FamilyNiptReportPage: React.FC = () => {
             {latestSignout.report_code ? ` (report code ${latestSignout.report_code})` : ''} was signed
             out by <strong>{latestSignout.signed_out_by}</strong> on{' '}
             {formatUtcMinute(latestSignout.signed_out_at)}: it holds the NIPT results.{' '}
+            {latestSignout.outcome ? `Outcome: ${latestSignout.outcome.label}. ` : null}
             {signedState === 'checking' ? 'Checking the family’s current data against it… ' : null}
             {signedState === 'matches' ? 'The family’s current data still matches it. ' : null}
             {signedState === 'changed'

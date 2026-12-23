@@ -39,6 +39,7 @@ import type {
   SnapshotMembers,
   SnapshotModule,
   SnapshotNipt,
+  SnapshotOutcome,
   SnapshotPackageIntake,
   SnapshotPackageSourceChange,
   SnapshotParaphase,
@@ -51,6 +52,7 @@ import type {
   SnapshotSampleQc,
   SnapshotSequencingQc,
   SnapshotStructuralDrift,
+  SnapshotUnreportedPathogenic,
   SnapshotUnreviewedFinding,
   SnapshotVariantDescriptions,
   Unavailable,
@@ -315,6 +317,8 @@ export interface SignedReport {
   statement: string;
   /** The format it is written in, whose JSON Schema CoGA publishes: `coga-signed-record/1`. */
   format: ReportSnapshot['record_format'];
+  /** What the signer concluded; null for a PGT and a conventional NIPT, whose signer is not asked. */
+  outcome: SnapshotOutcome | null;
   /** The signed version of its analysis it amends, and why; null for the analysis's first. */
   amendment: SnapshotAmendment | null;
   familyId: string;
@@ -353,6 +357,8 @@ export interface SignedReport {
   reportedStructuralVariants: SignedStructuralVariant[];
   /** What the analysis looked at (signed_record_sections.py). */
   variantDescriptions: SignedRecordSection<SnapshotVariantDescriptions>;
+  /** The class 4 and 5 variants without the Report tag. */
+  unreportedPathogenic: SignedRecordSection<SnapshotUnreportedPathogenic>;
   genePanels: SignedRecordSection<SnapshotGenePanels>;
   referenceData: SignedReferenceData;
   /**
@@ -389,6 +395,7 @@ export interface SignedReport {
 export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   statement: snapshot.record_statement,
   format: snapshot.record_format,
+  outcome: snapshot.outcome,
   amendment: snapshot.amendment,
   familyId: snapshot.family_id,
   purpose: snapshot.family_purpose,
@@ -417,6 +424,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   reportedVariants: snapshot.reported_variants.map(signedSmallVariant),
   reportedStructuralVariants: snapshot.reported_structural_variants.map(signedStructuralVariant),
   variantDescriptions: recordSection(snapshot.variant_descriptions),
+  unreportedPathogenic: recordSection(snapshot.unreported_pathogenic),
   genePanels: recordSection(snapshot.gene_panels),
   referenceData: {
     geneReference: recordSection(snapshot.reference_data.gene_reference),

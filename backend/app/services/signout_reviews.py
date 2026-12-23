@@ -34,7 +34,7 @@ from .classification_drift_service import NOTED, SMALL_VARIANT_DRIFT_COLUMNS, ST
 from .clinical_audit_service import compound_het_pair_state
 from .family_metadata_context import FamilyMetadataContext
 from .finding_review_pg import FindingReviewRows, record_finding_review_rows
-from .review_pg_utils import review_class_label, stored_classified_for
+from .review_pg_utils import PATHOGENIC_CLASS_LABELS, review_class_label, stored_classified_for
 from .signed_record_variants import REPORT_TAG
 
 # What the record freezes of a review, beside what its drift check reads.
@@ -182,6 +182,13 @@ def reported_structural_variants(
             )
         )
     return reported
+
+
+def pathogenic_reviews(reviews: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """The variants among ``reviews`` (small variants or SVs) whose review shows class 4 or 5, by
+    their ID, with that class (``review_class_label``)."""
+    shown = {row["variant_id"]: review_class_label(row["classification"], row["tags"]) for row in reviews}
+    return {variant_id: label for variant_id, label in shown.items() if label in PATHOGENIC_CLASS_LABELS}
 
 
 def frozen_drift(drift: Mapping[str, Any], reported: Sequence[SnapshotReportedVariant]) -> SnapshotDrift:

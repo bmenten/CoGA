@@ -69,6 +69,52 @@ describe('SignedFamilyReport', () => {
     expect(container).toMatchSnapshot();
   });
 
+  it('opens the signed version with the outcome, what did not fit it and the reason', async () => {
+    renderFamilyRoute(
+      '/families/:familyId/report',
+      '/families/F1/report',
+      <SignedFamilyReport familyId="F1" version={2} />,
+      createTestQueryClient(),
+    );
+    const record = await screen.findByRole('region', { name: 'Signed version 2' });
+    const [outcome, contradiction, reason] = [...record.children].map((line) => line.textContent);
+    expect(outcome).toBe('Analytical outcome Only uncertain findings');
+    expect(contradiction).toBe(
+      'Signed although: Classified but not on the report: GENE2 c.20C>T (Pathogenic - class 5).',
+    );
+    expect(reason).toBe('Reason for this outcome GENE2 does not explain the phenotype.');
+  });
+
+  it.each([
+    [
+      { variants: [], one_partner_only: 1 },
+      'without the Report tag when this version was signed: none listed.Not listed: 1 variant that only one partner carries, not X-linked.',
+    ],
+    [{ variants: [], one_partner_only: 0 }, 'without the Report tag when this version was signed: none.'],
+    [
+      { variants: [{ kind: 'small_variant' as const, variant_id: '2-50-C-T', name: 'GENE2 c.20C>T', class_shown: 'Pathogenic - class 5' }], one_partner_only: 0 },
+      'GENE2 c.20C>T — Pathogenic - class 5',
+    ],
+    [{ unavailable: 'ClickHouse did not answer' }, 'could not be read when version 2 was signed (ClickHouse did not answer).'],
+  ])('says which class 4 and 5 variants were not on the report', async (unreported_pathogenic, words) => {
+    const base = apiMock.get.getMockImplementation()!;
+    apiMock.get.mockImplementation((url: string) =>
+      url === '/families/F1/report/sign-outs/2'
+        ? Promise.resolve({
+            data: { ...SIGNED_ENTRY, snapshot: { ...COMPLETE_SNAPSHOT, unreported_pathogenic }, not_captured: [] },
+          })
+        : base(url),
+    );
+    renderFamilyRoute(
+      '/families/:familyId/report',
+      '/families/F1/report',
+      <SignedFamilyReport familyId="F1" version={2} />,
+      createTestQueryClient(),
+    );
+    const heading = await screen.findByRole('heading', { name: 'Class 4 and 5 variants not on the report' });
+    expect(heading.parentElement).toHaveTextContent(words);
+  });
+
   describe('a version that amends an earlier one', () => {
     const [LIKELY, UNCERTAIN] = COMPLETE_SNAPSHOT.reported_variants;
     const AMENDMENT = {
@@ -93,6 +139,7 @@ describe('SignedFamilyReport', () => {
           version: 4,
           amendment: AMENDMENT,
           request_id: 'REQ-1',
+          outcome: { code: 'finding' as const, label: 'Reportable finding', contradicted_by: [], reason: null },
           reported_variants: [{ ...LIKELY, class_shown: 'Pathogenic - class 5' }, UNCERTAIN],
         },
       },
@@ -130,6 +177,9 @@ describe('SignedFamilyReport', () => {
       expect(await within(changes).findByText('Class: Likely pathogenic - class 4 → Pathogenic - class 5')).toBeInTheDocument();
       expect(changes).toHaveTextContent('What changed since signed version 2');
       expect(changes).toHaveTextContent('Also different: request number.');
+      expect(changes).toHaveTextContent(
+        'Outcome: Only uncertain findings — GENE2 does not explain the phenotype. → Reportable finding',
+      );
       // The comparison is no part of the record, so the printed record leaves it out.
       expect(changes).toHaveClass('no-print');
     });

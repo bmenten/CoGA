@@ -37,6 +37,7 @@ const LiveReportSignedVersion: React.FC<{
         Signed version {version}
         {signout.report_code ? ` (report code ${signout.report_code})` : ''} was signed out by{' '}
         <strong>{signout.signed_out_by}</strong> on {formatUtcMinute(signout.signed_out_at)}.{' '}
+        {signout.outcome ? `Outcome: ${signout.outcome.label}. ` : null}
         {state === 'checking' ? `Checking this page against signed version ${version}…` : null}
         {state === 'matches'
           ? severalAnalyses && analysisLabel

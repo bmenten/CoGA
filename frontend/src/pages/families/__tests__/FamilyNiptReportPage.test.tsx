@@ -835,6 +835,7 @@ describe('FamilyNiptReportPage', () => {
       signed_out_at: '2026-10-15T09:00:00Z',
       content_hash: 'hash-v2',
       report_code: '7KQM2X-2-4PHT',
+      outcome: { code: 'no_finding', label: 'No reportable finding in the fetus', contradicted_by: [], reason: null },
     };
 
     beforeEach(() => {
@@ -1194,7 +1195,8 @@ describe('FamilyNiptReportPage', () => {
       const status = await signoutStatus();
       await waitFor(() => expect(status).toHaveTextContent('Changed since sign-out: NIPT results.'));
       expect(status).toHaveTextContent(
-        'Signed version 2 (report code 7KQM2X-2-4PHT) was signed out by lab-signer on 2026-10-15 09:00 UTC: it holds the NIPT results.',
+        'Signed version 2 (report code 7KQM2X-2-4PHT) was signed out by lab-signer on 2026-10-15 09:00 UTC: it holds the NIPT results. ' +
+          'Outcome: No reportable finding in the fetus.',
       );
       expect(within(status).getByRole('link', { name: 'View signed version 2' })).toHaveAttribute(
         'href',

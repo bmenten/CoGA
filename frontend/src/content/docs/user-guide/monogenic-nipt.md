@@ -190,6 +190,8 @@ pregnancy it shows, and its record freezes and checks that analysis's data only.
 - Besides the Sample QC, a NIPT quality check that failed (no fetal-fraction estimate, fetal-sex
   signals that disagree, or male DNA as the maternal plasma) stops the sign-out until you record a
   reason.
+- It then asks what the analysis concludes for the fetus: a reportable finding, only uncertain findings,
+  no reportable finding, or inconclusive. See *Signing out* in the clinical report chapter.
 - Afterwards the signed version opens, with its report code. The NIPT report then shows **Amend
   sign-out** and says whether the data still matches the signed version.
 - Only a supervisor of the family's project, a superuser or an administrator signs out. For an
