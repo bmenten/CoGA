@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, datetime, timezone
+import json
 import shutil
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Sequence
 
 import pytest
 from sqlalchemy import text
@@ -35,6 +36,9 @@ SPECIES = "Homo sapiens"
 PROJECT_NAME = "e2e-golden"
 FAMILY_ID = "FAM_TRIO"
 GOLDEN_TRIO = Path(__file__).parent / "fixtures" / "golden_trio"
+# BRCA2 as the golden trio has it: its SNV (chr1:6000) in the first exon, the second under the paternal
+# deletion (chr1:7000-12000).
+BRCA2_EXONS = ((5_900, 6_100), (8_000, 8_200))
 # The drift and Sample-QC gates come before the import gates a module tests: a sign-out body
 # that acknowledges both, sent by the import, deletion and upload modules in every attempt.
 GATE_ACK = "e2e validation"
@@ -344,6 +348,34 @@ async def seed_hpo_term(session, hpo_id: str, label: str) -> None:
     )
 
 
+async def set_coding_gene(session, assembly_id: str, symbol: str, exons: Sequence[tuple[int, int]] = ()) -> None:
+    """Put the protein-coding gene ``symbol`` in the assembly's transcripts, with ``exons`` on chromosome
+    1, in place of the one held; without exons, take it out."""
+    gene = {"assembly": assembly_id, "id": f"TX_E2E_{symbol}"}
+    await session.execute(
+        text("DELETE FROM genes WHERE assembly_id = CAST(:assembly AS uuid) AND gene_id = :id"), gene
+    )
+    if exons:
+        await session.execute(
+            text(
+                """
+                INSERT INTO genes (assembly_id, gene_id, hgnc_symbol, chr, start, "end", exons,
+                                   strand, biotype, description, source, extra)
+                VALUES (CAST(:assembly AS uuid), :id, :symbol, '1', :start, :end, CAST(:exons AS jsonb),
+                        1, 'protein_coding', 'E2E', 'e2e', '{"gene_type": "protein_coding"}'::jsonb)
+                """
+            ),
+            {
+                **gene,
+                "symbol": symbol,
+                "start": exons[0][0],
+                "end": exons[-1][1],
+                "exons": json.dumps([{"start": start, "end": end} for start, end in exons]),
+            },
+        )
+    await session.commit()
+
+
 async def ensure_e2e_project(session) -> tuple[Any, str, str]:
     """Set up admin -> species -> assembly -> project bound to GRCh38 and return
     ``(admin_current_user, project_id, assembly_id)``. Idempotent."""
@@ -604,9 +636,17 @@ async def import_golden_trio(root: Path) -> dict[str, Any]:
             for g in getattr(ch_page, "variant_groups", [])
         ]
 
-        brca2_page = await get_family_small_variants_page(
-            session, context=context, page=1, page_size=100, gene="BRCA2"
-        )
+    # The SV second hit is read on the assembly's transcripts, of which the fixture ships none. The
+    # family's SV index keeps the gene after this until the family's SVs change. In a session of its
+    # own: a session reads the length of the longest transcript once.
+    async with sessionmaker() as session:
+        await set_coding_gene(session, assembly_id, "BRCA2", BRCA2_EXONS)
+        try:
+            brca2_page = await get_family_small_variants_page(
+                session, context=context, page=1, page_size=100, gene="BRCA2"
+            )
+        finally:
+            await set_coding_gene(session, assembly_id, "BRCA2")
         facts["brca2_sv_second_hits"] = [
             v.sv_second_hit.model_dump() for v in brca2_page.variants if v.sv_second_hit is not None
         ]

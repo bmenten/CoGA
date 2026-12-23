@@ -142,59 +142,68 @@ class SvRecurrenceOut(BaseModel):
 
 class SvSecondHitSvOut(BaseModel):
     """One structural variant behind the second-hit badge, with its own phase against the
-    small variant."""
+    small variant and, when it does not count as a second hit, why (``sv_second_hit_partners``)."""
 
     sv_id: str
     sv_type: str
-    chr: Optional[str] = None
-    start: Optional[int] = None
-    end: Optional[int] = None
+    chr: str
+    start: int
+    end: int
     # Zygosity of this SV in affected individuals ("het" / "hom" / "mixed"); None when no
     # affected individual carries it, and then it has no phase.
     affected_zygosity: Optional[str] = None
     # It removes a copy of what it spans: a deletion (DEL, any subtype), or a CNV unless the
     # copy numbers stored for its carriers show no copy lost.
-    copy_loss: bool = False
+    copy_loss: bool
     # Phase of the SNV vs this SV: "trans", "cis" or "unknown".
-    phase: str = "unknown"
-    # "read" (shared phase set) or "segregation" (the family); None when phase is unknown.
+    phase: str
+    # "only_copy" (the SNV lies on the only copy a deletion leaves), "read" (shared phase set) or
+    # "segregation" (the family); None when phase is unknown.
     phase_evidence: Optional[str] = None
+    # Why it does not count as a second hit, in a few words; None when it does.
+    not_counted: Optional[str] = None
 
 
 class SvSecondHitOut(BaseModel):
     """The gene of this small variant is also hit by a structural variant — the cross-type
     "second hit" that can complete a recessive (compound-het) genotype."""
 
+    # Which of the variant's genes the SVs hit. Not always the variant's primary symbol: a
+    # small variant can be annotated to several genes and the SV may sit on any of them.
+    gene: str
+    # Whether any of the SVs counts as a second hit. The fields below then describe those that
+    # do, else every one.
+    counted: bool
     sv_count: int
-    sv_types: List[str] = Field(default_factory=list)
-    # Which of the variant's genes the SV actually hits. Not always the variant's primary
-    # symbol — a small variant can be annotated to several genes and the SV may sit on any
-    # of them.
-    gene: Optional[str] = None
-    # Span covering the overlapping SVs. A link uses this rather than the gene: SV
-    # annotation includes flanking genes while the SV search requires a real overlap with
-    # a stored transcript, so a gene-filtered link lands on an empty page for roughly one
-    # badge in six.
-    chr: Optional[str] = None
-    start: Optional[int] = None
-    end: Optional[int] = None
-    # Zygosity of the overlapping SVs in affected individuals ("het" / "hom" / "mixed").
+    sv_types: List[str]
+    # The span of these SVs, which the badge's link opens.
+    chr: str
+    start: int
+    end: int
+    # Zygosity of these SVs in affected individuals ("het" / "hom" / "mixed").
     affected_zygosity: Optional[str] = None
-    # One of the SVs removes a copy (see SvSecondHitSvOut.copy_loss) and can unmask a
-    # heterozygous SNV.
-    has_deletion: bool = False
-    # Phase of the SNV vs the SVs the affected individuals carry, drawn from each one's
-    # own phase (svs): "trans" when one is in trans (compound-het candidate), "cis" when
-    # every one is in cis (same allele), else "unknown".
-    phase: str = "unknown"
-    # How the phase was determined: "read" (shared phase set on long-read data) or
-    # "segregation" (trio/affected-unaffected); None when phase is unknown.
+    # One of these SVs removes a copy (see SvSecondHitSvOut.copy_loss).
+    has_deletion: bool
+    # Phase of the SNV vs the SVs that count, drawn from each one's own phase (svs): "trans"
+    # when one is in trans (compound-het candidate), "cis" when every one is in cis (same
+    # allele), else "unknown".
+    phase: str
+    # How the phase was determined (see SvSecondHitSvOut.phase_evidence); None when it is unknown.
     phase_evidence: Optional[str] = None
-    # A copy loss in trans with a heterozygous SNV, whatever the other SVs' phase —
-    # effectively biallelic.
-    deletion_unmasked: bool = False
-    # Each SV that hits the gene, with its own phase, ordered by position.
-    svs: List[SvSecondHitSvOut] = Field(default_factory=list)
+    # A copy loss that counts in trans with the SNV, whatever the other SVs' phase: the SNV is
+    # on the only copy left.
+    deletion_unmasked: bool
+    # Each SV that overlaps the gene, those that do not count too, ordered by position.
+    svs: List[SvSecondHitSvOut]
+
+
+class SvSecondHitFilterOut(BaseModel):
+    """The SVs the small-variant filter "Also hit by an SV" read: how many count as a second hit,
+    and how many that damage a gene in an affected person it left out for their quality or
+    frequency (``sv_second_hit_partners``)."""
+
+    svs: int
+    left_out: int
 
 
 class SvGeneOverlapBase(BaseModel):
@@ -217,6 +226,10 @@ class SvGeneOverlapBase(BaseModel):
     # The SV spans the whole transcript, its first exon to its last: a gain then adds a copy of
     # the whole gene. Never for a breakend, read at its breakpoints.
     whole_transcript: bool
+    # The SV starts and ends inside the transcript, past its first base and before its last: a gain
+    # then breaks the copy it lies on, which one with an end outside leaves whole. A breakend is read
+    # at each of its breakpoints.
+    within_transcript: bool
 
 
 # The ClinGen dosage curation the SV gene ranking reads for a gene, and how it reads the gene's
@@ -603,6 +616,8 @@ class VariantPage(BaseModel):
     variant_groups: List[SmallVariantResultGroupOut] = Field(default_factory=list)
     # True when the structural-variant second-hit overlay could not be loaded for this page.
     sv_second_hit_unavailable: bool = False
+    # What the filter "Also hit by an SV" read; None for a search without it.
+    sv_second_hit_filter: Optional[SvSecondHitFilterOut] = None
     # True when the SV search asks to keep the known CNVs its rarity filters leave out, on an
     # assembly whose known CNV regions CoGA does not hold: none was kept.
     known_cnvs_unavailable: bool = False

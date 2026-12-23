@@ -21,7 +21,7 @@ from backend.app.services.small_variant_inheritance_pairs import _family_pedigre
 from backend.app.services.structural_variant_record_matching import _structural_record_matches
 from backend.app.services.variant_record_builders import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import (
-    ParentSvCall,
+    RelativeSvCall,
     ParentSvDepth,
     StructuralVariantCall,
     StructuralVariantRecord,
@@ -188,15 +188,15 @@ def test_a_daughters_x_and_a_sons_par_come_from_either_parent() -> None:
 # --- callers of one sample at a time -----------------------------------------------------------
 
 
-def _depth_cnv(*parent_calls: ParentSvCall, calls: tuple[str, ...] = ("PROBAND",), **fields) -> StructuralVariantRecord:
+def _depth_cnv(*parent_calls: RelativeSvCall, calls: tuple[str, ...] = ("PROBAND",), **fields) -> StructuralVariantRecord:
     """A WisecondorX CNV that ``calls`` carry in its own row, 7:1,000,000-1,005,000, with the
     parents' own calls of it under another ID."""
     record = _sv(*(_call(sample, "./1", None) for sample in calls), source="wisecondorx")
-    return replace(record, parent_calls=parent_calls, **fields)
+    return replace(record, relative_calls=parent_calls, **fields)
 
 
-def _own_call(sample: str, start: int = 1_000_200, end: int = 1_005_000) -> ParentSvCall:
-    return ParentSvCall(sample=sample, variant_id=f"7-{start}-{end}-DEL", start=start, end=end)
+def _own_call(sample: str, start: int = 1_000_200, end: int = 1_005_000) -> RelativeSvCall:
+    return RelativeSvCall(sample=sample, variant_id=f"7-{start}-{end}-DEL", start=start, end=end)
 
 
 def test_the_callers_read_this_way_are_those_that_call_each_sample_apart() -> None:

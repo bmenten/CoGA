@@ -3,7 +3,7 @@
 Two heterozygous hits in one gene explain a recessive disorder only when they sit on
 different copies of the gene (in trans). This module decides that from the family's
 genotypes, for the small-variant compound-het pairs (``small_variant_inheritance_pairs``) and
-for the SNV + structural-variant second hit (``sv_gene_index_service``) alike, so the same
+for the SNV + structural-variant second hit (``sv_second_hit_phase``) alike, so the same
 family evidence gets the same verdict in both. Read-backed phasing, where the calls carry
 it, is direct evidence and is applied by the callers first. Both read a phased call with
 :func:`phased_alt_haplotype`, so a call one of them cannot place on a haplotype, such as

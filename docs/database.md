@@ -583,8 +583,9 @@ erDiagram
     assemblies ||--o{ paraphase_reviews : "assembly_id (cascade)"
     families ||--o{ cnipt_target_assessments : "family_id (cascade)"
     samples ||--o{ cnipt_target_assessments : "sample_id (cascade)"
-    family_sv_gene_index }o--|| families : "family_id (cascade)"
     family_sv_gene_index_status |o--|| families : "family_id (cascade)"
+    family_sv_gene_index_svs }o--|| family_sv_gene_index_status : "family_id (cascade)"
+    family_sv_gene_index }o--|| family_sv_gene_index_status : "family_id (cascade)"
     family_variant_ranking_cache }o--|| families : "family_id (cascade)"
 
     small_variant_reviews {
@@ -634,14 +635,21 @@ erDiagram
         text assessed_verdict
         jsonb assessed_reasons
     }
-    family_sv_gene_index {
-        uuid family_id PK, FK
-        text gene_symbol PK
-        integer sv_count
-    }
     family_sv_gene_index_status {
         uuid family_id PK, FK
         text sv_data_version
+        text gene_reference
+    }
+    family_sv_gene_index_svs {
+        uuid family_id PK, FK
+        integer sv_number PK
+        jsonb sv
+    }
+    family_sv_gene_index {
+        uuid family_id PK, FK
+        text gene_symbol PK
+        integer sv_number PK
+        jsonb overlap
     }
     family_variant_ranking_cache {
         uuid id PK
@@ -795,7 +803,7 @@ erDiagram
 | `cnipt_target_assessments` | the analyst's assessment of a conventional NIPT's target (`target`: an autosome, `sex_chromosomes` or `segmental`), one per maternal plasma and target: `assessment` (checked: `agreed`, `maternal_or_mosaic`, `technical_artifact`, `repeat_needed`), the `note` (checked: required unless `agreed`), and who saved it last and when. It stands beside the automatic result, which it never changes; `assessed_verdict` and `assessed_reasons` are the result it was made of, so a target whose result is another one now is asked for again at sign-out. Removing the assessment deletes the row. Each change is a clinical audit event (`variant_id` `cnipt:<sample>:<target>`); see [conventional-nipt.md](conventional-nipt.md#the-analysts-assessment) |
 | `small_variant_filter_presets`, `structural_variant_filter_presets` | saved filter sets, per user. A small-variant one is reusable in every family; a structural-variant one is for one family or all. The owner is the account (`owner_id`), so a preset stays its owner's when a Microsoft sign-in changes the account's user name, and is deleted with the account. One name per owner (for a structural-variant preset, per owner, family and scope). `owner` is the user name the preset was last saved under, shown with it |
 | `small_variant_tag_definitions`, `small_variant_tag_definition_project_links` | the review-tag catalogue, global or per project. A tag's `key` is what reviews, saved filter presets and audit events hold. It is set once, from the label at creation (numbered, as `<slug>_2`, when another tag, renamed or deleted, already holds that slug); an edit changes the label, never the key. A delete sets `is_active = false` and keeps the links, so the reviews that hold the tag still show it; no review save adds an inactive tag. No row is ever removed, so a key stays taken. A project's deletion (`delete_project_record`) first deactivates the tags whose `project_id` is the project, under the definitions lock (`pg_advisory_xact_lock(hashtext('small_variant_tag_definitions'))`), in the deletion's transaction; the foreign key then sets their `project_id` to NULL (`ON DELETE SET NULL`). Such a tag stays a `project` tag, inactive and without a project, so no list reads it as global; its links to the deleted project go with it, those to other projects stay. `small_variant_tag_definitions_scope_project_check` holds a `global` tag to no project and an active `project` tag to one: a project still holding an active tag is never deleted. A family's own tag list (`GET /api/families/{family_id}/small-variant-tags` with `include_inactive`) also lists, inactive and without their projects, the tags its reviews hold (`tags` and `compound_het_tags` of `small_variant_reviews`, `tags` of `structural_variant_reviews`, `repeat_expansion_reviews` and `paraphase_reviews`) that its projects do not, so a family that left a project, or whose project was deleted, still shows each tag by its label and colour; it lists no other project's tag |
-| `family_sv_gene_index`, `family_sv_gene_index_status` | per family, which genes a structural variant hits (for the "also hit by an SV" flag), and when and from which SV data version (`sv_data_version`, below) that index was built. It is rebuilt at next use once the family's SVs have changed |
+| `family_sv_gene_index_status`, `family_sv_gene_index_svs`, `family_sv_gene_index` | per family, which genes its structural variants overlap, for the second hit to a small variant ([snv-sv-compound-het.md](snv-sv-compound-het.md)): when and from which SV data version (`sv_data_version`, below) and gene reference the index was built; each SV that overlaps a gene, once, with its calls; and a row per gene and SV with the exons or introns it overlaps. Deleting the status row deletes the other two's. The index is rebuilt at next use once the family's SVs or the gene reference have changed |
 | `family_variant_ranking_cache` | cached prioritised rankings (see [variant-ranking-cache.md](variant-ranking-cache.md)) |
 | `qc_threshold_profiles` | named sets of sequencing-QC cut-offs, one per assay type (below) |
 | `qc_thresholds` | per profile and metric, a warning and an error bound (either may be null) |
@@ -1769,6 +1777,7 @@ erDiagram
     pg_sv_gene_index_status["family_sv_gene_index_status (Postgres)"] {
         uuid family_id PK, FK
         text sv_data_version
+        text gene_reference
     }
     pg_ranking_cache["family_variant_ranking_cache (Postgres)"] {
         uuid family_id FK
@@ -1969,7 +1978,8 @@ read, so a write landing between two of them could make the answer miss a row.
 
 `SV/family_data_version` does the same for structural variants: every SV insert and delete, and
 a snapshot restore, appends a token. The SV→gene index stores the version it was built from in
-`family_sv_gene_index_status.sv_data_version` and is rebuilt when the family's version has moved.
+`family_sv_gene_index_status.sv_data_version` and is rebuilt when the family's version has moved, or
+when the assembly's gene reference was loaded again (`gene_reference`).
 
 `INTERVAL/family_data_version` does the same for the interval rows (every track type: coverage,
 segments, APCAD, haplotype blocks, the lineage, per-target coverage), which the PGT, cNIPT and NIPT
@@ -2488,10 +2498,11 @@ plain `MergeTree` sorted by `chrom, kind, width, bin` with `index_granularity = 
   (`reviewed_structural_variants`, for `services/earlier_sv_classifications.py`): Postgres names the
   classed SVs of the families the reader's projects hold and of this family's other analyses,
   `SV/key_lookup` gives their keys, and only the matching reviews are then read in full.
-- A parent's own call of a child's SV is read by the same rule and bins, in the family's own rows
-  and by the SV's caller (`parents_structural_variant_calls`, for `services/sv_parent_evidence.py`):
-  one query for a page of SVs or for a search that filters or ranks on the inheritance, with the ID
-  and the length of each match from `SV/variants/details`. The parents' depth over a page's CNVs is
+- A relative's own call of an SV is read by the same rule and bins, in the family's own rows
+  and by the SV's caller (`family_structural_variant_calls`, for `services/sv_parent_evidence.py`):
+  one query for a page of SVs, for a search that filters or ranks on the inheritance (the parents'
+  calls), or for a build of the SV→gene index (every member's), with the ID and the length of each
+  match from `SV/variants/details`. The parents' depth over a page's CNVs is
   one more query, on `INTERVAL/entries`.
 - The page's counts read the bins of the page's SVs. The search's `max_other_families` reads
   the bins of every SV of the family's scope once per search, counting families only

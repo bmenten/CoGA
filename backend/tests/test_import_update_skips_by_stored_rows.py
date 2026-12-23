@@ -43,7 +43,6 @@ from backend.app.services import (
     family_package_datasets_pgt_nipt,
     family_package_datasets_small_variants,
     family_package_import as package_import,
-    sv_gene_index_service,
     variant_ranking_cache,
 )
 from backend.app.services import family_package_flags, family_package_marks
@@ -854,7 +853,6 @@ def package(stores: _Stores, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     patch_import_modules(monkeypatch, "record_interrupted_overwrites", no_interrupted_overwrites)
     patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
-    monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     return root
 
 

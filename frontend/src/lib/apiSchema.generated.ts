@@ -7409,6 +7409,7 @@ export interface SvGeneOverlapOut {
   exons: number[];
   introns: number[];
   whole_transcript: boolean;
+  within_transcript: boolean;
   dosage: GeneDosageSensitivityOut | null;
   ranked_dosage: "haploinsufficiency" | "triplosensitivity";
   ranked_dosage_score: number | null;
@@ -7455,16 +7456,27 @@ export interface SvRecurrenceOut {
 }
 
 /**
+ * The SVs the small-variant filter "Also hit by an SV" read: how many count as a second hit,
+ * and how many that damage a gene in an affected person it left out for their quality or
+ * frequency (``sv_second_hit_partners``).
+ */
+export interface SvSecondHitFilterOut {
+  svs: number;
+  left_out: number;
+}
+
+/**
  * The gene of this small variant is also hit by a structural variant — the cross-type
  * "second hit" that can complete a recessive (compound-het) genotype.
  */
 export interface SvSecondHitOut {
+  gene: string;
+  counted: boolean;
   sv_count: number;
   sv_types: string[];
-  gene: string | null;
-  chr: string | null;
-  start: number | null;
-  end: number | null;
+  chr: string;
+  start: number;
+  end: number;
   affected_zygosity: string | null;
   has_deletion: boolean;
   phase: string;
@@ -7475,18 +7487,19 @@ export interface SvSecondHitOut {
 
 /**
  * One structural variant behind the second-hit badge, with its own phase against the
- * small variant.
+ * small variant and, when it does not count as a second hit, why (``sv_second_hit_partners``).
  */
 export interface SvSecondHitSvOut {
   sv_id: string;
   sv_type: string;
-  chr: string | null;
-  start: number | null;
-  end: number | null;
+  chr: string;
+  start: number;
+  end: number;
   affected_zygosity: string | null;
   copy_loss: boolean;
   phase: string;
   phase_evidence: string | null;
+  not_counted: string | null;
 }
 
 export interface Token {
@@ -7806,6 +7819,7 @@ export interface VariantPage {
   variants: VariantOut[];
   variant_groups: (SmallVariantCompoundHetGeneOut | SmallVariantCarrierGeneOut)[];
   sv_second_hit_unavailable: boolean;
+  sv_second_hit_filter: SvSecondHitFilterOut | null;
   known_cnvs_unavailable: boolean;
   summary: Record<string, Record<string, number>> | null;
   small_variant_summary: SmallVariantSummaryOut | null;

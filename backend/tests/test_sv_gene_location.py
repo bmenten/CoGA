@@ -103,6 +103,23 @@ def test_deletion_of_the_whole_gene_holds_every_exon() -> None:
     assert location.genes[0].whole_transcript is True
 
 
+@pytest.mark.parametrize(
+    ("start", "end", "within"),
+    [
+        (1_020, 1_080, True),  # both ends in the first exon
+        (1_020, 4_050, True),  # from the first exon to the last
+        (1_000, 1_080, False),  # from the first base on
+        (900, 2_050, False),
+        (3_050, 4_100, False),  # to the last base
+        (900, 5_000, False),
+    ],
+)
+def test_an_sv_is_within_a_transcript_that_holds_both_its_ends(start: int, end: int, within: bool) -> None:
+    [gene] = gene_location([Locus("1", start, end)], [PLUS]).genes
+
+    assert gene.within_transcript is within
+
+
 def test_sv_outside_every_gene_is_intergenic() -> None:
     assert asdict(gene_location([Locus("1", 10_000, 20_000)], [])) == {
         "location": "intergenic",
@@ -179,6 +196,7 @@ def _served(gene: str, transcript_id: str, mane_select: bool, exon_count: int, *
         mane_select=mane_select,
         exon_count=exon_count,
         whole_transcript=False,
+        within_transcript=False,
         dosage=None,
         ranked_dosage="haploinsufficiency",
         ranked_dosage_score=None,

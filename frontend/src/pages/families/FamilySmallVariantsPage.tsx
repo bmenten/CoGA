@@ -58,6 +58,7 @@ import {
 import { apiPath, raw } from '../../lib/apiPath';
 import { formatVariantTotal } from './smallVariantResultUtils';
 import { membersWithoutCallsNote } from './membersWithoutCalls';
+import { describeSvSecondHitFilter } from './svSecondHitFilter';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const formatSummaryCount = (value: number | undefined): string =>
@@ -498,6 +499,12 @@ const FamilySmallVariantsPage: React.FC = () => {
         <p className="status-note status-note--warning" role="alert">
           Structural-variant second-hit annotations could not be loaded for this page; review the
           Structural Variants tab directly.
+        </p>
+      ) : null}
+
+      {data?.sv_second_hit_filter ? (
+        <p className="status-note" role="note" aria-label="SVs the filter read">
+          {describeSvSecondHitFilter(data.sv_second_hit_filter)}
         </p>
       ) : null}
 

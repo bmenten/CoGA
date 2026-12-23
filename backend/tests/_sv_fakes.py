@@ -96,6 +96,7 @@ def gene_overlap(gene: str, *, exons: Iterable[int] = (2, 3), whole: bool = Fals
         exons=exon_numbers,
         introns=[] if exon_numbers else [1],
         whole_transcript=whole,
+        within_transcript=not whole and {1, 4}.isdisjoint(exon_numbers),
     )
 
 

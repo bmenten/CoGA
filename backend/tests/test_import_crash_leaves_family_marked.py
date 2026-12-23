@@ -32,7 +32,7 @@ from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import family_package_import as package_import
 from backend.app.services import family_package_flags, family_package_marks
-from backend.app.services import sv_gene_index_service, variant_ranking_cache
+from backend.app.services import variant_ranking_cache
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.reviewed_variant_changes import ReviewedVariantCounts
 from backend.tests._family_import_fakes import (
@@ -170,7 +170,6 @@ def family(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Family:
     patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", default_snapshot)
     patch_import_modules(monkeypatch, "discard_family_clickhouse_snapshot", nothing)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
-    monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     return state
 
 

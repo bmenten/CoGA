@@ -19,7 +19,7 @@ outrank the parents.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 
@@ -31,7 +31,7 @@ from backend.app.services.small_variant_inheritance_pairs import (
     _compound_het_pairs,
     _family_pedigree,
 )
-from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
+from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord, StructuralVariantCall
 from backend.app.services.compound_het_phase import (
     CARRIER,
     NON_CARRIER,
@@ -43,7 +43,9 @@ from backend.app.services.compound_het_phase import (
     small_variant_carriage,
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
-from backend.app.services.sv_gene_index_service import summarize_second_hit
+from backend.app.services.sv_second_hit_partners import SecondHitSv
+from backend.app.services.sv_second_hit_phase import SmallVariantSite, second_hit_phase
+from backend.tests._second_hit_fakes import in_gene, indexed_sv, not_found, sv_call
 from backend.tests._segregation_flags import flag, members_of, one_sample_people
 
 # =========================================================================================
@@ -270,25 +272,13 @@ class TestBothPathsReadAPhasedCallAlike:
             _variant("right", calls=[_call("PROBAND", second_gt, 7)], start=200),
             people=one_sample_people(AFFECTED),
         )
-        badge = summarize_second_hit(
-            [
-                {
-                    "sv_id": "sv1",
-                    "sv_type": "DEL",
-                    "chr": "1",
-                    "start": 150,
-                    "end": 250,
-                    "gt": {"PROBAND": second_gt},
-                    "ps": {"PROBAND": 7},
-                }
-            ],
-            AFFECTED,
-            unaffected_samples=[],
-            snv_gt_by_sample={"PROBAND": first_gt},
-            snv_ps_by_sample={"PROBAND": 7},
+        badge = _sv_phase(
+            [_call("PROBAND", first_gt, 7)],
+            sv_call("PROBAND", second_gt, phase_set=7),
+            pedigree=FamilyPedigree(people=one_sample_people(AFFECTED)),
         )
         assert pair == self.PAIR[expected]
-        assert (badge["phase"], badge["phase_evidence"]) == self.BADGE[expected]
+        assert badge == self.BADGE[expected]
 
 
 # =========================================================================================
@@ -524,27 +514,31 @@ def _snv_pair_verdict(scenario: Scenario) -> tuple[str, str | None] | None:
     return (pairs[0].phase, pairs[0].phase_evidence) if pairs else None
 
 
-def _sv_badge_verdict(scenario: Scenario) -> tuple[str, str | None]:
-    summary = summarize_second_hit(
-        [
-            {
-                "sv_id": "sv1",
-                "sv_type": "DEL",
-                "chr": "1",
-                "start": 150,
-                "end": 250,
-                "gt": dict(scenario.second),
-                "ps": {},
-            }
-        ],
-        list(scenario.affected),
-        unaffected_samples=list(scenario.unaffected),
-        snv_gt_by_sample=dict(scenario.first),
-        snv_dp_by_sample=dict(scenario.first_dp),
-        pedigree=_pedigree(scenario.parents_of),
-        snv_locus=("1", 100),
+def _sv_phase(
+    first: list[SmallVariantCall], *second: StructuralVariantCall, pedigree: FamilyPedigree
+) -> tuple[str, str | None]:
+    """The phase of a small variant at 100 with the calls ``first`` and a deletion after it."""
+    deletion = SecondHitSv(
+        record=indexed_sv("DEL", 150, 250, *second).record,
+        overlap=in_gene(2),
+        copy_change="loss",
+        population_af=None,
+        damages_gene=True,
+        not_counted=None,
     )
-    return summary["phase"], summary["phase_evidence"]
+    site = SmallVariantSite("1", 100, 100, "G", {call.sample: call for call in first})
+    phase = second_hit_phase(site, deletion, pedigree)
+    return phase.phase, phase.evidence
+
+
+def _sv_badge_verdict(scenario: Scenario) -> tuple[str, str | None]:
+    pedigree = _pedigree(scenario.parents_of) or FamilyPedigree()
+    return _sv_phase(
+        _record("first", 100, scenario.first, scenario.first_dp).calls,
+        # A relative without the SV, as NeedlR writes it: looked for and not found.
+        *(not_found(sample) if gt == "0/0" else sv_call(sample, gt) for sample, gt in scenario.second.items()),
+        pedigree=replace(pedigree, people=one_sample_people(scenario.affected, scenario.unaffected)),
+    )
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=[scenario.name for scenario in SCENARIOS])

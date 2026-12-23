@@ -17,9 +17,8 @@ from typing import Any, Sequence
 from backend.app.services.clickhouse_variant_ids import _structural_table_name
 from backend.app.services.family_variant_filters import TRANSLOCATION_SV_TYPES
 from backend.app.services.genotypes import ALT_CLASSES, clickhouse_genotype_condition
-from backend.app.services.sv_cohort_recurrence import RECIPROCAL_OVERLAP
+from backend.app.services.sv_cohort_recurrence import RECIPROCAL_OVERLAP, SAME_SV_MAX_DISTANCE
 from backend.app.services.sv_copy_change import GAIN_KINDS, LOSS_KINDS
-from backend.app.services.sv_gene_index_service import SAME_SV_MAX_DISTANCE
 
 # The kinds a breakpoint places; every other kind is matched on its span.
 _POINT_KINDS = ("BND", "INS")

@@ -1,6 +1,6 @@
 """Whether a structural variant removes a copy of what it spans, adds one, or neither.
 
-One rule for every caller that asks: the SNV + SV second hit (``sv_gene_index_service``: a
+One rule for every caller that asks: the SNV + SV second hit (``sv_second_hit_partners``: a
 copy loss in trans with a heterozygous SNV leaves the SNV the only copy) and the SV ranking
 (``variant_prioritization``: a copy loss scores as a deletion, haploinsufficient in a
 LoF-intolerant gene, and a copy gain as a duplication), so both read a ``DEL:ME``, a

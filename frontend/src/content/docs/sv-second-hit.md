@@ -2,8 +2,8 @@
 
 Recessive disease is often caused by **two different kinds of variant in the same gene**: a small
 variant (SNV or indel) on one allele and a **structural variant** (SV) on the other. The most important
-case is a **heterozygous SNV plus an overlapping deletion**: the deletion removes the other copy, so a
-variant that looks heterozygous is in fact the only copy left.
+case is a **heterozygous SNV plus a deletion**: the deletion removes the other copy, so the SNV is in
+fact on the only copy left.
 
 Small and structural variants are filtered on separate pages, so these pairs are easy to miss. CoGA
 flags them on the small-variant page. How to use the filter is in the [user guide](/docs), section
@@ -13,102 +13,147 @@ flags them on the small-variant page. How to use the filter is in the [user guid
 
 ## What you see
 
-A small variant whose gene is **also hit by an SV** carries an **SV badge** next to the gene name:
+A small variant whose gene **an SV overlaps** carries an **SV badge** next to the gene name:
 
 - the SV type and count, for example `SV: DEL` or `SV: DEL, INS ×2`;
 - a **phase chip**, `trans` or `cis`, when a phase was decided; a `✓` on the chip means the phase comes
   from read phasing;
-- red styling when it is a **deletion in trans with a heterozygous SNV**, which CoGA calls *effectively
-  biallelic*.
+- red styling for a deletion, stronger when it is **in trans with the SNV**, which CoGA calls
+  *effectively biallelic*;
+- grey, with **not counted**, when none of the SVs counts as a second hit. The explanation says why.
 
-Each SV that hits the gene gets its own phase against the small variant, and the chip sums them up:
+Hover or focus the badge for the explanation: the SV zygosity in the affected members (`het`, `hom` or
+`mixed`) and how the phase was decided. When several SVs overlap the gene, it lists up to five, each
+with its position, zygosity, phase and, where it does not count, the reason; the most telling first.
+The badge links to the family's structural variants over the same span, in a new tab.
 
-- a **deletion in trans** with the SNV makes the gene *effectively biallelic*, whatever the other SVs
-  are: a duplication in cis beside it does not hide it;
-- otherwise the chip says `trans` when any SV the affected members carry is in trans (a
-  compound-heterozygous candidate), and `cis` only when every one of them is in cis, with a `✓` only
-  when every one is in cis by read phasing;
-- otherwise there is no chip: an SV whose phase is unknown may sit on either copy.
+---
 
-An SV no affected member carries, such as a parent's own SV, gets no phase and does not count.
+## Which SVs count as a second hit
 
-A **deletion** is an SV that removes a copy: a `DEL`, with any subtype (`DEL:ME`), a `LOSS` or
-`CNV_LOSS`, or a `CNV` unless the copy number stored for its carriers shows no copy lost (a gain). A CNV
-with no stored copy number may be a loss and counts as one. A duplication, insertion, inversion or breakend
-is not a deletion. The structural-variant ranking reads a deletion the same way.
+An SV counts only when all of this holds. The badge shows an SV that does not count, with the reason.
 
-Hover or focus the badge for an explanation: the SV zygosity in the affected members (`het`, `hom` or
-`mixed`) and how the phase was decided. When several SVs hit the gene, it lists up to five, each with its
-position, zygosity and phase, the most telling first (a deletion in trans, then trans, cis, unknown).
-The badge links to the family's structural variants for that gene, in a new tab.
+1. **It damages the gene.** It removes a copy of an exon, breaks the gene, or changes an exon. The gene
+   is read on its transcript in CoGA's gene reference, as on the structural-variant page, not from the
+   gene list in the caller's file. These do not count:
+   - an SV that lies in an intron only, unless it is a breakend, which cuts the gene;
+   - a **gain that leaves a working copy**: a duplication of the whole gene, or one with an end outside
+     it. A duplication that lies within the gene breaks the copy it is on and counts;
+   - an inversion around the whole gene;
+   - a CNV whose stored copy number shows no copy lost or gained.
+2. **An affected person carries it**, in any of their samples. A parent's own SV does not count.
+3. **There is another copy to hit.** Mitochondrial DNA has none, and a male has one copy of the genes on
+   chrX and chrY outside the pseudo-autosomal regions.
+4. **The call is sure enough.** In at least one affected person it passed its caller's own filter and has
+   at least **4 supporting reads**, where the caller gives them. A loss or gain seen by **depth alone**
+   (WisecondorX, QDNAseq) is a hint: it is shown, and never makes a pair.
+5. **It is rare enough.** Its population frequency is **below 1 %**, and **at most 3 other families** in CoGA have the
+   same SV. An SV without a population frequency is judged on the families alone. Two kinds count however
+   common they are: a loss or gain that covers at least half of a **known syndrome's region**, and an SV
+   classed **4 or 5** in this family or in another family you may open.
+
+Only the SVs of the analysis in view are read. One SV that a caller wrote in the separate files of two
+siblings counts once and gets one verdict.
 
 ## The filter
 
 In the small-variant filters, the **Structural second hit** section has an **Also hit by an SV**
-switch. It keeps only variants in genes that also carry an SV, and combines with every other filter
+switch. It keeps the variants in genes with an SV that counts, and combines with every other filter
 (for example the Mendeliome panel, a frequency cut-off and a consequence).
+
+A line above the results says how many SVs that is, and how many SVs that damage a gene in an affected
+person were left out for their quality or frequency. When the SVs cannot be read, the search is refused
+and says so; it never shows an empty list as if no SV hit a gene.
+
+The filter reads genes. A variant it keeps can still have a grey badge, when its own call contradicts the
+deletion (below).
 
 ---
 
 ## trans or cis
 
 A second hit completes a recessive genotype only if the two variants are on opposite alleles (in
-trans). CoGA decides the phase of each SV in one of two ways, and the badge says which.
+trans). Each SV that damages the gene gets its own phase, from the first of these that gives one.
 
-**By read phasing**, when the SVs were phased upstream (for example long-read calling with Sniffles2
+**1. By the place**, for a small variant that lies inside a deletion. One copy is left there.
+
+- Called **homozygous**, the variant is on the only copy left: **in trans** with the deletion.
+- Called **heterozygous**, it contradicts the deletion, because two alleles need two copies. One of the two
+  calls is wrong, or the deletion is not in every cell. The deletion then does not count for this
+  variant, and the badge says so. Look at both calls in IGV.
+- Any call inside a deletion of **both copies** contradicts it too.
+
+**2. By read phasing**, when the SVs were phased upstream (for example long-read calling with Sniffles2
 and HiPhase or LongPhase). If the SNV and the SV share a phase set in an affected member, CoGA reads
-trans or cis directly. For one SV, a cis in any affected member wins: it leaves that member an intact
-copy. A call with one allele missing (a half call such as `.|1`) does not show which copy carries the
-variant, so the phase then comes from segregation.
+trans or cis directly. A cis in any affected member wins: it leaves that member an intact copy. A call
+with one allele missing (a half call such as `.|1`) does not show which copy carries the variant, so the
+phase then comes from the family.
 
-**By segregation**, otherwise, from the family's genotypes. Every affected member must be
-heterozygous for the SNV and carry the SV. Then:
+**3. By segregation**, from the family's genotypes. Every affected member must be heterozygous for the
+SNV and carry the SV. Then:
 
 - **cis** when an unaffected member carries both variants: either both sit on one copy in this family,
   or that member has the same genotype without the disease.
 - Otherwise CoGA traces each affected member's two variants through their parents in the pedigree. A
-  parent with a reference call for a variant did not pass it on, so the child's copy came from the
-  other parent. Failing that, a variant goes to the only parent known to carry it.
+  parent who lacks a variant did not pass it on, so the child's copy came from the other parent. Failing
+  that, a variant goes to the only parent known to carry it.
   - One variant from each parent gives **trans**. One sequenced parent who carries one of the two and
-    has a reference call for the other is enough: the other variant then came from the other parent.
-  - Both from the same parent gives **cis**, but only when both parents are genotyped for both
-    variants.
+    lacks the other is enough: the other variant then came from the other parent.
+  - Both from the same parent gives **cis**, but only when both parents are known for both variants.
 - **unknown** in every other case. A sibling or other relative who carries neither variant says
   nothing about the phase. Neither does a variant that both parents lack (de novo): it may sit on
   either copy.
 
 The tracing follows these rules:
 
-- A reference call counts only with at least 8 reads behind it, where the call reports its depth. A
-  missing call or a no-call is not a reference call.
+- For the small variant, a reference call counts only with at least 8 reads behind it, where the call
+  reports its depth. A missing call or a no-call is not a reference call.
+- For the SV, a parent is read as the *Inheritance* on the structural-variant page reads them, so the two
+  never contradict each other. A parent carries it with a call in the same row, or with a call of their
+  own by the same caller and of the same type that overlaps it by 80 % (an insertion or breakend: within
+  1 kb). A parent lacks it only where NeedlR looked for it and found no read (`./.` with no supporting
+  read). A missing call of any other caller says nothing.
 - Each SV is traced on its own: the gene's other SVs say nothing about it.
-- An SV file uploaded for one sample holds no calls for the other members, so it never shows that a
-  parent lacks the SV. A parent counts as carrying it when an SV of their own of the same type lies over
-  it or within 1 kb of it: the same SV, called in their own file. Another SV of theirs in the gene, such
-  as a duplication beside the deletion or a deletion more than 1 kb away, does not count.
 - A male is not traced on chrX or chrY outside the pseudo-autosomal regions, where he has a single copy.
 
 Two small variants in the same gene (SNV + SNV) are phased the same way, half calls included: by read
-phasing first, and otherwise by this rule. The pair's line in its gene says *In trans · read-backed* or
+phasing first, and otherwise by segregation. The pair's line in its gene says *In trans · read-backed* or
 *In trans · by segregation*. A pair in cis is not shown: it cannot be the recessive cause.
+
+### The gene's phase
+
+The chip sums up the SVs that count:
+
+- a **deletion in trans** with the SNV makes the gene *effectively biallelic*, whatever the other SVs
+  are: a duplication in cis beside it does not hide it;
+- otherwise the chip says `trans` when any of them is in trans (a compound-heterozygous candidate), and
+  `cis` only when every one is in cis, with a `✓` only when every one is in cis by read phasing;
+- otherwise there is no chip: an SV whose phase is unknown may sit on either copy.
+
+A **deletion** is an SV that removes a copy: a `DEL`, with any subtype (`DEL:ME`), a `LOSS` or
+`CNV_LOSS`, or a `CNV` unless the copy number stored for its carriers shows no copy lost. A CNV with no
+stored copy number may be a loss and counts as one. The structural-variant ranking reads a deletion the
+same way.
 
 ---
 
 ## How matching works
 
 - A small variant is matched against **every gene it overlaps**, not only its main annotation, so the
-  badge and the filter agree.
-- Matching is at the **gene** level (any overlap), so a whole-gene deletion is included.
-- CoGA builds the map of *which genes the family's SVs hit* the first time you open the family's small
-  variants. Any change to the family's SVs (a package import, an SV file uploaded for one sample, a
-  deletion) makes the next open rebuild it, so the badges and the filter follow the current SVs.
+  badge and the filter agree. The badge names the first of them in which an SV counts.
+- CoGA works out *which genes the family's SVs hit* the first time you open the family's small variants.
+  Any change to the family's SVs (a package import, an SV file uploaded for one sample, a deletion) or to
+  the gene reference makes the next open work it out again.
+- Reviews and the number of other families are read at every open, so a class 4 or 5 or a new family
+  changes the badge at once.
 
 ---
 
 ## Caveats
 
-- The badge only says that an SV overlaps the gene. Review the SV itself (type, size, quality,
+- A badge that counts is a lead, not a conclusion. Review the SV itself (type, size, quality,
   breakpoints) on the structural-variant page before acting.
+- Only protein-coding genes are read. An SV over a non-coding RNA gene gives no badge.
 - An `unknown` verdict does not rule a pair out: it reflects the evidence available, which is limited
   in small families, duos and singletons.
 - A `cis` from an unaffected member who carries both variants assumes that member is truly unaffected.

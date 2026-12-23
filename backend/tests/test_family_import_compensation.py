@@ -1791,7 +1791,7 @@ async def test_an_import_records_the_callset_its_auto_snv_dataset_stores(monkeyp
     from contextlib import asynccontextmanager
 
     from app.core.config import settings
-    from app.services import sv_gene_index_service, variant_ranking_cache
+    from app.services import variant_ranking_cache
     from app.services.family_metadata_context import FamilyMetadataContext
 
     monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path)])
@@ -1838,7 +1838,6 @@ async def test_an_import_records_the_callset_its_auto_snv_dataset_stores(monkeyp
     patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
     patch_import_modules(monkeypatch, "_import_dataset", import_dataset)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
-    monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
 
     for name, vcf in (("direct", _DIRECT_VCF), ("imputed", _IMPUTED_VCF)):
         root = tmp_path / name
@@ -2561,7 +2560,7 @@ async def test_an_import_clears_what_it_registered_carrying_nothing_or_imported_
     from contextlib import asynccontextmanager
 
     from app.core.config import settings
-    from app.services import sv_gene_index_service, variant_ranking_cache
+    from app.services import variant_ranking_cache
     from app.services.family_metadata_context import FamilyMetadataContext
 
     monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path)])
@@ -2621,7 +2620,6 @@ async def test_an_import_clears_what_it_registered_carrying_nothing_or_imported_
     patch_import_modules(monkeypatch, "clear_analysis_import_records", nothing)
     patch_import_modules(monkeypatch, "record_interrupted_overwrites", nothing)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
-    monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
 
     result = await fpi.execute_family_package_import(
         row,

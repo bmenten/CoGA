@@ -35,7 +35,7 @@ reads it, with ``remote_end`` equal to ``remote_start``: through the family VCF 
 per-sample reader, in the four bracket forms, with SVTYPE BND, ``bnd`` or TRA, and without one
 (such a record is typed BND). A single breakend (``G.``) names no mate, and a record that is no
 breakend keeps none. Records that merge by id keep their mate. A breakend's id holds its mate, as an uploaded breakend's does, so two breakends on one position with other mates
-have their own ids. A record without END ends where VCF 4.4 puts it (CLIN-39), as an upload's
+have their own ids. A record without END ends where VCF 4.4 puts it, as an upload's
 does: a breakend, an insertion and a record whose extent is not stated on its POS, so a
 breakend's id is an uploaded breakend's.
 
@@ -316,7 +316,7 @@ def test_insertions_of_other_sequences_on_one_position_keep_the_discriminator() 
 
     # Same position, type and length, other alleles: the first keeps the id, the others get
     # their length, then a count, as a clash does. The first's alleles again merge with it.
-    # An insertion without END ends on its POS, as VCF 4.4 and the uploads put it (CLIN-39).
+    # An insertion without END ends on its POS, as VCF 4.4 and the uploads put it.
     assert [(record.variant_id, record.annotations[0]["alt"]) for record in records] == [
         ("1-20000-20000-INS---", "ACGTACGT"),
         ("1-20000-20000-INS----7", "AGGTACCT"),
@@ -354,7 +354,7 @@ def test_breakends_to_one_mate_in_other_orientations_keep_the_discriminator() ->
         _line(20000, record_id=".", alt="[chr5:3000000[N", info="SVTYPE=BND;"),
     )
 
-    # A breakend without END ends on its POS (CLIN-39).
+    # A breakend without END ends on its POS.
     assert first.variant_id == "1-20000-20000-BND-5-3000000-3000000"
     assert second.variant_id == "1-20000-20000-BND-5-3000000-3000000-15"
 
@@ -523,9 +523,9 @@ def test_a_breakend_has_its_mate_whatever_its_svtype_says(info: str, sv_type: st
         # No breakend: unchanged.
         pytest.param("N", "<DEL>", "SVTYPE=DEL;SVLEN=-5000;END=25000;", "DEL", 25000, -5000, id="DEL"),
         pytest.param("N", "<DUP:TANDEM>", "SVTYPE=DUP;SVLEN=500;End_Pos=20500;", "DUP", 20500, 500, id="DUP:TANDEM"),
-        # An insertion spans no reference base (CLIN-39).
+        # An insertion spans no reference base.
         pytest.param("N", "<INS>", "SVTYPE=INS;SVLEN=300;", "INS", 20000, 300, id="INS"),
-        # An inversion states how far it reaches (one that does not is left out, CLIN-39).
+        # An inversion states how far it reaches (one that does not is left out).
         pytest.param("N", "<INV>", "End_Pos=20500;", "INV", 20500, None, id="INV-without-SVTYPE"),
         # Without SVLEN, a sequence allele is stored with the length its alleles state.
         pytest.param("A" + "C" * 60, "A", "End_Pos=20060;", "DEL", 20060, -60, id="sequence-deletion"),
@@ -559,7 +559,7 @@ def test_a_breakend_s_id_holds_its_mate_as_an_uploaded_breakend_s_does(reader: s
     assert without_id.variant_id == build_structural_variant_id(
         "chr1", 30000, 30000, "BND", remote_chr="chr7", remote_start=4_000_000, remote_end=4_000_000
     )
-    # The id an upload gives the same breakend (CLIN-39: its END is its POS here).
+    # The id an upload gives the same breakend (its END is its POS here).
     header = "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n"
     (uploaded,) = iter_structural_variant_records(
         header + "chr1\t30000\tSV9\tN\tN[chr7:4000000[\t.\tPASS\tSVTYPE=BND\tGT\t0/1\n", "sniffles"

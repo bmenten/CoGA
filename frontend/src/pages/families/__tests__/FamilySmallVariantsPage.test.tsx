@@ -497,6 +497,34 @@ describe('FamilySmallVariantsPage', () => {
     expect(note).not.toHaveClass('status-note--warning');
   });
 
+  describe('the filter "Also hit by an SV"', () => {
+    const openWith = (search: () => Promise<unknown>) => {
+      apiMock.get.mockImplementation((url: string) => {
+        if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
+        if (url.startsWith('/families/F1/small-variants?')) return search();
+        return Promise.resolve({ data: [] });
+      });
+      renderPage('/families/F1/small-variants?require_sv_second_hit=true');
+    };
+
+    it('says how many SVs it read and left out', async () => {
+      openWith(() =>
+        Promise.resolve({ data: { variants: [], total: 0, sv_second_hit_filter: { svs: 2, left_out: 1 } } }),
+      );
+      const note = await screen.findByRole('note', { name: 'SVs the filter read' });
+      expect(note).toHaveTextContent('kept the genes that 2 SVs damage in an affected person. 1 more was left out');
+    });
+
+    it('says that the SVs could not be read, never that nothing matches', async () => {
+      const detail = 'The structural variants of this family could not be read, so "Also hit by an SV" has no answer.';
+      openWith(() =>
+        Promise.reject(Object.assign(new Error('HTTP 503'), { response: { status: 503, data: { detail } } })),
+      );
+      expect(await screen.findByText(new RegExp('could not be read, so "Also hit by an SV" has no answer'))).toBeInTheDocument();
+      expect(screen.queryByRole('note', { name: 'SVs the filter read' })).not.toBeInTheDocument();
+    });
+  });
+
   // The search runs within the linked project; with the catalogue failed it does not wait
   // for the project for good: it says the reference failed, and retries.
   it('says the reference failed, instead of loading for good, and runs the search on retry', async () => {

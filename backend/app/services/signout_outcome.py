@@ -31,8 +31,8 @@ from fastapi import HTTPException
 from ..schemas.signed_record import OutcomeCode, ReportSnapshotBody, SnapshotOutcome, Unavailable
 from ..schemas.signed_record_findings import SnapshotParaphaseReview, SnapshotRepeatReview
 from ..schemas.traceability import ReportOutcome
+from .acmg_points import PATHOGENIC_CLASS_LABELS
 from .family_analysis_types import analysis_type_of
-from .review_pg_utils import PATHOGENIC_CLASS_LABELS
 from .signed_record_unreported import is_carrier_screen
 from .signed_record_variants import small_variant_name, structural_variant_name
 from .signout_gates import concerns_fingerprint, gate_refusal

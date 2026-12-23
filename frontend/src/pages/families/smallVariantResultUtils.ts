@@ -15,6 +15,7 @@ import type {
   SmallVariantReviewSavePayload,
   SmallVariantReviewTagMetadata,
   SmallVariantTagDefinition,
+  SvSecondHit,
 } from './smallVariantTypes';
 import {
   ACMG_CLASSIFICATION_TAG_KEYS,
@@ -640,33 +641,16 @@ export const buildSmallVariantGeneInfoHref = (
 ) => geneInfoHref(variant.gene || variant.gene_id, familyId, projectId);
 
 /**
- * Where a second-hit badge goes: the family's SV list, filtered to this gene.
+ * Where a second-hit badge goes: the family's SV list over the span of the gene's SVs.
  *
  * A gene can be hit by several SVs, each with its own phase (the badge's tooltip lists
  * them), so there is no single SV to jump to. The SV list over their span shows all of
  * them with the type, size, frequency and review state needed to judge whether one
  * completes a recessive genotype, and links on to IGV per SV from there.
  */
-export const buildSvSecondHitHref = (
-  variant: Pick<SmallVariant, 'gene' | 'gene_id' | 'sv_second_hit'>,
-  familyId?: string,
-  projectId?: string,
-) => {
+export const buildSvSecondHitHref = (hit: SvSecondHit, familyId?: string, projectId?: string) => {
   if (!familyId) return null;
-  const hit = variant.sv_second_hit;
-  const params = new URLSearchParams();
-  // Prefer the SVs' own span. Filtering by gene sends the analyst to an empty page
-  // whenever the SV is annotated to a gene it does not positionally overlap — the SV
-  // annotation includes flanking genes, the SV search demands a real overlap.
-  if (hit?.chr && typeof hit.start === 'number' && typeof hit.end === 'number') {
-    params.set('locus', `${hit.chr}:${hit.start}-${hit.end}`);
-  } else {
-    // No span (no SV the second hit names has a position): fall back to the gene the SV
-    // hit, then the variant's own symbol.
-    const geneLabel = (hit?.gene || variant.gene || variant.gene_id || '').trim();
-    if (!geneLabel) return null;
-    params.set('gene', geneLabel);
-  }
+  const params = new URLSearchParams({ locus: `${hit.chr}:${hit.start}-${hit.end}` });
   if (projectId) params.set('project_id', projectId);
   return routePath`/families/${familyId}/structural-variants${raw(`?${params.toString()}`)}`;
 };

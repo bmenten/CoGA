@@ -82,6 +82,7 @@ def overlap(gene: str, *, exons: Sequence[int] = (1, 2), whole: bool = False) ->
         exons=list(exons),
         introns=[] if exons else [1],
         whole_transcript=whole,
+        within_transcript=False,
     )
 
 

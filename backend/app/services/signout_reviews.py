@@ -29,12 +29,13 @@ from ..schemas.signed_record import (
     SnapshotStructuralDrift,
     SnapshotStructuralEvidenceSnapshot,
 )
+from .acmg_points import PATHOGENIC_CLASS_LABELS
 from .analysis_reviews import read_scoped_reviews
 from .classification_drift_service import NOTED, SMALL_VARIANT_DRIFT_COLUMNS, STRUCTURAL_DRIFT_COLUMNS
 from .clinical_audit_service import compound_het_pair_state
 from .family_metadata_context import FamilyMetadataContext
 from .finding_review_pg import FindingReviewRows, record_finding_review_rows
-from .review_pg_utils import PATHOGENIC_CLASS_LABELS, review_class_label, stored_classified_for
+from .review_pg_utils import review_class_label, stored_classified_for
 from .signed_record_variants import REPORT_TAG
 
 # What the record freezes of a review, beside what its drift check reads.

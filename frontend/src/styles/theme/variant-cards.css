@@ -64,7 +64,16 @@ button.sv-second-hit-badge--del:hover {
   background: var(--color-danger-surface);
 }
 
-/* A deletion in trans with a het SNV (effectively biallelic) — strongest emphasis. */
+/* No SV of the gene counts as a second hit: grey, as a check that did not run. */
+.sv-second-hit-badge--not-counted,
+button.sv-second-hit-badge--not-counted:hover,
+.sv-second-hit-badge--not-counted.sv-second-hit-badge--link:hover {
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+}
+
+/* A deletion in trans with the SNV (effectively biallelic) — strongest emphasis. */
 .sv-second-hit-badge--unmasked {
   box-shadow: 0 0 0 1px var(--color-signature-red);
   font-weight: 600;

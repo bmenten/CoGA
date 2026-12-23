@@ -266,7 +266,7 @@ export default function SmallVariantTable({
                       {' '}
                       <SvSecondHitBadge
                         hit={variant.sv_second_hit}
-                        href={buildSvSecondHitHref(variant, familyId, projectId)}
+                        href={buildSvSecondHitHref(variant.sv_second_hit, familyId, projectId)}
                       />
                     </>
                   ) : null}

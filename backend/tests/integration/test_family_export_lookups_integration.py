@@ -33,6 +33,7 @@ from uuid import uuid4
 
 import pytest
 
+from backend.tests._second_hit_fakes import in_gene, indexed_sv, sv_call
 from backend.tests.integration._datastores import fresh_assembly, fresh_species, run_closing_stores
 
 pytestmark = pytest.mark.integration
@@ -118,19 +119,29 @@ async def _seed_postgres(session_factory) -> dict[str, str]:
                 ),
                 {"a": assembly, "s": symbol, "g": gene_id, "e": json.dumps({"pLI": pli})},
             )
+        # The gene of the small variant past the limit has its one exon under the first SV: its second hit.
+        await session.execute(
+            text(
+                "INSERT INTO genes (assembly_id, gene_id, hgnc_symbol, chr, start, \"end\", exons, strand, biotype, "
+                "description, source, extra) VALUES (CAST(:a AS uuid), :id, :s, '13', :start, :end, "
+                "CAST(:exons AS jsonb), 1, 'protein_coding', '', 'test', CAST('{\"gene_type\": \"protein_coding\"}' AS jsonb))"
+            ),
+            {
+                "a": assembly, "id": f"TX{tag}", "s": _gene(_PAST_THE_LIMIT), "start": _FIRST_POS, "end": _FIRST_POS + 5,
+                "exons": json.dumps([{"name": "exon1", "start": _FIRST_POS, "end": _FIRST_POS + 5}]),
+            },
+        )
         await session.commit()
     return {"family": family, "label": label, "assembly": assembly}
 
 
 def test_the_lookups_take_more_ids_than_a_statement_has_parameters() -> None:
-    from sqlalchemy import text
-
     from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.services.clickhouse_family_annotations import _fetch_gene_constraint_metric_map
     from backend.app.services.analysis_scope import AnalysisScope
     from backend.app.services.small_variant_review_pg import get_small_variant_review_map
     from backend.app.services.structural_variant_review_pg import get_structural_variant_review_map
-    from backend.app.services.sv_gene_index_service import get_sv_second_hits
+    from backend.app.services.sv_gene_index_service import GeneSv, read_gene_svs, store_sv_gene_index
 
     small_ids = [_small_variant_id(i) for i in range(_EXPORT_READ)]
     sv_ids = [_sv_id(i) for i in range(_EXPORT_READ)]
@@ -147,15 +158,14 @@ def test_the_lookups_take_more_ids_than_a_statement_has_parameters() -> None:
         family = seeded["family"]
         async with session_factory() as session:
             # The SV gene index of the second-hit badge, as the page builds it.
-            for gene in (_gene(_PAST_THE_LIMIT), "DATA3UNASKED"):
-                await session.execute(
-                    text(
-                        "INSERT INTO family_sv_gene_index (family_id, gene_symbol, sv_count, svs) "
-                        "VALUES (CAST(:f AS uuid), :g, 1, CAST(:s AS jsonb))"
-                    ),
-                    {"f": family, "g": gene, "s": json.dumps([{"sv_id": "sv-1", "sv_type": "DEL"}])},
-                )
-            await session.commit()
+            deletion = GeneSv(sv=indexed_sv("DEL", 1_000, 2_000, sv_call(_SAMPLE)), overlap=in_gene(2))
+            await store_sv_gene_index(
+                session,
+                family_uuid=family,
+                genes={_gene(_PAST_THE_LIMIT): [deletion], "DATA3UNASKED": [deletion]},
+                sv_data_version="1:1",
+                gene_reference="0",
+            )
 
         async with session_factory() as session:
             # A family that holds no analysis: its reviews are read under none.
@@ -166,7 +176,7 @@ def test_the_lookups_take_more_ids_than_a_statement_has_parameters() -> None:
                 session, family_uuid=family, variant_ids=sv_ids, scope=AnalysisScope()
             )
             metrics = await _fetch_gene_constraint_metric_map(session, variants, assembly_id=seeded["assembly"])
-            second_hits = await get_sv_second_hits(session, family_uuid=family, gene_symbols=set(genes))
+            second_hits = await read_gene_svs(session, family_uuid=family, genes=set(genes))
 
         # Exactly the rows seeded for the ids asked for, one past the 32,767th among them.
         assert sorted(reviews) == sorted(small_ids[i] for i in _REVIEWED)
@@ -179,8 +189,7 @@ def test_the_lookups_take_more_ids_than_a_statement_has_parameters() -> None:
             small_ids[1]: {"gene_pli": 0.22, "gene_missense_z": None},
             small_ids[_PAST_THE_LIMIT]: {"gene_pli": 0.97, "gene_missense_z": None},
         }
-        assert list(second_hits) == [_gene(_PAST_THE_LIMIT)]
-        assert second_hits[_gene(_PAST_THE_LIMIT)]["sv_count"] == 1
+        assert second_hits == {_gene(_PAST_THE_LIMIT): [deletion]}
 
     run_closing_stores(_scenario)
 
@@ -253,8 +262,7 @@ def _sv_record(index: int):
         remote_end=None,
         sv_len=-5,
         filters=["PASS"],
-        # The first SV lies on the gene of the small variant past the limit: its second hit.
-        gene_symbols=[_gene(_PAST_THE_LIMIT)] if index == 0 else [],
+        gene_symbols=[],
         annotations=[],
         calls=[StructuralVariantCall(sample=_SAMPLE, gt="0/1", qual=60.0, read_support=12, filter="PASS")],
     )

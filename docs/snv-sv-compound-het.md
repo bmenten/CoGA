@@ -1,54 +1,106 @@
 # SNV + SV compound heterozygosity — developer notes
 
-The small-variant page flags genes hit by both a small variant and a structural variant (SV): the
-cross-type "second hit". It offers an "Also hit by an SV" filter and gives each hit a trans / cis
-verdict. What lab users see (the badge, the filter, the phase rules and their limits) is in the
-in-app reference [`frontend/src/content/docs/sv-second-hit.md`](../frontend/src/content/docs/sv-second-hit.md)
-(shown at `/docs/reference/sv-second-hit`). That page is the canonical home; this note covers the
-implementation.
+The small-variant page gives a small variant a badge when a structural variant (SV) overlaps its gene:
+the cross-type "second hit". It offers an "Also hit by an SV" filter and gives each SV a trans / cis
+verdict. What lab users see (the badge, which SVs count, the filter, the phase rules and their limits) is
+in the in-app reference [`frontend/src/content/docs/sv-second-hit.md`](../frontend/src/content/docs/sv-second-hit.md)
+(shown at `/docs/reference/sv-second-hit`). That page is the canonical home of the rules; this note covers
+the implementation.
 
-- **Index.** In baseline `backend/db/schema/postgres/03_assay.sql`: `family_sv_gene_index` (one row
-  per family and gene: `sv_count` and the SVs as JSONB, each SV once however many of the family's
-  projects store it, with each sample's genotype, phase set and copy number) and
-  `family_sv_gene_index_status` (the SV and gene counts and `sv_data_version`, the SV data version the
-  index was built from). `_ensure_family_sv_gene_index` (`clickhouse_family_sv_annotations.py`) reads the
-  family's current SV data version and, when the stored one differs, scans the family's SVs to
-  (re)build the index. `store_sv_gene_index` replaces it under a per-family advisory lock.
-- **Invalidation.** Every SV insert and delete in `clickhouse_variant_storage.py`, and the snapshot
-  restore in `clickhouse_family_snapshot.py`, appends a token to ClickHouse `SV/family_data_version`
-  (`bump_family_structural_variant_data_version`), so every write path moves the version: package
-  import, per-sample upload, admin delete, or a structure edit that clears the family's genomic data.
-  A write that bypasses those helpers must bump the version itself. The package import also clears
-  the index (`clear_family_sv_gene_index`).
-- **Page time.** `_attach_sv_second_hits` looks up the page's genes (`get_sv_second_hits`) and
-  attaches `sv_second_hit`, summarised by `summarize_second_hit` (`sv_gene_index_service.py`). The
-  `require_sv_second_hit` filter restricts the query to `get_sv_hit_genes`.
-- **Phase.** Each SV of the gene that an affected member carries is phased on its own
-  (`_sv_second_hit`):
-  - From the reads: `_read_phase_verdict` compares the SNV's and the SV's haplotype within a shared
-    phase set in an affected sample. It reads each call with `phased_alt_haplotype`
-    (`compound_het_phase.py`), as `_pair_phase_for_sample` does for an SNV + SNV pair. A call places
-    its alt only when it is phased, both alleles are called and exactly one is an alt; a half call
-    (`.|1`, `1|.`) places nothing.
-  - Otherwise from the family: `_phase_verdict` applies `segregation_phase` (`compound_het_phase.py`)
-    to the SNV genotypes and `_sv_carriage` of that SV, with the pedigree from `_family_pedigree`
-    (the parent links the de novo check uses). `_sv_carriage` reads the SV's own record; a sample it
-    holds no call for (an SV file of one sample) carries the SV when an SV of their own may be the
-    same one (`_same_sv`: the same type without subtype, on the same chromosome, overlapping it or
-    within `SAME_SV_MAX_DISTANCE`, 1 kb).
+## Which SVs count: one rule
 
-  `summarize_second_hit` returns each SV with its verdict (`svs`, by position) and draws the gene's
-  verdict from them:
-  - a copy loss in trans (`_copy_loss`: a `DEL` of any subtype, a `LOSS` or `CNV_LOSS`, or a `CNV`
-    unless the copy numbers stored for its carriers show none lost) sets `deletion_unmasked` and
-    trans, whatever the other SVs say;
-  - otherwise trans when one SV is in trans;
-  - cis only when every one is.
+`sv_second_hit_partners.py` decides whether an SV counts as a second hit in a gene. Every place that asks
+calls it, so that no two places can answer differently:
 
-  The copy-loss rule is `sv_copy_change.copy_change`, which the SV ranking reads too
-  (`sv_prioritization.structural_pathogenicity_score`); the SV list serves it with each
-  SV (`copy_change`) for the genome, chromosome and Circos views to draw.
-  SNV + SNV pairs go through the same `segregation_phase` after read phasing, in
-  `_compound_het_pair_verdict` (`small_variant_inheritance_pairs.py`), which also sets `phase_evidence`
-  (`read` or `segregation`); a pair traced to one parent is dropped. The in-app reference describes
-  the rule for lab users.
+```python
+found = await read_second_hit_svs(
+    session, context, use=PATIENT, carriers=context.people.affected, genes={"GENEA", "GENEB"}
+)
+```
+
+- **`use`** says how common the SV may be. There are two: `PATIENT` (a population frequency below 1 %, at
+  most 3 other families) and `COUPLE` (up to 5 %, the other families given and not limited).
+- **`carriers`** are the people who have to carry the SV: a patient's affected family members, or one
+  partner.
+- **`genes`** are the genes asked for, or None for every gene. The number of queries does not depend on it.
+
+The answer maps a gene's symbol, in capitals, to its SVs (`SecondHitSv`). Each has its `record` with the
+calls the reader may see, what it overlaps of the gene (`overlap`), `copy_change`, `population_af`,
+`other_families`, `damages_gene`, and `not_counted`: why it does not count, in a few words, or None when
+it does. `damages_gene` with a reason means that its quality or frequency left it out.
+
+The rule reuses the rules of the SV page: what an SV changes of a gene is `sv_prioritization.changes_gene`
+on the transcript of `sv_gene_location`, a copy lost or added is `sv_copy_change.copy_change`, the other
+families are those of `sv_cohort_recurrence`, a known syndrome is `sv_known_cnv_regions`, and the classes come
+from this family's reviews and those of `earlier_sv_classifications`. The callers that see a CNV by depth alone
+are `segment_calls.SEGMENT_CALLERS`. A gain leaves a working copy unless it starts and ends inside the
+transcript (`SvGeneOverlapBase.within_transcript`), in its first or last exon too.
+
+One SV can stand in several rows: a caller that wrote each sibling's file apart gives one row per file.
+Such rows are one SV when the SV page would read one as the relative's own call of the other
+(`sv_parent_evidence`: the same caller and type, 80 % overlap, or 1 kb for an insertion or breakend). They
+get one verdict, on the calls of all.
+
+A reading that fails raises, `SvGenesUnknown` when the assembly holds no transcripts. A caller says so and
+never shows it as no second hit.
+
+## The index
+
+`sv_gene_index_service.py` keeps which genes the family's SVs overlap, so that a page does not place every
+SV again. In baseline `backend/db/schema/postgres/03_assay.sql`:
+
+- `family_sv_gene_index_status`: one row per family, with the SV data version and the gene reference the
+  index was built from. Deleting it deletes the rest.
+- `family_sv_gene_index_svs`: each SV that overlaps a gene, once, as JSON: its place, every sample's call,
+  the other rows it stands in and its population frequency.
+- `family_sv_gene_index`: one row per gene and SV, with what the SV overlaps of the gene.
+
+The index holds facts only. What a reader may see, the analysis in view, the frequency limits and the
+reviews are read at every page.
+
+`ensure_family_sv_gene_index` builds it when the family's SV data version or the assembly's gene reference
+has changed since. `store_sv_gene_index` replaces it under a per-family advisory lock, and `read_gene_svs` reads the
+genes asked for in one query, with the genes as one array parameter.
+
+Every SV insert and delete in `clickhouse_variant_storage.py`, and the snapshot restore in
+`clickhouse_family_snapshot.py`, appends a token to ClickHouse `SV/family_data_version`
+(`bump_family_structural_variant_data_version`), so every write path moves the version: package import,
+per-sample upload, admin delete, or a structure edit that clears the family's genomic data. A write that
+bypasses those helpers must bump the version itself. Nothing deletes an index but the build that replaces
+it, in one transaction, so a page never reads a missing index as "no SV in this gene".
+
+## The badge and the filter
+
+- **Badge.** `attach_sv_second_hits` (`sv_second_hit_phase.py`) reads the page's genes once and gives each
+  variant `sv_second_hit` (`second_hit_badge`): every SV of the gene in `svs`, and the fields of the badge
+  from those that count. It returns True when the SVs could not be read, which the page shows
+  (`sv_second_hit_unavailable`).
+- **Filter.** `resolve_sv_hit_genes` puts the genes with an SV that counts in the search's filters, once per
+  request and before the ranking's cache key is made. The page returns how many SVs count and how many were
+  left out (`sv_second_hit_filter`). When the SVs cannot be read, the search is refused (503).
+
+## Phase
+
+`second_hit_phase` (`sv_second_hit_phase.py`) phases one small variant (`SmallVariantSite`) against one SV.
+The first of these that answers decides:
+
+1. **The place** (`_inside_a_deletion`): the variant lies inside a deletion. Homozygous gives trans, with the
+   evidence `only_copy`. Heterozygous, or any call inside a deletion of both copies, is a `contradiction`:
+   the SV does not count for this variant.
+2. **The reads** (`_read_phase`): the haplotype of each call within a shared phase set, in an affected
+   sample. Each call is read with `phased_alt_haplotype` (`compound_het_phase.py`), as for an SNV + SNV
+   pair. A call places its alt only when it is phased, both alleles are called and exactly one is an alt; a
+   half call (`.|1`, `1|.`) places nothing.
+3. **The family**: `segregation_phase` (`compound_het_phase.py`) on the SNV genotypes and, for the SV,
+   `structural_variant_inheritance.sv_carriage`. That is the reading of a parent that gives the SV its
+   inheritance on the SV page, so the phase and the inheritance cannot contradict each other.
+
+`_badge_phase` draws the gene's verdict from the SVs that count:
+
+- a copy loss in trans sets `deletion_unmasked` and trans, whatever the other SVs say;
+- otherwise trans when one SV is in trans;
+- cis only when every one is.
+
+SNV + SNV pairs go through the same `segregation_phase` after read phasing, in
+`_compound_het_pair_verdict` (`small_variant_inheritance_pairs.py`), which also sets `phase_evidence`
+(`read` or `segregation`); a pair traced to one parent is dropped.

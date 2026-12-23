@@ -3504,20 +3504,25 @@
  "sv_second_hit": {
   "calls": [
    [
-    "_ensure_family_sv_gene_index",
+    "read_second_hit_svs",
     [
      "<session>",
      "<context>"
     ],
-    {}
-   ],
-   [
-    "get_sv_hit_genes",
-    [
-     "<session>"
-    ],
     {
-     "family_uuid": "family-uuid"
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
     }
    ],
    [
@@ -3631,6 +3636,10 @@
     "indel_count": 2,
     "snv_count": 40,
     "total_variants": 42
+   },
+   "sv_second_hit_filter": {
+    "left_out": 0,
+    "svs": 1
    },
    "total": 5,
    "unfiltered_total": 42,

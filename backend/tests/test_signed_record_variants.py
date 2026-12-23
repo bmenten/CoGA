@@ -65,6 +65,7 @@ def _overlap(gene: str, *, exons: list[int], introns: list[int], whole: bool) ->
         "exons": exons,
         "introns": introns,
         "whole_transcript": whole,
+        "within_transcript": not whole,
         "dosage": None,
         "ranked_dosage": "haploinsufficiency",
         "ranked_dosage_score": None,

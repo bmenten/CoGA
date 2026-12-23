@@ -35,6 +35,8 @@ from backend.app.services.clickhouse_variant_records import (
     SmallVariantRecord,
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
+from backend.app.services.sv_second_hit_partners import SecondHitSv
+from backend.tests._second_hit_fakes import in_gene, indexed_sv
 from backend.tests._segregation_flags import flag, members_of
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_variant_queries
@@ -257,12 +259,10 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
         record("_family_has_small_variants", *args, **kwargs)
         return True
 
-    async def ensure_sv_gene_index(*args, **kwargs):
-        record("_ensure_family_sv_gene_index", *args, **kwargs)
-
-    async def get_sv_hit_genes(*args, **kwargs):
-        record("get_sv_hit_genes", *args, **kwargs)
-        return {"GENE1"}
+    async def second_hit_svs(*args, **kwargs):
+        record("read_second_hit_svs", *args, **kwargs)
+        deletion = indexed_sv("DEL", 1_000, 2_000).record
+        return {"GENE1": [SecondHitSv(deletion, in_gene(2), "loss", None, damages_gene=True, not_counted=None)]}
 
     async def fetch_summary(*args, **kwargs):
         record("_fetch_small_variant_summary", *args, **kwargs)
@@ -309,8 +309,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
 
     for name, fake in {
         "_family_has_small_variants": family_has_small_variants,
-        "_ensure_family_sv_gene_index": ensure_sv_gene_index,
-        "get_sv_hit_genes": get_sv_hit_genes,
+        "read_second_hit_svs": second_hit_svs,
         "_fetch_small_variant_summary": fetch_summary,
         "_fetch_panel_constraints": fetch_panel,
         "list_matching_small_variant_review_ids": review_ids,
@@ -368,6 +367,6 @@ def test_the_scenarios_reach_every_path() -> None:
     #; an excluded gene's loci are still read.
     assert "_fetch_gene_regions" not in called["recessive_with_gene"]
     assert "_fetch_gene_regions" in called["every_scope_filter"]
-    assert "get_sv_hit_genes" in called["sv_second_hit"]
+    assert "read_second_hit_svs" in called["sv_second_hit"]
     assert expected["intervals_unparseable"]["refused"]["status"] == 422
     assert "_fetch_small_variant_rows" not in called["intervals_unparseable"]

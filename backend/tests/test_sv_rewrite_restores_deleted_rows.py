@@ -42,7 +42,6 @@ from backend.app.services import (
     family_package_datasets_mito,
     family_package_import,
     structural_variant_upload,
-    sv_gene_index_service,
     variant_ranking_cache,
     variant_upload_service,
 )
@@ -679,7 +678,6 @@ def mito_update(monkeypatch, tmp_path):
     monkeypatch.setattr(family_package_datasets_mito, "_record_mtdna_sample_metadata", nothing)
     patch_dataset_modules(monkeypatch, "_update_sv_file_metadata", nothing)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
-    monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
 
     async def run(database: _Postgres):
         return await family_package_import.execute_family_package_import(

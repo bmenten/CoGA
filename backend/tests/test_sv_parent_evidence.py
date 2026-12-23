@@ -16,7 +16,7 @@ import pytest
 
 from backend.app.services import sv_parent_evidence as spe
 from backend.app.services.clickhouse_variant_records import (
-    ParentSvCall,
+    RelativeSvCall,
     ParentSvDepth,
     StructuralVariantCall,
     StructuralVariantRecord,
@@ -99,10 +99,10 @@ def _serve(monkeypatch: pytest.MonkeyPatch, *rows: tuple[Any, ...]) -> _ClickHou
 # --- the parents' own calls -------------------------------------------------------------------
 
 
-def _calls(context: FamilyMetadataContext, records: Sequence[StructuralVariantRecord]) -> list[tuple[ParentSvCall, ...]]:
+def _calls(context: FamilyMetadataContext, records: Sequence[StructuralVariantRecord]) -> list[tuple[RelativeSvCall, ...]]:
     read = asyncio.run(spe.with_parent_calls(context, records, _family_pedigree(context)))
     assert [record.variant_key for record in read] == [record.variant_key for record in records]
-    return [record.parent_calls for record in read]
+    return [record.relative_calls for record in read]
 
 
 def test_the_calls_of_all_the_svs_are_read_in_one_query(monkeypatch) -> None:
@@ -116,7 +116,7 @@ def test_the_calls_of_all_the_svs_are_read_in_one_query(monkeypatch) -> None:
     # A relative who is no parent is not named, and an SV without a parent's call has none.
     assert calls == [
         (),
-        (ParentSvCall(sample="MOTHER", variant_id="7-1000100-1100000-DEL", start=1_000_100, end=1_100_000),),
+        (RelativeSvCall(sample="MOTHER", variant_id="7-1000100-1100000-DEL", start=1_000_100, end=1_100_000),),
         (),
     ]
     [params] = clickhouse.sent
@@ -246,7 +246,7 @@ def test_a_caller_without_bins_is_not_measured_and_asks_nothing(monkeypatch) -> 
         _cnv(sv_type="INV"),
         # A parent has the call: in the child's row, and under another ID.
         _cnv(1, "PROBAND", "MOTHER"),
-        _cnv(parent_calls=(ParentSvCall(sample="FATHER", variant_id="other", start=1_000_100, end=1_100_000),)),
+        _cnv(relative_calls=(RelativeSvCall(sample="FATHER", variant_id="other", start=1_000_100, end=1_100_000),)),
     ],
 )
 def test_the_depth_is_not_read_where_it_says_nothing_more(monkeypatch, record) -> None:
