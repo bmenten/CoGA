@@ -4310,10 +4310,11 @@ export interface PgtEmbryoQcVerdictOut {
 }
 
 /**
- * A member the indication's disease haplotype is read from, or an affected daughter whose X clears the
- * mother's other one, whose markers at the ROI fail a QC gate the embryos are held to, on a side the member
- * is read on (``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is
- * read from it may be wrong.
+ * A member the indication's disease haplotype is read from, or whose X clears the mother's other one
+ * (a relative who is not a carrier, or a child with the disease who shows the disease haplotype), whose
+ * markers at the ROI fail a QC gate the embryos are held to, on a side the member is read on
+ * (``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is read from
+ * it may be wrong.
  */
 export interface PgtGatedMemberOut {
   sample: string;

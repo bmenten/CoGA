@@ -34,9 +34,10 @@
  *   - sidesWithoutMarkers: the embryo has no marker at all on a side the call reads, so nothing
  *     bears out its block there: it is not called either. These three are the QC measures that
  *     change a call (`qcGateWarnings`);
- *   - diseaseHaplotypeWithheld: a member the disease haplotype is read from fails one of them,
- *     on a side it is read on (under a dominant model each side the member shows a homolog on):
- *     none is resolved, and no embryo is called at that indication (`diseaseHaplotypeWithheldWarning`).
+ *   - diseaseHaplotypeWithheld: a member the disease haplotype is read from, or whose X shows that the
+ *     mother's other one is clear, fails one of them, on a side it is read on (under a dominant model
+ *     each side the member shows a homolog on): none is resolved, and no embryo is called at that
+ *     indication (`diseaseHaplotypeWithheldWarning`).
  *
  * This is DERIVED FROM THE ANALYSIS — it is not entered by an analyst or user.
  */
@@ -105,8 +106,8 @@ export interface EmbryoClassification {
   /** The discordance above which a side's markers are read as mixing both homologs, or as off
    * the embryo's block. */
   maxMarkerDiscordance: number | null;
-  /** Why the indication resolved no disease haplotype though one could be read: a member it is
-   * read from fails a QC gate at the ROI (`diseaseHaplotypeWithheldWarning`); null otherwise. */
+  /** Why the indication resolved no disease haplotype though one could be read: a member it rests on
+   * fails a QC gate at the ROI (`diseaseHaplotypeWithheldWarning`); null otherwise. */
   diseaseHaplotypeWithheld: string | null;
 }
 
@@ -248,8 +249,8 @@ const undecidedSideReason = (
   const affected = members.some((member) => member.parent_side === side && isAffectedMember(member));
   if (diseaseHaplotypes.some(({ origin }) => origin === side)) {
     return affected
-      ? "This embryo has the mother's other haplotype at the ROI, and she is recorded as affected: it may carry the disease too, or she may be a carrier with symptoms, so no call can be made."
-      : "This embryo has the mother's other haplotype at the ROI. It may carry the disease too, as an affected female may be ill through either of her X's, so no call can be made. What may settle it, where it is missing: the phased genotypes of each affected relative, both parents of each affected daughter and their statuses, or that the mother is unaffected or not a carrier.";
+      ? "This embryo has the mother's other haplotype at the ROI, and she is recorded as affected: it may carry the disease too, or she may be a carrier with symptoms, so no call can be made. What may settle it: that a relative with this haplotype is not a carrier."
+      : "This embryo has the mother's other haplotype at the ROI. It may carry the disease too, as an affected female or a carrier may have the disease on either of her X's, so no call can be made. What may settle it, where it is missing: the phased genotypes of each affected relative, both parents of each affected female or carrier and their statuses, that the mother is unaffected or not a carrier, or that a relative with this haplotype is not a carrier.";
   }
   // Only a daughter needs the father's X: of an embryo whose sex is not recorded, that call is held open.
   const noCall =
@@ -552,9 +553,9 @@ export const noMarkersWarning = (sides: PgtParentSide[]): string =>
 
 /**
  * Why an indication resolved no disease haplotype, in the words the family page, the haplotype
- * tracks and the signed record share, when a member it is read from fails a QC gate at the ROI on
- * a side it is read on (`gated_members`,
- * backend/app/services/pgt_analysis.py): "No disease haplotype is resolved at the ROI, so no
+ * tracks and the signed record share, when a member it rests on (one it is read from, or whose X shows
+ * that the mother's other one is clear) fails a QC gate at the ROI on a side it is read on
+ * (`gated_members`, backend/app/services/pgt_analysis.py): "No disease haplotype is resolved at the ROI, so no
  * embryo is called: INDEX's markers near the ROI disagree with its haplotype block on the father's
  * side (…). …". Null when none fails one.
  */

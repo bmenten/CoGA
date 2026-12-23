@@ -69,8 +69,9 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   the call reads, so nothing bears out its haplotype block there. The embryo is not called: it reads
   *Uninformative*, and its haplotype tracks show no risk state. Check that the phased genotypes hold the
   embryo and its parents at the ROI.
-- **⚠ reference markers** — a child the disease haplotype is read from (an affected sibling, say) fails
-  one of those three marker checks at the ROI, so its block may name the wrong homolog there. No disease
+- **⚠ reference markers** — a child the calls rest on fails one of those three marker checks at the ROI, so
+  its block may name the wrong homolog there: one the disease haplotype is read from (an affected sibling, say),
+  or under X-linked recessive one whose X shows that the mother's other X is clear. No disease
   haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the
   page names the member and why. Read that member's phased markers at the ROI.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
@@ -106,7 +107,7 @@ A parent recorded as affected changes what an embryo's homologs mean:
   the mother's. Without an affected relative on her side, every embryo reads *Uninformative* until the
   indication records her as *not a carrier*. With only an affected daughter, see below.
 - **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
-  embryo that has her other X reads *Uninformative*.
+  embryo that has her other X reads *Uninformative*, unless a healthy relative clears that X (see below).
 
 Under a dominant model, X-linked or not, the pedigree must tell which parent the disease comes from:
 
@@ -140,6 +141,21 @@ Under X-linked recessive an affected female may be a carrier with symptoms:
 - **An affected daughter of the mother beside an affected son**: when she has the mother's other X, or is not
   in the phased file, an embryo with that X reads *Uninformative*. Record her father's status, the mother's
   if she is *unaffected* or *not a carrier*, and add the daughter to the phased file.
+- **A daughter of the couple who is a carrier and has the mother's other X**, beside an affected son: an
+  embryo with that X reads *Uninformative*, unless the father is recorded as *affected* or a *carrier*. While
+  his status is not recorded, no daughter is called clear or a carrier either. The mother recorded as
+  *unaffected*, if she is, then brings the sons' calls back. A son recorded as a carrier who has that X holds it
+  back whatever is recorded of his parents, but for a mother who is *not a carrier*.
+- **The mother's own mother or sister, affected or a carrier, who has the mother's other X and not the
+  son's**: the same, until the mother is recorded as *unaffected* or, for a sister, their father as *unaffected*
+  or *not a carrier*, if they are. Add the mother's own mother to the phased file: without her
+  CoGA cannot tell that a full sister lacks the son's X, and the sister changes nothing.
+- **An affected daughter of the father recorded without a mother, beside an affected son**: the same. Record
+  her own mother, or the father as *affected* or a *carrier*, or the embryos' mother as *unaffected*, if so.
+- **A healthy relative with the mother's other X**, such as a brother of the embryos', clears that X once
+  recorded as *not a carrier*, also where the mother is affected. *Unaffected* is not enough: he may still become
+  ill. Daughters held back because the father's status is not recorded stay *Uninformative* until it is. The
+  mother recorded as *not a carrier* clears it too.
 - **Only a daughter of the couple affected, and her X from her father not seen**: no daughter is called,
   also where he is recorded as *unaffected* or *not a carrier*. An embryo with the same two X's as she has
   may be affected too. Where the embryos have no father recorded, it is so for any daughter of the mother.
@@ -158,8 +174,8 @@ donor (**Egg or sperm donor**):
   *Carrier*; without it no embryo is called. A son's call then rests on his recorded sex and on this
   statement (**⚠ donor's statement**): no marker shows his X.
 - **Sperm donor: unaffected**: beside an affected son a daughter's call rests on her maternal X. Without it
-  none is called where the mother also has an affected daughter, where an affected man may be the embryos'
-  father, or where another affected member or a carrier is not of the mother's family.
+  none is called where the mother also has an affected daughter, or a carrier daughter with her other X, where
+  an affected man may be the embryos' father, or where another affected member or a carrier is not of the mother's family.
 
 State it only when you know it of this donor. CoGA does not read an egg donor's where the embryos' mother
 is among the members, nor a sperm donor's where their father is: record that parent's status instead.

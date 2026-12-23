@@ -250,10 +250,11 @@ of the side, where none has one the affected females; none on the side of an aff
 homologs all carry the disease) are held to these gates too, with their phasing QC counted as an
 embryo's, each on the sides `sides_read` gives: under a recessive model those where the disease haplotype
 is read from them; under a dominant one each side where they show a homolog (the owner's decision of
-2026-12-23), as the one homolog they share is looked for on both. Under X-linked recessive so is an affected
-female who is not read, on the mother's side, where the X she shows is why the mother's other one is clear
-(`_clearing_her_other_x`). A child of the couple has one; a parent has none,
-as its blocks follow its own phase, and is not judged. Nor has any other relative, such as an affected
+2026-12-23), as the one homolog they share is looked for on both. Under X-linked recessive so is one who
+is not read, on the mother's side, where the X they show is why the mother's other one is clear: a relative who
+is not a carrier and has it, or one affected or a carrier who has the disease haplotype instead
+(`_clearing_her_other_x`). A child of the couple has one; a parent has none, as its blocks follow its own
+phase, and is not judged. Nor has any other relative, such as an affected
 grandparent, who is not judged either. Where one fails a gate, its block may name the wrong
 homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved, and no
 embryo is called at that indication (`PgtIndicationOut.gated_members`, with each such member's QC
@@ -404,7 +405,7 @@ both.
   - X-linked recessive: the one X of a father recorded as affected tells his side alone, and the
     affected males with an X of the mother's hers, or where none has one the affected females. Without
     one, her side is undecided until she is recorded as not a carrier;
-  - X-linked recessive, an affected female may be a carrier with symptoms (`_x_undecided`). So an
+  - X-linked recessive, an affected female may be a carrier with symptoms (`_her_other_x_in_doubt`). So an
     affected mother's other X stays open, and so does the mother's other X where hers was read from the
     affected daughter of an affected father. With an affected son and daughter the father's side is
     undecided until his status is recorded.
@@ -412,14 +413,25 @@ both.
   And on 2026-12-23, under X-linked recessive inheritance:
   - an affected man or a carrier who is not of the mother's family leaves the father's side undecided while
     his status is not recorded (`_may_have_his_x`), unless the blocks show another X than his
-    (`_shows_another_x`) or the links rule his X out: a carrier daughter of the mother's; and where a man has
-    one X, his father, a son of his and a son of the mother's;
+    (`_shows_another_x`) or the links rule his X out: a carrier daughter of the mother's, but for one who shows
+    the mother's other X than the disease haplotype; and where a man has one X, his father, a son of his and a
+    son of the mother's;
   - beside an affected male, or a daughter of the couple who shows the mother's disease haplotype and whose
     father is recorded as without the disease, an affected daughter of the mother leaves the mother's other X
     undecided (`_may_be_ill_on_her_other_x`). One who shows it does, unless her recorded father has the disease, or
     nothing is recorded of his status and the mother is recorded as unaffected; one in whom neither X of the
     mother's was seen does, unless her recorded father has the disease or the mother is recorded as
     unaffected. A mother recorded as not a carrier settles both;
+  - beside the same members, a daughter of the couple recorded as a carrier who shows the mother's other X
+    leaves it undecided by the rule of the affected daughter who shows it. One who was not read does not;
+  - so does the mother's own mother or a sister of hers, affected or a carrier, who has the mother's other X
+    and not the disease haplotype (`_has_only_her_other_x`), until the embryos' mother is recorded as
+    unaffected or, for a sister, their father as unaffected or not a carrier;
+  - so does an affected daughter of the father recorded without a mother, until that mother is recorded, the
+    father recorded as affected or a carrier, or the embryos' mother as unaffected;
+  - a relative recorded as not a carrier who has the mother's other X shows that it is free of the disease,
+    whatever else leaves it undecided, an affected mother included (`_non_carriers_with_her_other_x`). One
+    recorded as unaffected alone does not: he may still become ill;
   - where the disease haplotype is read from an affected daughter of the father whose X from her mother was
     not seen, and no other woman is recorded as her mother (`_may_be_the_couples`), the mother's side is
     undecided although the mother is recorded, or the egg donor stated, as not a carrier. CoGA reads it so
@@ -435,6 +447,23 @@ both.
     shows it, and the affected males do not, though he is recorded as unaffected or not a carrier, or the
     donor stated to be unaffected, unless the mother is recorded as not a carrier. A daughter of the mother's
     without a father recorded may be his or another man's, and the reading that holds the call back is taken;
+  - any other woman of the mother's family, and a man of it recorded as a carrier, as her mother and her
+    sister. What such a member has is told where every lane of theirs at the ROI is: one nothing tells of may
+    be the disease haplotype. One who has the disease haplotype wherever a sample of theirs was read at the ROI
+    does not count; in a part of what was read is not enough;
+  - of a sister also from their father's one X, which sisters have in common (`_has_their_fathers_x`): where
+    the mother's own mother shows the disease haplotype, the mother's other X is his, seen in the sister or
+    not, and the sister has it alone where a lane of hers is told to hold neither X of the mother's, or another
+    woman is recorded as her mother. A father recorded for one of the two may be the other's;
+  - a son of the mother's recorded as a carrier who shows her other X as having the disease on it, whatever is
+    recorded of his father or of her being unaffected: where a man has one X, it is hers. A carrier daughter of
+    hers by another man goes by that man's status, and any other carrier who shows that X counts where the
+    embryos' father is recorded as unaffected or not a carrier;
+  - the father's affected daughter recorded without a mother also where she was not read;
+  - a relative who is not a carrier as clearing the mother's other X only where that X is read over the whole
+    ROI and the disease haplotype in no sample of the person's;
+  - an embryo recorded as not a carrier as telling nothing of the mother's other X: its status is what the
+    calls are to tell;
   - any affected female who is not of the mother's family as one who may have the father's X
     (`haplotype_pedigree.mothers_family`: she and everyone the recorded links join to her but through her
     children with him, or she alone where they join her to him too). Where the embryos have no father
