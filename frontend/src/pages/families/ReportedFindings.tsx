@@ -1,15 +1,17 @@
 import React from 'react';
 import type { ApiParaphaseGeneResult, ApiRepeatExpansionRow, ApiRepeatStatus } from '../../lib/apiTypes';
-import { formatCorrectedCounts, repeatStatusLabel } from '../../lib/repeatStatus';
+import { formatCorrectedCounts, repeatReadingNotes } from '../../lib/repeatStatus';
+import RepeatCallStatus from './RepeatCallStatus';
 import { COLLABORATION_QUICK_TAGS } from './smallVariantTags';
 import { paraphaseStatusWords } from './signedParaphaseWording';
-import type { SignedFindingReview } from './signedReportRecord';
+import type { SignedFindingCall, SignedFindingReview } from './signedReportRecord';
 import { FINDING_DRIFT_LABEL, differsFromStatus, findingClassificationLabel, type FindingKind } from './findingReview';
 
 /**
  * The repeat loci and Paraphase regions marked Report (docs/repeat-paraphase-review-design.md,
  * B2, B7): on the live report from the pages' tables, on a signed version from its record. Each
- * names its gene and disease, every member's call with CoGA's status, the analyst's
+ * names its gene and disease, every member's call with CoGA's status (a repeat's with what its
+ * alleles say at the locus's inheritance, and what that leaves open), the analyst's
  * classification and note, whether that classification agrees with none of the calls (H18),
  * and whether the calls changed since the review. The signed version lists every call
  * besides, under what the analysis looked at.
@@ -21,13 +23,22 @@ export interface ReportedFinding {
   disease: string | null;
   classification: string | null;
   differs: boolean;
-  calls: { sample: string; call: string | null; status: string }[];
+  calls: { sample: string; call: string | null; status: React.ReactNode }[];
+  /** What the readings beside the repeat calls leave open (repeatReadingNotes). */
+  callNotes: string[];
   note: string | null;
   drift: { label: string; changes: string[] } | null;
 }
 
-const statusWords = (kind: FindingKind, status: string | null): string =>
-  kind === 'repeat' ? repeatStatusLabel((status ?? 'unknown') as ApiRepeatStatus) : paraphaseStatusWords(status);
+/** The status of a call the record froze, as its page shows it: a repeat's in its colour, with what its alleles say at the locus's inheritance. */
+export const signedCallStatus = (kind: FindingKind, call: SignedFindingCall): React.ReactNode =>
+  kind === 'repeat' ? (
+    <RepeatCallStatus
+      call={{ status: (call.status ?? 'unknown') as ApiRepeatStatus, inheritance_reading: call.inheritanceReading }}
+    />
+  ) : (
+    paraphaseStatusWords(call.status)
+  );
 
 const driftOf = (drift: { status: string; changes: string[] } | null | undefined) =>
   drift && drift.status !== 'unchanged'
@@ -39,18 +50,7 @@ const isReported = (tags: string[] | undefined) => Boolean(tags?.includes(COLLAB
 /** The live report's entry of a repeat locus marked Report; null when it is not. */
 export const reportedRepeatFinding = (row: ApiRepeatExpansionRow, sampleOrder: string[]): ReportedFinding | null => {
   if (!isReported(row.review?.tags)) return null;
-  const calls = sampleOrder
-    .map((sample) => row.calls[sample])
-    .filter(Boolean)
-    .map((call) => ({
-      sample: call.sample,
-      // The counts CoGA classified, with TRGT's own beside them where QA corrected them.
-      call: formatCorrectedCounts(
-        call.alleles.map((allele) => allele.repeat_count),
-        call.alleles.map((allele) => allele.trgt_repeat_count),
-      ),
-      status: repeatStatusLabel(call.status, call.review_reason),
-    }));
+  const calls = sampleOrder.map((sample) => row.calls[sample]).filter(Boolean);
   return {
     kind: 'repeat',
     key: row.locus_id,
@@ -62,7 +62,16 @@ export const reportedRepeatFinding = (row: ApiRepeatExpansionRow, sampleOrder: s
       row.review?.classification,
       Object.values(row.calls).map((call) => call.status),
     ),
-    calls,
+    calls: calls.map((call) => ({
+      sample: call.sample,
+      // The counts CoGA classified, with TRGT's own beside them where QA corrected them.
+      call: formatCorrectedCounts(
+        call.alleles.map((allele) => allele.repeat_count),
+        call.alleles.map((allele) => allele.trgt_repeat_count),
+      ),
+      status: <RepeatCallStatus call={call} />,
+    })),
+    callNotes: repeatReadingNotes(calls.map((call) => call.inheritance_reading)),
     note: row.review?.note ?? null,
     drift: driftOf(row.review?.drift),
   };
@@ -82,7 +91,7 @@ export const reportedParaphaseFinding = (
       return {
         sample: result.sample,
         call: metric ? `${metric.label} ${metric.value ?? 'no call'}` : null,
-        status: statusWords('paraphase', result.clinical_status ?? null),
+        status: paraphaseStatusWords(result.clinical_status ?? null),
       };
     });
   return {
@@ -97,6 +106,7 @@ export const reportedParaphaseFinding = (
       Object.values(gene.samples).map((result) => result.clinical_status),
     ),
     calls,
+    callNotes: [],
     note: gene.review?.note ?? null,
     drift: driftOf(gene.review?.drift),
   };
@@ -116,7 +126,8 @@ export const signedReportedFinding = (review: SignedFindingReview): ReportedFind
           review.classification,
           review.calls.map((call) => call.status),
         ),
-        calls: review.calls.map((call) => ({ ...call, status: statusWords(review.kind, call.status) })),
+        calls: review.calls.map((call) => ({ ...call, status: signedCallStatus(review.kind, call) })),
+        callNotes: repeatReadingNotes(review.calls.map((call) => call.inheritanceReading)),
         note: review.note,
         drift: driftOf(review.drift),
       }
@@ -169,6 +180,11 @@ const ReportedFindings: React.FC<{
                 ))}
               </ul>
             ) : null}
+            {finding.callNotes.map((note) => (
+              <p key={note} className="report-paragraph">
+                {note}
+              </p>
+            ))}
             {finding.note ? <p className="report-paragraph report-note">{finding.note}</p> : null}
           </li>
         ))}

@@ -1,5 +1,5 @@
 import React from 'react';
-import ReportedFindings, { signedReportedFinding } from './ReportedFindings';
+import ReportedFindings, { signedCallStatus, signedReportedFinding } from './ReportedFindings';
 import { Link, useLocation } from 'react-router';
 import { formatSoftwareVersion, useReportBuild } from '../../lib/appVersion';
 import { isNotFoundError } from '../../lib/errorMessage';
@@ -644,11 +644,13 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
                           .filter(Boolean)
                           .join(', ')})`
                       : ''}
-                    {review.calls.length
-                      ? `: ${review.calls
-                          .map((call) => `${call.sample}${call.call ? `: ${call.call}` : ''}${call.status ? ` — ${call.status}` : ''}`)
-                          .join('; ')}`
-                      : ''}
+                    {review.calls.map((call, index) => (
+                      <React.Fragment key={call.sample}>
+                        {index ? '; ' : ': '}
+                        {call.sample}
+                        {call.call ? `: ${call.call}` : ''} — {signedCallStatus(review.kind, call)}
+                      </React.Fragment>
+                    ))}
                   </li>
                 ))}
               </ul>

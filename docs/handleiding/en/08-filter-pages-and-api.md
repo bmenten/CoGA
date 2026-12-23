@@ -408,6 +408,15 @@ The calls are in `repeat_expansions`; the TRGT version from the VCF header goes 
 
 **chrX in a male.** Outside the PARs a male has one X. If TRGT (without `--karyotype XY`) writes his allele twice, one remains. Two **different** alleles both stay: TRGT puts the shortest first, and otherwise a mosaic full mutation, or the premutation of a woman who is registered as a man, would disappear. Such a call gets at least *review* and a note: mosaicism, TRGT without `--karyotype XY`, a sex that does not match the sample, or 47,XXY.
 
+**What a pathogenic allele says at the inheritance.** One expanded *FXN* allele beside a normal one does not explain Friedreich ataxia: that disease is recessive. Beside the status of a pathogenic call therefore stands what its alleles say at the inheritance STRchive gives the locus (`inheritance_reading`, from `repeat_inheritance_reading` in `repeat_expansion_classifier.py`). The status, the cut-offs, the *Aberrant only* view and the list of unfinished reviews at sign-out stay the same.
+
+- *One of two alleles (recessive disease)*, in amber: one pathogenic allele beside a normal one, at a recessive locus. The explanation says that one expansion does not explain the disease, and that CoGA does not look here for a second hit on the other allele (another kind of variant, a deletion).
+- *Both alleles*, *Hemizygous* (a man's single chrX allele) and *Heterozygous (X-linked)* (one of a woman's two alleles at an X-linked locus), in red.
+- *Second allele not resolved*, in red: CoGA cannot say whether one or both alleles are expanded. The other allele has no count or no length, lies above the normal range, or is as long as the pathogenic cut-off: an *RFC1* allele with an ACAGG expansion counts 0 copies of the AAGGG that CoGA counts, and so reads normal. On chrX this also covers an unknown sex, or a man with two different alleles.
+- Nothing, in red: at a dominant locus, where one allele is enough, or where STRchive says both dominant and recessive, or gives no inheritance.
+
+The card and the chip of a locus are amber only if every pathogenic call there reads so. CoGA does not see a second expansion that TRGT does not call at all: the reads per allele under *Allele evidence* are the only sign of it.
+
 Only an administrator can upload separately from a package. A per-sample TRGT file reads that sample's column (`<sample>_sort`), wherever it is; a single column without a sample name (`Sample0`) belongs to that sample. If the column names another sample, of this family or another, the file is refused before anything is written.
 
 **What a count rests on.** Under a locus's card, *Allele evidence* shows per allele what TRGT gives about it (`RepeatAlleleEvidence.tsx`): the length in bases with its range (`bp_length`, `length_range`), the reads that span the allele (`support_reads`), the purity, the mean methylation, and a bar with the place of each motif (`motif_spans`). This is information: none of these values changes the status, and CoGA flags none of them, because the laboratory has set no cut-off for them. An `MS` value that names a motif the call does not have refuses the file.
@@ -436,7 +445,7 @@ Neither the cut-offs nor TRGT's count relative to the clinical repeat count are 
 - A correction changes the status and leaves the mark as it is.
 - At sign-out, the record freezes per allele the corrected count, TRGT's count, what it rests on and the mark (`count_unit_warning`: the count, the nearest count within the margin with a different status on each side, and the margin). It also freezes per locus QA's register as the family table read it (the correction, the reason, who and when; chapter 11). If a correction is recorded or changed after sign-out, the check reports the repeat expansions as changed.
 
-**Where in the code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_catalog.py` and `repeat_count_units.py`; the pages `FamilyRepeatExpansionsPage.tsx` and `AdminRepeatLociPage.tsx`.
+**Where in the code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_classifier.py`, `repeat_expansion_catalog.py` and `repeat_count_units.py`; the pages `FamilyRepeatExpansionsPage.tsx` (with `RepeatCallStatus.tsx`) and `AdminRepeatLociPage.tsx`.
 
 ### Gene coverage
 

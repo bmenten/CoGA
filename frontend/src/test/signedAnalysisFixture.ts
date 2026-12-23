@@ -211,6 +211,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
           sample: 'PROBAND',
           genotype: '0/1',
           status: 'pathogenic',
+          inheritance_reading: null,
           note: null,
           alleles: [
             {
@@ -266,6 +267,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
           sample: 'MOTHER',
           genotype: '1/2',
           status: 'intermediate',
+          inheritance_reading: null,
           note: null,
           alleles: [
             {

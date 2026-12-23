@@ -22,7 +22,10 @@ It refers to exactly one signed version: the one it rests on.
 - Each **criterion** behind the class with its note and its publications, as links to PubMed.
 - The **repeat expansions and Paraphase findings** marked **Report**: gene and disease, every member's
   call with CoGA's status, your classification and note, and the marks *differs from CoGA's status* and
-  *Changed since review* where they apply. Without any, the section says so.
+  *Changed since review* where they apply. A pathogenic repeat call says what its alleles mean at the
+  locus's inheritance, as on the repeat page; for *One of two alleles (recessive disease)* a line adds
+  that the expansion alone does not explain the disease, and that a second hit on the other allele is
+  not looked for. Without any such finding, the section says so.
 - A **provenance footer**, printed with the report: the CoGA version that produced the page, the
   in-house IVD statement and the manufacturer, and the versions behind the data: the pipeline tools,
   the *Reference assembly* (the genome the pipeline aligned to, where it names one), the gene loci,
@@ -234,7 +237,8 @@ was signed:
 - in a monogenic NIPT family, the pregnancy's NIPT results (*NIPT results*), with the
   multiple-pregnancy note when it has two or more fetuses;
 - the gene panels applied;
-- the repeat expansions (each count near a boundary marked beside its call, *⚠ Near a boundary*; a
+- the repeat expansions (beside a pathogenic call, what its alleles say at the locus's inheritance;
+  each count near a boundary marked beside its call, *⚠ Near a boundary*; a
   corrected count with TRGT's own in brackets, *18 (TRGT 19)*; each locus's correction as QA had
   recorded it; and what each count rests on, *Alleles*) and Paraphase results;
 - the mtDNA (*Mitochondrial DNA*): each sample's tissue, haplogroup, depth and QC with its limits, the

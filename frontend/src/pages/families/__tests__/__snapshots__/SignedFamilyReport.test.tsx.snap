@@ -1260,7 +1260,11 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
               PROBAND
               : 
               18 / 40 — 
-              Pathogenic
+              <span
+                class="variant-card-chip variant-card-chip--critical"
+              >
+                Pathogenic
+              </span>
             </li>
           </ul>
           <p
@@ -1530,15 +1534,29 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           </strong>
           , Huntington disease
           : 
-          Pathogenic
+          <span
+            class="variant-card-chip variant-card-chip--critical"
+          >
+            Pathogenic
+          </span>
            (
+          inheritance AD; 
           grey zone from 27, pathogenic from 36
           ; motif CAG
           ).
            
-          PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC).
-           Alleles: 
-          PROBAND 18: 54 bp; 40: 120 bp (117–126), 12 reads, purity 98 %.
+          PROBAND 0/1: 18, 40 repeats
+           — 
+          <span
+            class="variant-card-chip variant-card-chip--critical"
+          >
+            Pathogenic
+          </span>
+          . 
+          Count correction: 
+          none — Report 7 (qa-lead, 2026-10-15 09:00 UTC)
+          .
+           Alleles: PROBAND 18: 54 bp; 40: 120 bp (117–126), 12 reads, purity 98 %.
         </li>
         <li>
           <strong>
@@ -1547,15 +1565,30 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           </strong>
           , Fragile X syndrome
           : 
-          Grey zone
+          <span
+            class="variant-card-chip variant-card-chip--warning"
+          >
+            Grey zone
+          </span>
            (
+          inheritance XLD; 
           benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000
           ; motif CGG
           ).
            
-          MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).
-           Alleles: 
-          MOTHER 30: 90 bp (87–96), 20 reads, purity 98 %; 53: 159 bp (156–165), 18 reads, purity 98 %.
+          MOTHER 1/2: 30, 53 repeats
+           — 
+          <span
+            class="variant-card-chip variant-card-chip--warning"
+          >
+            Grey zone
+          </span>
+           ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation)
+          . 
+          Count correction: 
+          none (no QA record)
+          .
+           Alleles: MOTHER 30: 90 bp (87–96), 20 reads, purity 98 %; 53: 159 bp (156–165), 18 reads, purity 98 %.
         </li>
       </ul>
     </section>

@@ -128,6 +128,7 @@ _REPEAT_LOCUS = {
             "sample": "MOTHER",
             "genotype": "30/60",
             "status": "premutation",
+            "inheritance_reading": None,
             "note": None,
             "alleles": [
                 {

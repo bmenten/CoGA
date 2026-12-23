@@ -6,8 +6,9 @@ import { normalizeChrom } from '../../lib/chromosomes';
 import VizLoadingOverlay from './VizLoadingOverlay';
 import VizErrorOverlay from './VizErrorOverlay';
 import type { GenomeLayout } from './genomeBinLayout';
-import { RepeatLocusTooltip, describeRepeatLoci, repeatTrackColors } from './repeatExpansionHelpers';
+import { RepeatLocusTooltip, describeRepeatLoci, repeatLocusColor, repeatTrackColors } from './repeatExpansionHelpers';
 import { apiPath, raw } from '../../lib/apiPath';
+import { repeatColourStatus } from '../../lib/repeatStatus';
 import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 interface Props {
@@ -22,7 +23,8 @@ interface Props {
 
 // Markers are drawn from the least to the most severe status, so the most severe is on
 // top: at genome scale a 4 px marker covers loci a few hundred kb away, so a normal AFF2
-// is not painted over a pathogenic FMR1. The sort is stable, so ties keep API order.
+// is not painted over a pathogenic FMR1. A locus lies where its colour does: one of two alleles at
+// a recessive locus, amber, under the red ones. The sort is stable, so ties keep API order.
 const STATUS_DRAW_RANK: Record<string, number> = {
   unknown: 0,
   normal: 1,
@@ -32,6 +34,8 @@ const STATUS_DRAW_RANK: Record<string, number> = {
   premutation: 5,
   pathogenic: 6,
 };
+
+const drawRank = (item: ApiRepeatExpansionTrackItem): number => STATUS_DRAW_RANK[repeatColourStatus(item)] ?? 0;
 
 const GenomeRepeatExpansionTrack: React.FC<Props> = ({
   familyId,
@@ -73,7 +77,7 @@ const GenomeRepeatExpansionTrack: React.FC<Props> = ({
     // mitochondrion stored as chrM or M is placed on the layout's `MT`.
     return (data?.items || [])
       .filter((item) => layout.offsets[normalizeChrom(item.chr)] !== undefined)
-      .sort((a, b) => (STATUS_DRAW_RANK[a.status] ?? 0) - (STATUS_DRAW_RANK[b.status] ?? 0));
+      .sort((a, b) => drawRank(a) - drawRank(b));
   }, [data?.items, layout]);
 
   // The chart's accessible name: what it shows now. A failure or a load is said
@@ -112,7 +116,6 @@ const GenomeRepeatExpansionTrack: React.FC<Props> = ({
           const offset = layout.offsets[normalizeChrom(item.chr)];
           const centerBp = offset + (item.start + item.end) / 2;
           const x = Math.min(Math.max((centerBp / Math.max(layout.total, 1)) * width, 3), width - 3);
-          const color = statusColors[item.status] || statusColors.unknown;
           return (
             <rect
               key={`${item.sample}-${item.locus_id}-${item.chr}-${item.start}`}
@@ -121,7 +124,7 @@ const GenomeRepeatExpansionTrack: React.FC<Props> = ({
               width={4}
               height={trackHeight}
               rx={2}
-              fill={color}
+              fill={repeatLocusColor(statusColors, item)}
               onMouseMove={(event) => {
                 setTooltip({
                   item,

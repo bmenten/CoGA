@@ -1,4 +1,4 @@
-import type { ApiRepeatReviewReason, ApiRepeatStatus } from './apiTypes';
+import type { ApiRepeatInheritanceReading, ApiRepeatReviewReason, ApiRepeatStatus } from './apiTypes';
 import type { RepeatCountUnitWarningOut } from './apiSchema.generated';
 
 /**
@@ -31,6 +31,69 @@ export const repeatStatusLabel = (status: ApiRepeatStatus, reviewReason?: ApiRep
     default:
       return 'Normal';
   }
+};
+
+/** A repeat call as CoGA reads it: the repeat page's, the genome track's or the signed record's. */
+export interface RepeatCallReading {
+  status: ApiRepeatStatus;
+  review_reason?: ApiRepeatReviewReason | null;
+  inheritance_reading: ApiRepeatInheritanceReading | null;
+}
+
+/**
+ * The status in whose colour a call is shown: its own, but the grey zone's amber for one of two
+ * alleles at a recessive locus, which alone does not explain the disease.
+ */
+export const repeatColourStatus = ({
+  status,
+  inheritance_reading,
+}: Pick<RepeatCallReading, 'status' | 'inheritance_reading'>): ApiRepeatStatus =>
+  inheritance_reading === 'one_of_two' ? 'intermediate' : status;
+
+/**
+ * What a call's pathogenic alleles say at the locus's inheritance (repeat_inheritance_reading in
+ * repeat_expansion_classifier.py), in the words shown beside its status everywhere.
+ */
+export const REPEAT_READING_LABEL: Record<ApiRepeatInheritanceReading, string> = {
+  one_of_two: 'One of two alleles (recessive disease)',
+  biallelic: 'Both alleles',
+  hemizygous: 'Hemizygous',
+  heterozygous: 'Heterozygous (X-linked)',
+  unresolved: 'Second allele not resolved',
+};
+
+/** What a reading that needs it leaves open: its hover, and a line on the report. */
+export const REPEAT_READING_NOTE: Partial<Record<ApiRepeatInheritanceReading, string>> = {
+  one_of_two:
+    'This disease is recessive: one expansion alone does not explain it. A second hit on the other ' +
+    'allele (another kind of variant, a deletion) is not looked for here.',
+  unresolved:
+    'CoGA cannot tell whether one or both alleles are expanded: the other allele has no count or ' +
+    'length, is above the normal range, or is as long as an expanded one; or, at an X-linked locus, ' +
+    'the recorded sex does not fit the alleles or is unknown.',
+};
+
+/** The notes on some calls' readings, each once and led by the words it explains: the report's, which prints. */
+export const repeatReadingNotes = (readings: (ApiRepeatInheritanceReading | null)[]): string[] =>
+  (Object.keys(REPEAT_READING_NOTE) as ApiRepeatInheritanceReading[])
+    .filter((reading) => readings.includes(reading))
+    .map((reading) => `${REPEAT_READING_LABEL[reading]}: ${REPEAT_READING_NOTE[reading]}`);
+
+/**
+ * A locus as one call: its status, and *one of two alleles* only where every pathogenic call at it
+ * reads so. Any other pathogenic call keeps the locus red.
+ */
+export const repeatLocusCall = (
+  locus: Pick<RepeatCallReading, 'status' | 'review_reason'>,
+  calls: RepeatCallReading[],
+): RepeatCallReading => {
+  const pathogenic = calls.filter((call) => call.status === 'pathogenic');
+  const oneOfTwo = pathogenic.length > 0 && pathogenic.every((call) => call.inheritance_reading === 'one_of_two');
+  return {
+    status: locus.status,
+    review_reason: locus.review_reason,
+    inheritance_reading: oneOfTwo ? 'one_of_two' : null,
+  };
 };
 
 /**

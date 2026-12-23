@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiRepeatStatus } from '../../lib/apiTypes';
-import { REPEAT_STATUS_TONE } from '../../pages/families/FamilyRepeatExpansionsPage';
+import { REPEAT_STATUS_TONE } from '../../pages/families/RepeatCallStatus';
 import { STATUS_CHIP_TONE_CLASS } from '../../pages/families/FamilyGenotypeGrid';
 import { themeRules } from './themeSource';
 

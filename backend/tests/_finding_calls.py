@@ -16,6 +16,7 @@ def repeat_call(sample: str, status: str, counts: list[int], warning: dict | Non
         "sample": sample,
         "genotype": "0/1",
         "status": status,
+        "inheritance_reading": None,
         "note": None,
         "alleles": [
             {

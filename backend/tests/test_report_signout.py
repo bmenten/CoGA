@@ -4792,6 +4792,7 @@ def _repeat_section(count_units: dict, *, count: int = 53, warning: dict | None 
                         "sample": "S1",
                         "genotype": "1/2",
                         "status": "intermediate",
+                        "inheritance_reading": None,
                         "note": None,
                         "alleles": [
                             {"repeat_count": 30, "trgt_repeat_count": 30, "bp_length": 90, "length_range": None, "support_reads": 20, "purity": None, "methylation": None, "interruption_label": None, "status": "normal", "count_unit_warning": None},

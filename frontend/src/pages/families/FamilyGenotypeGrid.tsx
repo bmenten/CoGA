@@ -42,7 +42,8 @@ export interface GenotypeRow {
   call: React.ReactNode;
   /** The other columns' values, by column key. */
   values?: Record<string, React.ReactNode>;
-  status?: { label: string; tone: GenotypeTone } | null;
+  /** A chip, and what is said of it beside it. */
+  status?: { label: string; tone: GenotypeTone; beside?: React.ReactNode } | null;
   /** Read under the row, in the value columns: an interruption, a note on the call. */
   detail?: React.ReactNode;
 }
@@ -59,6 +60,11 @@ export const STATUS_CHIP_TONE_CLASS: Record<GenotypeTone, string> = {
   ref: 'neutral',
   na: 'neutral',
 };
+
+/** A status as a chip in its tone. */
+export const StatusChip: React.FC<{ tone: GenotypeTone; children: React.ReactNode }> = ({ tone, children }) => (
+  <span className={`variant-card-chip variant-card-chip--${STATUS_CHIP_TONE_CLASS[tone]}`}>{children}</span>
+);
 
 const FamilyGenotypeGrid: React.FC<{
   /** The call's column heading: GT, Alleles, Total CN, Heteroplasmy. */
@@ -134,11 +140,10 @@ const FamilyGenotypeGrid: React.FC<{
               {withStatus ? (
                 <span className="variant-card-gtline-status">
                   {entry.status ? (
-                    <span
-                      className={`variant-card-chip variant-card-chip--${STATUS_CHIP_TONE_CLASS[entry.status.tone]}`}
-                    >
-                      {entry.status.label}
-                    </span>
+                    <>
+                      <StatusChip tone={entry.status.tone}>{entry.status.label}</StatusChip>
+                      {entry.status.beside ? <> {entry.status.beside}</> : null}
+                    </>
                   ) : null}
                 </span>
               ) : null}

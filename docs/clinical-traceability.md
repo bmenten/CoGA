@@ -518,8 +518,8 @@ or Paraphase region that carries a classification or the Report tag freezes the 
 (`services/finding_review_pg.py`):
 
 - a repeat locus: its entry as the signed record's `repeat_expansions` section freezes it (each
-  member's call, alleles, near-boundary warnings, the locus's thresholds and QA's counting-units
-  record);
+  member's call with what its alleles say at the locus's inheritance, alleles, near-boundary
+  warnings, the locus's thresholds and QA's counting-units record);
 - a Paraphase region: its entry in `paraphase`, without each result's load time.
 
 A save that sets or changes the classification, or adds the Report tag, freezes them again. A save
@@ -820,6 +820,20 @@ STRchive's file states no release.
   the range of lengths (`length_range`), the reads that span it (`support_reads`), its purity and
   its mean methylation (`purity`, `methylation`, each from 0 to 1), and its interruption label; each
   null where TRGT gives none. None of them changes the status.
+- Per call, beside its status, what its pathogenic alleles say at the locus's inheritance
+  (`inheritance_reading`, `repeat_expansion_classifier.repeat_inheritance_reading`; the locus's
+  `inheritance` is frozen beside it). It changes neither the status nor what a sign-out lists as not
+  finished:
+  - `one_of_two`: one pathogenic allele beside a normal one at a recessive locus. It alone does not
+    explain the disease, and CoGA does not look for a second hit on the other allele here;
+  - `biallelic`: both alleles pathogenic, at any locus;
+  - `hemizygous`: a man's single chrX allele, outside the pseudo-autosomal regions;
+  - `heterozygous`: one of a woman's two alleles at an X-linked locus;
+  - `unresolved`: CoGA cannot tell. The other allele has no count or no length, is above the normal
+    range, or is as long as the pathogenic cut-off (RFC1's ACAGG expansion counts 0 of the AAGGG
+    CoGA counts); or, on chrX, the sex is not recorded, or a man has two different alleles;
+  - null: no pathogenic allele, or one at a locus that is dominant, dominant as well as recessive, or
+    of no stated inheritance.
 - Per locus: QA's record of TRGT's counting units there, as `repeat_locus_count_units` held it
   (`count_units`: the correction `count_offset`, the `reason`, who (`updated_by`) and when
   (`updated_at`); for a locus without a record `count_offset: 0` and the rest null), with the
@@ -1853,7 +1867,8 @@ frozen evidence through `signedSmallVariantEvidence.ts`, which also words it;
 `signedVariantDescriptions.ts` words the reported variants' descriptions, `signedDriftWording.ts`
 what moved in their evidence, `signedQcWording.ts` the QC, `signedReferenceWording.ts` the
 versions, panels, catalogues and reference releases, `signedCoverageWording.ts` the coverage
-tracks, `signedRepeatWording.ts` the repeat calls, `signedParaphaseWording.ts` the Paraphase calls,
+tracks, `signedRepeatWording.ts` the repeat calls, whose status and reading `RepeatCallStatus.tsx`
+shows as the repeat page does, `signedParaphaseWording.ts` the Paraphase calls,
 `signedFindingWording.ts` the findings of either whose review is not finished,
 `signedNiptWording.ts` a NIPT family's NIPT results and `signedPgtWording.ts` the PGT embryo
 results). It shows:

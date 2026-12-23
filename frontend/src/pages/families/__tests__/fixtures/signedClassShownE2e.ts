@@ -366,6 +366,7 @@ const SIGNED_SNAPSHOT = {
             note: null,
             sample: "FATHER",
             status: "normal",
+            inheritance_reading: null,
             alleles: [
               {
                 status: "normal",
@@ -398,6 +399,7 @@ const SIGNED_SNAPSHOT = {
             note: null,
             sample: "MOTHER",
             status: "normal",
+            inheritance_reading: null,
             alleles: [
               {
                 status: "normal",
@@ -430,6 +432,7 @@ const SIGNED_SNAPSHOT = {
             note: null,
             sample: "PROBAND",
             status: "pathogenic",
+            inheritance_reading: null,
             alleles: [
               {
                 status: "normal",
@@ -1457,6 +1460,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             note: null,
             sample: "FATHER",
             status: "normal",
+            inheritance_reading: null,
             alleles: [
               {
                 status: "normal",
@@ -1489,6 +1493,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             note: null,
             sample: "MOTHER",
             status: "normal",
+            inheritance_reading: null,
             alleles: [
               {
                 status: "normal",
@@ -1521,6 +1526,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             note: null,
             sample: "PROBAND",
             status: "pathogenic",
+            inheritance_reading: null,
             alleles: [
               {
                 status: "normal",

@@ -21,7 +21,7 @@ from .clinical_status import is_affected
 from .data_scope import chromosome_aliases
 from .family_metadata_context import FamilyMetadataContext
 from .repeat_count_units import known_count_unit_difference
-from .repeat_expansion_classifier import _classified_call, _review_reason, summarize_repeat_status
+from .repeat_expansion_classifier import _classified_call, summarize_repeat_status
 from .stored_values import int_or_none as _as_int
 
 # The catalogue row that classifies a stored call, and what the call reads against it: the
@@ -200,13 +200,10 @@ async def get_family_repeat_expansion_table_response(
         warning_min = row.get("warning_min")
         pathogenic_min = row.get("pathogenic_min")
         meta = member_meta.get(row["sample_uuid"], {})
-        alleles, row_status, note = _classified_call(
-            row, sex=meta.get("sex"), assembly_name=context.assembly_name
-        )
-        review_reason = _review_reason(alleles, row_status)
+        classified = _classified_call(row, sex=meta.get("sex"), assembly_name=context.assembly_name)
         # Why no catalogue locus classifies the call, where its TRID names several.
         # It explains the status the alleles already have, so it does not raise it.
-        call_note = " ".join(part for part in (note, row.get("locus_not_resolved")) if part) or None
+        call_note = " ".join(part for part in (classified.note, row.get("locus_not_resolved")) if part) or None
         key = str(row.get("locus_id") or f'{row.get("chr")}:{row.get("start")}')
         locus = grouped.setdefault(
             key,
@@ -232,15 +229,15 @@ async def get_family_repeat_expansion_table_response(
                 "count_units_updated_by": row.get("count_units_updated_by"),
                 "count_units_updated_at": row.get("count_units_updated_at"),
                 "count_units_note": known_count_unit_difference(row.get("gene")),
-                "status": row_status,
-                "review_reason": review_reason,
+                "status": classified.status,
+                "review_reason": classified.review_reason,
                 "calls": {},
             },
         )
-        locus["status"] = summarize_repeat_status((locus["status"], row_status))
+        locus["status"] = summarize_repeat_status((locus["status"], classified.status))
         if locus["status"] == "review" and locus["review_reason"] != "outside_ranges":
             # A count the catalogue cannot classify, in any call, is the locus's reason.
-            locus["review_reason"] = review_reason or locus["review_reason"]
+            locus["review_reason"] = classified.review_reason or locus["review_reason"]
         elif locus["status"] != "review":
             locus["review_reason"] = None
         sample_name = context.sample_uuid_to_name.get(row["sample_uuid"], row["sample_uuid"])
@@ -251,9 +248,10 @@ async def get_family_repeat_expansion_table_response(
             sex=meta.get("sex"),
             genotype=row.get("genotype", "./."),
             allele_count=int(row.get("allele_count", 0)),
-            alleles=[RepeatExpansionAlleleOut.model_validate(allele) for allele in alleles],
-            status=row_status,
-            review_reason=review_reason,
+            alleles=[RepeatExpansionAlleleOut.model_validate(allele) for allele in classified.alleles],
+            status=classified.status,
+            review_reason=classified.review_reason,
+            inheritance_reading=classified.inheritance_reading,
             note=call_note,
         )
 
@@ -322,7 +320,7 @@ async def get_sample_repeat_expansion_track_response(
     )
     items = []
     for row in result.mappings().all():
-        alleles, status, _note = _classified_call(row, sex=sex, assembly_name=context.assembly_name)
+        classified = _classified_call(row, sex=sex, assembly_name=context.assembly_name)
         items.append(
             RepeatExpansionTrackItemOut(
                 sample=sample_name,
@@ -336,16 +334,19 @@ async def get_sample_repeat_expansion_track_response(
                 motif=row.get("motif"),
                 warning_min=row.get("warning_min"),
                 pathogenic_min=row.get("pathogenic_min"),
-                status=status,
-                review_reason=_review_reason(alleles, status),
+                status=classified.status,
+                review_reason=classified.review_reason,
+                inheritance_reading=classified.inheritance_reading,
                 # The counts as the family table reads them, with QA's correction, and TRGT's
                 # own beside them.
                 allele_repeat_counts=[
-                    int(allele["repeat_count"]) for allele in alleles if allele.get("repeat_count") is not None
+                    int(allele["repeat_count"])
+                    for allele in classified.alleles
+                    if allele.get("repeat_count") is not None
                 ],
                 allele_trgt_repeat_counts=[
                     int(allele["trgt_repeat_count"])
-                    for allele in alleles
+                    for allele in classified.alleles
                     if allele.get("trgt_repeat_count") is not None
                 ],
                 allele_bp_lengths=[
@@ -357,7 +358,7 @@ async def get_sample_repeat_expansion_track_response(
                 count_units_note=known_count_unit_difference(row.get("gene")),
                 count_unit_warnings=[
                     allele["count_unit_warning"]
-                    for allele in alleles
+                    for allele in classified.alleles
                     if allele.get("count_unit_warning") is not None
                 ],
             )

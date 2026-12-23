@@ -8,7 +8,7 @@ import type {
   ApiRepeatExpansionAllele,
   ApiRepeatExpansionRow,
   ApiRepeatExpansionSampleCall,
-  ApiRepeatStatus
+  ApiRepeatStatus,
 } from '../../lib/apiTypes';
 import type { RepeatCountUnitWarningOut } from '../../lib/apiSchema.generated';
 import FamilyCaseHeader from './FamilyCaseHeader';
@@ -25,12 +25,14 @@ import { strchiveLocusHref } from '../../lib/strchive';
 import { geneInfoHref } from '../../lib/geneInfo';
 import InfoIcon from '../../components/InfoIcon';
 import FindingCard, { FindingLinks, type FindingRail } from './FindingCard';
-import FamilyGenotypeGrid, { STATUS_CHIP_TONE_CLASS, type GenotypeTone } from './FamilyGenotypeGrid';
+import FamilyGenotypeGrid, { type GenotypeTone } from './FamilyGenotypeGrid';
+import RepeatCallStatus, { RepeatReadingWords, repeatCallTone } from './RepeatCallStatus';
 import {
   COUNT_UNIT_MARK,
   countUnitWarningText,
   describeCountOffset,
   formatCorrectedCounts,
+  repeatLocusCall,
   repeatStatusLabel,
 } from '../../lib/repeatStatus';
 import { raw, routePath } from '../../lib/routePath';
@@ -50,7 +52,7 @@ const formatCountRange = (min: number, max: number): string => (min === max ? `$
  *
  * Almost every locus is pathogenic by expansion, where a lower bound says it all. MIR7-2
  * is pathogenic by *contraction* — normal at exactly 4 copies and abnormal at 3 — and
- * there "red ≥ 3" reads backwards, marking every healthy call.
+ * there "pathogenic ≥ 3" reads backwards, marking every healthy call.
  * Those are recognised the same way the classifier does it: a benign count sitting at or
  * above the pathogenic threshold means count and risk do not rise together.
  */
@@ -71,15 +73,15 @@ export const formatCutoff = (row: {
       pathogenicMax != null && pathogenicMax !== pathogenicMin
         ? `${pathogenicMin}-${pathogenicMax}`
         : `${pathogenicMin}`;
-    return `normal ${formatCountRange(benignMin, benignMax)} · red ${abnormal}`;
+    return `normal ${formatCountRange(benignMin, benignMax)} · pathogenic ${abnormal}`;
   }
 
   // Each threshold the locus has, in order; a premutation range (FMR1) splits the grey zone
   // from the alleles that can expand.
   const thresholds = [
-    warningMin != null ? `orange ≥ ${warningMin}` : null,
+    warningMin != null ? `grey zone ≥ ${warningMin}` : null,
     row.premutation_min != null ? `premutation ≥ ${row.premutation_min}` : null,
-    pathogenicMin != null ? `red ≥ ${pathogenicMin}` : null,
+    pathogenicMin != null ? `pathogenic ≥ ${pathogenicMin}` : null,
   ].filter((part): part is string => part !== null);
   if (thresholds.length) return thresholds.join(' · ');
   // A locus without thresholds: a count inside the benign range the catalogue states there
@@ -198,6 +200,9 @@ const REPEAT_READING_GUIDE =
   'grey zone or premutation (amber; a premutation is an FMR1 allele of 55–200 repeats, which can expand ' +
   'in a child), pathogenic (red), or not assessed (blue: the catalogue gives the locus no threshold and ' +
   'the count is outside any benign range it states there). ' +
+  'Beside a pathogenic call stands what its alleles say at the locus’s inheritance. One of two alleles at a ' +
+  'recessive locus is amber: it alone does not explain the disease, and a second hit on the other allele ' +
+  'is not looked for here. ' +
   'Where QA recorded a count correction for a locus, each count is TRGT’s count with that correction, ' +
   'the count the status is read from, and TRGT’s own count follows in brackets. ' +
   `${COUNT_UNIT_MARK} marks a count a few repeats from a boundary: TRGT’s count need not be the clinical ` +
@@ -206,23 +211,9 @@ const REPEAT_READING_GUIDE =
   'Allele evidence, under a card, shows what each count rests on: the allele’s length, the reads that span ' +
   'it, its purity and methylation, and where each motif lies. None of them changes the status.';
 
-// Each status's tone on the card (FamilyGenotypeGrid): the call, its status chip and the
-// locus chip. A review call has a tone of its own, never another status's.
-export const REPEAT_STATUS_TONE: Record<ApiRepeatStatus, GenotypeTone> = {
-  normal: 'ref',
-  intermediate: 'warn',
-  premutation: 'warn',
-  pathogenic: 'alert',
-  not_assessed: 'info',
-  review: 'review',
-  unknown: 'na',
-};
-
-const repeatRail = (status: ApiRepeatStatus): FindingRail => {
-  if (status === 'pathogenic') return 'pathogenic';
-  if (status === 'intermediate' || status === 'premutation') return 'warning';
-  return 'neutral';
-};
+// The locus read as one call, whose tone its status chip and the card's rail take.
+const locusCall = (row: ApiRepeatExpansionRow) => repeatLocusCall(row, Object.values(row.calls));
+const RAIL_OF_TONE: Partial<Record<GenotypeTone, FindingRail>> = { alert: 'pathogenic', warn: 'warning' };
 
 // A saved review in the cached repeat table, at its locus.
 const writeRepeatReview = (
@@ -246,7 +237,7 @@ const RepeatLocusCard: React.FC<{
 }> = ({ row, members, familyId, projectId, review }) => (
   <FindingCard
     aria-label={`${row.display_name} repeat`}
-    rail={repeatRail(row.status)}
+    rail={RAIL_OF_TONE[repeatCallTone(locusCall(row))]}
     className={`family-repeat-card family-repeat-card--${row.status}`}
     fold={review.fold}
     subhead={review.subhead}
@@ -262,15 +253,7 @@ const RepeatLocusCard: React.FC<{
         ) : null}
       </GeneDiseaseHeading>
     }
-    tags={
-      row.status !== 'normal' ? (
-        <span
-          className={`variant-card-chip variant-card-chip--${STATUS_CHIP_TONE_CLASS[REPEAT_STATUS_TONE[row.status]]}`}
-        >
-          {repeatStatusLabel(row.status, row.review_reason)}
-        </span>
-      ) : null
-    }
+    tags={row.status !== 'normal' ? <RepeatCallStatus call={locusCall(row)} /> : null}
     columns={[
       {
         key: 'variant',
@@ -316,7 +299,7 @@ const RepeatLocusCard: React.FC<{
               const details = [...formatAlleleMotifLabels(call.alleles), ...(call.note ? [call.note] : [])];
               return {
                 member,
-                tone: REPEAT_STATUS_TONE[call.status],
+                tone: repeatCallTone(call),
                 call: (
                   <span className="family-repeat-alleles">
                     {formatAlleles(call.alleles)}
@@ -335,7 +318,10 @@ const RepeatLocusCard: React.FC<{
                   call.status !== 'normal'
                     ? {
                         label: repeatStatusLabel(call.status, call.review_reason),
-                        tone: REPEAT_STATUS_TONE[call.status],
+                        tone: repeatCallTone(call),
+                        beside: call.inheritance_reading ? (
+                          <RepeatReadingWords reading={call.inheritance_reading} />
+                        ) : null,
                       }
                     : null,
                 detail: details.length ? details.join(' · ') : undefined,

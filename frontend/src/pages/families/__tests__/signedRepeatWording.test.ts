@@ -5,9 +5,9 @@ import { SIGNED_REPEAT_EXPANSIONS } from '../../../test/signedAnalysisFixture';
 import {
   describeCountUnitMargin,
   describeCountUnits,
-  describeRepeatCall,
-  describeRepeatLocusCalls,
+  describeRepeatCallMarks,
   describeRepeatLocusEvidence,
+  describeRepeatSizes,
   describeRepeatThresholds,
 } from '../signedRepeatWording';
 
@@ -17,21 +17,19 @@ import {
 describe('the repeat calls as worded', () => {
   it('says the warning beside the call in the repeat page’s words, and each locus’s record', () => {
     const [htt, fmr1] = SIGNED_REPEAT_EXPANSIONS.loci;
-    expect(describeRepeatCall(fmr1.calls[0])).toBe(
-      'MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation)',
+    expect(describeRepeatSizes(fmr1.calls[0])).toBe('MOTHER 1/2: 30, 53 repeats');
+    expect(describeRepeatCallMarks(fmr1.calls[0])).toBe(
+      ' ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation)',
     );
     // In the words of the repeat page's own warning.
-    expect(describeRepeatCall(fmr1.calls[0])).toContain(
+    expect(describeRepeatCallMarks(fmr1.calls[0])).toContain(
       describeCountUnitWarning({ repeat_count: 53, margin: 3, boundaries: [{ repeat_count: 55, status: 'premutation' }] }),
     );
-    expect(describeRepeatLocusCalls(fmr1)).toBe(
-      'MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
-    );
-    expect(describeRepeatLocusCalls(htt)).toBe(
-      'PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC).',
-    );
-    // A locus without calls says its record alone.
-    expect(describeRepeatLocusCalls({ ...fmr1, calls: [] })).toBe('Count correction: none (no QA record).');
+    // No count near a boundary and no note: nothing beside the status; a note stands in brackets.
+    expect(describeRepeatCallMarks(htt.calls[0])).toBe('');
+    expect(describeRepeatCallMarks({ ...htt.calls[0], note: 'Two chrX alleles' })).toBe(' (Two chrX alleles)');
+    expect(describeCountUnits(htt.count_units)).toBe('none — Report 7 (qa-lead, 2026-10-15 09:00 UTC)');
+    expect(describeCountUnits(fmr1.count_units)).toBe('none (no QA record)');
     // A record that confirms no correction: its reason, by whom and when.
     expect(
       describeCountUnits({
@@ -48,14 +46,14 @@ describe('the repeat calls as worded', () => {
       'benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000',
     );
     expect(
-      describeRepeatCall({
+      describeRepeatSizes({
         ...htt.calls[0],
         alleles: [
           { ...htt.calls[0].alleles[0], interruption_label: 'AGG interrupted' },
           htt.calls[0].alleles[1],
         ],
       }),
-    ).toBe('PROBAND 0/1: 18 [AGG interrupted], 40 repeats — Pathogenic');
+    ).toBe('PROBAND 0/1: 18 [AGG interrupted], 40 repeats');
   });
 
   it('says what each count rested on, leaving out what TRGT did not give', () => {

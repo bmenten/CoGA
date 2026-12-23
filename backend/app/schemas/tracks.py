@@ -330,6 +330,12 @@ RepeatStatus = Literal[
 # Why a call or a locus reads ``review``: a count the catalogue cannot classify
 # (``outside_ranges``), or a male's two different chrX alleles (``male_x_alleles``).
 RepeatReviewReason = Literal["outside_ranges", "male_x_alleles"]
+# How many of a member's alleles are pathogenic, read with the locus's inheritance
+# (repeat_expansion_classifier.repeat_inheritance_reading): one of two at a recessive locus
+# (``one_of_two``), both (``biallelic``), a man's single chrX allele (``hemizygous``), one of a
+# woman's two at an X-linked locus (``heterozygous``), or one beside an allele, or on a chrX,
+# CoGA cannot tell more of (``unresolved``).
+RepeatInheritanceReading = Literal["one_of_two", "biallelic", "hemizygous", "heterozygous", "unresolved"]
 
 
 class RepeatExpansionMotifCountOut(BaseModel):
@@ -400,6 +406,9 @@ class RepeatExpansionSampleCallOut(BaseModel):
     status: RepeatStatus = "unknown"
     # Why a ``review`` call reads so (RepeatReviewReason); None for any other status.
     review_reason: Optional[RepeatReviewReason] = None
+    # What the pathogenic alleles say at the locus's inheritance, beside the status; None
+    # without one, and where one is enough (dominant) or the inheritance does not decide.
+    inheritance_reading: Optional[RepeatInheritanceReading] = None
     # Why the call needs a second look beyond its allele sizes (a male with two
     # different chrX alleles), or why no catalogue locus classifies it (its TRID names
     # several STRchive loci and its region does not pick one), or None.
@@ -588,6 +597,7 @@ class RepeatExpansionTrackItemOut(BaseModel):
     # classifies it now, not the status and thresholds stored at import.
     status: RepeatStatus = "unknown"
     review_reason: Optional[RepeatReviewReason] = None
+    inheritance_reading: Optional[RepeatInheritanceReading] = None
     # The counts classified (with QA's correction, as on the family table), and TRGT's own.
     allele_repeat_counts: List[int] = Field(default_factory=list)
     allele_trgt_repeat_counts: List[int] = Field(default_factory=list)

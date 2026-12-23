@@ -218,6 +218,11 @@ export type ApiRepeatReviewReason = NonNullable<
   RepeatExpansionRowOut['review_reason']
 >;
 
+/** What a call's pathogenic alleles say at the locus's inheritance, beside its status. */
+export type ApiRepeatInheritanceReading = NonNullable<
+  Schema.RepeatExpansionSampleCallOut['inheritance_reading']
+>;
+
 export type ApiRepeatExpansionAllele = Schema.RepeatExpansionAlleleOut;
 
 export type ApiRepeatExpansionSampleCall = Schema.RepeatExpansionSampleCallOut;
