@@ -259,6 +259,24 @@ grandparents in the file: the disease haplotype may be on that lane. To use an a
 grandparents in the phased file, or link the aunt or uncle as **Related to** the parent (see
 [Relatives of unknown degree](#relatives-of-unknown-degree)).
 
+**Dominant, a member recorded with one parent.** An affected child or cousin recorded with one parent may
+have the disease from the parent the pedigree does not name, and that one may be the embryos' other parent
+or a relative of theirs. Where all the affected members and obligate carriers may have it from there, no
+disease haplotype is found and no embryo is called (the owner's decision of 2026-12-23). Example: an
+affected child of the couple and an affected child recorded with the mother alone share a haplotype of hers,
+but the second child may be the father's too, and have his. The calls come back once:
+
+- the missing parent is recorded. One who is no member of the couple's families needs no data; where it is one
+  of the embryos' parents, import the phased genotypes again; or
+- the indication records the embryos' other parent, here the father, as *not a carrier*; or
+- it records the parent they share, here the mother, as *affected* or an *obligate carrier*.
+
+Where the embryos themselves have one parent recorded, that parent's affected children may be the other
+one's too, also when a partner is recorded as their other parent: the embryos may be his as well. The calls
+come back once the known parent is recorded as *affected* or an *obligate carrier*. Recording the embryos'
+other parent helps only with that parent in the phased file, the phased genotypes imported again, and the
+affected children's own other parent recorded or the embryos' other parent recorded as *not a carrier*.
+
 **An affected parent** passes on the disease with either homolog under a recessive model, so CoGA takes
 both as disease haplotypes: an embryo with either one and the other parent's disease haplotype reads
 *Affected / at risk*, and one with either one alone *Carrier*, never *Unaffected* (the owner's decision
@@ -338,7 +356,8 @@ A call that the embryo carries a disease haplotype needs only that haplotype, se
 A call that it does not needs the embryo's own haplotype: *Unaffected*, and the clear side of a
 *Carrier* call, need a homolog from that parent seen at every position of the ROI. Only the parent
 sides a disease haplotype was found on are needed, and those [the statuses leave
-open](#a-side-the-statuses-leave-open). So in a single-parent family a dominant call does not need the
+open](#a-side-the-statuses-leave-open). So in a single-parent family a dominant call, once the disease
+haplotype is found, does not need the
 donor side, while a recessive one does and is not made. On chrX outside the PARs a male is called on
 his one X, from his mother.
 
@@ -353,6 +372,11 @@ A homolog other than the disease haplotype is taken as free of the disease only 
 it. Where it does not, an embryo that would be called clear on that homolog reads *Uninformative*, and
 the ⚠ warning says why:
 
+- **Dominant, related parents.** Where the pedigree relates the embryos' parents, one disease haplotype may
+  have come down to both. An embryo with the disease haplotype that was found reads *Affected / at risk*, and
+  every other one *Uninformative*, until the indication records the other parent as *not a carrier*;
+  *unaffected* is not enough, as a carrier of a dominant disorder may be without symptoms (the owner's
+  decision of 2026-12-23). See [Related parents](#related-parents).
 - **Recessive, one parent's disease haplotype not found.** No embryo is called.
 - **X-linked recessive, the mother's not found.** She may carry the disease on either X. So with an
   affected father and no affected relative of hers, no embryo is called until the indication records her
@@ -382,6 +406,10 @@ the ⚠ warning says why:
   donor is unaffected (the owner's decision of 2026-12-22). An affected man who may be the embryos' father
   holds the daughters' calls back the same way: one recorded with their mother as a parent of another
   child, or a member with the role *father* whom no recorded relation joins to her.
+- **X-linked recessive, related parents, the father's status not recorded.** He may have the X the mother has
+  the disease on. Unless his X is itself read as a disease haplotype, no daughter is called who is not
+  already at risk, until he is recorded as *affected* or *unaffected*; sons are (the owner's decision of
+  2026-12-23). See [Related parents](#related-parents).
 - **X-linked recessive, only females affected, and a daughter's X from her father not seen.** An embryo
   with the same two X's as an affected daughter of the couple (of the mother, where the embryos have no
   father recorded) may be affected too. Where the X she has from her father is not seen at the ROI, no
@@ -402,7 +430,7 @@ the ⚠ warning says why:
 **X-linked recessive, a daughter.** An unaffected father's X is taken as not at risk: an unaffected man
 does not carry a fully penetrant X-linked recessive disorder, so a daughter inherits a healthy X from
 him. So is the X of a father recorded as *not a carrier*, and of one without a recorded status, unless
-an affected female may have it or an affected man may be him (above). A father recorded as a *carrier*
+an affected female may have it, an affected man may be him, or the parents are [related](#related-parents). A father recorded as a *carrier*
 has the disease on his one X and is read as an affected one.
 
 With his X not at risk, a daughter's call rests on her maternal X: *Carrier* with the mother's
@@ -477,6 +505,26 @@ card says so.
 
 If the embryo calls cannot be loaded, the **Embryo results** card says so and shows no table: the
 calls and their warnings are then unknown, not absent.
+
+#### Related parents
+
+CoGA takes the embryos' parents as related when the pedigree says so in one of three ways:
+
+- they have a recorded ancestor in common, such as the grandmother of two cousins;
+- a **Related to** link joins one of them, or a blood relative of theirs, to the other or a blood relative
+  of the other's. Two members linked as partners cannot have this link: use the context of their couple;
+- the context of their couple says *consanguineous* or *related* (as in *related, first cousins*), and does
+  not deny it (*unrelated*, *no known consanguinity*). Give it as **Couple context** in a member's details
+  (press **Edit members**, then click the name), or in the family intake or the package. The couple is then
+  drawn with a double line.
+
+A man has none of his father's X. So for a locus on the X outside the PARs a line of descent that passes
+from a man to his son does not count: parents related only through the father's father count as related on the autosomes alone.
+Siblings recorded with their father alone may have their mother in common too, and with her an X. A child of
+both families, such as that of his brother and her sister, does not make the two related.
+
+Parents who are related but not recorded so are called as unrelated ones: check the parents' pair in the
+Sample QC, which flags two parents who look related.
 
 ### A donor without the disease
 
@@ -728,11 +776,15 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   500 kb on the other homolog, and a chromosome's end is not left unread. With a site every 3 to 10 kb a
   crossover within about 700 kb of the ROI, or near a chromosome's end, can be missed, and the call then
   be wrong without a warning.
-- **Children recorded with one parent of a couple.** CoGA takes such a child for a half-sibling of the
-  embryos: its other homolog counts as none of the couple's. Record both parents of a full sibling.
+- **Children recorded with one parent of a couple.** CoGA colours such a child as a half-sibling of the
+  embryos: its other homolog is grey. That this homolog may be the couple's counts under a dominant model (see
+  [Finding the disease haplotype](#finding-the-disease-haplotype)) and, under X-linked recessive, for an
+  affected daughter of the mother (see [A side the statuses leave open](#a-side-the-statuses-leave-open)).
+  Record both parents of a full sibling. One recorded as **Related to** a parent, and not as a child, is not covered: it is read as
+  a relative of that parent alone.
 - **Related parents.** One homolog of a common ancestor can have come down to both parents. A relative
-  read from both sides who carries it is grey there. When it holds the disease and is found on one parent's side alone, an
-  embryo that has it from the other parent reads as clear: record the status of both parents.
+  read from both sides who carries it is grey there. Under a recessive model CoGA reads each parent's side
+  from the affected members, whether the parents are related or not: record the status of both parents.
 - **Relatives stay grey on chrY and the mitochondrion**, and on chrX of an assembly whose PAR bounds
   CoGA does not have. The nuclear family keeps its colours there.
 - **Very large regions.** On a very large region the marker dots are hidden and the track asks you to

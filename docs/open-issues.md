@@ -47,7 +47,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
-| CLIN-85 | P2 | Call no embryo clear of a parent's homolog that may carry the disease where the pedigree does not tell: related parents, a child recorded with one parent | developer, owner, lab director | validation |
+| CLIN-85 | P2 | Decide in which X-linked recessive families a PGT call may not take a parent's homolog as clear: an affected man of the father's family, an affected daughter with the mother's other X | owner, developer, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -155,13 +155,16 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 ### CLIN-85 · What a PGT call takes a parent's homolog for
 
-A call reads a homolog that is not the disease haplotype as clear, also where the pedigree says it may not be:
+A call reads a homolog that is not the disease haplotype as clear. Four families of an X-linked recessive disorder may show otherwise, and the owner decides whether their embryos are then uninformative:
 
-- **A child recorded with one of the couple's parents** is read as a half-sibling. When it is a full sibling, the haplotype it shares can be put on the wrong parent. Decide whether its other homolog is unknown until both parents are recorded. So it is with a cousin recorded with one parent when the other, not recorded, is of the couple's family too.
-- **An affected daughter of the mother by another recorded man**, beside an affected son of the couple with the mother's other X, under X-linked recessive inheritance. Her disease may be his or the mother's, so an embryo with the X she shows is called on the son's X alone. Decide whether it is uninformative where that man is not recorded as affected.
-- **An affected brother of the embryos' father who is not in the phased file**, under X-linked recessive inheritance, the father's own status not recorded. The father may have his brother's X, but his side is read as not at risk, while an affected sister in the brother's place holds it open.
-- **Only a daughter of the father affected, her X from her mother not seen**, under X-linked recessive inheritance, beside a mother recorded as not a carrier or an egg donor stated so. An embryo with the same two X's may be affected as she is, but the mother's status is taken as it stands. In the mirror case, her X from her father not seen, the father's side is held open.
-- **Related parents.** A disease homolog of a common ancestor that came down to both parents, with one parent's status unknown, is found on one side, and an embryo that has it from the other is called unaffected. A common ancestor's other homolog is tagged untransmitted when it is read from one of its children alone.
+- **An affected man of the father's family whose X is not read at the ROI** (he is not in the phased file, or the father's mother is not), such as his brother, or a woman of it recorded as a carrier, such as his mother, the father's own status not recorded. He may have the same X, but his side is read as not at risk, while an affected sister of his holds it open.
+- **An affected daughter of the mother who shows the mother's other X** than the affected son does. Her disease may be her own father's or the mother's, so an embryo with the X she shows is called on the son's X alone. It is uninformative only where she is the couple's daughter and the father is recorded as unaffected or not a carrier, or the sperm donor is stated to be unaffected.
+- **The same family, the affected daughter not in the phased file.** She may have the mother's other X, and no warning says so.
+- **Only a daughter of the father affected, her X from her mother not seen**, beside a mother recorded as not a carrier or an egg donor stated so. An embryo with the same two X's may be affected as she is, but the mother's status is taken as it stands. In the mirror case, her X from her father not seen, the father's side is held open.
+
+What the pedigree does not record, no rule reads:
+
+- Related parents who are not recorded as related, and a full sibling of the embryos linked as **Related to** a parent instead of as their child. The Sample QC compares the genotypes with the pedigree and flags most of these. Two parents with one identical homolog at the ROI are a sign of their own: whether it tells related parents from unrelated ones needs real data.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 

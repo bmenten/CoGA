@@ -72,8 +72,9 @@ son's one X is his mother's alone, so the other lane of the father's sister is u
 
 Parents who are related can both have one homolog of a common ancestor. A member read from both sides
 gets two colours for it, and its lane is unknown. A common ancestor read from one of its children
-alone has its other lane tagged `untransmitted`, though the other parent may have that homolog
-(CLIN-85 in [open-issues.md](open-issues.md)).
+alone has its other lane tagged `untransmitted`, though the other parent may have that homolog. The
+calls count on neither: they read whether the parents are related from the pedigree (*An open pedigree*,
+below).
 
 A more distant relative (a sibling, an aunt, a cousin) shares a haplotype only in stretches. On
 low-pass imputed genotypes such a stretch cannot be found site by site: it cannot be told from the
@@ -357,6 +358,39 @@ both.
   REQ-PGT-005). It is pinned by `haplotypeRisk.test.ts` (*still calls a son from his maternal X
   alone, and a daughter carrier from hers*) and by the parity case *X-linked recessive from an
   affected son* on both sides.
+- **An open pedigree** — what the record does not say of the pedigree is not read as said
+  (`haplotype_pedigree.member_places`, each member's `open_sides` and `parents_related`). The owner decided on
+  2026-12-23:
+  - dominant, an affected child or cousin recorded with one parent (`haplotype_pedigree.open_sides`): the
+    lane tagged `untransmitted` may hold a homolog of the embryos' other parent. `_dominant` resolves no
+    disease haplotype where the contributing members may all have the disease from that parent: those who are
+    not open to that side share a homolog of it that no member recorded as not a carrier has
+    (`_may_share_an_unseen_homolog`), and that parent is not recorded as not a carrier;
+  - dominant, one parent of the embryos recorded: a partner recorded with that parent may be the embryos'
+    other parent, so that parent's children are open to the other side whoever is recorded as their other
+    parent;
+  - dominant, related parents (`haplotype_pedigree.shared_ancestry`): the side the disease haplotype is not
+    read on is undecided until its parent is recorded as not a carrier. A member at risk keeps its call, and
+    every other one is uninformative;
+  - X-linked recessive, parents related through the X: the father's side is undecided until his status is
+    recorded (`_may_have_a_risk_x`), unless his X is itself read as a disease haplotype.
+
+  CoGA reads these alike: a link of unknown degree between a blood relative of the one parent and one of the
+  other, and a couple whose context says that they are related (`marks_related`, the couples the drawn
+  pedigree gives a double line, `lib/coupleContext.ts`), as related parents; a member linked by an unknown
+  degree to the embryos' other parent, or to a relative of that one's, as open to that side; a relative of
+  both parents, or of an ancestor of both, who is recorded with one parent as open to both sides; the
+  relatives of both parents where the blocks read one of the two alone, as when the embryos name two
+  fathers, as open to the other's side, for no lane names that one's homologs; a line of descent that passes
+  from a man to his son, such as through the father's father, as one on the autosomes and in the PARs alone,
+  and siblings recorded with their father alone as having their mother's X in common too; and an X-linked
+  dominant son of related parents as undecided like a daughter: an affected daughter may have the disease on
+  her father's X, and the haplotype read as the mother's disease haplotype then be another one than the
+  disease's. The recessive model needs no such rule: it reads each parent's side from the affected members
+  and calls none without a disease haplotype on both. Without a disease haplotype,
+  `DiseaseModel.undecided_sides` names the side that keeps one from being told, and `unseenHomologReason` in
+  `embryoSegregation.ts` what to record. `test_pgt_open_pedigree.py` goes from the genotypes to the calls;
+  the parity cases hold each rule.
 - **A parent's status** — under the recessive models each parent's side is read apart (`_recessive`,
   `_recessive_side`; `inferRecessive` in the browser). The owner decided on 2026-12-22:
   - recessive: both homologs of an affected parent carry the disease, so `DiseaseModel.signatures`
@@ -407,8 +441,8 @@ both.
   a mother too. The haplotype response names it on each sample (`HaplotypeSample.parent_side`), from
   which the tracks read it, and the PGT analysis on each member of an indication
   (`PgtMemberOut.parent_side`). `HaplotypeSample.mothers_family` and `HaplotypeSample.may_be_father` serve
-  the tracks the mother's family and the men who may be the embryos' father (all three from
-  `haplotype_pedigree.member_places`). Where the embryos name one parent by role, the other
+  the tracks the mother's family and the men who may be the embryos' father (all from
+  `haplotype_pedigree.member_places`, as the `open_sides` and `parents_related` both name). Where the embryos name one parent by role, the other
   parent they are recorded under, whose link says neither father nor mother, or two people, has the other
   side: the blocks read them as a donor's, but the recorded statuses count.
   `test_pgt_parent_status.py` goes from the genotypes to the calls; the parity cases hold each rule.

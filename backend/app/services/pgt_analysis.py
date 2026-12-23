@@ -165,9 +165,8 @@ def _with_indication_statuses(
 
 
 def _with_pedigree(rows: Sequence[Mapping[str, Any]], context: FamilyMetadataContext) -> list[dict[str, Any]]:
-    """The members with what the calls read of the pedigree: the person each sample is of, which are
-    the embryos' father and mother (each sample of theirs), and which can have no homolog of his
-    (``member_places``)."""
+    """The members with what the calls read of the pedigree: the person each sample is of, and its
+    place among the embryos' relatives (``member_places``)."""
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
     places = member_places(pedigree)
     members: list[dict[str, Any]] = []
@@ -183,6 +182,8 @@ def _member(row: Mapping[str, Any]) -> PgtMemberOut:
         person_id=row["person_id"],
         role=text_or_none(row.get("role")),
         parent_side=row["parent_side"],
+        open_sides=row["open_sides"],
+        parents_related=row["parents_related"],
         sex=text_or_none(row.get("sex")),
         affected=is_affected(row.get("clinical_status")),
         clinical_status=text_or_none(row.get("clinical_status")),

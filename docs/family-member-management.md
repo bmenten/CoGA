@@ -261,8 +261,10 @@ relationships:
 
 - A classic PED row holds only a father and a mother, and the editor allows at most two
   parents per child.
-- A `couple` relationship can record a partnership without children and consanguinity
-  context.
+- A `couple` relationship can record a partnership without children, and in its context that the partners
+  are related: *consanguineous*, or *related* (as in *related, first cousins*). They are drawn with a
+  double line, and the PGT calls read the embryos' parents as related
+  ([haplotype-segregation-analysis.md](haplotype-segregation-analysis.md), *An open pedigree*).
 - Divorce, adoption, twins, donor gametes, deceased symbols and proband arrows are not
   modelled.
 - A couple that spans generations is drawn without forcing both partners onto one row.

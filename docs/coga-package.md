@@ -91,7 +91,7 @@ member's status unset without a word. Information of your own goes under `extra`
 | `pregnancy_id` | a complete `monogenic_nipt` or `conventional_nipt` | the pregnancy the NIPT is of: the laboratory's ID, printable, no spaces, no `/` or `\`, not `.` or `..`, at most 64 characters. A package of any other analysis names none (below) | samplesheet |
 | `family` | complete | `family_id`; `purpose`, what the family is in CoGA for: `patient` (left out: a new family is one), `control`, `eqa` (external quality assessment) or `training`; `indications`, what the family is analysed for (below). Only a patient family counts in the recurrence of a variant among CoGA's families. The purpose is given to a new family; a package that gives an existing one another purpose is refused (`package_purpose_conflict`), as it is changed on the family page | samplesheet |
 | `members` | no | every member of the family, the pedigree (below) | pipeline and laboratory |
-| `couples` | no | each couple: `partners` (two members) and `context` (`reproductive`, `carrier screening`) | pipeline |
+| `couples` | no | each couple: `partners` (two members) and `context` (`reproductive`, `carrier screening`; `consanguineous` or `related` for partners who are related, which the PGT calls count) | pipeline |
 | `datasets` | no | what the import reads (below) | pipeline |
 | `pipeline_used_pedigree` | no | the datasets the pipeline computed with the pedigree or the members' sex (below) | pipeline |
 | `files` | complete | every file of the package: `path` (in the folder, with `/`), `size` in bytes, and optionally `sha256` or `md5` | pipeline |

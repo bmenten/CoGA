@@ -799,7 +799,10 @@ analysis at each of the family's indications, the object the family page reads i
     `sperm`: the sperm donor is unaffected). Null where it states nothing, and where the embryos have a
     parent recorded on that side, whose status counts instead (the owner's decision of 2026-12-22);
   - each member's role, sex, the person it is a sample of (`person_id`), whether it is the embryos'
-    father or mother (`parent_side`), and affected and carrier status for the indication, from which the disease haplotype is inferred (a
+    father or mother (`parent_side`), whether it may be a relative of the embryos' other parent too
+    (`open_sides`: one of its own parents is not recorded, or the embryos have one parent recorded and it is
+    that one's child), whether the embryos' parents are related (`parents_related`),
+    and affected and carrier status for the indication, from which the disease haplotype is inferred (a
     member the indication does not list is unknown, never read from `family_members`), and the
     disease haplotype(s) found at the ROI (side, homolog, kind) or that none was;
   - the members the disease haplotype is read from whose markers at the ROI, on the side where it is

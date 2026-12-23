@@ -121,8 +121,9 @@ describe('embryoClassificationsAt', () => {
       disease_haplotypes: PgtIndicationOut['disease_haplotypes'],
       undecided_sides: PgtEmbryoOut['undecided_sides'],
     ) =>
-      classify(analysis([embryo({ call: 'uninformative', undecided_sides })], { disease_haplotypes })).get('E1')
-        ?.noCallReason;
+      classify(
+        analysis([embryo({ call: 'uninformative', undecided_sides })], { inheritance_model: 'AR', disease_haplotypes }),
+      ).get('E1')?.noCallReason;
     expect(reason([maternal], ['paternal'])).toBe(
       "A disease haplotype was resolved at the ROI on the mother's side only, and a recessive call needs both parents', so no call can be made.",
     );
@@ -156,6 +157,8 @@ describe('embryoClassificationsAt', () => {
                   affected: parent.clinical_status === 'affected',
                   carrier_type: null,
                   parent_side,
+                  open_sides: [],
+                  parents_related: null,
                   ...parent,
                 },
               ]
@@ -163,7 +166,11 @@ describe('embryoClassificationsAt', () => {
         ),
       );
       return classify(
-        analysis([embryo({ call: 'uninformative', undecided_sides })], { disease_haplotypes, members }),
+        analysis([embryo({ call: 'uninformative', undecided_sides })], {
+          inheritance_model: 'XLR',
+          disease_haplotypes,
+          members,
+        }),
       ).get('E1')?.noCallReason;
     };
     const carrier = { clinical_status: 'unaffected', carrier_status: 'carrier' };
@@ -270,9 +277,74 @@ describe('embryoClassificationsAt', () => {
     expect(donorNotReadNote(null, { clear_donor: null })).toBeNull();
   });
 
+  describe('where the pedigree leaves open which parent a dominant disease came from', () => {
+    type Member = PgtIndicationOut['members'][number];
+    const member = (sample: string, stated: Partial<Member>): Member => ({
+      sample, person_id: sample, role: 'relative', parent_side: null, open_sides: [], parents_related: null,
+      sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, ...stated,
+    });
+    const reason = (
+      indication: Partial<PgtIndicationOut>,
+      side: 'paternal' | 'maternal',
+      sex: PgtEmbryoOut['sex'] = 'female',
+    ) =>
+      classify(analysis([embryo({ call: 'uninformative', undecided_sides: [side], sex })], indication)).get('E1')
+        ?.noCallReason;
+    const affected = { affected: true, clinical_status: 'affected' };
+    const unresolved = { disease_haplotype_resolved: false, disease_haplotypes: [] };
+    const father = member('FATHER', { parent_side: 'paternal', sex: 'male' });
+    const mother = member('MOTHER', { parent_side: 'maternal' });
+    const half = member('HALF', { ...affected, open_sides: ['paternal'] });
+    // Neither says anything of the disease.
+    const others = [member('CHILD', affected), member('SISTER', { open_sides: ['paternal'] })];
+
+    it('names the affected members whose other parent may be of that line, and what would tell', () => {
+      expect(reason({ ...unresolved, members: [father, mother, half, ...others] }, 'paternal')).toBe(
+        "The pedigree does not rule out that HALF may have the disease from the embryos' father or from that parent's family: the disease haplotype cannot be told, so no call can be made. Record the missing parent (where it is the embryos' father, import the phased genotypes again), or, if so, that the embryos' father is not a carrier.",
+      );
+      const carrier = member('AUNT', { open_sides: ['maternal'], carrier_status: 'carrier', carrier_type: 'obligate' });
+      const other = member('KID', { ...affected, open_sides: ['maternal'] });
+      // Of an affected mother it cannot be recorded that she is not a carrier.
+      expect(reason({ ...unresolved, members: [father, { ...mother, ...affected }, carrier, other] }, 'maternal')).toBe(
+        "The pedigree does not rule out that AUNT and KID may have the disease from the embryos' mother or from that parent's family: the disease haplotype cannot be told, so no call can be made. Record the missing parent (where it is the embryos' mother, import the phased genotypes again).",
+      );
+    });
+
+    it("asks for the status of the embryos' one recorded parent", () => {
+      expect(reason({ ...unresolved, members: [mother, half, ...others] }, 'paternal')).toBe(
+        "The embryos have no father recorded, and HALF may have the disease from that parent or from that parent's family: the disease haplotype cannot be told, so no call can be made. Record that the embryos' mother is affected or an obligate carrier, if so.",
+      );
+    });
+
+    it("says the embryos' parents are related, and whose status would bring the calls back", () => {
+      const related = [{ ...father, ...affected }, mother].map((parent) => ({ ...parent, parents_related: 'any' as const }));
+      const haplotype = { origin: 'paternal' as const, homolog: '0', kind: 'dominant' as const };
+      for (const inheritance_model of ['AD', 'XLD'] as const) {
+        expect(reason({ inheritance_model, disease_haplotypes: [haplotype], members: related }, 'maternal')).toBe(
+          "The pedigree relates the embryos' parents, so the mother may have the father's disease haplotype too, and CoGA calls no embryo without a haplotype known to carry the disease. Record that the mother is not a carrier, if so.",
+        );
+      }
+      // Of a parent recorded as a carrier it cannot be recorded that he is not.
+      const carrier = [{ ...father, carrier_status: 'carrier' as const, parents_related: 'any' as const }, mother];
+      expect(reason({ inheritance_model: 'AD', disease_haplotypes: [{ ...haplotype, origin: 'maternal' }], members: carrier }, 'paternal')).toMatch(
+        /without a haplotype known to carry the disease\.$/,
+      );
+      // X-linked recessive: the father's status brings the daughters' calls back.
+      const x = { inheritance_model: 'XLR' as const, disease_haplotypes: [{ origin: 'maternal' as const, homolog: '1', kind: 'x-linked' as const }] };
+      const unrecorded = [father, mother].map((parent) => ({ ...parent, parents_related: 'any' as const }));
+      expect(reason({ ...x, members: unrecorded }, 'paternal')).toBe(
+        "The pedigree relates the embryos' parents, and the recorded statuses do not say whether the father is affected: he may have the mother's disease haplotype, so no call can be made.",
+      );
+      expect(reason({ ...x, members: unrecorded }, 'paternal', 'unknown')).toMatch(/so no call can be made for a female embryo\.$/);
+      const onAutosomes = [father, mother].map((parent) => ({ ...parent, parents_related: 'autosomes' as const }));
+      expect(reason({ ...x, members: onAutosomes }, 'paternal')).toMatch(/^The recorded statuses do not say whether/);
+    });
+  });
+
   it('names the affected relatives whose sex an X-linked recessive disorder needs', () => {
     const child = {
-      sample: 'CHILD', person_id: 'CHILD', role: 'sibling', parent_side: null, sex: 'unknown', affected: true,
+      sample: 'CHILD', person_id: 'CHILD', role: 'sibling', parent_side: null, open_sides: [], parents_related: null,
+      sex: 'unknown', affected: true,
       clinical_status: 'affected', carrier_status: null, carrier_type: null,
     };
     const reason = (inheritance_model: 'AR' | 'XLR', sex: string) =>

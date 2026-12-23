@@ -47,11 +47,15 @@ import type {
   PgtEmbryoQcFindingOut,
   PgtEmbryoQcVerdictOut,
   PgtIndicationOut,
+  PgtMemberOut,
 } from './apiSchema.generated';
 
 type PgtParentSide = 'paternal' | 'maternal';
 import {
   everyHomologDiseased,
+  isDominant,
+  hasTheDisease,
+  dominantInformative,
   isRecordedClear,
   isRelativeOfUnknownSex,
   normalizeHaplotypeInheritance,
@@ -173,9 +177,27 @@ export const noCallReason = (
     if (unknownSex.length && normalizeHaplotypeInheritance(indication.inheritance_model) === 'x_linked_recessive') {
       return `The sex of an affected member is not recorded (${unknownSex.map(({ sample }) => sample).join(', ')}). An affected son and an affected daughter tell different things of an X-linked disease haplotype, so no call can be made. Record the sex and import the phased genotypes again.`;
     }
-    return 'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.';
+    return (
+      embryo.undecided_sides.map((side) => unseenHomologReason(side, indication.members)).join(' ') ||
+      'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.'
+    );
   }
   return embryo.undecided_sides.map((side) => undecidedSideReason(side, embryo, indication)).join(' ') || null;
+};
+
+/** Why a dominant disorder has no disease haplotype where the members who carry it may have it from the
+ * embryos' parent on this side, on a haplotype not seen in one of them, and what would tell. */
+const unseenHomologReason = (side: PgtParentSide, members: PgtMemberOut[]): string => {
+  const [open, other] = side === 'paternal' ? ['father', 'mother'] : ['mother', 'father'];
+  const names = joinWithAnd(
+    dominantInformative(members).filter((member) => member.open_sides.includes(side)).map(({ sample }) => sample),
+  );
+  const parents = members.filter((member) => member.parent_side === side);
+  if (!parents.length) {
+    return `The embryos have no ${open} recorded, and ${names} may have the disease from that parent or from that parent's family: the disease haplotype cannot be told, so no call can be made. Record that the embryos' ${other} is affected or an obligate carrier, if so.`;
+  }
+  const orClear = parents.some(hasTheDisease) ? '' : `, or, if so, that the embryos' ${open} is not a carrier`;
+  return `The pedigree does not rule out that ${names} may have the disease from the embryos' ${open} or from that parent's family: the disease haplotype cannot be told, so no call can be made. Record the missing parent (where it is the embryos' ${open}, import the phased genotypes again)${orClear}.`;
 };
 
 /** Why no embryo is called clear on a side the recorded statuses leave undecided
@@ -185,10 +207,17 @@ const undecidedSideReason = (
   { sex }: Pick<PgtEmbryoOut, 'sex'>,
   {
     disease_haplotypes: diseaseHaplotypes,
+    inheritance_model: inheritanceModel,
     clear_donor: clearDonor,
     members,
-  }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'clear_donor' | 'members'>,
+  }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'inheritance_model' | 'clear_donor' | 'members'>,
 ): string => {
+  if (isDominant(normalizeHaplotypeInheritance(inheritanceModel))) {
+    const [open, other] = side === 'paternal' ? ['father', 'mother'] : ['mother', 'father'];
+    const recorded = members.some((member) => member.parent_side === side && hasTheDisease(member));
+    const remedy = recorded ? '' : ` Record that the ${open} is not a carrier, if so.`;
+    return `The pedigree relates the embryos' parents, so the ${open} may have the ${other}'s disease haplotype too, and CoGA calls no embryo without a haplotype known to carry the disease.${remedy}`;
+  }
   if (diseaseHaplotypes.some(({ kind }) => kind.startsWith('recessive-'))) {
     const other = side === 'paternal' ? 'maternal' : 'paternal';
     return `A disease haplotype was resolved at the ROI on ${parent(other)} side only, and a recessive call needs both parents', so no call can be made.`;
@@ -207,11 +236,14 @@ const undecidedSideReason = (
   if (everyHomologDiseased(members, 'x_linked_recessive', side)) {
     return `A father recorded for the embryos is affected or a carrier, and his X could not be told at the ROI from the haplotypes read there, ${noCall}`;
   }
-  if (!isRecordedClear(withClearDonor(members, clearDonor), side)) {
+  if (!isRecordedClear(withClearDonor(members, clearDonor), 'x_linked_recessive', side)) {
     if (!members.some((member) => member.parent_side === side)) {
       return side === 'paternal'
         ? `The embryos have no father recorded, and an affected member may be him or have his X, ${noCall} Record him, or state on the indication that the sperm donor is unaffected.`
         : `The embryos have no mother recorded, and nothing rules out that she carries the disease, ${noCall} Record her, or state on the indication that the egg donor is not a carrier.`;
+    }
+    if (side === 'paternal' && members.some((member) => member.parents_related === 'any')) {
+      return `The pedigree relates the embryos' parents, and the recorded statuses do not say whether the father is affected: he may have the mother's disease haplotype, ${noCall}`;
     }
     return side === 'paternal'
       ? `The recorded statuses do not say whether the embryos' father is affected, and an affected relative may have his X, ${noCall}`

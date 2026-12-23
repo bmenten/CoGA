@@ -659,19 +659,10 @@ def _package_members(bundle: FamilyPackageBundle) -> list[dict[str, Any]]:
 
 def _package_relationships(bundle: FamilyPackageBundle, members: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The package's links between its ``members``: those its pedigree makes, and the couples and
-    parents its manifest names besides, each once."""
-    relationships = ped_service._relationships_from_members(members)
-    seen_relationships = {
-        ped_service._relationship_key(
-            relationship["relationship_type"],
-            relationship["sample_id_a"],
-            relationship["sample_id_b"],
-            relationship.get("role_a"),
-            relationship.get("role_b"),
-        )
-        for relationship in relationships
-    }
-    for relationship in _manifest_relationships(bundle.manifest):
+    parents its manifest names besides, each once, with what the manifest says of it (a couple's
+    context)."""
+    links: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+    for relationship in [*ped_service._relationships_from_members(members), *_manifest_relationships(bundle.manifest)]:
         key = ped_service._relationship_key(
             relationship["relationship_type"],
             relationship["sample_id_a"],
@@ -679,7 +670,5 @@ def _package_relationships(bundle: FamilyPackageBundle, members: list[dict[str, 
             relationship.get("role_a"),
             relationship.get("role_b"),
         )
-        if key not in seen_relationships:
-            seen_relationships.add(key)
-            relationships.append(relationship)
-    return relationships
+        links.setdefault(key, {**relationship, "metadata": {}})["metadata"].update(relationship["metadata"])
+    return list(links.values())

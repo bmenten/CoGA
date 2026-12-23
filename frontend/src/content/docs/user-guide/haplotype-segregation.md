@@ -108,6 +108,21 @@ A parent recorded as affected changes what an embryo's homologs mean:
 - **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
   embryo that has her other X reads *Uninformative*.
 
+Under a dominant model, X-linked or not, the pedigree must tell which parent the disease comes from:
+
+- **An affected child or cousin recorded with one parent**: the disease may come from the parent who is not
+  recorded. Where that leaves open which parent of the embryos it comes from, every embryo reads
+  *Uninformative*. Record the missing parent (and, where that is one of the embryos' parents, import the
+  phased genotypes again), or on the indication that the embryos' other parent is *not a carrier*, if so.
+- **Embryos with one recorded parent**: that parent's affected children may have the disease from the other
+  one. Record the known parent as *affected* or an *obligate carrier*, if so.
+- **Related parents**: both may have the disease haplotype. An embryo that has it reads *Affected / at
+  risk*, and every other one *Uninformative* until the other parent is recorded as *not a carrier*;
+  *unaffected* is not enough. Under X-linked recessive, with related parents, no daughter is called clear or
+  a carrier until the father is recorded as *affected* or *unaffected*, unless his X is itself read as a
+  disease haplotype. Record that the parents are related as their **Couple context** (see
+  [Family members](#family-members)), or by their common ancestor.
+
 Under X-linked recessive an affected female may be a carrier with symptoms:
 
 - **The mother's disease haplotype read from affected females only**, as from the daughter of an affected

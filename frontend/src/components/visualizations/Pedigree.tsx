@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as d3 from 'd3';
 import { countOf } from '../../lib/countOf';
+import { marksRelated } from '../../lib/coupleContext';
 import type { PedRow } from '../../lib/pedigree';
 import { isAffectedMember, isCarrierStatus } from '../../lib/familyMembers';
 import { tissueLabel } from '../../lib/sampleTissue';
@@ -52,17 +53,6 @@ const QC_MARKS: Record<
 };
 
 const QC_RING_OFFSET = 4;
-
-const isConsanguineous = (
-  metadata?: Record<string, unknown> | null
-): boolean => {
-  if (!metadata) return false;
-  if (metadata.consanguineous === true) return true;
-  const context = String(
-    metadata.context || metadata.relationship || ''
-  ).toLowerCase();
-  return context.includes('consanguin') || context.includes('related');
-};
 
 const isAffectedRow = (row: PedRow, member?: PedigreeMember): boolean =>
   isAffectedPhenotype(row.phen) || (member !== undefined && isAffectedMember(member));
@@ -117,7 +107,7 @@ const describePedigree = (
     const left = layout.positions.get(edge.left);
     const right = layout.positions.get(edge.right);
     return (
-      !!left && !!right && left.generation === right.generation && isConsanguineous(edge.metadata)
+      !!left && !!right && left.generation === right.generation && marksRelated(edge.metadata?.context)
     );
   }).length;
 
@@ -224,7 +214,7 @@ const Pedigree: React.FC<Props> = ({
       const left = layout.positions.get(edge.left);
       const right = layout.positions.get(edge.right);
       if (!left || !right) return;
-      const relatedPartners = isConsanguineous(edge.metadata);
+      const relatedPartners = marksRelated(edge.metadata?.context);
       if (left.generation === right.generation) {
         const yOffsets = relatedPartners ? [-3, 3] : [0];
         yOffsets.forEach((offset) => {

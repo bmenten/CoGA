@@ -592,8 +592,9 @@ def _relationships_from_members(
     members: list[dict[str, Any]],
     explicit_couples: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    relationships: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str, str, str]] = set()
+    """The links the members' parents make and the couples named besides, each once. A couple of two
+    parents keeps what is named of it, such as the context that marks the two as related."""
+    links: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
 
     def add_relationship(
         relationship_type: str,
@@ -606,10 +607,8 @@ def _relationships_from_members(
         metadata: dict[str, Any] | None = None,
     ) -> None:
         key = _relationship_key(relationship_type, sample_id_a, sample_id_b, role_a, role_b)
-        if key in seen:
-            return
-        seen.add(key)
-        relationships.append(
+        link = links.setdefault(
+            key,
             {
                 "relationship_type": relationship_type,
                 "sample_id_a": key[1],
@@ -617,9 +616,10 @@ def _relationships_from_members(
                 "role_a": role_a,
                 "role_b": role_b,
                 "source": source,
-                "metadata": metadata or {},
-            }
+                "metadata": {},
+            },
         )
+        link["metadata"].update(metadata or {})
 
     for member in members:
         child_id = member["sample_id"]
@@ -668,7 +668,7 @@ def _relationships_from_members(
             source=couple.get("source") or "manual",
             metadata=metadata,
         )
-    return relationships
+    return list(links.values())
 
 
 async def _record_family_structure_version(

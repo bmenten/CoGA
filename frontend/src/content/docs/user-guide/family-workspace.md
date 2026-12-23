@@ -131,6 +131,8 @@ this same table:
    link a person with three samples one pair at a time.
 2. Or click a sample name to open **Family member details**: the same fields, the sample ID and
    the HPO terms. A change there shows in the table at once.
+   For a member with a partner it also has the **Couple context**: write *consanguineous* there for
+   parents who are related. The pedigree then draws them with a double line, and the PGT calls count it.
 3. Press **Save changes**. Everything goes in one change of the family's structure, with one
    entry on its clinical audit trail. **Discard** drops the changes.
 
