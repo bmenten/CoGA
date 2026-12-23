@@ -10,6 +10,7 @@ import { useProjectSummaries } from '../../lib/reference';
 import { routePath } from '../../lib/routePath';
 import QueryFailure from '../../components/QueryFailure';
 import { formatUtcMinute } from '../../lib/format';
+import NewPathogenicVariants from './NewPathogenicVariants';
 
 /** Each ALT's ClinVar value, with the release it is of: "Likely pathogenic ★☆☆☆ (2026-11-22)". */
 const describeValues = (values: ClinvarCogaOut[]): string =>
@@ -25,7 +26,8 @@ const describeValues = (values: ClinvarCogaOut[]): string =>
 /**
  * The re-analysis signal after sign-out (the ClinVar design's phase 3, the owner's decision B10):
  * a project's signed analyses one of whose small variants CoGA's current ClinVar release
- * classifies otherwise than its signed version saw. Read only: a signed version never changes,
+ * classifies otherwise than its signed version saw, and below them the variants nobody reviewed
+ * that ClinVar classifies pathogenic since (NewPathogenicVariants). Read only: a signed version never changes,
  * and a re-analysis is a new one; who follows the list up, and how, is the laboratory's
  * procedure. No mail goes out.
  */
@@ -52,9 +54,10 @@ const ClinvarReanalysisPage: React.FC = () => {
             <h2 className="catalog-card-title">ClinVar reclassifications since sign-out</h2>
             <p className="catalog-card-copy">
               The signed analyses of a project with a reported or classified small variant that CoGA’s current
-              ClinVar release classifies otherwise than its signed version saw. CoGA changes nothing of a signed
-              analysis; follow the list up as the laboratory’s procedure says. A new review status or other stars
-              of the same classification is not listed.
+              ClinVar release classifies otherwise than its signed version saw, and those with a variant nobody
+              reviewed that became pathogenic in ClinVar since. CoGA changes nothing of a signed analysis; follow the
+              lists up as the laboratory’s procedure says. A new review status or other stars of the same
+              classification is not listed.
             </p>
           </div>
         </div>
@@ -134,6 +137,7 @@ const ClinvarReanalysisPage: React.FC = () => {
           ) : null}
         </section>
       ) : null}
+      {projectId ? <NewPathogenicVariants projectId={projectId} /> : null}
     </div>
   );
 };

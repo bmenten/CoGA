@@ -61,6 +61,10 @@ def _signed(analysis: str | None, reported: list[dict[str, Any]], drifted: list[
         "version": 2,
         "signed_out_at": SIGNED_AT,
         "content_hash": "ab" * 32,
+        "family_metadata": {"analyses": ["long_read_wgs", "short_read_wgs"]},
+        "clinvar_release": None,
+        "members": {"members": []},
+        "gene_panels": {"applied": []},
         "analysis": analysis,
         "assembly": "GRCh38",
         "reported_variants": reported,
@@ -97,7 +101,7 @@ def _review(
 
 
 class _Session:
-    """Postgres as the list reads it: the project's existence, its signed analyses, their reviews, their family's metadata."""
+    """Postgres as the list reads it: the project's existence, its signed analyses, their reviews."""
 
     def __init__(self, *, known: bool = True, signed: list[dict[str, Any]], reviews: list[dict[str, Any]]) -> None:
         self.known, self.signed, self.reviews = known, signed, reviews
@@ -106,8 +110,6 @@ class _Session:
         sql = str(statement)
         if "FROM projects" in sql:
             return SimpleNamespace(scalar_one=lambda: self.known)
-        if "FROM families" in sql:
-            return SimpleNamespace(all=lambda: [(FAMILY, {"analyses": ["long_read_wgs", "short_read_wgs"]})])
         rows = self.signed if "FROM report_signouts" in sql else self.reviews
         if "FROM small_variant_reviews r" in sql and "s.acmg_evidence_snapshot IS NOT NULL" in sql:
             # Semi-join: keep every review of a (family_uuid, variant_id) that has at least one

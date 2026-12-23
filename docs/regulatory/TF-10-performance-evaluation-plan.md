@@ -354,6 +354,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     allele the release does not hold has no ClinVar. The NIPT diagnostic candidates and triage then
     differ from the R NIPT-M v0.7.3 pipeline's, which reads the annotation, where the release does:
     validated again against it (the owner's decisions B11 and B13; QA's V4 sets the scope).
+  - The two lists after sign-out: the reviewed variants ClinVar reclassified since, and the
+    variants nobody reviewed that became (likely) pathogenic since (two stars or more, in an
+    affected member, within the signed gene panels), with those outside the panels counted and
+    the carriers of one recessive variant apart (the owner's decisions B10 and of 2026-12-22).
 - **Application logic**
   - Monogenic NIPT:
     - **The model:** one fetal fraction; paternally allowed fetal states; the R NIPT-M v0.7.3

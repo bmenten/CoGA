@@ -11,9 +11,10 @@ The table is created by the first load of its assembly.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from types import MappingProxyType
 from typing import Any
 
 from ..core.clickhouse import execute_clickhouse, insert_clickhouse
@@ -22,6 +23,8 @@ from .clickhouse_variant_ids import _require_clickhouse_identifier, _small_table
 from .clinvar_vcf import CLINVAR_ROW_COLUMNS, ClinvarRow
 
 _SUFFIX = "clinvar"
+# What an assembly's first release reads of the release before it (``insert_clinvar_rows``).
+_NO_RELEASE_BEFORE: Mapping[int, date] = MappingProxyType({})
 
 
 def clinvar_table(assembly_name: str) -> str:
@@ -45,7 +48,8 @@ async def ensure_clinvar_table(assembly_name: str) -> None:
             `review_status` LowCardinality(String),
             `conditions` Array(String),
             `genes` Array(String),
-            `included_only` Bool
+            `included_only` Bool,
+            `pathogenic_since` Nullable(Date)
         )
         ENGINE = MergeTree
         PARTITION BY release
@@ -54,11 +58,30 @@ async def ensure_clinvar_table(assembly_name: str) -> None:
     )
 
 
-async def insert_clinvar_rows(assembly_name: str, release: date, rows: Sequence[ClinvarRow]) -> None:
+async def insert_clinvar_rows(
+    assembly_name: str,
+    release: date,
+    rows: Sequence[ClinvarRow],
+    pathogenic_since: Mapping[int, date] = _NO_RELEASE_BEFORE,
+) -> None:
+    """Write ``rows`` into the release's partition, each (likely) pathogenic allele with the
+    release since which it is one: its own in ``pathogenic_since``, which is the release before
+    this one's (``clinvar_pathogenic_since``), else this release."""
     await insert_clickhouse(
         f"INSERT INTO {clinvar_table(assembly_name)} ({', '.join(CLINVAR_ROW_COLUMNS)}) VALUES",
-        [row.values(release) for row in rows],
+        [row.values(release, pathogenic_since) for row in rows],
     )
+
+
+async def clinvar_pathogenic_since(assembly_name: str, release: date) -> dict[int, date]:
+    """Each allele the release classifies (likely) pathogenic, by key, with the first of the
+    releases CoGA loaded one after the other that have all done so."""
+    rows = await execute_clickhouse(
+        f"SELECT allele_key, pathogenic_since FROM {clinvar_table(assembly_name)} "
+        "WHERE release = %(release)s AND pathogenic_since IS NOT NULL",
+        {"release": release},
+    )
+    return {int(key): since for key, since in rows or []}
 
 
 async def count_clinvar_rows(assembly_name: str, release: date) -> int:
@@ -96,11 +119,15 @@ class ClinvarStoredAllele:
     # A conflicting record's classifications with their submitters (CLNSIGCONF), as ClinVar
     # writes them: ("Pathogenic(3)", "Uncertain_significance(2)"); none for any other record.
     conflicting: tuple[str, ...]
+    genes: tuple[str, ...]
+    # The release since which every release CoGA loaded classifies the allele (likely)
+    # pathogenic; None for an allele this release does not.
+    pathogenic_since: date | None
 
 
 _ALLELE_COLUMNS = (
     "allele_key, variantId, classification, classification_terms, review_status, variation_id, "
-    "included_only, conditions, conflicting"
+    "included_only, conditions, conflicting, genes, pathogenic_since"
 )
 
 
@@ -116,6 +143,8 @@ def _alleles(rows: Iterable[Sequence[Any]] | None) -> dict[int, ClinvarStoredAll
             conditions=tuple(conditions),
             # CLNSIGCONF lists them with "|", as stored (``clinvar_vcf``).
             conflicting=tuple(term for term in str(conflicting).split("|") if term),
+            genes=tuple(genes),
+            pathogenic_since=pathogenic_since,
         )
         for (
             key,
@@ -127,6 +156,8 @@ def _alleles(rows: Iterable[Sequence[Any]] | None) -> dict[int, ClinvarStoredAll
             included_only,
             conditions,
             conflicting,
+            genes,
+            pathogenic_since,
         ) in rows
         or []
     }

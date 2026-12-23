@@ -1,6 +1,7 @@
 """The ClinVar re-analysis list's two reads, on real Postgres: of a family signed in two
 versions of each of two analysis types only the latest version of each analysis is read, with
-the snapshot paths the list uses (assembly, reported variants, the drift section's entries);
+the snapshot paths the list uses (assembly, reported variants, the drift section's entries, the
+ClinVar release, the members, the gene panels);
 and the reviews are read with the family's analyses once. The sign-outs are written straight
 into ``report_signouts`` with synthetic snapshots; the release lookup is not involved. Skipped
 unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
@@ -27,6 +28,7 @@ def test_the_latest_version_of_each_analysis_is_read_with_the_paths_the_list_use
 
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import clinvar_reanalysis as reanalysis
+    from backend.app.services.signed_analyses import classified_variant_reviews, latest_signed_analyses
 
     tag = uuid4().hex[:12]
     label = f"reanalysis-read-{tag}"
@@ -73,6 +75,9 @@ def test_the_latest_version_of_each_analysis_is_read_with_the_paths_the_list_use
                         if drifted is None
                         else [drift_entry(variant_id, clinvar_coga_to=[drifted])]
                     },
+                    "reference_data": {"clinvar_coga": None},
+                    "members": {"members": []},
+                    "gene_panels": {"applied": []},
                     "padding": ["not read by the list"] * 50,
                 }
                 await s.execute(
@@ -96,8 +101,9 @@ def test_the_latest_version_of_each_analysis_is_read_with_the_paths_the_list_use
             await s.commit()
 
         async with sm() as s:
-            signed = await reanalysis._latest_signed(s, project)
-            classified = await reanalysis._classified(s, signed)
+            signed = await latest_signed_analyses(s, project)
+            reviews = await classified_variant_reviews(s, signed)
+        classified = [frozen for item in signed for frozen in reanalysis._classified(item, reviews[item.key])]
 
         by_analysis = {item.analysis: item for item in signed}
         assert sorted(by_analysis) == ["snv", "sv"]

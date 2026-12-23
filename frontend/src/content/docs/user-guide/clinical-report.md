@@ -145,6 +145,12 @@ reported variant, or one the analysis classified and did not report. Another rev
 stars of the same classification is not listed. Each line links to its signed version. The list
 changes nothing of the analysis; follow it up as the laboratory's procedure says.
 
+Below it, **Newly pathogenic, not reviewed** lists the variants nobody reported or classified that
+became pathogenic or likely pathogenic in ClinVar (two stars or more) since the analysis was signed, and
+that an affected member carries. Carriers of one recessive variant are listed apart, and variants outside
+the gene panels the analysis was signed with are only counted. Open the gene to see and classify the
+variant; a classified variant leaves the list.
+
 **A family of several analyses.** A family that holds more than one analysis (the monogenic and the
 conventional NIPT of each pregnancy of one woman, or short-read and then long-read WGS) signs each out
 on its own.

@@ -419,7 +419,15 @@ A variant is on the list if the assembly's current release gives an ALT another 
 
 The list only reads: CoGA changes nothing of the analysis, and a re-analysis is a new sign-out. Who follows up the list and how is decided by the laboratory procedure; no mail goes out. A project outside the user's gets the same `404` as an unknown project. In the app the list is under **ClinVar reclassifications** in the main menu (`/clinvar-reanalysis?project=<id>`), each item with a link to its signed version.
 
-**Where in the code:** `backend/app/services/clinvar_reanalysis.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ClinvarReanalysisPage.tsx`.
+The same page shows below it the variants nobody reviewed (**Newly pathogenic, not reviewed**; `GET /api/projects/{project_id}/clinvar-new-pathogenic`; the owner's decision of 2026-12-22). An allele is on that list if:
+
+- the current release calls it (likely) pathogenic with at least two stars, and only since a release after the one the version was signed with (`pathogenic_since`, chapter 15);
+- an affected member of the signed record carries it, in a callset of the analysis that is not imputed. If no member is affected, every member counts;
+- the record does not report the variant and the analysis's review does not classify it. Whoever classifies it, also after the sign-out, takes it off the list.
+
+If the gene lies outside the gene panels the version froze, CoGA only counts the allele, per analysis. Without a frozen panel, or if CoGA no longer has a panel version, every gene counts. Carriers of one heterozygous variant in a gene known for recessive disease only are listed apart (`recessive_carrier`); a second variant nobody reviewed is not looked for. A filter the call failed is named and not applied.
+
+**Where in the code:** `backend/app/services/clinvar_reanalysis.py`, `clinvar_new_pathogenic.py` and `signed_analyses.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ClinvarReanalysisPage.tsx`.
 
 ### Does the report page show the signed report?
 
@@ -562,6 +570,7 @@ This chain is the technical implementation of the traceability requirement under
 | `backend/app/services/integrity_anchor_service.py` | Signed anchors and their check |
 | `backend/app/services/classification_drift_service.py` | Drift |
 | `backend/app/services/clinvar_reanalysis.py` | The ClinVar reclassifications after sign-out |
+| `backend/app/services/clinvar_new_pathogenic.py` | The variants that became pathogenic since the sign-out and nobody reviewed |
 | `backend/app/services/structural_variant_evidence.py` | The evidence of a CNV classification and its drift |
 | `backend/app/services/annotation_manifest_service.py` | The annotation and reference manifest |
 | `backend/app/services/clickhouse_integrity_monitor.py` | Monitoring of the variant store |

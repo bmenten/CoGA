@@ -70,6 +70,7 @@ from .clinvar_download import (
     newest_clinvar_file,
 )
 from .clinvar_release_store import (
+    clinvar_pathogenic_since,
     count_clinvar_rows,
     drop_clinvar_release,
     ensure_clinvar_table,
@@ -397,13 +398,19 @@ def _row_batches(path: Path, reader: ClinvarFileReader) -> Iterator[list[Clinvar
 
 
 async def _store(
-    assembly_name: str, release: date, path: Path, reader: ClinvarFileReader, progress: _Progress
+    assembly_name: str,
+    release: date,
+    path: Path,
+    reader: ClinvarFileReader,
+    current: ClinvarRelease | None,
+    progress: _Progress,
 ) -> int:
     """Read the file into the release's partition, one batch at a time; the rows stored."""
+    pathogenic_since = await clinvar_pathogenic_since(assembly_name, current.release) if current is not None else {}
     batches = _row_batches(path, reader)
     stored = 0
     while (batch := await asyncio.to_thread(next, batches, None)) is not None:
-        await insert_clinvar_rows(assembly_name, release, batch)
+        await insert_clinvar_rows(assembly_name, release, batch, pathogenic_since)
         stored += len(batch)
         await progress.records(reader, stored)
     await progress.records(reader, stored, now=True)
@@ -526,7 +533,7 @@ async def _store_and_release(
     assembly = job["assembly_name"]
     reader = ClinvarFileReader(assembly_name=assembly, release=file.release, file_name=file.file_name)
     try:
-        stored = await _store(assembly, file.release, downloaded.path, reader, progress)
+        stored = await _store(assembly, file.release, downloaded.path, reader, current, progress)
         await _check_release(assembly, file, stored, current)
         # Released only while the job is still this worker's, and its requester still an active
         # administrator: the load ran for minutes.

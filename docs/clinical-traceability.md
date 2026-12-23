@@ -1404,6 +1404,7 @@ submitted and evaluates none.
 | `GET /sign-out-queue` | the analyses submitted for sign-out in the caller's projects, sent back or not |
 | `GET /report-codes/{code}` | the family and version of the signed record a report code names (*The report code*) |
 | `GET /projects/{project_id}/clinvar-reanalysis` | the project's signed analyses with a small variant CoGA's current ClinVar release classifies otherwise than the signed version saw (*ClinVar reclassifications since sign-out*) |
+| `GET /projects/{project_id}/clinvar-new-pathogenic` | the project's signed analyses with an allele ClinVar classifies (likely) pathogenic since their sign-out, carried and not reviewed (*Newly pathogenic, not reviewed*) |
 
 ### The report code
 
@@ -1484,6 +1485,38 @@ sign-out. Who follows the list up, and how, is the laboratory's procedure; no ma
 project outside the caller's answers 404, as an unknown one does. In the interface it is
 *ClinVar reclassifications* in the main menu (`/clinvar-reanalysis?project=<id>`), each item
 linked to its signed version.
+
+### Newly pathogenic, not reviewed
+
+The list above follows the variants an analysis reviewed. A variant nobody reviewed, because
+ClinVar said nothing of it then, is found by
+`GET /projects/{project_id}/clinvar-new-pathogenic` (`services/clinvar_new_pathogenic.py`; the
+owner's decision of 2026-12-22). It reads the same signed analyses, each in its latest signed
+version (`services/signed_analyses.py`), and lists an allele for one when:
+
+- the assembly's current ClinVar release classifies it (likely) pathogenic with at least two
+  stars, and has done so only since a release newer than the one the version was signed with. CoGA
+  stores with each allele the release since which every release it loaded classifies it so
+  (`pathogenic_since`, [database.md](database.md)). A version signed without a ClinVar release saw
+  none, so every such allele is new to it. An allele that was pathogenic already at the sign-out and
+  only gained stars since is not listed;
+- the analysis's own callsets hold it, imputed ones left out, and an affected member of the signed
+  record carries that ALT; any member, where none is affected (a carrier screening);
+- the record does not report the variant and the review the analysis reads holds no
+  classification of it, whichever way a callset writes the variant. Classifying it, also after the
+  sign-out, takes it off the list.
+
+An allele in a gene (ClinVar's, else the annotation's) of the gene panels the version froze is an
+item. The others are only counted, per analysis (`off_panel`). Every gene counts for a version
+signed without a panel, and for one of whose panel versions CoGA holds no longer
+(`gene_panel_versions`). Each item names the family, the analysis, the signed version with its
+report code and ClinVar release, the variant, its genes, its carriers with their genotypes, the
+filters its call failed, its ClinVar now and since which release it is pathogenic.
+
+`recessive_carrier` marks an item whose carriers hold one heterozygous copy in genes curated for
+autosomal recessive disease only (GenCC, ClinGen), with no other item and no reviewed variant of
+the analysis in the gene; the page lists them apart. A second variant nobody reviewed is not
+looked for. The list is read only and follows the same procedure as the one above.
 
 ## The report page and the signed record
 

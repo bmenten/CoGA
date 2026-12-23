@@ -375,6 +375,20 @@ and analysis, the signed version with its date and report code (linked to the si
 variant, whether it was reported, its class, and the ClinVar value as signed and now. The page names
 the release it read; with no release loaded, nothing is listed.
 
+Below it, **Newly pathogenic, not reviewed** lists the variants of the signed analyses that nobody
+reported or classified, and that ClinVar classifies as pathogenic or likely pathogenic, with two stars
+or more, only since a release newer than the one the analysis was signed with:
+
+- An affected member must carry the variant; any member, where none is affected.
+- Imputed variants are left out. A filter the call failed is named beside the variant.
+- Variants in genes outside the gene panels the analysis was signed with are only counted, per
+  analysis. Without a signed panel, or when a panel version is no longer in CoGA, every gene counts.
+- A carrier of one heterozygous variant in a gene known for recessive disease only is listed apart, as
+  long as no other variant of the gene is on the list or reviewed in the analysis.
+
+The gene opens the family's small variants in it. A variant you classify there leaves the list, also
+when you do so after the sign-out.
+
 The list changes nothing: a signed version stays as it was signed, and a re-analysis is a new
 sign-out. Who follows the list up, and how, is the laboratory's procedure; CoGA sends no mail.
 

@@ -1,6 +1,8 @@
 // The re-analysis signal after sign-out (B10): a project's signed analyses with a small variant
 // CoGA's current ClinVar release classifies otherwise than its signed version saw, each linked
-// to that signed version. Read only, and never shown empty for a request that failed.
+// to that signed version; and the variants nobody reviewed that ClinVar classifies pathogenic since,
+// the recessive carriers and those outside the signed panels apart. Read only, and never shown empty
+// for a request that failed.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -47,10 +49,35 @@ const LIST = {
   ],
 };
 
-const respond = (list: unknown) =>
+const NEW_PATHOGENIC = {
+  project_id: 'p-1',
+  releases: { GRCh38: '2026-11-22' },
+  items: [
+    {
+      family_id: 'FAM 1',
+      analysis: 'long_read_wgs',
+      version: 2,
+      signed_out_at: '2026-11-16T09:00:00Z',
+      report_code: '7KQM2X-2-4PHT',
+      variant_id: '1-300-G-A',
+      genes: ['SYNG1'],
+      carriers: [{ sample_id: 'PROBAND', genotype: '0/1' }],
+      failed_filters: [] as string[],
+      clinvar_release_signed: '2026-11-15' as string | null,
+      clinvar_coga: value('Pathogenic', '2026-11-22', 2),
+      pathogenic_since: '2026-11-22',
+      recessive_carrier: false,
+    },
+  ],
+  off_panel: [] as { family_id: string; analysis: string | null; version: number; alleles: number }[],
+};
+const NONE_NEW = { ...NEW_PATHOGENIC, items: [] };
+
+const respond = (list: unknown, newPathogenic: unknown = NONE_NEW) =>
   apiMock.get.mockImplementation(async (path: string) => {
     if (path === '/projects/summaries') return { data: PROJECTS };
     if (path === '/projects/p-1/clinvar-reanalysis') return { data: list };
+    if (path === '/projects/p-1/clinvar-new-pathogenic') return { data: newPathogenic };
     throw new Error(`unexpected ${path}`);
   });
 
@@ -117,9 +144,55 @@ describe('ClinvarReanalysisPage', () => {
     });
     renderAt('/clinvar-reanalysis?project=p-1');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not load the ClinVar reclassifications — this is not an empty result.',
-    );
+    expect(await screen.findByText(/Could not load the ClinVar reclassifications — this is not an empty result/)).toBeInTheDocument();
+    expect(await screen.findByText(/Could not load the newly pathogenic variants — this is not an empty result/)).toBeInTheDocument();
     expect(screen.queryByText(/No signed analysis/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/None in the signed analyses/)).not.toBeInTheDocument();
+  });
+
+  it('lists the variants nobody reviewed that became pathogenic, each linked to the variants of its gene', async () => {
+    respond(LIST, NEW_PATHOGENIC);
+    renderAt('/clinvar-reanalysis?project=p-1');
+
+    const row = within(await screen.findByRole('table', { name: 'Newly pathogenic variants' })).getAllByRole('row')[1];
+    expect(row).toHaveTextContent('FAM 1 (Long-read WGS)');
+    expect(row).toHaveTextContent('Version 2, 2026-11-16 09:00 UTC · 7KQM2X-2-4PHT');
+    expect(row).toHaveTextContent('1-300-G-ASYNG1PROBAND 0/1Pathogenic ★★☆☆2026-11-22 (signed with 2026-11-15)');
+    expect(row).not.toHaveTextContent('Filter');
+    expect(within(row).getByRole('link', { name: 'SYNG1' })).toHaveAttribute(
+      'href',
+      '/families/FAM%201/small-variants?gene=SYNG1&project_id=p-1&analysis=long_read_wgs',
+    );
+    expect(screen.queryByRole('table', { name: 'Carriers of one recessive variant' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Outside the signed gene panels' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the recessive carriers and those outside the signed panels apart', async () => {
+    const [item] = NEW_PATHOGENIC.items;
+    respond(LIST, {
+      ...NEW_PATHOGENIC,
+      items: [
+        { ...item, analysis: null, failed_filters: ['LowQual'], clinvar_release_signed: null, recessive_carrier: true },
+      ],
+      off_panel: [{ family_id: 'FAM2', analysis: null, version: 1, alleles: 3 }],
+    });
+    renderAt('/clinvar-reanalysis?project=p-1');
+
+    const row = within(await screen.findByRole('table', { name: 'Carriers of one recessive variant' })).getAllByRole('row')[1];
+    expect(row).toHaveTextContent('⚠ Filter: LowQual');
+    expect(row).toHaveTextContent('2026-11-22 (signed with no ClinVar release)');
+    expect(screen.getByText('None but the recessive carriers below.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Newly pathogenic variants' })).not.toBeInTheDocument();
+    const outside = within(screen.getByRole('table', { name: 'Outside the signed gene panels' })).getAllByRole('row')[1];
+    expect(outside).toHaveTextContent('FAM2Version 13');
+  });
+
+  it('says so when no variant became pathogenic', async () => {
+    respond(LIST);
+    renderAt('/clinvar-reanalysis?project=p-1');
+
+    expect(
+      await screen.findByText('None in the signed analyses of this project, within the gene panels they were signed with.'),
+    ).toBeInTheDocument();
   });
 });

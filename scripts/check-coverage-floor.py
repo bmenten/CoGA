@@ -396,6 +396,10 @@ COMBINED_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the signed analyses CoGA's current ClinVar release classifies
     # otherwise, per project)
     "backend/app/services/clinvar_reanalysis.py": 97.0,
+    # (100.0 measured locally: the alleles that became pathogenic since the sign-out, whose stored
+    # calls the smoke job's real ClickHouse reads)
+    "backend/app/services/clinvar_new_pathogenic.py": 97.0,
+    "backend/app/services/signed_analyses.py": 97.0,
     "backend/app/services/clinvar_release_store.py": 97.0,
     "backend/app/services/family_package_dataset_job.py": 83.0,
     "backend/app/services/family_package_datasets.py": 83.0,

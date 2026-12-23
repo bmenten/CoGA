@@ -285,6 +285,8 @@ class _World:
     ) -> None:
         self.recorded = list(recorded or [])
         self.partitions = dict(partitions or {})
+        # What each batch is stored with of the release before it, and which release that is.
+        self.pathogenic_since: list[dict[int, date]] = []
         self.dropped: list[date] = []
         self.released: list[tuple[date, int]] = []
         self.updates: list[tuple[str, dict[str, Any]]] = []
@@ -306,6 +308,7 @@ class _World:
         monkeypatch.setattr(jobs, "_requester_refusal", self._refusal)
         monkeypatch.setattr(jobs, "_release", self._release)
         monkeypatch.setattr(jobs, "ensure_clinvar_table", self._ensure)
+        monkeypatch.setattr(jobs, "clinvar_pathogenic_since", self._pathogenic_since)
         monkeypatch.setattr(jobs, "insert_clinvar_rows", self._insert)
         monkeypatch.setattr(jobs, "count_clinvar_rows", self._count)
         monkeypatch.setattr(jobs, "stored_clinvar_releases", self._stored)
@@ -331,7 +334,11 @@ class _World:
     async def _ensure(self, _assembly: str) -> None:
         return None
 
-    async def _insert(self, _assembly: str, release: date, rows: list[Any]) -> None:
+    async def _pathogenic_since(self, _assembly: str, release: date) -> dict[int, date]:
+        return {1: release}
+
+    async def _insert(self, _assembly: str, release: date, rows: list[Any], since: dict[int, date]) -> None:
+        self.pathogenic_since.append(since)
         self.partitions[release] = self.partitions.get(release, 0) + len(rows)
 
     async def _count(self, _assembly: str, release: date) -> int:
@@ -382,6 +389,8 @@ def test_a_new_release_is_stored_checked_released_and_the_two_newest_kept(monkey
     assert world.released == [(RELEASE, 8)]
     assert world.partitions == {RELEASE: 8, previous.release: 8}
     assert world.dropped == [before.release]
+    # Each allele's "pathogenic since" is read from the release that was current.
+    assert world.pathogenic_since == [{1: previous.release}]
     found = next(params for assignments, params in world.updates if "release = :release" in assignments)
     assert found == {"release": RELEASE, "source_url": f"{FOLDER}clinvar_20261122.vcf.gz"}
     counts = [params for assignments, params in world.updates if "records_skipped" in assignments][-1]
