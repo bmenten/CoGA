@@ -82,6 +82,12 @@ _TABLES: dict[str, _Writes] = {
         "UPDATE family_annotation_manifest SET modules = '{\"vep\": \"1\"}' WHERE family_id = :fam",
         "DELETE FROM family_annotation_manifest WHERE family_id = :fam",
     ),
+    "marked_searches": _Writes(
+        "INSERT INTO marked_searches (family_id, analysis, kind, name, search, variants_version, structure_hash, "
+        "marked_by, marked_at) VALUES (:fam, 'wgs', 'small_variants', 'S', '{}', '1:1', 'h', 'analyst', now())",
+        "UPDATE marked_searches SET name = 'T' WHERE family_id = :fam",
+        "DELETE FROM marked_searches WHERE family_id = :fam",
+    ),
     "family_analysis_gene_panels": _Writes(
         "INSERT INTO family_analysis_gene_panels (family_id, analysis, panel_id) VALUES (:fam, 'wgs', :panel)",
         "UPDATE family_analysis_gene_panels SET set_at = now() WHERE family_id = :fam",

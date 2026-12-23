@@ -9,6 +9,7 @@ import SignedMembersSection from './SignedMembersSection';
 import SignedQuestionSection from './SignedQuestionSection';
 import SignedVersionChanges from './SignedVersionChanges';
 import { describeAmendment } from './amendment';
+import SignedSearchesSection from './SignedSearchesSection';
 import SignedUnreportedSection from './SignedUnreportedSection';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
 import { plural } from '../../lib/countOf';
@@ -637,6 +638,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           />
 
           <SignedUnreportedSection record={record} version={version} />
+          <SignedSearchesSection record={record} version={version} />
 
           {otherFindingReviews.length ? (
             <section

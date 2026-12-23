@@ -1119,6 +1119,48 @@
       "title": "KnownCnvRegionOut",
       "type": "object"
     },
+    "MemberWithoutCallsOut": {
+      "description": "A member of the analysis a family's small-variant list reads whose sample holds no call\nin the callsets the list reads (``family_members_without_calls``): a proband-only long-read\ncallset whose package lists the parents. An inheritance filter reads a call it does not find\nas no ALT allele.",
+      "properties": {
+        "sample_id": {
+          "title": "Sample Id",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "inheritance_reading": {
+          "anyOf": [
+            {
+              "enum": [
+                "affected",
+                "unaffected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inheritance Reading"
+        }
+      },
+      "required": [
+        "sample_id"
+      ],
+      "title": "MemberWithoutCallsOut",
+      "type": "object"
+    },
     "PgtAnalysisOut": {
       "description": "The PGT analysis: each indication's calls, in their order, and each embryo's calls at them\nread together.",
       "properties": {
@@ -3877,6 +3919,118 @@
       "title": "SnapshotGeneCoverageSample",
       "type": "object"
     },
+    "SnapshotGenePanel": {
+      "additionalProperties": false,
+      "description": "What identifies a panel version and the release it was read from\n(``panel_use_audit.panel_identity``).",
+      "properties": {
+        "panel_id": {
+          "title": "Panel Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source"
+        },
+        "gene_count": {
+          "title": "Gene Count",
+          "type": "integer"
+        },
+        "external_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Id"
+        },
+        "external_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Version"
+        },
+        "external_version_created": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Version Created"
+        },
+        "confidence_levels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence Levels"
+        },
+        "source_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Updated At"
+        }
+      },
+      "required": [
+        "panel_id",
+        "name",
+        "version",
+        "source",
+        "gene_count",
+        "external_id",
+        "external_version",
+        "external_version_created",
+        "confidence_levels",
+        "source_updated_at"
+      ],
+      "title": "SnapshotGenePanel",
+      "type": "object"
+    },
     "SnapshotGenePanels": {
       "additionalProperties": false,
       "properties": {
@@ -4526,6 +4680,124 @@
         "covered"
       ],
       "title": "SnapshotKnownCnvRegion",
+      "type": "object"
+    },
+    "SnapshotMarkedSearch": {
+      "additionalProperties": false,
+      "description": "A search marked for the analysis, by whom and when, and whether the family's variants or its\npedigree changed between then and the reading. The counts stay those of the marking.",
+      "properties": {
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/SnapshotSearchParameter"
+          },
+          "title": "Filters",
+          "type": "array"
+        },
+        "inputs": {
+          "$ref": "#/$defs/SnapshotSearchInputs"
+        },
+        "variants": {
+          "title": "Variants",
+          "type": "integer"
+        },
+        "count": {
+          "enum": [
+            "exact",
+            "more_than",
+            "at_least"
+          ],
+          "title": "Count",
+          "type": "string"
+        },
+        "candidate_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Candidate Limit"
+        },
+        "genes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Genes"
+        },
+        "known_cnvs_unavailable": {
+          "title": "Known Cnvs Unavailable",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "small_variants",
+            "structural_variants"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "marked_by": {
+          "title": "Marked By",
+          "type": "string"
+        },
+        "marked_at": {
+          "title": "Marked At",
+          "type": "string"
+        },
+        "variants_changed": {
+          "title": "Variants Changed",
+          "type": "boolean"
+        },
+        "pedigree_changed": {
+          "title": "Pedigree Changed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "filters",
+        "inputs",
+        "variants",
+        "count",
+        "candidate_limit",
+        "genes",
+        "known_cnvs_unavailable",
+        "kind",
+        "name",
+        "marked_by",
+        "marked_at",
+        "variants_changed",
+        "pedigree_changed"
+      ],
+      "title": "SnapshotMarkedSearch",
+      "type": "object"
+    },
+    "SnapshotMarkedSearches": {
+      "additionalProperties": false,
+      "description": "The searches marked for the analysis, the first marked first; none is its own statement.",
+      "properties": {
+        "searches": {
+          "items": {
+            "$ref": "#/$defs/SnapshotMarkedSearch"
+          },
+          "title": "Searches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "searches"
+      ],
+      "title": "SnapshotMarkedSearches",
       "type": "object"
     },
     "SnapshotMember": {
@@ -10235,6 +10507,252 @@
       "title": "SnapshotSampleQc",
       "type": "object"
     },
+    "SnapshotSearchInputs": {
+      "additionalProperties": false,
+      "description": "What the search read beside the family's variants; null or empty for what it did not read.",
+      "properties": {
+        "assembly": {
+          "title": "Assembly",
+          "type": "string"
+        },
+        "panel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotGenePanel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clinvar_release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clinvar Release"
+        },
+        "clinical_cnvs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotClinicalCnvRelease"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phenotype": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotSearchPhenotype"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "same_person": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Same Person",
+          "type": "array"
+        },
+        "without_calls": {
+          "items": {
+            "$ref": "#/$defs/MemberWithoutCallsOut"
+          },
+          "title": "Without Calls",
+          "type": "array"
+        },
+        "tag_labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tag Labels",
+          "type": "object"
+        }
+      },
+      "required": [
+        "assembly",
+        "panel",
+        "clinvar_release",
+        "clinical_cnvs",
+        "phenotype",
+        "same_person",
+        "without_calls",
+        "tag_labels"
+      ],
+      "title": "SnapshotSearchInputs",
+      "type": "object"
+    },
+    "SnapshotSearchParameter": {
+      "additionalProperties": false,
+      "description": "One filter as the search read it. A list of genes or of intervals holds an entry each, so\n``gene`` is the gene list the search was limited to.",
+      "properties": {
+        "name": {
+          "enum": [
+            "chr",
+            "start",
+            "end",
+            "gene",
+            "inheritance",
+            "type",
+            "source",
+            "sample_filter",
+            "panel_id",
+            "classification",
+            "review_tag",
+            "exclude_review_tag",
+            "has_notes",
+            "prioritize",
+            "rank_by",
+            "sort",
+            "order",
+            "intervals",
+            "expanded_carrier_screening",
+            "require_sv_second_hit",
+            "ps",
+            "transcript",
+            "impact",
+            "effect",
+            "clinvar",
+            "exclude_clinvar",
+            "clinvar_pathogenic_override",
+            "exclude_gene",
+            "exclude_intervals",
+            "rsid",
+            "hgvsc",
+            "hgvsp",
+            "canonical_only",
+            "mane_only",
+            "lof_only",
+            "max_gnomad_af",
+            "max_gnomad_exomes_af",
+            "max_gnomad_genomes_af",
+            "max_gnomad_popmax_af",
+            "max_topmed_af",
+            "max_gnomad_ac",
+            "max_gnomad_hom_count",
+            "max_gnomad_hemi_count",
+            "max_callset_families",
+            "min_cadd",
+            "min_revel",
+            "min_spliceai",
+            "keep_spliceai",
+            "sift",
+            "polyphen",
+            "pass_only",
+            "length",
+            "min_length",
+            "remote_chr",
+            "remote_start",
+            "exonic_only",
+            "phenotype",
+            "hpo",
+            "moi",
+            "gencc_support",
+            "region_flag",
+            "max_control_af",
+            "max_population_af",
+            "min_pli",
+            "max_other_families",
+            "keep_known_cnvs"
+          ],
+          "title": "Name",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "values"
+      ],
+      "title": "SnapshotSearchParameter",
+      "type": "object"
+    },
+    "SnapshotSearchPhenotype": {
+      "additionalProperties": false,
+      "description": "What a ranking by the phenotype read: the HPO terms present in the affected members (in any\nmember where none is affected) and the releases it matched them with.",
+      "properties": {
+        "terms": {
+          "items": {
+            "$ref": "#/$defs/SnapshotSearchTerm"
+          },
+          "title": "Terms",
+          "type": "array"
+        },
+        "hpo_release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hpo Release"
+        },
+        "monarch_release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Monarch Release"
+        }
+      },
+      "required": [
+        "terms",
+        "hpo_release",
+        "monarch_release"
+      ],
+      "title": "SnapshotSearchPhenotype",
+      "type": "object"
+    },
+    "SnapshotSearchTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "hpo_id": {
+          "title": "Hpo Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        }
+      },
+      "required": [
+        "hpo_id",
+        "label"
+      ],
+      "title": "SnapshotSearchTerm",
+      "type": "object"
+    },
     "SnapshotSequencingQc": {
       "additionalProperties": false,
       "description": "Per analysis that recorded the family's QC; ``unavailable`` names why the cut-offs\ncould not be resolved, with no analysis frozen.",
@@ -12101,6 +12619,17 @@
       ],
       "title": "Unreported Pathogenic"
     },
+    "marked_searches": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/SnapshotMarkedSearches"
+        }
+      ],
+      "title": "Marked Searches"
+    },
     "gene_panels": {
       "anyOf": [
         {
@@ -12382,6 +12911,7 @@
     "clinical_question",
     "variant_descriptions",
     "unreported_pathogenic",
+    "marked_searches",
     "gene_panels",
     "reference_data",
     "repeat_expansions",

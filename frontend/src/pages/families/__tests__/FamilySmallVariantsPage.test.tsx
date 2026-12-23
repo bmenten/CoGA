@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import FamilySmallVariantsPage from '../FamilySmallVariantsPage';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { listedSearch } from '../../../test/markedSearch';
+import { BUILT_IN_SMALL_PRESETS } from '../smallVariantPresets';
 import { factText } from '../../../test/factText';
 
 const apiMock = vi.hoisted(() => ({
@@ -205,6 +207,34 @@ describe('FamilySmallVariantsPage', () => {
     );
     apiMock.put.mockResolvedValue({ data: {} });
     apiMock.delete.mockResolvedValue({ data: {} });
+  });
+
+  it('marks the search the list was read with, named by the preset and the panel it is', async () => {
+    serveEmptySearch(TRIO, [{ id: 'panel-1', name: 'Kidney', genes: ['PKD1'], gene_count: 1 }]);
+    apiMock.post.mockResolvedValue({ data: listedSearch({ name: 'De novo, Kidney', variants: 0 }) });
+    renderPage('/families/F1/small-variants?impact=HIGH&panel_id=panel-1&prioritize=false');
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark this search for the analysis' }));
+    // No preset is this search, so its panel alone names it.
+    expect(screen.getByRole('textbox', { name: 'Name of the marked search' })).toHaveValue('Kidney');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark' }));
+
+    expect(await screen.findByText('Marked “De novo, Kidney”: no variant.')).toBeInTheDocument();
+    const listed = String(apiMock.get.mock.calls.findLast(([url]) => String(url).includes('impact=HIGH'))?.[0]);
+    expect(apiMock.post).toHaveBeenCalledTimes(1);
+    expect(apiMock.post).toHaveBeenCalledWith(listed.replace('/small-variants?', '/small-variants/marked-searches?'), {
+      name: 'Kidney',
+    });
+  });
+
+  it('names a mark by the built-in search it is', async () => {
+    serveEmptySearch(TRIO);
+    renderPage();
+    fireEvent.change(await screen.findByRole('combobox', { name: /preset or saved search/i }), {
+      target: { value: BUILT_IN_SMALL_PRESETS[0].value },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /apply filters/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark this search for the analysis' }));
+    expect(screen.getByRole('textbox', { name: 'Name of the marked search' })).toHaveValue(BUILT_IN_SMALL_PRESETS[0].label);
   });
 
   it('renders small-variant search controls and result display toggles', async () => {
@@ -491,7 +521,7 @@ describe('FamilySmallVariantsPage', () => {
 
     const note = await screen.findByRole('note', { name: 'Members without calls' });
     expect(note).toHaveTextContent(
-      'DAD (father) has no calls in the callsets this list reads. An inheritance or genotype filter reads a ' +
+      'DAD (father) has no calls in the callsets this search reads. An inheritance or genotype filter reads a ' +
         'missing call as reference.',
     );
     expect(note).not.toHaveClass('status-note--warning');

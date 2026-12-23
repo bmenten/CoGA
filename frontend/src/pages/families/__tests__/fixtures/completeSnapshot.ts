@@ -8,6 +8,7 @@ import {
   structuralDriftEntry,
   structuralEvidence,
 } from '../../../../test/signedAnalysisFixture';
+import { markedSearch } from '../../../../test/markedSearch';
 import type {
   ReportSnapshot,
   SnapshotCnipt,
@@ -110,6 +111,18 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
       { kind: 'small_variant', variant_id: '2-200-C-T', name: 'GENE2 c.20C>T', class_shown: 'Pathogenic - class 5' },
     ],
     one_partner_only: 0,
+  },
+  marked_searches: {
+    searches: [
+      markedSearch({
+        name: 'Rare, high impact',
+        filters: [
+          { name: 'impact', values: ['HIGH'] },
+          { name: 'max_gnomad_af', values: ['0.01'] },
+        ],
+        variants_changed: true,
+      }),
+    ],
   },
   family_id: 'F1',
   family_purpose: 'patient' as const,

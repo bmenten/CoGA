@@ -2,8 +2,10 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SignedFamilyReport from '../SignedFamilyReport';
+import type { ReportSnapshot } from '../../../lib/apiSchema.generated';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { markedSearch } from '../../../test/markedSearch';
 import { COMPLETE_SNAPSHOT } from './fixtures/completeSnapshot';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
@@ -33,6 +35,25 @@ const SIGNED_ENTRY = {
   import_incomplete_acknowledged: true,
   import_incomplete_acknowledgement_reason: 'SVs not requested.',
   verified: true,
+};
+
+/** The section titled `title` of version 2, signed with `sections` in place of the complete record's. */
+const signedSection = async (sections: Partial<ReportSnapshot>, title: string) => {
+  const base = apiMock.get.getMockImplementation()!;
+  apiMock.get.mockImplementation((url: string) =>
+    url === '/families/F1/report/sign-outs/2'
+      ? Promise.resolve({
+          data: { ...SIGNED_ENTRY, snapshot: { ...COMPLETE_SNAPSHOT, ...sections }, not_captured: [] },
+        })
+      : base(url),
+  );
+  renderFamilyRoute(
+    '/families/:familyId/report',
+    '/families/F1/report',
+    <SignedFamilyReport familyId="F1" version={2} />,
+    createTestQueryClient(),
+  );
+  return (await screen.findByRole('heading', { name: title })).parentElement;
 };
 
 describe('SignedFamilyReport', () => {
@@ -97,22 +118,30 @@ describe('SignedFamilyReport', () => {
     ],
     [{ unavailable: 'ClickHouse did not answer' }, 'could not be read when version 2 was signed (ClickHouse did not answer).'],
   ])('says which class 4 and 5 variants were not on the report', async (unreported_pathogenic, words) => {
-    const base = apiMock.get.getMockImplementation()!;
-    apiMock.get.mockImplementation((url: string) =>
-      url === '/families/F1/report/sign-outs/2'
-        ? Promise.resolve({
-            data: { ...SIGNED_ENTRY, snapshot: { ...COMPLETE_SNAPSHOT, unreported_pathogenic }, not_captured: [] },
-          })
-        : base(url),
-    );
-    renderFamilyRoute(
-      '/families/:familyId/report',
-      '/families/F1/report',
-      <SignedFamilyReport familyId="F1" version={2} />,
-      createTestQueryClient(),
-    );
-    const heading = await screen.findByRole('heading', { name: 'Class 4 and 5 variants not on the report' });
-    expect(heading.parentElement).toHaveTextContent(words);
+    expect(await signedSection({ unreported_pathogenic }, 'Class 4 and 5 variants not on the report')).toHaveTextContent(words);
+  });
+
+  it.each([
+    [{ searches: [] }, 'Marked searchesNo search was marked for this analysis.'],
+    [{ unavailable: 'Postgres did not answer' }, 'could not be read when version 2 was signed (Postgres did not answer).'],
+    [
+      {
+        searches: [
+          markedSearch({
+            kind: 'structural_variants',
+            name: 'Deletions',
+            filters: [{ name: 'type', values: ['DEL'] }],
+            variants: 12,
+            genes: null,
+            variants_changed: true,
+          }),
+        ],
+      },
+      'Deletions (structural variants)SV type: DELReturned 12 variants; CoGA does not know which were looked at. ' +
+        'The family’s variants changed after this search was marked.Marked by analyst, 2026-12-23 10:15 UTC · GRCh38',
+    ],
+  ])('says which searches were marked for the analysis, and when none was', async (marked_searches, words) => {
+    expect(await signedSection({ marked_searches }, 'Marked searches')).toHaveTextContent(words);
   });
 
   describe('a version that amends an earlier one', () => {

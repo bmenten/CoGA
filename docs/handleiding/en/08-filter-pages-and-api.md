@@ -306,6 +306,20 @@ The filter `exonic_only` (*Over exons only*, under *Locations*) leaves out the S
 
 **Where in the code:** `backend/app/routers/families_structural_variants.py`; `get_family_structural_variants_page` in `clickhouse_family_variants.py`; the length rule in `structural_variant_length_filters_match` (`backend/app/services/family_variant_filters.py`); the gene location in `backend/app/services/sv_gene_location.py` and `frontend/src/pages/families/svGeneLocation.ts`; the ranking of the genes in `backend/app/services/sv_gene_ranking.py` and `frontend/src/pages/families/StructuralVariantGenes.tsx`; the ISCN code in `backend/app/services/sv_iscn.py`; the known CNV regions in `backend/app/services/sv_known_cnv_regions.py` and `frontend/src/pages/families/SvKnownCnvRegions.tsx`.
 
+## Part A — Marking a search for the analysis
+
+With **Mark this search for the analysis** an analyst keeps the applied search of the small-variant or the SV page with the analysis, under a name (REQ-TRACE-032; the owner's decision of 2026-12-23). CoGA marks nothing by itself, and a sign-out never asks for one. Whoever may review the family marks and removes; the others see the list.
+
+- **The server searches itself.** `POST /api/families/{id}/small-variants/marked-searches` and `POST /api/families/{id}/structural-variants/marked-searches` take the list's query string and a name. The server reads the filters with the same dependency as the list, runs the search and counts: exactly, *more than* if the count reaches its limit, or *at least* if the search read only its first candidates. A filter that neither page has gets `422`.
+- **What it keeps.** The table `marked_searches` holds each filter and the order under the name of its query parameter, and what the search read that can change later: the gene panel with its version, the ClinVar release, the CNV knowledge base, the HPO terms and releases of a ranking, the members without calls and the labels of the review tags. A recurrence filter and *Also hit by an SV* counted the families CoGA had at that moment.
+- **Not during a write.** If an import, upload or deletion is running, or one stopped before the variants the search reads were written, the server refuses (409); also if the family's data or what the search read changed while it ran.
+- **Changed since.** Next to the count it says if the family's variants or pedigree changed after the marking. The variants are the whole family's: an import for another analysis counts too. Nothing is searched again.
+- **One mark per search.** Marking the same filters and order again replaces the analysis's earlier mark; an analysis holds at most 20. Every mark and every removal is an entry on the clinical audit trail (chapter 11).
+
+A marked search says what was searched, not which variants were looked at; every count says so. The words of the filters are those of the page's filter chips, built from the stored mark alone. A new filter without words fails a test (`markedSearchExamples.json`, read by `test_marked_searches.py` and `markedSearches.test.ts`). The NIPT, PGT, repeat, Paraphase and mtDNA pages and the Variant Explorer mark no searches.
+
+**Where in the code:** `backend/app/services/marked_searches.py`, `backend/app/routers/families_marked_searches.py`, `backend/app/schemas/signed_record_searches.py`; `frontend/src/pages/families/markedSearches.ts` (the words), `MarkedSearchPanels.tsx` and `MarkedSearchEntry.tsx`.
+
 ## Security and traceability in Part A
 
 - **Access at the gate.** Every endpoint requires `get_current_user` (uploads `get_current_admin_user`, managing the custom tags `get_current_superuser`) and passes through the family's access checkpoint.
@@ -720,6 +734,7 @@ Every request runs through the family's access checkpoint, like the other endpoi
 | `backend/app/services/nipt_service.py` · `nipt_analysis.py` · `nipt_triage.py` | Monogenic NIPT |
 | `backend/app/services/haplotype_lineage_service.py` · `phased_marker_service.py` | PGT: colouring and raw markers |
 | `frontend/src/pages/families/FamilySmallVariantsPage.tsx` · `smallVariantSearch.ts` | Small-variant page and search state |
+| `backend/app/services/marked_searches.py` · `frontend/src/pages/families/markedSearches.ts` | An analysis's marked searches, and their words |
 | `frontend/src/pages/families/VariantFilterAccordion.tsx` | The filter categories under *Advanced filters*, on the small-variant, SV and NIPT pages |
 | `frontend/src/pages/families/FamilyStructuralVariantsPage.tsx` | SV page |
 | `backend/app/services/segment_calls.py` | The gain and loss calls from WisecondorX's and QDNAseq's segments |

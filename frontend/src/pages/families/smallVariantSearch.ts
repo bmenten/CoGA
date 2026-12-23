@@ -95,9 +95,9 @@ const SMALL_GENOTYPE_GROUPS: Record<GtGroupId, readonly string[]> = {
   'ref-group': REF_GT_GROUP,
 };
 /** The small-variant search a URL holds, each of `members` at its default filter unless the URL sets one. */
-const readSmallSearch = (
+export const readSmallSearch = (
   params: URLSearchParams,
-  members: FamilyMember[],
+  members: Pick<FamilyMember, 'sample_id'>[],
 ): FilterSearch<SmallFilterState, SmallVariantSampleFilter> => {
   const initialFilters = createEmptySmallFilters();
   (Object.keys(initialFilters) as (keyof SmallFilterState)[]).forEach((key) => {

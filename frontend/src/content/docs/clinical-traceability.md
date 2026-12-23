@@ -122,6 +122,33 @@ is now.
 check. The banner does not list it, but sign-out does: it counts as drift and needs an acknowledgement
 (see *The sign-out checks*).
 
+### Marked searches
+
+**Mark this search for the analysis**, on the small-variant and the SV page, keeps a search with the
+analysis under a name you give it. It answers a later question: which filters, panel version and
+releases the analysis searched with.
+
+A marked search holds:
+
+- its filters and order, in the words of the page's filter chips;
+- what it read that can change later: the gene panel with its version, the ClinVar release, the CNV
+  knowledgebase, the HPO terms and releases of a ranked list, and the members without calls;
+- how many variants it returned, counted by CoGA when you marked it. The count is never made again.
+  A search that leaves out variants seen in other families counted the families CoGA held then;
+- who marked it and when.
+
+What it says, and what it does not:
+
+- **Which variants were looked at is not known.** The report says so beside each count.
+- **Changed since.** When the family's variants or its pedigree changed after the marking, the list and
+  the report say so. An import for another analysis of the family counts too; a new review does not.
+- **Only by hand.** CoGA marks nothing by itself, and a sign-out never asks for a marked search, so
+  other searches may have been run. A signed version without one says *No search was marked for this
+  analysis.*
+
+Marking and removing are on the audit trail, and so is the mark that a new one of the same search
+replaces. The NIPT, PGT, repeat, Paraphase and mtDNA pages and the Variant Explorer mark no search.
+
 ### Reviewed variants an import changed
 
 A package import with *Overwrite* replaces the family's data under the reviews you made. CoGA then
@@ -174,6 +201,7 @@ and what changed (before → after). It lists:
 - a change to the pedigree or its members (below);
 - each change of the family's indications, by the editor, an import or a PED upload;
 - each change of an analysis's diagnostic gene panel;
+- each search marked for an analysis or removed from it;
 - each submission for sign-out and each return, with its reason;
 - each sign-out;
 - each replacement of the pipeline versions;
@@ -238,6 +266,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
 - the reviews of repeat loci and Paraphase regions that carry a classification or the **Report** tag,
   each with the calls it froze;
 - the class 4 and 5 variants that are not on the report;
+- the **searches marked** for the analysis (*Marked searches*, below), as they read at the sign-out;
 - every finding whose review was not finished when the version was signed, with why (*Unfinished
   reviews*, below);
 - for each reported variant, the class its review shows, as the family page shows it (a class word in
@@ -718,6 +747,8 @@ It shows what the record holds (section 4):
 - each reported structural variant or CNV, with its description, classification and ClinGen CNV
   criteria;
 - the class 4 and 5 variants that were not on the report (*Class 4 and 5 variants not on the report*);
+- the searches that were marked for the analysis (*Marked searches*), each with its filters, what it
+  returned and what it read, or *No search was marked for this analysis.*;
 - the repeat loci and Paraphase regions tagged **Report** (*Reported repeat expansions and Paraphase
   findings*), and, with the checks, the *Findings whose review was not finished*;
 - as each variant's class, the class its review showed when the version was signed, *Not classified*

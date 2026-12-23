@@ -51,6 +51,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/signed_record_mito.py": 97.0,
     "backend/app/schemas/signed_record_nipt.py": 97.0,
     "backend/app/schemas/signed_record_qc.py": 97.0,
+    "backend/app/schemas/signed_record_searches.py": 97.0,
     "backend/app/schemas/signout_submissions.py": 97.0,
     # (100.0 measured locally: models only, every line a field)
     "backend/app/schemas/variant_explorer.py": 97.0,
@@ -412,6 +413,7 @@ COMBINED_FLOORS: dict[str, float] = {
     # job's real Postgres runs)
     "backend/app/event_log_retention.py": 95.0,
     "backend/app/routers/families_gene_coverage.py": 90.0,
+    "backend/app/routers/families_marked_searches.py": 97.0,  # (100.0, measured locally)
     "backend/app/routers/families_submissions.py": 90.0,  # (92.0, measured locally)
     "backend/app/routers/signout_queue.py": 97.0,
     "backend/app/services/analysis_request.py": 97.0,  # (100.0 measured locally)
@@ -459,6 +461,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # real Postgres and ClickHouse read)
     "backend/app/services/gene_coverage.py": 95.0,
     "backend/app/services/gene_depth_pg.py": 95.0,
+    # (99.4 measured locally: the searches marked for an analysis, whose rows, locks and audit
+    # events the e2e job's real Postgres keeps)
+    "backend/app/services/marked_searches.py": 96.0,
     # (100.0 measured locally: the variants in genes linked to a disease since the sign-out, whose
     # search the smoke job's real ClickHouse runs)
     "backend/app/services/new_gene_candidates.py": 97.0,

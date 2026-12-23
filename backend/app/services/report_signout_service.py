@@ -282,10 +282,10 @@ async def _report_snapshot(
         else []
     )
     # What the analysis looked at: the members it read, each reported variant's description,
-    # the class 4 and 5 variants that are not reported, the gene-panel versions its searches
-    # applied, the reference-data releases, the family's repeat expansions and Paraphase results,
-    # what each coverage track holds, a PGT family's embryo calls and a monogenic NIPT family's NIPT
-    # results (signed_record_sections, one key each).
+    # the class 4 and 5 variants that are not reported, the searches marked for it, the gene-panel
+    # versions its searches applied, the reference-data releases, the family's repeat expansions and
+    # Paraphase results, what each coverage track holds, a PGT family's embryo calls and a monogenic
+    # NIPT family's NIPT results (signed_record_sections, one key each).
     sections = await build_record_sections(
         session,
         context=context,
@@ -356,6 +356,7 @@ async def _report_snapshot(
         clinical_question=sections.clinical_question,
         variant_descriptions=sections.variant_descriptions,
         unreported_pathogenic=sections.unreported_pathogenic,
+        marked_searches=sections.marked_searches,
         gene_panels=sections.gene_panels,
         reference_data=sections.reference_data,
         repeat_expansions=sections.repeat_expansions,

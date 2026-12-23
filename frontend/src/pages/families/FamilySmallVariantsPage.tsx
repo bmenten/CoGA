@@ -45,7 +45,12 @@ import {
   BUILT_IN_SMALL_PRESETS,
   CARRIER_SCREENING_PANEL_NAME,
   buildPresetPayload,
+  buildPresetState,
+  deserializePresetFilters,
+  resolveSampleFiltersFromPreset,
 } from './smallVariantPresets';
+import { MarkSearch } from './MarkedSearchPanels';
+import { suggestedSearchName } from './markedSearches';
 import { isFreshOpenSearch } from './useDraftFilterSearch';
 import {
   useVariantReviewMutation,
@@ -507,6 +512,34 @@ const FamilySmallVariantsPage: React.FC = () => {
           {describeSvSecondHitFilter(data.sv_second_hit_filter)}
         </p>
       ) : null}
+      <MarkSearch
+        familyId={familyId ?? ''}
+        analysis={analysis}
+        projectId={projectId}
+        kind="small_variants"
+        query={requestQueryString}
+        suggestName={() =>
+          suggestedSearchName(
+            { filters, sampleFilters },
+            [
+              ...BUILT_IN_SMALL_PRESETS.map(({ value, label }) => ({
+                label,
+                search: buildPresetState(value, members, family?.relationships ?? [], carrierScreeningPanelId),
+              })),
+              ...presets.map((preset) => ({
+                label: preset.name,
+                search: {
+                  filters: deserializePresetFilters(preset.filters),
+                  sampleFilters: resolveSampleFiltersFromPreset(preset, members, family?.relationships ?? []),
+                },
+              })),
+            ],
+            panels,
+          )
+        }
+        searchFailed={isError}
+        readOnly={Boolean(family?.read_only)}
+      />
 
       <div className="variant-results-region">
         {/* A new search covers the previous results while it runs; the same search run again

@@ -44,6 +44,11 @@ It refers to exactly one signed version: the one it rests on.
   the review was saved, a caller that now calls the variant or no longer does, a variant that is not in
   the data now, or one that could not be compared. Reload a page that was open
   during the import, look at each variant again and save its review, also when it stays as it is.
+- The **Marked searches**: the small-variant and SV searches marked for the analysis, each with its
+  filters in words, what it returned when it was marked, what it read (the ClinVar release, the panel's
+  version), by whom and when, and whether the family's variants or pedigree changed since. Without one
+  it says *No search is marked for this analysis.* CoGA does not know which of the returned variants
+  were looked at. **Open** runs a search again; whoever may review the family can **Remove** one.
 - The **Clinical audit trail**: who classified, tagged or annotated what, who reviewed a
   compound-heterozygous pair, who changed the pedigree, the family's phenotypes, its purpose or the
   case's status, assignee or reviewer, and when. Entries can never be changed or deleted. Only analysts, superusers and administrators see it; a viewer, or a

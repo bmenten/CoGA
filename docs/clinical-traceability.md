@@ -174,6 +174,7 @@ family has its own chain; five system chains hold what belongs to no family.
 | `family_case_set` | every save that changes a family's purpose, status, assignee or reviewer, with the case before and after (the purpose and the status by their key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all four as they were records none |
 | `request_number_set` | every change of an analysis's request number, by a package's import or on the family page, with the number before and after, and the analysis (`metadata.analysis`) |
 | `signout_submitted`, `signout_returned` | an analysis handed over for sign-out, with the concerns its submission showed, and sent back, with the reason (*Handing an analysis over for sign-out*) |
+| `search_marked`, `marked_search_removed` | a search marked for an analysis, with its filters, what it read and what it returned (and the mark it replaces, when the same search was marked before), and a marked search removed (*Marked searches*, below) |
 | `family_deleted` | a family's deletion |
 | `annotation_manifest` | an admin's manifest replacement, with the old and the new manifest |
 | `panel_applied` | a gene-panel version's first use (*Gene panels applied*, below) |
@@ -533,6 +534,47 @@ member's call named by its sample (`calls[PROBAND].alleles[1].repeat_count: 34 â
 (no call at the locus or region now); `no_snapshot`; or `unverifiable`. A review with only tags or
 a note is not checked.
 
+### Marked searches
+
+An analyst marks the search a page shows as one the analysis rests on (**Mark this search for the
+analysis**, on the small-variant and the SV page; REQ-TRACE-032; `services/marked_searches.py`;
+the owner's decision). It answers a later question: which filters, panel version and releases
+the analysis searched with.
+
+- **Only by hand.** Nothing is marked by itself, and a sign-out never asks for one: not for an
+  analysis without a marked search, and not for a search marked before the family's data changed.
+- **The server's own search.** The request holds the page's query and a name. The server reads the
+  filters as the list reads them, runs the search and stores each filter and the order by the names of
+  the list's parameters, with the count: exact, *more than* when the count stops at its limit, or *at
+  least* when the search read its first candidates only. A filter that no variant page has is refused
+  (422).
+- **What it read.** What can change after the marking is kept as it was: the gene panel with its
+  version, source and gene count; the ClinVar release (small variants); the CNV knowledgebase of
+  a search that keeps the known syndromes or asks for a second hit by an SV, or that CoGA held none
+  for the assembly; the HPO terms, HPO release and Monarch release of a ranking; the members without
+  calls; the labels of the review tags. A recurrence filter and the SV second hit count the other
+  families CoGA held at that moment, which has no version: the time of the mark says which.
+- **While nobody writes.** A mark is refused (409) while an import, an upload or a deletion of the
+  family's variants runs, after one that stopped before it had written the variants the search reads
+  (`import_unfinished`), and when the family's data or what the search read changed while it ran.
+- **Changed since.** Beside its count a marked search says when the family's variants or its pedigree
+  changed after it was marked. The variants are the whole family's, so an import for another analysis
+  counts too. A small-variant search with the SV second hit reads the SVs too. A change of a review
+  does not count, also when the search filters on reviews.
+- **One mark per search.** Marking the same filters and order again for the analysis replaces its
+  earlier mark. An analysis holds at most 20. Each marking and each removal is a clinical audit event
+  (`search_marked`, with the mark it replaces; `marked_search_removed`).
+- **Who.** Who may review the family marks and removes; the others see the list. The live report lists
+  the marks of both pages, a variant page those of its own; **Open** runs the search again on the data
+  as they are now.
+- **What it does not say.** Which of the returned variants were looked at: the live report and the
+  signed version say so beside each count.
+
+The words of the filters are those of the page's own filter chips
+(`frontend/src/pages/families/markedSearches.ts`), built from the stored mark alone, so that a signed
+version reads the same after a panel or a tag changed. The monogenic NIPT, conventional NIPT, PGT, repeat,
+Paraphase and mtDNA pages and the Variant Explorer mark no search.
+
 ### Reviewed variants an overwrite changed
 
 The drift check compares what a classification froze: the annotation, never the genotypes, and
@@ -801,6 +843,17 @@ outcome*, below).
   known.
 - The sign-out check compares the section whole, so a variant classified as class 4 or 5 after the
   sign-out reads as a change.
+
+**`marked_searches`** (REQ-TRACE-032; `schemas/signed_record_searches.py`). The searches marked for
+the analysis (*Marked searches*, below), the first marked first: each with its name and page, its
+filters and order, what it read (the assembly, the gene panel at its version, the ClinVar release, the
+CNV knowledgebase, the phenotype of a ranking, the members without calls, the labels of the review
+tags), what it returned, who marked it and when, and whether the family's variants or its pedigree
+changed between then and the sign-out. Nothing is searched again at a sign-out: the counts are those
+of the marking. No marked search is an empty list, which the signed version says. The sign-out check
+compares the marks, so a search marked or removed after the sign-out reads as a change. It leaves out
+whether the family changed since a marking: that is of the whole family, and an import for another
+analysis changes it.
 
 **`gene_panels`** (REQ-CARR-003). Each gene-panel version the family's searches applied, as its
 `panel_applied` event recorded it (above): name, id, local version, gene count, source and the
@@ -1268,6 +1321,7 @@ A sign-out of analysis X freezes and checks:
 | --- | --- |
 | `reported_variants`, `reported_structural_variants`, their evidence drift (`drift`, `structural_drift`) and their descriptions (`variant_descriptions`) | the variants X's reviews report: X's own review of each variant, else the shared one (*Reviews per analysis*); the drift checks the classifications of those reviews. Each small variant's description, genotypes and evidence now are read from X's own callsets (`analysis_scope.py`): a variant another analysis's callset holds too is described from X's |
 | `unreported_pathogenic` | the class 4 and 5 variants of X's reviews without the Report tag, named from X's own callsets |
+| `marked_searches` | the searches marked for X, and those marked while the family held no analysis. Each says whether the whole family's variants or pedigree changed since, which the sign-out check does not compare |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
 | `gene_coverage` | the depths per gene X's own import recorded, and those of a package that named no analysis, against the limits of X's profile |
@@ -1317,8 +1371,9 @@ report*, *The NIPT report*, below).
   with the snapshot a sign-out of it would freeze now. It reads the one snapshot format CoGA writes:
   every record holds every section and field (a section of one application, that application's
   families' records only). Each section is compared whole, but for when a change of a package folder
-  was found and the release of ClinGen's dosage file (`_NOT_COMPARED`), so a section that differs,
-  or that only one of the record and the family's current data holds, is changed. A section that
+  was found, the release of ClinGen's dosage file and whether the family changed since a search was
+  marked (`_NOT_COMPARED`), so a section that differs, or that only one of the record and the family's
+  current data holds, is changed. A section that
   neither holds (the NIPT results of a family that is not a NIPT family) is not compared. An
   analysis signed out whole, as the family's only one, and checked once the family holds another
   compares the same sections: its own manifest, and repeat and Paraphase sections without the other
@@ -2002,6 +2057,8 @@ results). It shows:
   snapshot, tags and note; the reported SVs with their description and ClinGen CNV scoring;
 - *Class 4 and 5 variants not on the report*: each with its class, *none*, or that they could not be
   read; in a carrier screen also how many are not listed;
+- *Marked searches*: each search marked for the analysis in the words of its filters, with what it
+  returned, what it read and whether the family changed after it was marked; or that none was marked;
 - in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, what the
   indication states of a donor, the disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
@@ -2134,6 +2191,8 @@ signed record.
 - Beside the repeat loci and Paraphase regions marked Report, it names those that gave no answer
   (`UnansweredLoci.tsx`, which the repeat and Paraphase pages and the signed version use too), or says
   that the family has no such calls.
+- It lists the searches marked for the analysis it signs out, or says that none is (*Marked
+  searches*, above).
 - It says what a sign-out is (*Signing out is the analytical sign-off in CoGA, which closes and
   freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers
   to the signed record by its report code.*) and names the latest signed version with its report
@@ -2267,6 +2326,9 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   say that. In a carrier screen the couple rule reads the class 4 and 5 small variants and SVs alone: a
   variant one partner carries is counted, not named, also when the other partner's change in that gene
   is a VUS, a repeat or a Paraphase result.
+- A marked search says which filters were run and how many variants they returned, never that a
+  variant was looked at, nor that the marked searches are all that was searched: an analyst marks by
+  hand, and an analysis without a marked search is signed without a question.
 - The variant description holds no population frequency or in silico prediction, and the snapshot
   nothing of what is known of the gene (its description, conditions and panels, and the overlap of the
   phenotype with it): a signed version says what its record lacks, and only the live report shows the

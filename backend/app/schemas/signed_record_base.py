@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Union
+from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict
 
@@ -23,3 +23,28 @@ class Unavailable(SnapshotModel):
     fixed sentence frozen in its place (``signed_record_sections._guarded``)."""
 
     unavailable: str
+
+
+class SnapshotGenePanel(SnapshotModel):
+    """What identifies a panel version and the release it was read from
+    (``panel_use_audit.panel_identity``)."""
+
+    panel_id: str
+    name: Optional[str]
+    version: int
+    source: Optional[str]
+    gene_count: int
+    external_id: Optional[str]
+    external_version: Optional[str]
+    external_version_created: Optional[str]
+    confidence_levels: Optional[List[str]]
+    source_updated_at: Optional[str]
+
+
+class SnapshotClinicalCnvRelease(SnapshotModel):
+    source: Optional[str]
+    release: Optional[str]
+    release_date: Optional[str]
+    source_url: Optional[str]
+    loaded_at: Optional[str]
+    records: Optional[int]

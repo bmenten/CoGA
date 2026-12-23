@@ -23,7 +23,8 @@ own models, frozen as the review saved them.
 
 The QC is in ``signed_record_qc``, the repeat and Paraphase sections in ``signed_record_findings``,
 the mitochondrial section in ``signed_record_mito``, the NIPT and conventional NIPT sections in
-``signed_record_nipt``; what all of them are built on in ``signed_record_base``.
+``signed_record_nipt``, the marked searches in ``signed_record_searches``; what all of them are built
+on in ``signed_record_base``.
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ from .families import (
 )
 from .pgt import PgtAnalysisOut
 from .reviews import AcmgClassificationPayload, ClassifiedFor, CnvAcmgClassificationPayload
-from .signed_record_base import Number, SnapshotModel, Unavailable
+from .signed_record_base import Number, SnapshotClinicalCnvRelease, SnapshotGenePanel, SnapshotModel, Unavailable
 from .signed_record_findings import (
     SnapshotFindingReviewDrift,
     SnapshotParaphase,
@@ -59,6 +60,7 @@ from .signed_record_findings import (
 from .signed_record_mito import SnapshotMitochondrial
 from .signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .signed_record_qc import SnapshotSampleQc, SnapshotSequencingQc
+from .signed_record_searches import SnapshotMarkedSearches
 from .sv_parents import SvParentOut
 from .variants import ClinvarCogaOut, SvGeneLocationKind
 
@@ -418,19 +420,9 @@ class SnapshotUnreportedPathogenic(SnapshotModel):
     one_partner_only: int
 
 
-class SnapshotAppliedGenePanel(SnapshotModel):
+class SnapshotAppliedGenePanel(SnapshotGenePanel):
     """A panel version the family's searches applied (``panel_use_audit.applied_gene_panels``)."""
 
-    panel_id: str
-    name: Optional[str]
-    version: int
-    source: Optional[str]
-    gene_count: int
-    external_id: Optional[str]
-    external_version: Optional[str]
-    external_version_created: Optional[str]
-    confidence_levels: Optional[List[str]]
-    source_updated_at: Optional[str]
     first_applied_at: Optional[str]
     first_applied_by: Optional[str]
     first_search: Optional[str]
@@ -452,15 +444,6 @@ class SnapshotGeneReference(SnapshotModel):
     genes: List[str]
     sources: List[SnapshotGeneReferenceSource]
     not_in_reference: List[str]
-
-
-class SnapshotClinicalCnvRelease(SnapshotModel):
-    source: Optional[str]
-    release: Optional[str]
-    release_date: Optional[str]
-    source_url: Optional[str]
-    loaded_at: Optional[str]
-    records: Optional[int]
 
 
 class SnapshotClinvarRelease(SnapshotModel):
@@ -691,6 +674,7 @@ class ReportSnapshotBody(SnapshotModel):
     clinical_question: Union[Unavailable, SnapshotClinicalQuestion]
     variant_descriptions: Union[Unavailable, SnapshotVariantDescriptions]
     unreported_pathogenic: Union[Unavailable, SnapshotUnreportedPathogenic]
+    marked_searches: Union[Unavailable, SnapshotMarkedSearches]
     gene_panels: Union[Unavailable, SnapshotGenePanels]
     reference_data: SnapshotReferenceData
     repeat_expansions: Union[Unavailable, SnapshotRepeatExpansions]

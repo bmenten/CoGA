@@ -37,6 +37,7 @@ import ReportedFindings from './ReportedFindings';
 import { reportedListNotice } from './reportedListCompleteness';
 import { useSignedVersionDownload } from './reportSignoutQueries';
 import { reportViewSearch } from './reportViews';
+import { ReportMarkedSearches } from './MarkedSearchPanels';
 import ReviewedVariantChanges from './ReviewedVariantChanges';
 import SignoutHandover from './SignoutHandover';
 import type { FamilyMember } from './smallVariantTypes';
@@ -475,6 +476,8 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
           <UnansweredLoci kind="paraphase" unanswered={reportedFindings.paraphaseTable.unanswered ?? null} />
         ) : null}
       </ReportedFindings>
+
+      <ReportMarkedSearches familyId={familyId} analysis={contentAnalysis} projectId={projectId} readOnly={readOnly} />
 
       <ReportAuditTrail readOnly={readOnly} {...audit} />
 

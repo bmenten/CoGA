@@ -10,6 +10,7 @@ import { segmentalLoss } from '../../../test/cniptFinding';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { NOTHING_SIGNED_OUT, servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { listedSearch } from '../../../test/markedSearch';
 import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 import {
   SIGNED_ANALYSIS,
@@ -180,6 +181,7 @@ const mockApi = () => {
       });
     }
     if (url === '/families/F1/reviewed-variant-changes') return Promise.resolve({ data: [] });
+    if (url === '/families/F1/marked-searches') return Promise.resolve({ data: [] });
     return Promise.resolve({ data: {} });
   });
 };
@@ -242,6 +244,22 @@ describe('FamilyReportPage', () => {
 
     expect(await screen.findByText('⚠ An overwrite import changed the data of 1 reviewed variant')).toBeInTheDocument();
     expect(screen.getByText(/clair3: PROBAND 0\/1 → 1\/1/)).toBeInTheDocument();
+  });
+
+  it('lists the searches marked for the analysis with their filters', async () => {
+    mockApi();
+    const answer = apiMock.get.getMockImplementation()!;
+    apiMock.get.mockImplementation((url: string) =>
+      url === '/families/F1/marked-searches'
+        ? Promise.resolve({ data: [listedSearch({ filters: [{ name: 'impact', values: ['HIGH'] }] })] })
+        : answer(url),
+    );
+    renderPage();
+
+    const section = await screen.findByRole('region', { name: 'Marked searches' });
+    expect(await within(section).findByRole('listitem')).toHaveTextContent(
+      'Impact: HIGHReturned 132 variants in 87 genes; CoGA does not know which were looked at.',
+    );
   });
 
   it('names the running build and the device label in the report footer', async () => {

@@ -2700,6 +2700,17 @@ def test_a_newer_dosage_file_that_names_the_same_genes_is_no_change_of_a_convent
     assert fingerprint({"dosage_releases": newer, "dosage_unread": 1}) != signed
 
 
+def test_a_change_of_the_familys_data_is_no_change_of_an_analysiss_marked_searches() -> None:
+    def fingerprint(**changed: Any) -> str | None:
+        mark = {"name": "De novo", "variants": 3, "variants_changed": False, "pedigree_changed": False, **changed}
+        return check.section_fingerprint("marked_searches", {"searches": [mark]})
+
+    # Another analysis's import moves the whole family's variants, and its members the pedigree.
+    assert fingerprint(variants_changed=True, pedigree_changed=True) == fingerprint()
+    assert fingerprint(variants=4) != fingerprint()
+    assert check.section_fingerprint("marked_searches", {"searches": []}) != fingerprint()
+
+
 def test_the_sign_out_check_compares_a_folder_change_by_what_changed_not_who_found_it() -> None:
     found_at_sign_out = {**_SOURCE_CHANGED, "detected_at": None, "found_at_sign_out": True}
     found_by_the_watcher = {**_SOURCE_CHANGED, "found_at_sign_out": False}

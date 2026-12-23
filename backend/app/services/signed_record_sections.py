@@ -14,6 +14,9 @@ of its own:
 * ``unreported_pathogenic`` — each variant the review classifies as class 4 or 5 that is not on the
   report; in a carrier screen, those that put the couple's children at risk
   (``signed_record_unreported``, REQ-TRACE-031);
+* ``marked_searches`` — each search of the variant pages an analyst marked for the analysis: its
+  filters, what it read and how many variants it returned when it was marked, and whether the
+  family's variants or its pedigree changed since (``marked_searches``, REQ-TRACE-032);
 * ``gene_panels`` — each gene-panel version the family's searches applied, with the release
   of its source (REQ-CARR-003; ``panel_use_audit``);
 * ``reference_data`` — beside the manifest's modules, the releases of the reference data
@@ -104,7 +107,6 @@ from ..schemas.signed_record import (
     ReportSnapshotBody,
     SnapshotAppliedGenePanel,
     SnapshotClinicalQuestion,
-    SnapshotClinicalCnvRelease,
     SnapshotClinvarRelease,
     SnapshotCoverageFile,
     SnapshotCoverageTrack,
@@ -127,12 +129,14 @@ from ..schemas.signed_record import (
 from ..schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatExpansions
 from ..schemas.signed_record_mito import SnapshotMitochondrial
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
+from ..schemas.signed_record_searches import SnapshotMarkedSearches
 from .clinvar_releases import current_clinvar_release
 from .coverage_content import COVERAGE_CONTENT_KEY
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, coverage_track_content
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
 from .gene_coverage import gene_coverage_record
+from .marked_searches import marked_searches_record
 from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
@@ -157,6 +161,7 @@ from .signout_scope import (
     SignoutScope,
 )
 from .stored_values import iso_or_text as _iso, strict_int_or_none as _int_or_none, text_or_none as _text
+from .sv_known_cnv_regions import clinical_cnv_release
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +198,10 @@ UNREPORTED_PATHOGENIC = RecordSection(
     "unreported_pathogenic",
     "Class 4 and 5 variants not on the report",
     "The class 4 and 5 variants that are not on the report could not be read.",
+)
+# Every family's: one without a marked search says so.
+MARKED_SEARCHES = RecordSection(
+    "marked_searches", "Marked searches", "The searches marked for the analysis could not be read."
 )
 GENE_PANELS = RecordSection(
     "gene_panels", "Gene panels applied", "The gene panels the analysis applied could not be read."
@@ -256,6 +265,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     CLINICAL_QUESTION,
     VARIANT_DESCRIPTIONS,
     UNREPORTED_PATHOGENIC,
+    MARKED_SEARCHES,
     GENE_PANELS,
     REFERENCE_DATA,
     REPEAT_EXPANSIONS,
@@ -338,17 +348,6 @@ _GENE_REFERENCE_SQL = text(
     """
 )
 
-_CLINICAL_CNV_SQL = text(
-    """
-    SELECT source, source_version, source_release_date, source_url, performed_at, inserted
-    FROM reference_dataset_imports
-    WHERE assembly_id = CAST(:assembly_id AS uuid)
-      AND dataset_type = 'clinical_cnvs'
-    ORDER BY performed_at DESC
-    LIMIT 1
-    """
-)
-
 
 async def gene_reference_releases(
     session: AsyncSession, assembly_id: str | None, genes: list[str]
@@ -397,28 +396,6 @@ async def gene_reference_releases(
             for (source, status, release, checksum), members in sorted(groups.items())
         ],
         not_in_reference=[gene for gene in looked_up if gene not in found],
-    )
-
-
-async def clinical_cnv_release(
-    session: AsyncSession, assembly_id: str | None
-) -> SnapshotClinicalCnvRelease | None:
-    """The clinical CNV knowledgebase loaded for the assembly: where it came from, the release
-    its source states and when it was loaded. A rebuild reads the data current on the day; its
-    release is the one pinned file it read, ClinGen's recurrent CNV file, by release and
-    SHA-256. None when none is loaded."""
-    if not assembly_id:
-        return None
-    row = (await session.execute(_CLINICAL_CNV_SQL, {"assembly_id": assembly_id})).mappings().first()
-    if row is None:
-        return None
-    return SnapshotClinicalCnvRelease(
-        source=_text(row.get("source")),
-        release=_text(row.get("source_version")),
-        release_date=_iso(row.get("source_release_date")),
-        source_url=_text(row.get("source_url")),
-        loaded_at=_iso(row.get("performed_at")),
-        records=_int_or_none(row.get("inserted")),
     )
 
 
@@ -651,6 +628,7 @@ class RecordSections:
     clinical_question: SnapshotClinicalQuestion | Unavailable
     variant_descriptions: SnapshotVariantDescriptions | Unavailable
     unreported_pathogenic: SnapshotUnreportedPathogenic | Unavailable
+    marked_searches: SnapshotMarkedSearches | Unavailable
     gene_panels: SnapshotGenePanels | Unavailable
     reference_data: SnapshotReferenceData
     repeat_expansions: SnapshotRepeatExpansions | Unavailable
@@ -728,6 +706,9 @@ async def build_record_sections(
                 structural_ids=structural_ids,
                 carrier_screen=carrier_screen,
             ),
+        ),
+        marked_searches=await _guarded(
+            session, MARKED_SEARCHES.unavailable, lambda: marked_searches_record(session, context)
         ),
         gene_panels=await _guarded(session, GENE_PANELS.unavailable, lambda: _gene_panels(session, context)),
         reference_data=await reference_data(session, context, described_genes(descriptions)),

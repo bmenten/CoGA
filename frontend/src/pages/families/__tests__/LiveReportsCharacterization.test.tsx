@@ -161,6 +161,7 @@ describe('live report', () => {
       '/families/F1/small-variants': { variants: [VARIANT], total: 1 },
       '/families/F1/hpo': [{ sample_id: 'PROBAND', hpo_id: 'HP:1', label: 'Synthetic term', status: 'present' }],
       '/families/F1/reviewed-variant-changes': [],
+      '/families/F1/marked-searches': [],
     });
   const open = async () => {
     renderFamilyRoute('/families/:familyId/report', '/families/F1/report?view=live', <FamilyReportPage />);

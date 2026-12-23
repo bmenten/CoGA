@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type {
   CniptFindingGenesOut,
   ReportSnapshot,
+  SnapshotMarkedSearch,
   SnapshotReportedVariant,
   SnapshotVariantDescriptions,
 } from '../../../lib/apiSchema.generated';
 import { segmentalLoss } from '../../../test/cniptFinding';
+import { markedSearch } from '../../../test/markedSearch';
 import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signedAnalysisFixture';
 import {
   describePartChange,
@@ -208,6 +210,13 @@ describe('signedVersionChanges', () => {
     const newer = { dosage_releases: [{ release: '2026-12-22', checksum: 'sha-2' }] };
     expect(changes(named({}), named(newer)).sections).toBe('');
     expect(changes(named({}), named({ ...newer, dosage_sensitive: [] })).sections).toBe('conventional NIPT results');
+  });
+
+  it('leaves out whether the family’s data changed after a search was marked, not the search', () => {
+    const marked = (fields: Partial<SnapshotMarkedSearch>) => ({ marked_searches: { searches: [markedSearch(fields)] } });
+    const before = marked({ variants_changed: false, pedigree_changed: false });
+    expect(changes(before, marked({ variants_changed: true, pedigree_changed: true })).sections).toBe('');
+    expect(changes(before, marked({ name: 'Another search' })).sections).toBe('marked searches');
   });
 });
 
