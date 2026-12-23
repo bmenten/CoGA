@@ -382,6 +382,8 @@ De catalogus legt ook vast hoe je een regio leest: wat elk veld betekent (`field
 
 De filter *Copy-number changes and abnormal calls only* staat aangevinkt bij het openen van de pagina. Hij toont de loci met zo'n verandering of met een call van een lid die *pathogenic*, *carrier* of *review* leest; een fusie geeft *review* zonder verandering in het kopieaantal en blijft zo in beeld. De pagina toont per locus een kaart met de duiding en per sample de status.
 
+**Regio's zonder antwoord.** Boven de kaarten noemt de pagina elke regio van de catalogus die bij een lid geen antwoord gaf: een *no-call*, of een regio die niet in het bestand staat onder een naam die CoGA kent. Een RCCX-resultaat zonder kopieaantal en zonder allel-label staat er ook als no-call bij, al leest de kaart *Review*. Dat gaat volgens dezelfde regel als bij de repeatloci (hieronder), en de filter verbergt de lijst niet.
+
 **Waar in de code:** `backend/app/services/paraphase_pg.py`; de pagina `FamilyParaphasePage.tsx`.
 
 ### Repeat-expansies (TRGT)
@@ -405,6 +407,16 @@ De TRID van een call bepaalt welke catalogusrij hem beoordeelt. De gennaam van e
 De repeatpagina toont een niet beoordeelde call als *Not assessed* (blauw), met *No reference cutoff* bij de grenswaarden (bij *POLG*: *normal 10 · no threshold*). Ze houdt het locus in de weergave *Aberrant only*, die bij het openen van de pagina aangevinkt staat; de status weegt zwaarder dan *normal* en *review*, lichter dan *intermediate*. Haar kop telt de niet beoordeelde calls (*Calls not assessed*). De kaart van een locus linkt naar zijn pagina op STRchive (`strchive.org/loci/<id>`), na OMIM.
 
 De calls staan in `repeat_expansions`; de versie van TRGT uit de VCF-header komt in het annotatiemanifest. De repeatpagina en de genoomtracks beoordelen de allelen opnieuw tegen de **huidige** drempels van hun catalogusrij (hoofdstuk 9); een drempel die de rij niet meer heeft, telt niet meer. Een gewijzigde drempel werkt zo door zodra de catalogus bijgewerkt is (bij elke start).
+
+**Loci zonder antwoord.** Een locus dat niet in het bestand staat, heeft geen kaart, en *Aberrant only* verbergt een locus zonder call. Zo een locus zou dus ongemerkt als normaal gelezen worden. Daarom vergelijkt `unanswered_loci.py` de calls van elk lid met de loci van STRchive, en noemt de pagina boven de kaarten welke loci geen antwoord gaven, en bij wie (REQ-DIAG-004). De filters verbergen de lijst niet, en de kop telt de loci.
+
+- **Waarom er geen antwoord is.** *No call*: het locus staat in het bestand, zonder call. *Not in the file under a name CoGA knows*: het bestand heeft geen record van het locus, of noemt het anders dan de catalogus. Een lid zonder enkele repeat-call wordt één keer genoemd.
+- **Genoemd of geteld.** De loci waarvoor STRchive definitief, sterk of matig bewijs geeft dat ze de ziekte veroorzaken, worden genoemd met gen en ziekte. De andere zijn een getal dat opent naar hun namen (de beslissing van de eigenaar). CoGA leest het bewijs uit de catalogus (`NAMED_EVIDENCE` in `repeat_expansion_queries.py`); er is geen lijst per laboratorium of per toepassing.
+- **Wat als één locus telt.** De ingebouwde rij en de STRchive-rij van een locus zijn één. Een gen met meerdere tracts (*ARX*, *HOXA13*) staat er per tract, en een call die CoGA niet op één tract kan plaatsen, beantwoordt er geen enkel.
+- **Adaptive sampling.** Die test leest alleen zijn doelregio's diep, dus een locus erbuiten kan zonder call zijn. Dezelfde regel geldt daar, en de pagina zegt het met één zin.
+- **Wat de lijst niet zegt.** Elke call telt als antwoord, op hoe weinig reads ze ook rust: het laboratorium legde geen minimum vast. De lijst volgt de genpanels niet.
+
+Dezelfde lijst staat op het live rapport en, bevroren, in het ondertekende record (hoofdstuk 11). Ze houdt geen ondertekening tegen en vraagt niets.
 
 **chrX bij een man.** Een man heeft buiten de PAR's één X. Schrijft TRGT (zonder `--karyotype XY`) zijn allel twee keer, dan blijft er één over. Twee **verschillende** allelen blijven allebei staan: TRGT zet het kortste eerst, en anders zou een mozaïek-volmutatie of de premutatie van een vrouw die als man geregistreerd staat, verdwijnen. Zo'n call krijgt minstens *review* en een notitie: mozaïcisme, TRGT zonder `--karyotype XY`, een geslacht dat niet bij het staal past, of 47,XXY.
 
@@ -445,7 +457,7 @@ Noch de cut-offs, noch de telling van TRGT tegenover de klinische repeattelling 
 - Een correctie verandert de status en laat de markering staan.
 - Bij het ondertekenen bevriest het record per allel de gecorrigeerde telling, die van TRGT, waarop ze rust en de markering (`count_unit_warning`: de telling, per kant de dichtstbijzijnde telling binnen de marge met een andere status, en de marge). Het bevriest ook per locus het register van QA zoals de familietabel het las (de correctie, de reden, wie en wanneer; hoofdstuk 11). Wordt na het ondertekenen een correctie vastgelegd of gewijzigd, dan noemt de controle de repeat-expansies gewijzigd.
 
-**Waar in de code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_classifier.py`, `repeat_expansion_catalog.py` en `repeat_count_units.py`; de pagina's `FamilyRepeatExpansionsPage.tsx` (met `RepeatCallStatus.tsx`) en `AdminRepeatLociPage.tsx`.
+**Waar in de code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_classifier.py`, `repeat_expansion_catalog.py`, `repeat_count_units.py` en `unanswered_loci.py`; de pagina's `FamilyRepeatExpansionsPage.tsx` (met `RepeatCallStatus.tsx` en `UnansweredLoci.tsx`) en `AdminRepeatLociPage.tsx`.
 
 ### Gendekking
 
@@ -455,7 +467,7 @@ Een negatief resultaat zegt alleen iets over een gen dat diep genoeg gelezen is.
 - **Het oordeel.** Een gen is *assessed* als elke base van zijn exonen gemeten is en elke regio de bovengrens haalt, *not assessed* als geen enkele regio de ondergrens haalt of er niets gemeten is, en anders *partly assessed*. Een gen dat de genreferentie niet kent, telt als niet beoordeeld.
 - **De grenzen.** Ze staan in de QC-metriek `gene_coverage.region_depth` (hoofdstuk 15). Zolang QA er geen zette, gelden de voorlopige 20x en 10x, en de pagina noemt ze voorlopig.
 - **De volgorde.** Eerst de genen waarin een lid een (waarschijnlijk) pathogene variant draagt terwijl een lid er niet volledig beoordeeld is: bij een koppel de genen waarin een negatief resultaat van de partner geen zekerheid geeft. Dan de slechtst gelezen genen.
-- **De beperkingen.** Een diepte is een gemiddelde over een regio: een dip erbinnen is niet te zien. De ene X van een man wordt niet gecorrigeerd. De pagina noemt de genen die ook Paraphase of de repeat-caller leest, want over dat resultaat zegt een diepte niets.
+- **De beperkingen.** Een diepte is een gemiddelde over een regio: een dip erbinnen is niet te zien. De ene X van een man wordt niet gecorrigeerd. Over het resultaat van Paraphase of de repeat-caller zegt een diepte niets: bij een gen dat een van beide ook leest, zegt de pagina bij wie die een antwoord gaf (*Also read by the repeat caller in PROBAND*) en bij wie niet (*No repeat result for MOTHER*). Een gen met meerdere repeatloci of Paraphase-regio's telt pas als gelezen met een antwoord op elk.
 
 De sign-out bevriest dezelfde lezing (`gene_coverage`, hoofdstuk 11), maar houdt niets tegen.
 

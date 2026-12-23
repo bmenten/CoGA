@@ -246,6 +246,22 @@ ranges, motifs and references.
 genome tracks classify every call again, against the catalogue as it is now, and the tracks colour
 each call as the repeat page does.
 
+**Loci without an answer.** A locus that is not in the file has no card, and **Aberrant only** hides one
+without a call. Either could read as a normal result. So the page names, above the cards, each locus of
+the catalogue that gave a member no answer, and the filters never hide it. The page header counts them.
+
+- *No call*: the file holds the locus, but TRGT made no call there.
+- *Not in the file under a name CoGA knows*: the file holds no record of the locus, or names it in a
+  way the catalogue does not.
+- The loci with definitive, strong or moderate evidence that they cause disease, as STRchive states it,
+  are named. The others are a number that opens to their names.
+- A member without any repeat call is named once.
+- After adaptive sampling the list can be long: this assay reads only its target regions deeply, so a
+  locus outside them can have no call.
+
+Any call counts as an answer, however few reads it rests on: check **Reads** under **Allele evidence**.
+The list does not follow the gene panels, and signing out freezes it but asks nothing about it.
+
 **Allele evidence**, under each locus's card, shows what each count rests on, one row per allele, as
 TRGT gives it:
 
@@ -314,6 +330,11 @@ member: the copy number, and a status read from a catalogue of medical regions.
 **Copy-number changes and abnormal calls only**, ticked when the page opens, shows the regions with such
 a change or with a member's call that reads *Pathogenic*, *Carrier* or *Review*: a fusion, or an RCCX
 allele that is not normal, is reviewed without any change in copy number. Untick it to see every region.
+
+Above the cards the page names each region of the catalogue that gave a member no answer: a *No-call*, or
+a region that is not in the file under a name CoGA knows. An RCCX result with neither a copy number nor
+an allele label is listed as a no-call too, though its card reads *Review*. The filters never hide this
+list, and the page header counts the regions. As on the repeat page, any other call counts as an answer.
 
 Each card leads to the region's genes. A region of one gene links its name to the gene page, *SMN1/SMN2*
 links each gene in its name, and the *RCCX module* links *CYP21A2*, *TNXB*, *C4A* and *C4B* under
@@ -422,8 +443,10 @@ the lab sets them under **Sequencing QC thresholds**.
 > **What the depth does not show.** Each depth is a mean over a region the pipeline measured, some hundreds
 > of bases long in a whole genome: a drop within a region does not show. The exons are those of the gene's
 > main transcript, untranslated parts included. A man's one X is not corrected for. A gene CoGA's gene
-> reference does not know counts as not assessed. *Also read by* names the genes Paraphase or the repeat
-> caller reads too, whose result a depth does not judge.
+> reference does not know counts as not assessed. A depth does not judge the result of Paraphase or the
+> repeat caller. At a gene one of them reads too, the page says in whom it gave an answer (*Also read by
+> the repeat caller in PROBAND*) and in whom it did not (*No repeat result for MOTHER*). A gene with
+> several repeat loci or Paraphase regions counts as read only with an answer at each.
 
 The page shows for the packages whose QC holds a depth per region; a member without one is named. It
 holds no sign-out, but the signed version freezes it.

@@ -2,7 +2,8 @@
 findings (``signed_record``: the snapshot these belong to).
 
 The sections freeze every call as the repeat and Paraphase pages classify it
-(``services/signed_record_findings.py``: ``repeat_expansion_calls``, ``paraphase_results``). A
+(``services/signed_record_findings.py``: ``repeat_expansion_calls``, ``paraphase_results``),
+and the loci and regions that gave no answer (``services/unanswered_loci.py``). A
 review of a locus or region froze the calls it rests on when it was saved
 (``finding_review_pg``): a repeat review's evidence is the locus entry whole; a Paraphase
 review's is the region's entry without the time each result was loaded, which no call depends
@@ -16,7 +17,7 @@ from typing import Dict, List, Literal, Optional
 from pydantic import JsonValue
 
 from .signed_record_base import Number, SnapshotModel
-from .tracks import RepeatCountUnitWarningOut, RepeatInheritanceReading, RepeatStatus
+from .tracks import RepeatCountUnitWarningOut, RepeatInheritanceReading, RepeatStatus, UnansweredLociOut
 
 FindingKind = Literal["repeat", "paraphase"]
 # The findings a sign-out lists as not finished, and why (``services/unfinished_reviews.py``).
@@ -97,6 +98,8 @@ class SnapshotRepeatExpansions(SnapshotModel):
     catalogue: SnapshotRepeatCatalogue
     count_unit_margin: int
     loci: List[SnapshotRepeatLocus]
+    # The loci without an answer; null in a record without a call.
+    unanswered: Optional[UnansweredLociOut]
 
 
 # --- Paraphase ----------------------------------------------------------------------------
@@ -168,6 +171,8 @@ class SnapshotParaphaseGene(_SnapshotParaphaseGeneBase):
 class SnapshotParaphase(SnapshotModel):
     catalogue: SnapshotParaphaseCatalogue
     genes: List[SnapshotParaphaseGene]
+    # The regions without an answer; null in a record without a result.
+    unanswered: Optional[UnansweredLociOut]
 
 
 # --- The reviews of repeat loci and Paraphase regions (REQ-TRACE-017) ---------------------------

@@ -382,6 +382,8 @@ The catalogue also records how to read a region: what each field means (`field_d
 
 The filter *Copy-number changes and abnormal calls only* is ticked when the page opens. It shows the loci with such a change or with a member's call that reads *pathogenic*, *carrier* or *review*; a fusion gives *review* without a change in copy number and so stays in view. The page shows a card per locus with the interpretation and, per sample, the status.
 
+**Regions without an answer.** Above the cards the page names every region of the catalogue that gave a member no answer: a *no-call*, or a region that is not in the file under a name CoGA knows. An RCCX result with neither a copy number nor an allele label is listed as a no-call too, though its card reads *Review*. That goes by the same rule as for the repeat loci (below), and the filter does not hide the list.
+
 **Where in the code:** `backend/app/services/paraphase_pg.py`; the page `FamilyParaphasePage.tsx`.
 
 ### Repeat expansions (TRGT)
@@ -405,6 +407,16 @@ The TRID of a call determines which catalogue row assesses it. The gene name of 
 The repeat page shows a call that was not assessed as *Not assessed* (blue), with *No reference cutoff* at the cut-off values (for *POLG*: *normal 10 · no threshold*). It keeps the locus in the view *Aberrant only*, which is ticked when the page opens; the status weighs more than *normal* and *review*, less than *intermediate*. Its header counts the calls not assessed (*Calls not assessed*). The card of a locus links to its page on STRchive (`strchive.org/loci/<id>`), after OMIM.
 
 The calls are in `repeat_expansions`; the TRGT version from the VCF header goes into the annotation manifest. The repeat page and the genome tracks reassess the alleles against the **current** thresholds of their catalogue row (chapter 9); a threshold that the row no longer has does not count any more. A changed threshold thus takes effect as soon as the catalogue is updated (at every start).
+
+**Loci without an answer.** A locus that is not in the file has no card, and *Aberrant only* hides a locus without a call. Such a locus would thus read, unnoticed, as normal. That is why `unanswered_loci.py` compares the calls of each member with the STRchive loci, and the page names above the cards which loci gave no answer, and in whom (REQ-DIAG-004). The filters do not hide the list, and the header counts the loci.
+
+- **Why there is no answer.** *No call*: the locus is in the file, without a call. *Not in the file under a name CoGA knows*: the file has no record of the locus, or names it differently from the catalogue. A member without any repeat call is named once.
+- **Named or counted.** The loci for which STRchive gives definitive, strong or moderate evidence that they cause the disease are named with gene and disease. The others are a number that opens to their names (the owner's decision). CoGA reads the evidence from the catalogue (`NAMED_EVIDENCE` in `repeat_expansion_queries.py`); there is no list per laboratory or per application.
+- **What counts as one locus.** The built-in row and the STRchive row of a locus are one. A gene with several tracts (*ARX*, *HOXA13*) is listed per tract, and a call CoGA cannot place on one tract answers none of them.
+- **Adaptive sampling.** That assay reads only its target regions deeply, so a locus outside them can have no call. The same rule applies there, and the page says so with one sentence.
+- **What the list does not say.** Any call counts as an answer, however few reads it rests on: the laboratory has set no minimum. The list does not follow the gene panels.
+
+The same list is on the live report and, frozen, in the signed record (chapter 11). It holds no sign-out and asks nothing.
 
 **chrX in a male.** Outside the PARs a male has one X. If TRGT (without `--karyotype XY`) writes his allele twice, one remains. Two **different** alleles both stay: TRGT puts the shortest first, and otherwise a mosaic full mutation, or the premutation of a woman who is registered as a man, would disappear. Such a call gets at least *review* and a note: mosaicism, TRGT without `--karyotype XY`, a sex that does not match the sample, or 47,XXY.
 
@@ -445,7 +457,7 @@ Neither the cut-offs nor TRGT's count relative to the clinical repeat count are 
 - A correction changes the status and leaves the mark as it is.
 - At sign-out, the record freezes per allele the corrected count, TRGT's count, what it rests on and the mark (`count_unit_warning`: the count, the nearest count within the margin with a different status on each side, and the margin). It also freezes per locus QA's register as the family table read it (the correction, the reason, who and when; chapter 11). If a correction is recorded or changed after sign-out, the check reports the repeat expansions as changed.
 
-**Where in the code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_classifier.py`, `repeat_expansion_catalog.py` and `repeat_count_units.py`; the pages `FamilyRepeatExpansionsPage.tsx` (with `RepeatCallStatus.tsx`) and `AdminRepeatLociPage.tsx`.
+**Where in the code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_classifier.py`, `repeat_expansion_catalog.py`, `repeat_count_units.py` and `unanswered_loci.py`; the pages `FamilyRepeatExpansionsPage.tsx` (with `RepeatCallStatus.tsx` and `UnansweredLoci.tsx`) and `AdminRepeatLociPage.tsx`.
 
 ### Gene coverage
 
@@ -455,7 +467,7 @@ A negative result only says something about a gene that was read deep enough. Th
 - **The verdict.** A gene is *assessed* when every base of its exons was measured and every region reaches the upper bound, *not assessed* when no region reaches the lower bound or nothing was measured, and *partly assessed* otherwise. A gene the gene reference does not know counts as not assessed.
 - **The bounds.** They are in the QC metric `gene_coverage.region_depth` (chapter 15). As long as QA has set none, the provisional 20x and 10x apply, and the page calls them provisional.
 - **The order.** First the genes in which a member carries a (likely) pathogenic variant while a member was not fully assessed there: for a couple, the genes in which the partner's negative result gives no certainty. Then the least well read genes.
-- **The limitations.** A depth is a mean over a region: a drop within it does not show. A man's one X is not corrected for. The page names the genes that Paraphase or the repeat caller reads too, because a depth says nothing about that result.
+- **The limitations.** A depth is a mean over a region: a drop within it does not show. A man's one X is not corrected for. A depth says nothing about the result of Paraphase or the repeat caller: at a gene that one of them reads too, the page says in whom it gave an answer (*Also read by the repeat caller in PROBAND*) and in whom not (*No repeat result for MOTHER*). A gene with several repeat loci or Paraphase regions counts as read only with an answer at each.
 
 The sign-out freezes the same reading (`gene_coverage`, chapter 11), but holds nothing back.
 

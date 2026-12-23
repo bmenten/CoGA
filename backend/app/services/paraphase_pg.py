@@ -27,6 +27,7 @@ from .clinical_status import is_affected
 from .family_identifiers import visible
 from .family_metadata_context import FamilyMetadataContext
 from .stored_values import dict_or_empty
+from .unanswered_loci import CatalogueLocus, MemberCall, unanswered_loci
 
 REPO_PARAPHASE_MEDICAL_REGIONS_PATH = (
     Path(__file__).resolve().parents[3] / "data" / "ref-data" / "paraphase-medical-regions.json"
@@ -460,6 +461,35 @@ def _paraphase_region_for_gene(gene_symbol: str) -> dict[str, Any] | None:
     return None
 
 
+def _answers_region(region: dict[str, Any] | None, result: ParaphaseSampleResultOut) -> bool:
+    """Whether a result answers its region: any status but a no-call does. A region with an allele
+    rule (RCCX) reads ``review`` when its labels are missing, also where Paraphase gave nothing there
+    at all: without a label only the copy number can answer."""
+    allele_rule = region.get("allele_rule") if region else None
+    if allele_rule and allele_rule["field"] not in {field.key for field in result.extra_fields}:
+        status = _copy_number_status(
+            region,
+            result.copy_number_metrics,
+            copy_number_signal=result.copy_number_signal,
+            fusion_count=result.fusion_count,
+        )
+        return status != "no_call"
+    return result.clinical_status != "no_call"
+
+
+def paraphase_catalogue_loci() -> list[CatalogueLocus]:
+    """The regions of the catalogue, each of which a family's Paraphase results should answer."""
+    return [
+        CatalogueLocus(
+            locus_id=region["region_id"],
+            name=region["display_name"],
+            genes=tuple(region["genes"]),
+            disease=", ".join(disorder["name"] for disorder in region["disorders"]),
+        )
+        for region in load_paraphase_medical_regions()
+    ]
+
+
 def _region_out_payload(region: dict[str, Any]) -> dict[str, Any]:
     return {
         "region_id": region["region_id"],
@@ -847,4 +877,22 @@ async def get_family_paraphase_table_response(
             row.gene_symbol.lower(),
         )
     )
-    return FamilyParaphaseTableOut(samples=samples, genes=genes, genes_count=len(genes))
+    return FamilyParaphaseTableOut(
+        samples=samples,
+        genes=genes,
+        genes_count=len(genes),
+        unanswered=unanswered_loci(
+            context,
+            paraphase_catalogue_loci(),
+            (
+                MemberCall(
+                    sample,
+                    gene.region_info.region_id if gene.region_info else None,
+                    answers=_answers_region(_paraphase_region_for_gene(gene.gene_symbol), result),
+                )
+                for gene in genes
+                for sample, result in gene.samples.items()
+            ),
+            stored_as=("paraphase", "paraphase"),
+        ),
+    )

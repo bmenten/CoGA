@@ -271,7 +271,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     Beside each count near a
     classification boundary, its *Near a boundary* warning. Beside a pathogenic call, what its alleles
     say at the locus's inheritance (*One of two alleles (recessive disease)*). For each repeat locus,
-    QA's count correction there, with the reason, by whom and when;
+    QA's count correction there, with the reason, by whom and when. With both, the repeat loci and the
+    Paraphase regions of the catalogue that gave **no answer**, and in whom, so that nothing there reads
+    as normal;
 - in a PGT family, the **embryo calls** at each of the family's indications, as the family page shows
   them:
   - for each indication: its ROI, the inheritance model, the members' statuses it lists, what it
@@ -695,7 +697,8 @@ It shows what the record holds (section 4):
   3 repeats of 55 (Premutation)*). A count QA's correction changed shows TRGT's own in brackets, *18
   (TRGT 19)*. Each locus says QA's count correction there (*TRGT’s count −1*, or none), with the
   reason, by whom and when, and *Alleles* gives what each count rests on (*PROBAND 40: 120 bp
-  (117–126), 12 reads, purity 98 %*);
+  (117–126), 12 reads, purity 98 %*). Under the calls stand the loci and regions without an answer
+  (*No answer at 4 repeat loci. This is not a normal result.*);
 - what each coverage track held (*Coverage tracks*);
 - how deep each member was read over the panels' genes (*Gene coverage*): the genes that were partly
   assessed, each with its depth, and those that were not;

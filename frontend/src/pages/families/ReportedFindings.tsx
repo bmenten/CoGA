@@ -141,7 +141,9 @@ const ReportedFindings: React.FC<{
   findings: ReportedFinding[];
   /** What could not be read, in words ("the repeat calls"); the section says so. */
   unavailable?: string[];
-}> = ({ findings, unavailable = [] }) => (
+  /** What the calls leave unanswered, on the live report (UnansweredLoci); the signed one prints it with the calls. */
+  children?: React.ReactNode;
+}> = ({ findings, unavailable = [], children }) => (
   <section className="surface-card report-findings" aria-label={REPORTED_FINDINGS_TITLE}>
     <h2 className="section-title">{REPORTED_FINDINGS_TITLE}</h2>
     {unavailable.length ? (
@@ -190,6 +192,7 @@ const ReportedFindings: React.FC<{
         ))}
       </ul>
     )}
+    {children}
   </section>
 );
 

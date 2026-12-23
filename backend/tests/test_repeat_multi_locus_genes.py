@@ -369,7 +369,7 @@ async def test_the_family_table_lets_a_name_of_several_strchive_loci_choose_none
 
     await repeat_expansion_pg.get_family_repeat_expansion_table_response(session, context=_context())
 
-    [sql] = session.statements
+    sql, _catalogue_sql = session.statements
     assert "SELECT count(*) AS loci FROM repeat_loci AS named WHERE named.metadata ->> 'source' = 'STRchive'" in sql
     assert (
         "AND ( lower(repeat_loci.locus_id) = lower(repeat_expansions.locus_id) OR strchive_named.loci <= 1 )"

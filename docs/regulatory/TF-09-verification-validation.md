@@ -73,9 +73,8 @@ It gives every requirement a stable ID, grouped by application and cross-cutting
 (functional per application, performance, interface/input, risk-control, security, usability,
 reporting), with a criticality rating and, where one applies, a link to its TF-06 hazard.
 Requirements without a hazard link are marked "—". **🔲** The RMF review is to assign a hazard
-to the criticality-C ones among them (REQ-DIAG-004, REQ-DIAG-005, REQ-DATA-003). The SRS derives
-from the per-feature design docs and the implementation/test inventory, and is revised under
-change control (TF-18).
+to the criticality-C one among them (REQ-DATA-003). The SRS derives from the per-feature design docs
+and the implementation/test inventory, and is revised under change control (TF-18).
 
 ## 4. Requirements traceability matrix (RTM)
 

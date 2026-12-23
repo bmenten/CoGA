@@ -51,6 +51,8 @@ export const useReportedFindings = ({
 
   return {
     findings,
+    repeatTable,
+    paraphaseTable,
     failedParts: [
       ...failedPart('the repeat locus calls', repeats),
       ...failedPart('the Paraphase results', paraphase),

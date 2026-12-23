@@ -25,6 +25,7 @@ import FindingCard, { FindingLinks } from './FindingCard';
 import FamilyGenotypeGrid, { type GenotypeTone } from './FamilyGenotypeGrid';
 import SampleLabel from '../../components/SampleLabel';
 import type { FindingReview } from './findingReview';
+import UnansweredLoci, { unansweredCount } from './UnansweredLoci';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
@@ -816,6 +817,12 @@ const FamilyParaphasePage: React.FC = () => {
                 {sampleCallCount(paraphaseTable.genes)}
               </strong>
             </div>
+            {paraphaseTable.unanswered ? (
+              <div className="family-workspace-stat">
+                <span className="stat-label">Regions without an answer</span>
+                <strong className="family-workspace-stat-value">{unansweredCount(paraphaseTable.unanswered)}</strong>
+              </div>
+            ) : null}
           </>
         }
       />
@@ -827,11 +834,12 @@ const FamilyParaphasePage: React.FC = () => {
               <h2 className="section-title">Duplicated-region results</h2>
               <InfoIcon
                 name="About this list"
-                text="Medically relevant Paraphase regions are shown by default. Show all to include exploratory regions."
+                text="Medically relevant Paraphase regions are shown by default. Show all to include exploratory regions. The medically relevant regions without an answer stand above the cards, whatever the filters show. Any call counts as an answer there, however few reads it rests on."
               />
             </div>
           </div>
         </div>
+        {paraphaseTable.unanswered ? <UnansweredLoci kind="paraphase" unanswered={paraphaseTable.unanswered} /> : null}
 
         <div className="analysis-toolbar">
           <label className="analysis-filter-field family-paraphase-filter-field" htmlFor="paraphase-gene-search">

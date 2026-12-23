@@ -19,6 +19,7 @@ GBA that reads ``review``. Through the API, this:
 * saves a GBA review, reads both on the repeat and Paraphase tables, and signs out: no gate of
   unreviewed findings; the record holds both reviews with calls unchanged, nothing unreviewed,
   and a content hash that verifies; the check matches;
+* reads the loci and regions without an answer on both tables, and the same in the record;
 * records a count correction of +2 at FMR1 as an admin: what the FMR1 review froze is no longer
   the calls (the 53 reads 55, a premutation); the table says so, and the sign-out's drift gate
   lists the review with what changed until it is acknowledged; the record freezes the drift;
@@ -342,6 +343,34 @@ def test_the_record_holds_the_reviews_and_nothing_unreviewed(run: dict[str, Any]
     assert snapshot["acknowledged_unreviewed_findings"] is False
     check = ok_json(run, "check")
     assert (check["matches"], check["changed_sections"]) == (True, [])
+
+
+def test_the_tables_and_the_record_name_the_loci_without_an_answer(run: dict[str, Any]) -> None:
+    """The file holds one repeat locus and one Paraphase region: every other one of the two
+    catalogues, as Postgres holds them, is not in the file. Nothing asks for it at sign-out."""
+    repeats = ok_json(run, "repeat_table")["unanswered"]
+    named = {locus["locus_id"]: locus for locus in repeats["loci"]}
+    assert LOCUS not in named
+    assert named["HD_HTT"] == {
+        "locus_id": "HD_HTT",
+        "name": "HTT",
+        "genes": ["HTT"],
+        "disease": "Huntington disease",
+        "no_call": [],
+        "not_in_file": [run["sample"]],
+    }
+    # By the evidence level the catalogue holds: 58 named, FMR1 answered, and 24 counted.
+    weak = {locus["locus_id"] for locus in repeats["weak_evidence_loci"]}
+    assert (len(named), len(weak)) == (57, 24)
+    assert "TOF_TBX1" in weak
+    paraphase = ok_json(run, "paraphase_table")["unanswered"]
+    regions = {locus["locus_id"] for locus in paraphase["loci"]}
+    assert "gba" not in regions and {"smn1_smn2", "rccx"} <= regions
+    for part in (repeats, paraphase):
+        assert (part["without_calls"], part["targeted"]) == ([], False)
+    snapshot = ok_json(run, "signout_detail")["snapshot"]
+    assert snapshot["repeat_expansions"]["unanswered"] == repeats
+    assert snapshot["paraphase"]["unanswered"] == paraphase
 
 
 def test_a_change_in_the_calls_under_a_review_gates_the_sign_out(run: dict[str, Any]) -> None:

@@ -458,9 +458,37 @@ class RepeatExpansionRowOut(BaseModel):
     review: Optional[FindingReviewOut] = None
 
 
+class UnansweredLocusOut(BaseModel):
+    """A repeat locus or a Paraphase region without an answer in some members with calls."""
+
+    # The STRchive locus ID, or the region ID of the Paraphase catalogue.
+    locus_id: str
+    name: str
+    genes: List[str]
+    disease: str
+    # The members whose file holds the locus without a call, and those whose file holds no
+    # record of it under a name CoGA knows.
+    no_call: List[str]
+    not_in_file: List[str]
+
+
+class UnansweredLociOut(BaseModel):
+    """What a family's repeat or Paraphase calls leave unanswered (``services/unanswered_loci``)."""
+
+    loci: List[UnansweredLocusOut]
+    # The repeat loci with less than moderate evidence that they cause disease; no region is one.
+    weak_evidence_loci: List[UnansweredLocusOut]
+    # The members without any call.
+    without_calls: List[str]
+    # The assay reads only its target regions deeply (long-read adaptive sampling).
+    targeted: bool
+
+
 class FamilyRepeatExpansionTableOut(BaseModel):
     samples: List[FamilyMemberOut] = Field(default_factory=list)
     loci: List[RepeatExpansionRowOut] = Field(default_factory=list)
+    # The STRchive loci without an answer; None for a family without a call.
+    unanswered: Optional[UnansweredLociOut] = None
     # Number of loci with data. Always populated; with ``count_only`` the heavy
     # ``loci`` payload is skipped and only this presence count is returned.
     loci_count: int = 0
@@ -577,6 +605,8 @@ class ParaphaseGeneResultOut(BaseModel):
 class FamilyParaphaseTableOut(BaseModel):
     samples: List[FamilyMemberOut] = Field(default_factory=list)
     genes: List[ParaphaseGeneResultOut] = Field(default_factory=list)
+    # The regions of the catalogue without an answer; None for a family without a result.
+    unanswered: Optional[UnansweredLociOut] = None
     # Number of genes with data; with ``count_only`` only this count is returned.
     genes_count: int = 0
 

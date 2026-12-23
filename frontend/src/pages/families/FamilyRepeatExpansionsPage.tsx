@@ -39,6 +39,7 @@ import { raw, routePath } from '../../lib/routePath';
 import { SV_IGV_FLANK_BP, familyIgvHref } from './structuralVariantNavigation';
 import type { FindingReview } from './findingReview';
 import RepeatAlleleEvidence from './RepeatAlleleEvidence';
+import UnansweredLoci, { unansweredCount } from './UnansweredLoci';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
@@ -209,7 +210,9 @@ const REPEAT_READING_GUIDE =
   'repeat number the cut-offs count, and a small difference could change the status. Hover over or ' +
   'focus it for the boundary. Aberrant only keeps such a locus too. ' +
   'Allele evidence, under a card, shows what each count rests on: the allele’s length, the reads that span ' +
-  'it, its purity and methylation, and where each motif lies. None of them changes the status.';
+  'it, its purity and methylation, and where each motif lies. None of them changes the status. ' +
+  'The loci of the catalogue without an answer stand above the cards, whatever the filters show. Any call ' +
+  'counts as an answer there, however few reads it rests on.';
 
 // The locus read as one call, whose tone its status chip and the card's rail take.
 const locusCall = (row: ApiRepeatExpansionRow) => repeatLocusCall(row, Object.values(row.calls));
@@ -539,6 +542,12 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
               <span className="stat-label">Calls near a boundary</span>
               <strong className="family-workspace-stat-value">{nearBoundaryCalls}</strong>
             </div>
+            {repeatTable.unanswered ? (
+              <div className="family-workspace-stat">
+                <span className="stat-label">Loci without an answer</span>
+                <strong className="family-workspace-stat-value">{unansweredCount(repeatTable.unanswered)}</strong>
+              </div>
+            ) : null}
           </>
         }
       />
@@ -550,6 +559,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
             <InfoIcon name="How to read the repeat calls" text={REPEAT_READING_GUIDE} />
           </div>
         </div>
+        {repeatTable.unanswered ? <UnansweredLoci kind="repeat" unanswered={repeatTable.unanswered} /> : null}
         <div className="analysis-toolbar">
           <label className="analysis-filter-field family-repeat-filter-field">
             <span>Gene</span>

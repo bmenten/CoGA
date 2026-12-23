@@ -85,6 +85,9 @@ an ISO 15189-accredited laboratory.
 - Where the package delivered a depth per gene, read *Gene coverage*: a negative result in a gene
   that was partly or not assessed does not rule a variant out there. The depths are means per region,
   so a drop within a region does not show. Until the laboratory sets the limits, they are provisional.
+- Read the repeat loci and Paraphase regions *without an answer*, named on their pages and in the report:
+  the absence of a finding there is not a normal result. A locus of the catalogue that is not listed
+  has a call in every member with calls, however few reads it rests on.
 - Deal with each warning the sign-out shows. It holds the sign-out until you acknowledge it with
   a reason, which the signed record keeps: evidence drift; a failed or unverifiable Sample QC
   (for monogenic NIPT, also a failed quality check; for the conventional NIPT, a maternal plasma

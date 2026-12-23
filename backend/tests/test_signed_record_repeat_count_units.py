@@ -140,7 +140,10 @@ class _RepeatSession:
     def __init__(self, rows: list[dict[str, Any]]) -> None:
         self.answers = [
             ("FROM repeat_expansions", rows),
-            ("FROM repeat_loci", [{"locus_id": "FXS_FMR1", "gene": "FMR1", "source": "STRchive"}]),
+            (
+                "FROM repeat_loci",
+                [{"locus_id": "FXS_FMR1", "gene": "FMR1", "disease": "Fragile X syndrome", "source": "STRchive"}],
+            ),
         ]
         self.executed: list[tuple[str, Any]] = []
 

@@ -1,7 +1,40 @@
 // What the API served in backend/tests/e2e/test_e2e_signed_class_shown.py on real Postgres and ClickHouse (the golden trio, synthetic): the live report's lists of reported variants, the record it signed, the record signed after a class changed. FamilyReportPage.test.tsx renders each. Rebuilt by hand from that test's responses. The two records satisfy the signed record's contract (`ReportSnapshot`), so a
-// fixture the contract has moved away from fails to type-check.
+// fixture the contract has moved away from fails to type-check. Of the loci and regions without an answer, each record
+// here keeps one.
 
-import type { ReportSnapshot } from '../../../../lib/apiSchema.generated';
+import type { ReportSnapshot, UnansweredLociOut } from '../../../../lib/apiSchema.generated';
+
+const UNANSWERED_REPEATS: UnansweredLociOut = {
+  loci: [
+    {
+      locus_id: "FXS_FMR1",
+      name: "FMR1",
+      genes: ["FMR1"],
+      disease: "Fragile X syndrome",
+      no_call: [],
+      not_in_file: ["FATHER", "MOTHER", "PROBAND"]
+    }
+  ],
+  weak_evidence_loci: [],
+  without_calls: [],
+  targeted: false
+};
+
+const UNANSWERED_PARAPHASE: UnansweredLociOut = {
+  loci: [
+    {
+      locus_id: "smn1_smn2",
+      name: "SMN1/SMN2",
+      genes: ["SMN1", "SMN2"],
+      disease: "Spinal muscular atrophy",
+      no_call: [],
+      not_in_file: ["PROBAND"]
+    }
+  ],
+  weak_evidence_loci: [],
+  without_calls: ["FATHER", "MOTHER"],
+  targeted: false
+};
 
 const SIGNED_SNAPSHOT = {
   drift: {
@@ -130,7 +163,8 @@ const SIGNED_SNAPSHOT = {
     catalogue: {
       digest: "938a6569361f97f4fd56c08c05d9f56dde3aa0588b83f9d362ff8db02bb6c86a",
       regions: 14
-    }
+    },
+    unanswered: UNANSWERED_PARAPHASE
   },
   sample_qc: {
     notes: [
@@ -493,7 +527,8 @@ const SIGNED_SNAPSHOT = {
         "STRchive"
       ]
     },
-    count_unit_margin: 3
+    count_unit_margin: 3,
+    unanswered: UNANSWERED_REPEATS
   },
   reported_variants: [
     {
@@ -1224,7 +1259,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     catalogue: {
       digest: "938a6569361f97f4fd56c08c05d9f56dde3aa0588b83f9d362ff8db02bb6c86a",
       regions: 14
-    }
+    },
+    unanswered: UNANSWERED_PARAPHASE
   },
   sample_qc: {
     notes: [
@@ -1587,7 +1623,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
         "STRchive"
       ]
     },
-    count_unit_margin: 3
+    count_unit_margin: 3,
+    unanswered: UNANSWERED_REPEATS
   },
   reported_variants: [
     {

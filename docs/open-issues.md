@@ -128,7 +128,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 ### REG-5 · Risk-file confirmations
 
 - QA sets the severity matrix (TF-06 §3).
-- Assign hazards to REQ-DIAG-004, REQ-DIAG-005 and REQ-DATA-003 (none in TF-09a).
+- Assign a hazard to REQ-DATA-003 (none in TF-09a), and confirm those of REQ-DIAG-004 and REQ-DIAG-005.
 - Consider hazards for an EPD report citing the wrong signed version, for taking CoGA's sign-out for the medical sign-off, and for CLIN-57's count correction.
 - Add H17 and H18 to TF-06 §6a's triad rollup. The lab director confirms the residuals and signs.
 

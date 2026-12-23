@@ -43,6 +43,7 @@ import GeneCoverageSection from './SignedGeneCoverageSection';
 import SignedMitoSection from './SignedMitoSection';
 import { PgtAnalysisSection } from './SignedPgtSection';
 import SignedRepeatLocus from './SignedRepeatLocus';
+import UnansweredLoci from './UnansweredLoci';
 import { callsOfTheRecord } from './SignedNiptSections';
 import { acknowledgementLine, describeSignedUnfinished } from './SignedFamilyReport';
 
@@ -268,6 +269,7 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
           ) : (
             <p className="report-paragraph">{callsOfTheRecord(record)} had no repeat-expansion calls.</p>
           )}
+          {repeats.unanswered ? <UnansweredLoci kind="repeat" unanswered={repeats.unanswered} /> : null}
         </>
       )}
     </RecordSectionBlock>
@@ -318,6 +320,7 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
           ) : (
             <p className="report-paragraph">{callsOfTheRecord(record)} had no Paraphase results.</p>
           )}
+          {paraphase.unanswered ? <UnansweredLoci kind="paraphase" unanswered={paraphase.unanswered} /> : null}
         </>
       )}
     </RecordSectionBlock>

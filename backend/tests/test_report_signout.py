@@ -3972,9 +3972,10 @@ def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is
                 "catalogue": {"loci": 1, "sources": [], "digest": "1" * 64},
                 "count_unit_margin": 5,
                 "loci": [],
+                "unanswered": None,
             }
         },
-        {"paraphase": {"catalogue": {"regions": 1, "digest": "1" * 64}, "genes": []}},
+        {"paraphase": {"catalogue": {"regions": 1, "digest": "1" * 64}, "genes": [], "unanswered": None}},
         {"package_intake": {"deliveries": [complete_body()["package_intake"]["deliveries"][0]]}},
         {
             "reference_data": {
@@ -4767,6 +4768,7 @@ def _repeat_section(count_units: dict, *, count: int = 53, warning: dict | None 
     return {
         "catalogue": {"loci": 1, "sources": ["STRchive"], "digest": "1" * 64},
         "count_unit_margin": 3,
+        "unanswered": None,
         "loci": [
             {
                 "locus_id": "FXS_FMR1",

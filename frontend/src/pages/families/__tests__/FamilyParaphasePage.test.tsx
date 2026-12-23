@@ -556,6 +556,38 @@ describe('FamilyParaphasePage — the region card', () => {
     expect(screen.getByRole('article', { name: /QUIET/ })).toBeInTheDocument();
   });
 
+  it('counts the regions without an answer and names them above the cards', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/F1') {
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
+      }
+      if (url === '/families/F1/paraphase') {
+        const region = {
+          locus_id: 'gba',
+          name: 'GBA/GBAP1',
+          genes: ['GBA'],
+          disease: 'Gaucher disease',
+          no_call: [],
+          not_in_file: ['PROBAND'],
+        };
+        return Promise.resolve({
+          data: {
+            samples: members,
+            genes: [gene],
+            unanswered: { loci: [region], weak_evidence_loci: [], without_calls: [], targeted: false },
+          },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    renderPage();
+    const list = await screen.findByRole('group', { name: 'Paraphase regions without an answer' });
+    expect(list).toHaveTextContent('No answer at 1 Paraphase region.');
+    expect(list).toHaveTextContent('PROBAND: not in the file under a name CoGA knows — GBA/GBAP1 (Gaucher disease)');
+    const figure = screen.getByText('Regions without an answer').closest('.family-workspace-stat');
+    expect(figure?.querySelector('.family-workspace-stat-value')).toHaveTextContent('1');
+  });
+
   it('keeps the calls and the caveat visible and how to read the region behind its toggle', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {

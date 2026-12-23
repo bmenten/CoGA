@@ -513,6 +513,21 @@ describe('FamilyReportPage', () => {
               },
               { locus_id: 'SCA1', gene: 'ATXN1', display_name: 'ATXN1', status: 'normal', calls: {}, review: null },
             ],
+            unanswered: {
+              loci: [
+                {
+                  locus_id: 'FXS_FMR1',
+                  name: 'FMR1',
+                  genes: ['FMR1'],
+                  disease: 'Fragile X syndrome',
+                  no_call: ['PROBAND'],
+                  not_in_file: [],
+                },
+              ],
+              weak_evidence_loci: [],
+              without_calls: [],
+              targeted: false,
+            },
           },
         });
       }
@@ -569,6 +584,10 @@ describe('FamilyReportPage', () => {
     ]);
     expect(smn).toHaveTextContent('Proband SMN1 0 copies.');
     expect(section).not.toHaveTextContent('GBA');
+    // What gave no answer, beside what is reported: never left to read as normal.
+    expect(section).toHaveTextContent('No answer at 1 repeat locus. This is not a normal result.');
+    expect(section).toHaveTextContent('PROBAND: no call — FMR1 (Fragile X syndrome)');
+    expect(section).toHaveTextContent('This family has no Paraphase results.');
   });
 
   it('warns when a classification’s evidence has drifted since it was made', async () => {
@@ -2125,6 +2144,13 @@ describe('FamilyReportPage', () => {
       expect(section('Paraphase')).toHaveTextContent(
         'SMN1 (SMN1/SMN2) — status by smn1_cn: pathogenic = 0, carrier = 1, normal ≥ 2. PROBAND: Carrier (SMN1 CN 1), copy-number change',
       );
+      // The loci and regions without an answer, as frozen beside the calls.
+      expect(section('Repeat expansions')).toHaveTextContent(
+        'No answer at 4 repeat loci. This is not a normal result.' +
+          'PROBAND: not in the file under a name CoGA knows — FMR1 (Fragile X syndrome)',
+      );
+      expect(section('Repeat expansions')).toHaveTextContent('PROBAND_M has no repeat calls.');
+      expect(section('Paraphase')).toHaveTextContent('STRC (Autosomal recessive hearing loss 16)');
       expect(section('Paraphase')).toHaveTextContent('GBA (GBA/GBAP1) — no automatic call. No sample has a result.');
       // A region read by its alleles names its rule and what it read of each call.
       expect(section('Paraphase')).toHaveTextContent(
@@ -2188,7 +2214,8 @@ describe('FamilyReportPage', () => {
       expect(repeats).toHaveTextContent(
         'A count within 3 repeats of a classification boundary was marked ⚠ Near a boundary: TRGT’s count need not be the clinical repeat number the cut-offs count, and a difference of that size could change its status. The status stands as classified.',
       );
-      const items = within(repeats).getAllByRole('listitem');
+      const [calls] = within(repeats).getAllByRole('list');
+      const items = within(calls).getAllByRole('listitem');
       expect(items.map((item) => item.textContent)).toEqual([
         'HTT (HD_HTT), Huntington disease: Pathogenic (inheritance AD; grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC). Alleles: PROBAND 18: 54 bp; 40: 120 bp (117–126), 12 reads, purity 98 %.',
         'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (inheritance XLD; benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record). Alleles: MOTHER 30: 90 bp (87–96), 20 reads, purity 98 %; 53: 159 bp (156–165), 18 reads, purity 98 %.',
@@ -2211,7 +2238,8 @@ describe('FamilyReportPage', () => {
       expect(repeats).toHaveTextContent(
         'Where QA had recorded a count correction for a locus, each count there is TRGT’s count with that correction, the count its status was classified from; TRGT’s own count follows in brackets.',
       );
-      const items = within(repeats).getAllByRole('listitem');
+      const [calls] = within(repeats).getAllByRole('list');
+      const items = within(calls).getAllByRole('listitem');
       expect(items.map((item) => item.textContent)).toEqual([
         'HTT (HD_HTT), Huntington disease: Pathogenic (inheritance AD; grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18 (TRGT 19), 40 (TRGT 41) repeats — Pathogenic. Count correction: TRGT’s count −1 — Report 7 (qa-lead, 2026-10-15 09:00 UTC). Alleles: PROBAND 18: 54 bp; 40: 120 bp (117–126), 12 reads, purity 98 %.',
         'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (inheritance XLD; benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record). Alleles: MOTHER 30: 90 bp (87–96), 20 reads, purity 98 %; 53: 159 bp (156–165), 18 reads, purity 98 %.',
@@ -4605,8 +4633,13 @@ describe('FamilyReportPage', () => {
       const withoutCalls = {
         ...SIGNED_SNAPSHOT,
         analysis_type: 'short_read_wgs',
-        repeat_expansions: { catalogue: { loci: 2, sources: ['STRchive'], digest: 'a'.repeat(64) }, count_unit_margin: 3, loci: [] },
-        paraphase: { catalogue: { regions: 1, digest: 'b'.repeat(64) }, genes: [] },
+        repeat_expansions: {
+          catalogue: { loci: 2, sources: ['STRchive'], digest: 'a'.repeat(64) },
+          count_unit_margin: 3,
+          loci: [],
+          unanswered: null,
+        },
+        paraphase: { catalogue: { regions: 1, digest: 'b'.repeat(64) }, genes: [], unanswered: null },
       };
       mockSignedCase({ versions: [analysisEntry(1, 'short_read_wgs')], snapshot: withoutCalls });
       renderPage(undefined, '/families/F1/report?version=1');

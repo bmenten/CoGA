@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import FamilyRepeatExpansionsPage, { formatCutoff } from '../FamilyRepeatExpansionsPage';
+import type { UnansweredLociOut } from '../../../lib/apiSchema.generated';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import {
   expectFailedRequestRetried,
@@ -666,23 +667,53 @@ describe('FamilyRepeatExpansionsPage — a locus without thresholds', () => {
     calls: { PROBAND: call('PROBAND', 'normal', [17, 20]) },
   };
 
-  const renderWith = (loci: unknown[]) => {
+  const renderWith = (loci: unknown[], unanswered: UnansweredLociOut | null = null) => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
         return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
       }
       if (url === '/families/F1/repeat-expansions') {
-        return Promise.resolve({ data: { samples: members, loci } });
+        return Promise.resolve({ data: { samples: members, loci, unanswered } });
       }
       return Promise.resolve({ data: [] });
     });
     renderPage();
   };
-  const callsNotAssessed = () =>
-    screen
-      .getByText('Calls not assessed')
-      .closest('.family-workspace-stat')
-      ?.querySelector('.family-workspace-stat-value')?.textContent;
+  const headerFigure = (label: string) =>
+    screen.getByText(label).closest('.family-workspace-stat')?.querySelector('.family-workspace-stat-value')
+      ?.textContent;
+  const callsNotAssessed = () => headerFigure('Calls not assessed');
+
+  it('counts the loci without an answer and names them, whatever the filters show', async () => {
+    const locus = (locus_id: string, name: string, disease: string) => ({
+      locus_id,
+      name,
+      genes: [name],
+      disease,
+      no_call: ['PROBAND'],
+      not_in_file: ['MOTHER'],
+    });
+    renderWith([htt], {
+      loci: [locus('FXS_FMR1', 'FMR1', 'Fragile X syndrome')],
+      weak_evidence_loci: [locus('TOF_TBX1', 'TBX1', 'Tetralogy of Fallot')],
+      without_calls: [],
+      targeted: false,
+    });
+
+    const list = await screen.findByRole('group', { name: 'repeat loci without an answer' });
+    expect(headerFigure('Loci without an answer')).toBe('2');
+    // The page opens on the aberrant loci: HTT is hidden, the list is not.
+    expect(screen.getByText('0 of 1 loci')).toBeInTheDocument();
+    expect(list).toHaveTextContent('FMR1 (Fragile X syndrome)');
+    fireEvent.change(screen.getByLabelText('Gene'), { target: { value: 'HTT' } });
+    expect(list).toBeInTheDocument();
+  });
+
+  it('counts no locus without an answer for a family without repeat calls', async () => {
+    renderWith([]);
+    expect(await screen.findByText('No repeat expansion data is loaded for this family.')).toBeInTheDocument();
+    expect(screen.queryByText('Loci without an answer')).not.toBeInTheDocument();
+  });
 
   it('labels its calls Not assessed, counts them and keeps the locus in the aberrant-only view', async () => {
     renderWith([uncatalogued, htt]);

@@ -6,8 +6,8 @@ The genes are those of one gene panel, or of every panel version the analysis ap
 ``gene_depth.coverage_status`` from the depth its package's QC delivered. A negative result in a gene
 that is not fully assessed does not rule a variant out there: the page puts first the genes in
 which a member carries a (likely) pathogenic small variant while a member, the same one or a partner,
-is not fully assessed, then the least assessed ones. It names the genes Paraphase or the repeat
-caller reads too, whose result a depth does not judge.
+is not fully assessed, then the least assessed ones. At a gene Paraphase or the repeat caller reads
+too, whose result a depth does not judge, it says which members that method gave an answer in.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas.gene_coverage import (
@@ -28,6 +27,7 @@ from ..schemas.gene_coverage import (
     GeneCoverageLimitsOut,
     GeneCoverageSampleOut,
     GeneMethod,
+    GeneMethodOut,
 )
 from ..schemas.signed_record import (
     SnapshotGeneCoverage,
@@ -35,6 +35,7 @@ from ..schemas.signed_record import (
     SnapshotGeneCoverageLimits,
     SnapshotGeneCoverageSample,
 )
+from ..schemas.tracks import UnansweredLociOut
 from .access_control import CurrentUser
 from .acmg_points import CLASS_LABELS
 from .analysis_reviews import read_scoped_reviews
@@ -48,10 +49,12 @@ from .gene_depth import GeneCoverageLimits, GeneCoverageStatus, GeneDepth, cover
 from .gene_depth_pg import SampleGeneDepths, family_gene_depths, resolve_gene_coverage_limits
 from .genotypes import genotype_has_alt
 from .panel_use_audit import applied_gene_panels, panel_version_genes, record_family_panel_use, stored_panel
-from .paraphase_pg import load_paraphase_medical_regions
+from .paraphase_pg import get_family_paraphase_table_response, paraphase_catalogue_loci
+from .repeat_expansion_queries import get_family_repeat_expansion_table_response, repeat_catalogue_loci
 from .review_pg_utils import review_class_label
 from .signout_scope import WHOLE_FAMILY, SignoutScope
 from .stored_values import iso_or_text
+from .unanswered_loci import CatalogueLocus, samples_without_answer
 from .variant_query_common import _select_primary_annotation
 
 _PATHOGENIC_CLASSES = frozenset({CLASS_LABELS["acmg_class_5"], CLASS_LABELS["acmg_class_4"]})
@@ -139,13 +142,29 @@ async def _pathogenic_carriers(session: AsyncSession, context: FamilyMetadataCon
     return carriers
 
 
-async def _other_methods(session: AsyncSession) -> dict[str, list[GeneMethod]]:
-    """By its symbol in capitals, each gene of a Paraphase region or of a repeat locus."""
-    methods: dict[str, list[GeneMethod]] = defaultdict(list)
-    for gene in {str(gene).upper() for region in load_paraphase_medical_regions() for gene in region["genes"]}:
-        methods[gene].append("paraphase")
-    for gene in (await session.execute(text("SELECT DISTINCT upper(gene) FROM repeat_loci"))).scalars():
-        methods[gene].append("repeats")
+async def _other_methods(
+    session: AsyncSession, context: FamilyMetadataContext, genes: Iterable[str], samples: list[str]
+) -> dict[str, list[GeneMethodOut]]:
+    """By its symbol in capitals, each of ``genes`` that Paraphase or the repeat caller reads too,
+    and in which of ``samples`` it gave an answer (``unanswered_loci``)."""
+    listed = {gene.upper() for gene in genes}
+    paraphase = await get_family_paraphase_table_response(session, context=context)
+    repeats = await get_family_repeat_expansion_table_response(session, context=context)
+    read_by: tuple[tuple[GeneMethod, list[CatalogueLocus], UnansweredLociOut | None], ...] = (
+        ("paraphase", paraphase_catalogue_loci(), paraphase.unanswered),
+        ("repeats", await repeat_catalogue_loci(session), repeats.unanswered),
+    )
+    methods: dict[str, list[GeneMethodOut]] = defaultdict(list)
+    for method, catalogue, unanswered in read_by:
+        for gene in listed & {name.upper() for locus in catalogue for name in locus.genes}:
+            without = samples_without_answer(unanswered, gene, samples)
+            methods[gene].append(
+                GeneMethodOut(
+                    method=method,
+                    read_in=[sample for sample in samples if sample not in without],
+                    no_result_in=without,
+                )
+            )
     return methods
 
 
@@ -207,7 +226,9 @@ async def family_gene_coverage(
         and (include_assessed or any(coverage.status(sample, gene) != "assessed" for sample in coverage.samples))
     ]
     carriers = await _pathogenic_carriers(session, context) if listed else {}
-    methods = await _other_methods(session) if listed else {}
+    methods = (
+        await _other_methods(session, context, listed, [sample.sample for sample in coverage.samples]) if listed else {}
+    )
     return FamilyGeneCoverageOut(
         limits=GeneCoverageLimitsOut(**asdict(coverage.limits)),
         panels=genes.panels,

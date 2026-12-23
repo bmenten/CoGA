@@ -66,7 +66,12 @@ NEAR_BOUNDARY = {"repeat_count": 34, "margin": 3, "boundaries": [{"repeat_count"
 def repeat_section(*loci: dict[str, Any]) -> SnapshotRepeatExpansions:
     return built(
         SnapshotRepeatExpansions,
-        {"catalogue": {"loci": 2, "sources": [], "digest": "d"}, "count_unit_margin": 3, "loci": list(loci)},
+        {
+            "catalogue": {"loci": 2, "sources": [], "digest": "d"},
+            "count_unit_margin": 3,
+            "loci": list(loci),
+            "unanswered": None,
+        },
     )
 
 
@@ -99,7 +104,9 @@ def paraphase_region(gene: str, statuses: dict[str, str]) -> dict[str, Any]:
 
 
 def paraphase_section(*genes: dict[str, Any]) -> SnapshotParaphase:
-    return built(SnapshotParaphase, {"catalogue": {"regions": 1, "digest": "d"}, "genes": list(genes)})
+    return built(
+        SnapshotParaphase, {"catalogue": {"regions": 1, "digest": "d"}, "genes": list(genes), "unanswered": None}
+    )
 
 
 def sections_with(**sections: Any) -> RecordSections:

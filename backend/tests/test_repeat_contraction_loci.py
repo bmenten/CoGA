@@ -187,5 +187,5 @@ async def test_catalog_join_breaks_ties_deterministically() -> None:
     )
 
     assert table.loci == []
-    [sql] = session.statements
+    sql, _catalogue_sql = session.statements
     assert "((repeat_loci.metadata ->> 'benign_max') IS NOT NULL) DESC, repeat_loci.locus_id" in sql
