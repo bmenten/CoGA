@@ -410,6 +410,33 @@ classification as typed, and *Tags* the review's tags. *HGVSg* is VEP's HGVS.g; 
 the annotation has none, since the CSV gives the position and alleles in their own columns.
 *ClinVar* and *ClinVar stars* are those of the ALT the row shows, in CoGA's ClinVar release.
 
+### One of two alleles
+
+One copy of a variant does not explain a disease that needs two. A variant in such a gene says
+*One of two alleles (recessive disease)*, in amber: on its card beside the gene's inheritance, in the
+table under the gene, and in a column of the CSV export. It has the label when:
+
+- every affected member who carries it has one copy, in each of their samples that holds it;
+- every gene it is annotated with is curated autosomal recessive in GenCC or ClinGen, and in no other
+  mode;
+- it lies on an autosome;
+- it is in no compound-het pair: the search and its ranking pair it with no other variant, and it holds
+  no pair review.
+
+Point at the words for the gene's curations and for what the search did about a second small variant:
+it did not look for one, it found no pair among its results, or it stopped at its limit. An SV that
+counts as a second hit is named there, with the allele it lies on. *Dominant disease described too,
+limited evidence* means that GenCC or ClinGen also describes a dominant disease of the gene, with
+limited evidence.
+
+**Look for a second variant** opens the family's small variants of the gene in a new tab, up to 2 % in
+the population and whatever their consequence. The second change can still lie where the list does not
+show it: deep in an intron, an SV, a repeat, a poorly read exon.
+
+The label hides nothing and changes no filter, no ranking and no ACMG criterion, so it is no reason to
+set a variant aside. No label does not mean that one copy is enough: the gene may have no curated mode.
+A carrier screening, a NIPT, a PGT and a family without an affected member have no label.
+
 ### Also hit by a structural variant
 
 A small variant whose gene an SV overlaps carries an **SV badge** (for example `SV: DEL`), with a

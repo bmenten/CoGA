@@ -114,6 +114,12 @@ def family_analysis_types(metadata: Mapping[str, Any] | None) -> frozenset[str]:
     return frozenset(analysis_type_of(key) for key in family_analyses(metadata))
 
 
+def analysis_types_read(analysis: str | None, metadata: Mapping[str, Any] | None) -> frozenset[str]:
+    """The analysis types a reading of a family is of: that of ``analysis`` (its key), or without one
+    those of every analysis the family's metadata holds."""
+    return frozenset({analysis_type_of(analysis)}) if analysis else family_analysis_types(metadata)
+
+
 def family_analyses_of_type(metadata: Mapping[str, Any] | None, analysis_type: str) -> list[str]:
     """The keys of the family's analyses of ``analysis_type``, sorted: one per pregnancy for a
     pregnancy's analysis type."""

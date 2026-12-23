@@ -38,6 +38,7 @@ import EarlierClassifications from './EarlierClassifications';
 import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
 import CardCollapseToggle from './CardCollapseToggle';
+import OneOfTwoAlleles from './OneOfTwoAlleles';
 import SvSecondHitBadge from './SvSecondHitBadge';
 import VariantPriorityBlock, { shownScore } from './VariantPriorityBlock';
 import { VariantScoreBadge } from './VariantScoreCell';
@@ -451,7 +452,17 @@ function SmallVariantCardView({
                 {...geneDiseaseState}
                 onShowAll={() => list.setCardDetailsOpen(key, true)}
               />
-              <GeneCurationLine links={geneDiseaseState.links} penetrance={variant.gene_incomplete_penetrance} />
+              <GeneCurationLine links={geneDiseaseState.links} penetrance={variant.gene_incomplete_penetrance}>
+                {variant.one_of_two_alleles ? (
+                  <OneOfTwoAlleles
+                    label={variant.one_of_two_alleles}
+                    svSecondHit={variant.sv_second_hit}
+                    familyId={familyId}
+                    projectId={projectId}
+                    locationSearch={locationSearch}
+                  />
+                ) : null}
+              </GeneCurationLine>
             </>
           )}
 

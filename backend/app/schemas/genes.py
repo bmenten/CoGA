@@ -209,14 +209,17 @@ class GeneDiseaseLinksOut(BaseModel):
     ``symbol`` is the symbol as asked. Monarch's links come causal first, then by name, as on
     the gene profile; OMIM's in the order the gene reference holds them. ``inheritance``,
     ``dosage`` and ``acmg_secondary_finding`` come from the same gene reference as OMIM's
-    diseases. ``dosage_release`` is the release of ClinGen's own dosage file the gene was looked
-    up in, None where no sync read it for the gene: a missing ``dosage`` then says nothing.
+    diseases. ``limited_dominant`` names the curations that describe a dominant disease with limited
+    evidence ("GenCC Limited"), which gives no mode. ``dosage_release`` is the release of ClinGen's
+    own dosage file the gene was looked up in, None where no sync read it for the gene: a missing
+    ``dosage`` then says nothing.
     """
 
     symbol: str
     monarch: List[GeneDiseaseMonarchOut]
     omim: List[GeneDiseaseOmimOut]
     inheritance: List[GeneInheritanceOut]
+    limited_dominant: List[str] = Field(default_factory=list)
     dosage: Optional[GeneDosageSensitivityOut]
     dosage_release: Optional[GeneSourceReleaseOut]
     acmg_secondary_finding: GeneAcmgSecondaryFindingOut

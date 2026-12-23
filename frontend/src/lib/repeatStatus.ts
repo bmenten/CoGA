@@ -1,5 +1,6 @@
 import type { ApiRepeatInheritanceReading, ApiRepeatReviewReason, ApiRepeatStatus } from './apiTypes';
 import type { RepeatCountUnitWarningOut } from './apiSchema.generated';
+import { ONE_OF_TWO_ALLELES } from './oneOfTwoAlleles';
 
 /**
  * A repeat status as the repeat page names it: on its chips, and in a count-unit warning. A
@@ -55,7 +56,7 @@ export const repeatColourStatus = ({
  * repeat_expansion_classifier.py), in the words shown beside its status everywhere.
  */
 export const REPEAT_READING_LABEL: Record<ApiRepeatInheritanceReading, string> = {
-  one_of_two: 'One of two alleles (recessive disease)',
+  one_of_two: ONE_OF_TWO_ALLELES,
   biallelic: 'Both alleles',
   hemizygous: 'Hemizygous',
   heterozygous: 'Heterozygous (X-linked)',

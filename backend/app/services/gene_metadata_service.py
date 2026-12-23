@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 from typing import Any, cast
 
 from fastapi import HTTPException
@@ -218,13 +219,9 @@ def _inheritance_mode(value: Any) -> InheritanceMode | None:
     return None
 
 
-def _inheritance_entries(gencc: Any, clingen_validity: Any) -> list[GeneInheritanceOut]:
-    """The modes of inheritance GenCC's and ClinGen's gene–disease curations name for the gene.
-
-    One entry per mode, in the card's order, each naming the curations that state it (source
-    and classification, strongest first).
-    """
-    evidence: dict[InheritanceMode, set[tuple[int, str]]] = defaultdict(set)
+def _mode_curations(gencc: Any, clingen_validity: Any) -> Iterator[tuple[InheritanceMode, str, str]]:
+    """GenCC's and ClinGen's gene–disease curations that name a mode: the mode, the source and the
+    classification, in lower case."""
     for source, assertions, mode_key, class_key in (
         ("GenCC", gencc, "moi_title", "classification_title"),
         ("ClinGen", clingen_validity, "moi", "classification"),
@@ -235,10 +232,20 @@ def _inheritance_entries(gencc: Any, clingen_validity: Any) -> list[GeneInherita
             if not isinstance(assertion, dict):
                 continue
             mode = _inheritance_mode(assertion.get(mode_key))
-            classification = " ".join(str(assertion.get(class_key) or "").split())
-            if mode is None or classification.lower() not in _COUNTED_CLASSIFICATIONS:
-                continue
-            rank = _COUNTED_CLASSIFICATIONS.index(classification.lower())
+            if mode is not None:
+                yield mode, source, " ".join(str(assertion.get(class_key) or "").split()).lower()
+
+
+def _inheritance_entries(gencc: Any, clingen_validity: Any) -> list[GeneInheritanceOut]:
+    """The modes of inheritance GenCC's and ClinGen's gene–disease curations name for the gene.
+
+    One entry per mode, in the card's order, each naming the curations that state it (source
+    and classification, strongest first).
+    """
+    evidence: dict[InheritanceMode, set[tuple[int, str]]] = defaultdict(set)
+    for mode, source, classification in _mode_curations(gencc, clingen_validity):
+        if classification in _COUNTED_CLASSIFICATIONS:
+            rank = _COUNTED_CLASSIFICATIONS.index(classification)
             evidence[mode].add((rank, f"{source} {classification.capitalize()}"))
     return [
         GeneInheritanceOut(
@@ -249,6 +256,18 @@ def _inheritance_entries(gencc: Any, clingen_validity: Any) -> list[GeneInherita
         for mode, label in _INHERITANCE_LABELS.items()
         if evidence.get(mode)
     ]
+
+
+def _limited_dominant_curations(gencc: Any, clingen_validity: Any) -> list[str]:
+    """The curations that describe a dominant or semidominant disease of the gene with limited
+    evidence, which counts for no mode (``_COUNTED_CLASSIFICATIONS``)."""
+    return sorted(
+        {
+            f"{source} Limited"
+            for mode, source, classification in _mode_curations(gencc, clingen_validity)
+            if mode in ("AD", "SD") and classification == "limited"
+        }
+    )
 
 
 # ClinGen's dosage scores by the words its curations use, the more specific first.
@@ -431,6 +450,10 @@ async def list_gene_disease_links(
             monarch=monarch.get(key, []),
             omim=_omim_disease_entries(reference.get(key, {}).get("omim_diseases")),
             inheritance=_inheritance_entries(
+                reference.get(key, {}).get("gencc_assertions"),
+                reference.get(key, {}).get("clingen_validity_assertions"),
+            ),
+            limited_dominant=_limited_dominant_curations(
                 reference.get(key, {}).get("gencc_assertions"),
                 reference.get(key, {}).get("clingen_validity_assertions"),
             ),

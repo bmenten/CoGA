@@ -32,6 +32,7 @@ import GenomeWorkspaceLink from './GenomeWorkspaceLink';
 import ReviewQuickTags from './ReviewQuickTags';
 import ReviewTagChip from './ReviewTagChip';
 import VariantScoreCell from './VariantScoreCell';
+import OneOfTwoAlleles from './OneOfTwoAlleles';
 import SvSecondHitBadge from './SvSecondHitBadge';
 import { niptEvidenceSummary, pct, recurrenceShortText, recurrenceText } from './niptClassification';
 import { niptCompactGenotypes, type NiptTrio } from './niptGenotypes';
@@ -269,6 +270,15 @@ export default function SmallVariantTable({
                         href={buildSvSecondHitHref(variant.sv_second_hit, familyId, projectId)}
                       />
                     </>
+                  ) : null}
+                  {variant.one_of_two_alleles ? (
+                    <OneOfTwoAlleles
+                      label={variant.one_of_two_alleles}
+                      svSecondHit={variant.sv_second_hit}
+                      familyId={familyId}
+                      projectId={projectId}
+                      locationSearch={locationSearch}
+                    />
                   ) : null}
                 </td>
                 <td className="table-mono variant-allele-cell">

@@ -1158,6 +1158,7 @@ def test_the_page_keeps_the_same_variants_plain_and_ranked(
         return []
 
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
+    patch_family_variant_name(monkeypatch, "attach_one_of_two_alleles", _none)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_phenotypes)
     patch_family_variant_name(monkeypatch, "compute_ranking_hashes", _hashes)
     patch_family_variant_name(monkeypatch, "get_cached_ranking", _none)
@@ -1646,6 +1647,7 @@ def _stub_page(monkeypatch: pytest.MonkeyPatch, case: _Case, store: _RankingStor
 
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
     patch_family_variant_name(monkeypatch, "attach_sv_second_hits", _none)
+    patch_family_variant_name(monkeypatch, "attach_one_of_two_alleles", _none)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_phenotypes)
     patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
     patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)

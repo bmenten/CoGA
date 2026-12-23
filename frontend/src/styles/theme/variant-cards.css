@@ -855,6 +855,13 @@ a.variant-card-gene:hover {
   cursor: help;
 }
 
+/* One copy of a variant where the disease needs two, in the amber of the repeat page's one of two
+   alleles. On one line, so the table's gene column stays wide enough for it. */
+.one-of-two-alleles {
+  color: var(--color-caution-text);
+  white-space: nowrap;
+}
+
 /* The AF of a parent called reference who has reads of a child's variant: the amber of a call to
    look at. */
 .variant-card-af--warn {

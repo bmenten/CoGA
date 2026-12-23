@@ -47,6 +47,21 @@ def _variant_carrier_summary_left_alone(request: pytest.FixtureRequest, monkeypa
 
 
 @pytest.fixture(autouse=True)
+def _one_of_two_alleles_left_alone(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A unit test that builds a family's small-variant page reads no gene curation from Postgres:
+    the step that labels one of two alleles does nothing. The label's own tests
+    (``test_one_of_two_alleles.py``) call it."""
+    if {"e2e", "integration"} & set(Path(str(request.node.fspath)).parts):
+        return
+    from backend.app.services import clickhouse_family_variants
+
+    async def left_alone(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr(clickhouse_family_variants, "attach_one_of_two_alleles", left_alone)
+
+
+@pytest.fixture(autouse=True)
 def _no_kept_called_samples() -> None:
     """Every test starts with no members-without-calls answer kept from another
     (``small_variant_called_samples``): tests share a family and a data version."""

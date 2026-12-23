@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -429,6 +429,44 @@ describe('SmallVariantTable SV second hit', () => {
     renderWithHit({});
     expect(screen.queryByRole('link', { name: /also hit by a deletion/i })).not.toBeInTheDocument();
     expect(screen.getByText(/SV: DEL/)).toBeInTheDocument();
+  });
+});
+
+describe('SmallVariantTable one of two alleles', () => {
+  it('labels, under its gene, only the variant the list gives the label', () => {
+    const variant = (id: string, gene: string, fields: Partial<SmallVariant> = {}) =>
+      smallVariant({ id, chr: '1', start: 100, end: 100, type: 'SNV', gene, genotypes: [], ...fields });
+    render(
+      <MemoryRouter>
+        <SmallVariantTable
+          variants={[
+            variant('labelled', 'GENE1', {
+              one_of_two_alleles: {
+                genes: [{ gene: 'GENE1', recessive: ['GenCC Definitive'], limited_dominant: [] }],
+                second_small_variant: 'not_sought',
+                svs_not_read: false,
+              },
+            }),
+            variant('other', 'GENE2'),
+          ]}
+          members={[]}
+          familyId="F1"
+          locationSearch=""
+          tags={[]}
+          onEditReview={vi.fn()}
+          onAcmgClassify={vi.fn()}
+          onToggleReviewTag={vi.fn(async () => undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    const words = screen.getByText('One of two alleles (recessive disease)');
+    const cell = words.closest('td') as HTMLElement;
+    expect(within(cell).getByText('GENE1')).toBeInTheDocument();
+    expect(within(cell).getByRole('link', { name: 'Look for a second variant' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/families/F1/small-variants?'),
+    );
   });
 });
 

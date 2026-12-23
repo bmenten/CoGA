@@ -41,6 +41,24 @@
     {
      "variants": []
     }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "inheritance": "compound_het",
+      "page": 1,
+      "page_size": 2
+     },
+     "page": {
+      "variants": []
+     }
+    }
    ]
   ],
   "page": {
@@ -103,6 +121,24 @@
       "v1",
       "v2"
      ]
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "inheritance": "compound_het",
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": []
+     }
     }
    ]
   ],
@@ -264,6 +300,24 @@
     ],
     {
      "variants": []
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "inheritance": "compound_het",
+      "page": 2,
+      "page_size": 1
+     },
+     "page": {
+      "variants": []
+     }
     }
    ]
   ],
@@ -437,6 +491,31 @@
       "v2",
       "v3"
      ]
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "exclude_gene": "GENE4",
+      "exclude_intervals": "1:390-410",
+      "gene": "GENE1",
+      "inheritance": "recessive",
+      "intervals": "1:50-450",
+      "page": 1,
+      "page_size": 10,
+      "panel_id": "panel-1"
+     },
+     "page": {
+      "variants": [
+       "v3"
+      ]
+     }
     }
    ]
   ],
@@ -648,6 +727,24 @@
       "v3",
       "v5"
      ]
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "expanded_carrier_screening": true,
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": []
+     }
     }
    ]
   ],
@@ -1078,6 +1175,32 @@
       "v5"
      ]
     }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "exclude_gene": "GENE4",
+      "exclude_intervals": "1:390-410",
+      "intervals": "1:50-450",
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": [
+       "v1",
+       "v2",
+       "v3",
+       "v4",
+       "v5"
+      ]
+     }
+    }
    ]
   ],
   "page": {
@@ -1408,6 +1531,30 @@
       "v5"
      ]
     }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "intervals": " \n \n",
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": [
+       "v1",
+       "v2",
+       "v3",
+       "v4",
+       "v5"
+      ]
+     }
+    }
    ]
   ],
   "page": {
@@ -1735,6 +1882,23 @@
      }
     ],
     {}
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 3,
+      "page_size": 2
+     },
+     "page": {
+      "variants": []
+     }
+    }
    ]
   ],
   "page": {
@@ -1830,6 +1994,23 @@
      }
     ],
     {}
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 5002,
+      "page_size": 2
+     },
+     "page": {
+      "variants": []
+     }
+    }
    ]
   ],
   "page": {
@@ -1936,6 +2117,26 @@
       "v1",
       "v2"
      ]
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 1,
+      "page_size": 2
+     },
+     "page": {
+      "variants": [
+       "v1",
+       "v2"
+      ]
+     }
     }
    ]
   ],
@@ -2180,6 +2381,30 @@
       "v4",
       "v5"
      ]
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 1,
+      "page_size": 10,
+      "panel_id": "panel-1"
+     },
+     "page": {
+      "variants": [
+       "v1",
+       "v2",
+       "v3",
+       "v4",
+       "v5"
+      ]
+     }
     }
    ]
   ],
@@ -2431,6 +2656,24 @@
     {
      "assembly_id": "assembly-uuid"
     }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 1,
+      "page_size": 100,
+      "panel_id": "panel-empty"
+     },
+     "page": {
+      "variants": []
+     }
+    }
    ]
   ],
   "page": {
@@ -2483,6 +2726,24 @@
       "indel_count": 2,
       "snv_count": 40,
       "total_variants": 42
+     }
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "max_gnomad_af": 0.01,
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": []
      }
     }
    ]
@@ -2714,6 +2975,26 @@
       "v3"
      ]
     }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "inheritance": "recessive",
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": [
+       "v3"
+      ]
+     }
+    }
    ]
   ],
   "page": {
@@ -2925,6 +3206,27 @@
       "v3"
      ]
     }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "gene": "GENE1",
+      "inheritance": "recessive",
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": [
+       "v3"
+      ]
+     }
+    }
    ]
   ],
   "page": {
@@ -3114,6 +3416,23 @@
       "report"
      ]
     }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 1,
+      "page_size": 100
+     },
+     "page": {
+      "variants": []
+     }
+    }
    ]
   ],
   "page": {
@@ -3268,6 +3587,29 @@
       "v4",
       "v5"
      ]
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 1,
+      "page_size": 10
+     },
+     "page": {
+      "variants": [
+       "v1",
+       "v2",
+       "v3",
+       "v4",
+       "v5"
+      ]
+     }
     }
    ]
   ],
@@ -3626,6 +3968,30 @@
       "v1",
       "v2"
      ]
+    }
+   ],
+   [
+    "attach_one_of_two_alleles",
+    [
+     "<session>"
+    ],
+    {
+     "context": "<context>",
+     "filters": {
+      "__type": "SmallVariantQueryFilters",
+      "page": 1,
+      "page_size": 2,
+      "require_sv_second_hit": true,
+      "sv_hit_genes": [
+       "GENE1"
+      ]
+     },
+     "page": {
+      "variants": [
+       "v1",
+       "v2"
+      ]
+     }
     }
    ]
   ],

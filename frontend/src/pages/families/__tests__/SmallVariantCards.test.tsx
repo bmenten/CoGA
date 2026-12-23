@@ -10,6 +10,7 @@ import type { SmallVariant, SmallVariantReview } from '../smallVariantTypes';
 import { ACMG_CLASSIFICATION_LABELS } from '../smallVariantTags';
 import api from '../../../lib/api';
 import { formatDate } from '../../../lib/format';
+import { ONE_OF_TWO_ALLELES } from '../../../lib/oneOfTwoAlleles';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { BUILT_IN_REVIEW_TAGS } from '../../../test/tagDefinitions';
 import { genotype, review, smallVariant, svSecondHit, transcript } from '../../../test/variants';
@@ -1394,6 +1395,54 @@ describe('SmallVariantCards', () => {
     const headline = screen.getByText('BRCA2').closest('.variant-card-headline') as HTMLElement;
     expect(within(headline).getByText('missense variant')).toBeInTheDocument();
     expect(within(transcriptRow).queryByText('missense variant')).not.toBeInTheDocument();
+  });
+
+  it('says beside the gene’s inheritance that a variant is one of two alleles, also when the gene’s links cannot be loaded', async () => {
+    const cards = () => (
+      <SmallVariantCards
+        variants={[
+          smallVariant({
+            id: 'one-copy',
+            chr: '1',
+            start: 100,
+            end: 100,
+            type: 'SNV',
+            gene: 'GENE1',
+            genotypes: [],
+            one_of_two_alleles: {
+              genes: [{ gene: 'GENE1', recessive: ['GenCC Definitive'], limited_dominant: [] }],
+              second_small_variant: 'none_found',
+              svs_not_read: false,
+            },
+          }),
+          smallVariant({ id: 'other', chr: '1', start: 200, end: 200, type: 'SNV', gene: 'GENE1', genotypes: [] }),
+        ]}
+        members={[]}
+        familyId="F1"
+        projectId="P1"
+        locationSearch=""
+        tags={[]}
+        onEditReview={vi.fn()}
+        onAcmgClassify={vi.fn()}
+        onToggleReviewTag={vi.fn(async () => undefined)}
+      />
+    );
+    mockDiseaseLinks({
+      GENE1: { inheritance: [{ mode: 'AR', label: 'Autosomal recessive', evidence: ['GenCC Definitive'] }] },
+    });
+    const { unmount } = renderCards(cards());
+
+    expect(await screen.findAllByText('Autosomal recessive')).toHaveLength(2);
+    const line = screen.getByText(ONE_OF_TWO_ALLELES).closest('.variant-card-gene-curation') as HTMLElement;
+    expect(within(line).getByText('Autosomal recessive')).toBeInTheDocument();
+    expect(within(line).getByRole('link', { name: 'Look for a second variant' })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(api.get).mockRejectedValue(new Error('unavailable'));
+    renderCards(cards());
+
+    expect(await screen.findAllByText(/links could not be loaded/)).toHaveLength(2);
+    expect(screen.getByText(ONE_OF_TWO_ALLELES)).toBeInTheDocument();
   });
 
   it('puts the LoF chip in the headline before the SV second-hit badge', () => {

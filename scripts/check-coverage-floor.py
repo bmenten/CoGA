@@ -195,6 +195,8 @@ MODULE_FLOORS: dict[str, float] = {
     # them, served only from equal inputs)
     "backend/app/services/kept_computations.py": 97.0,
     "backend/app/services/gene_depth.py": 97.0,  # (100.0, measured locally)
+    # (what a gene's curated modes of inheritance ask of a variant)
+    "backend/app/services/gene_inheritance_fit.py": 97.0,
     "backend/app/services/mito_heteroplasmy.py": 97.0,
     "backend/app/services/mitochondrial_analysis.py": 90.0,  # (93.0, 2026-11-03)
     "backend/app/services/monarch_semsim.py": 97.0,  # (100.0, 2026-11-03)
@@ -227,6 +229,8 @@ MODULE_FLOORS: dict[str, float] = {
     # from the NIPT analysis run; descriptive, the signed record does not hold them)
     "backend/app/services/nipt_variant_statistics.py": 97.0,
     "backend/app/services/nipt_views.py": 96.0,
+    # (the label of one copy of a variant in a gene known for recessive disease alone)
+    "backend/app/services/one_of_two_alleles.py": 97.0,
     # (99.5 measured locally: a package folder that changes, or goes, after its
     # import; the e2e tests run its rounds against a database)
     "backend/app/services/package_changed_after_import.py": 96.0,
