@@ -55,6 +55,8 @@ class PgtMemberOut(BaseModel):
     # people the embryos name as one of them. None for everyone else: a grandparent's role is father
     # or mother too.
     parent_side: Optional[PgtParentSide]
+    # Every sample of its recorded parents.
+    parents: list[str]
     # The sides of the embryos' parents of whom the record does not make this member a relative, though it
     # may be one, and may have the disease from there: a parent of its own the record leaves open.
     open_sides: list[PgtParentSide]
@@ -175,7 +177,7 @@ class PgtEmbryoOut(BaseModel):
     roi_not_covered: bool = False
     # The call, or one of the two of an embryo whose sex is not recorded, is uninformative because
     # it needs these parental sides clear of the disease, and nothing says that a homolog there
-    # other than the disease haplotype is (``pgt_embryo_calls``, "a side may be undecided"). Without a
+    # other than the disease haplotype is (``pgt_disease_haplotype``, "a side may be undecided"). Without a
     # disease haplotype, under a dominant model: the sides that keep one from being told.
     undecided_sides: List[PgtParentSide] = Field(default_factory=list)
     sex_dependent: Optional[PgtSexDependentCallOut] = None
@@ -206,15 +208,15 @@ class PgtEmbryoOut(BaseModel):
 
 
 class PgtGatedMemberOut(BaseModel):
-    """A member the indication's disease haplotype is read from (``pgt_embryo_calls.reference_members``)
-    whose markers at the ROI fail a QC gate the embryos are held to, on a side the haplotype
-    rests on: its block there may name the wrong homolog, so the disease haplotype read from it
-    may be the wrong one."""
+    """A member the indication's disease haplotype is read from, or an affected daughter whose X clears the
+    mother's other one, whose markers at the ROI fail a QC gate the embryos are held to, on a side the member
+    is read on (``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is
+    read from it may be wrong."""
 
     sample: str
     # The member's phasing QC at the ROI, counted as an embryo's.
     qc: PgtEmbryoQcOut
-    # As ``PgtEmbryoOut``'s, on the sides where the disease haplotype is read from the member.
+    # As ``PgtEmbryoOut``'s, on those sides.
     mixed_homologs: List[PgtParentSide] = Field(default_factory=list)
     markers_off_block: List[PgtParentSide] = Field(default_factory=list)
     sides_without_markers: List[PgtParentSide] = Field(default_factory=list)
@@ -291,9 +293,9 @@ class PgtIndicationOut(BaseModel):
     # uninformative.
     disease_haplotype_resolved: bool = False
     disease_haplotypes: List[PgtDiseaseHaplotypeOut] = Field(default_factory=list)
-    # The members the disease haplotype is read from whose markers at the ROI fail a QC gate:
-    # with any, none is resolved (``disease_haplotype_resolved`` false, ``disease_haplotypes``
-    # empty) and no embryo is called.
+    # The members the disease haplotype is read from, and an affected daughter whose X clears the
+    # mother's other one, whose markers at the ROI fail a QC gate: with any, none is resolved
+    # (``disease_haplotype_resolved`` false, ``disease_haplotypes`` empty) and no embryo is called.
     gated_members: List[PgtGatedMemberOut] = Field(default_factory=list)
     phase_corrections: List[PgtPhaseCorrectionOut] = Field(default_factory=list)
     embryos: List[PgtEmbryoOut] = Field(default_factory=list)

@@ -5,7 +5,7 @@ import type {
   FamilyIndicationUpdate,
 } from './apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from './apiTypes';
-import type { ClearDonor } from './haplotypeRisk';
+import type { ClearDonor } from './diseaseHaplotype';
 
 export type InheritanceModel = NonNullable<FamilyIndicationOut['inheritance_model']>;
 export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdate, 'sample_id'>>;

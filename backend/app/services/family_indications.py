@@ -51,7 +51,7 @@ def takes_clear_donor(inheritance_model: str | None) -> bool:
     """Whether an indication may state that the embryos' egg donor is not a carrier, or that their
     sperm donor is unaffected (``clear_donor``, the owner's decision of 2026-12-22). A donor is no
     member, so no other record says it. Only under X-linked recessive inheritance does a parent who
-    has no sample settle a side of the calls by status alone (``pgt_embryo_calls``)."""
+    has no sample settle a side of the calls by status alone (``pgt_disease_haplotype``)."""
     return inheritance_model == "XLR"
 
 

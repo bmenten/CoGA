@@ -18,6 +18,7 @@ vi.mock('../../lib/haplotypeCanvas', async (importOriginal) => ({
 import HaplotypePhasedTrack from '../visualizations/HaplotypePhasedTrack';
 import { NUCLEOTIDE_FALLBACK_COLOR } from '../../lib/phasedMarkers';
 import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
+import { placeOf } from '../../test/placedMember';
 import { trackIndication } from '../../test/trackIndication';
 
 const members = [
@@ -286,12 +287,11 @@ const renderTrioAtRoi = (inheritanceModel: string | null, others: TrackIndicatio
             start: 0,
             end: 1000,
             samples: [
-              ['FATHER', 'paternal'],
-              ['MOTHER', 'maternal'],
-              ['CHILD', null],
-            ].map(([sample, parent_side]) => ({
-              sample,
-              parent_side,
+              { sample: 'FATHER', ...placeOf('paternal') },
+              { sample: 'MOTHER', ...placeOf('maternal') },
+              { sample: 'CHILD', ...placeOf() },
+            ].map((member) => ({
+              ...member,
               segments: [{ start: 0, end: 1000, hap1: '0', hap2: '1', ps: 1 }],
             })),
           },

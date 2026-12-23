@@ -47,7 +47,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
-| CLIN-85 | P2 | Decide in which X-linked recessive families a PGT call may not take a parent's homolog as clear: an affected man of the father's family, an affected daughter with the mother's other X | owner, developer, lab director | validation |
+| CLIN-85 | P2 | Decide in which other X-linked recessive families a PGT call may not take a parent's homolog as clear: a carrier daughter or an affected relative of the mother's with her other X, an affected daughter recorded with the father alone | owner, developer, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -155,12 +155,15 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 ### CLIN-85 · What a PGT call takes a parent's homolog for
 
-A call reads a homolog that is not the disease haplotype as clear. Four families of an X-linked recessive disorder may show otherwise, and the owner decides whether their embryos are then uninformative:
+A call reads a homolog that is not the disease haplotype as clear. Three families of an X-linked recessive disorder, each with an affected son of the couple, may show otherwise. Their embryos with the mother's other X than the son's are called; the owner decides whether they are uninformative:
 
-- **An affected man of the father's family whose X is not read at the ROI** (he is not in the phased file, or the father's mother is not), such as his brother, or a woman of it recorded as a carrier, such as his mother, the father's own status not recorded. He may have the same X, but his side is read as not at risk, while an affected sister of his holds it open.
-- **An affected daughter of the mother who shows the mother's other X** than the affected son does. Her disease may be her own father's or the mother's, so an embryo with the X she shows is called on the son's X alone. It is uninformative only where she is the couple's daughter and the father is recorded as unaffected or not a carrier, or the sperm donor is stated to be unaffected.
-- **The same family, the affected daughter not in the phased file.** She may have the mother's other X, and no warning says so.
-- **Only a daughter of the father affected, her X from her mother not seen**, beside a mother recorded as not a carrier or an egg donor stated so. An embryo with the same two X's may be affected as she is, but the mother's status is taken as it stands. In the mirror case, her X from her father not seen, the father's side is held open.
+- **A carrier daughter of the couple who shows the mother's other X**, and not the son's, the father unaffected or his status not recorded. She has the disease from one of her parents. The calls read carriers of the father's family and affected daughters of the mother, not a carrier daughter of hers.
+- **An affected mother or sister of the embryos' mother who shows her other X**, and not the son's. She may have the disease on that X, or on the one she does not share with the embryos' mother.
+- **An affected daughter recorded with the father alone, who is recorded as unaffected or not a carrier, or whose status is not recorded** (then only the sons are called). She may be the couple's, and have the mother's other X: the blocks show it of a child of both only. Recorded as the couple's she holds the calls back.
+
+A call may also be withheld without need:
+
+- **The father has an affected son by a woman recorded as a carrier, and his own status is not recorded.** She counts as one of his family, as no recorded relation tells otherwise, so the daughters not at risk are uninformative until his status is recorded.
 
 What the pedigree does not record, no rule reads:
 

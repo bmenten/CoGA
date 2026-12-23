@@ -9,19 +9,14 @@ import {
   describeIndicationRisks,
   readIndicationRisks,
   worstIndicationState,
-  type HaplotypePlace,
   type IndicationRisk,
   type TrackIndication,
 } from '../haplotypeIndicationRisk';
-import {
-  defaultDiseaseHaplotypeModel,
-  type ClearDonor,
-  type HaplotypeMemberLike,
-  type HaplotypeRiskRegion,
-  type HaplotypeRiskState,
-  type HaplotypeSampleLike,
-} from '../haplotypeRisk';
+import { defaultDiseaseHaplotypeModel, type ClearDonor } from '../diseaseHaplotype';
+import type { HaplotypePlace, HaplotypeRiskRegion, HaplotypeSampleLike } from '../haplotypeBlocks';
+import type { HaplotypeRiskState } from '../haplotypeRisk';
 import parityCases from './fixtures/pgtEmbryoCallCases.json';
+import { placed, type TestMember } from '../../test/placedMember';
 import { trackIndication } from '../../test/trackIndication';
 
 interface IndicationCase {
@@ -41,8 +36,8 @@ interface FamilyCase {
   inheritance_model: string | null;
   clear_donor?: ClearDonor | null;
   region: HaplotypeRiskRegion;
-  members: HaplotypeMemberLike[];
-  assessed_only?: HaplotypeMemberLike[];
+  members: TestMember[];
+  assessed_only?: TestMember[];
   samples: HaplotypeSampleLike[];
   calls: Record<string, { state: HaplotypeRiskState }>;
 }
@@ -51,17 +46,22 @@ const { indication_cases, cases } = parityCases as unknown as {
   indication_cases: (Omit<IndicationCase, 'samples'> & { samples: HaplotypeSampleLike[] })[];
   cases: FamilyCase[];
 };
-// The families of several indications name no parent's side.
+
+/** The samples as the haplotype response serves them, each with its member's place in the pedigree. */
+const withPlaces = (
+  samples: HaplotypeSampleLike[],
+  members: readonly TestMember[],
+): (HaplotypeSampleLike & HaplotypePlace)[] =>
+  samples.map((sample) => {
+    const { parent_side, parents, mothers_family, open_sides, parents_related } = placed(
+      members.find(({ sample_id }) => sample_id === sample.sample) ?? { sample_id: sample.sample },
+    );
+    return { ...sample, parent_side, parents, mothers_family, open_sides, parents_related };
+  });
+
 const families: IndicationCase[] = indication_cases.map((family) => ({
   ...family,
-  samples: family.samples.map((sample) => ({
-    ...sample,
-    parent_side: null,
-    may_be_father: false,
-    mothers_family: false,
-    open_sides: [],
-    parents_related: null,
-  })),
+  samples: withPlaces(family.samples, family.members),
 }));
 
 // The backend's order (pgt_analysis._WORST_FIRST): the first state one of the calls is, is the
@@ -133,23 +133,13 @@ describe('readIndicationRisks', () => {
         members: members.map((member) => ({
           ...member,
           parent_side: undefined,
-          may_be_father: undefined,
+          parents: undefined,
           mothers_family: undefined,
           open_sides: undefined,
           parents_related: undefined,
         })),
       });
-      const named = samples.map((sample) => {
-        const member = members.find(({ sample_id }) => sample_id === sample.sample);
-        return {
-          ...sample,
-          parent_side: member?.parent_side ?? null,
-          may_be_father: member?.may_be_father ?? false,
-          mothers_family: member?.mothers_family ?? false,
-          open_sides: member?.open_sides ?? [],
-          parents_related: member?.parents_related ?? null,
-        };
-      });
+      const named = withPlaces(samples, members);
       Object.entries(calls).forEach(([sample, expected]) => {
         const [read] = readIndicationRisks({
           indications: [indication],
@@ -194,6 +184,12 @@ describe('readIndicationRisks', () => {
     const without = family.samples.map((entry) => (entry.sample === 'E1' ? { ...entry, segments: [] } : entry));
     expect(read([first, second], without)).toEqual(['uninformative', 'uninformative']);
     expect(read([first, second], family.samples, true)).toEqual(['uninformative', 'uninformative']);
+    // Nor with a member whose place in the pedigree the haplotype response does not name.
+    const added = { sample_id: 'ADDED', person_id: 'ADDED', clinical_status: 'unknown' };
+    expect(read([{ ...first, members: [...first.members, added] }, second])).toEqual([
+      'uninformative',
+      read([second])[0],
+    ]);
     expect(read([first, { ...second, uncalled: new Map([['E1', 'mixed']]) }])).toEqual([
       'affected_or_at_risk',
       'uninformative',

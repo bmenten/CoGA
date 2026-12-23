@@ -1,11 +1,11 @@
 import type { TrackIndication } from '../lib/haplotypeIndicationRisk';
-import type { HaplotypeMemberLike } from '../lib/haplotypeRisk';
+import type { HaplotypeMemberLike } from '../lib/haplotypeBlocks';
 
 /**
  * One of the family's indications as the haplotype tracks read it: indication 1, dominant, with
- * no region of interest, no donor's status, no members' statuses, no embryo left uncalled and its disease haplotype
- * not withheld, unless overridden. A member given without a `person_id` is a person of its own.
- * Synthetic values.
+ * no region of interest, no donor's status, no members' statuses, no embryo left uncalled and its
+ * disease haplotype not withheld, unless overridden. A member given without a `person_id` is a person
+ * of its own. Synthetic values.
  */
 export const trackIndication = ({
   members = [],

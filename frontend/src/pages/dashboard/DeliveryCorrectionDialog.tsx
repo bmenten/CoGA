@@ -13,7 +13,7 @@ import {
   MAX_INDICATIONS,
   takesClearDonor,
 } from '../../lib/familyIndication';
-import type { ClearDonor } from '../../lib/haplotypeRisk';
+import type { ClearDonor } from '../../lib/diseaseHaplotype';
 import { FAMILY_PURPOSE_LABELS, FAMILY_PURPOSES, type FamilyPurpose } from '../../lib/familyPurpose';
 import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 import { History, PackageJson, ProposedFiles, Select, usePackage } from './DeliveryPackageFiles';

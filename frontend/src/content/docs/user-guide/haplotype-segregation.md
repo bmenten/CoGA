@@ -134,9 +134,18 @@ Under X-linked recessive an affected female may be a carrier with symptoms:
   recorded as *affected* or *unaffected*. Where the embryos have no father recorded, any affected daughter
   of the mother counts so, whoever is recorded as her father, and so does an affected man who may be the
   embryos' father, such as the recorded father of another child of hers.
+- **An affected man or a carrier in the father's family, his own status not recorded**, such as his brother
+  or his mother: they may have the same X, so no daughter is called clear or a carrier until he is recorded
+  as *affected* or *unaffected*.
+- **An affected daughter of the mother beside an affected son**: when she has the mother's other X, or is not
+  in the phased file, an embryo with that X reads *Uninformative*. Record her father's status, the mother's
+  if she is *unaffected* or *not a carrier*, and add the daughter to the phased file.
 - **Only a daughter of the couple affected, and her X from her father not seen**: no daughter is called,
   also where he is recorded as *unaffected* or *not a carrier*. An embryo with the same two X's as she has
   may be affected too. Where the embryos have no father recorded, it is so for any daughter of the mother.
+- **Only a daughter of the father affected, recorded without a mother**: she may be the couple's, so no
+  embryo is called, also where the embryos' mother is recorded as *not a carrier*. Record the daughter's own
+  mother.
 
 An affected relative whose sex is not recorded leaves every embryo of an X-linked recessive disorder
 *Uninformative*: record it and import the phased genotypes again.
@@ -149,8 +158,8 @@ donor (**Egg or sperm donor**):
   *Carrier*; without it no embryo is called. A son's call then rests on his recorded sex and on this
   statement (**⚠ donor's statement**): no marker shows his X.
 - **Sperm donor: unaffected**: beside an affected son a daughter's call rests on her maternal X. Without it
-  none is called where the mother also has an affected daughter, or where an affected man may be the
-  embryos' father.
+  none is called where the mother also has an affected daughter, where an affected man may be the embryos'
+  father, or where another affected member or a carrier is not of the mother's family.
 
 State it only when you know it of this donor. CoGA does not read an egg donor's where the embryos' mother
 is among the members, nor a sperm donor's where their father is: record that parent's status instead.

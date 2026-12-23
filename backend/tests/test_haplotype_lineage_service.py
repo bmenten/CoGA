@@ -13,7 +13,7 @@ import pytest
 
 from backend.app.services import bed_service, haplotype_lineage_service, haplotype_view_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, IndicationLocus
-from backend.app.services.haplotype_pedigree import member_places
+from backend.app.services.haplotype_pedigree import core_parent_sides, member_places, possible_fathers
 from backend.app.services.haplotype_lineage_service import (
     GREY,
     MATERNAL,
@@ -278,8 +278,8 @@ def test_who_may_be_the_embryos_father_where_none_is_recorded():
     ]
 
     def possible(extra=()):
-        places = member_places(build_pedigree(members, [*rels, *extra]))
-        return {name for name, place in places.items() if place["may_be_father"]}
+        pedigree = build_pedigree(members, [*rels, *extra])
+        return possible_fathers(pedigree, core_parent_sides(pedigree))
 
     assert possible() == {"EX", "ALONE", "MAN"}
     # Once the embryos have a father, nobody else may be him.

@@ -1,8 +1,9 @@
 """The PGT embryo call at the region of interest, as the backend makes it (REQ-PGT-005).
 
-The rules are those the haplotype tracks apply in the browser (``haplotypeRisk.ts``): both
-answer every case of ``frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json`` alike,
-which ``haplotypeRisk.test.ts`` runs too. The embryo calls themselves are made here only:
+The rules are those the haplotype tracks apply in the browser (``diseaseHaplotype.ts``,
+``haplotypeRisk.ts``): both answer every case of
+``frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json`` alike, which
+``diseaseHaplotype.test.ts`` runs too. The embryo calls themselves are made here only:
 the family page shows them and a sign-out freezes them. These tests also pin what the calls
 rest on: the recombinations near the ROI, the parents' phase corrections near it, and the
 embryos a family lists.
@@ -17,9 +18,10 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyIndicationMemberOut, FamilyIndicationOut
+from backend.app.services import pgt_disease_haplotype as disease
 from backend.app.services import pgt_embryo_calls as calls
 from backend.app.services.pgt_analysis import _with_indication_statuses
-from backend.app.services.pgt_embryo_calls import Region
+from backend.app.services.pgt_haplotype_blocks import Homolog, Origin, Region, Signature, segment_map
 
 CASES_FILE = (
     Path(__file__).resolve().parents[2]
@@ -30,16 +32,29 @@ CASES_FILE = (
     / "fixtures"
     / "pgtEmbryoCallCases.json"
 )
+
+
+def _placed(members: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The members with a place in the pedigree in full (``haplotype_pedigree.member_places``): a test
+    names what it is about."""
+    nothing = {"parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None}
+    return [{**nothing, **member} for member in members]
+
+
+def _with_placed_members(case: dict[str, Any]) -> dict[str, Any]:
+    return {**case, **{key: _placed(case[key]) for key in ("members", "assessed_only") if key in case}}
+
+
 FIXTURE: dict[str, Any] = json.loads(CASES_FILE.read_text(encoding="utf-8"))
-CASES: list[dict[str, Any]] = FIXTURE["cases"]
-INDICATION_CASES: list[dict[str, Any]] = FIXTURE["indication_cases"]
+CASES: list[dict[str, Any]] = [_with_placed_members(case) for case in FIXTURE["cases"]]
+INDICATION_CASES: list[dict[str, Any]] = [_with_placed_members(case) for case in FIXTURE["indication_cases"]]
 
 
 def _region(raw: dict[str, Any]) -> Region:
     return Region(raw.get("chr"), int(raw["start"]), int(raw["end"]))
 
 
-def _model_json(model: calls.DiseaseModel) -> dict[str, Any]:
+def _model_json(model: disease.DiseaseModel) -> dict[str, Any]:
     return {
         "mode": model.mode,
         "informative": model.informative,
@@ -82,17 +97,18 @@ def test_the_parity_cases_cover_every_model_and_every_call() -> None:
     assert any(expected["roi_not_covered"] for case in CASES for expected in case["calls"].values())
 
 
-def _model(samples: list[dict[str, Any]], members: list[dict[str, Any]], entry: dict[str, Any]) -> calls.DiseaseModel:
-    return calls.infer_disease_haplotypes(
+def _model(samples: list[dict[str, Any]], members: list[dict[str, Any]], entry: dict[str, Any]) -> disease.DiseaseModel:
+    return disease.infer_disease_haplotypes(
         samples=samples, members=members, inheritance_model=entry["inheritance_model"], region=_region(entry["region"])
     )
 
 
 def _call_embryos(
-    *, members: list[dict[str, Any]], samples: list[dict[str, Any]], inheritance_model: str, region: calls.Region
-) -> tuple[calls.DiseaseModel, list[calls.EmbryoCall]]:
+    *, members: list[dict[str, Any]], samples: list[dict[str, Any]], inheritance_model: str, region: Region
+) -> tuple[disease.DiseaseModel, list[calls.EmbryoCall]]:
     """The disease haplotype the members resolve, and each embryo's call against it."""
-    model = calls.infer_disease_haplotypes(
+    members = _placed(members)
+    model = disease.infer_disease_haplotypes(
         samples=samples, members=members, inheritance_model=inheritance_model, region=region
     )
     return model, calls.call_embryos(model=model, members=members, samples=samples, region=region)
@@ -112,7 +128,7 @@ def _assert_answers(samples: list[dict[str, Any]], members: list[dict[str, Any]]
 
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_the_backend_answers_each_parity_case_as_the_browser_does(case: dict[str, Any]) -> None:
-    _assert_answers(case["samples"], calls.with_clear_donor(case["members"], case.get("clear_donor")), case)
+    _assert_answers(case["samples"], disease.rule_members(case["members"], case.get("clear_donor")), case)
 
 
 def _indication_members(case: dict[str, Any], indication: dict[str, Any]) -> list[dict[str, Any]]:
@@ -156,18 +172,18 @@ def test_read_with_the_members_own_statuses_a_family_with_several_indications_is
     )
 
 
-def _named(rows: list[dict[str, Any]], mode: calls.Mode, blocks: dict[str, tuple[str, str]] | None = None) -> dict[str, list[str]]:
+def _named(rows: list[dict[str, Any]], mode: disease.Mode, blocks: dict[str, tuple[str, str]] | None = None) -> dict[str, list[str]]:
     """The members each side's disease haplotype is read from, with the ``blocks`` (hap1, hap2)
     given for some of them."""
-    segments = calls.segment_map([
+    segments = segment_map([
         {"sample": sample, "segments": [
             {"chr": "X", "start": 0, "end": 100, "hap1": hap1, "hap2": hap2, "hemizygous_in_males": True}
         ]}
         for sample, (hap1, hap2) in (blocks or {}).items()
     ])
-    region = calls.Region("X", 40, 60)
+    region = Region("X", 40, 60)
     return {
-        side: [str(member["sample_id"]) for member in calls.reference_members(rows, mode, side, segments, region)]
+        side: [str(member["sample_id"]) for member in disease.reference_members(_placed(rows), mode, side, segments, region)]
         for side in ("paternal", "maternal")
     }
 
@@ -187,8 +203,11 @@ def test_the_disease_haplotype_is_read_from_the_members_each_model_names() -> No
     embryo = {"sample_id": "EMB1", "role": "embryo", "clinical_status": "unknown", "sex": "female"}
     members = [father, mother, daughter, sibling, embryo]
 
-    assert _named(members, "dominant") == _alike(["FATHER", "MOTHER", "DAUGHTER", "SIBLING"])
-    assert _named(members, "x_linked_dominant") == _named(members, "dominant")
+    read = {name: ("0", "1") for name in ("FATHER", "MOTHER", "DAUGHTER")}
+    assert _named(members, "dominant", read) == _alike(["FATHER", "MOTHER", "DAUGHTER", "SIBLING"])
+    # One who shows no homolog, or has a lane that was not read, is not counted; a non-carrier's rule out.
+    assert _named(members, "dominant", {**read, "FATHER": ("?", "?"), "DAUGHTER": ("0", "?")}) == _alike(["MOTHER", "SIBLING"])
+    assert _named(members, "x_linked_dominant", read) == _named(members, "dominant", read)
     assert _named(members, "unknown") == _alike([])
     # An affected parent's homologs each carry a recessive disease: nobody tells them apart.
     assert _named(members, "recessive") == {"paternal": [], "maternal": ["FATHER", "DAUGHTER"]}
@@ -201,6 +220,78 @@ def test_the_disease_haplotype_is_read_from_the_members_each_model_names() -> No
         couple = [{**father, "clinical_status": status}, mother]
         assert _named([*couple, daughter, son], "x_linked_recessive", blocks) == {"paternal": [], "maternal": ["SON"]}
         assert _named([*couple, daughter], "x_linked_recessive", blocks) == _alike(["DAUGHTER"])
+
+
+@pytest.mark.parametrize(
+    ("mode", "resolved", "expected"),
+    [
+        # Dominant: every homolog a member shows was compared, whichever side the disease haplotype is on.
+        pytest.param("x_linked_dominant", ["maternal"], {"SON": ["maternal"], "DAUGHTER": ["paternal", "maternal"]}, id="dominant"),
+        pytest.param("x_linked_dominant", [], {}, id="dominant, none resolved"),
+        # Recessive: each parent's side apart.
+        pytest.param("recessive", ["maternal"], {"SON": ["maternal"], "DAUGHTER": ["maternal"]}, id="recessive, one side"),
+        pytest.param(
+            "recessive", ["paternal", "maternal"], {"SON": ["paternal", "maternal"], "DAUGHTER": ["paternal", "maternal"]},
+            id="recessive, both sides",
+        ),
+    ],
+)
+def test_the_sides_a_member_is_read_on_for_the_disease_haplotype(
+    mode: disease.Mode, resolved: list[Origin], expected: dict[str, list[str]]
+) -> None:
+    affected = _placed([
+        {"sample_id": name, "clinical_status": "affected", "sex": sex} for name, sex in (("SON", "male"), ("DAUGHTER", "female"))
+    ])
+    segments = segment_map([
+        {"sample": sample, "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": hap1, "hap2": "1", "hemizygous_in_males": True}
+        ]}
+        for sample, hap1 in (("SON", "?"), ("DAUGHTER", "0"))
+    ])
+    model = disease.DiseaseModel(
+        mode, tuple(disease.DiseaseSignature(side, "1", "x-linked") for side in resolved), bool(resolved)
+    )
+    assert disease.sides_read(model, affected, segments, Region("X", 40, 60)) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "her_paternal", "expected"),
+    [
+        pytest.param(
+            "x_linked_recessive", "0", {"BROTHER": ["paternal"], "SON": ["maternal"], "DAUGHTER": ["maternal"]},
+            id="X-linked recessive: her X from the mother clears the other one",
+        ),
+        # Her unread lane may carry the disease haplotype: she is not counted, and nothing rests on her.
+        pytest.param(
+            "x_linked_dominant", "?", {"BROTHER": ["paternal"], "SON": ["maternal"]}, id="dominant, not counted"
+        ),
+    ],
+)
+def test_an_affected_daughter_beside_an_affected_son_is_read_on_the_side_a_call_rests_on(
+    mode: disease.Mode, her_paternal: str, expected: dict[str, list[str]]
+) -> None:
+    couple = ["FATHER", "MOTHER"]
+    members = _placed([
+        {"sample_id": "FATHER", "sex": "male", "parent_side": "paternal"},
+        {"sample_id": "MOTHER", "sex": "female", "parent_side": "maternal"},
+        {"sample_id": "BROTHER", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "SON", "clinical_status": "affected", "sex": "male", "parents": couple},
+        {"sample_id": "DAUGHTER", "clinical_status": "affected", "sex": "female", "parents": couple},
+    ])
+    # A man's X lies in the second lane; the father's brother has the father's.
+    shown = {
+        "BROTHER": ("?", "0", "paternal"), "SON": ("?", "1", "maternal"), "DAUGHTER": (her_paternal, "1", "maternal")
+    }
+    segments = segment_map([
+        {"sample": sample, "segments": [
+            {"chr": "X", "start": 0, "end": 100, "hap1": hap1, "hap2": hap2, "hemizygous_in_males": True,
+             "hap1_lineage": "paternal", "hap2_lineage": lineage}
+        ]}
+        for sample, (hap1, hap2, lineage) in shown.items()
+    ])
+    signatures = (disease.DiseaseSignature("paternal", "0", "x-linked"), disease.DiseaseSignature("maternal", "1", "x-linked"))
+    model = disease.DiseaseModel(mode, signatures, True)
+    assert disease.sides_read(model, members, segments, Region("X", 40, 60)) == expected
 
 
 # --- The embryos, and what their calls rest on ----------------------------------------
@@ -253,8 +344,8 @@ def test_each_embryo_is_called_against_the_shared_dominant_haplotype() -> None:
     assert out["E_CLEAR"].assessment == calls.Assessment("unaffected_non_carrier")
     # What each call reads: the homologs the embryo carries at the ROI, with their blocks.
     assert out["E_RISK"].inherited == (
-        calls.Homolog(calls.Signature("paternal", "1"), 0, 2_000_000),
-        calls.Homolog(calls.Signature("maternal", "1"), 0, 2_000_000),
+        Homolog(Signature("paternal", "1"), 0, 2_000_000),
+        Homolog(Signature("maternal", "1"), 0, 2_000_000),
     )
     assert out["E_RISK"].recombinations == ()
 
@@ -307,7 +398,9 @@ def test_an_x_linked_embryo_of_unrecorded_sex_gets_both_calls() -> None:
         return {**_block("?", hap2), "chr": "X", "hemizygous_in_males": True}
 
     members = [
-        {"sample_id": "SON", "role": "proband", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "MOTHER", "role": "mother", "clinical_status": "unaffected", "carrier_status": "carrier",
+         "sex": "female", "parent_side": "maternal", "mothers_family": True},
+        {"sample_id": "SON", "role": "proband", "clinical_status": "affected", "sex": "male", "parents": ["MOTHER"]},
         {"sample_id": "E_RISK", "role": "embryo", "clinical_status": "unaffected", "sex": "und"},
         {"sample_id": "E_CLEAR", "role": "embryo", "clinical_status": "unaffected", "sex": "und"},
     ]
@@ -325,24 +418,24 @@ def test_an_x_linked_embryo_of_unrecorded_sex_gets_both_calls() -> None:
 
 
 def test_the_model_is_read_as_recorded_and_none_is_assumed() -> None:
-    assert calls.normalize_inheritance("mitochondrial") == "unknown"
-    assert calls.normalize_inheritance("  ") == "unknown"
-    assert calls.normalize_inheritance("autosomal-dominant") == "dominant"
-    assert calls.normalize_inheritance("x linked") == "x_linked_recessive"
-    assert calls.normalize_inheritance("XL_DOMINANT") == "x_linked_dominant"
-    assert calls.normalize_inheritance(None) == "unknown"
+    assert disease.normalize_inheritance("mitochondrial") == "unknown"
+    assert disease.normalize_inheritance("  ") == "unknown"
+    assert disease.normalize_inheritance("autosomal-dominant") == "dominant"
+    assert disease.normalize_inheritance("x linked") == "x_linked_recessive"
+    assert disease.normalize_inheritance("XL_DOMINANT") == "x_linked_dominant"
+    assert disease.normalize_inheritance(None) == "unknown"
 
 
 def test_a_model_of_no_mode_calls_no_one_whatever_it_holds() -> None:
     # The inference resolves nothing without a mode; a model made by hand reads the same.
-    model = calls.DiseaseModel("unknown", (calls.DiseaseSignature("paternal", "1", "dominant"),), True)
+    model = disease.DiseaseModel("unknown", (disease.DiseaseSignature("paternal", "1", "dominant"),), True)
     member = {"sample_id": "E1", "role": "embryo", "sex": "female"}
     samples = [{"sample": "E1", "segments": [_block("1", "0")]}]
     assert calls.assess_member(model=model, samples=samples, member=member, region=REGION) == calls.Assessment(
         "uninformative"
     )
-    assert calls.infer_disease_haplotypes(samples=samples, members=[member], inheritance_model="", region=REGION) == (
-        calls.DiseaseModel("unknown", (), False)
+    assert disease.infer_disease_haplotypes(samples=samples, members=[member], inheritance_model="", region=REGION) == (
+        disease.DiseaseModel("unknown", (), False)
     )
 
 
@@ -547,7 +640,7 @@ def test_dominant_requires_two_distinct_contributing_persons_at_roi() -> None:
         {"sample": "A1", "segments": [_block("1", "0", ("paternal", "unknown"))]},
         {"sample": "A2", "segments": []},
     ]
-    model = calls.infer_disease_haplotypes(samples=samples, members=members, inheritance_model="AD", region=REGION)
+    model, _ = _call_embryos(members=members, samples=samples, inheritance_model="AD", region=REGION)
     assert not model.informative and model.signatures == ()
 
     # Two samples belonging to the same individual (same person_id) do not count as two persons.
@@ -559,7 +652,5 @@ def test_dominant_requires_two_distinct_contributing_persons_at_roi() -> None:
         {"sample": "A1", "segments": [_block("1", "0", ("paternal", "unknown"))]},
         {"sample": "A1_DUP", "segments": [_block("1", "0", ("paternal", "unknown"))]},
     ]
-    dup_model = calls.infer_disease_haplotypes(
-        samples=dup_samples, members=dup_members, inheritance_model="AD", region=REGION
-    )
+    dup_model, _ = _call_embryos(members=dup_members, samples=dup_samples, inheritance_model="AD", region=REGION)
     assert not dup_model.informative and dup_model.signatures == ()

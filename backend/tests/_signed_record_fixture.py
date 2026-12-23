@@ -466,6 +466,7 @@ _PGT = {
                     "person_id": "EMB1",
                     "role": "embryo",
                     "parent_side": None,
+                    "parents": [],
                     "open_sides": [],
                     "parents_related": None,
                     "sex": None,

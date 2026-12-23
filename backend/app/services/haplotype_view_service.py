@@ -39,7 +39,7 @@ from .haplotype_lineage_service import (
 )
 from .haplotype_pedigree import build_pedigree, member_places
 from .haplotype_phase_correction import corrected_genotype_rows
-from .pgt_embryo_calls import normalize_sex
+from .pgt_haplotype_blocks import normalize_sex
 from .sex_chromosomes import hemizygous_interval, x_stretches
 
 logger = logging.getLogger(__name__)

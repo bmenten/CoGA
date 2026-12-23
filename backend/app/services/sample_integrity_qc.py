@@ -29,7 +29,7 @@ from typing import Literal, TypeVar
 
 from .nipt_analysis import MIN_FETAL_SEX_SITES
 from .pedigree_relationships import SAME_INDIVIDUAL_RELATION, pedigree_relationships, sample_pairs
-from .pgt_embryo_calls import normalize_sex
+from .pgt_haplotype_blocks import normalize_sex
 from .same_individual import person_of
 
 Genotype = tuple[int, int]
