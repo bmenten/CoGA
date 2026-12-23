@@ -21,7 +21,7 @@ from .sv_copy_change import copy_change
 from .cytoband_labels import CytobandSpan
 from .sv_iscn import segment_log2_ratios, structural_variant_iscn
 from .family_variant_filters import is_translocation_sv_type, structural_variant_length
-from .structural_variant_inheritance import structural_inheritance_text
+from .structural_variant_inheritance import structural_inheritance_text, structural_parents
 from .clickhouse_variant_records import (
     Region,
     SmallVariantCall,
@@ -275,7 +275,8 @@ def _structural_variant_out(
     gets that sample's change: a CNV with one copy in the mother and three in her son is a
     loss on her track and a gain on his. ``pedigree`` names the males, who carry one copy
     of chrX and chrY outside the PARs, and each child's parents, whose calls give the SV its
-    inheritance (``structural_inheritance_text``, read over every call of the SV). Its ISCN
+    inheritance (``structural_inheritance_text``, read over every call of the SV, and what each
+    parent shows beside it, ``structural_parents``). Its ISCN
     code (``sv_iscn``) reads the same calls, with the ``cytoband`` the page looked up.
     """
     allowed_samples = set(selected_samples)
@@ -326,6 +327,7 @@ def _structural_variant_out(
         population_frequencies=population_frequencies if isinstance(population_frequencies, dict) else {},
         annotation_extra=annotation_extra,
         sv_recurrence=sv_recurrence,
+        sv_parents=[] if track_mode else structural_parents(record, pedigree),
         review=review,
         genotypes=[
             GenotypeOut(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SnapshotClassificationDrift, SnapshotStructuralClassificationDrift } from '../../../lib/apiSchema.generated';
+import { svParentCall, svParentOf } from '../../../test/svParents';
 import { driftEntry, structuralDriftEntry, structuralEvidence } from '../../../test/signedAnalysisFixture';
 import {
   describeSignedDrift,
@@ -155,6 +156,13 @@ describe('the drift as worded', () => {
     const to = { ...from, start: 200, sv_type: 'DUP', source: 'hificnv', inheritance: null };
     expect(describeStructuralEvidenceChange(['inheritance', 'sv_type', 'locus', 'source', 'gene_symbols'], from, to)).toBe(
       'genes none → none; inheritance de_novo → n/a; type DEL → DUP; locus chr18:100-400 → chr18:200-400; caller needlr → hificnv',
+    );
+    // What a parent shows of it, after the parent's calls were imported again.
+    const before = { ...from, source: 'hificnv', inheritance: 'maternal', parents: [svParentOf('mother', { call: svParentCall() })] };
+    const after = { ...before, inheritance: null, parents: [svParentOf('mother')] };
+    expect(describeStructuralEvidenceChange(['parents', 'inheritance'], before, after)).toBe(
+      'inheritance maternal → n/a; parents: The mother has the same SV in her own HiFiCNV calls: ' +
+        'chr18:100-400 (91 % overlap). → No matching call in the mother. This does not show it is de novo.',
     );
     expect(describeStructuralEvidenceChange(['annotations'], from, to)).toBeNull();
     expect(describeStructuralEvidenceChange(['pli'], null, null)).toBe('pLI n/a → n/a');

@@ -548,7 +548,7 @@ describe('structural-variant search state: requests and URLs', () => {
     expect(trace.map(({ step, navigated, request }) => ({ step, navigated, request }))).toMatchSnapshot();
   });
 
-  it.each(['', 'de_novo', 'maternal', 'paternal', 'inherited'])('applies the inheritance "%s"', (mode) => {
+  it.each(['', 'de_novo', 'maternal', 'paternal', 'inherited', 'no_parent_call'])('applies the inheritance "%s"', (mode) => {
     const { step, trace } = svHarness('?gene=GENE1');
     step('set inheritance', (state) => state.setDraftFilterValue('inheritance', mode));
     step('apply', (state) => state.handleSearch(submit));

@@ -23,6 +23,7 @@ import {
   type EvidenceField,
 } from './signedSmallVariantEvidence';
 import { formatLocus } from './smallVariantResultUtils';
+import { svParentsText } from './structuralVariantParents';
 
 /** What moved in each ALT's ClinVar value: "ClinVar 2026-11-15: Likely pathogenic ★★★☆,
  * reviewed by expert panel → ClinVar 2026-11-22: Pathogenic ★★★☆, reviewed by expert panel";
@@ -131,7 +132,7 @@ export const describeSignedDrift = (item: SnapshotClassificationDrift): string =
  */
 export type StructuralEvidenceFields = Pick<
   ApiStructuralEvidence,
-  'source' | 'sv_type' | 'chrom' | 'start' | 'end' | 'gene_symbols' | 'pli' | 'inheritance'
+  'source' | 'sv_type' | 'chrom' | 'start' | 'end' | 'gene_symbols' | 'pli' | 'inheritance' | 'parents'
 >;
 
 const genesOf = (evidence: StructuralEvidenceFields | null): string =>
@@ -160,6 +161,9 @@ export const describeStructuralEvidenceChange = (
   if (changed.includes('pli')) parts.push(`pLI ${pliOf(from)} → ${pliOf(to)}`);
   if (changed.includes('inheritance')) {
     parts.push(`inheritance ${from?.inheritance || 'n/a'} → ${to?.inheritance || 'n/a'}`);
+  }
+  if (changed.includes('parents')) {
+    parts.push(`parents: ${(from && svParentsText(from)) ?? 'n/a'} → ${(to && svParentsText(to)) ?? 'n/a'}`);
   }
   if (changed.includes('sv_type')) parts.push(`type ${from?.sv_type || 'n/a'} → ${to?.sv_type || 'n/a'}`);
   if (changed.includes('locus')) parts.push(`locus ${locusOf(from)} → ${locusOf(to)}`);

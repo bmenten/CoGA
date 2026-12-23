@@ -18,7 +18,8 @@ What is frozen is what the CNV classification actually reads. The criteria engin
 (``frontend/src/lib/cnvAcmg/evaluate.ts``, scored again by ``cnv_acmg_points``) suggests
 from the SV record alone: its type (loss or gain), the genes it overlaps and their count
 (sections 1 and 3), the gene constraint (pLI, criterion 2H) and its inheritance, read from
-the parents' calls (section 5, ``structural_variant_inheritance``). It reads no
+the parents' calls (section 5, ``structural_variant_inheritance``), beside what each parent's
+own call or depth shows, which the analyst weighs in section 5. It reads no
 clinical-CNV, dosage-score or DGV reference data; the analyst scores those criteria by
 hand. So the snapshot holds:
 
@@ -53,8 +54,10 @@ from .compound_het_phase import FamilyPedigree
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .hash_chain import canonical_hash, jsonb_float, same_canonical_json as _same
+from .small_variant_inheritance_pairs import _family_pedigree
 from .sv_annotation_info import _structural_pli
-from .structural_variant_inheritance import structural_inheritance_text
+from .structural_variant_inheritance import structural_inheritance_text, structural_parents
+from .sv_parent_evidence import with_parent_calls, with_parent_depths
 
 # The evidence fields grouped under the name a drift reports when they change, in the
 # order a reviewer reads them.
@@ -65,6 +68,7 @@ _CHANGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("gene_symbols", ("gene_symbols", "gene_count")),
     ("pli", ("pli",)),
     ("inheritance", ("inheritance",)),
+    ("parents", ("parents",)),
     ("annotations", ("annotation_hash",)),
 )
 
@@ -81,7 +85,7 @@ def structural_evidence(record: StructuralVariantRecord, pedigree: FamilyPedigre
 
     Extracted with the same helpers the page uses (``_structural_variant_out``), so the
     frozen values are the ones the classification dialog was given: the inheritance read
-    from the calls through the family's ``pedigree``.
+    from the calls through the family's ``pedigree``, and what each parent shows beside it.
     """
     gene_symbols = list(record.gene_symbols)
     return {
@@ -97,6 +101,7 @@ def structural_evidence(record: StructuralVariantRecord, pedigree: FamilyPedigre
         "gene_count": len(gene_symbols),
         "pli": jsonb_float(_structural_pli(record)),
         "inheritance": structural_inheritance_text(record, pedigree),
+        "parents": [parent.model_dump() for parent in structural_parents(record, pedigree)],
         "annotation_hash": canonical_hash(record.annotations),
     }
 
@@ -143,7 +148,7 @@ def build_structural_evidence_snapshot(
 
 
 async def fetch_structural_variant_records(
-    context: FamilyMetadataContext, variant_id: str, *, source: str | None = None
+    session: AsyncSession, context: FamilyMetadataContext, variant_id: str, *, source: str | None = None
 ) -> list[StructuralVariantRecord]:
     """The family's SV ``variant_id`` as the SV page reads it: one record per caller that
     calls it, in storage-key order, or only ``source``'s when a caller is named. Empty
@@ -153,8 +158,9 @@ async def fetch_structural_variant_records(
     The storage key names the caller (``structural_variant_key``), so a caller has one
     row of an SV. The same scope as the page (``_structural_variant_where_clauses``: the
     family, its visible projects, an SV with a call in a visible sample) and the same
-    value parsing, the calls of the family's shown samples among them: their genotypes give
-    the SV its inheritance.
+    value parsing, the calls of the family's shown samples among them: with the parents' own
+    calls of the SV under another ID, and their depth over it, they give the SV its inheritance
+    (``sv_parent_evidence``).
     """
     assembly_name = context.assembly_name
     if not assembly_name:
@@ -187,7 +193,9 @@ async def fetch_structural_variant_records(
         if "UNKNOWN_TABLE" in message or "doesn't exist" in message:
             return []  # no SV storage for this assembly yet: the SV is not in the data
         raise
-    return [_structural_record(context, row) for row in rows]
+    pedigree = _family_pedigree(context)
+    records = await with_parent_calls(context, [_structural_record(context, row) for row in rows], pedigree)
+    return await with_parent_depths(session, context, records, pedigree)
 
 
 async def read_structural_evidence_versions(

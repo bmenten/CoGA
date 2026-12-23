@@ -291,7 +291,7 @@ async def classification_drift(
     them: a sign-out's gate checks the rows its record freezes (``signout_reviews``)."""
     return {
         **await small_variant_drift(session, context, small_reviews),
-        "structural": await structural_classification_drift(context, structural_reviews),
+        "structural": await structural_classification_drift(session, context, structural_reviews),
     }
 
 
@@ -383,7 +383,7 @@ def _structural_drift_entry(row: dict[str, Any], diff: dict[str, Any]) -> dict[s
 
 
 async def structural_classification_drift(
-    context: FamilyMetadataContext, reviews: Sequence[Mapping[str, Any]]
+    session: AsyncSession, context: FamilyMetadataContext, reviews: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any]:
     """Evidence drift of the SV/CNV classifications in ``reviews`` (the analysis's effective
     review of each SV, each with ``STRUCTURAL_DRIFT_COLUMNS``): every review whose CNV scoring
@@ -407,7 +407,7 @@ async def structural_classification_drift(
         # SV, under the same id, has evidence of its own. A snapshot that names
         # none cannot be read, so any row only tells it apart from an SV no longer there.
         current_records = await fetch_structural_variant_records(
-            context, str(row["variant_id"]), source=frozen_evidence_source(snapshot)
+            session, context, str(row["variant_id"]), source=frozen_evidence_source(snapshot)
         )
         diff = diff_structural_evidence(
             snapshot, current_records[0] if current_records else None, pedigree

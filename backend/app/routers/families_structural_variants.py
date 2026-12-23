@@ -33,7 +33,7 @@ from ..services.structural_variant_review_pg import (
     save_structural_variant_filter_preset as save_structural_variant_filter_preset_record,
     upsert_structural_variant_review as upsert_structural_variant_review_record,
 )
-from ..services.structural_variant_inheritance import StructuralInheritance
+from ..services.structural_variant_inheritance import StructuralInheritanceFilter, parents_text
 from ..services.sv_gene_location import gene_overlap_text
 from ..services.variant_list_sort import ListSort, StructuralVariantSortColumn
 from ..services.variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
@@ -88,7 +88,7 @@ async def _family_structural_variant_filters(
     gene: str | None = None,
     panel_id: str | None = None,
     exonic_only: bool = False,
-    inheritance: StructuralInheritance | None = None,
+    inheritance: StructuralInheritanceFilter | None = None,
     phenotype: str | None = None,
     hpo: str | None = None,
     moi: str | None = None,
@@ -234,6 +234,10 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
     # changes no copy.
     ("iscn", "ISCN"),
     ("inheritance", "Inheritance"),
+    # The parents' own calls of the SV or, without one, that this shows nothing, with their depth
+    # over it; empty for an SV no child with a parent in the family carries, and for NeedlR's, whose
+    # parents' calls are among the genotypes.
+    ("sv_parents", "Parents"),
     ("control_af", "Control AF"),
     ("population_af", "Population AF"),
     ("gene_pli", "pLI"),
@@ -254,7 +258,7 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
 
 
 def _family_sv_export_cell(variant: VariantOut, field: str) -> str:
-    """The SV-only columns, read from ``annotation_extra``, ``gene_location``,
+    """The SV-only columns, read from ``annotation_extra``, ``gene_location``, ``sv_parents``,
     ``sv_recurrence`` and ``known_cnv_regions``; every other column as in the small-variant
     export (priority, review, genotypes, plain attributes)."""
     location = variant.gene_location
@@ -262,6 +266,8 @@ def _family_sv_export_cell(variant: VariantOut, field: str) -> str:
         return location.location if location else ""
     if field == "gene_location_genes":
         return "; ".join(gene_overlap_text(gene) for gene in location.genes) if location else ""
+    if field == "sv_parents":
+        return parents_text(variant.chr, variant.sv_parents)
     recurrence = variant.sv_recurrence
     if field == "other_families":
         return "" if recurrence is None else str(recurrence.other_families)

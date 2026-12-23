@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 
 from .variant_annotation_parser import _spliceai_delta
@@ -222,6 +222,26 @@ class StructuralVariantCall:
     copy_number: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ParentSvCall:
+    """A parent's own call of a child's SV, which their caller placed a little apart and so under an ID
+    of its own (``sv_parent_evidence``)."""
+
+    sample: str
+    variant_id: str
+    start: int
+    end: int
+
+
+@dataclass(frozen=True, slots=True)
+class ParentSvDepth:
+    """The median log2 ratio of the bins a parent's sample has over a child's CNV, and how many there
+    are; no ratio where it is not measured (``sv_parent_evidence``)."""
+
+    log2: float | None = None
+    bins: int = 0
+
+
 @dataclass(slots=True)
 class StructuralVariantRecord:
     variant_key: int | None
@@ -242,6 +262,11 @@ class StructuralVariantRecord:
     gene_symbols: list[str]
     annotations: list[dict[str, Any]]
     calls: list[StructuralVariantCall]
+    # What the parents of a child who carries the SV show of it beside ``calls``, read by the readers
+    # that show or judge its inheritance: their calls of it under another ID, and their depth over
+    # it by sample.
+    parent_calls: tuple[ParentSvCall, ...] = ()
+    parent_depths: Mapping[str, ParentSvDepth] = field(default_factory=dict)
 
 
 @dataclass(slots=True)

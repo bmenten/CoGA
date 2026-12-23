@@ -10852,6 +10852,13 @@
           ],
           "title": "Inheritance"
         },
+        "parents": {
+          "items": {
+            "$ref": "#/$defs/SvParentOut"
+          },
+          "title": "Parents",
+          "type": "array"
+        },
         "annotation_hash": {
           "title": "Annotation Hash",
           "type": "string"
@@ -10870,6 +10877,7 @@
         "gene_count",
         "pli",
         "inheritance",
+        "parents",
         "annotation_hash"
       ],
       "title": "SnapshotStructuralEvidence",
@@ -11459,6 +11467,119 @@
         "structural"
       ],
       "title": "SnapshotVariantDescriptions",
+      "type": "object"
+    },
+    "SvParentCallOut": {
+      "additionalProperties": false,
+      "description": "A parent's own call of the same SV by the same caller.",
+      "properties": {
+        "variant_id": {
+          "title": "Variant Id",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "overlap_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Overlap Percent"
+        }
+      },
+      "required": [
+        "variant_id",
+        "start",
+        "end",
+        "overlap_percent"
+      ],
+      "title": "SvParentCallOut",
+      "type": "object"
+    },
+    "SvParentDepthOut": {
+      "additionalProperties": false,
+      "description": "How deep the parent was read over a CNV (``sv_parent_evidence``): the median of their\ncaller's bins there, without a verdict.",
+      "properties": {
+        "log2": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Log2"
+        },
+        "bins": {
+          "title": "Bins",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "log2",
+        "bins"
+      ],
+      "title": "SvParentDepthOut",
+      "type": "object"
+    },
+    "SvParentOut": {
+      "additionalProperties": false,
+      "description": "What one parent's sample shows of an SV a child of theirs carries.",
+      "properties": {
+        "role": {
+          "enum": [
+            "father",
+            "mother"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SvParentCallOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SvParentDepthOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "sample",
+        "call",
+        "depth"
+      ],
+      "title": "SvParentOut",
       "type": "object"
     },
     "Unavailable": {

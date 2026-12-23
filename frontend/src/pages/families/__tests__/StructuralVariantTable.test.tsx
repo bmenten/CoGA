@@ -11,6 +11,7 @@ import { FamilyReadOnlyContext } from '../../../lib/familyAccess';
 import type { StructuralVariant } from '../structuralVariantSearch';
 import type { SmallVariantReview, SmallVariantTagDefinition } from '../smallVariantTypes';
 import { ACMG_CLASSIFICATION_LABELS } from '../smallVariantTags';
+import { svParentCall, svParentOf } from '../../../test/svParents';
 import { BUILT_IN_REVIEW_TAGS, tagDefinition } from '../../../test/tagDefinitions';
 import { genotype, review as reviewOf, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 import reviewClassCases from './fixtures/review-class-cases.json';
@@ -207,6 +208,22 @@ describe('StructuralVariantTable', () => {
     // Per-sample metrics, and a dash for one the caller did not give.
     expect(within(row()).getByText('CHILD: 12')).toBeInTheDocument();
     expect(within(row()).getByText('MOTHER: —')).toBeInTheDocument();
+  });
+
+  it("says that no parent has a call of an SV, not that it is de novo", () => {
+    renderTable({ variants: [sv({ source: 'hificnv', sv_parents: [svParentOf('mother'), svParentOf('father')] })] });
+    expect(within(row()).getByText('no call in a parent').closest('td')).toHaveAttribute(
+      'title',
+      'No matching call in the parents. This does not show it is de novo.',
+    );
+  });
+
+  it("shows a dash, with the father's call on hover, for a son's X that only his father carries", () => {
+    renderTable({
+      variants: [sv({ chr: 'X', source: 'hificnv', sv_parents: [svParentOf('mother'), svParentOf('father', { call: svParentCall() })] })],
+    });
+    expect(within(row()).queryByText('no call in a parent')).not.toBeInTheDocument();
+    expect(within(row()).getByTitle(/^The father has the same SV .* No matching call in the mother\.$/)).toHaveTextContent('—');
   });
 
   it('writes a dash for what is missing', () => {

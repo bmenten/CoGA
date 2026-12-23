@@ -2481,6 +2481,12 @@ A file without a record is a result where a sample can have no call:
 - a HiFiCNV VCF without a call leaves the sample without `hificnv` calls, whether or not another
   sample's VCF holds one, and the `cnv` dataset ends `imported` with its tracks.
 
+Deliver the parents' CNV files of the same caller beside the child's (HiFiCNV's VCF and depth,
+WisecondorX's and QDNAseq's bins and segments): CoGA reads the inheritance of a child's CNV from the
+parents' own calls, and shows their depth over it where they have none. Without the files every CNV
+reads *No matching call in the parents* and their depth *not measured*
+([clinical-traceability.md](clinical-traceability.md#evidence-snapshot-of-an-sv-or-cnv)).
+
 **A BGZF file cut where one of its blocks ends.** gzip has no end mark: a gzip file cut exactly
 where one of its members ends reads as a whole file, short of the rest. bgzip, which writes the
 pipelines' `.vcf.gz` files and their tabix-indexed BEDs and tables, writes BGZF: blocks of at most

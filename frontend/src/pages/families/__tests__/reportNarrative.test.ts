@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FamilyMember, SmallVariant } from '../smallVariantTypes';
 import type { StructuralVariant } from '../structuralVariantSearch';
+import { svParentOf } from '../../../test/svParents';
 import { genotype, review, smallVariant, structuralVariant } from '../../../test/variants';
 import {
   buildSegregationSentence,
@@ -337,6 +338,12 @@ describe('the frequency and segregation of a structural variant', () => {
     );
     expect(buildStructuralSegregationSentence(sv({ inheritance: ' ' }))).toBeNull();
     expect(buildStructuralSegregationSentence(sv())).toBeNull();
+  });
+
+  it('says that no parent has a call of it, which does not show it is de novo', () => {
+    expect(buildStructuralSegregationSentence({ ...sv(), sv_parents: [svParentOf('mother'), svParentOf('father')] })).toBe(
+      'No matching call in the parents. This does not show it is de novo.',
+    );
   });
 });
 

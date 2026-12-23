@@ -24,6 +24,7 @@ import CnvScaleBar from './CnvScaleBar';
 import { PmidsInput } from './CriterionSources';
 import EarlierClassifications from './EarlierClassifications';
 import { ACMG_CLASSIFICATION_TAG_KEYS, normalizeReviewClassification } from './smallVariantTags';
+import { svParentsText, svWithParents } from './structuralVariantParents';
 import { svReportedAsGene } from './svGeneLocation';
 import type {
   StructuralVariant,
@@ -127,16 +128,21 @@ export default function CnvAcmgClassificationModal({
     return Array.from(grouped.entries());
   }, [kind]);
 
-  // What to keep in mind per section: how section 3 counts genes for this SV, and the rules
-  // several rows of a section keep together.
+  // What to keep in mind per section: how section 3 counts genes for this SV, what the parents show
+  // beside the inheritance of section 5, which ticks nothing, and the rules several rows of a
+  // section keep together.
   const sectionHints = useMemo(() => {
     const criteria = cnvCriterionMap(kind);
-    const hints: Record<string, string[]> = { '3': [cnvGeneCountHint(variant.type)] };
+    const parentsText = svParentsText(svWithParents(variant));
+    const hints: Record<string, string[]> = {
+      '3': [cnvGeneCountHint(variant.type)],
+      ...(parentsText ? { '5': [parentsText] } : {}),
+    };
     CNV_GROUP_RULES.forEach((rule) => {
       (hints[criteria[rule.codes[0]].section] ??= []).push(`${rule.text}.`);
     });
     return hints;
-  }, [kind, variant.type]);
+  }, [kind, variant]);
 
   const selectionMap = useMemo(
     () => Object.fromEntries(selections.map((selection) => [selection.code, selection])),

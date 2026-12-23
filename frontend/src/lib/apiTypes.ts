@@ -162,6 +162,7 @@ export interface ApiStructuralEvidence {
   gene_count?: number | null;
   pli?: number | null;
   inheritance?: string | null;
+  parents?: Schema.SvParentOut[] | null;
   [field: string]: unknown;
 }
 

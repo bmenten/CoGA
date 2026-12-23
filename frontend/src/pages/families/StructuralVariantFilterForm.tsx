@@ -11,6 +11,7 @@ import type {
 } from './structuralVariantSearch';
 import {
   getPresetScopeLabel,
+  INHERITANCE_FILTER_LABELS,
   STRUCTURAL_ALL_GT_GROUPS,
   STRUCTURAL_HET_GT_GROUP,
   STRUCTURAL_HOM_GT_GROUP,
@@ -424,10 +425,11 @@ const StructuralVariantFilterForm = ({
                 onChange={handleDraftFieldChange}
               >
                 <option value="">Any</option>
-                <option value="de_novo">De novo</option>
-                <option value="maternal">Maternal</option>
-                <option value="paternal">Paternal</option>
-                <option value="inherited">Inherited (both parents)</option>
+                {Object.entries(INHERITANCE_FILTER_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </label>
           </>

@@ -414,7 +414,9 @@ async def upsert_structural_variant_review(
     # without it; sign-out counts that as unverified.
     rows: list[StructuralVariantRecord] = []
     if context.assembly_name:
-        rows = await fetch_structural_variant_records(context, normalized_variant_id, source=payload.source)
+        rows = await fetch_structural_variant_records(
+            session, context, normalized_variant_id, source=payload.source
+        )
         if not rows:
             raise HTTPException(status_code=404, detail="Structural variant not found")
     evidence_source: tuple[StructuralVariantRecord, dict[str, str]] | None = None

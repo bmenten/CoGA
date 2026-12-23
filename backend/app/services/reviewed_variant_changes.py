@@ -76,7 +76,7 @@ from .review_pg_utils import review_class_label
 from .small_variant_callsets import NIPT_CALLSET
 from .small_variant_review_repository import _review_document_has_any_content
 from .structural_variant_review_pg import _review_has_content
-from .sv_cohort_recurrence import RECIPROCAL_OVERLAP, same_structural_variants_now
+from .sv_cohort_recurrence import other_sv_length, same_structural_variants_now
 from .variant_query_common import vaf_genotype
 
 logger = logging.getLogger(__name__)
@@ -321,16 +321,6 @@ async def _same_svs_now(
     return dict(same)
 
 
-def _other_length(before: int | None, after: int | None) -> bool:
-    """Whether two lengths are of another event: one is not known, or the shorter is less than 80 %
-    of the longer, as two spans that are the same SV overlap (``RECIPROCAL_OVERLAP``). Two runs of
-    a caller state an insertion's length a few bases apart."""
-    if before is None or after is None:
-        return before != after
-    numerator, denominator = RECIPROCAL_OVERLAP
-    return min(before, after) * denominator < max(before, after) * numerator
-
-
 def _genotype_words(state: Mapping[str, Any]) -> str:
     return ", ".join(f"{sample} {genotype}" for sample, genotype in sorted(state["genotypes"].items()))
 
@@ -360,7 +350,7 @@ def _row_changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[st
         changes.append(f"no longer in {_named(lost)}")
     if before["impact"] != after["impact"]:
         changes.append(f"impact {before['impact'] or 'none'} → {after['impact'] or 'none'}")
-    if _other_length(before["length"], after["length"]):
+    if other_sv_length(before["length"], after["length"]):
         changes.append("length " + " → ".join(str(row["length"] or "unknown") for row in (before, after)))
     return changes
 

@@ -3442,7 +3442,7 @@ async def test_prioritized_structural_ranking_that_filters_to_nothing_still_flag
 
     async def _fetch(*_a, **_k):
         # cap + 1: the read overflowed
-        return [types.SimpleNamespace(variant_id=f"sv{i}") for i in range(3)]
+        return [types.SimpleNamespace(variant_key=None, variant_id=f"sv{i}") for i in range(3)]
 
     patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _fetch)
     patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: False)

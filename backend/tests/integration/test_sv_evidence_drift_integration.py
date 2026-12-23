@@ -143,15 +143,33 @@ def _sniffles_upload(*, variant_id: str = _SV_ID, sample: str = "PROBAND"):
     )
 
 
+# Postgres is asked only for a parent's depth over an SV, which neither caller here has bins of.
+_NO_SESSION: Any = None
+
+
+async def _page_records(context: Any) -> list[Any]:
+    """The family's SVs as the SV page reads them: their rows, their annotation and what the parents
+    show of them."""
+    from backend.app.services.clickhouse_family_sv_annotations import _with_structural_annotations
+    from backend.app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
+    from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+    from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
+    from backend.app.services.sv_parent_evidence import with_parent_calls, with_parent_depths
+
+    pedigree = _family_pedigree(context)
+    rows = await _fetch_structural_variant_rows(context, StructuralVariantQueryFilters(page=1, page_size=10))
+    called = await with_parent_calls(context, rows, pedigree)
+    return await _with_structural_annotations(
+        context, await with_parent_depths(_NO_SESSION, context, called, pedigree)
+    )
+
+
 def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
     from backend.app.core.clickhouse import close_clickhouse_client
-    from backend.app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
-    from backend.app.services.clickhouse_family_sv_annotations import _with_structural_annotations
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,
     )
-    from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
     from backend.app.services.structural_variant_evidence import (
         fetch_structural_variant_records,
         structural_evidence,
@@ -172,15 +190,13 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
                 [project],
                 [_sv(["TCF4", "TXNL1"]), _sv(["DCC"], variant_id=_NEEDLR_ONLY), _sniffles_upload()],
             )
-            [fetched] = await fetch_structural_variant_records(ctx, _SV_ID, source="needlr")
+            [fetched] = await fetch_structural_variant_records(_NO_SESSION, ctx, _SV_ID, source="needlr")
             page = {
                 (record.variant_id, record.source): record
-                for record in await _with_structural_annotations(
-                    ctx, await _fetch_structural_variant_rows(ctx, StructuralVariantQueryFilters(page=1, page_size=10))
-                )
+                for record in await _page_records(ctx)
             }
             # What is frozen is what the page gives the classification dialog, row by row,
-            # with the calls the page lists.
+            # with the calls the page lists and what the parents show.
             assert fetched.calls == page[(_SV_ID, "needlr")].calls
             assert structural_evidence(fetched, pedigree) == structural_evidence(page[(_SV_ID, "needlr")], pedigree)
             evidence = structural_evidence(fetched, pedigree)
@@ -190,7 +206,7 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
 
             # The upload's call of the deletion, under the same id, is a row of its own,
             # with the upload's evidence.
-            [upload] = await fetch_structural_variant_records(ctx, _SV_ID, source="sniffles")
+            [upload] = await fetch_structural_variant_records(_NO_SESSION, ctx, _SV_ID, source="sniffles")
             assert structural_evidence(upload, pedigree) == structural_evidence(page[(_SV_ID, "sniffles")], pedigree)
             upload_evidence = structural_evidence(upload, pedigree)
             assert (
@@ -201,22 +217,22 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
             ) == ("sniffles", ["TCF4"], None, None)
             # Named by no caller: each caller's row, in storage-key order; a caller that does
             # not call it: none; an SV one caller calls: that caller's row.
-            both = await fetch_structural_variant_records(ctx, _SV_ID)
+            both = await fetch_structural_variant_records(_NO_SESSION, ctx, _SV_ID)
             assert sorted(record.source for record in both) == ["needlr", "sniffles"]
             assert [record.variant_key for record in both] == sorted(record.variant_key for record in both)
-            assert await fetch_structural_variant_records(ctx, _SV_ID, source="spectre") == []
-            assert [record.source for record in await fetch_structural_variant_records(ctx, _NEEDLR_ONLY)] == [
+            assert await fetch_structural_variant_records(_NO_SESSION, ctx, _SV_ID, source="spectre") == []
+            assert [record.source for record in await fetch_structural_variant_records(_NO_SESSION, ctx, _NEEDLR_ONLY)] == [
                 "needlr"
             ]
 
             # Absent from the family's data.
-            assert await fetch_structural_variant_records(ctx, "no-such-sv") == []
+            assert await fetch_structural_variant_records(_NO_SESSION, ctx, "no-such-sv") == []
             other_family = _context(str(uuid4()), "FAM-OTHER", project)
-            assert await fetch_structural_variant_records(other_family, _SV_ID) == []
+            assert await fetch_structural_variant_records(_NO_SESSION, other_family, _SV_ID) == []
             hidden = _context(family_uuid, "FAM-SV-EVIDENCE", project, samples=("SOMEONE_ELSE",))
-            assert await fetch_structural_variant_records(hidden, _SV_ID) == []
+            assert await fetch_structural_variant_records(_NO_SESSION, hidden, _SV_ID) == []
             no_storage = _context(family_uuid, "FAM-SV-EVIDENCE", project, assembly=f"nosv{uuid4().hex[:8]}")
-            assert await fetch_structural_variant_records(no_storage, _SV_ID) == []
+            assert await fetch_structural_variant_records(_NO_SESSION, no_storage, _SV_ID) == []
         finally:
             await close_clickhouse_client()
 
@@ -500,10 +516,7 @@ def _upload_keyed_lower() -> str:
 async def _two_caller_family(sessionmaker, family_uuid: str, label: str, project: str) -> dict:
     """The family, with the deletion NeedlR and the upload both call and one NeedlR alone
     calls; returns the shared deletion's rows as the SV page reads them, by caller."""
-    from backend.app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
-    from backend.app.services.clickhouse_family_sv_annotations import _with_structural_annotations
     from backend.app.services.clickhouse_variant_storage import insert_structural_variant_records
-    from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 
     async with sessionmaker() as s:
         await s.execute(
@@ -527,9 +540,7 @@ async def _two_caller_family(sessionmaker, family_uuid: str, label: str, project
     context = _context(family_uuid, label, project)
     rows = {
         record.source: record
-        for record in await _with_structural_annotations(
-            context, await _fetch_structural_variant_rows(context, StructuralVariantQueryFilters(page=1, page_size=10))
-        )
+        for record in await _page_records(context)
         if record.variant_id == _SV_ID
     }
     assert rows["sniffles"].variant_key < rows["needlr"].variant_key

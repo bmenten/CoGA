@@ -15,6 +15,7 @@ import asyncio
 import json
 import types
 from datetime import datetime, timezone
+from typing import Any
 
 import pytest
 from fastapi import HTTPException
@@ -107,6 +108,7 @@ def test_the_snapshot_freezes_the_inputs_the_cnv_classification_reads() -> None:
         "gene_count": 2,
         "pli": 0.99,
         "inheritance": "de_novo",
+        "parents": [],
         "annotation_hash": canonical_hash(_record().annotations),
     }
     assert snapshot["evidence_hash"] == canonical_hash(snapshot["evidence"])
@@ -200,7 +202,9 @@ def test_the_versions_a_save_freezes_are_read_from_the_manifest_of_the_calls_ana
 # --- the SV as the family's data holds it now ------------------------------------------------------
 # ``fetch_structural_variant_records`` is the read both the save's snapshot and the drift check
 # rest on: the SV page's scope, the id and the caller bound as parameters, and the row read back
-# into the record the evidence is extracted from.
+# into the record the evidence is extracted from. Postgres is asked only for the depth of a parent
+# whose caller has no call of the SV (``test_sv_parent_evidence.py``).
+_NO_SESSION: Any = None
 
 
 class _ClickHouse:
@@ -257,7 +261,7 @@ def test_the_sv_is_read_in_the_scope_of_the_sv_page_with_its_id_and_caller_bound
     family = _trio_family()
     hostile_id, hostile_source = "DEL-18') OR 1=1 --", "need'lr"
 
-    [record] = asyncio.run(sve.fetch_structural_variant_records(family, hostile_id, source=hostile_source))
+    [record] = asyncio.run(sve.fetch_structural_variant_records(_NO_SESSION, family, hostile_id, source=hostile_source))
 
     [(query, params)] = clickhouse.sent
     # The id and the caller are parameters, never written into the query.
@@ -281,7 +285,7 @@ def test_the_sv_read_lists_only_the_calls_of_the_familys_shown_samples(monkeypat
     # the family is not read, and the proband's de novo SV has no inheritance.
     monkeypatch.setattr(sve, "execute_clickhouse", _ClickHouse(rows=[_stored_evidence_row(_record())]))
 
-    [record] = asyncio.run(sve.fetch_structural_variant_records(proband_family(), "sv1"))
+    [record] = asyncio.run(sve.fetch_structural_variant_records(_NO_SESSION, proband_family(), "sv1"))
 
     assert [call.sample for call in record.calls] == ["PROBAND"]
     assert sve.structural_evidence(record, _PEDIGREE)["inheritance"] is None
@@ -291,7 +295,7 @@ def test_the_sv_read_without_a_caller_reads_every_callers_row(monkeypatch) -> No
     clickhouse = _ClickHouse(rows=[_stored_evidence_row(_upload_row()), _stored_evidence_row(_needlr_row())])
     monkeypatch.setattr(sve, "execute_clickhouse", clickhouse)
 
-    records = asyncio.run(sve.fetch_structural_variant_records(proband_family(), "sv1"))
+    records = asyncio.run(sve.fetch_structural_variant_records(_NO_SESSION, proband_family(), "sv1"))
 
     [(query, params)] = clickhouse.sent
     assert "evidence_source" not in params and "e.source = %(evidence_source)s" not in query
@@ -304,7 +308,7 @@ def test_without_an_assembly_the_sv_is_not_in_the_data_and_nothing_is_read(monke
     family = proband_family()
     family.assembly_name = None
 
-    assert asyncio.run(sve.fetch_structural_variant_records(family, "sv1")) == []
+    assert asyncio.run(sve.fetch_structural_variant_records(_NO_SESSION, family, "sv1")) == []
     assert clickhouse.sent == []
 
 
@@ -314,7 +318,7 @@ def test_an_assembly_without_sv_tables_holds_no_such_sv(monkeypatch) -> None:
     missing = ClickHouseError("Code: 60. DB::Exception: Table coga.`GRCh38/SV/entries` doesn't exist. (UNKNOWN_TABLE)")
     monkeypatch.setattr(sve, "execute_clickhouse", _ClickHouse(error=missing))
 
-    assert asyncio.run(sve.fetch_structural_variant_records(proband_family(), "sv1")) == []
+    assert asyncio.run(sve.fetch_structural_variant_records(_NO_SESSION, proband_family(), "sv1")) == []
 
 
 def test_any_other_clickhouse_failure_of_the_sv_read_is_raised_not_read_as_no_sv(monkeypatch) -> None:
@@ -326,7 +330,7 @@ def test_any_other_clickhouse_failure_of_the_sv_read_is_raised_not_read_as_no_sv
     monkeypatch.setattr(sve, "execute_clickhouse", _ClickHouse(error=failure))
 
     with pytest.raises(ClickHouseError, match="MEMORY_LIMIT_EXCEEDED"):
-        asyncio.run(sve.fetch_structural_variant_records(proband_family(), "sv1"))
+        asyncio.run(sve.fetch_structural_variant_records(_NO_SESSION, proband_family(), "sv1"))
 
 
 # --- the comparison ----------------------------------------------------------------------------
@@ -358,8 +362,8 @@ def test_unchanged_evidence_is_current() -> None:
         (_record(info={"OMIM_phenotype": "none"}), ["annotations"]),
         (_record(end=55_600_000), ["locus"]),
         (_record(sv_type="DUP"), ["sv_type"]),
-        # Another caller's row: no inheritance is read from its calls.
-        (_record(source="hificnv"), ["source", "inheritance"]),
+        # Another caller's row: its parents have no call of it, which shows nothing and is frozen.
+        (_record(source="hificnv"), ["source", "inheritance", "parents"]),
     ],
 )
 def test_changed_evidence_is_drifted_and_says_what_moved(changed_record, changed) -> None:
@@ -442,7 +446,7 @@ async def _structural_drift(session, context) -> dict:
         family_uuid=context.family_uuid,
         scope=context.scope,
     )
-    return await cds.structural_classification_drift(context, reviews)
+    return await cds.structural_classification_drift(session, context, reviews)
 
 
 # A family that holds no analysis: its reviews are stored, and read, under none.
@@ -475,7 +479,7 @@ def _patch_current(monkeypatch, current: dict) -> list:
     its callers' rows in storage-key order. Returns what each read asked for."""
     looked_up: list = []
 
-    async def _fetch(context, variant_id, *, source=None):
+    async def _fetch(session, context, variant_id, *, source=None):
         looked_up.append((context.family_uuid, variant_id, source))
         rows = current.get(variant_id) or []
         rows = rows if isinstance(rows, list) else [rows]
@@ -635,7 +639,7 @@ def _patch_evidence(monkeypatch, table: _ReviewTable, *rows: StructuralVariantRe
     Returns what each read asked for: the SV id and the caller."""
     reads: list = []
 
-    async def _fetch(context, variant_id, *, source=None):
+    async def _fetch(session, context, variant_id, *, source=None):
         table.steps.append("EVIDENCE")
         reads.append((variant_id, source))
         return [row for row in rows if source is None or row.source == source]

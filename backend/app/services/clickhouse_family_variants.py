@@ -12,6 +12,7 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
 from .sv_gene_index_service import get_sv_hit_genes
+from .sv_parent_evidence import with_parent_calls
 from .variant_list_sort import ListSort, SmallVariantSortColumn
 from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from .clickhouse_variant_queries import (
@@ -538,7 +539,7 @@ async def _listed_structural_variants_page(
         variants = await _structural_page_variants(
             session,
             context=context,
-            records=page_records,
+            records=await with_parent_calls(context, page_records, pedigree),
             selected_samples=selected_samples,
             pedigree=pedigree,
             rarity=rarity,

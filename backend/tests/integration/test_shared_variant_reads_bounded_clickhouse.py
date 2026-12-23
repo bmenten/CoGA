@@ -423,6 +423,8 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
     many_context = _family_context(many_uuid, "BOUNDED-MANY", (_MANY_SAMPLE,), many_project, assembly_name)
     many_evidence_id = _many_sv(_MANY_EVIDENCE_INDEX).variant_id
     sv_page = StructuralVariantQueryFilters(page=1, page_size=50)
+    # An SV's evidence asks Postgres only for a parent's depth over it, and no parent is linked here.
+    no_session: Any = None
     rules = recurrence_rules(NiptQualityThresholds())
     protection_ids = [
         _RECURRENT,
@@ -480,7 +482,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         region_page = await measured(
             label("sv-region-page"), _fetch_structural_variant_rows(context, sv_page, gene=in_region)
         )
-        evidence = await measured(label("sv-evidence"), fetch_structural_variant_records(context, _SV_TWO_CALLERS))
+        evidence = await measured(label("sv-evidence"), fetch_structural_variant_records(no_session, context, _SV_TWO_CALLERS))
         with (
             patch.object(clickhouse_family_sv_search, "_structural_row_details", _whole_sv_details),
             patch.object(structural_variant_evidence, "_structural_row_details", _whole_sv_details),
@@ -491,7 +493,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
                 _fetch_structural_variant_rows(context, sv_page, gene=in_region),
             )
             evidence_reference = await measured(
-                label("sv-evidence-whole"), fetch_structural_variant_records(context, _SV_TWO_CALLERS)
+                label("sv-evidence-whole"), fetch_structural_variant_records(no_session, context, _SV_TWO_CALLERS)
             )
         assert page == page_reference
         assert sorted((record.variant_id, record.source) for record in page) == [
@@ -521,7 +523,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             label("many-annotations"), _with_structural_annotations(many_context, many_page)
         )
         many_evidence = await measured(
-            label("many-evidence"), fetch_structural_variant_records(many_context, many_evidence_id)
+            label("many-evidence"), fetch_structural_variant_records(no_session, many_context, many_evidence_id)
         )
         many_stored = await measured(
             label("many-stored"), fetch_family_structural_variant_rows(assembly_name, many_uuid)
@@ -534,7 +536,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
                 label("many-page-whole"), _fetch_structural_variant_rows(many_context, sv_page)
             )
             many_evidence_reference = await measured(
-                label("many-evidence-whole"), fetch_structural_variant_records(many_context, many_evidence_id)
+                label("many-evidence-whole"), fetch_structural_variant_records(no_session, many_context, many_evidence_id)
             )
         assert many_page == many_page_reference
         assert len(many_page) == _MANY_SVS

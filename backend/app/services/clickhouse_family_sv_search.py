@@ -13,6 +13,7 @@ from .monarch_phenotype_score import score_genes_for_hpo
 from .structural_variant_inheritance import structural_segregation_modes
 from .sv_copy_change import copy_change
 from .sv_gene_location import fetch_sv_gene_locations, kept_over_exons
+from .sv_parent_evidence import with_parent_calls
 from .sv_prioritization import read_sv_genes, score_structural_variant
 from .variant_list_sort import structural_variant_order_by
 from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy, priority_order_key
@@ -152,7 +153,9 @@ async def _structural_candidates(
     "only part of the callset was read". The report's list of reported SVs is such a review
     search. The read holds no annotation: the filters that read the calls, the type, the source,
     the length and the mate run in Python over it, and the exon filter last, on the gene
-    locations Postgres gives the SVs left (``sv_gene_location``)."""
+    locations Postgres gives the SVs left (``sv_gene_location``). Each SV has its parents' own
+    calls (``sv_parent_evidence``), which the inheritance filter, the ranking and the page read;
+    a track shows no inheritance, so its SVs have none."""
     panel = await _structural_search_panel(session, filters, context)
     if panel is not None and not panel.genes and not panel.regions:
         return None
@@ -198,11 +201,14 @@ async def _structural_candidates(
         panel=panel,
         rarity=rarity,
     )
+    candidates = records[:_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP]
+    if not track_mode:
+        candidates = await with_parent_calls(context, candidates, pedigree)
     gene_match = _StructuralPanelMatch(gene) if gene is not None else None
     panel_match = _StructuralPanelMatch(panel) if panel is not None else None
     kept = [
         record
-        for record in records[:_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP]
+        for record in candidates
         if record.variant_id not in excluded_review_variant_ids
         and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
         and _structural_record_matches(

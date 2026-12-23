@@ -29,6 +29,7 @@ vi.mock('../../../lib/api', () => ({
                   cytoband: '1p36.33',
                 },
                 genotypes: [],
+                sv_parents: [],
               },
             ],
             total: 1,
@@ -442,6 +443,31 @@ describe('FamilyStructuralVariantsPage', () => {
       expect(get.mock.calls.some(([url]) => String(url).includes('exonic_only=true'))).toBe(true),
     );
     expect(screen.getByRole('button', { name: /Over exons only/ })).toBeInTheDocument();
+  });
+
+  it('searches the SVs without a call in a parent, and offers de novo as read from NeedlR only', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText(factText(/Showing 1/))).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /Advanced filters/ }));
+    const inheritance = screen.getByRole('combobox', { name: 'Inheritance' });
+    expect(within(inheritance).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Any',
+      "De novo (NeedlR's SVs only)",
+      'Maternal',
+      'Paternal',
+      'Inherited (both parents)',
+      'No call in a parent (de novo or not known)',
+    ]);
+    fireEvent.change(inheritance, { target: { value: 'no_parent_call' } });
+    fireEvent.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    const get = api.get as unknown as Mock;
+    await waitFor(() =>
+      expect(get.mock.calls.some(([url]) => String(url).includes('inheritance=no_parent_call'))).toBe(true),
+    );
+    expect(
+      screen.getByRole('button', { name: /No call in a parent \(de novo or not known\)/ }),
+    ).toBeInTheDocument();
   });
 
   // A search that read only part of the callset, or could not keep what it should, says so above

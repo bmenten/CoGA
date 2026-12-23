@@ -67,7 +67,8 @@ export const structuralVariantRowKey = (variant: Pick<StructuralVariant, 'id' | 
 // and annotation write in it.
 export interface StructuralVariantAnnotationExtra {
   // The SV's inheritance in the family's children, read from the parents' calls (de_novo,
-  // maternal, paternal, inherited: both parents), comma-joined when its children differ.
+  // maternal, paternal, inherited: both parents), comma-joined when its children differ. Without
+  // one, `sv_parents` says what the parents show (`svParentsText`).
   inheritance?: string;
   control_support?: string;
   omim_phenotype?: string;
@@ -210,6 +211,16 @@ export const STRUCTURAL_ALL_GT_GROUPS = [
   ...STRUCTURAL_HET_GT_GROUP,
   ...STRUCTURAL_REF_GT_GROUP,
 ];
+
+/** What the inheritance filter keeps, in the order it offers them. Only NeedlR's SVs can be de novo:
+ * another caller's missing call in a parent does not show it. */
+export const INHERITANCE_FILTER_LABELS: Record<string, string> = {
+  de_novo: "De novo (NeedlR's SVs only)",
+  maternal: 'Maternal',
+  paternal: 'Paternal',
+  inherited: 'Inherited (both parents)',
+  no_parent_call: 'No call in a parent (de novo or not known)',
+};
 
 const STRUCTURAL_FILTER_LABELS: Record<keyof StructuralFilterState, string> = {
   locus: 'Location',
@@ -524,7 +535,7 @@ const buildActiveFilterChips = (
       label:
         value === 'true'
           ? STRUCTURAL_FILTER_LABELS[key]
-          : `${STRUCTURAL_FILTER_LABELS[key]}: ${value}`,
+          : `${STRUCTURAL_FILTER_LABELS[key]}: ${(key === 'inheritance' && INHERITANCE_FILTER_LABELS[value]) || value}`,
       kind: 'top',
       key,
       value,

@@ -21,6 +21,7 @@ import {
 } from './signedReportedVariants';
 import type { SignedRecordSection } from './signedReportRecord';
 import { describeClinvarCoga, describeFrozenEvidenceValues } from './signedSmallVariantEvidence';
+import { svParentsText } from './structuralVariantParents';
 import {
   describeGenotype,
   describeSmallVariantDescription,
@@ -240,6 +241,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
   const evidenceVersions = variant.evidenceSnapshot
     ? describeStructuralEvidenceVersions(variant.evidenceSnapshot.versions)
     : null;
+  const parentsText = variant.evidenceSnapshot ? svParentsText(variant.evidenceSnapshot.evidence) : null;
   return (
   <article className="surface-card report-variant">
     <div className="report-variant-head">
@@ -294,6 +296,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
           <p className="report-paragraph">
             {describeStructuralFrozenEvidence(variant.evidenceSnapshot)}.
           </p>
+          {parentsText ? <p className="report-paragraph">{parentsText}</p> : null}
         </>
       ) : (
         <p className="report-paragraph">

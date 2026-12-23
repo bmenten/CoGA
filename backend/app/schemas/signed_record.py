@@ -59,6 +59,7 @@ from .signed_record_findings import (
 from .signed_record_mito import SnapshotMitochondrial
 from .signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .signed_record_qc import SnapshotSampleQc, SnapshotSequencingQc
+from .sv_parents import SvParentOut
 from .variants import ClinvarCogaOut, SvGeneLocationKind
 
 # --- Provenance ------------------------------------------------------------------------
@@ -124,6 +125,7 @@ class SnapshotStructuralEvidence(SnapshotModel):
     gene_count: int
     pli: Optional[Number]
     inheritance: Optional[str]
+    parents: List[SvParentOut]
     annotation_hash: str
 
 

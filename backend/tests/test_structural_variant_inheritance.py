@@ -5,7 +5,9 @@ novo that the father carries homozygously. CoGA reads each child's inheritance f
 mother's and father's calls (``structural_variant_inheritance``), and the list's value, its
 inheritance filter and the ranking's segregation all follow it. It reads people, not samples:
 a person sampled in several tissues carries an SV one of their samples carries, and lacks it
-only when their samples' calls all do. All samples are synthetic.
+only when their samples' calls all do. A caller of one sample at a time (WisecondorX, Sniffles, a
+manual file) shows only which parent carries the SV: a parent without a call shows nothing, so its
+SVs are never de novo. All samples are synthetic.
 """
 
 from __future__ import annotations
@@ -14,20 +16,30 @@ from dataclasses import replace
 
 import pytest
 
-from backend.app.services import family_package_manifest, family_package_variants
+from backend.app.services import family_package_common, family_package_manifest, family_package_variants
 from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
 from backend.app.services.structural_variant_record_matching import _structural_record_matches
 from backend.app.services.variant_record_builders import _structural_variant_out
-from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
+from backend.app.services.clickhouse_variant_records import (
+    ParentSvCall,
+    ParentSvDepth,
+    StructuralVariantCall,
+    StructuralVariantRecord,
+)
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_people import family_people
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+from backend.app.services.segment_calls import SEGMENT_CALLERS
 from backend.app.services.structural_variant_inheritance import (
+    PARENT_CALL_SOURCES,
+    parents_text,
     structural_inheritance_by_child,
     structural_inheritance_text,
+    structural_parents,
     structural_segregation_modes,
 )
+from backend.app.services.structural_variant_upload import STRUCTURAL_VARIANT_SOURCE_LABELS
 from backend.app.services.variant_prioritization import (
     MODE_DE_NOVO,
     MODE_DOMINANT,
@@ -136,11 +148,194 @@ def test_a_parent_without_a_call_is_never_read_as_lacking_it() -> None:
     assert structural_inheritance_by_child(record, _TRIO) == {}
 
 
-def test_another_callers_sv_has_no_inheritance() -> None:
-    # Only NeedlR's no-call with no supporting read means "not found".
-    record = replace(_trio_sv(("0/1", 9), ("0/0", 0), ("0/0", 0)), source="sniffles")
+# --- a son's X and Y ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("source", ["needlr", "wisecondorx"])
+@pytest.mark.parametrize(
+    ("chrom", "carriers", "expected"),
+    [
+        # His X comes from his mother, his Y from his father, whatever the other parent carries.
+        ("X", ("MOTHER",), "maternal"),
+        ("X", ("MOTHER", "FATHER"), "maternal"),
+        ("Y", ("FATHER",), "paternal"),
+        ("Y", ("MOTHER", "FATHER"), "paternal"),
+        # The other parent's SV is not the one he inherited, and rules de novo out.
+        ("X", ("FATHER",), None),
+        ("Y", ("MOTHER",), None),
+    ],
+)
+def test_a_sons_single_copy_comes_from_one_parent(
+    source: str, chrom: str, carriers: tuple[str, ...], expected: str | None
+) -> None:
+    calls = [_call("SON", "0/1", 9)]
+    calls += [_call(parent, *(("0/1", 6) if parent in carriers else _NOT_FOUND)) for parent in ("MOTHER", "FATHER")]
+
+    assert structural_inheritance_text(_sv(*calls, chrom=chrom, start=20_000_000, source=source), _TRIO) == expected
+
+
+def test_a_daughters_x_and_a_sons_par_come_from_either_parent() -> None:
+    parents = (_call("MOTHER", *_NOT_FOUND), _call("FATHER", "0/1", 6))
+    daughter = _sv(_call("PROBAND", "0/1", 9), *parents, chrom="X", start=20_000_000)
+    par = _sv(_call("SON", "0/1", 9), *parents, chrom="X", start=1_000_000)
+
+    assert [structural_inheritance_text(record, _TRIO) for record in (daughter, par)] == ["paternal", "paternal"]
+    # An SV that starts in PAR1 and ends beyond it reaches the part of X he has from his mother alone.
+    across = _sv(_call("SON", "0/1", 9), *parents, chrom="X", start=2_778_000)
+    assert structural_inheritance_text(across, _TRIO) is None
+
+
+# --- callers of one sample at a time -----------------------------------------------------------
+
+
+def _depth_cnv(*parent_calls: ParentSvCall, calls: tuple[str, ...] = ("PROBAND",), **fields) -> StructuralVariantRecord:
+    """A WisecondorX CNV that ``calls`` carry in its own row, 7:1,000,000-1,005,000, with the
+    parents' own calls of it under another ID."""
+    record = _sv(*(_call(sample, "./1", None) for sample in calls), source="wisecondorx")
+    return replace(record, parent_calls=parent_calls, **fields)
+
+
+def _own_call(sample: str, start: int = 1_000_200, end: int = 1_005_000) -> ParentSvCall:
+    return ParentSvCall(sample=sample, variant_id=f"7-{start}-{end}-DEL", start=start, end=end)
+
+
+def test_the_callers_read_this_way_are_those_that_call_each_sample_apart() -> None:
+    # The sources the importers store: the package's copy-number callers and an SV upload's formats.
+    assert PARENT_CALL_SOURCES == {
+        family_package_common.CNV_SOURCE,
+        *SEGMENT_CALLERS,
+        *STRUCTURAL_VARIANT_SOURCE_LABELS.values(),
+    }
+
+
+@pytest.mark.parametrize("source", sorted(PARENT_CALL_SOURCES))
+@pytest.mark.parametrize(
+    ("carriers", "expected"),
+    [(("MOTHER",), "maternal"), (("FATHER",), "paternal"), (("MOTHER", "FATHER"), "inherited"), ((), None)],
+)
+def test_a_parents_own_call_gives_the_inheritance_and_a_missing_one_never_de_novo(
+    source: str, carriers: tuple[str, ...], expected: str | None
+) -> None:
+    # A parent the caller placed apart, and one it placed alike: in the child's own row.
+    apart = _depth_cnv(*map(_own_call, carriers), source=source)
+    alike = _depth_cnv(calls=("PROBAND", *carriers), source=source)
+
+    assert structural_inheritance_text(apart, _TRIO) == structural_inheritance_text(alike, _TRIO) == expected
+
+
+def test_a_parents_reference_call_of_these_callers_shows_nothing() -> None:
+    # A joint Sniffles file states 0/0 with no read for each parent, and may have missed the SV.
+    record = _trio_sv(("0/1", 9), ("0/0", 0), ("0/0", 0))
+
+    assert structural_inheritance_text(replace(record, source="sniffles"), _TRIO) is None
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        # ccnv reads the maternal plasma, and a chrM SV has no parental copy to trace.
+        {"source": "ccnv"},
+        {"source": "mito_sv"},
+        # A type that does not say whether the call is a loss or a gain.
+        {"sv_type": "CNV"},
+    ],
+)
+def test_no_inheritance_is_read_where_a_parents_call_does_not_show_it(fields: dict[str, str]) -> None:
+    record = _depth_cnv(_own_call("MOTHER"), calls=("PROBAND", "FATHER"), **fields)
 
     assert structural_inheritance_by_child(record, _TRIO) == {}
+    assert structural_parents(record, _TRIO) == []
+
+
+def test_the_child_whose_own_call_it_is_not_has_no_inheritance() -> None:
+    # The mother's row: she carries it, and PROBAND's call lies in another row.
+    assert structural_inheritance_by_child(_depth_cnv(calls=("MOTHER",)), _TRIO) == {}
+
+
+def test_each_parent_shows_their_closest_call_or_that_they_have_none() -> None:
+    record = _depth_cnv(
+        _own_call("MOTHER", 1_000_900, 1_005_000), _own_call("MOTHER", 1_000_000, 1_005_100)
+    )
+    mother, father = structural_parents(record, _TRIO)
+
+    assert (mother.role, mother.sample, father.role, father.sample) == ("mother", "MOTHER", "father", "FATHER")
+    # 5,001 of 5,101 bases, rounded down.
+    assert mother.call is not None
+    assert (mother.call.variant_id, mother.call.start, mother.call.end, mother.call.overlap_percent) == (
+        "7-1000000-1005100-DEL",
+        1_000_000,
+        1_005_100,
+        98,
+    )
+    assert father.call is None
+    # In the child's own row: the same call.
+    [own, _father] = structural_parents(_depth_cnv(calls=("PROBAND", "MOTHER")), _TRIO)
+    assert own.call is not None and own.call.variant_id == record.variant_id and own.call.overlap_percent == 100
+
+
+def test_an_insertion_or_a_breakend_has_no_overlap() -> None:
+    for sv_type in ("INS", "BND"):
+        [mother, _father] = structural_parents(_depth_cnv(_own_call("MOTHER"), sv_type=sv_type), _TRIO)
+        assert mother.call is not None and mother.call.overlap_percent is None
+
+
+def test_the_export_names_the_parents_calls_or_that_their_absence_shows_nothing() -> None:
+    # The mother's call does not show that the father lacks the SV: his missing call is said too.
+    assert parents_text("7", structural_parents(_depth_cnv(_own_call("MOTHER")), _TRIO)) == (
+        "mother MOTHER: 7:1000200-1005000 (96% overlap); father FATHER: no matching call"
+    )
+    missing = "No matching call in the parents. This does not show it is de novo."
+    assert parents_text("7", structural_parents(_depth_cnv(), _TRIO)) == missing
+    measured = {"MOTHER": ParentSvDepth(log2=0.02, bins=58), "FATHER": ParentSvDepth()}
+    assert parents_text("7", structural_parents(_depth_cnv(parent_depths=measured), _TRIO)) == (
+        f"{missing} Depth (log2): mother MOTHER +0.02 (58 bins), father FATHER not measured"
+    )
+    mother_only = replace(_TRIO, parents_of={"PROBAND": frozenset({"MOTHER"})})
+    assert parents_text("7", structural_parents(_depth_cnv(), mother_only)) == (
+        "No matching call in the mother. This does not show it is de novo."
+    )
+    # An insertion's breakpoint has no overlap to state, and an SV whose parents are not read, no text.
+    insertion = structural_parents(_depth_cnv(_own_call("FATHER"), sv_type="INS"), _TRIO)
+    assert parents_text("7", insertion) == "mother MOTHER: no matching call; father FATHER: 7:1000200-1005000"
+    assert parents_text("7", []) == ""
+
+
+@pytest.mark.parametrize(
+    ("carriers", "affected", "expected"),
+    [
+        (("MOTHER",), {"PROBAND", "MOTHER"}, [MODE_DOMINANT]),
+        # From an unaffected parent, or with no call in a parent: no mode, so the first never ranks
+        # above the second, which may be de novo.
+        (("MOTHER",), {"PROBAND"}, []),
+        ((), {"PROBAND"}, []),
+    ],
+)
+def test_the_ranking_of_these_callers_counts_an_affected_parent_alone(
+    carriers: tuple[str, ...], affected: set[str], expected: list[str]
+) -> None:
+    record = _depth_cnv(*map(_own_call, carriers))
+
+    assert structural_segregation_modes(record, _affected(_TRIO, *affected)) == expected
+
+
+def test_the_filter_finds_the_svs_no_parent_is_shown_to_have_passed_on() -> None:
+    records = {
+        "de novo": _trio_sv(("0/1", 9), _NOT_FOUND, _NOT_FOUND),
+        "maternal": _trio_sv(("0/1", 9), ("0/1", 7), _NOT_FOUND),
+        "not known": _trio_sv(("0/1", 9), ("./.", 3), _NOT_FOUND),
+        "no call in a parent": _depth_cnv(),
+        "a parent's own call": _depth_cnv(_own_call("MOTHER")),
+        "another caller": _sv(_call("PROBAND", "0/1", 9), source="mito_sv"),
+        "the mother's alone": _depth_cnv(calls=("MOTHER",)),
+    }
+
+    def kept(inheritance: str) -> list[str]:
+        filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance=inheritance)
+        return [name for name, record in records.items() if _structural_record_matches(record, filters, [], pedigree=_TRIO)]
+
+    assert kept("no_parent_call") == ["de novo", "not known", "no call in a parent", "another caller"]
+    assert kept("de_novo") == ["de novo"]
+    assert kept("maternal") == ["maternal", "a parent's own call"]
 
 
 # PROBAND of MOTHER and FATHER, and HALF, her half-brother, of MOTHER2 and FATHER.

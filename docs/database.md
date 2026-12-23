@@ -2488,6 +2488,11 @@ plain `MergeTree` sorted by `chrom, kind, width, bin` with `index_granularity = 
   (`reviewed_structural_variants`, for `services/earlier_sv_classifications.py`): Postgres names the
   classed SVs of the families the reader's projects hold and of this family's other analyses,
   `SV/key_lookup` gives their keys, and only the matching reviews are then read in full.
+- A parent's own call of a child's SV is read by the same rule and bins, in the family's own rows
+  and by the SV's caller (`parents_structural_variant_calls`, for `services/sv_parent_evidence.py`):
+  one query for a page of SVs or for a search that filters or ranks on the inheritance, with the ID
+  and the length of each match from `SV/variants/details`. The parents' depth over a page's CNVs is
+  one more query, on `INTERVAL/entries`.
 - The page's counts read the bins of the page's SVs. The search's `max_other_families` reads
   the bins of every SV of the family's scope once per search, counting families only
   (`recurrent_structural_variant_keys`), and each of the search's queries leaves those keys out

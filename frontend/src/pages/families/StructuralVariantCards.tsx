@@ -22,6 +22,7 @@ import {
   type StructuralVariantFamilyMember,
 } from './structuralVariantSearch';
 import { buildStructuralVariantNavigation } from './structuralVariantNavigation';
+import { svParentsText, svWithParents } from './structuralVariantParents';
 import CardCollapseToggle from './CardCollapseToggle';
 import EarlierClassifications from './EarlierClassifications';
 import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeTone } from './FamilyGenotypeGrid';
@@ -113,6 +114,9 @@ const inheritanceWords = (value: string) =>
     .split(',')
     .map((entry) => entry.trim().replace(/_/g, ' '))
     .join(', ');
+
+// An embryo's CNV its mother carries: the inheritance names who carries it, not how it arose.
+const EMBRYO_INHERITANCE_NOTE = 'It says which parent carries the same SV, not where an aneuploidy of the embryo arose.';
 
 // A list as one line, a table of counts (genotype counts, read depths) as "name count · …".
 const annotationValue = (value: NonNullable<StructuralVariantAnnotationExtra[string]>): string => {
@@ -279,6 +283,12 @@ function StructuralVariantCard({
     // two callers' calls of one SV, apart.
     summary: [locus, variant.source].filter(Boolean).join(' · '),
   };
+  const parentsText = svParentsText(svWithParents(variant));
+  const inEmbryo = members.some(
+    (member) =>
+      member.role === 'embryo' &&
+      ['het', 'hom'].includes(genotypeZygosity(variant.genotypes.find((call) => call.sample === member.sample_id)?.gt)),
+  );
   const regionFlags = extra.region_flags ?? [];
   const hpoTerms = parseHpoTerms(extra.hpo_terms);
   const visibleHpoTerms = hpoTerms.slice(0, 3);
@@ -344,7 +354,10 @@ function StructuralVariantCard({
           <span className="variant-card-chip variant-card-chip--impact">{variant.type}</span>
           <span className="variant-card-chip variant-card-chip--soft">{formatStructuralLength(variant.length)}</span>
           {extra.inheritance ? (
-            <span className="variant-card-chip variant-card-chip--strong" title="Read from the parents' calls">
+            <span
+              className="variant-card-chip variant-card-chip--strong"
+              title={[parentsText ?? "Read from the parents' calls.", ...(inEmbryo ? [EMBRYO_INHERITANCE_NOTE] : [])].join(' ')}
+            >
               {inheritanceWords(extra.inheritance)}
             </span>
           ) : null}
@@ -383,6 +396,14 @@ function StructuralVariantCard({
             copyChange={variant.copy_change}
             kept={variant.kept_as_known_cnv}
           />
+
+          {/* Without an inheritance, what the parents show: an empty place would read as de novo. */}
+          {parentsText && !extra.inheritance ? (
+            <div className="variant-card-diseases">
+              <span className="variant-card-col-key">Parents</span>
+              <span className="variant-card-empty-note">{parentsText}</span>
+            </div>
+          ) : null}
 
           {/* The score alone; its breakdown on hover and under "More annotations & detail". */}
           {variant.priority ? (
