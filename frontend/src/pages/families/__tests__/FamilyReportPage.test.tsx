@@ -3284,6 +3284,7 @@ describe('FamilyReportPage', () => {
               reasons: ['no_review'],
               status: 'carrier',
               samples: [{ sample: 'PROBAND', status: 'carrier', near_boundary: false }],
+              known_pathogenic: [],
             },
           ],
           acknowledged_drift: true,
@@ -5516,7 +5517,7 @@ describe('FamilyReportPage', () => {
             message:
               'The review of 2 finding(s) is not finished: 2 without a review. Finish them, or acknowledge with a reason to sign out anyway.',
             unreviewed_findings: [
-              { kind: 'paraphase', key: 'GBA', gene: 'GBA', reasons: ['no_review'], samples: [{ sample: 'PROBAND', status: 'review' }] },
+              { kind: 'paraphase', key: 'GBA', gene: 'GBA', reasons: ['no_review'], samples: [{ sample: 'PROBAND', status: 'review' }], known_pathogenic: [] },
               {
                 kind: 'repeat',
                 key: 'FXS_FMR1',
@@ -5524,6 +5525,7 @@ describe('FamilyReportPage', () => {
                 reasons: ['no_review'],
                 status: 'intermediate',
                 samples: [{ sample: 'MOTHER', status: 'intermediate', near_boundary: true }],
+                known_pathogenic: [],
               },
             ],
             concerns_fingerprint: UNREVIEWED_FINGERPRINT,
@@ -5588,7 +5590,7 @@ describe('FamilyReportPage', () => {
               ...detail,
               unreviewed_findings: [
                 ...detail.unreviewed_findings,
-                { kind: 'small_variant', key: '1-100-A-G', gene: null, reasons: ['to_review'], status: null, samples: [] },
+                { kind: 'small_variant', key: '1-100-A-G', gene: null, reasons: ['to_review'], status: null, samples: [], known_pathogenic: [] },
               ],
               concerns_fingerprint: changedFingerprint,
               concerns_changed: true,

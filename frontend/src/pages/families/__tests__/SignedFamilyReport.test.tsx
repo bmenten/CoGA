@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SignedFamilyReport from '../SignedFamilyReport';
-import type { ReportSnapshot } from '../../../lib/apiSchema.generated';
+import type { ReportSnapshot, SnapshotKnownPathogenic } from '../../../lib/apiSchema.generated';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { markedSearch } from '../../../test/markedSearch';
@@ -192,6 +192,38 @@ describe('SignedFamilyReport', () => {
   it('shows no carrier couple in another application’s record', async () => {
     await signedSection({ carrier_couple: null }, 'Class 4 and 5 variants not on the report');
     expect(screen.queryByRole('heading', { name: 'Carrier couple' })).toBeNull();
+  });
+
+  it.each([
+    [
+      COMPLETE_SNAPSHOT.known_pathogenic,
+      'ClinVar 2026-06-20, from 2 stars, in the genes of the marked searches and on the mtDNA.' +
+        'SYNG1 c.100A>G p.(Lys34Glu) (1-100-A-G) — PROBAND 0/1 (48.0% of 31 reads); ClinVar Pathogenic, 2 stars; not reviewed' +
+        'MT-TL1 m.3243A>G (M-3243-A-G) — PROBAND 0/1 (7.0% of 812 reads, failed strand_bias); ClinVar Pathogenic, 2 stars; reviewed' +
+        'Not reviewed and not named: 2 with one copy in a recessive gene and no possible second hit, 1 with fewer than 2 stars, 3 outside the marked searches. ' +
+        'Not checked, without a small-variant call: SIBLING.' +
+        'Not known whether on the ACMG SF list: MT-TL1.',
+    ],
+    [
+      { ...(COMPLETE_SNAPSHOT.known_pathogenic as SnapshotKnownPathogenic), variants: [] },
+      'in the genes of the marked searches and on the mtDNA. None named.Not reviewed and not named: 2 with one copy',
+    ],
+    [
+      { ...(COMPLETE_SNAPSHOT.known_pathogenic as SnapshotKnownPathogenic), status: 'no_clinvar_release' as const },
+      'Not checked: CoGA held no ClinVar release for this assembly.',
+    ],
+    [
+      { ...(COMPLETE_SNAPSHOT.known_pathogenic as SnapshotKnownPathogenic), status: 'no_small_variants' as const },
+      'Not checked: the analysis held no small-variant call of an affected member',
+    ],
+    [{ unavailable: 'ClickHouse did not answer' }, 'could not be read when version 2 was signed (ClickHouse did not answer).'],
+  ])('says what the check for ClinVar pathogenic variants found', async (known_pathogenic, words) => {
+    expect(await signedSection({ known_pathogenic }, 'ClinVar pathogenic variants')).toHaveTextContent(words);
+  });
+
+  it('says nothing of that check in the record of another application', async () => {
+    await signedSection({ known_pathogenic: null }, 'Marked searches');
+    expect(screen.queryByRole('heading', { name: 'ClinVar pathogenic variants' })).not.toBeInTheDocument();
   });
 
   describe('a version that amends an earlier one', () => {

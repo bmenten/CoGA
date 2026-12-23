@@ -50,6 +50,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_base.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
+    "backend/app/schemas/signed_record_known_pathogenic.py": 97.0,
     "backend/app/schemas/signed_record_mito.py": 97.0,
     "backend/app/schemas/signed_record_nipt.py": 97.0,
     "backend/app/schemas/signed_record_qc.py": 97.0,
@@ -286,6 +287,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: what the signed analysis record freezes of the repeat calls and
     # the Paraphase results)
     "backend/app/services/signed_record_findings.py": 97.0,
+    "backend/app/services/signed_record_known_pathogenic.py": 97.0,
     # (the mitochondrial section of the signed analysis record)
     "backend/app/services/signed_record_mito.py": 95.0,
     # (100.0 measured locally: the NIPT section of the signed analysis
@@ -366,6 +368,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/sv_gene_ranking.py": 97.0,
     # (100.0 measured locally: which SVs count as a second hit to a small variant, and the phase and
     # badge drawn from them)
+    "backend/app/services/second_hit_small_variants.py": 97.0,
+    # (which variants the searches marked for an analysis cover)
+    "backend/app/services/marked_search_genes.py": 97.0,
     "backend/app/services/sv_second_hit_partners.py": 97.0,
     # (100.0, 99.0 and 99.4 measured locally: a carrier screen's couple over every data type)
     "backend/app/services/couple_rule.py": 97.0,

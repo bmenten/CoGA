@@ -1,8 +1,7 @@
-"""The findings a sign-out lists because their review is not finished (REQ-TRACE-016): an
-abnormal repeat or Paraphase call, a variant that puts a couple at risk and a locked NIPT candidate
-nobody reviewed, a conventional
-NIPT's target nobody assessed, a review still tagged Review or sent for validation, and a reported
-finding whose validation failed."""
+"""The findings a sign-out lists because their review is not finished (REQ-TRACE-016): a small
+variant ClinVar calls pathogenic, an abnormal repeat or Paraphase call, a variant that puts a couple
+at risk and a locked NIPT candidate nobody reviewed, a conventional NIPT's target nobody assessed, a
+review still tagged Review or sent for validation, and a reported finding whose validation failed."""
 
 from __future__ import annotations
 
@@ -10,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.services.signed_record_sections import RecordSections
 from backend.app.services.signout_reviews import SignoutReviews
 from backend.app.services.unfinished_reviews import (
@@ -26,7 +26,7 @@ from backend.tests._finding_calls import (
     repeat_section,
     sections_with,
 )
-from backend.tests._signed_record_fixture import cnipt_section, couple_section, json_of, nipt_section
+from backend.tests._signed_record_fixture import SNAPSHOT_BODY, cnipt_section, couple_section, json_of, nipt_section
 
 _HTT = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])
 
@@ -140,7 +140,8 @@ def test_every_kind_of_review_is_read_for_its_open_tags() -> None:
         ("structural_variant", "DEL-7"): ["validation_not_confirmed"],
     }
     assert listed[0] == {
-        "kind": "paraphase", "key": "smn1", "gene": None, "reasons": ["to_review"], "status": None, "samples": []
+        "kind": "paraphase", "key": "smn1", "gene": None, "reasons": ["to_review"], "status": None, "samples": [],
+        "known_pathogenic": [],
     }
 
 
@@ -173,6 +174,7 @@ def test_each_abnormal_call_without_a_review_is_listed() -> None:
             "reasons": ["no_review"],
             "status": None,
             "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
+            "known_pathogenic": [],
         },
         {
             "kind": "repeat",
@@ -181,6 +183,7 @@ def test_each_abnormal_call_without_a_review_is_listed() -> None:
             "reasons": ["no_review"],
             "status": "normal",
             "samples": [{"sample": "MOTHER", "status": "normal", "near_boundary": True}],
+            "known_pathogenic": [],
         },
         {
             "kind": "repeat",
@@ -189,6 +192,7 @@ def test_each_abnormal_call_without_a_review_is_listed() -> None:
             "reasons": ["no_review"],
             "status": "premutation",
             "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
+            "known_pathogenic": [],
         },
     ]
 
@@ -204,6 +208,110 @@ def test_a_kind_of_finding_of_another_analysis_adds_nothing() -> None:
     # kind, whatever the section says.
     unread = sections_with(repeat_expansions={"unavailable": "The repeat-expansion calls could not be read."})
     assert _listed(unread, paraphase={}) == []
+
+
+_KNOWN = SNAPSHOT_BODY["known_pathogenic"]
+
+
+def _known(*variants: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    """The check for ClinVar pathogenic variants with these, each a change of the fixture's."""
+    return {**_KNOWN, "variants": [{**_KNOWN["variants"][0], **variant} for variant in variants], **fields}
+
+
+def test_each_clinvar_pathogenic_variant_nobody_reviewed_is_one_row() -> None:
+    known = _known(
+        {"variant_id": "1-100-A-G,T", "name": "SYNA c.100A>G", "gene": "SYNA"},
+        {"variant_id": "1-100-A-G,T", "name": "SYNA c.100A>T", "gene": "SYNA"},
+        {"variant_id": "1-200-A-G", "reviewed": True},
+        # Its review only says that it is still to look at: listed for that, once.
+        {"variant_id": "1-300-A-G", "reviewed": True},
+    )
+    listed = _listed(sections_with(known_pathogenic=known), small=[_small("1-300-A-G", tags=["review"])])
+    assert _reasons(listed) == {
+        ("small_variant", "1-100-A-G,T"): ["clinvar_pathogenic"],
+        ("small_variant", "1-300-A-G"): ["to_review"],
+    }
+    assert (listed[0]["gene"], listed[0]["samples"]) == ("SYNA", [])
+    # The row holds what the check found of each allele.
+    assert listed[0]["known_pathogenic"] == known["variants"][:2]
+
+
+@pytest.mark.parametrize(
+    ("section", "status"),
+    [
+        ({"unavailable": "The check could not be made."}, None),
+        (_known(status="no_clinvar_release", clinvar_release=None), "no_clinvar_release"),
+    ],
+)
+def test_a_check_that_could_not_be_made_is_listed_and_never_read_as_none(
+    section: dict[str, Any], status: str | None
+) -> None:
+    [listed] = _listed(sections_with(known_pathogenic=section))
+    assert (listed["kind"], listed["key"], listed["reasons"], listed["status"]) == (
+        "small_variant", None, ["clinvar_not_checked"], status
+    )
+
+
+@pytest.mark.parametrize("section", [None, _known(), _known(status="no_small_variants")])
+def test_an_analysis_with_nothing_to_check_or_nothing_found_lists_none(section: dict[str, Any] | None) -> None:
+    assert _listed(sections_with(known_pathogenic=section)) == []
+
+
+@pytest.mark.parametrize(
+    ("fields", "line"),
+    [
+        (
+            {"every_gene": None, "left_out": {"fewer_stars": 1, "outside_searches": 3, "recessive_carriers": 2}},
+            "in the genes of the marked searches and on the mtDNA. Not reviewed and not named: 2 with one copy in a "
+            "recessive gene and no possible second hit, 1 with fewer than 2 stars, 3 outside the marked searches.",
+        ),
+        (
+            {"every_gene": "no_marked_search", "left_out": dict.fromkeys(_KNOWN["left_out"], 0)},
+            "in every gene, as no search is marked. Not reviewed and not named: none.",
+        ),
+        (
+            {"every_gene": "marks_not_read", "left_out": dict.fromkeys(_KNOWN["left_out"], 0)},
+            "in every gene, as the marked searches could not be read. Not reviewed and not named: none.",
+        ),
+        (
+            {"every_gene": "panel_not_held", "left_out": dict.fromkeys(_KNOWN["left_out"], 0)},
+            "in every gene, as CoGA no longer holds the genes of BeGECS v3 v2. Not reviewed and not named: none.",
+        ),
+        (
+            {
+                "every_gene": None,
+                "left_out": dict.fromkeys(_KNOWN["left_out"], 0),
+                "without_calls": ["SIB1", "SIB2"],
+            },
+            "in the genes of the marked searches and on the mtDNA. Not reviewed and not named: none. "
+            "Not checked, without a small-variant call: SIB1, SIB2.",
+        ),
+    ],
+)
+def test_the_message_names_the_release_the_stars_the_genes_and_what_was_left_out(
+    fields: dict[str, Any], line: str
+) -> None:
+    known = _known({"variant_id": "1-100-A-G"}, **fields)
+    findings = unfinished_reviews(
+        SignoutReviews(small=[], structural=[], findings={}), sections_with(known_pathogenic=known)
+    )
+    message = unfinished_reviews_message(findings, SnapshotKnownPathogenic.model_validate(known))
+    assert message == (
+        "The review of 1 finding(s) is not finished: 1 ClinVar pathogenic and not reviewed. "
+        "Finish them, or acknowledge with a reason to sign out anyway. "
+        f"ClinVar 2026-11-01 was read from 2 stars, {line}"
+    )
+
+
+def test_a_check_that_was_not_made_adds_no_line_to_the_message() -> None:
+    known = SnapshotKnownPathogenic.model_validate(_known(status="no_clinvar_release", clinvar_release=None))
+    findings = unfinished_reviews(
+        SignoutReviews(small=[], structural=[], findings={}), sections_with(known_pathogenic=json_of(known))
+    )
+    assert unfinished_reviews_message(findings, known) == (
+        "The review of 1 finding(s) is not finished: 1 check for ClinVar pathogenic variants that could not be made. "
+        "Finish them, or acknowledge with a reason to sign out anyway."
+    )
 
 
 def _candidate(variant_id: str, *, gene: str = "CFTR", pathogenic: bool = False) -> dict[str, Any]:
@@ -279,7 +387,7 @@ def test_the_message_counts_the_findings_by_reason() -> None:
         findings={"repeats": {}},
     )
     findings = unfinished_reviews(reviews, sections_with(repeat_expansions=repeat_section(_HTT)))
-    assert unfinished_reviews_message(findings) == (
+    assert unfinished_reviews_message(findings, None) == (
         "The review of 4 finding(s) is not finished: 1 without a review, 2 still tagged Review, "
         "1 sent for validation without an outcome, 1 on the report although the validation did not confirm it. "
         "Finish them, or acknowledge with a reason to sign out anyway."
@@ -328,7 +436,8 @@ def test_each_conventional_nipt_target_that_is_not_low_risk_asks_for_an_assessme
         unfinished_reviews(
             SignoutReviews(small=[], structural=[], findings={}),
             sections_with(cnipt=cnipt_section(samples=[plasma])),
-        )
+        ),
+        None,
     ).startswith("The review of 3 finding(s) is not finished: 2 without a review, 1 assessed on another result.")
 
 

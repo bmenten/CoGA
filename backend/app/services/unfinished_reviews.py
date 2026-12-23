@@ -3,6 +3,12 @@ REQ-TRACE-016): the signer finishes them, or acknowledges them with a reason.
 
 A finding is listed for one or more of these reasons:
 
+* ``clinvar_pathogenic``: a small variant ClinVar calls (likely) pathogenic that the check of a
+  rare-disease analysis names (``signed_record_known_pathogenic``) and nobody reviewed: no
+  classification, tag or note, of the variant or of its compound-het pair. One row per variant, with
+  what the check found of each of its alleles. A reviewed one is listed for its own tags alone;
+* ``clinvar_not_checked``: that check could not be made: it failed, or no ClinVar release is loaded
+  for the assembly;
 * ``no_review``: a repeat locus or Paraphase region with an abnormal call, or a locked
   diagnostic candidate of a monogenic NIPT, that nobody reviewed: no classification, tag or
   note. Of the mother's own alleles, listed as candidates whatever the probability that the
@@ -44,6 +50,7 @@ from ..schemas.signed_record_findings import (
     UnfinishedKind,
     UnfinishedReason,
 )
+from ..schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic, SnapshotKnownPathogenicVariant
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .finding_review_pg import has_review_content
 from .signed_record_findings import PARAPHASE_FINDINGS, REPEAT_FINDINGS
@@ -65,6 +72,8 @@ _VALIDATION_OUTCOMES = frozenset({"validated", "validation_not_confirmed"})
 
 # How the gate's message counts the findings listed for each reason.
 _REASON_WORDS: dict[UnfinishedReason, str] = {
+    "clinvar_pathogenic": "ClinVar pathogenic and not reviewed",
+    "clinvar_not_checked": "check for ClinVar pathogenic variants that could not be made",
     "no_review": "without a review",
     "unreadable": "whose calls could not be read",
     "result_changed": "assessed on another result",
@@ -96,9 +105,16 @@ def _finding(
     gene: str | None = None,
     status: str | None = None,
     samples: Sequence[SnapshotUnreviewedSample] = (),
+    known_pathogenic: Sequence[SnapshotKnownPathogenicVariant] = (),
 ) -> SnapshotUnreviewedFinding:
     return SnapshotUnreviewedFinding(
-        kind=kind, key=key, gene=gene, reasons=reasons, status=status, samples=list(samples)
+        kind=kind,
+        key=key,
+        gene=gene,
+        reasons=reasons,
+        status=status,
+        samples=list(samples),
+        known_pathogenic=list(known_pathogenic),
     )
 
 
@@ -107,6 +123,27 @@ def _tagged(kind: UnfinishedKind, tags_by_key: Iterable[tuple[str, Iterable[str]
     for key, tags in tags_by_key:
         if reasons := open_tag_reasons(tags):
             yield _finding(kind, key, reasons)
+
+
+def _known_pathogenic(section: SnapshotKnownPathogenic | Unavailable) -> Iterator[SnapshotUnreviewedFinding]:
+    """The ClinVar pathogenic variants the check names and nobody reviewed, one row per record, or that
+    there was no check."""
+    if isinstance(section, Unavailable) or section.status == "no_clinvar_release":
+        yield _finding(
+            "small_variant",
+            None,
+            ["clinvar_not_checked"],
+            status=None if isinstance(section, Unavailable) else section.status,
+        )
+        return
+    alleles: dict[str, list[SnapshotKnownPathogenicVariant]] = {}
+    for variant in section.variants:
+        if not variant.reviewed:
+            alleles.setdefault(variant.variant_id, []).append(variant)
+    for variant_id, held in alleles.items():
+        yield _finding(
+            "small_variant", variant_id, ["clinvar_pathogenic"], gene=held[0].gene, known_pathogenic=held
+        )
 
 
 def _abnormal_repeats(section: SnapshotRepeatExpansions, reviewed: set[str]) -> Iterator[SnapshotUnreviewedFinding]:
@@ -203,6 +240,8 @@ def _all_unfinished(reviews: SignoutReviews, sections: RecordSections) -> Iterat
         # A variant's own review and its compound-het pair's.
         ((row["variant_id"], [*_tags(row), *(row["compound_het_tags"] or [])]) for row in reviews.small),
     )
+    if sections.known_pathogenic is not None:
+        yield from _known_pathogenic(sections.known_pathogenic)
     yield from _tagged("structural_variant", ((row["variant_id"], _tags(row)) for row in reviews.structural))
     # A kind of finding whose calls are another analysis's is absent from the reviews read, and
     # adds nothing.
@@ -233,14 +272,51 @@ def unfinished_reviews(reviews: SignoutReviews, sections: RecordSections) -> lis
     return sorted(_all_unfinished(reviews, sections), key=lambda item: (item.kind, item.key or ""))
 
 
-def unfinished_reviews_message(findings: Sequence[SnapshotUnreviewedFinding]) -> str:
-    """The gate's message: how many findings, and for which reasons. The refusal carries the
-    findings themselves."""
+def _checked_genes(section: SnapshotKnownPathogenic) -> str:
+    match section.every_gene:
+        case None:
+            return "in the genes of the marked searches and on the mtDNA"
+        case "no_marked_search":
+            return "in every gene, as no search is marked"
+        case "marks_not_read":
+            return "in every gene, as the marked searches could not be read"
+        case "panel_not_held":
+            panels = ", ".join(f"{panel.name or panel.panel_id} v{panel.version}" for panel in section.panels_not_held)
+            return f"in every gene, as CoGA no longer holds the genes of {panels}"
+
+
+def _checked_line(section: SnapshotKnownPathogenic) -> str:
+    """What the check for ClinVar pathogenic variants read, and how many it left out, by reason."""
+    left_out = section.left_out
+    counts = (
+        (left_out.recessive_carriers, "with one copy in a recessive gene and no possible second hit"),
+        (left_out.fewer_stars, f"with fewer than {section.min_stars} stars"),
+        (left_out.outside_searches, "outside the marked searches"),
+    )
+    not_named = ", ".join(f"{count} {words}" for count, words in counts if count) or "none"
+    not_checked = f" Not checked, without a small-variant call: {', '.join(section.without_calls)}."
+    return (
+        f" ClinVar {section.clinvar_release} was read from {section.min_stars} stars, {_checked_genes(section)}. "
+        f"Not reviewed and not named: {not_named}.{not_checked if section.without_calls else ''}"
+    )
+
+
+def unfinished_reviews_message(
+    findings: Sequence[SnapshotUnreviewedFinding], known_pathogenic: SnapshotKnownPathogenic | Unavailable | None
+) -> str:
+    """The gate's message: how many findings, for which reasons, and what the check for ClinVar pathogenic
+    variants read. The refusal carries the findings themselves."""
     counted = Counter(reason for finding in findings for reason in finding.reasons)
     reasons = ", ".join(
         f"{counted[reason]} {_REASON_WORDS[reason]}" for reason in get_args(UnfinishedReason) if counted[reason]
     )
+    checked = (
+        _checked_line(known_pathogenic)
+        if isinstance(known_pathogenic, SnapshotKnownPathogenic) and known_pathogenic.status == "checked"
+        else ""
+    )
     return (
         f"The review of {len(findings)} finding(s) is not finished: {reasons}. "
         "Finish them, or acknowledge with a reason to sign out anyway."
+        f"{checked}"
     )

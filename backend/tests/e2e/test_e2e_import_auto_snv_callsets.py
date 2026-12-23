@@ -46,11 +46,18 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, capture, ensure_postgres_schema, gate_refusal
+from backend.tests.e2e._harness import (
+    CLINVAR_NOT_LOADED,
+    DRIFT_AND_QC_ACKNOWLEDGED,
+    capture,
+    ensure_postgres_schema,
+    gate_refusal,
+)
 from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
+_SIGN_OUT = {**DRIFT_AND_QC_ACKNOWLEDGED, **CLINVAR_NOT_LOADED}
 _VARIANTS = 4
 _DIRECT = {"source": "clair3", "samples": None}
 _IMPUTED = {"source": "glimpse2", "samples": None}
@@ -189,7 +196,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
                 step: dict[str, Any] = {"job_id": job_id, "job": await job(job_id), "family": await family()}
                 if sign_out:
                     step["signout"] = capture(
-                        await _harness.sign_out(ac, f"/api/families/{family_id}/report/sign-out", DRIFT_AND_QC_ACKNOWLEDGED)
+                        await _harness.sign_out(ac, f"/api/families/{family_id}/report/sign-out", _SIGN_OUT)
                     )
                 out["steps"][name] = step
 

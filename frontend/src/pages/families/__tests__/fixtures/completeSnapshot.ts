@@ -8,6 +8,7 @@ import {
   structuralDriftEntry,
   structuralEvidence,
 } from '../../../../test/signedAnalysisFixture';
+import { knownPathogenic } from '../../../../test/knownPathogenic';
 import { markedSearch } from '../../../../test/markedSearch';
 import { coupleFinding, coupleGene, coupleScreen } from '../../../../test/coupleScreen';
 import type {
@@ -148,6 +149,27 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
         variants_changed: true,
       }),
     ],
+  },
+  known_pathogenic: {
+    status: 'checked',
+    without_calls: ['SIBLING'],
+    clinvar_release: '2026-06-20',
+    min_stars: 2,
+    every_gene: null,
+    panels_not_held: [],
+    variants: [
+      knownPathogenic(),
+      knownPathogenic({
+        variant_id: 'M-3243-A-G',
+        gene: 'MT-TL1',
+        name: 'MT-TL1 m.3243A>G',
+        genes: ['MT-TL1'],
+        carriers: [{ sample: 'PROBAND', genotype: '0/1', depth: 812, fraction: 0.07, failed_filters: ['strand_bias'] }],
+        reviewed: true,
+      }),
+    ],
+    left_out: { fewer_stars: 1, outside_searches: 3, recessive_carriers: 2 },
+    secondary_finding_not_known: ['MT-TL1'],
   },
   family_id: 'F1',
   family_purpose: 'patient' as const,
@@ -366,6 +388,7 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
       reasons: ['no_review'],
       status: 'intermediate',
       samples: [{ sample: 'MOTHER', status: 'intermediate', near_boundary: true }],
+      known_pathogenic: [],
     },
   ],
   version: 2,

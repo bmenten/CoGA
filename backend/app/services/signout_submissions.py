@@ -32,7 +32,7 @@ from .family_metadata_context import FamilyMetadataContext, build_family_metadat
 from .family_package_records import analysis_label
 from .report_signout_service import read_signable_report
 from .signout_gate_messages import build_signout_gate_context
-from .signout_gates import QC_GATE
+from .signout_gates import QC_GATE, UNREVIEWED_GATE
 from .signout_indications import complete_pgt_indications
 from .signout_submission_mail import SignoutNotice
 from .signout_submission_pg import (
@@ -67,7 +67,7 @@ Notify = Callable[[SignoutNotice], None]
 def signout_concerns(body: ReportSnapshotBody) -> list[SignoutConcernOut]:
     """Each gate a sign-out of ``body`` has its signer acknowledge, in the sign-out's order."""
     context = build_signout_gate_context(body)
-    # The Sample QC's message names no check; the other gates' name what they hold.
+    # The Sample QC's message names no check, that of the unfinished reviews no finding.
     checks = [*context.qc_failed, *context.qc_unverifiable, *context.nipt_failed, *context.cnipt_concerns]
     return [
         SignoutConcernOut.model_validate(
@@ -75,6 +75,7 @@ def signout_concerns(body: ReportSnapshotBody) -> list[SignoutConcernOut]:
                 "gate": gate.spec.gate,
                 "message": gate.refusal_detail["message"],
                 "details": checks if gate.spec.gate == QC_GATE else [],
+                "findings": body.unreviewed_findings if gate.spec.gate == UNREVIEWED_GATE else [],
             }
         )
         for gate in context.gate_inputs

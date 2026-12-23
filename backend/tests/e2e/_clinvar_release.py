@@ -22,9 +22,12 @@ import pytest
 
 
 @asynccontextmanager
-async def clinvar_release(assembly: str, release: date, classifications: Mapping[str, str]) -> AsyncIterator[None]:
+async def clinvar_release(
+    assembly: str, release: date, classifications: Mapping[str, str], **stated: str
+) -> AsyncIterator[None]:
     """While the block runs, ``assembly``'s current ClinVar release is ``release``, holding each
-    ``chrom-pos-ref-alt`` allele of ``classifications`` with its classification and no other."""
+    ``chrom-pos-ref-alt`` allele of ``classifications`` with its classification and no other;
+    ``stated`` may give their ``review_status`` (``release_rows``)."""
     from backend.app.services import clinvar_coga
     from backend.app.services.clinvar_release_store import (
         drop_clinvar_release,
@@ -35,7 +38,7 @@ async def clinvar_release(assembly: str, release: date, classifications: Mapping
     from backend.tests.integration._clinvar_source import release_rows
 
     await ensure_clinvar_table(assembly)
-    await insert_clinvar_rows(assembly, release, release_rows(assembly, classifications))
+    await insert_clinvar_rows(assembly, release, release_rows(assembly, classifications, **stated))
     recorded = clinvar_coga.current_clinvar_release
 
     async def current(session: Any, assembly_name: str) -> Any:

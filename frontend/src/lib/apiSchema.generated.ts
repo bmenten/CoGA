@@ -5405,6 +5405,7 @@ export interface ReportSnapshot {
   variant_descriptions: Unavailable | SnapshotVariantDescriptions;
   unreported_pathogenic: Unavailable | SnapshotUnreportedPathogenic;
   marked_searches: Unavailable | SnapshotMarkedSearches;
+  known_pathogenic: Unavailable | SnapshotKnownPathogenic | null;
   gene_panels: Unavailable | SnapshotGenePanels;
   reference_data: SnapshotReferenceData;
   repeat_expansions: Unavailable | SnapshotRepeatExpansions;
@@ -5726,6 +5727,7 @@ export interface SignoutConcernOut {
   gate: "evidence_drift" | "sample_qc" | "import_incomplete" | "package_source_change" | "unreviewed_findings";
   message: string;
   details: string[];
+  findings: SnapshotUnreviewedFinding[];
 }
 
 /**
@@ -6421,6 +6423,55 @@ export interface SnapshotKnownCnvRegion {
   hi_score: number | null;
   ts_score: number | null;
   covered: number;
+}
+
+export interface SnapshotKnownPathogenic {
+  status: "checked" | "no_small_variants" | "no_clinvar_release";
+  without_calls: string[];
+  clinvar_release: string | null;
+  min_stars: number;
+  every_gene: "no_marked_search" | "panel_not_held" | "marks_not_read" | null;
+  panels_not_held: SnapshotGenePanel[];
+  variants: SnapshotKnownPathogenicVariant[];
+  left_out: SnapshotKnownPathogenicLeftOut;
+  secondary_finding_not_known: string[];
+}
+
+/** A member's call of the allele, as the caller made it. */
+export interface SnapshotKnownPathogenicCarrier {
+  sample: string;
+  genotype: string;
+  depth: number | null;
+  fraction: number | null;
+  failed_filters: string[];
+}
+
+export interface SnapshotKnownPathogenicClinvar {
+  classification: string;
+  stars: number;
+}
+
+/** How many variants nobody reviewed are not named, each counted for the first reason that holds. */
+export interface SnapshotKnownPathogenicLeftOut {
+  fewer_stars: number;
+  outside_searches: number;
+  recessive_carriers: number;
+}
+
+/**
+ * An allele ClinVar classifies (likely) pathogenic, and who carries it: the affected members, or
+ * every member where none is affected.
+ */
+export interface SnapshotKnownPathogenicVariant {
+  variant_id: string;
+  gene: string | null;
+  name: string;
+  genes: string[];
+  carriers: SnapshotKnownPathogenicCarrier[];
+  clinvar: SnapshotKnownPathogenicClinvar;
+  second_hit: SnapshotSecondHit | null;
+  secondary_finding: SnapshotSecondaryFinding | null;
+  reviewed: boolean;
 }
 
 /**
@@ -7284,6 +7335,23 @@ export interface SnapshotSearchTerm {
   label: string | null;
 }
 
+/** What may hit the gene's other copy, each named: small variants and SVs. */
+export interface SnapshotSecondHit {
+  variants: string[];
+  structural_variants_read: boolean;
+}
+
+/**
+ * The gene's place on the ACMG list of secondary findings, with which variants the list asks to
+ * report, in its own words. ``possible``: false where it asks for two and the variant is one.
+ */
+export interface SnapshotSecondaryFinding {
+  gene: string;
+  list_version: string | null;
+  variants_to_report: string | null;
+  possible: boolean;
+}
+
 /**
  * Per analysis that recorded the family's QC; ``unavailable`` names why the cut-offs
  * could not be resolved, with no analysis frozen.
@@ -7508,17 +7576,20 @@ export interface SnapshotUnreportedVariant {
 /**
  * A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a
  * repeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind
- * could not be read). An abnormal repeat or Paraphase call without a review names the members it
+ * could not be read, or the check for ClinVar pathogenic variants could not be made: ``status``
+ * says why). An abnormal repeat or Paraphase call without a review names the members it
  * is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
- * plasma with the target's verdict.
+ * plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
+ * per allele of its record.
  */
 export interface SnapshotUnreviewedFinding {
   kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target";
   key: string | null;
   gene: string | null;
-  reasons: ("no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed")[];
+  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed")[];
   status: string | null;
   samples: SnapshotUnreviewedSample[];
+  known_pathogenic: SnapshotKnownPathogenicVariant[];
 }
 
 export interface SnapshotUnreviewedSample {

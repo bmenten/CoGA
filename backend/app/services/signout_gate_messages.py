@@ -807,7 +807,7 @@ def build_signout_gate_context(
         "unreviewed_findings": [finding.model_dump(mode="json") for finding in unreviewed]
     }
     unreviewed_refusal = {
-        "message": unfinished_reviews_message(unreviewed),
+        "message": unfinished_reviews_message(unreviewed, body.known_pathogenic),
         **unreviewed_concerns,
     }
 

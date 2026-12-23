@@ -4,11 +4,14 @@ import type {
   CniptFindingGenesOut,
   CoupleFindingOut,
   ReportSnapshot,
+  SnapshotKnownPathogenic,
+  SnapshotKnownPathogenicVariant,
   SnapshotMarkedSearch,
   SnapshotReportedVariant,
   SnapshotVariantDescriptions,
 } from '../../../lib/apiSchema.generated';
 import { segmentalLoss } from '../../../test/cniptFinding';
+import { knownPathogenic } from '../../../test/knownPathogenic';
 import { markedSearch } from '../../../test/markedSearch';
 import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signedAnalysisFixture';
 import {
@@ -231,6 +234,27 @@ describe('signedVersionChanges', () => {
     });
     expect(changes(withSv({}), withSv({ other_families: 4 })).sections).toBe('');
     expect(changes(withSv({}), withSv({ weight: 'uncertain' })).sections).toBe('carrier couple');
+  });
+
+  it('leaves out what a newer ClinVar release says of the same variants, not the variants', () => {
+    const checked = (release: string, fields: Partial<SnapshotKnownPathogenicVariant>): Partial<ReportSnapshot> => {
+      const variant = knownPathogenic(fields);
+      return {
+        known_pathogenic: {
+          ...(COMPLETE_SNAPSHOT.known_pathogenic as SnapshotKnownPathogenic),
+          clinvar_release: release,
+          variants: [variant],
+        },
+        unreviewed_findings: [
+          { kind: 'small_variant', key: variant.variant_id, gene: null, reasons: ['clinvar_pathogenic'], status: null, samples: [], known_pathogenic: [variant] },
+        ],
+      };
+    };
+    const signed = checked('2026-12-14', {});
+    expect(changes(signed, checked('2026-12-21', { clinvar: { classification: 'Pathogenic', stars: 3 } })).sections).toBe('');
+    expect(changes(signed, checked('2026-12-14', { variant_id: '1-200-A-G' })).sections).toBe(
+      'ClinVar pathogenic variants and findings whose review is not finished',
+    );
   });
 });
 

@@ -94,10 +94,12 @@ async def load_clinvar_release(jobs: Any, assembly: str) -> dict[str, Any]:
     return job.model_dump()
 
 
-def release_rows(assembly: str, classifications: Mapping[str, str]) -> list[Any]:
+def release_rows(
+    assembly: str, classifications: Mapping[str, str], *, review_status: str = "criteria provided, single submitter"
+) -> list[Any]:
     """A ClinVar release's rows (``clinvar_vcf.ClinvarRow``) holding each ``chrom-pos-ref-alt``
-    allele of ``classifications`` with its classification, keyed as the import keys a row's
-    alleles: its minimal allele on ``assembly``."""
+    allele of ``classifications`` with its classification and ``review_status``, keyed as the import
+    keys a row's alleles: its minimal allele on ``assembly``."""
     from backend.app.services.clickhouse_variant_ids import minimal_allele_id, small_allele_key
     from backend.app.services.clickhouse_variant_records import _status_terms
     from backend.app.services.clinvar_vcf import ClinvarRow
@@ -116,7 +118,7 @@ def release_rows(assembly: str, classifications: Mapping[str, str]) -> list[Any]
                 classification=classification,
                 classification_terms=tuple(sorted(_status_terms(classification))),
                 conflicting="",
-                review_status="criteria provided, single submitter",
+                review_status=review_status,
                 conditions=(),
                 genes=(),
                 included_only=False,

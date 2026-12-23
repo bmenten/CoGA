@@ -354,7 +354,9 @@ them once under the active filters. *De novo in the fetus* is not
 
 **Mark this search for the analysis**, above the results, keeps the applied search with the analysis:
 which filters were set, what they read, and how many variants the search returned. Mark the searches
-your conclusion rests on. CoGA marks none by itself and never asks for one.
+your conclusion rests on. CoGA marks none by itself and never asks for one. At the sign-out of a
+rare-disease analysis their genes are those in which CoGA names a ClinVar pathogenic variant nobody
+reviewed; without a marked search it does so in every gene ([Clinical report](#clinical-report)).
 
 - Give the search a name. CoGA starts with the preset's and the gene panel's.
 - CoGA runs the search itself and counts the variants. Where the list shows a lower bound, the mark

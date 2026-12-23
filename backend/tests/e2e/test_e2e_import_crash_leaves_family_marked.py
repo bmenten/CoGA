@@ -49,7 +49,14 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests._signout_dialogs import SIGNED_AGAIN
-from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, GATE_ACK, capture, ensure_postgres_schema, gate_refusal
+from backend.tests.e2e._harness import (
+    CLINVAR_NOT_LOADED,
+    DRIFT_AND_QC_ACKNOWLEDGED,
+    GATE_ACK,
+    capture,
+    ensure_postgres_schema,
+    gate_refusal,
+)
 from backend.tests.e2e._import_jobs import (
     job_row,
     claim_import_job,
@@ -64,6 +71,7 @@ _VARIANTS = 6
 _BATCH = 2  # the SNV loader flushes every _BATCH variants
 _ALL_GATES = {
     **DRIFT_AND_QC_ACKNOWLEDGED,
+    **CLINVAR_NOT_LOADED,
     "acknowledge_import_incomplete": True,
     "import_incomplete_acknowledgement_reason": GATE_ACK,
 }
@@ -247,7 +255,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
             run["overwrite_job"] = await job(overwrite_job)
             run["family_after_overwrite"] = await family(fam_snv)
             run["signout_after_overwrite"] = await sign_out(
-                fam_snv, {**DRIFT_AND_QC_ACKNOWLEDGED, "amendment": SIGNED_AGAIN}
+                fam_snv, {**DRIFT_AND_QC_ACKNOWLEDGED, **CLINVAR_NOT_LOADED, "amendment": SIGNED_AGAIN}
             )
             out["mid_dataset"] = run
 

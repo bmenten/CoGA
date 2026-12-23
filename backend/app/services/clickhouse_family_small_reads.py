@@ -377,6 +377,7 @@ async def _fetch_small_variant_rows(
     exclude_gene_terms: Sequence[str] = (),
     segregation_flags: bool = False,
     carrier_calls: CarrierCallRows | None = None,
+    every_callset: bool = False,
     diagnostic_bound: DiagnosticBound | None = None,
     annotated: bool = True,
     sort: ListSort[SmallVariantSortColumn] | None = None,
@@ -389,7 +390,9 @@ async def _fetch_small_variant_rows(
     filter (``_small_segregation_flag_columns``): what the ranking's segregation and the
     paired searches read. With ``carrier_calls``, only the rows a monogenic NIPT's parent's
     allele can be read from (``_carrier_call_condition``); with ``diagnostic_bound``, only the
-    rows its locked diagnostic criteria can keep (``nipt_diagnostic_bound``).
+    rows its locked diagnostic criteria can keep (``nipt_diagnostic_bound``). With
+    ``every_callset``, a key two of the analysis's callsets hold has a row of each, not of the
+    first alone: a carrier only the second calls is then read too.
 
     Without ``annotated``, the records hold their calls and their entries' columns but not
     their annotation (``annotate_small_variant_records`` reads it for those that need it): a
@@ -426,6 +429,7 @@ async def _fetch_small_variant_rows(
         where_clauses,
         params,
         flag_columns=flag_columns,
+        every_callset=every_callset,
         limit=limit,
         offset=offset,
         sort=sort,

@@ -984,6 +984,7 @@ describe('the signed report’s wording', () => {
             { sample: 'PROBAND', status: 'pathogenic', near_boundary: false },
             { sample: 'MOTHER', status: 'intermediate', near_boundary: true },
           ],
+          known_pathogenic: [],
         },
         {
           kind: 'paraphase',
@@ -992,8 +993,9 @@ describe('the signed report’s wording', () => {
           reasons: ['no_review'],
           status: 'no_call',
           samples: [{ sample: 'PROBAND', status: 'no_call', near_boundary: false }],
+          known_pathogenic: [],
         },
-        { kind: 'paraphase', key: null, gene: null, reasons: ['unreadable'], status: 'unreadable', samples: [] },
+        { kind: 'paraphase', key: null, gene: null, reasons: ['unreadable'], status: 'unreadable', samples: [], known_pathogenic: [] },
         {
           kind: 'small_variant',
           key: '1-100-A-G',
@@ -1001,6 +1003,7 @@ describe('the signed report’s wording', () => {
           reasons: ['to_review', 'awaiting_validation'],
           status: null,
           samples: [],
+          known_pathogenic: [],
         },
         {
           kind: 'structural_variant',
@@ -1009,8 +1012,9 @@ describe('the signed report’s wording', () => {
           reasons: ['validation_not_confirmed'],
           status: null,
           samples: [],
+          known_pathogenic: [],
         },
-        { kind: 'nipt_candidate', key: '7-200-C-T', gene: 'CFTR', reasons: ['no_review'], status: null, samples: [] },
+        { kind: 'nipt_candidate', key: '7-200-C-T', gene: 'CFTR', reasons: ['no_review'], status: null, samples: [], known_pathogenic: [] },
       ],
     }).findingReviews;
     expect(unreviewed.map(describeUnreviewedFinding)).toEqual([
@@ -1031,6 +1035,7 @@ describe('the signed report’s wording', () => {
       gene: null,
       status: null,
       samples: [{ sample: 'PLASMA1', status: 'high_risk', near_boundary: false }],
+      known_pathogenic: [],
     };
     expect(describeUnreviewedFinding({ ...target, reasons: ['no_review'] })).toBe(
       'Chromosome 21 (T21) (conventional NIPT target): PLASMA1 high risk; not reviewed',

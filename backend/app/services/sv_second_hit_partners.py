@@ -125,6 +125,12 @@ class SecondHitSv:
     # not count for another reason.
     other_families: int | None = None
 
+    @property
+    def review_ids(self) -> frozenset[str]:
+        """The IDs a review may name the SV by: the place of the row it was made on, which may be
+        another file's."""
+        return frozenset({self.record.variant_id, *(call.variant_id for call in self.record.relative_calls)})
+
 
 def _seen(sv: IndexedSv, samples: Collection[str]) -> IndexedSv:
     """``sv`` with the calls of ``samples`` alone."""
@@ -282,12 +288,8 @@ async def _known_or_classed(
         or ()
         if region.covered * denominator >= numerator
     }
-    # A review names the SV by the place of the row it was made on, which may be another file's, and
-    # holds for every caller's SV at that place.
-    def names(sv: SecondHitSv) -> set[str]:
-        return {sv.record.variant_id, *(call.variant_id for call in sv.record.relative_calls)}
-
-    asked = sorted(set(chain.from_iterable(map(names, svs))))
+    # A review holds for every caller's SV at its place.
+    asked = sorted(set(chain.from_iterable(sv.review_ids for sv in svs)))
     own = await get_structural_variant_review_map(
         session, family_uuid=context.family_uuid, scope=context.scope, variant_ids=asked
     )
@@ -295,7 +297,7 @@ async def _known_or_classed(
     classes = [(name, review_class_label(review.classification, review.tags)) for name, review in own.items()]
     classes += [(name, review.out.classification) for name, reviews in others.items() for review in reviews]
     classed = {name for name, label in classes if label in PATHOGENIC_CLASS_LABELS}
-    return known | {sv.record.variant_key for sv in svs if names(sv) & classed}
+    return known | {sv.record.variant_key for sv in svs if sv.review_ids & classed}
 
 
 async def _judged_by_frequency(

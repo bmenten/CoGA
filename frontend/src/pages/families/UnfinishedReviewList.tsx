@@ -1,9 +1,10 @@
 import React from 'react';
 
-import type { SnapshotUnreviewedFinding } from '../../lib/apiSchema.generated';
+import type { SnapshotSearchParameter, SnapshotUnreviewedFinding } from '../../lib/apiSchema.generated';
 import { analysisQuery, analysisTypeOf } from '../../lib/familyAnalyses';
 import { raw, routePath } from '../../lib/routePath';
 import { taggedVariantsPath } from './familyDetailHelpers';
+import { markedSearchRoute } from './markedSearches';
 import { MONOGENIC_NIPT_ANALYSIS_TYPE } from './niptClassification';
 import { describeUnreviewedFinding } from './signedFindingWording';
 
@@ -12,6 +13,27 @@ const TAG_OF_REASON: Partial<Record<SnapshotUnreviewedFinding['reasons'][number]
   to_review: 'review',
   awaiting_validation: 'send_for_validation',
   validation_not_confirmed: 'validation_not_confirmed',
+};
+
+/** The variants of the gene of a ClinVar pathogenic variant, by no other filter: those at its place where
+ * it has no gene, and all of them where there was no check. */
+const knownPathogenicPath = (
+  familyId: string,
+  { key, gene }: SnapshotUnreviewedFinding,
+  analysis: string | null,
+): string => {
+  const filters: SnapshotSearchParameter[] = [];
+  if (gene) {
+    filters.push({ name: 'gene', values: [gene] });
+  } else if (key) {
+    const [chr, position] = key.split('-');
+    filters.push(
+      { name: 'chr', values: [chr] },
+      { name: 'start', values: [position] },
+      { name: 'end', values: [position] },
+    );
+  }
+  return markedSearchRoute(familyId, { kind: 'small_variants', filters }, analysis);
 };
 
 /** The page on which the finding's review is finished. */
@@ -36,6 +58,9 @@ export const unfinishedReviewPath = (
     case 'small_variant':
       // One without a review puts a carrier screen's couple at risk: that page opens it in the list.
       if (finding.reasons.includes('no_review')) return routePath`/families/${familyId}/carrier-couple${query}`;
+      if (finding.reasons.includes('clinvar_pathogenic') || finding.reasons.includes('clinvar_not_checked')) {
+        return knownPathogenicPath(familyId, finding, analysis);
+      }
       // A monogenic NIPT's calls are reviewed on its own page.
       return analysis && analysisTypeOf(analysis) === MONOGENIC_NIPT_ANALYSIS_TYPE
         ? routePath`/families/${familyId}/nipt${query}`

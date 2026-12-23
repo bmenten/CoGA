@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { SnapshotUnreviewedFinding } from '../../../lib/apiSchema.generated';
+import { knownPathogenic } from '../../../test/knownPathogenic';
 import UnfinishedReviewList, { unfinishedReviewPath } from '../UnfinishedReviewList';
 
 const finding = (fields: Partial<SnapshotUnreviewedFinding>): SnapshotUnreviewedFinding => ({
@@ -11,6 +12,7 @@ const finding = (fields: Partial<SnapshotUnreviewedFinding>): SnapshotUnreviewed
   reasons: ['to_review'],
   status: null,
   samples: [],
+  known_pathogenic: [],
   ...fields,
 });
 
@@ -28,6 +30,24 @@ describe('unfinishedReviewPath', () => {
       { kind: 'structural_variant', key: 'DEL-7', reasons: ['validation_not_confirmed'] },
       null,
       '/families/FAM1/structural-variants?review_tag=validation_not_confirmed',
+    ],
+    [
+      'the gene of a ClinVar pathogenic variant, by no other filter',
+      { gene: 'SYNG1', reasons: ['clinvar_pathogenic'] },
+      'long_read_wgs',
+      '/families/FAM1/small-variants?gene=SYNG1&prioritize=false&clinvar_pathogenic_override=false&analysis=long_read_wgs',
+    ],
+    [
+      'its place when it has no gene',
+      { reasons: ['clinvar_pathogenic'] },
+      null,
+      '/families/FAM1/small-variants?chr=1&start=100&end=100&locus=1%3A100-100&prioritize=false&clinvar_pathogenic_override=false',
+    ],
+    [
+      'the small variants when they could not be checked',
+      { key: null, reasons: ['clinvar_not_checked'] },
+      null,
+      '/families/FAM1/small-variants?prioritize=false&clinvar_pathogenic_override=false',
     ],
     ['the repeats', { kind: 'repeat', key: 'HD_HTT', reasons: ['no_review'] }, null, '/families/FAM1/repeat-expansions'],
     ['Paraphase', { kind: 'paraphase', key: null, reasons: ['unreadable'] }, null, '/families/FAM1/paraphase'],
@@ -65,10 +85,27 @@ it('lists each finding with why, opening its review in a new tab', () => {
     <UnfinishedReviewList
       familyId="FAM1"
       analysis={null}
-      findings={[finding({}), finding({ kind: 'paraphase', key: null, reasons: ['unreadable'] })]}
+      findings={[
+        finding({}),
+        finding({ kind: 'paraphase', key: null, reasons: ['unreadable'] }),
+        finding({ key: '1-200-A-G', gene: 'SYNG1', reasons: ['clinvar_pathogenic'], known_pathogenic: [knownPathogenic()] }),
+        finding({
+          key: '1-300-A-G,T',
+          reasons: ['clinvar_pathogenic'],
+          known_pathogenic: [knownPathogenic({ name: 'c.3A>G' }), knownPathogenic({ name: 'c.3A>T' })],
+        }),
+        finding({ key: null, reasons: ['clinvar_not_checked'], status: 'no_clinvar_release' }),
+      ]}
     />,
   );
   const variant = screen.getByRole('link', { name: '1-100-A-G (small variant): still tagged Review' });
   expect(variant).toHaveAttribute('target', '_blank');
-  expect(screen.getByRole('link', { name: 'The Paraphase region calls could not be read' })).toBeInTheDocument();
+  const found = 'PROBAND 0/1 (48.0% of 31 reads); ClinVar Pathogenic, 2 stars';
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    '1-100-A-G (small variant): still tagged Review',
+    'The Paraphase region calls could not be read',
+    `SYNG1 1-200-A-G (small variant): ${found}; not reviewed`,
+    `1-300-A-G,T (small variant): c.3A>G: ${found}; c.3A>T: ${found}; not reviewed`,
+    'The small variants could not be checked for ClinVar pathogenic ones: CoGA holds no ClinVar release for this assembly',
+  ]);
 });

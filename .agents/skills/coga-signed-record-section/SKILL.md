@@ -16,20 +16,20 @@ Reference: `docs/clinical-traceability.md` (*Adding a section to the signed reco
 - **No live data in the signed view.** `signedReportRecord.ts` and `SignedFamilyReport.tsx` render strictly from the frozen snapshot. Never fall back to live API queries or add legacy-record shims for older snapshots.
 - **A test or journey that signs out chooses the outcome.** After the gates the sign-out answers `409` with `gate = "outcome"` until the request carries `outcome` (`services/signout_outcome.py`), except for a PGT and a conventional NIPT. Sign out through `sign_out_report_through_the_dialogs` (`backend/tests/_signout_dialogs.py`) or, end to end, `sign_out` (`backend/tests/e2e/_harness.py`): both answer each dialog as a signer would.
 - **Application & analysis scoping:**
-  - If a section applies to only one application, set `application="couple" | "pgt" | "nipt" | "cnipt"` on its `RecordSection`. `build_record_sections` builds it only for those families and stores `None` for others.
+  - If a section applies to only one application, set `application="couple" | "pgt" | "nipt" | "cnipt" | "rare_disease"` on its `RecordSection`. `build_record_sections` builds it only for those families and stores `None` for others.
   - If a family can hold multiple analyses, read `SignoutScope` (passed into `build_record_sections`) so a sign-out of one analysis freezes only that analysis's data.
 
 ## Five-Step Implementation Checklist
 
 ### 1. Backend Builder (`backend/app/services/signed_record_sections.py`)
-- Implement an `async` builder returning the section's strict Pydantic model (either in `signed_record_sections.py` or in a focused sibling module like `signed_record_variants.py`, `signed_record_findings.py`, `signed_record_mito.py`, `signed_record_nipt.py`, `signed_record_cnipt.py`).
+- Implement an `async` builder returning the section's strict Pydantic model (either in `signed_record_sections.py` or in a focused sibling module like `signed_record_variants.py`, `signed_record_known_pathogenic.py`, `signed_record_findings.py`, `signed_record_mito.py`, `signed_record_nipt.py`, `signed_record_cnipt.py`).
 - Add a `RecordSection` entry (key, human label, fixed unavailable sentence, and optional `application`) to `RECORD_SECTIONS`.
 - Add the typed field to `RecordSections` and invoke the builder via `_guarded` in `build_record_sections` (returning `None` when outside its `application`).
 - Verify `REPORT_CONTENT_SECTIONS` in `backend/app/services/signout_check.py` picks up the new section key (it includes every key of `RECORD_SECTIONS`) so `sign-out-check` compares it and `record_section_gaps` / `snapshot_gaps` reports it in `not_captured` when unavailable.
 - If you created a new service module, add it to `[tool.mypy]` in `pyproject.toml` and add its floor to `scripts/check-coverage-floor.py`.
 
 ### 2. Strict Schema & Fixture (`backend/app/schemas/signed_record.py`)
-- Add the strict Pydantic model in `backend/app/schemas/signed_record.py` (or a sibling: `signed_record_qc.py`, `signed_record_findings.py`, `signed_record_mito.py`, `signed_record_nipt.py`), on the `SnapshotModel` of `signed_record_base.py`. Keep Pydantic strictness (`init_typed`, `init_forbid_extra` enforced by `pydantic.mypy`).
+- Add the strict Pydantic model in `backend/app/schemas/signed_record.py` (or a sibling: `signed_record_qc.py`, `signed_record_findings.py`, `signed_record_known_pathogenic.py`, `signed_record_mito.py`, `signed_record_nipt.py`), on the `SnapshotModel` of `signed_record_base.py`. Keep Pydantic strictness (`init_typed`, `init_forbid_extra` enforced by `pydantic.mypy`).
 - Add the section field to `ReportSnapshotBody`:
   - Universal section: `Unavailable | <SectionModel>`
   - Single-application section: `Unavailable | <SectionModel> | None`

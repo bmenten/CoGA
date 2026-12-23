@@ -31,7 +31,9 @@ from backend.app.schemas import (
 from backend.app.schemas.couple_screen import CoupleScreenOut
 from backend.app.schemas.pgt import PgtCombinedCallOut, PgtIndicationOut
 from backend.app.schemas.signed_record import ReportSnapshotBody
+from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
+from backend.app.schemas.signed_record_searches import SnapshotMarkedSearches
 from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
@@ -39,15 +41,17 @@ from backend.app.services import signed_record_variants as srv
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.family_people import FamilyPeople
 from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
-from backend.app.services.signout_scope import SignoutScope
+from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests._query_results import FragmentSession as _Session
 from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
 from backend.tests._signed_record_fixture import (
+    NO_SMALL_VARIANTS_TO_CHECK,
     NOTHING_REPORTED,
+    SNAPSHOT_BODY,
     built,
     cnipt_section,
     couple_section,
-    freeze_no_gene_coverage_or_mtdna,
+    freeze_sections_read_elsewhere,
     json_of,
     nipt_section,
     quiet_body,
@@ -55,10 +59,11 @@ from backend.tests._signed_record_fixture import (
 
 
 @pytest.fixture(autouse=True)
-def _no_gene_coverage_or_mtdna(monkeypatch: pytest.MonkeyPatch) -> None:
+def _sections_read_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
     """The gene coverage's own reads are in e2e/test_e2e_gene_coverage.py, the mitochondrial
-    section's in test_signed_record_mito.py."""
-    freeze_no_gene_coverage_or_mtdna(monkeypatch)
+    section's in test_signed_record_mito.py, and those of the check for ClinVar pathogenic variants
+    in test_signed_record_known_pathogenic.py."""
+    freeze_sections_read_elsewhere(monkeypatch)
 
 
 def _context() -> types.SimpleNamespace:
@@ -165,6 +170,8 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
             structural_ids=[],
             pathogenic_small={},
             pathogenic_structural={},
+            small_reviews=[],
+            structural_reviews=[],
             carrier_screen=False,
         )
     ))
@@ -174,6 +181,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
     assert sections[srs.PGT_ANALYSIS.key] is None
     assert sections[srs.NIPT_RESULTS.key] is None
+    assert sections[srs.KNOWN_PATHOGENIC.key] == NO_SMALL_VARIANTS_TO_CHECK
     # A fixed sentence, never the error's text, which may quote what it read.
     assert sections["variant_descriptions"] == {"unavailable": srs.VARIANT_DESCRIPTIONS.unavailable}
     assert sections["paraphase"] == {"unavailable": srs.PARAPHASE.unavailable}
@@ -182,7 +190,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     assert sections["repeat_expansions"]["loci"][0]["locus_id"] == "HD_HTT"
     assert sections["gene_panels"] == {"applied": []}
     # One per section and per part of the reference data (gene reference, clinical CNVs, ClinVar).
-    assert session.savepoints == 15
+    assert session.savepoints == 16
     # The reference data names no gene when no variant could be described.
     assert sections["reference_data"]["gene_reference"]["genes"] == []
 
@@ -207,6 +215,16 @@ def test_a_reference_data_part_that_cannot_be_read_is_named_on_its_own() -> None
             "item": "Gene reference",
             "reason": "The gene reference's releases could not be read.",
         }
+    ]
+
+
+def test_svs_that_could_not_be_read_for_a_second_hit_are_named() -> None:
+    known = SNAPSHOT_BODY["known_pathogenic"]
+    unread = {"second_hit": {"variants": [], "structural_variants_read": False}}
+    assert srs.record_section_gaps(_record(known_pathogenic=known)) == []
+    section = {**known, "variants": [{**known["variants"][0], **unread}]}
+    assert [gap["section"] for gap in srs.record_section_gaps(_record(known_pathogenic=section))] == [
+        "known_pathogenic.second_hit"
     ]
 
 
@@ -256,6 +274,8 @@ def _sections_of(
             structural_ids=[],
             pathogenic_small={},
             pathogenic_structural={},
+            small_reviews=[],
+            structural_reviews=[],
             carrier_screen=False,
         )
     ))
@@ -600,16 +620,74 @@ def test_a_couple_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkeyp
     )
 
 
-def test_only_the_couple_pgt_nipt_and_cnipt_sections_belong_to_one_application() -> None:
+def test_the_sections_that_belong_to_one_application() -> None:
     assert {section.key: section.application for section in srs.RECORD_SECTIONS if section.application} == {
         "carrier_couple": "couple",
         "pgt_analysis": "pgt",
         "nipt": "nipt",
         "cnipt": "cnipt",
+        "known_pathogenic": "rare_disease",
     }
-    assert srs.PGT_ANALYSIS.application == "pgt"
-    assert srs.NIPT_RESULTS.application == "nipt"
-    assert srs.CNIPT_RESULTS.application == "cnipt"
+
+
+_RARE_DISEASE_AND_PREGNANCY = frozenset({"long_read_wgs", "pgt", "monogenic_nipt:ZW1", "conventional_nipt:ZW1"})
+
+
+@pytest.mark.parametrize(
+    ("analysis", "embryo", "carrier_screen", "held"),
+    [
+        (None, False, False, True),
+        (None, True, False, False),  # a PGT family
+        (None, False, True, False),  # a couple's carrier screen
+        ("long_read_wgs", True, False, True),  # the rare-disease analysis of a family that also has a PGT
+        ("long_read_wgs", True, True, False),
+        ("pgt", True, False, False),
+        ("monogenic_nipt:ZW1", True, False, False),
+        ("conventional_nipt:ZW1", True, False, False),
+    ],
+)
+def test_a_rare_disease_analysis_alone_is_checked_for_clinvar_pathogenic_variants(
+    monkeypatch: pytest.MonkeyPatch, analysis: str | None, embryo: bool, carrier_screen: bool, held: bool
+) -> None:
+    asked: list[dict[str, Any]] = []
+
+    async def check(_session: Any, _context: Any, **read: Any) -> SnapshotKnownPathogenic:
+        asked.append(read)
+        return built(SnapshotKnownPathogenic, NO_SMALL_VARIANTS_TO_CHECK)
+
+    async def other(_session: Any, _context: Any, **_read: Any) -> Any:
+        raise RuntimeError("not read here")
+
+    _stub_other_sections(monkeypatch)
+    monkeypatch.setattr(srs, "known_pathogenic_variants", check)
+    for section in ("family_pgt_analysis", "nipt_results", "cnipt_results"):
+        monkeypatch.setattr(srs, section, other)
+    scope = SignoutScope(analysis=analysis, own={}, held=_RARE_DISEASE_AND_PREGNANCY) if analysis else WHOLE_FAMILY
+    reviews = {"small_reviews": [{"variant_id": "1-1-A-G"}], "structural_reviews": [{"variant_id": "DEL-7"}]}
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(
+            _Session(),
+            context=_pgt_context(*(["embryo"] if embryo else ["proband"])),  # type: ignore[arg-type]
+            **{**NOTHING_REPORTED, **reviews, "carrier_screen": carrier_screen},
+            scope=scope,
+        )
+    ))
+    assert sections["known_pathogenic"] == (NO_SMALL_VARIANTS_TO_CHECK if held else None)
+    # It is given the marks the record holds, and every review of the analysis.
+    assert asked == ([{"searches": SnapshotMarkedSearches(searches=[]), **reviews}] if held else [])
+
+
+def test_a_check_for_clinvar_pathogenic_variants_that_fails_is_named_and_not_read_as_none(monkeypatch) -> None:
+    async def _fails(_session, _context, **_read):
+        raise RuntimeError("SELECT ... WHERE sample = 'SECRET'")
+
+    _stub_other_sections(monkeypatch)
+    monkeypatch.setattr(srs, "known_pathogenic_variants", _fails)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_pgt_context("proband"), **NOTHING_REPORTED)
+    ))
+    assert sections["known_pathogenic"] == {"unavailable": srs.KNOWN_PATHOGENIC.unavailable}
+    assert {gap["section"] for gap in srs.record_section_gaps(_record(**sections))} == {"known_pathogenic"}
 
 
 def _cnipt_family() -> types.SimpleNamespace:

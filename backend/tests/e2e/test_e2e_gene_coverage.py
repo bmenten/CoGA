@@ -37,12 +37,20 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests._kept_manifest import kept_manifest
-from backend.tests.e2e._harness import capture, ensure_postgres_schema, ok_json, place_file, write_file
+from backend.tests.e2e._harness import (
+    CLINVAR_NOT_LOADED,
+    capture,
+    ensure_postgres_schema,
+    ok_json,
+    place_file,
+    write_file,
+)
 
 pytestmark = pytest.mark.integration
 
 ANALYSIS = "long_read_wgs"
 SIGN_OUT_BODY = {
+    **CLINVAR_NOT_LOADED,
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e: nothing is reported",
     "acknowledge_qc": True,

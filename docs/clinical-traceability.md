@@ -582,6 +582,9 @@ the analysis searched with.
   as they are now.
 - **What it does not say.** Which of the returned variants were looked at: the live report and the
   signed version say so beside each count.
+- **What it decides.** The genes of the marked small-variant searches are those in which the sign-out
+  of a rare-disease analysis names a ClinVar pathogenic variant nobody reviewed (gate 8,
+  `known_pathogenic`, below). Without a marked search it names one in any gene.
 
 The words of the filters are those of the page's own filter chips
 (`frontend/src/pages/families/markedSearches.ts`), built from the stored mark alone, so that a signed
@@ -686,7 +689,8 @@ small-variant and SV/CNV reviews (*Reviews per analysis*) and the family's repea
 reviews. The drift gate checks those rows, and every key that rests on a review is built from
 them: `reported_variants`, `reported_structural_variants`, the drift entries of a reported
 classification without frozen evidence, the reported variants the NIPT section classifies, the
-class 4 and 5 variants that are not reported (`unreported_pathogenic`), and
+class 4 and 5 variants that are not reported (`unreported_pathogenic`), what the check for ClinVar
+pathogenic variants calls reviewed (`known_pathogenic`), and
 `repeat_expansion_reviews`, `paraphase_reviews`, `finding_review_drift` and
 `unreviewed_findings`. A review saved while the sign-out runs is in neither its gate nor its
 record, never frozen without the gate having checked it; the next sign-out, and the sign-out
@@ -871,6 +875,54 @@ of the marking. No marked search is an empty list, which the signed version says
 compares the marks, so a search marked or removed after the sign-out reads as a change. It leaves out
 whether the family changed since a marking: that is of the whole family, and an import for another
 analysis changes it.
+
+**`known_pathogenic`** (REQ-TRACE-016; `services/signed_record_known_pathogenic.py`,
+`schemas/signed_record_known_pathogenic.py`). The check for small variants ClinVar calls (likely)
+pathogenic, which gate 8 reads (the owner's decisions of 2026-12-23). Only a rare-disease analysis has
+one, the mitochondrial test among them; it is null in the record of a carrier screen, a NIPT and a PGT.
+So a negative analysis shows that the check was made and what it found.
+
+- **What it reads.** Every allele of the analysis's own callsets, imputed ones left out, that an affected
+  member carries (any member, where none is affected) and that the assembly's current ClinVar release
+  classifies (likely) pathogenic, low penetrance included, conflicting classifications not. Each allele
+  of a multi-allelic record is judged by itself. No frequency, quality, depth or level leaves one out:
+  each carrier stands with the genotype, the depth, the share of the reads and the filters the call
+  failed. Where two callsets call a member differently, the call with the most copies counts.
+- **Of whom it says nothing** (`without_calls`). A person read of whom no sample holds a small-variant
+  call is named. When nobody read holds one, the check was not made (`no_small_variants`), whatever a
+  relative's calls hold.
+- **What it names.** An allele with two stars or more that was reviewed, or that nobody reviewed and
+  that lies in the genes of the marked searches or on the mtDNA. One heterozygous copy in genes
+  known for autosomal recessive disease alone (`gene_inheritance_fit.recessive_only`) is named only
+  when a second hit is possible.
+- **What it counts** (`left_out`). Each allele nobody reviewed that it does not name, once, under the
+  first reason that holds: fewer than two stars, outside the marked searches, one recessive copy.
+- **The genes of the marked searches** (`services/marked_search_genes.py`). Of each marked small-variant
+  search: the genes of its panel at the version it was marked with, those of its gene filter, its
+  chromosome, start and end, and its intervals, less the genes and intervals it leaves out; where
+  several are set, all of them hold. A variant is covered when one of the marked searches reads its place
+  and genes, so a search of a region covers it whatever its gene. The other filters (impact, frequency,
+  genotype) narrow nothing. Every gene counts when no small-variant search is marked, when CoGA no
+  longer holds the genes of a marked panel version (`panels_not_held`) and when the marked searches
+  could not be read; `every_gene` says which.
+- **A possible second hit** (`second_hit`), in one of the people read: another variant of the gene
+  ClinVar calls (likely) pathogenic, whatever its stars; a small variant by the cut-offs of the
+  *Compound het* preset (`second_hit_small_variants.py`); a variant or SV reviewed and not classed 1 or
+  2; or an SV that damages the gene and counts for a patient (`sv_second_hit_partners.py`), unless it
+  lies on the same copy or its phase contradicts itself. The preset asks every affected member for the
+  small variant; here one of them is enough, with one copy or two. A value a call does not give (its
+  quality, its depth) or a member without a call rules nothing out; an unaffected member called with
+  two copies does. When the SVs could not be read, the variant stays named, says so, and the sign-out
+  lists it under `not_captured`.
+- **The ACMG SF list** (`secondary_finding`). A variant in a gene of the list is a possible secondary
+  finding, with the list's version and its words on which variants to report. Where those ask for two
+  variants, HFE's p.C282Y homozygotes among them, and an affected member holds one, the record says that
+  the list asks for more. The list's limit to truncating variants is given in its words, not judged. A
+  gene whose place on the list is not known is named (`secondary_finding_not_known`).
+- **What the sign-out check compares**: the variants named, who carries them and how, and whether they
+  were reviewed; so a newer ClinVar release that newly names one is a change. The release, the class and
+  stars of a variant, the counts, the second hits and the ACMG list are not compared: they move with
+  reference data and other families. The number of queries does not grow with the variants.
 
 **`gene_panels`** (REQ-CARR-003). Each gene-panel version the analysis's searches applied, as its
 `panel_applied` event recorded it (*Gene panels applied*, above): name, id, local version, gene
@@ -1361,6 +1413,7 @@ A sign-out of analysis X freezes and checks:
 | `reported_variants`, `reported_structural_variants`, their evidence drift (`drift`, `structural_drift`) and their descriptions (`variant_descriptions`) | the variants X's reviews report: X's own review of each variant, else the shared one (*Reviews per analysis*); the drift checks the classifications of those reviews. Each small variant's description, genotypes and evidence now are read from X's own callsets (`analysis_scope.py`): a variant another analysis's callset holds too is described from X's |
 | `unreported_pathogenic` | the class 4 and 5 variants of X's reviews without the Report tag, named from X's own callsets |
 | `marked_searches` | the searches marked for X, and those marked while the family held no analysis. Each says whether the whole family's variants or pedigree changed since, which the sign-out check does not compare |
+| `known_pathogenic` | X's own callsets and reviews, in the genes of the searches marked for X; null for a carrier screen, a NIPT and a PGT |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
 | `gene_panels` | the panel versions X's own searches applied, and those of a search of no analysis the family holds (*Gene panels applied*) |
@@ -1412,8 +1465,9 @@ report*, *The NIPT report*, below).
   with the snapshot a sign-out of it would freeze now. It reads the one snapshot format CoGA writes:
   every record holds every section and field (a section of one application, that application's
   families' records only). Each section is compared whole, but for when a change of a package folder
-  was found, the release of ClinGen's dosage file and whether the family changed since a search was
-  marked (`_NOT_COMPARED`), so a section that differs, or that only one of the record and the family's
+  was found, the release of ClinGen's dosage file, whether the family changed since a search was
+  marked and what ClinVar and the gene reference say of a variant `known_pathogenic` names
+  (`_NOT_COMPARED`), so a section that differs, or that only one of the record and the family's
   current data holds, is changed. A section that
   neither holds (the NIPT results of a family that is not a NIPT family) is not compared. An
   analysis signed out whole, as the family's only one, and checked once the family holds another
@@ -1737,6 +1791,8 @@ review is not finished, for one or more `reasons`:
 | `to_review` | A small variant, SV/CNV, repeat locus or Paraphase region still tagged *Review* |
 | `awaiting_validation` | One tagged *Send for validation* without *Validated* or *Validation not confirmed* |
 | `validation_not_confirmed` | One tagged *Report* and *Validation not confirmed*: the record would hold a finding the validation did not confirm |
+| `clinvar_pathogenic` | In a rare-disease analysis: a small variant `known_pathogenic` names that nobody reviewed. A classification, a tag (*Excluded* too) or a note, of the variant or of its compound-het pair, is a review. One row per variant, with what the check found of each of its alleles; a variant listed for its own tags is reviewed, so it is listed once |
+| `clinvar_not_checked` | The check for ClinVar pathogenic variants failed, or CoGA holds no ClinVar release for the assembly (`key` null): the gate never reads that as none |
 
 *Excluded* finishes a review, so it closes the tags *Review* and *Send for validation*. A small
 variant's tags are those of its own review and of its compound-het pair's.
@@ -1752,10 +1808,14 @@ variant's tags are those of its own review and of its compound-het pair's.
 - NIPT results that could not be read, and a conventional NIPT's plasma without a result, hold the
   sign-out at gate 5.
 
+The gate's message says in one line what the check for ClinVar pathogenic variants read (the release,
+the stars and the genes) and how many variants it left out, by reason, also when it names none beside
+the other findings.
+
 The 409 lists each finding in `unreviewed_findings` (kind, key, gene, reasons, for a repeat or
-Paraphase finding each abnormal member's sample and status, with `near_boundary` for a repeat, and
-for a conventional NIPT's target the plasma and the verdict), as
-the record freezes it. The sign-out dialog lists them before the reason, each with a link that opens
+Paraphase finding each abnormal member's sample and status, with `near_boundary` for a repeat, for
+a conventional NIPT's target the plasma and the verdict, and for a ClinVar pathogenic variant what
+the check found of it in `known_pathogenic`), as the record freezes it. The sign-out dialog lists them before the reason, each with a link that opens
 its review in a new tab (`UnfinishedReviewList.tsx`).
 
 ### An acknowledgement covers the concerns its dialog showed
@@ -1883,7 +1943,7 @@ and a supervisor signs it out there or sends it back (`services/signout_submissi
 neither needs nor reads a submission.
 
 - **The preview.** Before submitting, the analyst reads each gate the sign-out would have its signer
-  acknowledge now, with the checks behind it. It is the sign-out's own gates over the same report
+  acknowledge now, with the checks behind it and each finding whose review is not finished. It is the sign-out's own gates over the same report
   (`read_signable_report`, `build_signout_gate_context`), so what no acknowledgement lets through
   (an assembly out of scope, data being written, an incomplete PGT indication) refuses the
   submission too. It acknowledges nothing: it carries no fingerprint, and the sign-out evaluates
@@ -2108,6 +2168,10 @@ results). It shows:
   read; in a carrier screen also how many are not listed;
 - *Marked searches*: each search marked for the analysis in the words of its filters, with what it
   returned, what it read and whether the family changed after it was marked; or that none was marked;
+- *ClinVar pathogenic variants*, of a rare-disease analysis: the release, the stars and the genes the
+  check read; each variant with its carriers, its ClinVar, a possible second hit, its place on the ACMG
+  SF list and whether it was reviewed; and how many were left out, by reason. Or that the check could
+  not be made;
 - in a carrier screen, what the partners carry together (*Carrier couple*), in the layout of its page
   and without links: the panel version, what was not read, the groups and the criteria;
 - in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, what the
@@ -2295,16 +2359,18 @@ its model the sign-out refuses the record; without its reading or rendering it i
 signed view without a trace.
 
 A section only one application's families hold names that application in its `RecordSection`
-(`application="couple"`, `"pgt"`, `"nipt"`, `"cnipt"`). `build_record_sections` builds
+(`application="couple"`, `"pgt"`, `"nipt"`, `"cnipt"`, `"rare_disease"`). `build_record_sections` builds
 it for those families alone, and sets it null in another family's record. The sign-out check
 compares it where the record or the family's current data holds it (one side alone is a change),
 and skips it where neither does. The signed view renders it only for a record that holds it
-(`SignedCoupleSection`, `PgtAnalysisSection`, `isNiptRecord`, `CniptResults`). A section of data that one of a family's
+(`SignedCoupleSection`, `PgtAnalysisSection`, `isNiptRecord`, `CniptResults`,
+`SignedKnownPathogenicSection`). A section of data that one of a family's
 analyses may hold reads the sign-out's scope (`SignoutScope`, which `build_record_sections` is
 given) for what a sign-out of one analysis freezes of it (*One sign-out per analysis*).
 
 1. **Its builder** in `backend/app/services/signed_record_sections.py`, or in a module of its own
-   beside it (as `signed_record_variants.py`, `signed_record_findings.py`, `signed_record_mito.py`,
+   beside it (as `signed_record_variants.py`, `signed_record_known_pathogenic.py`,
+   `signed_record_findings.py`, `signed_record_mito.py`,
    `signed_record_nipt.py` and `signed_record_cnipt.py`): an async function that reads what the analysis showed the
    analyst and constructs its model (step 2), deterministic (lists sorted, no clock, no random
    order: the sign-out check compares it right after sign-out, through the JSONB round trip).
@@ -2381,6 +2447,14 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 - A marked search says which filters were run and how many variants they returned, never that a
   variant was looked at, nor that the marked searches are all that was searched: an analyst marks by
   hand, and an analysis without a marked search is signed without a question.
+- The check for ClinVar pathogenic variants (`known_pathogenic`) reads small variants alone: no SV,
+  repeat or Paraphase result is a finding of it, and a repeat or a Paraphase result is not read as a
+  second hit. A variant ClinVar holds no classification of, or a conflicting one, is not in it. It
+  names what the callset holds: a variant that was not called, or filtered out before the import, is
+  not known to it. In a gene without a curated mode of inheritance one copy is named.
+- A second hit must be rare among the families CoGA holds, so another family's import can change whether
+  one recessive copy is named. The sign-out check, kept per worker, reads that again only once this
+  family's data or the reference data change.
 - The variant description holds no population frequency or in silico prediction, and the snapshot
   nothing of what is known of the gene (its description, conditions and panels, and the overlap of the
   phenotype with it): a signed version says what its record lacks, and only the live report shows the

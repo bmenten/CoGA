@@ -13,6 +13,7 @@ from pydantic import TypeAdapter
 
 from backend.app.schemas.signed_record import SnapshotGeneCoverage
 from backend.app.schemas.signed_record_base import SnapshotModel
+from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.schemas.signed_record_mito import SnapshotMitochondrial
 from backend.app.services import signed_record_sections
 
@@ -671,6 +672,25 @@ _COUPLE: dict[str, Any] = {
     "set_aside": [],
 }
 
+_KNOWN_PATHOGENIC_VARIANT: dict[str, Any] = {
+    "variant_id": "13-32340300-G-T",
+    "gene": "GENE2",
+    "name": "GENE2 c.300G>T p.(Glu100Ter)",
+    "genes": ["GENE2"],
+    "carriers": [
+        {"sample": "PROBAND", "genotype": "0/1", "depth": 31, "fraction": 0.48, "failed_filters": ["LowQual"]}
+    ],
+    "clinvar": {"classification": "Pathogenic", "stars": 2},
+    "second_hit": {"variants": ["DEL 13:32300000-32390000"], "structural_variants_read": True},
+    "secondary_finding": {
+        "gene": "GENE2",
+        "list_version": "3.3",
+        "variants_to_report": "P and LP (2 variants)",
+        "possible": True,
+    },
+    "reviewed": False,
+}
+
 SNAPSHOT_BODY: dict[str, Any] = {
     "record_format": "coga-signed-record/1",
     "record_statement": STATEMENT,
@@ -1180,6 +1200,30 @@ SNAPSHOT_BODY: dict[str, Any] = {
             },
         ]
     },
+    "known_pathogenic": {
+        "status": "checked",
+        "without_calls": [],
+        "clinvar_release": "2026-11-01",
+        "min_stars": 2,
+        "every_gene": "panel_not_held",
+        "panels_not_held": [
+            {
+                "panel_id": "panel-1",
+                "name": "BeGECS v3",
+                "version": 2,
+                "source": "panelapp",
+                "gene_count": 1400,
+                "external_id": "1234",
+                "external_version": "3.1",
+                "external_version_created": "2026-01-10",
+                "confidence_levels": ["3"],
+                "source_updated_at": "2026-01-10T00:00:00+00:00",
+            }
+        ],
+        "variants": [_KNOWN_PATHOGENIC_VARIANT, {**_KNOWN_PATHOGENIC_VARIANT, "variant_id": "17-7674220-C-T", "reviewed": True}],
+        "left_out": {"fewer_stars": 1, "outside_searches": 0, "recessive_carriers": 2},
+        "secondary_finding_not_known": ["GENE3"],
+    },
     "gene_panels": {
         "applied": [
             {
@@ -1447,6 +1491,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "reasons": ["no_review"],
             "status": "pathogenic",
             "samples": [{"sample": "PROBAND", "status": "pathogenic", "near_boundary": True}],
+            "known_pathogenic": [],
         },
         {
             "kind": "paraphase",
@@ -1455,6 +1500,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "reasons": ["no_review"],
             "status": None,
             "samples": [{"sample": "PROBAND", "status": "review", "near_boundary": False}],
+            "known_pathogenic": [],
         },
         {
             "kind": "small_variant",
@@ -1463,6 +1509,16 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "reasons": ["to_review", "awaiting_validation"],
             "status": None,
             "samples": [],
+            "known_pathogenic": [],
+        },
+        {
+            "kind": "small_variant",
+            "key": "13-32340300-G-T",
+            "gene": "GENE2",
+            "reasons": ["clinvar_pathogenic"],
+            "status": None,
+            "samples": [],
+            "known_pathogenic": [_KNOWN_PATHOGENIC_VARIANT],
         },
     ],
 }
@@ -1643,6 +1699,7 @@ def record_sections() -> dict[str, Any]:
         "variant_descriptions": {"small": [], "structural": []},
         "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
         "marked_searches": {"searches": []},
+        "known_pathogenic": None,
         "gene_panels": {"applied": []},
         "reference_data": {
             "gene_reference": {"genes": [], "sources": [], "not_in_reference": []},
@@ -1782,6 +1839,7 @@ def unreviewed_finding(**overrides: Any) -> dict[str, Any]:
         "reasons": ["no_review"],
         "status": None,
         "samples": samples,
+        "known_pathogenic": [],
         **overrides,
     }
     entry["samples"] = [{"near_boundary": False, **sample} for sample in entry["samples"]]
@@ -1815,6 +1873,7 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
             "marked_searches": {"searches": []},
             "carrier_couple": None,
+            "known_pathogenic": None,
             "pgt_analysis": None,
             "nipt": None,
             "cnipt": None,
@@ -1941,17 +2000,33 @@ NOTHING_REPORTED: dict[str, Any] = {
     "structural_ids": [],
     "pathogenic_small": {},
     "pathogenic_structural": {},
+    "small_reviews": [],
+    "structural_reviews": [],
     "carrier_screen": False,
 }
 
 
-def freeze_no_gene_coverage_or_mtdna(monkeypatch: Any) -> None:
-    """The record's gene coverage and mitochondrial section as a family without a per-gene depth
-    and without mtDNA data has them, for the tests of the other sections, whose sessions answer
-    none of their queries."""
+# The check for ClinVar pathogenic variants of a rare-disease family without small variants.
+NO_SMALL_VARIANTS_TO_CHECK: dict[str, Any] = {
+    "status": "no_small_variants",
+    "without_calls": ["PROBAND"],
+    "clinvar_release": None,
+    "min_stars": 2,
+    "every_gene": "no_marked_search",
+    "panels_not_held": [],
+    "variants": [],
+    "left_out": {"fewer_stars": 0, "outside_searches": 0, "recessive_carriers": 0},
+    "secondary_finding_not_known": [],
+}
+
+
+def freeze_sections_read_elsewhere(monkeypatch: Any) -> None:
+    """The record's gene coverage, mitochondrial section and check for ClinVar pathogenic variants as
+    a family without a per-gene depth, mtDNA data or small variants has them, for the tests of the
+    other sections, whose sessions answer none of their queries."""
 
     def holds_nothing(section: str, model: type[SnapshotModel]) -> Any:
-        empty = built(model, record_sections()[section])
+        empty = built(model, {**record_sections(), "known_pathogenic": NO_SMALL_VARIANTS_TO_CHECK}[section])
 
         async def nothing_delivered(*_args: Any, **_kwargs: Any) -> SnapshotModel:
             return empty
@@ -1963,6 +2038,9 @@ def freeze_no_gene_coverage_or_mtdna(monkeypatch: Any) -> None:
     )
     monkeypatch.setattr(
         signed_record_sections, "mitochondrial_results", holds_nothing("mitochondrial", SnapshotMitochondrial)
+    )
+    monkeypatch.setattr(
+        signed_record_sections, "known_pathogenic_variants", holds_nothing("known_pathogenic", SnapshotKnownPathogenic)
     )
 
 

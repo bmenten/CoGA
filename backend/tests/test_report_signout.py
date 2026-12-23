@@ -83,6 +83,7 @@ from backend.tests._signed_record_fixture import (
     a_patients_family,
     the_labs_request,
     SIGNOUT_FIELDS,
+    SNAPSHOT_BODY,
     built,
     category_qc_check,
     cnipt_section,
@@ -148,6 +149,8 @@ def _record_sections(monkeypatch):
         structural_ids,
         pathogenic_small,
         pathogenic_structural,
+        small_reviews,
+        structural_reviews,
         carrier_screen,
         shared_nipt=None,
         scope=None,
@@ -2733,6 +2736,36 @@ def test_a_change_of_the_familys_data_is_no_change_of_an_analysiss_marked_search
     assert check.section_fingerprint("marked_searches", {"searches": []}) != fingerprint()
 
 
+def test_a_newer_clinvar_release_that_names_the_same_variants_is_no_change_of_the_check() -> None:
+    """The reference-data section says that the release changed; the gene reference and the other
+    families' variants are no part of the analysis either."""
+    held = SNAPSHOT_BODY["known_pathogenic"]
+    [variant, _reviewed] = held["variants"]
+
+    def fingerprints(section: dict[str, Any], entry: dict[str, Any]) -> tuple[str | None, str | None]:
+        finding = unreviewed_finding(kind="small_variant", key=entry["variant_id"], known_pathogenic=[entry])
+        return (
+            check.section_fingerprint("known_pathogenic", {**held, **section, "variants": [entry]}),
+            check.section_fingerprint("unreviewed_findings", [finding]),
+        )
+
+    signed = fingerprints({}, variant)
+    newer = {
+        **variant,
+        "clinvar": {"classification": "Likely_pathogenic", "stars": 3},
+        "second_hit": None,
+        "secondary_finding": None,
+    }
+    left_out = {"fewer_stars": 0, "outside_searches": 0, "recessive_carriers": 0}
+    assert fingerprints(
+        {"clinvar_release": "2026-12-21", "left_out": left_out, "secondary_finding_not_known": []}, newer
+    ) == signed
+    # Another variant, another call, a review since, or other genes read are.
+    changed = ({"variant_id": "13-1-A-G"}, {"carriers": []}, {"reviewed": True})
+    assert all(fingerprints({}, {**variant, **change})[0] != signed[0] for change in changed)
+    assert fingerprints({"every_gene": None}, variant)[0] != signed[0]
+
+
 def test_the_sign_out_check_compares_a_folder_change_by_what_changed_not_who_found_it() -> None:
     found_at_sign_out = {**_SOURCE_CHANGED, "detected_at": None, "found_at_sign_out": True}
     found_by_the_watcher = {**_SOURCE_CHANGED, "found_at_sign_out": False}
@@ -3483,6 +3516,7 @@ _UNREVIEWED = [
         "reasons": ["no_review"],
         "status": "premutation",
         "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
+        "known_pathogenic": [],
     },
     {
         "kind": "paraphase",
@@ -3491,6 +3525,7 @@ _UNREVIEWED = [
         "reasons": ["no_review"],
         "status": None,
         "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
+        "known_pathogenic": [],
     },
     {
         "kind": "small_variant",
@@ -3499,6 +3534,7 @@ _UNREVIEWED = [
         "reasons": ["to_review"],
         "status": None,
         "samples": [],
+        "known_pathogenic": [],
     },
 ]
 _UNREVIEWED_REASON = "Both calls are outside the referral question; reviewed with the lab director."
@@ -3938,6 +3974,8 @@ def _with_sections(monkeypatch, **overrides) -> None:
         structural_ids,
         pathogenic_small,
         pathogenic_structural,
+        small_reviews,
+        structural_reviews,
         carrier_screen,
         shared_nipt=None,
         scope=None,
@@ -5322,6 +5360,8 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
         structural_ids,
         pathogenic_small,
         pathogenic_structural,
+        small_reviews,
+        structural_reviews,
         carrier_screen,
         shared_nipt=None,
         scope=None,

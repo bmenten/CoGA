@@ -19,8 +19,8 @@ replaces the analysis's earlier mark; both are on the clinical audit trail, and 
 is read as a review is (``analysis_reviews``): by the analysis it was made in, or, made while the
 family held none, by each.
 
-Which genes an analysis's marked searches cover is read from their filters: ``panel_id`` limits a
-search to the genes of ``inputs.panel`` at its version (``panel_use_audit.panel_version_genes``),
+Which genes an analysis's marked searches cover (``marked_search_genes``) is read from their filters:
+``panel_id`` limits a search to the genes of ``inputs.panel`` at its version (``panel_use_audit.panel_version_genes``),
 ``gene`` to the genes it lists, a location (``chr``, ``start``, ``end``) and ``intervals`` to regions, and
 ``exclude_gene`` and ``exclude_intervals`` leave some out. Every other filter keeps some of the variants
 only, so no mark says that a gene was searched whole.

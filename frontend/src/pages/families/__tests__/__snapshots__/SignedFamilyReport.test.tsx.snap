@@ -1374,6 +1374,63 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       </ul>
     </section>
     <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        ClinVar pathogenic variants
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        Carried by an affected member, or by any member where none is affected. 
+        ClinVar 2026-06-20, from 2 stars, in the genes of the marked searches and on the mtDNA.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            SYNG1 c.100A&gt;G p.(Lys34Glu)
+          </strong>
+           (
+          1-100-A-G
+          ) — 
+          PROBAND 0/1 (48.0% of 31 reads); ClinVar Pathogenic, 2 stars
+          ;
+           
+          <strong>
+            not reviewed
+          </strong>
+        </li>
+        <li>
+          <strong>
+            MT-TL1 m.3243A&gt;G
+          </strong>
+           (
+          M-3243-A-G
+          ) — 
+          PROBAND 0/1 (7.0% of 812 reads, failed strand_bias); ClinVar Pathogenic, 2 stars
+          ;
+           
+          reviewed
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        Not reviewed and not named: 2 with one copy in a recessive gene and no possible second hit, 1 with fewer than 2 stars, 3 outside the marked searches. Not checked, without a small-variant call: SIBLING.
+      </p>
+      <p
+        class="report-paragraph"
+      >
+        Not known whether on the ACMG SF list: 
+        MT-TL1
+        .
+      </p>
+    </section>
+    <section
       aria-label="Other reviewed repeat and Paraphase findings"
       class="surface-card report-signed-checks"
     >

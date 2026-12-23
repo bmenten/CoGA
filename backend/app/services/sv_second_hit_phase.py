@@ -181,7 +181,7 @@ def second_hit_phase(site: SmallVariantSite, sv: SecondHitSv, pedigree: FamilyPe
     if read is not None:
         return read
     # The family can only place two hits that every affected person carries, the variant on one copy.
-    if not all(
+    if not people.affected or not all(
         sv_carriage(record, person) == CARRIER
         and any(sample in calls and classify_genotype(calls[sample].gt) == HET for sample in person)
         for person in people.affected

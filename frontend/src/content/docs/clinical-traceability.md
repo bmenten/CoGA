@@ -145,6 +145,9 @@ What it says, and what it does not:
 - **Only by hand.** CoGA marks nothing by itself, and a sign-out never asks for a marked search, so
   other searches may have been run. A signed version without one says *No search was marked for this
   analysis.*
+- **They choose the genes of a sign-out check.** The sign-out of a rare-disease analysis names the ClinVar
+  pathogenic variants nobody reviewed in the genes of the marked small-variant searches, and in every
+  gene when none is marked (*ClinVar pathogenic variants nobody reviewed*, below).
 
 Marking and removing are on the audit trail, and so is the mark that a new one of the same search
 replaces. The NIPT, PGT, repeat, Paraphase and mtDNA pages and the Variant Explorer mark no search.
@@ -269,6 +272,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   each with the calls it froze;
 - the class 4 and 5 variants that are not on the report;
 - the **searches marked** for the analysis (*Marked searches*, below), as they read at the sign-out;
+- for a rare-disease analysis, the check for **ClinVar pathogenic variants** (below): what was read, each
+  variant it named with whether it was reviewed, and how many it left out;
 - every finding whose review was not finished when the version was signed, with why (*Unfinished
   reviews*, below);
 - for each reported variant, the class its review shows, as the family page shows it (a class word in
@@ -517,7 +522,40 @@ Sign-out stops at each of these, in this order:
 | **Sample QC** | Sample QC failed, or a check that confirms the pedigree or a sample's identity could not run for lack of data: a relationship the pedigree records (parent and child, siblings, a second- or third-degree relative, a relative of unknown degree, two samples recorded as the same individual), a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no relatedness check covers (such as a NIPT parent, or a member whose only recorded relatives are of the third degree or of unknown degree). For a NIPT family, also a failed NIPT quality check: no fetal-fraction estimate, too few expected fetal reads (or a QC gate on the provisional bound QA has not set), fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the scope held more variants than the analysis classifies at once), or NIPT results the record could not read. For a conventional NIPT family, a maternal plasma without a result, a result that rests on provisional bounds, or a record of the conventional NIPT that holds no result (its results could not be read, or no plasma of the analysis holds one). | Acknowledge with a reason (*Sample-integrity QC — acknowledgement required*). |
 | **Incomplete import** | A data import for the family partly failed or stopped part-way, so some of its data is missing or partly written. The pages carry *Import incomplete* (below). | Import what failed again, or acknowledge with a reason (*Incomplete import — acknowledgement required*). |
 | **Package folder changed** | A package folder the family was imported from (one per analysis it was imported for) changed, or is gone, since its import, as the watcher or the sign-out's own check of the folder found. The pages carry *Package folder changed after import* (below). | Import the folder's new delivery with overwrite, or refuse it, or acknowledge with a reason (*Package folder changed after import — acknowledgement required*). A gone folder confirmed as archived needs no reason. |
-| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic) or, in carrier screening, a small variant listed under *At risk* on the **Carrier couple** page; or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result. A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review or assess the target, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). |
+| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic) or, in carrier screening, a small variant listed under *At risk* on the **Carrier couple** page; or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result; or, in a rare-disease analysis, nobody reviewed a small variant ClinVar calls pathogenic, or that could not be checked (*ClinVar pathogenic variants nobody reviewed*, below). A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review or assess the target, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). |
+
+#### ClinVar pathogenic variants nobody reviewed
+
+The sign-out of a rare-disease analysis, the mitochondrial test included, looks up every small variant
+the affected members carry (every member, where none is affected) in CoGA's ClinVar release. Under
+*Unfinished reviews* it names each one that
+
+- ClinVar calls pathogenic or likely pathogenic, with two stars or more. A conflicting classification does
+  not count;
+- lies in the genes of the searches marked for the analysis, or anywhere when none is marked. A variant
+  on the mtDNA always counts. When CoGA no longer holds the genes of a marked panel version, every gene
+  counts, and the dialog says so;
+- nobody gave a classification, a tag or a note.
+
+Each line gives who carries it, with the genotype, the share of the reads, the depth and the filters the
+call failed, and what ClinVar says. No frequency, quality or filter hides one. An affected member without
+a small-variant call is named as not checked. The dialog also says which
+release was read, and how many variants nobody reviewed it does **not** name, and why:
+
+- *with one copy in a recessive gene and no possible second hit*: the gene is known for recessive disease
+  alone. With a second small variant or SV in the gene that could hit the other copy, the variant is named,
+  with that second hit;
+- *with fewer than 2 stars*;
+- *outside the marked searches*.
+
+*Possible secondary finding* means that the gene is on the ACMG SF list. The line gives the list's version
+and which variants it asks to report; CoGA does not judge whether the variant meets that where the
+list asks for truncating variants.
+
+To finish one, open it, then classify it, tag it (*Excluded* when it plays no part) or add a note. *The
+small variants could not be checked for ClinVar pathogenic ones* means that the check failed or that CoGA
+holds no ClinVar release for the assembly: it does not mean that there are none. The check reads small
+variants only: no SV, repeat or Paraphase finding is in it.
 
 An acknowledgement and its reason are frozen into the signed version and written to the audit trail.
 So "signed out over a known problem, and why" is part of the permanent record. So is your confirmation
@@ -762,6 +800,8 @@ It shows what the record holds (section 4):
 - the class 4 and 5 variants that were not on the report (*Class 4 and 5 variants not on the report*);
 - the searches that were marked for the analysis (*Marked searches*), each with its filters, what it
   returned and what it read, or *No search was marked for this analysis.*;
+- in a rare-disease analysis, the check for *ClinVar pathogenic variants*: the release, the stars and the
+  genes it read, each variant it named and whether it was reviewed, and how many it left out and why;
 - the repeat loci and Paraphase regions tagged **Report** (*Reported repeat expansions and Paraphase
   findings*), and, with the checks, the *Findings whose review was not finished*;
 - as each variant's class, the class its review showed when the version was signed, *Not classified*
