@@ -10,6 +10,9 @@ Package import | A superuser or an administrator checks, corrects and approves t
   existing family, by a package import with *Overwrite* too. So is editing an existing family's members
   or structure. HPO terms are added, changed and removed by the analysts of the family's project (role
   analyst or higher), by superusers and by administrators.
+- In the family builder, a member whose *Carrier* box is not ticked is recorded as *carrier unknown*. If the
+  family's variant was looked for in them and not found, an administrator records *not a carrier* under
+  **Edit members** on the family page or in the indication's statuses: an embryo call may rest on it.
 - For a **monogenic NIPT** case, tick *Monogenic NIPT (cfDNA from maternal plasma)* in the family builder
   and give the **Pregnancy ID**: see [Monogenic NIPT](#monogenic-nipt). A family may hold several
   pregnancies of one woman, each pregnancy's NIPT an analysis of its own.
