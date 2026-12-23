@@ -73,6 +73,7 @@ version also holds what the analysis looked at:
   count beside a count QA's correction changed, and each locus's correction;
 - what each coverage track held (read depth, a log2 ratio or unknown), and whether an upload or a
   package loaded it;
+- which genes of the panels applied each member was not, or only partly, read deep enough in;
 - in a PGT family, each embryo's call at the region of interest as the family page shows it, with its
   phasing QC and that QC's verdict against the thresholds;
 - in a monogenic NIPT family, the NIPT results of the pregnancy signed out (the NIPT report uses this
@@ -211,6 +212,8 @@ was signed:
   corrected count with TRGT's own in brackets, *18 (TRGT 19)*; each locus's correction as QA had
   recorded it; and what each count rests on, *Alleles*) and Paraphase results;
 - the coverage tracks (*Coverage tracks*: what each held, and from which file);
+- the genes of the panels applied that were partly or not assessed, per member, with the depths they
+  were judged by (*Gene coverage*);
 - the reference-data releases and the checks at sign-out.
 
 It says what the record does not hold — the population frequencies and predictions, the gene and

@@ -74,7 +74,9 @@ _VERDICT_RANK: dict[QcVerdict, int] = {"skip": 0, "pass": 1, "warn": 2, "fail": 
 #: bounds are the monogenic NIPT's QC gate (``nipt_qc_gate``), read from ``nipt_monogenic``.
 #: ``segment_calls`` bounds are the rule that makes WisecondorX's and QDNAseq's segments gain and
 #: loss calls (``segment_calls``), read per analysis like the sequencing-QC cut-offs.
-MetricSource = Literal["sequencing_qc", "mtdna", "cnipt", "mnipt", "segment_calls"]
+#: ``gene_coverage`` bounds say which genes a sample was read deep enough in (``gene_depth``), read
+#: per analysis too.
+MetricSource = Literal["sequencing_qc", "mtdna", "cnipt", "mnipt", "segment_calls", "gene_coverage"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -413,6 +415,17 @@ QC_METRICS: tuple[QcMetric, ...] = (
         "A WisecondorX or QDNAseq segment shorter than the error bound is not called. Its warning "
         "bound is not read. A change applies to the imports after it. Provisional: error 10.",
         source="segment_calls",
+        sign="not_negative",
+    ),
+    _metric(
+        "gene_coverage.region_depth",
+        "Gene coverage: depth of an assessed gene",
+        "x",
+        "lower_is_worse",
+        "The mean depth a region over a gene's exons must reach. Every region at or above the "
+        "warning bound: the gene is assessed. None at or above the error bound: it is not "
+        "assessed. Anything between: partly. Provisional: warning 20, error 10.",
+        source="gene_coverage",
         sign="not_negative",
     ),
 )

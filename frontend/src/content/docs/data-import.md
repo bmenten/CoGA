@@ -317,6 +317,11 @@ its targets: the mean depth of its nuclear targets (*On-target mean depth*), and
 genome-wide depth, well below 1x, is not read, so a whole-genome depth cut-off never judges it. Its
 cut-offs are those of the profile **Long-read adaptive sampling**.
 
+mosdepth's depth per region (`PROBAND.regions.bed.gz`: the windows of a whole-genome run, the targets of
+a targeted one) gives each gene's depth, for the **Gene coverage** page. It needs the gene reference of the
+family's assembly: without one the rest of the QC is imported, and the import says that the depth per
+gene was not read. Load the genes and import the package again.
+
 CoGA links the pipeline's own QC report of each sample before a MultiQC or NanoPlot report. mitorsaw writes
 one allele per mitochondrial haplotype (`1|1|1|1`, `0|0|1|0`): the filters read a call whose alleles are all
 the variant's as homozygous, while the mtDNA workspace reads the heteroplasmy from the call's `VAF`.

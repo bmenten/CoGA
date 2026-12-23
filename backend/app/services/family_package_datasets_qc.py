@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Callable
+from ..core.coga_logging import error_text
 from ..schemas import FamilyImportDatasetSummary
 from .family_analysis_types import TARGETED_ANALYSIS_TYPES
 from .upload_safety import read_path_text_bounded
-from .family_package_common import QC_FAMILY_ROLES, _display_path, _resolve_package_path
+from .family_package_common import (
+    QC_FAMILY_ROLES,
+    ImportRefused,
+    _display_path,
+    _resolve_package_path,
+    whole_package_text_handle,
+)
 from .family_package_qc import (
     extract_pipeline_versions,
     parse_ado_adi_text,
@@ -28,6 +36,9 @@ from .family_package_dataset_job import (
     DatasetImportJob,
     _dataset_importer,
 )
+from .gene_depth import GeneExons, RegionDepthFormatError, RegionDepths, region_gene_depths
+from .gene_depth_pg import fetch_gene_exons, replace_sample_gene_depths
+from .variant_upload_files import _in_worker_thread
 
 
 @_dataset_importer("qc")
@@ -37,7 +48,8 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
     The read-level numbers (NanoPlot/NanoStats) and per-chromosome depth (mosdepth)
     are parsed at import and stored on the sample, so the workspace shows them without
     re-reading pipeline output; a targeted analysis's depth is read over its targets
-    (``TARGETED_ANALYSIS_TYPES``). The rendered HTML report is recorded by path only --
+    (``TARGETED_ANALYSIS_TYPES``). mosdepth's per-region depth is kept as each gene's
+    (``_import_gene_depths``). The rendered HTML report is recorded by path only --
     it is untrusted pipeline output and is never inlined into the application.
 
     The PGT pipeline (nf-cmgg/copgtm) adds, per sample, a Qualimap summary, a mean
@@ -75,6 +87,12 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
             metrics=metrics,
         )
         sample_results[sample_id] = metrics
+    region_files = _depth_region_files(job)
+    genes = await fetch_gene_exons(session, job.family_context.assembly_id) if region_files else []
+    if genes:
+        for sample_id, path in region_files.items():
+            read = await _import_gene_depths(job, sample_id, path, genes)
+            sample_results[sample_id] = {**sample_results.get(sample_id, {}), "gene_depths": read}
     family_result: dict[str, Any] = {}
     kinship = family_tables.get("kinship")
     if kinship:
@@ -87,14 +105,20 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
             family_uuid=job.family_context.family_uuid,
             pipeline_qc=family_result,
         )
+    unread_depths = (
+        "; the depth per gene was not read: the assembly has no gene reference, load one and import the package again"
+        if region_files and not genes
+        else ""
+    )
     if not sample_results and not family_result:
-        return await _register_only(summary, "Registered only; no QC artefacts were readable")
+        return await _register_only(summary, f"Registered only; no QC artefacts were readable{unread_depths}")
     return summary.model_copy(
         update={
             "status": "imported",
             "message": (
                 "Recorded sequencing QC metrics and report location on each sample"
                 + ("; the pipeline's kinship table on the family" if family_result else "")
+                + unread_depths
             ),
             "summary": {
                 **sample_results,
@@ -103,6 +127,41 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
             },
         }
     )
+
+
+def _depth_region_files(job: DatasetImportJob) -> dict[str, Path]:
+    """The per-region depth file of each family member whose QC names one."""
+    files: dict[str, Path] = {}
+    for sample_id, entry in job.dataset.per_sample.items():
+        path = _resolve_package_path(job.bundle.root, entry.get("depth_regions")) if isinstance(entry, dict) else None
+        if sample_id in job.sample_contexts and path is not None and path.is_file():
+            files[sample_id] = path
+    return files
+
+
+def _read_gene_depths(path: Path, genes: Sequence[GeneExons]) -> RegionDepths:
+    with whole_package_text_handle(path) as handle:
+        return region_gene_depths(handle, genes)
+
+
+async def _import_gene_depths(
+    job: DatasetImportJob, sample_id: str, path: Path, genes: Sequence[GeneExons]
+) -> dict[str, int]:
+    """Keep the sample's depth over each gene's exons, read from mosdepth's per-region file, under
+    the import's analysis. A file that is none is refused, named by its path in the package."""
+    try:
+        depths = await _in_worker_thread(_read_gene_depths, path, genes)
+    except RegionDepthFormatError as exc:
+        file = _display_path(job.bundle.root, path)
+        raise ImportRefused(f"The per-region depth of {sample_id} ({file}): {error_text(exc)}") from exc
+    await replace_sample_gene_depths(
+        job.session,
+        sample_context=job.sample_contexts[sample_id],
+        analysis=job.analysis,
+        filename=path.name,
+        depths=depths,
+    )
+    return {"genes": len(depths.genes), "region_length": depths.region_length}
 
 
 def _sample_qc_metrics(root: Path, sample_id: str, entry: dict[str, Any], *, over_targets: bool) -> dict[str, Any]:

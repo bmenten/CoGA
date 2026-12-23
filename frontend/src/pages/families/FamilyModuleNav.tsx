@@ -14,6 +14,7 @@ export type FamilyModuleKey =
   | 'mitochondrial-dna'
   | 'nipt'
   | 'cnipt'
+  | 'gene-coverage'
   | 'variant-summary';
 
 /**
@@ -35,7 +36,7 @@ const FamilyModuleNav: React.FC<{
   /** The page this is: its link is marked; a page outside the row (the report) marks none. */
   current?: string;
   /** A page's views of the genome (Genome, Circos), after the analyses of the family's own
-   *  calls (mtDNA analysis last), before the NIPT and the variant summary. */
+   *  calls and coverage (Gene coverage last), before the NIPT and the variant summary. */
   views?: React.ReactNode;
 }> = ({ familyId, projectId, presence, isMonogenicNipt, isConventionalNipt = false, current, views }) => {
   // The analysis the page reads, of a family with several (the URL's `analysis`): kept on the
@@ -94,6 +95,13 @@ const FamilyModuleNav: React.FC<{
       available: presence.hasMitoDna,
       withProject: true,
       withAnalysis: false,
+    },
+    {
+      key: 'gene-coverage',
+      label: 'Gene coverage',
+      available: presence.hasGeneCoverage,
+      withProject: true,
+      withAnalysis: true,
     },
     {
       key: 'nipt',

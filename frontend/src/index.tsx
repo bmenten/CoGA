@@ -62,6 +62,9 @@ const FamilyRepeatExpansionsPage = lazyPage(
 const FamilyParaphasePage = lazyPage(
   () => import('./pages/families/FamilyParaphasePage')
 );
+const FamilyGeneCoveragePage = lazyPage(
+  () => import('./pages/families/FamilyGeneCoveragePage')
+);
 const FamilyMitoDNAAnalysisPage = lazyPage(
   () => import('./pages/families/FamilyMitoDNAAnalysisPage')
 );
@@ -226,6 +229,10 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
               <Route
                 path="/families/:familyId/paraphase"
                 element={routeElement(<FamilyParaphasePage />)}
+              />
+              <Route
+                path="/families/:familyId/gene-coverage"
+                element={routeElement(<FamilyGeneCoveragePage />)}
               />
               <Route
                 path="/families/:familyId/mitochondrial-dna"

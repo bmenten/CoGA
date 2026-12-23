@@ -436,6 +436,11 @@ pull request updates this list only when it adds clinical behaviour that no area
   - Per-sample and per-source rewrites and deletes that keep every other call; calls from two
     callsets or sources both kept.
   - Concurrent review saves refused when stale.
+- **Coverage of the panels' genes**
+  - Each gene's status per member (assessed, partly, not assessed) from the per-region depth of a
+    whole-genome and of a targeted run, at the lab's or the provisional limits, against the depth
+    per base of the same alignments; the order that puts a couple's genes with a pathogenic variant
+    in one partner and an incomplete reading in the other first; the reading frozen at sign-out.
 - **Review of repeat expansions and Paraphase findings**
   - One review per family and assembly per repeat locus and Paraphase region, with tags, a
     note and a classification on the type's own scale, beside the unchanged automatic status.

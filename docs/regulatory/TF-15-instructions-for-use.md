@@ -82,6 +82,9 @@ an ISO 15189-accredited laboratory.
 *Report traceability & sign-out*, `/docs/reference/clinical-traceability`):
 
 - Review the Sample QC (§3 item 7).
+- Where the package delivered a depth per gene, read *Gene coverage*: a negative result in a gene
+  that was partly or not assessed does not rule a variant out there. The depths are means per region,
+  so a drop within a region does not show. Until the laboratory sets the limits, they are provisional.
 - Deal with each warning the sign-out shows. It holds the sign-out until you acknowledge it with
   a reason, which the signed record keeps: evidence drift; a failed or unverifiable Sample QC
   (for monogenic NIPT, also a failed quality check; for the conventional NIPT, a maternal plasma

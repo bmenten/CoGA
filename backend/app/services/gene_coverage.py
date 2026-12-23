@@ -1,0 +1,281 @@
+"""Which genes of an analysis's panels each member was read deep enough in: the *Gene coverage*
+page, and what a sign-out freezes of it (REQ-QC-008).
+
+The genes are those of one gene panel, or of every panel version the analysis applied
+(``panel_use_audit``), which are the ones the record holds. Each is read per member by
+``gene_depth.coverage_status`` from the depth its package's QC delivered. A negative result in a gene
+that is not fully assessed does not rule a variant out there: the page puts first the genes in
+which a member carries a (likely) pathogenic small variant while a member, the same one or a partner,
+is not fully assessed, then the least assessed ones. It names the genes Paraphase or the repeat
+caller reads too, whose result a depth does not judge.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from fastapi import HTTPException
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..schemas.gene_coverage import (
+    FamilyGeneCoverageOut,
+    GeneCoverageCellOut,
+    GeneCoverageGeneOut,
+    GeneCoverageLimitsOut,
+    GeneCoverageSampleOut,
+    GeneMethod,
+)
+from ..schemas.signed_record import (
+    SnapshotGeneCoverage,
+    SnapshotGeneCoverageGene,
+    SnapshotGeneCoverageLimits,
+    SnapshotGeneCoverageSample,
+)
+from .access_control import CurrentUser
+from .acmg_points import CLASS_LABELS
+from .analysis_reviews import read_scoped_reviews
+from .analysis_scope import AnalysisScope
+from .clickhouse_family_small_reads import _fetch_small_variant_rows
+from .clickhouse_variant_records import CLINVAR_OVERRIDE_TERMS, _annotation_gene
+from .clinvar_coga import clinvar_coga_read
+from .family_metadata_context import FamilyMetadataContext
+from .family_variant_filters import SmallVariantQueryFilters
+from .gene_depth import GeneCoverageLimits, GeneCoverageStatus, GeneDepth, coverage_status
+from .gene_depth_pg import SampleGeneDepths, family_gene_depths, resolve_gene_coverage_limits
+from .genotypes import genotype_has_alt
+from .panel_use_audit import applied_gene_panels, panel_version_genes, record_family_panel_use, stored_panel
+from .paraphase_pg import load_paraphase_medical_regions
+from .review_pg_utils import review_class_label
+from .signout_scope import WHOLE_FAMILY, SignoutScope
+from .stored_values import iso_or_text
+from .variant_query_common import _select_primary_annotation
+
+_PATHOGENIC_CLASSES = frozenset({CLASS_LABELS["acmg_class_5"], CLASS_LABELS["acmg_class_4"]})
+_WORST_FIRST: Mapping[GeneCoverageStatus, int] = {"not_assessed": 0, "partly": 1, "assessed": 2}
+
+
+@dataclass(frozen=True, slots=True)
+class _PanelGenes:
+    """The genes read, each by its symbol, with the panel versions they are of and those CoGA no
+    longer holds the genes of."""
+
+    genes: list[str]
+    panels: list[str]
+    missing: list[str]
+
+
+@dataclass(frozen=True, slots=True)
+class _Coverage:
+    limits: GeneCoverageLimits
+    samples: list[SampleGeneDepths]
+    without_depth: list[str]
+
+    def status(self, sample: SampleGeneDepths, gene: str) -> GeneCoverageStatus:
+        return coverage_status(sample.genes.get(gene.upper()), self.limits)
+
+
+async def _panel_genes(session: AsyncSession, panels: Iterable[Mapping[str, Any]]) -> _PanelGenes:
+    """The genes of ``panels``, panel versions as ``panel_use_audit`` names them: each gene once,
+    whatever the case a panel writes it in."""
+    labels = {(panel["panel_id"], panel["version"]): f"{panel['name']} version {panel['version']}" for panel in panels}
+    held = await panel_version_genes(session, labels)
+    symbols = {symbol.upper(): symbol for genes in held.values() for symbol in sorted(genes.values())}
+    return _PanelGenes(
+        genes=[symbols[gene] for gene in sorted(symbols)],
+        panels=sorted(label for version, label in labels.items() if version in held),
+        missing=sorted(label for version, label in labels.items() if version not in held),
+    )
+
+
+async def _read_coverage(
+    session: AsyncSession, context: FamilyMetadataContext, scope: AnalysisScope | SignoutScope, genes: Iterable[str]
+) -> _Coverage:
+    samples = await family_gene_depths(
+        session, context, analysis=scope.analysis, held=scope.held, genes={gene.upper() for gene in genes}
+    )
+    measured = {sample.sample for sample in samples}
+    return _Coverage(
+        limits=await resolve_gene_coverage_limits(session, family_uuid=context.family_uuid, analysis=scope.analysis),
+        samples=samples,
+        without_depth=sorted(
+            sample for person in context.people.people for sample in person if sample not in measured
+        ),
+    )
+
+
+async def _pathogenic_carriers(session: AsyncSession, context: FamilyMetadataContext) -> dict[str, set[str]]:
+    """By its gene in capitals, the members who carry a small variant that ClinVar or the review the
+    analysis reads calls (likely) pathogenic: the gene of the variant's primary annotation, as the
+    carrier screen reads it."""
+    if not context.assembly_name:
+        return {}
+    clinvar = SmallVariantQueryFilters(page=1, page_size=1, clinvar=list(CLINVAR_OVERRIDE_TERMS))
+    clinvar.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
+    records = await _fetch_small_variant_rows(context, clinvar)
+    reviews = await read_scoped_reviews(
+        session,
+        table="small_variant_reviews",
+        columns="variant_id, classification, tags",
+        family_uuid=context.family_uuid,
+        scope=context.scope,
+    )
+    classified = [
+        review["variant_id"]
+        for review in reviews
+        if review_class_label(review["classification"], review["tags"]) in _PATHOGENIC_CLASSES
+    ]
+    if classified:
+        records += await _fetch_small_variant_rows(
+            context, SmallVariantQueryFilters(page=1, page_size=1), include_variant_ids=classified
+        )
+    carriers: dict[str, set[str]] = defaultdict(set)
+    for record in records:
+        if gene := _annotation_gene(_select_primary_annotation(record.annotations)):
+            carriers[gene.upper()].update(call.sample for call in record.calls if genotype_has_alt(call.gt))
+    return carriers
+
+
+async def _other_methods(session: AsyncSession) -> dict[str, list[GeneMethod]]:
+    """By its symbol in capitals, each gene of a Paraphase region or of a repeat locus."""
+    methods: dict[str, list[GeneMethod]] = defaultdict(list)
+    for gene in {str(gene).upper() for region in load_paraphase_medical_regions() for gene in region["genes"]}:
+        methods[gene].append("paraphase")
+    for gene in (await session.execute(text("SELECT DISTINCT upper(gene) FROM repeat_loci"))).scalars():
+        methods[gene].append("repeats")
+    return methods
+
+
+def _cell(sample: SampleGeneDepths, status: GeneCoverageStatus, depth: GeneDepth | None) -> GeneCoverageCellOut:
+    return GeneCoverageCellOut(
+        sample_id=sample.sample,
+        status=status,
+        mean=depth.mean if depth else None,
+        lowest=depth.lowest if depth else None,
+        measured_percent=depth.measured_percent if depth else 0.0,
+    )
+
+
+def _reading_order(gene: GeneCoverageGeneOut) -> tuple[bool, int, float, str]:
+    """A gene someone carries a pathogenic variant in and someone is not fully assessed in first,
+    then by its least assessed member, its shallowest region and its name."""
+    worst = min(_WORST_FIRST[cell.status] for cell in gene.samples)
+    incomplete = worst < _WORST_FIRST["assessed"]
+    return (
+        not (incomplete and gene.pathogenic_in),
+        worst,
+        min(cell.lowest if cell.lowest is not None else -1.0 for cell in gene.samples),
+        gene.gene,
+    )
+
+
+async def family_gene_coverage(
+    session: AsyncSession,
+    context: FamilyMetadataContext,
+    *,
+    user: CurrentUser,
+    panel_id: str | None,
+    include_assessed: bool,
+    count_only: bool,
+) -> FamilyGeneCoverageOut:
+    """The coverage of the genes of ``panel_id``, whose use is recorded as any search's is, or of
+    every panel the analysis applied: the genes some member is not fully assessed in, and with
+    ``include_assessed`` the others. ``count_only`` names the members with a per-gene depth and reads
+    no gene."""
+    scope = context.scope.require_named()
+    panels: list[dict[str, Any]] = []
+    if panel_id:
+        await record_family_panel_use(session, context=context, panel_id=panel_id, user=user, search="gene_coverage")
+        chosen = await stored_panel(session, panel_id)
+        if chosen is None:
+            raise HTTPException(status_code=404, detail="Panel not found")
+        panels = [chosen]
+    elif not count_only:
+        panels = await applied_gene_panels(session, context.family_uuid)
+    genes = await _panel_genes(session, panels)
+    coverage = await _read_coverage(session, context, scope, genes.genes)
+    counts = {
+        sample.sample: Counter(coverage.status(sample, gene) for gene in genes.genes) for sample in coverage.samples
+    }
+    listed = [
+        gene
+        for gene in genes.genes
+        if coverage.samples
+        and (include_assessed or any(coverage.status(sample, gene) != "assessed" for sample in coverage.samples))
+    ]
+    carriers = await _pathogenic_carriers(session, context) if listed else {}
+    methods = await _other_methods(session) if listed else {}
+    return FamilyGeneCoverageOut(
+        limits=GeneCoverageLimitsOut(**asdict(coverage.limits)),
+        panels=genes.panels,
+        missing_panels=genes.missing,
+        gene_count=len(genes.genes),
+        samples=[
+            GeneCoverageSampleOut(
+                sample_id=sample.sample,
+                file=sample.filename,
+                region_length=sample.region_length,
+                assessed=counts[sample.sample]["assessed"],
+                partly=counts[sample.sample]["partly"],
+                not_assessed=counts[sample.sample]["not_assessed"],
+            )
+            for sample in coverage.samples
+        ],
+        without_depth=coverage.without_depth,
+        genes=sorted(
+            (
+                GeneCoverageGeneOut(
+                    gene=gene,
+                    samples=[
+                        _cell(sample, coverage.status(sample, gene), sample.genes.get(gene.upper()))
+                        for sample in coverage.samples
+                    ],
+                    pathogenic_in=sorted(carriers.get(gene.upper(), ())),
+                    other_methods=methods.get(gene.upper(), []),
+                )
+                for gene in listed
+            ),
+            key=_reading_order,
+        ),
+    )
+
+
+async def gene_coverage_record(
+    session: AsyncSession, context: FamilyMetadataContext, scope: SignoutScope = WHOLE_FAMILY
+) -> SnapshotGeneCoverage:
+    """What a sign-out freezes: the limits and, per member with a per-gene depth, how many genes of
+    the panels the analysis applied were assessed and which were not, or partly, with their depth."""
+    genes = await _panel_genes(session, await applied_gene_panels(session, context.family_uuid))
+    coverage = await _read_coverage(session, context, scope, genes.genes)
+    samples = []
+    for sample in coverage.samples:
+        by_status: dict[GeneCoverageStatus, list[str]] = defaultdict(list)
+        for gene in genes.genes:
+            by_status[coverage.status(sample, gene)].append(gene)
+        samples.append(
+            SnapshotGeneCoverageSample(
+                sample=sample.sample,
+                file=sample.filename,
+                region_length=sample.region_length,
+                loaded_at=iso_or_text(sample.loaded_at),
+                assessed=len(by_status["assessed"]),
+                partly=[
+                    SnapshotGeneCoverageGene(
+                        gene=gene, mean=depth.mean, lowest=depth.lowest, measured_percent=depth.measured_percent
+                    )
+                    for gene in by_status["partly"]
+                    if (depth := sample.genes.get(gene.upper())) is not None
+                ],
+                not_assessed=by_status["not_assessed"],
+            )
+        )
+    return SnapshotGeneCoverage(
+        limits=SnapshotGeneCoverageLimits(**asdict(coverage.limits)),
+        gene_count=len(genes.genes),
+        missing_panels=genes.missing,
+        samples=samples,
+        without_depth=coverage.without_depth,
+    )

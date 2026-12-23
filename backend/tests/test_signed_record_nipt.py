@@ -1381,6 +1381,7 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
         ("repeat_expansion_calls", "repeat_expansions"),
         ("paraphase_results", "paraphase"),
         ("coverage_tracks", "coverage_tracks"),
+        ("gene_coverage_record", "gene_coverage"),
     ):
 
         async def section(*_args, _value=getattr(empty, key), **_kwargs):

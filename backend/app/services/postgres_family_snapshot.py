@@ -42,13 +42,14 @@ from .hpo_service import (
 
 
 # Family-scoped tables the dataset importers write during the import loop. Every one
-# has a `family_id uuid` column and a plain `gen_random_uuid()` PK (not GENERATED
-# ALWAYS), so a `to_jsonb` capture round-trips cleanly back through
+# has a `family_id uuid` column and no GENERATED ALWAYS column (a plain `gen_random_uuid()`
+# PK, or a natural one), so a `to_jsonb` capture round-trips cleanly back through
 # `jsonb_populate_recordset` on restore. These names are a fixed allow-list (never
 # user input), so interpolating them into the SQL below is safe.
 _LOOP_MODIFIED_TABLES: tuple[str, ...] = (
     "repeat_expansions",              # repeats dataset (delete-then-insert per sample)
     "sample_paraphase_results",       # paraphase dataset (delete-then-insert per sample)
+    "sample_gene_depths",             # qc dataset (one row per sample and analysis)
     "sample_interval_track_sources",  # wisecondorx/qdnaseq/apcad/coverage/pcf/haplotype tracks
     "individual_hpo",                 # phenotypes dataset (additive upsert -> snapshot also fixes stale rows)
     "family_annotation_manifest",     # VCF-header provenance and the package's reference (upsert)

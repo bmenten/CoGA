@@ -758,7 +758,12 @@ def test_an_import_clears_only_its_own_analysis_entries_with_the_analysis_bound(
         family_package_qc.clear_analysis_import_records(session, family_uuid="family-uuid", analysis=analysis)  # type: ignore[arg-type]
     )
 
-    (family_sql, family_params), (samples_sql, samples_params), (tracks_sql, tracks_params) = session.statements
+    (
+        (family_sql, family_params),
+        (samples_sql, samples_params),
+        (tracks_sql, tracks_params),
+        (depths_sql, depths_params),
+    ) = session.statements
     # The run parameters of the analysis, on its family; each of its samples' QC and alignment,
     # and the signal tracks that name it.
     assert family_sql.startswith("UPDATE families SET metadata = metadata #- ARRAY['pipeline', CAST(:analysis AS text)]")
@@ -766,9 +771,19 @@ def test_an_import_clears_only_its_own_analysis_entries_with_the_analysis_bound(
     assert "WHERE family_id = CAST(:family_uuid AS uuid)" in samples_sql
     assert "caller.value ->> 'package' IS DISTINCT FROM CAST(:analysis AS text)" in tracks_sql
     assert "WHERE family_id = CAST(:family_uuid AS uuid)" in tracks_sql
+    # And the depth per gene its QC delivered.
+    assert depths_sql == (
+        "DELETE FROM sample_gene_depths WHERE family_id = CAST(:family_uuid AS uuid) AND analysis = :analysis"
+    )
     # The analysis is a bound parameter, never part of the statement.
-    assert family_params == samples_params == tracks_params == {"family_uuid": "family-uuid", "analysis": analysis}
-    assert "DROP TABLE" not in family_sql + samples_sql + tracks_sql
+    assert (
+        family_params
+        == samples_params
+        == tracks_params
+        == depths_params
+        == {"family_uuid": "family-uuid", "analysis": analysis}
+    )
+    assert "DROP TABLE" not in family_sql + samples_sql + tracks_sql + depths_sql
     assert session.committed
 
 

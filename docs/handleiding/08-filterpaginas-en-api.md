@@ -412,6 +412,20 @@ Noch de cut-offs, noch de telling van TRGT tegenover de klinische repeattelling 
 
 **Waar in de code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_catalog.py` en `repeat_count_units.py`; de pagina's `FamilyRepeatExpansionsPage.tsx` en `AdminRepeatLociPage.tsx`.
 
+### Gendekking
+
+Een negatief resultaat zegt alleen iets over een gen dat diep genoeg gelezen is. De pagina *Gene coverage* toont per lid welke genen dat niet waren, van elk genpanel dat de analyse toepaste of van één gekozen panel.
+
+- **De bron.** Bij de import leest CoGA de diepte per regio die mosdepth schreef (`depth_regions`): de vensters van een WGS-run, of de targets van een gerichte run. Per gen bewaart het, over de exonen van zijn belangrijkste transcript, de gemiddelde diepte, de ondiepste en de diepste regio en hoeveel basen gemeten zijn (`gene_depth.py`, tabel `sample_gene_depths`). De regio's zelf bewaart het niet.
+- **Het oordeel.** Een gen is *assessed* als elke base van zijn exonen gemeten is en elke regio de bovengrens haalt, *not assessed* als geen enkele regio de ondergrens haalt of er niets gemeten is, en anders *partly assessed*. Een gen dat de genreferentie niet kent, telt als niet beoordeeld.
+- **De grenzen.** Ze staan in de QC-metriek `gene_coverage.region_depth` (hoofdstuk 15). Zolang QA er geen zette, gelden de voorlopige 20x en 10x, en de pagina noemt ze voorlopig.
+- **De volgorde.** Eerst de genen waarin een lid een (waarschijnlijk) pathogene variant draagt terwijl een lid er niet volledig beoordeeld is: bij een koppel de genen waarin een negatief resultaat van de partner geen zekerheid geeft. Dan de slechtst gelezen genen.
+- **De beperkingen.** Een diepte is een gemiddelde over een regio: een dip erbinnen is niet te zien. De ene X van een man wordt niet gecorrigeerd. De pagina noemt de genen die ook Paraphase of de repeat-caller leest, want over dat resultaat zegt een diepte niets.
+
+De sign-out bevriest dezelfde lezing (`gene_coverage`, hoofdstuk 11), maar houdt niets tegen.
+
+**Waar in de code:** `backend/app/services/gene_depth.py`, `gene_depth_pg.py` en `gene_coverage.py`; de pagina `FamilyGeneCoveragePage.tsx`.
+
 ### Monogene NIPT
 
 Monogene NIPT onderzoekt een zwangerschap op enkelgenaandoeningen via **celvrij DNA (cfDNA)** in het bloed van de moeder, samen met een sample van de vader. Het cfDNA is een mengsel: vooral maternaal DNA met een kleine **foetale fractie**. De foetus wordt nooit zelf gesequenced; zijn genotype volgt uit hoe ver de allelfractie in het cfDNA afwijkt van wat de moeder alleen zou geven. Een familie is een NIPT-familie als ze een monogene NIPT houdt: een analyse van het type `monogenic_nipt` in haar analyses (`families.metadata.analyses`). Een conventionele NIPT van dezelfde zwangerschap kan er naast staan, en ook de NIPT's van andere zwangerschappen van dezelfde vrouw. Het cfDNA-sample is het sample waarvan de assays `nipt_cfdna` bevatten, anders dat van de moeder; de foetus is een lid met de rol `fetus`, zonder eigen data. De invoer is een VCF per sample (het plasma en de vader), elk met een tabel met de dekking per capture-target, of één gecombineerde VCF met een kolom voor de vader en een voor het plasma (hoofdstuk 6).

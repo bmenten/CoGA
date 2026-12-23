@@ -274,6 +274,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   upload or a package import loaded it, and when. Only a read-depth track is read as depth (by the mtDNA
   coverage, and by the NIPT coverage check without a per-target table), so the record says which kind
   of coverage a depth check rested on;
+- the **gene coverage**: how many genes of the gene panels applied each member was read deep enough in,
+  each gene that was partly or not assessed, and the depths it was judged by. A member without a depth
+  per gene is named, and so is a panel whose genes CoGA no longer holds;
 - a sentence that says what the record is (the analytical sign-off, referred to by the EPD);
 - the CoGA software version that produced it.
 
@@ -300,7 +303,7 @@ that analysis's data only:
   is not in the long-read analysis's signed version unless it is reviewed there too, and a variant
   reviewed in both holds its own review in each. A review made while the family held no analysis
   counts in each analysis that has no review of its own of the variant;
-- its members and its coverage tracks;
+- its members, its coverage tracks and its gene coverage;
 - the repeat expansions and the Paraphase results, with their reviews and the *Findings without a
   review* check, when the calls are the analysis's or no other analysis's. Otherwise the signed version
   holds none of them and says so of its analysis (*The short-read WGS had no repeat-expansion
@@ -623,6 +626,8 @@ It shows what the record holds (section 4):
   reason, by whom and when, and *Alleles* gives what each count rests on (*PROBAND 40: 120 bp
   (117–126), 12 reads, purity 98 %*);
 - what each coverage track held (*Coverage tracks*);
+- how deep each member was read over the panels' genes (*Gene coverage*): the genes that were partly
+  assessed, each with its depth, and those that were not;
 - the delivered package the family's data came from and each correction made to it in CoGA before
   its import (*Package intake*): what changed, why, by whom and when, a change to a member's sex or
   parents, which the pipeline used, marked. The family page lists the same corrections (*Corrected at

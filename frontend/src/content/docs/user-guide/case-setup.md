@@ -19,6 +19,7 @@ Package import | A superuser or an administrator checks, corrects and approves t
   - TRGT calls: the repeat page;
   - Paraphase: the paralogue page;
   - mitochondrial calls: the mtDNA analysis;
+  - a depth per region in the package's QC: the gene coverage page;
   - coverage, segments, APCAD and haplotypes: the viewer tracks.
   - Any variant data also switches on the variant summary.
 

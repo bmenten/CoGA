@@ -34,7 +34,6 @@ from datetime import date
 from itertools import batched
 from typing import Any
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
@@ -52,6 +51,7 @@ from .clinvar_release_store import ClinvarStoredAllele, clinvar_allele_where_con
 from .clinvar_review_status import clinvar_stars
 from .gene_metadata_service import list_gene_disease_links
 from .genotypes import genotype_alleles
+from .panel_use_audit import panel_version_genes
 from .signed_analyses import (
     SignedAnalysis,
     classified_variant_reviews,
@@ -203,25 +203,12 @@ async def _panel_genes(
     applied = {
         item.key: [] if isinstance(item.gene_panels, Unavailable) else item.gene_panels.applied for item in signed
     }
-    wanted = sorted({(panel.panel_id, panel.version) for panels in applied.values() for panel in panels})
-    rows = (
-        await session.execute(
-            text(
-                """
-                SELECT v.panel_id::text AS panel_id, v.version, v.genes, v.gene_symbols
-                FROM gene_panel_versions v
-                JOIN unnest(CAST(:panels AS uuid[]), CAST(:versions AS integer[])) AS wanted(panel_id, version)
-                  ON wanted.panel_id = v.panel_id AND wanted.version = v.version
-                """
-            ),
-            {"panels": [panel for panel, _ in wanted], "versions": [version for _, version in wanted]},
-        )
-    ).mappings().all()
+    versions = await panel_version_genes(
+        session, {(panel.panel_id, panel.version) for panels in applied.values() for panel in panels}
+    )
     genes = {
-        (row["panel_id"], row["version"]): frozenset(
-            name.upper() for name in (*row["genes"], *row["gene_symbols"].values())
-        )
-        for row in rows
+        version: frozenset(name.upper() for gene in symbols.items() for name in gene)
+        for version, symbols in versions.items()
     }
     held = {
         key: [genes.get((panel.panel_id, panel.version)) for panel in panels] for key, panels in applied.items()

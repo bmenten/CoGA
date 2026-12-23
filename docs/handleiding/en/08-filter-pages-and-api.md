@@ -412,6 +412,20 @@ Neither the cut-offs nor TRGT's count relative to the clinical repeat count are 
 
 **Where in the code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_catalog.py` and `repeat_count_units.py`; the pages `FamilyRepeatExpansionsPage.tsx` and `AdminRepeatLociPage.tsx`.
 
+### Gene coverage
+
+A negative result only says something about a gene that was read deep enough. The page *Gene coverage* shows per member which genes were not, of every gene panel the analysis applied or of one chosen panel.
+
+- **The source.** At import CoGA reads the depth per region that mosdepth wrote (`depth_regions`): the windows of a WGS run, or the targets of a targeted run. Per gene it keeps, over the exons of its main transcript, the mean depth, the shallowest and the deepest region and how many bases were measured (`gene_depth.py`, table `sample_gene_depths`). It does not keep the regions themselves.
+- **The verdict.** A gene is *assessed* when every base of its exons was measured and every region reaches the upper bound, *not assessed* when no region reaches the lower bound or nothing was measured, and *partly assessed* otherwise. A gene the gene reference does not know counts as not assessed.
+- **The bounds.** They are in the QC metric `gene_coverage.region_depth` (chapter 15). As long as QA has set none, the provisional 20x and 10x apply, and the page calls them provisional.
+- **The order.** First the genes in which a member carries a (likely) pathogenic variant while a member was not fully assessed there: for a couple, the genes in which the partner's negative result gives no certainty. Then the least well read genes.
+- **The limitations.** A depth is a mean over a region: a drop within it does not show. A man's one X is not corrected for. The page names the genes that Paraphase or the repeat caller reads too, because a depth says nothing about that result.
+
+The sign-out freezes the same reading (`gene_coverage`, chapter 11), but holds nothing back.
+
+**Where in the code:** `backend/app/services/gene_depth.py`, `gene_depth_pg.py` and `gene_coverage.py`; the page `FamilyGeneCoveragePage.tsx`.
+
 ### Monogenic NIPT
 
 Monogenic NIPT tests a pregnancy for single-gene disorders through **cell-free DNA (cfDNA)** in the mother's blood, together with a sample from the father. The cfDNA is a mixture: mostly maternal DNA with a small **fetal fraction**. The fetus is never sequenced itself; its genotype follows from how far the allele fraction in the cfDNA deviates from what the mother alone would give. A family is a NIPT family if it holds a monogenic NIPT: an analysis of the type `monogenic_nipt` among its analyses (`families.metadata.analyses`). A conventional NIPT of the same pregnancy can stand beside it, and so can the NIPTs of other pregnancies of the same woman. The cfDNA sample is the sample whose assays contain `nipt_cfdna`, otherwise the mother's; the fetus is a member with the role `fetus`, without data of its own. The input is one VCF per sample (the plasma and the father), each with a table of the coverage per capture target, or one combined VCF with a column for the father and one for the plasma (chapter 6).

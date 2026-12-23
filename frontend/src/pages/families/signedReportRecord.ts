@@ -31,6 +31,7 @@ import type {
   SnapshotCoverageTracks,
   SnapshotDrift,
   SnapshotFindingDrift,
+  SnapshotGeneCoverage,
   SnapshotFindingReviewDrift,
   SnapshotGenePanels,
   SnapshotGeneReference,
@@ -535,6 +536,8 @@ export interface SignedReport {
   paraphase: SignedRecordSection<SnapshotParaphase>;
   /** What each coverage track of the family's samples held. */
   coverageTracks: SignedRecordSection<SnapshotCoverageTracks>;
+  /** How deep each member was read over the genes of the panels the analysis applied. */
+  geneCoverage: SignedRecordSection<SnapshotGeneCoverage>;
   /** The members whose samples the analysis read, each with its tissue. */
   members: SignedRecordSection<SnapshotMembers>;
   /** The delivered package and its corrections at intake. */
@@ -589,6 +592,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   repeatExpansions: recordSection(snapshot.repeat_expansions),
   paraphase: recordSection(snapshot.paraphase),
   coverageTracks: recordSection(snapshot.coverage_tracks),
+  geneCoverage: recordSection(snapshot.gene_coverage),
   members: recordSection(snapshot.members),
   packageIntake: recordSection(snapshot.package_intake),
   pgtAnalysis: applicationSection(snapshot.pgt_analysis),
@@ -662,6 +666,7 @@ const REPORT_SECTION_LABELS: Record<string, string> = {
   repeat_expansions: 'repeat expansions',
   paraphase: 'Paraphase results',
   coverage_tracks: 'coverage tracks',
+  gene_coverage: 'gene coverage',
   package_intake: 'delivered package and its corrections',
   pgt_analysis: 'PGT embryo results',
   nipt: 'NIPT results',

@@ -43,6 +43,7 @@ GENOMIC_DATA_KEYS = {
     "structural_variants",
     "repeat_expansions",
     "paraphase",
+    "gene_depths",
     "coverage",
     "segments",
     "apcad",
@@ -191,6 +192,11 @@ async def _sample_postgres_counts(
             FROM sample_paraphase_results
             WHERE family_id = CAST(:family_uuid AS uuid)
               AND sample_id = CAST(:sample_uuid AS uuid)
+            UNION ALL
+            SELECT 'gene_depths', COUNT(*)::bigint
+            FROM sample_gene_depths
+            WHERE family_id = CAST(:family_uuid AS uuid)
+              AND sample_id = CAST(:sample_uuid AS uuid)
             """
         ),
         {"family_uuid": family_uuid, "sample_uuid": sample_uuid},
@@ -288,7 +294,7 @@ def _impact_scopes(
         scopes.extend(["haplotype-phasing", "shared-haplotype-calculations"])
         stale_scopes.extend(["haplotypes", "phasing"])
         warnings.append("This individual has haplotype track data.")
-    if any(data_counts.get(kind, 0) > 0 for kind in ("coverage", "apcad", "apcad_pcf", "apcad_segregation", "target_coverage")):
+    if any(data_counts.get(kind, 0) > 0 for kind in ("coverage", "apcad", "apcad_pcf", "apcad_segregation", "target_coverage", "gene_depths")):
         scopes.extend(["coverage", "apcad"])
         stale_scopes.extend(["coverage", "apcad"])
         warnings.append("This individual has coverage or APCAD-derived data.")

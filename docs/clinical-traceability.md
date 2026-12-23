@@ -293,7 +293,7 @@ data: 3 samples (F1, M1, P1), 1204 small variants, 3 structural variants, 5 vari
 
 REQ-CARR-003, `services/panel_use_audit.py`. The first time a search of the family's data applies a
 panel version, it writes a `panel_applied` event before it runs. Such searches are the small-variant
-and SV lists and their CSV exports, the NIPT variant list and the NIPT coverage. The event holds the
+and SV lists and their CSV exports, the NIPT variant list, the NIPT coverage and the *Gene coverage* page. The event holds the
 panel's id, name, local version and gene count, and its source's release: for a PanelApp panel,
 PanelApp's panel id, its version of the panel, the date PanelApp gives that version, the confidence
 levels imported and when CoGA imported it; for the Mendeliome, the Monarch release.
@@ -878,6 +878,24 @@ NIPT family's per-target coverage tables are another track type (`target_coverag
 `nipt` (`inputs.target_tables`), as are, without them, the coverage check's notes over these tracks
 (`nipt.coverage_notes`, above).
 
+**`gene_coverage`** (REQ-QC-008; owner decision of 2026-12-22). How deep each member was read over
+the genes of the panel versions the analysis applied (*Gene panels applied*), as the *Gene coverage*
+page reads them (`services/gene_coverage.py`, `services/gene_depth.py`):
+
+- `limits`: the depth from which a gene is assessed and the one below which it is not, each with the
+  QC profile that set it, null for a provisional one;
+- `gene_count`, the genes of those panels, and `missing_panels`, the versions whose genes CoGA no
+  longer holds;
+- per member with a depth per gene (`samples`): the file it was read from, the median length of its
+  regions and its load time, how many genes were `assessed`, each gene that was `partly` with its
+  mean and lowest depth and the measured part of its exons, and the genes that were `not_assessed`;
+- the members without one (`without_depth`).
+
+A gene without a measured region, or not in the gene reference, counts as not assessed. Every
+family's record holds the section: a family whose packages delivered no depth per gene has no
+`samples`, and the signed view says that the record does not tell which genes were read deep enough.
+It is no gate: a gene that was not assessed does not hold the sign-out.
+
 **`package_intake`** (owner decision of 2026-11-10). Per analysis the family was imported for, the
 delivered package that analysis's last package import came from, as its package record names it
 (`families.metadata.package_imports[<analysis>].delivery`), in `deliveries`, in the order of the
@@ -987,6 +1005,7 @@ A sign-out of analysis X freezes and checks:
 | `reported_variants`, `reported_structural_variants`, their evidence drift (`drift`, `structural_drift`) and their descriptions (`variant_descriptions`) | the variants X's reviews report: X's own review of each variant, else the shared one (*Reviews per analysis*); the drift checks the classifications of those reviews. Each small variant's description, genotypes and evidence now are read from X's own callsets (`analysis_scope.py`): a variant another analysis's callset holds too is described from X's |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
+| `gene_coverage` | the depths per gene X's own import recorded, and those of a package that named no analysis, against the limits of X's profile |
 | `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 8) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
 | `sample_qc` | the QC of X's own application (the conventional NIPT runs no check), of X's members (not a member only another analysis's package lists), on genotypes from a callset of X's own: of several of one kind, the one with calls for the most of them |

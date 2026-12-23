@@ -655,6 +655,54 @@ class SnapshotMembers(SnapshotModel):
 # --- The snapshot --------------------------------------------------------------------------
 
 
+# --- Gene coverage ---------------------------------------------------------------------
+
+
+class SnapshotGeneCoverageLimits(SnapshotModel):
+    """The depths (x) the genes were read against, each with the QC profile that set it (null:
+    provisional)."""
+
+    assessed_from: Number
+    not_assessed_below: Number
+    assessed_profile: Optional[str]
+    not_assessed_profile: Optional[str]
+
+
+class SnapshotGeneCoverageGene(SnapshotModel):
+    """A gene partly assessed in a sample: its mean depth over the exons' measured part, the depth
+    of its shallowest region and that part of the exons, in percent."""
+
+    gene: str
+    mean: Number
+    lowest: Number
+    measured_percent: Number
+
+
+class SnapshotGeneCoverageSample(SnapshotModel):
+    """A sample's per-gene depth: its file, the median length of the file's regions over exons, how
+    many genes were assessed, and each that was partly or not."""
+
+    sample: str
+    file: str
+    region_length: int
+    loaded_at: Optional[str]
+    assessed: int
+    partly: List[SnapshotGeneCoverageGene]
+    not_assessed: List[str]
+
+
+class SnapshotGeneCoverage(SnapshotModel):
+    """How deep each sample was read over the genes of the panels the analysis applied. No sample
+    where the analysis's package delivered no per-gene depth; no gene where it applied no panel."""
+
+    limits: SnapshotGeneCoverageLimits
+    gene_count: int
+    # The applied panel versions whose genes CoGA no longer holds, which are not among them.
+    missing_panels: List[str]
+    samples: List[SnapshotGeneCoverageSample]
+    without_depth: List[str]
+
+
 class ReportSnapshotBody(SnapshotModel):
     """What ``build_report_snapshot`` assembles of one of the family's analyses: what the
     record is, its provenance, the reported variants with their reviews, the drift and QC
@@ -686,6 +734,7 @@ class ReportSnapshotBody(SnapshotModel):
     repeat_expansions: Union[Unavailable, SnapshotRepeatExpansions]
     paraphase: Union[Unavailable, SnapshotParaphase]
     coverage_tracks: Union[Unavailable, SnapshotCoverageTracks]
+    gene_coverage: Union[Unavailable, SnapshotGeneCoverage]
     package_intake: Union[Unavailable, SnapshotPackageIntake]
     # One application's section each: null in every other family's record.
     pgt_analysis: Union[Unavailable, PgtAnalysisOut, None]

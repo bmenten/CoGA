@@ -21,7 +21,7 @@ is not applied.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Collection, Mapping
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +45,7 @@ PANEL_SEARCHES: dict[str, str] = {
     "nipt_coverage": "the NIPT coverage",
     "nipt_diagnostic_candidates": "the NIPT diagnostic candidates",
     "tracks": "the genome tracks",
+    "gene_coverage": "the gene coverage",
 }
 
 PANEL_SQL = text(
@@ -60,6 +61,15 @@ PANEL_SQL = text(
            (SELECT count(*) FROM gene_panel_genes g WHERE g.panel_id = gp.id) AS gene_count
     FROM gene_panels gp
     WHERE gp.id = CAST(:panel_id AS uuid)
+    """
+)
+
+_VERSION_GENES_SQL = text(
+    """
+    SELECT v.panel_id::text AS panel_id, v.version, v.genes, v.gene_symbols
+    FROM gene_panel_versions v
+    JOIN unnest(CAST(:panels AS uuid[]), CAST(:versions AS integer[])) AS wanted(panel_id, version)
+      ON wanted.panel_id = v.panel_id AND wanted.version = v.version
     """
 )
 
@@ -124,6 +134,34 @@ def describe_panel(panel: Mapping[str, Any]) -> str:
     return described
 
 
+async def stored_panel(session: AsyncSession, panel_id: str | None) -> dict[str, Any] | None:
+    """The identity (``panel_identity``) of the panel ``panel_id`` as it is now; None for a value that
+    names no panel."""
+    panel_uuid = canonical_uuid(panel_id) if panel_id else None
+    if panel_uuid is None:
+        return None
+    row = (await session.execute(PANEL_SQL, {"panel_id": panel_uuid})).mappings().first()
+    return None if row is None else panel_identity(dict(row))
+
+
+async def panel_version_genes(
+    session: AsyncSession, panels: Collection[tuple[str, int]]
+) -> dict[tuple[str, int], dict[str, str]]:
+    """The genes of each panel version of ``panels`` (panel id, version) CoGA still holds: each
+    gene's symbol by the name the panel holds it under, its Ensembl gene ID or the symbol itself."""
+    wanted = sorted(panels)
+    rows = (
+        await session.execute(
+            _VERSION_GENES_SQL,
+            {"panels": [panel for panel, _ in wanted], "versions": [version for _, version in wanted]},
+        )
+    ).mappings().all()
+    return {
+        (row["panel_id"], row["version"]): {name: row["gene_symbols"].get(name, name) for name in row["genes"]}
+        for row in rows
+    }
+
+
 async def record_family_panel_use(
     session: AsyncSession,
     *,
@@ -137,13 +175,9 @@ async def record_family_panel_use(
 
     A value that names no panel records nothing: the search itself refuses it.
     """
-    panel_uuid = canonical_uuid(panel_id) if panel_id else None
-    if panel_uuid is None:
+    panel = await stored_panel(session, panel_id)
+    if panel is None:
         return
-    row = (await session.execute(PANEL_SQL, {"panel_id": panel_uuid})).mappings().first()
-    if row is None:
-        return
-    panel = panel_identity(dict(row))
     lookup = {
         "family_uuid": context.family_uuid,
         "action": PANEL_APPLIED_ACTION,

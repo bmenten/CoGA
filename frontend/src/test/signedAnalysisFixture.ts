@@ -14,6 +14,7 @@ import type {
   ReportSnapshot,
   SnapshotClassificationDrift,
   SnapshotCoverageTracks,
+  SnapshotGeneCoverage,
   SnapshotGenePanels,
   SnapshotGeneReference,
   SnapshotMembers,
@@ -421,6 +422,28 @@ export const SIGNED_COVERAGE_TRACKS: SnapshotCoverageTracks = {
   ],
 };
 
+// How deep each member was read over the panels' genes (gene_coverage.gene_coverage_record).
+export const SIGNED_GENE_COVERAGE: SnapshotGeneCoverage = {
+  limits: { assessed_from: 20, not_assessed_below: 10, assessed_profile: 'long_read_wgs', not_assessed_profile: null },
+  gene_count: 120,
+  missing_panels: [],
+  samples: [
+    {
+      sample: 'PROBAND',
+      file: 'PROBAND.regions.bed.gz',
+      region_length: 500,
+      loaded_at: '2026-10-01T09:00:00+00:00',
+      assessed: 117,
+      partly: [
+        { gene: 'GENEA', mean: 21.5, lowest: 14, measured_percent: 100 },
+        { gene: 'GENEB', mean: 24, lowest: 22, measured_percent: 80 },
+      ],
+      not_assessed: ['GENEC'],
+    },
+  ],
+  without_depth: ['MOTHER'],
+};
+
 // The members the analysis read (signed_record_sections.analysis_members): the proband sampled in
 // blood and in a muscle biopsy, and her mother, with no tissue recorded.
 export const SIGNED_MEMBERS: SnapshotMembers = {
@@ -462,6 +485,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'repeat_expansions'
   | 'paraphase'
   | 'coverage_tracks'
+  | 'gene_coverage'
   | 'package_intake'
 > = {
   record_statement: SIGNED_STATEMENT,
@@ -472,6 +496,7 @@ export const SIGNED_ANALYSIS: Pick<
   repeat_expansions: SIGNED_REPEAT_EXPANSIONS,
   paraphase: SIGNED_PARAPHASE,
   coverage_tracks: SIGNED_COVERAGE_TRACKS,
+  gene_coverage: SIGNED_GENE_COVERAGE,
   package_intake: { deliveries: [] },
 };
 

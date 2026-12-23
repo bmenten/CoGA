@@ -1574,6 +1574,72 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <h2
         class="report-audit-heading"
       >
+        Gene coverage
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The genes of the panels the analysis applied. 
+        Assessed: all of the gene's exons measured, every region at 20x or more (set in QC profile long_read_wgs). Not assessed: no region at 10x or more (provisional). Anything between is partly assessed: a negative result there, or in a gene that was not assessed, does not rule a variant out.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+          : 
+          117
+           of 
+          120
+           genes assessed. Read from 
+          PROBAND.regions.bed.gz
+          , in regions of about 
+          500
+           bases.
+          <details
+            open=""
+          >
+            <summary>
+              Partly assessed
+               (
+              2
+              )
+            </summary>
+            <p>
+              GENEA (lowest 14x, mean 21.5x), GENEB (lowest 22x, mean 24x, 80% of its exons measured)
+            </p>
+          </details>
+          <details
+            open=""
+          >
+            <summary>
+              Not assessed
+               (
+              1
+              )
+            </summary>
+            <p>
+              GENEC
+            </p>
+          </details>
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        No depth per gene was delivered for 
+        MOTHER
+        .
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
         Package intake
       </h2>
       <p
