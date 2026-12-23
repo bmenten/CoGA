@@ -7955,11 +7955,22 @@
           },
           "title": "Genes",
           "type": "array"
+        },
+        "unanswered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnansweredLociOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "catalogue",
-        "genes"
+        "genes",
+        "unanswered"
       ],
       "title": "SnapshotParaphase",
       "type": "object"
@@ -9325,12 +9336,23 @@
           },
           "title": "Loci",
           "type": "array"
+        },
+        "unanswered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnansweredLociOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "catalogue",
         "count_unit_margin",
-        "loci"
+        "loci",
+        "unanswered"
       ],
       "title": "SnapshotRepeatExpansions",
       "type": "object"
@@ -11599,6 +11621,92 @@
         "depth"
       ],
       "title": "SvParentOut",
+      "type": "object"
+    },
+    "UnansweredLociOut": {
+      "description": "What a family's repeat or Paraphase calls leave unanswered (``services/unanswered_loci``).",
+      "properties": {
+        "loci": {
+          "items": {
+            "$ref": "#/$defs/UnansweredLocusOut"
+          },
+          "title": "Loci",
+          "type": "array"
+        },
+        "weak_evidence_loci": {
+          "items": {
+            "$ref": "#/$defs/UnansweredLocusOut"
+          },
+          "title": "Weak Evidence Loci",
+          "type": "array"
+        },
+        "without_calls": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Without Calls",
+          "type": "array"
+        },
+        "targeted": {
+          "title": "Targeted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "loci",
+        "weak_evidence_loci",
+        "without_calls",
+        "targeted"
+      ],
+      "title": "UnansweredLociOut",
+      "type": "object"
+    },
+    "UnansweredLocusOut": {
+      "description": "A repeat locus or a Paraphase region without an answer in some members with calls.",
+      "properties": {
+        "locus_id": {
+          "title": "Locus Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "genes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Genes",
+          "type": "array"
+        },
+        "disease": {
+          "title": "Disease",
+          "type": "string"
+        },
+        "no_call": {
+          "items": {
+            "type": "string"
+          },
+          "title": "No Call",
+          "type": "array"
+        },
+        "not_in_file": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not In File",
+          "type": "array"
+        }
+      },
+      "required": [
+        "locus_id",
+        "name",
+        "genes",
+        "disease",
+        "no_call",
+        "not_in_file"
+      ],
+      "title": "UnansweredLocusOut",
       "type": "object"
     },
     "Unavailable": {

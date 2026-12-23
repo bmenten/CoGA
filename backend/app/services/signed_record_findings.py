@@ -9,6 +9,9 @@ Every family's record holds both (``signed_record_sections.build_record_sections
 * ``paraphase`` — each Paraphase result of the family's samples, with its status as CoGA
   classifies it at sign-out and the catalogue rule behind it (``paraphase_results``).
 
+Each names the loci or regions of its catalogue that gave no answer, as the table its page reads
+does (``unanswered_loci``).
+
 A review of a locus or a region freezes its entry as these builders make it
 (``finding_review_pg``). The record of one of a family's analyses holds the calls when they are
 that analysis's, by the sources they are stored under (``finding_kinds_held``), and no call
@@ -197,6 +200,7 @@ async def repeat_expansion_calls(
         catalogue=await repeat_catalogue_identity(session),
         count_unit_margin=COUNT_UNIT_MARGIN,
         loci=loci,
+        unanswered=table.unanswered,
     )
 
 
@@ -290,7 +294,9 @@ async def paraphase_results(
             )
         )
     genes.sort(key=lambda entry: entry.gene.lower())
-    return SnapshotParaphase(catalogue=paraphase_catalogue_identity(), genes=genes)
+    return SnapshotParaphase(
+        catalogue=paraphase_catalogue_identity(), genes=genes, unanswered=table.unanswered
+    )
 
 
 # --- Which kinds of finding a record holds the calls of ---------------------------

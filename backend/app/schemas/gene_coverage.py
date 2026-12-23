@@ -45,6 +45,15 @@ class GeneCoverageCellOut(BaseModel):
     measured_percent: float
 
 
+class GeneMethodOut(BaseModel):
+    """What a method that reads the gene too gave: the members of the page with an answer at every
+    locus of the gene, and those without."""
+
+    method: GeneMethod
+    read_in: List[str]
+    no_result_in: List[str]
+
+
 class GeneCoverageGeneOut(BaseModel):
     gene: str
     # One cell per member of ``samples``, in its order.
@@ -52,7 +61,7 @@ class GeneCoverageGeneOut(BaseModel):
     # The members who carry a small variant of the gene that ClinVar or the analysis's own review
     # calls (likely) pathogenic.
     pathogenic_in: List[str]
-    other_methods: List[GeneMethod]
+    other_methods: List[GeneMethodOut]
 
 
 class FamilyGeneCoverageOut(BaseModel):

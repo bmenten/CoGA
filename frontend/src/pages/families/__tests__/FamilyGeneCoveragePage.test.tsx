@@ -49,13 +49,19 @@ const coverage = (overrides: Partial<FamilyGeneCoverageOut> = {}): FamilyGeneCov
   ],
   without_depth: ['FATHER1'],
   genes: [
-    gene('GENEB', { pathogenic_in: ['MOTHER'] }),
+    gene('GENEB', {
+      pathogenic_in: ['MOTHER'],
+      other_methods: [{ method: 'repeats', read_in: [], no_result_in: ['PROBAND', 'MOTHER'] }],
+    }),
     gene('GENEA', {
       samples: [
         { sample_id: 'PROBAND', status: 'not_assessed', mean: null, lowest: null, measured_percent: 0 },
         { sample_id: 'MOTHER', status: 'assessed', mean: 31, lowest: 28, measured_percent: 100 },
       ],
-      other_methods: ['paraphase', 'repeats'],
+      other_methods: [
+        { method: 'paraphase', read_in: ['PROBAND', 'MOTHER'], no_result_in: [] },
+        { method: 'repeats', read_in: ['PROBAND'], no_result_in: ['MOTHER'] },
+      ],
     }),
   ],
   ...overrides,
@@ -105,13 +111,14 @@ describe('FamilyGeneCoveragePage', () => {
         'GENEB',
         'partly assessed lowest 14x, mean 21.5x, 80% of its exons measured',
         'assessed lowest 28x, mean 31x',
-        'MOTHER carries a (likely) pathogenic variant',
+        // The catalogue alone says nothing of an answer: the family has no repeat result here.
+        'MOTHER carries a (likely) pathogenic variantNo repeat result for PROBAND and MOTHER.',
       ],
       [
         'GENEA',
         'not assessed no region measured',
         'assessed lowest 28x, mean 31x',
-        'Also read by Paraphase and the repeat caller',
+        'Also read by Paraphase.Also read by the repeat caller in PROBAND. No repeat result for MOTHER.',
       ],
     ]);
     expect(screen.getByRole('link', { name: 'GENEB' })).toHaveAttribute('href', expect.stringContaining('GENEB'));

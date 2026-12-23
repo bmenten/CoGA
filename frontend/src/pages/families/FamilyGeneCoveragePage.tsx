@@ -14,6 +14,7 @@ import type {
   GeneCoverageCellOut,
   GeneCoverageGeneOut,
   GeneCoverageSampleOut,
+  GeneMethodOut,
 } from '../../lib/apiSchema.generated';
 import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
 import { joinWithAnd } from '../../lib/format';
@@ -34,9 +35,20 @@ const STATUS_CHIP: Record<GeneCoverageCellOut['status'], string> = {
   not_assessed: 'table-chip table-chip--critical',
 };
 
-const METHOD_LABELS: Record<GeneCoverageGeneOut['other_methods'][number], string> = {
-  paraphase: 'Paraphase',
-  repeats: 'the repeat caller',
+const METHOD_LABELS: Record<GeneMethodOut['method'], { reader: string; result: string }> = {
+  paraphase: { reader: 'Paraphase', result: 'Paraphase' },
+  repeats: { reader: 'the repeat caller', result: 'repeat' },
+};
+
+// In whom the other method gave an answer at the gene, and in whom not: "Also read by Paraphase in
+// PROBAND. No Paraphase result for MOTHER." Every member's answer needs no names.
+const methodWords = ({ method, read_in: readIn, no_result_in: noResultIn }: GeneMethodOut): string => {
+  const { reader, result } = METHOD_LABELS[method];
+  if (!noResultIn.length) return `Also read by ${reader}.`;
+  return [
+    ...(readIn.length ? [`Also read by ${reader} in ${joinWithAnd(readIn)}.`] : []),
+    `No ${result} result for ${joinWithAnd(noResultIn)}.`,
+  ].join(' ');
 };
 
 const CoverageTable: React.FC<{
@@ -81,11 +93,11 @@ const CoverageTable: React.FC<{
                         {gene.pathogenic_in.length === 1 ? 'ies' : 'y'} a (likely) pathogenic variant
                       </p>
                     ) : null}
-                    {gene.other_methods.length ? (
-                      <p className="table-subtle">
-                        Also read by {joinWithAnd(gene.other_methods.map((method) => METHOD_LABELS[method]))}
+                    {gene.other_methods.map((other) => (
+                      <p key={other.method} className="table-subtle">
+                        {methodWords(other)}
                       </p>
-                    ) : null}
+                    ))}
                   </td>
                 </tr>
               );

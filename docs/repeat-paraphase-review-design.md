@@ -18,8 +18,8 @@ De calls zelf:
 | --- | --- | --- |
 | Opslag | `repeat_expansions`: één rij per sample per locus; een herimport vervangt de rijen (nieuwe `id`) | `sample_paraphase_results`: één rij per sample per gen (`UNIQUE (sample_id, gene_symbol)`) |
 | Status | automatisch, live herberekend tegen de catalogus `repeat_loci` (normal, intermediate, premutation, pathogenic, review, not_assessed, unknown) | automatisch uit de catalogus van medische regio's (pathogenic, carrier, normal, review, no_call) |
-| Ondertekend record | sectie `repeat_expansions`: **elke** call met status, drempels, catalogus, near-boundary-waarschuwing en de telcorrectie van QA (`repeat_locus_count_units`) | sectie `paraphase`: **elk** resultaat met status en de catalogusregel |
-| Eisen | REQ-DIAG-004 (C, geen risico) | REQ-DIAG-005 (C, geen risico) |
+| Ondertekend record | sectie `repeat_expansions`: **elke** call met status, drempels, catalogus, near-boundary-waarschuwing en de telcorrectie van QA (`repeat_locus_count_units`), en de loci zonder antwoord | sectie `paraphase`: **elk** resultaat met status en de catalogusregel, en de regio's zonder antwoord |
+| Eisen | REQ-DIAG-004 (C, H1, H2) | REQ-DIAG-005 (C, H1) |
 
 ## 2. Beslissingen van de eigenaar (2026-10-28)
 

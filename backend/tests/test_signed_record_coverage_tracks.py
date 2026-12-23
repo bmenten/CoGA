@@ -365,7 +365,7 @@ def test_the_section_is_read_by_bound_values_and_is_deterministic() -> None:
 
 def test_every_family_holds_the_coverage_tracks(monkeypatch) -> None:
     async def _empty(session, *, context):
-        return types.SimpleNamespace(loci=[], genes=[])
+        return types.SimpleNamespace(loci=[], genes=[], unanswered=None)
 
     monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _empty)
     monkeypatch.setattr(srf, "get_family_paraphase_table_response", _empty)
@@ -383,7 +383,7 @@ def test_coverage_tracks_that_cannot_be_read_are_frozen_as_unavailable_and_named
         raise RuntimeError("SELECT ... WHERE sample = 'S1-secret'")
 
     async def _empty(session, *, context):
-        return types.SimpleNamespace(loci=[], genes=[])
+        return types.SimpleNamespace(loci=[], genes=[], unanswered=None)
 
     monkeypatch.setattr(srs, "coverage_tracks", _fails)
     monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _empty)

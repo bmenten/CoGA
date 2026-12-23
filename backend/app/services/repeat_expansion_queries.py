@@ -22,7 +22,8 @@ from .data_scope import chromosome_aliases
 from .family_metadata_context import FamilyMetadataContext
 from .repeat_count_units import known_count_unit_difference
 from .repeat_expansion_classifier import _classified_call, summarize_repeat_status
-from .stored_values import int_or_none as _as_int
+from .stored_values import int_or_none as _as_int, list_or_empty
+from .unanswered_loci import CatalogueLocus, MemberCall, unanswered_loci
 
 # The catalogue row that classifies a stored call, and what the call reads against it: the
 # family table and the genome track read a call alike, its thresholds and ranges from that row
@@ -142,6 +143,36 @@ _CALL_CATALOGUE_JOINS = """            -- The STRchive loci the call's names rea
                 LIMIT 1
             ) AS catalog ON TRUE
             LEFT JOIN repeat_locus_count_units AS units ON units.locus_id = catalog.locus_id"""
+
+
+# STRchive's levels of evidence that a locus causes its disease at which a locus without an answer
+# is named; one of another level (limited, provisional, disputed, refuted) is counted
+# (the owner's decision).
+NAMED_EVIDENCE = frozenset({"Definitive", "Strong", "Moderate"})
+# Each tract of a gene with several (ARX, HOXA13) is a locus. A built-in row is no locus of its
+# own: it names the STRchive locus it is of (``strchive_id``).
+_STRCHIVE_LOCI_SQL = text(
+    """
+    SELECT locus_id, gene, disease, metadata -> 'evidence' AS evidence
+    FROM repeat_loci
+    WHERE metadata ->> 'source' = 'STRchive'
+    """
+)
+
+
+async def repeat_catalogue_loci(session: AsyncSession) -> list[CatalogueLocus]:
+    """The STRchive loci a family's repeat calls should answer."""
+    rows = (await session.execute(_STRCHIVE_LOCI_SQL)).mappings().all()
+    return [
+        CatalogueLocus(
+            locus_id=row["locus_id"],
+            name=row["gene"],
+            genes=(row["gene"],),
+            disease=row["disease"],
+            weak_evidence=NAMED_EVIDENCE.isdisjoint(list_or_empty(row.get("evidence"))),
+        )
+        for row in rows
+    ]
 
 
 async def get_family_repeat_expansion_table_response(
@@ -269,7 +300,19 @@ async def get_family_repeat_expansion_table_response(
         for row in context.sample_rows
     ]
     return FamilyRepeatExpansionTableOut(
-        samples=samples, loci=ordered_rows, loci_count=len(ordered_rows)
+        samples=samples,
+        loci=ordered_rows,
+        loci_count=len(ordered_rows),
+        unanswered=unanswered_loci(
+            context,
+            await repeat_catalogue_loci(session),
+            (
+                MemberCall(sample, row.strchive_id, answers=call.status != "unknown")
+                for row in ordered_rows
+                for sample, call in row.calls.items()
+            ),
+            stored_as=("repeats", "trgt"),
+        ),
     )
 
 

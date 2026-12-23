@@ -1067,8 +1067,36 @@ SNAPSHOT_BODY: dict[str, Any] = {
         "catalogue": {"loci": 60, "sources": ["STRchive"], "digest": "k" * 64},
         "count_unit_margin": 5,
         "loci": [_REPEAT_LOCUS],
+        "unanswered": {
+            "loci": [
+                {
+                    "locus_id": "FXS_FMR1",
+                    "name": "FMR1",
+                    "genes": ["FMR1"],
+                    "disease": "Fragile X syndrome",
+                    "no_call": ["PROBAND"],
+                    "not_in_file": ["MOTHER"],
+                }
+            ],
+            "weak_evidence_loci": [
+                {
+                    "locus_id": "TOF_TBX1",
+                    "name": "TBX1",
+                    "genes": ["TBX1"],
+                    "disease": "Tetralogy of Fallot",
+                    "no_call": [],
+                    "not_in_file": ["MOTHER", "PROBAND"],
+                }
+            ],
+            "without_calls": ["FATHER1"],
+            "targeted": False,
+        },
     },
-    "paraphase": {"catalogue": {"regions": 12, "digest": "l" * 64}, "genes": [_PARAPHASE_GENE]},
+    "paraphase": {
+        "catalogue": {"regions": 12, "digest": "l" * 64},
+        "genes": [_PARAPHASE_GENE],
+        "unanswered": {"loci": [], "weak_evidence_loci": [], "without_calls": [], "targeted": True},
+    },
     "mitochondrial": {
         "samples": [
             {
@@ -1457,8 +1485,9 @@ def record_sections() -> dict[str, Any]:
             "catalogue": {"loci": 0, "sources": [], "digest": "0" * 64},
             "count_unit_margin": 5,
             "loci": [],
+            "unanswered": None,
         },
-        "paraphase": {"catalogue": {"regions": 0, "digest": "0" * 64}, "genes": []},
+        "paraphase": {"catalogue": {"regions": 0, "digest": "0" * 64}, "genes": [], "unanswered": None},
         "mitochondrial": {
             "samples": [],
             "limits": {},

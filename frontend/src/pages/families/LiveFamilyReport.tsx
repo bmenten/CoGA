@@ -40,6 +40,7 @@ import { reportViewSearch } from './reportViews';
 import ReviewedVariantChanges from './ReviewedVariantChanges';
 import SignoutHandover from './SignoutHandover';
 import type { FamilyMember } from './smallVariantTypes';
+import UnansweredLoci from './UnansweredLoci';
 import { useClinicalAuditTrail } from './useClinicalAuditTrail';
 import { useLiveReportSignOut } from './useLiveReportSignOut';
 import { useReportedFindings } from './useReportedFindings';
@@ -466,7 +467,14 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
       <ReportedFindings
         findings={reportedFindings.findings}
         unavailable={reportedFindings.failedParts.map((part) => part.name)}
-      />
+      >
+        {reportedFindings.repeatTable ? (
+          <UnansweredLoci kind="repeat" unanswered={reportedFindings.repeatTable.unanswered ?? null} />
+        ) : null}
+        {reportedFindings.paraphaseTable ? (
+          <UnansweredLoci kind="paraphase" unanswered={reportedFindings.paraphaseTable.unanswered ?? null} />
+        ) : null}
+      </ReportedFindings>
 
       <ReportAuditTrail readOnly={readOnly} {...audit} />
 

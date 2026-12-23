@@ -1591,6 +1591,95 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
            Alleles: MOTHER 30: 90 bp (87–96), 20 reads, purity 98 %; 53: 159 bp (156–165), 18 reads, purity 98 %.
         </li>
       </ul>
+      <div
+        aria-label="repeat loci without an answer"
+        class="space-y-1"
+        role="group"
+      >
+        <p
+          class="report-paragraph"
+        >
+          <strong>
+            No answer at 
+            4
+             
+            repeat loci
+            .
+          </strong>
+           
+          This is not a normal result.
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            PROBAND: not in the file under a name CoGA knows
+             —
+             
+            <strong>
+              FMR1
+            </strong>
+             (
+            Fragile X syndrome
+            )
+          </li>
+          <li>
+            PROBAND: no call; MOTHER: not in the file under a name CoGA knows
+             —
+             
+            <strong>
+              FXN
+            </strong>
+             (
+            Friedreich ataxia
+            )
+          </li>
+          <li>
+            MOTHER: not in the file under a name CoGA knows
+             —
+             
+            <strong>
+              HTT
+            </strong>
+             (
+            Huntington disease
+            )
+          </li>
+        </ul>
+        <details
+          class="report-paragraph"
+        >
+          <summary>
+            1
+             with less than moderate evidence that they cause disease
+          </summary>
+          <ul
+            class="report-signed-list"
+          >
+            <li>
+              MOTHER and PROBAND: not in the file under a name CoGA knows
+               —
+               
+              <strong>
+                TBX1
+              </strong>
+               (
+              Tetralogy of Fallot
+              )
+            </li>
+          </ul>
+        </details>
+        <p
+          class="report-paragraph"
+        >
+          PROBAND_M
+           
+          has
+           no 
+          repeat calls
+          .
+        </p>
+      </div>
     </section>
     <section
       class="surface-card report-signed-checks"
@@ -1642,6 +1731,51 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           PROBAND: Review (Total CN 4), alleles WT / deletion_P31L,G111Vfs
         </li>
       </ul>
+      <div
+        aria-label="Paraphase regions without an answer"
+        class="space-y-1"
+        role="group"
+      >
+        <p
+          class="report-paragraph"
+        >
+          <strong>
+            No answer at 
+            1
+             
+            Paraphase region
+            .
+          </strong>
+           
+          This is not a normal result.
+           This assay reads only its target regions deeply, so a locus outside them can have no call.
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            PROBAND: not in the file under a name CoGA knows
+             —
+             
+            <strong>
+              STRC
+            </strong>
+             (
+            Autosomal recessive hearing loss 16
+            )
+          </li>
+        </ul>
+        <p
+          class="report-paragraph"
+        >
+          MOTHER and PROBAND_M
+           
+          have
+           no 
+          Paraphase results
+          .
+        </p>
+      </div>
     </section>
     <section
       class="surface-card report-signed-checks"

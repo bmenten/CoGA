@@ -181,6 +181,46 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
   // warning; QA's count corrections (CLIN-57): each locus's record, its correction (none here),
   // and TRGT's own count beside each count classified.
   count_unit_margin: 3,
+  unanswered: {
+    loci: [
+      {
+        locus_id: 'FXS_FMR1',
+        name: 'FMR1',
+        genes: ['FMR1'],
+        disease: 'Fragile X syndrome',
+        no_call: [],
+        not_in_file: ['PROBAND'],
+      },
+      {
+        locus_id: 'FRDA_FXN',
+        name: 'FXN',
+        genes: ['FXN'],
+        disease: 'Friedreich ataxia',
+        no_call: ['PROBAND'],
+        not_in_file: ['MOTHER'],
+      },
+      {
+        locus_id: 'HD_HTT',
+        name: 'HTT',
+        genes: ['HTT'],
+        disease: 'Huntington disease',
+        no_call: [],
+        not_in_file: ['MOTHER'],
+      },
+    ],
+    weak_evidence_loci: [
+      {
+        locus_id: 'TOF_TBX1',
+        name: 'TBX1',
+        genes: ['TBX1'],
+        disease: 'Tetralogy of Fallot',
+        no_call: [],
+        not_in_file: ['MOTHER', 'PROBAND'],
+      },
+    ],
+    without_calls: ['PROBAND_M'],
+    targeted: false,
+  },
   loci: [
     {
       locus_id: 'HD_HTT',
@@ -307,6 +347,21 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
 
 export const SIGNED_PARAPHASE: SnapshotParaphase = {
   catalogue: { regions: 14, digest: '0123456789abcdef' },
+  unanswered: {
+    loci: [
+      {
+        locus_id: 'strc',
+        name: 'STRC',
+        genes: ['STRC'],
+        disease: 'Autosomal recessive hearing loss 16',
+        no_call: [],
+        not_in_file: ['PROBAND'],
+      },
+    ],
+    weak_evidence_loci: [],
+    without_calls: ['MOTHER', 'PROBAND_M'],
+    targeted: true,
+  },
   genes: [
     {
       gene: 'SMN1',

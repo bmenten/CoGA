@@ -1710,6 +1710,7 @@ export interface FamilyPackageSourceChangeOut {
 export interface FamilyParaphaseTableOut {
   samples: FamilyMemberOut[];
   genes: ParaphaseGeneResultOut[];
+  unanswered: UnansweredLociOut | null;
   genes_count: number;
 }
 
@@ -1778,6 +1779,7 @@ export interface FamilyRelationshipOut {
 export interface FamilyRepeatExpansionTableOut {
   samples: FamilyMemberOut[];
   loci: RepeatExpansionRowOut[];
+  unanswered: UnansweredLociOut | null;
   loci_count: number;
 }
 
@@ -2012,7 +2014,7 @@ export interface GeneCoverageGeneOut {
   gene: string;
   samples: GeneCoverageCellOut[];
   pathogenic_in: string[];
-  other_methods: ("paraphase" | "repeats")[];
+  other_methods: GeneMethodOut[];
 }
 
 /**
@@ -2175,6 +2177,16 @@ export interface GeneLocation {
   end: number;
   assembly_id: string | null;
   assembly: string | null;
+}
+
+/**
+ * What a method that reads the gene too gave: the members of the page with an answer at every
+ * locus of the gene, and those without.
+ */
+export interface GeneMethodOut {
+  method: "paraphase" | "repeats";
+  read_in: string[];
+  no_result_in: string[];
 }
 
 export interface GeneMonarchAssociationOut {
@@ -6697,6 +6709,7 @@ export interface SnapshotPackageSourceChange {
 export interface SnapshotParaphase {
   catalogue: SnapshotParaphaseCatalogue;
   genes: SnapshotParaphaseGene[];
+  unanswered: UnansweredLociOut | null;
 }
 
 /** What a region's allele rule read of a call, as Paraphase gave it. */
@@ -6899,6 +6912,7 @@ export interface SnapshotRepeatExpansions {
   catalogue: SnapshotRepeatCatalogue;
   count_unit_margin: number;
   loci: SnapshotRepeatLocus[];
+  unanswered: UnansweredLociOut | null;
 }
 
 export interface SnapshotRepeatLocus {
@@ -7497,6 +7511,24 @@ export interface UiEventPageOut {
   window: "1d" | "7d" | "30d" | "90d" | "all";
   since: string | null;
   items: UiEventOut[];
+}
+
+/** What a family's repeat or Paraphase calls leave unanswered (``services/unanswered_loci``). */
+export interface UnansweredLociOut {
+  loci: UnansweredLocusOut[];
+  weak_evidence_loci: UnansweredLocusOut[];
+  without_calls: string[];
+  targeted: boolean;
+}
+
+/** A repeat locus or a Paraphase region without an answer in some members with calls. */
+export interface UnansweredLocusOut {
+  locus_id: string;
+  name: string;
+  genes: string[];
+  disease: string;
+  no_call: string[];
+  not_in_file: string[];
 }
 
 /**

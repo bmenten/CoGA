@@ -838,6 +838,22 @@ STRchive's file states no release.
   (`count_units`: the correction `count_offset`, the `reason`, who (`updated_by`) and when
   (`updated_at`); for a locus without a record `count_offset: 0` and the rest null), with the
   margin in force (`count_unit_margin`).
+- `unanswered`: the STRchive loci that gave a member with repeat calls no answer, as the repeat page
+  lists them (`services/unanswered_loci.py`); null in a record without a call. Without
+  it, a locus nobody has a call at would read as normal.
+  - `loci`: those for which STRchive states definitive, strong or moderate evidence that the locus
+    causes the disease; `weak_evidence_loci`: the others, which the signed view gives as a number that
+    opens to their names (the owner's decision). Each locus with its gene and disease, the members
+    whose file holds it without a call (`no_call`), and those whose file holds no record of it under a
+    name CoGA knows (`not_in_file`);
+  - `without_calls`: the members without any repeat call, each named once;
+  - `targeted`: whether the calls are of an assay that reads only its target regions deeply (long-read
+    adaptive sampling), where a locus outside them can have no call.
+
+Any call is an answer, however few reads it rests on. The built-in and the STRchive row of a locus
+are one; a gene with several tracts (ARX, HOXA13) is listed per tract, and a call CoGA cannot place on
+one tract answers none. The list does not depend on the gene panels applied. It asks nothing at
+sign-out, and it is no part of what a review of a locus froze.
 
 The counts, statuses, warnings and record never disagree: the family table reads QA's record in the
 statement that reads the calls, and the record frozen is the one they were classified and marked
@@ -846,6 +862,10 @@ with. A locus corrected since reads as a change.
 **`paraphase`** (`services/signed_record_findings.py`). Every Paraphase result of the family's
 samples, with its status as CoGA reads it at sign-out, its copy numbers, the region's status rule
 and copy-number norm, and the catalogue of regions (how many, and a digest of their rules).
+`unanswered` lists the regions of the catalogue without an answer, by the same rule and in the same
+form as the repeat loci's: those whose status is a no-call, and those the file does not hold. An RCCX
+result with neither a copy number nor an allele label is listed as a no-call too, though its status is
+`review`. Every region is named, so `weak_evidence_loci` is empty.
 
 **`mitochondrial`** (REQ-MITO-004; the owner's decision of 2026-12-22;
 `services/signed_record_mito.py`). The mtDNA analysis, from the function the mtDNA page is served
@@ -1999,6 +2019,9 @@ signed record.
   (`reportNarrative.ts`, `reportedSmallVariantClass`, `reportedStructuralVariantClass`), with the
   ACMG or CNV score beside it as on the signed version (`ReportClassification.tsx`, which both views
   use).
+- Beside the repeat loci and Paraphase regions marked Report, it names those that gave no answer
+  (`UnansweredLoci.tsx`, which the repeat and Paraphase pages and the signed version use too), or says
+  that the family has no such calls.
 - It says what a sign-out is (*Signing out is the analytical sign-off in CoGA, which closes and
   freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers
   to the signed record by its report code.*) and names the latest signed version with its report

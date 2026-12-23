@@ -359,6 +359,8 @@ MODULE_FLOORS: dict[str, float] = {
     # a CNV none of them has a call of, never as a verdict)
     "backend/app/services/sv_parent_evidence.py": 97.0,
     "backend/app/services/sv_prioritization.py": 97.0,
+    # (100.0 measured locally: the repeat loci and Paraphase regions that gave a family's members no answer)
+    "backend/app/services/unanswered_loci.py": 97.0,
     # (100.0 measured locally: which findings a sign-out lists as not finished, and why)
     "backend/app/services/unfinished_reviews.py": 97.0,
     # (91.2 measured locally: the Variant Explorer's carrier summary, the per-family
