@@ -3,16 +3,10 @@ import { Link, type To } from 'react-router';
 import { useQueries } from '@tanstack/react-query';
 
 import type { ReportSignoutCheckOut, ReportSignoutListOut } from '../../lib/apiSchema.generated';
-import { analysisLabel } from '../../lib/familyAnalyses';
+import { analysisName } from '../../lib/familyAnalyses';
 import { latestSignoutOf, reportSignoutCheckQuery } from './reportSignoutQueries';
 import { describeReportSections } from './signedReportRecord';
 import { formatUtcMinute } from '../../lib/format';
-
-/** An analysis's name at the start of a line: "Monogenic NIPT". */
-const capitalised = (analysisType: string): string => {
-  const label = analysisLabel(analysisType) ?? analysisType;
-  return label.charAt(0).toUpperCase() + label.slice(1);
-};
 
 /** Whether the family's data still match an analysis's latest signed version, in words. */
 const checkWords = (
@@ -65,7 +59,7 @@ const AnalysisSignouts: React.FC<{
           const where = signedOutOn(analysisType);
           return (
             <li key={analysisType}>
-              <strong>{capitalised(analysisType)}:</strong>{' '}
+              <strong>{analysisName(analysisType)}:</strong>{' '}
               {signed ? (
                 <>
                   <Link to={versionLink(signed.version)}>signed version {signed.version}</Link>

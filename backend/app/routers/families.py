@@ -22,6 +22,7 @@ from ..schemas import (
     FamilyStructureUpdateOut,
     FamilyGenePhenotypeScoreOut,
     FamilyPhenotypeMatchOut,
+    FamilySignoutState,
     HpoAnnotationCreate,
     HpoAnnotationOut,
     HpoAnnotationUpdate,
@@ -29,6 +30,7 @@ from ..schemas import (
     PhenotypeTermRefOut,
     UserRefOut,
 )
+from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_assignment_mail import notify_family_assignment
 from ..services.family_metadata_context import build_family_metadata_context
 from ..services.family_service import update_family_indications_for_admin
@@ -67,6 +69,13 @@ from ..services.clickhouse_family_small_prioritized import precompute_family_ran
 router = APIRouter(prefix="/families", tags=["families"])
 
 
+def _assignee(assigned_to: str | None, user: CurrentUser) -> str | None:
+    """The account the catalogue's assignee filter names: the caller's for ``me``."""
+    if assigned_to is None or assigned_to == "nobody":
+        return None
+    return user.id if assigned_to == "me" else require_uuid(assigned_to, "Invalid user id")
+
+
 @router.get("", response_model=FamilyCatalogPageOut)
 async def list_families(
     page: int = Query(1, ge=1, le=100_000),
@@ -77,8 +86,17 @@ async def list_families(
     status: Optional[str] = Query(
         None, min_length=1, max_length=200, description="Only the families with this status key."
     ),
-    assigned_to: Optional[str] = Query(None, description="Only the families assigned to this user."),
+    assigned_to: Optional[str] = Query(
+        None, description="Only the families assigned to this user, to the caller (`me`) or to `nobody`."
+    ),
     reviewed_by: Optional[str] = Query(None, description="Only the families this user reviewed."),
+    analysis_type: Optional[str] = Query(
+        None, min_length=1, max_length=ANALYSIS_KEY_MAX_LENGTH, description="Only the families with an analysis of this type."
+    ),
+    signout: Optional[FamilySignoutState] = Query(
+        None, description="Only the families with an analysis, of the type asked for, that is signed or not."
+    ),
+    import_incomplete: bool = Query(False, description="Only the families whose last import did not complete."),
     sort: FamilyCatalogSort = "family_id",
     descending: bool = False,
     session: AsyncSession = Depends(get_postgres_session),
@@ -93,8 +111,12 @@ async def list_families(
         project_id=None if project_id is None else require_uuid(project_id, "Project not found", status_code=404),
         unassigned=unassigned,
         status=status,
-        assigned_to=None if assigned_to is None else require_uuid(assigned_to, "Invalid user id"),
+        assigned_to=_assignee(assigned_to, user),
+        without_assignee=assigned_to == "nobody",
         reviewed_by=None if reviewed_by is None else require_uuid(reviewed_by, "Invalid user id"),
+        analysis_type=analysis_type,
+        signout=signout,
+        import_incomplete=import_incomplete,
         sort=sort,
         descending=descending,
     )

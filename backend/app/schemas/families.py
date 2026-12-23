@@ -297,6 +297,20 @@ class FamilyOut(ApiDocumentModel):
 FamilyCatalogSort = Literal["family_id", "created_at", "samples"]
 
 
+# Whether an analysis has a signed version, as the catalogue filters on it.
+FamilySignoutState = Literal["signed", "unsigned"]
+
+
+class FamilyCatalogAnalysisOut(BaseModel):
+    """One of a family's analyses and its latest signed version. A family that holds no analysis
+    has one entry, without a key, for what was signed of the family."""
+
+    # The analysis's key (``family_analysis_types.analysis_key``).
+    analysis: Optional[str] = None
+    signed_version: Optional[int] = None
+    signed_at: Optional[datetime] = None
+
+
 class FamilyCatalogRowOut(BaseModel):
     """A family as the dashboard's catalogue lists it: only what a row shows. Its full record is
     ``GET /families/{family_id}``."""
@@ -310,6 +324,10 @@ class FamilyCatalogRowOut(BaseModel):
     sample_ids: List[str]
     # The family's projects the caller can see.
     project_ids: List[ApiId]
+    # In key order.
+    analyses: List[FamilyCatalogAnalysisOut]
+    # Its last import did not complete, or is still running.
+    import_incomplete: bool
 
 
 class FamilyCatalogPageOut(BaseModel):
@@ -326,12 +344,14 @@ class FamilyCatalogPageOut(BaseModel):
 
 class FamilyCatalogFiltersOut(BaseModel):
     """What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each status,
-    assignee and reviewer set on at least one family the caller can see, so every choice lists a
-    family. Statuses in their catalogue order, people by name."""
+    assignee and reviewer set on at least one family the caller can see, and each analysis type
+    one of them holds, so every choice lists a family. Statuses in their catalogue order, people
+    by name."""
 
     statuses: List[FamilyStatusRef]
     assigned_to: List[UserRefOut]
     reviewed_by: List[UserRefOut]
+    analysis_types: List[str]
 
 
 class FamilyMetadataUpdate(BaseModel):

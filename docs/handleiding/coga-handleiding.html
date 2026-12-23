@@ -2222,7 +2222,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>families.py</code></td>
 <td><code>/families</code></td>
-<td>De familiecatalogus (<code>GET /families</code>: een pagina families, gezocht, gefilterd op status, toegewezen aan en nagekeken door, en gesorteerd in SQL), familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (<code>/families/{id}/assignable-users</code>)</td>
+<td>De familiecatalogus (<code>GET /families</code>: een pagina families, gezocht, gefilterd op status, toegewezen aan (ook de gebruiker zelf of niemand), nagekeken door, type analyse, ondertekend of niet en onvolledige import, en gesorteerd in SQL; elke rij noemt de analyses met hun laatste ondertekende versie), familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (<code>/families/{id}/assignable-users</code>)</td>
 </tr>
 <tr>
 <td><code>families_small_variants.py</code></td>
@@ -7448,7 +7448,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>families.py</code></td>
 <td><code>/families</code></td>
-<td>The family catalogue (<code>GET /families</code>: a page of families, searched, filtered by status, assignee and reviewer, and sorted in SQL), family, members, structure, HPO, phenotype matching, region of interest, who can be assigned a family or review it (<code>/families/{id}/assignable-users</code>)</td>
+<td>The family catalogue (<code>GET /families</code>: a page of families, searched, filtered by status, assignee (also the user or nobody), reviewer, analysis type, signed or not and incomplete import, and sorted in SQL; each row names the analyses with their latest signed version), family, members, structure, HPO, phenotype matching, region of interest, who can be assigned a family or review it (<code>/families/{id}/assignable-users</code>)</td>
 </tr>
 <tr>
 <td><code>families_small_variants.py</code></td>

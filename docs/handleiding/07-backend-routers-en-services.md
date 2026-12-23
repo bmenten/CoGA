@@ -97,7 +97,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `health.py` | `/health`, `/health/ready`, `/version` | Beschikbaarheid en versie; zonder login |
 | `auth.py` | `/auth` | Login, token, registratie, profiel, gebruikersbeheer (hoofdstuk 5) |
 | `ped.py` | `/ped` | Stamboom uploaden of met de hand invoeren |
-| `families.py` | `/families` | De familiecatalogus (`GET /families`: een pagina families, gezocht, gefilterd op status, toegewezen aan en nagekeken door, en gesorteerd in SQL), familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (`/families/{id}/assignable-users`) |
+| `families.py` | `/families` | De familiecatalogus (`GET /families`: een pagina families, gezocht, gefilterd op status, toegewezen aan (ook de gebruiker zelf of niemand), nagekeken door, type analyse, ondertekend of niet en onvolledige import, en gesorteerd in SQL; elke rij noemt de analyses met hun laatste ondertekende versie), familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (`/families/{id}/assignable-users`) |
 | `families_small_variants.py` | `/families` (deel) | Small variants: pagina's, export, compound-het, presets, tags, review en ACMG, en de statistieken van de variantsamenvatting (hoofdstuk 8) |
 | `families_structural_variants.py` | `/families` (deel) | Structurele varianten van een familie |
 | `families_nipt.py` | `/families` (deel) | Monogene NIPT: samenvatting met de kwaliteitscontroles, varianten met de overervingsweergaven, dekking (ook per capture-target), van één zwangerschap tegelijk (`analysis`) (hoofdstuk 8) |

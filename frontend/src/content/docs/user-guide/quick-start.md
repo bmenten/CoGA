@@ -53,7 +53,11 @@ whole:
 ### Reviewing a case
 
 1. On the **dashboard**, search for a project, family or sample, or narrow the families by **Status**,
-   **Assigned to** or **Reviewed by**, and open the family. The families added last come first.
+   **Assigned to**, **Reviewed by**, **Analysis** or **Sign-out**, and open the family. **Assigned to
+   me**, **Assigned to nobody** and **Import incomplete** each list that work in one click. Each family
+   shows its analyses, with the latest signed version of each. The families added last come first. The
+   page's address holds the search and the filters: bookmark a list, or come back to it with the
+   browser's Back button.
 2. On the family page, pick the analysis that fits the question. A button appears only when the family
    has that kind of data.
 3. Check **Sample QC** before you interpret.

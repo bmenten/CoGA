@@ -104,6 +104,24 @@ def test_the_route_hands_the_service_the_filters_with_canonical_user_ids(asked) 
     ]
 
 
+def test_the_route_reads_me_as_the_caller_and_nobody_as_no_assignee(asked) -> None:
+    client, queries = asked
+    client.get("/api/families", params={"assigned_to": "me"})
+    client.get("/api/families", params={"assigned_to": "nobody"})
+    assert queries == [
+        FamilyCatalogQuery(page=1, page_size=50, assigned_to="user1"),
+        FamilyCatalogQuery(page=1, page_size=50, without_assignee=True),
+    ]
+
+
+def test_the_route_hands_the_service_the_analysis_and_import_filters(asked) -> None:
+    client, queries = asked
+    client.get("/api/families", params={"analysis_type": "pgt", "signout": "unsigned", "import_incomplete": "true"})
+    assert queries == [
+        FamilyCatalogQuery(page=1, page_size=50, analysis_type="pgt", signout="unsigned", import_incomplete=True)
+    ]
+
+
 @pytest.mark.parametrize("param", ["assigned_to", "reviewed_by"])
 def test_a_user_filter_that_spells_no_uuid_is_refused(asked, param: str) -> None:
     client, queries = asked
@@ -122,6 +140,9 @@ def test_a_user_filter_that_spells_no_uuid_is_refused(asked, param: str) -> None
         {"search": "x" * 201},
         {"status": ""},
         {"status": "x" * 201},
+        {"analysis_type": ""},
+        {"analysis_type": "x" * 129},
+        {"signout": "maybe"},
     ],
 )
 def test_the_route_refuses_what_it_does_not_list(asked, params: dict[str, Any]) -> None:
@@ -155,6 +176,9 @@ class _Result:
 
     def all(self) -> list[dict[str, Any]]:
         return self.rows
+
+    def scalars(self) -> "_Result":
+        return self
 
     def first(self) -> dict[str, Any] | None:
         return self.rows[0] if self.rows else None
@@ -217,7 +241,13 @@ def test_the_page_binds_the_filters() -> None:
     }
 
 
-def test_the_filters_offer_each_status_and_person_set_on_a_visible_family() -> None:
+@pytest.mark.parametrize(("signout", "signed"), [("signed", True), ("unsigned", False), (None, None)])
+def test_the_page_binds_whether_an_analysis_is_signed(signout: Any, signed: bool | None) -> None:
+    session = _page(_user("admin"), FamilyCatalogQuery(page=1, page_size=50, signout=signout))
+    assert {params["signed"] for _, params in session.statements} == {signed}
+
+
+def test_the_filters_offer_each_status_person_and_analysis_type_of_a_visible_family() -> None:
     worker = {"id": WORKER, "username": "worker", "email": "worker@example.org", "first_name": "Wim", "last_name": ""}
     checker = {"id": CHECKER, "username": "checker", "email": "checker@example.org", "first_name": "", "last_name": ""}
 
@@ -226,6 +256,8 @@ def test_the_filters_offer_each_status_and_person_set_on_a_visible_family() -> N
             self.statements.append((str(statement), params))
             if "family_statuses" in str(statement).split("WHERE")[0]:
                 return _Result([{"key": "solved", "label": "Solved", "color": "#1f9d57", "sort_order": 1}])
+            if "AS analysis_type" in str(statement):
+                return _Result(["pgt"])  # type: ignore[list-item]
             return _Result([worker, checker] if "u.id = f.assigned_to_id" in str(statement) else [checker])
 
     session = _FilterSession()
@@ -234,9 +266,10 @@ def test_the_filters_offer_each_status_and_person_set_on_a_visible_family() -> N
         "statuses": [{"key": "solved", "label": "Solved", "color": "#1f9d57"}],
         "assigned_to": [worker, checker],
         "reviewed_by": [checker],
+        "analysis_types": ["pgt"],
     }
     # Every statement reads the analyst's projects only, with no other condition bound.
-    assert len(session.statements) == 3
+    assert len(session.statements) == 4
     for _, params in session.statements:
         assert [str(value) for value in params["visible_project_ids"]] == [PROJECT]
         assert {key: value for key, value in params.items() if key != "visible_project_ids"} == {
@@ -245,12 +278,16 @@ def test_the_filters_offer_each_status_and_person_set_on_a_visible_family() -> N
             "pattern": None,
             "status": None,
             "assigned_to": None,
+            "without_assignee": False,
             "reviewed_by": None,
+            "analysis_type": None,
+            "signed": None,
+            "import_incomplete": False,
         }
 
 
 def test_the_filters_route_answers_with_what_the_service_offers(monkeypatch: pytest.MonkeyPatch) -> None:
-    offered = FamilyCatalogFiltersOut(statuses=[], assigned_to=[], reviewed_by=[])
+    offered = FamilyCatalogFiltersOut(statuses=[], assigned_to=[], reviewed_by=[], analysis_types=["pgt"])
     users: list[CurrentUser] = []
 
     async def filters(session: Any, user: CurrentUser) -> FamilyCatalogFiltersOut:
@@ -273,7 +310,10 @@ def test_the_filters_route_answers_with_what_the_service_offers(monkeypatch: pyt
             response = client.get("/api/family-catalog/filters")
     finally:
         app.dependency_overrides = original
-    assert (response.status_code, response.json()) == (200, {"statuses": [], "assigned_to": [], "reviewed_by": []})
+    assert (response.status_code, response.json()) == (
+        200,
+        {"statuses": [], "assigned_to": [], "reviewed_by": [], "analysis_types": ["pgt"]},
+    )
     assert [user.role for user in users] == ["viewer"]
 
 

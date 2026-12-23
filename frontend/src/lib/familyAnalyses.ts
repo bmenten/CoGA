@@ -67,6 +67,12 @@ export const analysisLabel = (key: string | null | undefined): string | null => 
   return pregnancy !== null ? `${label} of pregnancy ${pregnancy}` : label;
 };
 
+/** An analysis's name at the start of a line, by its key: "Monogenic NIPT"; the key itself for one without a label. */
+export const analysisName = (key: string): string => {
+  const label = analysisLabel(key) ?? key;
+  return label.charAt(0).toUpperCase() + label.slice(1);
+};
+
 /**
  * The data of an analysis in a sentence, by its key (backend `family_package_records.
  * analysis_data_words`): "this family’s short-read WGS data", or for a pregnancy's analysis "the

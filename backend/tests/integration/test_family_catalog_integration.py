@@ -8,7 +8,8 @@ the families:
 * AB (ALPHA, BETA and HIDDEN; PROBAND, MOTHER);
 * H (HIDDEN; PROBAND), U (no project; PROBAND);
 
-and the statuses, assignees and reviewers of ``_WORKFLOW``.
+and the statuses, assignees and reviewers of ``_WORKFLOW``, the analyses and import state of
+``_METADATA`` and the signed versions of ``_SIGNED``.
 
 An analyst of ALPHA and BETA and an administrator read them. The checks: paging in a stable
 order with the totals of every match; each sort, family ID breaking ties; the search by family
@@ -17,15 +18,17 @@ project name the caller can see, with ``%`` and ``_`` taken literally; a family 
 analyst's projects is never listed or counted, not by its sample nor by its hidden project's
 name, and a row lists only the projects the caller can see; another project answers 404 as an
 unknown one does; the
-families in no project; the filters by status, assignee and reviewer, and what they offer the
-analyst (never what only a hidden family holds); and the counts of the project list.
+families in no project; the filters by status, assignee (or none), reviewer, analysis type,
+sign-out and import state, and what they offer the analyst (never what only a hidden family
+holds); each row's analyses with their latest signed version; and the counts of the project list.
 
-Everything the test made is removed at the end. Skipped unless ``RUN_INTEGRATION=1`` (see
+Everything the test made is removed at the end, but the append-only sign-outs. Skipped unless ``RUN_INTEGRATION=1`` (see
 conftest.py).
 """
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -60,6 +63,15 @@ _WORKFLOW: dict[str, tuple[str, str, str | None]] = {
     "AB": ("SOLVED", "WORKER", None),
     "H": ("HIDDENONLY", "OUTSIDER", "OUTSIDER"),
 }
+# Family → its metadata.
+_METADATA: dict[str, dict[str, Any]] = {
+    "A1": {"analyses": ["long_read_wgs", "monogenic_nipt:ZW1"]},
+    "A2": {"analyses": ["pgt"], "import_incomplete": {"failed_datasets": ["qc"]}},
+    "AB": {"analyses": ["pgt"], "import_unfinished": [{"analysis": "pgt"}]},
+    "H": {"analyses": ["expanded_carrier_screening"]},
+}
+# (family, version, the analysis it signed); A3 holds none.
+_SIGNED = [("A1", 1, "long_read_wgs"), ("A1", 2, "long_read_wgs"), ("A3", 1, None)]
 _STATUS_ORDER = {"OPEN": 10, "SOLVED": 20, "HIDDENONLY": 30}
 
 
@@ -109,11 +121,34 @@ async def _seed(session: Any, run: str, made: dict[str, Any]) -> None:
     for family, (projects, members, day) in _FAMILIES.items():
         family_uuid = (
             await session.execute(
-                text("INSERT INTO families (family_id, created_at) VALUES (:f, :c) RETURNING id::text"),
-                {"f": f"CAT{run}-{family}", "c": _START + timedelta(days=day)},
+                text(
+                    "INSERT INTO families (family_id, created_at, metadata) "
+                    "VALUES (:f, :c, CAST(:m AS jsonb)) RETURNING id::text"
+                ),
+                {
+                    "f": f"CAT{run}-{family}",
+                    "c": _START + timedelta(days=day),
+                    "m": json.dumps(_METADATA.get(family, {})),
+                },
             )
         ).scalar_one()
         made["families"].append(family_uuid)
+        for signed_family, version, analysis in _SIGNED:
+            if signed_family == family:
+                await session.execute(
+                    text(
+                        "INSERT INTO report_signouts (family_id, family_identifier, version, signed_out_by, "
+                        "signed_out_at, content_hash, snapshot, row_hash) VALUES (CAST(:f AS uuid), :i, :v, "
+                        "'supervisor', :s, 'c', CAST(:snapshot AS jsonb), 'r')"
+                    ),
+                    {
+                        "f": family_uuid,
+                        "i": f"CAT{run}-{family}",
+                        "v": version,
+                        "s": _START + timedelta(days=30 + version),
+                        "snapshot": json.dumps({"analysis_type": analysis}),
+                    },
+                )
         if family in _WORKFLOW:
             status, assignee, reviewer = _WORKFLOW[family]
             await session.execute(
@@ -231,6 +266,11 @@ async def _run() -> dict[str, Any]:
         out["by_reviewer"] = ids(await page(analyst, reviewed_by=users["CHECKER"]))
         out["analyst_hidden_status"] = await page(analyst, status=status_key["HIDDENONLY"])
         out["admin_hidden_status"] = ids(await page(admin, status=status_key["HIDDENONLY"]))
+        out["by_no_assignee"] = ids(await page(analyst, without_assignee=True))
+        out["by_analysis_type"] = ids(await page(analyst, analysis_type="monogenic_nipt"))
+        out["by_signout"] = {state: ids(await page(analyst, signout=state)) for state in ("signed", "unsigned")}
+        out["by_unsigned_long_read"] = ids(await page(analyst, analysis_type="long_read_wgs", signout="unsigned"))
+        out["by_import_incomplete"] = ids(await page(analyst, import_incomplete=True))
         async with sm() as session:
             out["analyst_filters"] = await list_family_catalog_filters(session, analyst)
         async with sm() as session:
@@ -351,6 +391,32 @@ def test_the_filters_narrow_the_families_to_a_status_an_assignee_and_a_reviewer(
     assert catalogue["admin_hidden_status"] == ["H"]
 
 
+def test_the_filters_narrow_the_families_to_the_open_work(catalogue) -> None:
+    assert catalogue["by_no_assignee"] == ["A3", "PCT%"]
+    assert catalogue["by_analysis_type"] == ["A1"]
+    # A1's long-read WGS is signed and its NIPT is not; A3 and PCT% hold no analysis.
+    assert catalogue["by_signout"] == {"signed": ["A1", "A3"], "unsigned": ["A1", "A2", "AB", "PCT%"]}
+    assert catalogue["by_unsigned_long_read"] == []
+    # One whose last import failed, one whose import is still running.
+    assert catalogue["by_import_incomplete"] == ["A2", "AB"]
+
+
+def test_a_row_holds_each_analysis_with_its_latest_signed_version(catalogue) -> None:
+    rows = {row.family_id.split("-", 1)[1]: row for row in catalogue["analyst_all"].items}
+    analyses = {
+        family: [(entry.analysis, entry.signed_version, entry.signed_at) for entry in row.analyses]
+        for family, row in rows.items()
+    }
+    assert analyses == {
+        "A1": [("long_read_wgs", 2, _START + timedelta(days=32)), ("monogenic_nipt:ZW1", None, None)],
+        "A2": [("pgt", None, None)],
+        "A3": [(None, 1, _START + timedelta(days=31))],
+        "AB": [("pgt", None, None)],
+        "PCT%": [(None, None, None)],
+    }
+    assert {family for family, row in rows.items() if row.import_incomplete} == {"A2", "AB"}
+
+
 def test_the_filters_offer_what_is_set_on_a_family_the_caller_can_see(catalogue) -> None:
     run = catalogue["run"]
 
@@ -364,6 +430,8 @@ def test_the_filters_offer_what_is_set_on_a_family_the_caller_can_see(catalogue)
     assert [person.username for person in analyst.assigned_to] == [f"cat{run}-checker", f"cat{run}-worker"]
     assert [person.first_name for person in analyst.assigned_to] == ["Checker", "Worker"]
     assert [person.username for person in analyst.reviewed_by] == [f"cat{run}-checker"]
+    # H's carrier screening is not among them.
+    assert analyst.analysis_types == ["long_read_wgs", "monogenic_nipt", "pgt"]
     admin = catalogue["admin_filters"]
     assert own([status.key for status in admin.statuses]) == ["open", "solved", "hiddenonly"]
     assert own([person.username for person in admin.assigned_to]) == ["checker", "outsider", "worker"]

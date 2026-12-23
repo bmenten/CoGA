@@ -1127,14 +1127,26 @@ export interface FamilyAncestryOut {
 }
 
 /**
+ * One of a family's analyses and its latest signed version. A family that holds no analysis
+ * has one entry, without a key, for what was signed of the family.
+ */
+export interface FamilyCatalogAnalysisOut {
+  analysis: string | null;
+  signed_version: number | null;
+  signed_at: string | null;
+}
+
+/**
  * What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each status,
- * assignee and reviewer set on at least one family the caller can see, so every choice lists a
- * family. Statuses in their catalogue order, people by name.
+ * assignee and reviewer set on at least one family the caller can see, and each analysis type
+ * one of them holds, so every choice lists a family. Statuses in their catalogue order, people
+ * by name.
  */
 export interface FamilyCatalogFiltersOut {
   statuses: FamilyStatusRef[];
   assigned_to: UserRefOut[];
   reviewed_by: UserRefOut[];
+  analysis_types: string[];
 }
 
 /**
@@ -1161,6 +1173,8 @@ export interface FamilyCatalogRowOut {
   reviewed_by: UserRefOut | null;
   sample_ids: string[];
   project_ids: string[];
+  analyses: FamilyCatalogAnalysisOut[];
+  import_incomplete: boolean;
 }
 
 /**

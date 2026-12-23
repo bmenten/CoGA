@@ -547,7 +547,7 @@
   margin-top: 0.3125rem;
 }
 
-/* The catalogue's status, assignee and reviewer filters, side by side. */
+/* The catalogue's worklist buttons and filters, side by side. */
 .family-catalog-filters {
   display: flex;
   flex-wrap: wrap;
@@ -561,7 +561,13 @@
 
 .family-catalog-filters select {
   margin-top: 0.3125rem;
-  min-width: 10rem;
+  min-width: 9rem;
+}
+
+.family-catalog-quick-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3125rem;
 }
 
 .family-catalog-table th,
@@ -642,8 +648,12 @@
   width: 6rem;
 }
 
+.family-catalog-analyses-column {
+  width: 16rem;
+}
+
 .family-catalog-status-column {
-  width: 12rem;
+  width: 9rem;
 }
 
 .family-catalog-assigned-column,

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { Link, MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Dashboard from '../Dashboard';
@@ -28,7 +28,7 @@ const FAMILIES = [
 function serve(families = FAMILIES, projects = [catalogProject('p1', 'Project One', { family_count: 1, sample_count: 2 })]) {
   get.mockImplementation((url: string) => {
     if (url === '/projects') return Promise.resolve({ data: projects });
-    const catalog = answerFamilyCatalog(url, families, { p1: 'Project One' }) ?? answerFamilyCatalogFilters(url, families);
+    const catalog = answerFamilyCatalog(url, families, { p1: 'Project One' }, ANN.id) ?? answerFamilyCatalogFilters(url, families);
     return Promise.resolve({ data: catalog ?? [] });
   });
 }
@@ -39,12 +39,19 @@ const searchesSent = () =>
     .map(([url]) => new URLSearchParams(String(url).split('?')[1] ?? '').get('search'))
     .filter((term): term is string => term !== null);
 
+const Address = () => {
+  const { pathname, search } = useLocation();
+  return <p data-testid="address">{pathname + search}</p>;
+};
+
 const renderDashboard = (entry = '/dashboard') => {
   const queryClient = createTestQueryClient();
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
         <Dashboard />
+        <Address />
+        <Link to="/dashboard">Home</Link>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -167,10 +174,10 @@ describe('Dashboard', () => {
     expect(searchesSent()).toEqual(['S3']);
     expect(screen.getByText(/families 1/i)).toBeInTheDocument();
     expect(screen.getByText(/samples 2/i)).toBeInTheDocument();
-    // The matches replace the project tree and the unassigned families; a family in no project
-    // says so.
+    // The matches replace the project tree and the families in no project; such a
+    // family says so.
     expect(screen.queryByRole('button', { name: /project one/i })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('unassigned-families')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('families-in-no-project')).not.toBeInTheDocument();
     expect(within(matches).getByRole('link', { name: 'F2' }).closest('tr')).toHaveTextContent('No project');
   });
 
@@ -246,7 +253,7 @@ describe('Dashboard', () => {
     ]);
     renderDashboard();
 
-    const unassigned = await screen.findByTestId('unassigned-families');
+    const unassigned = await screen.findByTestId('families-in-no-project');
     await within(unassigned).findByRole('link', { name: 'U2' });
     expect(within(unassigned).getAllByRole('link').map((link) => link.textContent)).toEqual(['U2', 'U1', 'U3']);
   });
@@ -278,6 +285,8 @@ describe('Dashboard', () => {
     ]);
     expect(within(assignedTo).getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Anyone',
+      'Me',
+      'Nobody',
       'Ann Lee',
       'Bob Ray',
     ]);
@@ -293,7 +302,7 @@ describe('Dashboard', () => {
     expect(within(matches).getAllByRole('link').map((link) => link.textContent)).toEqual(['F3', 'F1']);
     expect(within(matches).getByRole('link', { name: 'F1' }).closest('tr')).toHaveTextContent('Project One');
     expect(screen.queryByRole('button', { name: /project one/i })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('unassigned-families')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('families-in-no-project')).not.toBeInTheDocument();
     expect(screen.getByText(/families 2/i)).toBeInTheDocument();
 
     // And an assignee: the families both hold for.
@@ -317,11 +326,97 @@ describe('Dashboard', () => {
     expect(screen.queryByRole('region', { name: 'Matching families' })).not.toBeInTheDocument();
   });
 
+  describe('worklists', () => {
+    const signed = { analysis: 'long_read_wgs', signed_version: 2, signed_at: '2026-11-12T09:00:00Z' };
+    const open = (analysis: string) => ({ analysis, signed_version: null, signed_at: null });
+    const names = async () => {
+      const matches = await screen.findByRole('region', { name: 'Matching families' });
+      await waitFor(() => expect(within(matches).queryByText('Loading families…')).not.toBeInTheDocument());
+      return within(matches).queryAllByRole('link').map((link) => link.textContent);
+    };
+
+    beforeEach(() => {
+      localStorage.setItem('role', 'viewer');
+      serve([
+        catalogFamily('F1', ['S1'], ['p1'], { assigned_to: ANN, analyses: [signed, open('pgt')] }),
+        catalogFamily('F2', ['S2'], ['p1'], { analyses: [open('conventional_nipt:ZW1')], import_incomplete: true }),
+      ]);
+    });
+
+    it('lists the families assigned to the user, or to nobody, in one click, and lifts it with the next', async () => {
+      renderDashboard();
+      const mine = await screen.findByRole('button', { name: 'Assigned to me' });
+      const nobody = screen.getByRole('button', { name: 'Assigned to nobody' });
+
+      fireEvent.click(mine);
+      await waitFor(async () => expect(await names()).toEqual(['F1']));
+      expect(mine).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('combobox', { name: /^assigned to/i })).toHaveValue('me');
+
+      fireEvent.click(nobody);
+      await waitFor(async () => expect(await names()).toEqual(['F2']));
+      expect(mine).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(nobody);
+      expect(await screen.findByRole('button', { name: /project one/i })).toBeInTheDocument();
+    });
+
+    it('narrows to an analysis type and to what is not signed of it', async () => {
+      renderDashboard();
+      const analysis = await screen.findByRole('combobox', { name: /^analysis/i });
+      await within(analysis).findByRole('option', { name: 'Long-read WGS' });
+      expect(within(analysis).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'All analyses',
+        'Long-read WGS',
+        'PGT',
+        'Conventional NIPT',
+      ]);
+
+      fireEvent.change(analysis, { target: { value: 'long_read_wgs' } });
+      await waitFor(async () => expect(await names()).toEqual(['F1']));
+      // F1's PGT is not signed, its long-read WGS is.
+      fireEvent.change(screen.getByRole('combobox', { name: /^sign-out/i }), { target: { value: 'unsigned' } });
+      expect(await screen.findByText('No families match the current search and filters.')).toBeInTheDocument();
+    });
+
+    it('shows each analysis with its latest signed version, and an import that did not complete', async () => {
+      renderDashboard('/dashboard?search=F');
+      const first = (await screen.findByRole('link', { name: 'F1' })).closest('tr');
+      expect(first).toHaveTextContent(/Long-read WGS signed v2, .*2026/);
+      expect(first).toHaveTextContent('PGT not signed');
+      expect(first).not.toHaveTextContent('Import incomplete');
+      const second = screen.getByRole('link', { name: 'F2' }).closest('tr');
+      expect(second).toHaveTextContent('Conventional NIPT of pregnancy ZW1 not signed');
+      expect(second).toHaveTextContent('Import incomplete');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import incomplete' }));
+      await waitFor(async () => expect(await names()).toEqual(['F2']));
+    });
+
+    it('holds the search and the filters in the address, and opens as an address says', async () => {
+      renderDashboard('/dashboard?project_id=p1&search=s1&assigned_to=me');
+      await waitFor(async () => expect(await names()).toEqual(['F1']));
+      const search = screen.getByRole('textbox', { name: /search projects, families, or samples/i });
+      expect(search).toHaveValue('s1');
+
+      // A filter set before the typing has stopped searches the text typed so far at once.
+      fireEvent.change(search, { target: { value: 's2' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Assigned to me' }));
+      await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('/dashboard?project_id=p1&search=s2'));
+      expect(await names()).toEqual(['F2']);
+
+      // The link to the dashboard clears the search box with the list.
+      fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+      expect(await screen.findByRole('button', { name: /project one/i })).toBeInTheDocument();
+      expect(search).toHaveValue('');
+    });
+  });
+
   it('lists the families in no project apart, and never asks for every family at once', async () => {
     localStorage.setItem('role', 'viewer');
     renderDashboard();
 
-    expect(await screen.findByTestId('unassigned-families')).toHaveTextContent('F2');
+    expect(await screen.findByTestId('families-in-no-project')).toHaveTextContent('F2');
     expect(get).not.toHaveBeenCalledWith('/families');
     for (const [url] of get.mock.calls.filter(([url]) => String(url).startsWith('/families'))) {
       expect(Number(new URLSearchParams(String(url).split('?')[1]).get('page_size'))).toBeLessThanOrEqual(50);
@@ -375,8 +470,8 @@ describe('Dashboard', () => {
     const nestedTable = familyLink.closest('table');
 
     expect(nestedTable).not.toBeNull();
-    // Family ID, Samples, Status, Assigned to, Reviewed by, Date added.
-    expect(nestedTable?.querySelectorAll('colgroup col')).toHaveLength(6);
+    // Family ID, Samples, Analyses, Status, Assigned to, Reviewed by, Date added.
+    expect(nestedTable?.querySelectorAll('colgroup col')).toHaveLength(7);
     expect(nestedTable?.querySelector('.family-catalog-family-column')).not.toBeNull();
     expect(nestedTable?.querySelector('.family-catalog-status-column')).not.toBeNull();
     expect(nestedTable?.querySelector('.family-catalog-added-column')).not.toBeNull();

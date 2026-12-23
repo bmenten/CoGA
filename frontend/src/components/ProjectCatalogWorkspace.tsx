@@ -1,14 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import {
-  FAMILY_SEARCH_DEBOUNCE_MS,
-  type FamilyCatalogFilters,
-  type FamilyCatalogScope,
-  familyCatalogQuery,
-  useDebouncedValue,
-  useFamilyCatalogPage,
-} from '../lib/familyCatalog';
+import { type FamilyCatalogScope, familyCatalogQuery, useFamilyCatalogPage } from '../lib/familyCatalog';
+import type { FamilyCatalogView } from '../lib/familyCatalogView';
 import { getErrorMessage } from '../lib/errorMessage';
 import { assemblyDisplayName, useProjectCatalog } from '../lib/reference';
 import FamilyCatalogFilterControls from './FamilyCatalogFilterControls';
@@ -17,9 +11,10 @@ import PageState from './PageState';
 import { routePath } from '../lib/routePath';
 
 interface ProjectCatalogWorkspaceProps {
+  /** The page's search and filters (`useFamilyCatalogView`). */
+  view: FamilyCatalogView;
+  /** The page draws the search itself, above. */
   embedded?: boolean;
-  searchTerm?: string;
-  onSearchTermChange?: (value: string) => void;
   /**
    * When provided, family names become selection buttons (calling this callback)
    * instead of navigation links. Used by the admin Families page to drive an
@@ -50,27 +45,21 @@ const ProjectFamilies: React.FC<{ projectId: string; renderFamilyName: RenderFam
 };
 
 const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
+  view,
   embedded = false,
-  searchTerm,
-  onSearchTermChange,
   onSelectFamily,
   selectedFamilyId,
   openProjectId,
 }) => {
   const { data: projects = [], isLoading: projectsLoading, error: projectsError } = useProjectCatalog();
 
-  const [localSearch, setLocalSearch] = useState('');
-  const search = searchTerm ?? localSearch;
-  const setSearch = onSearchTermChange ?? setLocalSearch;
-  // The search runs on the server, once the user stops typing.
-  const serverSearch = useDebouncedValue(search.trim(), FAMILY_SEARCH_DEBOUNCE_MS);
-  const [filters, setFilters] = useState<FamilyCatalogFilters>({});
-  const narrowed = serverSearch.length > 0 || Object.values(filters).some(Boolean);
+  const { filters, narrow, searchText, setSearchText } = view;
+  const narrowed = Object.values(filters).some(Boolean);
 
   // Searching or filtering, the families that match, every project's together; else the
   // projects, each reading its families when opened, and the families linked to none.
-  const matches = useFamilyCatalogPage({ search: serverSearch, ...filters, ...NEWEST_FIRST }, narrowed);
-  const unassigned = useFamilyCatalogPage({ unassigned: true, ...NEWEST_FIRST }, !narrowed);
+  const matches = useFamilyCatalogPage({ ...filters, ...NEWEST_FIRST }, narrowed);
+  const inNoProject = useFamilyCatalogPage({ unassigned: true, ...NEWEST_FIRST }, !narrowed);
   // The totals of the whole catalogue, from a page of one.
   const { data: overall } = useQuery({ ...familyCatalogQuery({}, 1, 1), enabled: !narrowed });
   const totals = narrowed ? matches.data : overall;
@@ -156,7 +145,7 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
 
   const filtersAndTotals = (
     <>
-      <FamilyCatalogFilterControls filters={filters} onChange={setFilters} />
+      <FamilyCatalogFilterControls filters={filters} onChange={narrow} />
       <div className="family-catalog-summary">
         <span className="badge-chip">Projects {projects.length}</span>
         <span className="badge-chip">Families {totals?.total ?? '—'}</span>
@@ -176,8 +165,8 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
             <input
               type="text"
               placeholder="Search projects, families, or samples..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
             />
           </label>
           {filtersAndTotals}
@@ -252,19 +241,19 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
         </div>
       )}
 
-      {!narrowed && (unassigned.data?.total ?? 0) > 0 && (
-        <section data-testid="unassigned-families" className="surface-card-flat space-y-4">
+      {!narrowed && (inNoProject.data?.total ?? 0) > 0 && (
+        <section data-testid="families-in-no-project" className="surface-card-flat space-y-4">
           <div>
-            <h2 className="section-title">Unassigned families</h2>
+            <h2 className="section-title">Families in no project</h2>
             <p className="section-copy">
-              Families that exist in the catalog but are not linked to a project yet.
+              Families in the catalog that are not linked to a project yet.
             </p>
           </div>
           <div className="data-table-shell">
             <FamilyCatalogTable
-              catalog={unassigned}
+              catalog={inNoProject}
               renderFamilyName={renderFamilyName}
-              emptyMessage="No unassigned families."
+              emptyMessage="Every family is in a project."
             />
           </div>
         </section>
