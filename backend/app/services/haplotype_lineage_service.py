@@ -66,7 +66,6 @@ from .haplotype_pedigree import (
     founder_shade_map,
     identify_core,
 )
-from .pgt_embryo_calls import normalize_sex
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
 
 logger = logging.getLogger(__name__)
@@ -233,11 +232,6 @@ def annotate_lineage(
         max_evidence_pos = max(row[0] for row in genotype_rows)
         eff_end = min(eff_end, max_evidence_pos + 1)
 
-    males = {
-        str(row.get("sample_id") or "")
-        for row in sample_rows
-        if normalize_sex(row.get("sex")) == "male"
-    }
     if single_known is not None:
         # The known parent's own two homologs span the region (its own chromosomes do
         # not recombine within themselves): one dark, one light of its origin colour; a
@@ -251,7 +245,7 @@ def annotate_lineage(
                 single_origin,
                 max(eff_start, first),
                 min(region_full_end, last + 1),
-                one_copy=one_copy and single_known in males,
+                one_copy=one_copy and single_known in pedigree.men,
             )
         ]
 
@@ -262,7 +256,7 @@ def annotate_lineage(
         if lo >= hi:
             continue
         rows = genotype_rows if len(stretches) == 1 else [row for row in genotype_rows if lo <= row[0] < hi]
-        stretch_males = frozenset(males) if one_copy else frozenset()
+        stretch_males = pedigree.men if one_copy else frozenset()
         coloured_by_stretch.append(
             (
                 lo,
@@ -360,7 +354,7 @@ def _colour_stretch(
     if single_known is None:
         visited |= core.children
     line = pedigree.line_of(founders, one_copy)
-    kin = pedigree.kin_of(line)
+    kin = pedigree.kin_of(pedigree.with_full_siblings(line))
 
     def blocks_from(
         relative: str, anchor: ColouredMember, unshared: HomologAssignment
@@ -387,7 +381,7 @@ def _colour_stretch(
             # From every coloured parent and child of it (an aunt from both grandparents): each tells
             # of the one lane it shares.
             readings = [
-                blocks_from(neighbor, anchor, _unshared_homolog(pedigree, neighbor, anchor.name, line - one_copy, kin))
+                blocks_from(neighbor, anchor, _unshared_homolog(pedigree, neighbor, anchor.name, line, one_copy, kin))
                 for anchor in _coloured_persons(pedigree, pedigree.neighbors(neighbor), coloured)
             ]
             claims = [blocks for blocks in readings if blocks is not None]
@@ -462,12 +456,14 @@ def _unshared_homolog(
     pedigree: Pedigree,
     relative: str,
     anchor: str,
-    two_homolog_line: AbstractSet[str],
+    line: AbstractSet[str],
+    one_copy: AbstractSet[str],
     kin: AbstractSet[str],
 ) -> HomologAssignment:
     """What the lane a relative does not share with ``anchor``, its parent or child, holds.
-    ``two_homolog_line`` is the embryos' parents and the ancestors their homologs came from, less
-    the men where a man has one X; ``kin`` is that line, those men too, and its descendants.
+    ``line`` is the embryos' parents and the ancestors their homologs came from, ``one_copy`` the men
+    where a man has one X, and ``kin`` the line, who may be a full sibling of one of it, and
+    their descendants.
 
     A child of ``anchor`` has that lane from its other parent. One who is kin to the embryos'
     parents may have given it a homolog of theirs, and nothing ``anchor`` holds tells: the lane is
@@ -476,9 +472,10 @@ def _unshared_homolog(
     mother's alone, so there the grandfather is not of the line. A parent outside the family gave
     it none of theirs (a half-aunt's, a half-sibling's, a cousin's), but two children of ``anchor``
     are told apart as half-siblings only where the other parent of each is recorded. The homolog a
-    grandparent did not pass on is none of theirs either."""
+    grandparent did not pass on is none of theirs either, but of an aunt read from her child nothing
+    tells it."""
     if relative in pedigree.parents_of_person(anchor):
-        return GREY
+        return UNTRACED if relative in kin - line else GREY
 
     def other_parent(child: str) -> set[str]:
         return pedigree.parents_of_person(child) - pedigree.samples_of(anchor)
@@ -486,7 +483,7 @@ def _unshared_homolog(
     theirs = other_parent(relative)
     if theirs & kin:
         return UNTRACED
-    in_line = pedigree.children_of_person(anchor) & two_homolog_line
+    in_line = pedigree.children_of_person(anchor) & (line - one_copy)
     half_sibling = theirs and all(other_parent(child) for child in in_line)
     return UNTRACED if in_line and not half_sibling else GREY
 

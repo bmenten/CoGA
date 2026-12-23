@@ -9,8 +9,11 @@ import { HPO_STATUS_OPTIONS } from './familyDetailConstants';
 import { formatHpoTermOption, hpoTooltip } from './familyDetailHelpers';
 import {
   activeMembers,
+  coupleContextOf,
   findMember,
   memberLabel,
+  partnerOf,
+  withCoupleContext,
   withMemberFields,
   withMemberRemoved,
   withMemberRestored,
@@ -374,6 +377,25 @@ const FamilyMemberDetailDialog: React.FC<FamilyMemberDetailDialogProps> = ({
                       disabled={fieldsDisabled}
                     />
                   </label>
+                  {partnerOf(draft, memberId) ? (
+                    <label
+                      className="field-label"
+                      htmlFor={`${fieldId}-couple-context`}
+                      title="“consanguineous” or “related” records the two as related: the pedigree draws a double line, and the PGT calls count it"
+                    >
+                      Couple context
+                      <input
+                        id={`${fieldId}-couple-context`}
+                        value={coupleContextOf(draft, memberId)}
+                        onChange={(event) => {
+                          const context = event.target.value;
+                          changeMember((current) => withCoupleContext(current, memberId, context));
+                        }}
+                        placeholder="consanguineous"
+                        disabled={fieldsDisabled}
+                      />
+                    </label>
+                  ) : null}
                   <label className="field-label" htmlFor={`${fieldId}-related`} title="Related to the family through this member, by an unknown degree">
                     Related to
                     <RelatedToSelect

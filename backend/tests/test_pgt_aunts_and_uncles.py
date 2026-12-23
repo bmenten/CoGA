@@ -153,6 +153,13 @@ def test_a_cousin_carrying_the_aunt_s_unread_lane_is_unknown_there() -> None:
     assert lanes["COUSIN"] == {("unknown0", "untransmitted0")}
 
 
+def test_an_aunt_s_own_child_tells_nothing_of_the_lane_it_does_not_have() -> None:
+    # The father's child too, so read from him: it has the grandmother's homolog of her, and GF0 stays unread.
+    family = _without("MGF", AUNT=("GF0", "GM0"), COUSIN=("F0", "GM0"))
+
+    assert _lanes(family, also=(("FATHER", "COUSIN"),))["AUNT"] == {("unknown0", "maternal1")}
+
+
 def test_on_the_x_an_aunt_has_one_lane_from_each_grandparent_and_an_uncle_the_grandmother_s_alone() -> None:
     # Outside the PARs the grandfather gives his one X to both sisters, and none to his son.
     family = _without(

@@ -338,7 +338,7 @@ test('is a named image that carries what the symbols draw', async () => {
           relationship_type: 'couple',
           sample_id_a: 'DAD',
           sample_id_b: 'MOM',
-          metadata: { consanguineous: true },
+          metadata: { context: 'consanguineous' },
         },
       ]}
       phenotypeSampleIds={['KID1']}

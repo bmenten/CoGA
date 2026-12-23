@@ -1654,6 +1654,8 @@ describe('FamilyDetailPage', () => {
     for (const field of ['Father', 'Mother', 'Partner', 'Related to']) {
       expect(screen.getByLabelText(field)).toBeEnabled();
     }
+    // No partner, so no couple to say anything of.
+    expect(screen.queryByLabelText('Couple context')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /hpo phenotypes/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add phenotype/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /remove member/i })).toBeInTheDocument();
@@ -2191,6 +2193,36 @@ describe('FamilyDetailPage', () => {
             { member: 'INDEX1', related_to: 'DAD', metadata: {} },
             { member: 'INDEX1', related_to: 'MOM', metadata: {} },
           ],
+        }),
+      }),
+    ));
+  });
+
+  it("records in a member's details that the couple is consanguineous", async () => {
+    localStorage.setItem('role', 'admin');
+    mockApiState.members = [
+      { sample_id: 'S1', role: 'father', affected: false, sex: 'male' },
+      { sample_id: 'MOM', role: 'mother', affected: true, sex: 'female' },
+      { sample_id: 'EMB1', role: 'embryo', affected: false, sex: 'und' },
+    ];
+    mockApiState.relationships = [
+      {
+        id: 'couple-1', relationship_type: 'couple', sample_id_a: 'S1', sample_id_b: 'MOM', role_a: 'partner',
+        role_b: 'partner', metadata: { has_children: true },
+      },
+    ];
+    vi.mocked(api.put).mockResolvedValueOnce(savedFamily(mockApiState.members, mockApiState.relationships));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'S1' }));
+    fireEvent.change(await screen.findByLabelText('Couple context'), { target: { value: 'consanguineous' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      '/families/F1/structure',
+      expect.objectContaining({
+        relationships: expect.objectContaining({
+          couples: [{ partners: ['S1', 'MOM'], context: 'consanguineous', metadata: {} }],
         }),
       }),
     ));

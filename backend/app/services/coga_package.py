@@ -269,7 +269,8 @@ class PackageMember(_Strict):
 
 class PackageCouple(_Strict):
     partners: list[Identifier] = Field(min_length=2, max_length=2)
-    # Why they are a couple: ``reproductive``, ``carrier screening``.
+    # Why they are a couple (``reproductive``, ``carrier screening``), and whether they are related
+    # (``consanguineous``, ``related``), which the PGT calls count (``haplotype_pedigree.marks_related``).
     context: Text | None = None
 
 

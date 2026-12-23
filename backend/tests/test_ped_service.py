@@ -588,6 +588,32 @@ async def test_manual_family_creation_threads_family_and_sample_metadata(
     assert members_by_id["fetus-1"]["role"] == "fetus"
 
 
+@pytest.mark.asyncio
+async def test_what_is_recorded_of_two_parents_stays_with_their_couple(monkeypatch: pytest.MonkeyPatch) -> None:
+    written = _no_database(monkeypatch)
+    family = ManualPedFamilyCreate(
+        family_id="PGT1",
+        members=[
+            ManualPedMemberCreate(sample_id="FATHER1", sex="male"),
+            ManualPedMemberCreate(sample_id="MOTHER", sex="female"),
+            ManualPedMemberCreate(sample_id="EMB1", father_id="FATHER1", mother_id="MOTHER", is_proband=True),
+        ],
+        couples=[{"partners": ["MOTHER", "FATHER1"], "context": "consanguineous"}],
+    )
+
+    await ped_service.create_manual_family_data(
+        _CommitSession(),  # type: ignore[arg-type]
+        family,
+        overwrite=False,
+        user=_FakeUser(),  # type: ignore[arg-type]
+    )
+
+    couples = [link for link in written[-1]["created"]["relationships"] if link["relationship_type"] == "couple"]
+    assert [(link["sample_id_a"], link["sample_id_b"], link["metadata"]) for link in couples] == [
+        ("FATHER1", "MOTHER", {"has_children": True, "context": "consanguineous"})
+    ]
+
+
 # What an import or an audited edit writes, and the backend trusts where it reads it:
 # the Family Builder refuses it before anything is replaced or written.
 REFUSED_METADATA = [

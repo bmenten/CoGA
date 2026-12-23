@@ -45,7 +45,7 @@ class PgtWindowOut(BaseModel):
 
 class PgtMemberOut(BaseModel):
     """A member as the disease-haplotype inference read it: the person it is a sample of, its role,
-    sex and statuses, and whether it is the embryos' father or mother."""
+    sex and statuses, and its place in the pedigree of the embryos."""
 
     sample: str
     # One of the person's samples: two samples linked as the same individual have the same one.
@@ -55,6 +55,13 @@ class PgtMemberOut(BaseModel):
     # people the embryos name as one of them. None for everyone else: a grandparent's role is father
     # or mother too.
     parent_side: Optional[PgtParentSide]
+    # The sides of the embryos' parents of whom the record does not make this member a relative, though it
+    # may be one, and may have the disease from there: a parent of its own the record leaves open.
+    open_sides: list[PgtParentSide]
+    # Of the embryos' father and mother: that the record relates the two, on every chromosome or, where
+    # each line that relates them passes from a man to his son, not on the X outside its pseudo-autosomal
+    # regions (``autosomes``). None for everyone else.
+    parents_related: Optional[Literal["any", "autosomes"]]
     sex: Optional[str] = None
     affected: bool = False
     clinical_status: Optional[str] = None
@@ -168,7 +175,8 @@ class PgtEmbryoOut(BaseModel):
     roi_not_covered: bool = False
     # The call, or one of the two of an embryo whose sex is not recorded, is uninformative because
     # it needs these parental sides clear of the disease, and nothing says that a homolog there
-    # other than the disease haplotype is (``pgt_embryo_calls``, "a side may be undecided").
+    # other than the disease haplotype is (``pgt_embryo_calls``, "a side may be undecided"). Without a
+    # disease haplotype, under a dominant model: the sides that keep one from being told.
     undecided_sides: List[PgtParentSide] = Field(default_factory=list)
     sex_dependent: Optional[PgtSexDependentCallOut] = None
     inherited: List[PgtInheritedHaplotypeOut] = Field(default_factory=list)

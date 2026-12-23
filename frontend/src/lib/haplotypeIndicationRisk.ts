@@ -55,7 +55,10 @@ export interface IndicationRisk {
 }
 
 /** A member's place in the pedigree of the embryos, as the haplotype response names it. */
-export type HaplotypePlace = Pick<HaplotypeSample, 'parent_side' | 'may_be_father' | 'mothers_family'>;
+export type HaplotypePlace = Pick<
+  HaplotypeSample,
+  'parent_side' | 'may_be_father' | 'mothers_family' | 'open_sides' | 'parents_related'
+>;
 
 /**
  * The member's risk at each indication whose ROI lies on a chromosome the track draws, each read
@@ -84,10 +87,10 @@ export const readIndicationRisks = ({
   blocksOutdated: boolean;
 }): IndicationRisk[] => {
   const drawn = new Set(chroms.map(normalizeHaplotypeChrom));
-  const kinship = new Map(
-    samples.map(({ sample, parent_side, may_be_father, mothers_family }) => [
+  const kinship = new Map<string, HaplotypePlace>(
+    samples.map(({ sample, parent_side, may_be_father, mothers_family, open_sides, parents_related }) => [
       sample,
-      { parent_side, may_be_father, mothers_family },
+      { parent_side, may_be_father, mothers_family, open_sides, parents_related },
     ]),
   );
   return indications.flatMap((indication) => {

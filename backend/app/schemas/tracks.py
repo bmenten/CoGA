@@ -53,6 +53,12 @@ class HaplotypeSample(BaseModel):
     # Whether the pedigree says this member can have no homolog of that father: that mother, and
     # who is joined to her but through her children with him.
     mothers_family: bool
+    # The side of the parent of those children this member is not recorded as a relative of, though it
+    # may be one: a parent of its own the record leaves open may be that one, or of that one's family.
+    open_sides: list[Literal["paternal", "maternal"]]
+    # Of their father and mother: that the record relates the two, and on which chromosomes a homolog
+    # may have come down to both. None where it does not, and for everyone else.
+    parents_related: Optional[Literal["any", "autosomes"]]
     # Whether haplotype blocks of the sample are stored, on any chromosome.
     has_blocks: bool
     segments: List[HaplotypeSegment] = Field(default_factory=list)

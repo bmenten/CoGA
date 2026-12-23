@@ -2536,6 +2536,8 @@ export interface HaplotypeSample {
   parent_side: "paternal" | "maternal" | null;
   may_be_father: boolean;
   mothers_family: boolean;
+  open_sides: ("paternal" | "maternal")[];
+  parents_related: "any" | "autosomes" | null;
   has_blocks: boolean;
   segments: HaplotypeSegment[];
 }
@@ -4338,13 +4340,15 @@ export interface PgtInputsOut {
 
 /**
  * A member as the disease-haplotype inference read it: the person it is a sample of, its role,
- * sex and statuses, and whether it is the embryos' father or mother.
+ * sex and statuses, and its place in the pedigree of the embryos.
  */
 export interface PgtMemberOut {
   sample: string;
   person_id: string;
   role: string | null;
   parent_side: "paternal" | "maternal" | null;
+  open_sides: ("paternal" | "maternal")[];
+  parents_related: "any" | "autosomes" | null;
   sex: string | null;
   affected: boolean;
   clinical_status: string | null;

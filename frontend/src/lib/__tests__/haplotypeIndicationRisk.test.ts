@@ -54,7 +54,14 @@ const { indication_cases, cases } = parityCases as unknown as {
 // The families of several indications name no parent's side.
 const families: IndicationCase[] = indication_cases.map((family) => ({
   ...family,
-  samples: family.samples.map((sample) => ({ ...sample, parent_side: null, may_be_father: false, mothers_family: false })),
+  samples: family.samples.map((sample) => ({
+    ...sample,
+    parent_side: null,
+    may_be_father: false,
+    mothers_family: false,
+    open_sides: [],
+    parents_related: null,
+  })),
 }));
 
 // The backend's order (pgt_analysis._WORST_FIRST): the first state one of the calls is, is the
@@ -116,7 +123,7 @@ describe('readIndicationRisks', () => {
 
   // The haplotype response names the embryos' parents by their samples: their statuses count for
   // the homologs of their side, as in the backend's calls.
-  it.each(cases.filter(({ members }) => members.some((member) => member.parent_side)).map((entry) => [entry.name, entry] as const))(
+  it.each(cases.filter(({ members }) => members.some((member) => member.parent_side || member.open_sides)).map((entry) => [entry.name, entry] as const))(
     'reads the parents the samples name: %s',
     (_name, { inheritance_model, clear_donor, region, members, samples, calls }) => {
       const indication = trackIndication({
@@ -128,6 +135,8 @@ describe('readIndicationRisks', () => {
           parent_side: undefined,
           may_be_father: undefined,
           mothers_family: undefined,
+          open_sides: undefined,
+          parents_related: undefined,
         })),
       });
       const named = samples.map((sample) => {
@@ -137,6 +146,8 @@ describe('readIndicationRisks', () => {
           parent_side: member?.parent_side ?? null,
           may_be_father: member?.may_be_father ?? false,
           mothers_family: member?.mothers_family ?? false,
+          open_sides: member?.open_sides ?? [],
+          parents_related: member?.parents_related ?? null,
         };
       });
       Object.entries(calls).forEach(([sample, expected]) => {

@@ -1663,7 +1663,7 @@
       "type": "object"
     },
     "PgtMemberOut": {
-      "description": "A member as the disease-haplotype inference read it: the person it is a sample of, its role,\nsex and statuses, and whether it is the embryos' father or mother.",
+      "description": "A member as the disease-haplotype inference read it: the person it is a sample of, its role,\nsex and statuses, and its place in the pedigree of the embryos.",
       "properties": {
         "sample": {
           "title": "Sample",
@@ -1699,6 +1699,32 @@
             }
           ],
           "title": "Parent Side"
+        },
+        "open_sides": {
+          "items": {
+            "enum": [
+              "paternal",
+              "maternal"
+            ],
+            "type": "string"
+          },
+          "title": "Open Sides",
+          "type": "array"
+        },
+        "parents_related": {
+          "anyOf": [
+            {
+              "enum": [
+                "any",
+                "autosomes"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parents Related"
         },
         "sex": {
           "anyOf": [
@@ -1757,7 +1783,9 @@
       "required": [
         "sample",
         "person_id",
-        "parent_side"
+        "parent_side",
+        "open_sides",
+        "parents_related"
       ],
       "title": "PgtMemberOut",
       "type": "object"

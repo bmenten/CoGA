@@ -26,6 +26,8 @@ import {
   withPartner,
   withRelatives,
   withSameIndividual,
+  withCoupleContext,
+  coupleContextOf,
 } from '../familyMembersDraft';
 
 const link = (type: string, a: string, b: string, roleA = 'partner') => ({
@@ -159,6 +161,18 @@ describe('the family members draft', () => {
     expect(partnerOf(draft, 'INDEX1')).toBe('FATHER1');
     expect(partnerOf(draft, 'MOTHER')).toBe('');
     expect(withPartner(draft, 'INDEX1', '').couples).toEqual([]);
+  });
+
+  it('keeps what is recorded of a couple with the couple', () => {
+    const saved = draftFromFamily(family());
+    const draft = withCoupleContext(saved, 'MOTHER', 'consanguineous');
+
+    expect([coupleContextOf(saved, 'FATHER1'), coupleContextOf(draft, 'FATHER1')]).toEqual(['', 'consanguineous']);
+    expect(coupleContextOf(draft, 'INDEX1')).toBe('');
+    expect(structureUpdateFromDraft(draft, saved).relationships?.couples).toEqual([
+      expect.objectContaining({ partners: ['FATHER1', 'MOTHER'], context: 'consanguineous' }),
+    ]);
+    expect(withCoupleContext(saved, 'INDEX1', 'consanguineous').couples).toEqual(saved.couples);
   });
 
   it('removes a stored member on save, and restores it with its links', () => {

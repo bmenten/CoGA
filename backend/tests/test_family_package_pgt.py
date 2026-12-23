@@ -19,6 +19,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pysam
@@ -63,6 +64,8 @@ from backend.app.services.family_package_common import (
 )
 from backend.app.services.family_package_dataset_job import DatasetImportJob
 from backend.app.services.family_indications import IndicationMember
+from backend.app.services.family_package_provenance import _package_relationships
+from backend.app.services.haplotype_pedigree import build_pedigree, member_places
 from backend.app.services.family_package_manifest import (
     _manifest_added_ped_rows,
     _manifest_member_overrides,
@@ -716,6 +719,21 @@ def test_the_discovered_manifest_validates_with_the_index_as_a_member(tmp_path: 
         (relationship["relationship_type"], relationship["sample_id_a"], relationship["sample_id_b"])
         for relationship in _manifest_relationships(bundle.manifest)
     ] == [("relative", MOTHER, INDEX)]
+
+
+def test_a_package_that_names_the_embryos_parents_as_consanguineous_relates_them() -> None:
+    members = [
+        {"sample_id": FATHER}, {"sample_id": MOTHER}, {"sample_id": "EMB1", "father_id": FATHER, "mother_id": MOTHER},
+    ]
+    couple = {"partners": [MOTHER, FATHER], "context": "consanguineous"}
+    bundle = SimpleNamespace(manifest=_manifest_with_family({"relationships": {"couples": [couple]}}))
+    links = _package_relationships(bundle, members)  # type: ignore[arg-type]
+    assert [link["metadata"] for link in links if link["relationship_type"] == "couple"] == [
+        {"has_children": True, "context": "consanguineous"}
+    ]
+    rows = [{"sample_id": FATHER, "role": "father"}, {"sample_id": MOTHER, "role": "mother"}, {"sample_id": "EMB1", "role": "embryo"}]
+    places = member_places(build_pedigree(rows, links))
+    assert (places[FATHER]["parents_related"], places[MOTHER]["parents_related"]) == ("any", "any")
 
 
 def test_a_phased_vcf_sample_the_family_lacks_fails_validation_before_anything_is_written(

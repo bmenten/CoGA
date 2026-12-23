@@ -71,10 +71,15 @@ export const labelFor = (draft: FamilyMembersDraft, sampleId: string): string =>
 export const parentOf = (draft: FamilyMembersDraft, childId: string, role: ParentRole): string =>
   draft.parentChild.find((link) => sameId(link.child, childId) && link.parent_role === role)?.parent ?? '';
 
+const coupleOf = (draft: FamilyMembersDraft, memberId: string) =>
+  draft.couples.find((link) => sameId(link.partnerA, memberId) || sameId(link.partnerB, memberId));
+
+/** What is recorded of the member's couple, such as that the two are related (`marksRelated`). */
+export const coupleContextOf = (draft: FamilyMembersDraft, memberId: string): string =>
+  coupleOf(draft, memberId)?.context ?? '';
+
 export const partnerOf = (draft: FamilyMembersDraft, memberId: string): string => {
-  const couple = draft.couples.find(
-    (link) => sameId(link.partnerA, memberId) || sameId(link.partnerB, memberId),
-  );
+  const couple = coupleOf(draft, memberId);
   if (!couple) return '';
   return sameId(couple.partnerA, memberId) ? couple.partnerB : couple.partnerA;
 };
@@ -192,6 +197,11 @@ export const withPartner = (draft: FamilyMembersDraft, memberId: string, partner
       ? [...kept, { id: nextLinkId('couple'), partnerA: memberId, partnerB: partnerId, context: '' }]
       : kept,
   };
+};
+
+export const withCoupleContext = (draft: FamilyMembersDraft, memberId: string, context: string): FamilyMembersDraft => {
+  const couple = coupleOf(draft, memberId);
+  return { ...draft, couples: draft.couples.map((link) => (link === couple ? { ...link, context } : link)) };
 };
 
 /** `value`: the members related through, comma-joined (one select offers both parents together). */
