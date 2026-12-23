@@ -68,14 +68,11 @@ def _confirmed_item(indication: PgtIndicationOut) -> dict[str, Any]:
     )
 
 
-def confirm_pgt_indications(
-    pgt_analysis: PgtAnalysisOut | Unavailable | None, confirmation: str | None
-) -> str | None:
-    """The fingerprint of the indications the signer confirmed, or None for a record without the
-    PGT embryo calls. Refuses (409) incomplete indications, and indications the signer has not
-    confirmed as they are now (``confirmation``, the fingerprint of the refusal that listed them)."""
+def complete_pgt_indications(pgt_analysis: PgtAnalysisOut | Unavailable | None) -> list[PgtIndicationOut]:
+    """The indications the PGT embryo calls were made for; none for a record without those calls.
+    Refuses (409) incomplete ones, which no acknowledgement lets through."""
     if pgt_analysis is None:
-        return None
+        return []
     if isinstance(pgt_analysis, Unavailable):
         raise HTTPException(
             status_code=409, detail={"gate": INDICATIONS_INCOMPLETE_GATE, "message": _ANALYSIS_UNAVAILABLE}
@@ -92,7 +89,19 @@ def confirm_pgt_indications(
             status_code=409,
             detail={"gate": INDICATIONS_INCOMPLETE_GATE, "message": _incomplete_message(lacking)},
         )
-    concerns = {"indications": [_confirmed_item(indication) for indication in pgt_analysis.indications]}
+    return pgt_analysis.indications
+
+
+def confirm_pgt_indications(
+    pgt_analysis: PgtAnalysisOut | Unavailable | None, confirmation: str | None
+) -> str | None:
+    """The fingerprint of the indications the signer confirmed, or None for a record without the
+    PGT embryo calls. Refuses (409) incomplete indications, and indications the signer has not
+    confirmed as they are now (``confirmation``, the fingerprint of the refusal that listed them)."""
+    indications = complete_pgt_indications(pgt_analysis)
+    if not indications:
+        return None
+    concerns = {"indications": [_confirmed_item(indication) for indication in indications]}
     detail = {"message": _CONFIRM, **concerns}
     if confirmation is None:
         raise gate_refusal(INDICATIONS_CONFIRMATION_GATE, detail, concerns)

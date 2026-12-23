@@ -806,7 +806,7 @@ What the application relies on there:
 - **Mail.** CoGA sends mail only through the mail server `SMTP_HOST` names
   (`services/outgoing_mail.py`), encrypted with `SMTP_STARTTLS` and signed in to with
   `SMTP_USERNAME` only after STARTTLS outside development. Terraform sets no `SMTP_*`, so the
-  Google Cloud deployment sends none. Four mails go out, none with patient data beyond a
+  Google Cloud deployment sends none. Five mails go out, none with patient data beyond a
   family's ID:
   - to every active administrator, about an account that waits for approval: the account's
     name, address and affiliation;
@@ -816,6 +816,10 @@ What the application relies on there:
   - to the user a family is newly assigned to: the family's ID, the lab's pseudonymous ID (the
     owner's choice), who assigned it and when, with a link to the family; its subject names no
     family. No mail goes out when someone assigns a family to themselves;
+  - to the family's reviewer when someone else submits an analysis for sign-out, and to who
+    submitted it when someone else sends it back: the family's ID, the analysis, who did it and
+    when, with a link to the report; its subject names no family. The reason of a return is on the
+    report page only;
   - to every active administrator, the test an administrator sends from the Users page
     (`POST /api/auth/account-request-mail/test`): a fixed text saying the account-request mail
     reaches that address, with no account's or family's data.

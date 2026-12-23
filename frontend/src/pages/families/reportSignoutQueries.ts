@@ -11,7 +11,10 @@ export const apiErrorMessage = (error: unknown, fallback: string): string => {
   const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })
     .response;
   const detail = response?.data?.detail;
-  if (typeof detail === 'string' && detail.trim()) return detail;
+  // A refusal of the sign-out's gates holds its sentence beside what it lists.
+  const sentence =
+    detail && typeof detail === 'object' && 'message' in detail ? detail.message : detail;
+  if (typeof sentence === 'string' && sentence.trim()) return sentence;
   if (response?.status) return `${fallback} (the server returned ${response.status}).`;
   return `${fallback} (the server could not be reached).`;
 };
@@ -40,7 +43,7 @@ export const latestSignoutOf = (
   (list?.latest_per_analysis ?? []).find((entry) => entry.analysis_type === analysisType) ?? null;
 
 /** The query string that names the analysis a request is of; none for the whole family. */
-const analysisQuery = (analysisType: string | null) =>
+export const analysisTypeQuery = (analysisType: string | null) =>
   raw(analysisType === null ? '' : `?${new URLSearchParams({ analysis_type: analysisType })}`);
 
 /**
@@ -58,7 +61,7 @@ export const reportSignoutCheckQuery = (
   staleTime: 0,
   refetchOnMount: 'always' as const,
   queryFn: async () =>
-    (await api.get(apiPath`/families/${familyId}/report/sign-out-check${analysisQuery(analysisType)}`))
+    (await api.get(apiPath`/families/${familyId}/report/sign-out-check${analysisTypeQuery(analysisType)}`))
       .data as ReportSignoutCheckOut,
 });
 

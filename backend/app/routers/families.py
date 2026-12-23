@@ -494,6 +494,7 @@ from . import (  # noqa: E402
     families_reports,
     families_small_variants,
     families_structural_variants,
+    families_submissions,
     families_tracks,
 )
 
@@ -503,6 +504,7 @@ for _sub_router in (
     families_nipt.router,
     families_cnipt.router,
     families_reports.router,
+    families_submissions.router,
     families_tracks.router,
 ):
     router.include_router(_sub_router, tags=["families"])

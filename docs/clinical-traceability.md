@@ -164,6 +164,7 @@ family has its own chain; five system chains hold what belongs to no family.
 | `phenotype` | every change to a family's phenotypes |
 | `family_indications_set` | every change of a family's indications, with the indications before and after and what made it (`metadata.source`: `editor`, `import` or `ped_upload`); a write that leaves them as they were, such as an update import naming the same indications, records none |
 | `family_case_set` | every save that changes a family's status, assignee or reviewer, with the case before and after (the status by its key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all three as they were records none |
+| `signout_submitted`, `signout_returned` | an analysis handed over for sign-out, with the concerns its submission showed, and sent back, with the reason (*Handing an analysis over for sign-out*) |
 | `family_deleted` | a family's deletion |
 | `annotation_manifest` | an admin's manifest replacement, with the old and the new manifest |
 | `panel_applied` | a gene-panel version's first use (*Gene panels applied*, below) |
@@ -1360,13 +1361,47 @@ value: missing QC cut-offs as `sequencing_qc.unavailable`; a failed lookup of a 
 module version `unavailable`. The audit event lists these as `not_captured`, and the report page
 names them.
 
+### Handing an analysis over for sign-out
+
+An analyst whose analysis is ready submits it for sign-out on its live report (or its NIPT report),
+and a supervisor signs it out there or sends it back (`services/signout_submissions.py`,
+`SignoutHandover.tsx`). Submitting is optional (the owner's decision of 2026-12-22): the sign-out
+neither needs nor reads a submission.
+
+- **The preview.** Before submitting, the analyst reads each gate the sign-out would have its signer
+  acknowledge now, with the checks behind it. It is the sign-out's own gates over the same report
+  (`read_signable_report`, `build_signout_gate_context`), so what no acknowledgement lets through
+  (an assembly out of scope, data being written, an incomplete PGT indication) refuses the
+  submission too. It acknowledges nothing: it carries no fingerprint, and the sign-out evaluates
+  every gate again.
+- **Changed since submitted.** A submission stays in the queue when the analysis changes, marked with
+  when it last did: the latest event on the family's clinical audit trail since the submission, of
+  that analysis or of no analysis. A change of the case's status, assignee or reviewer, a sign-out
+  and the hand-over's own events do not count. The submission's time is taken before its report is
+  read, so a change made meanwhile counts.
+- **Sent back.** A return needs the right to sign out and a reason, and an analysis that waits. The
+  report and the queue show who sent it back, when and why until it is submitted again or signed out.
+- **On the trail.** Each submission (`signout_submitted`, with the concerns shown) and each return
+  (`signout_returned`, with the reason) is a clinical audit event, written in the same transaction.
+- **By mail.** A submission is told to the family's reviewer (*Reviewed by*), a return to who
+  submitted the analysis, unless they did it themselves. The mail names the family, the analysis, who
+  did it and when, and never the reason (`services/signout_submission_mail.py`).
+
+The queue (`/sign-out-queue`, *Sign-out queue* in the menu) lists what waits and what was sent back in
+the families of the user's projects, the longest waiting first. It holds the concerns as they were
+submitted and evaluates none.
+
 ### Endpoints
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out |
+| `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out; and `submissions`, each analysis handed over for sign-out and not signed since |
 | `GET /families/{family_id}/report/sign-outs/{version}` | one signed version, with its `analysis_type`, `report_code`, `verified` (its content hash recomputed on read) and `not_captured` (what its record could not capture) |
 | `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `not_captured` |
+| `GET /families/{family_id}/report/sign-out-preview?analysis_type=…` | each gate a sign-out of that analysis would have its signer acknowledge now (`concerns`) |
+| `POST /families/{family_id}/report/submission` | nothing (204): the analysis waits for sign-out |
+| `POST /families/{family_id}/report/submission/return` | nothing (204): the analysis is sent back with `reason` |
+| `GET /sign-out-queue` | the analyses submitted for sign-out in the caller's projects, sent back or not |
 | `GET /report-codes/{code}` | the family and version of the signed record a report code names (*The report code*) |
 | `GET /projects/{project_id}/clinvar-reanalysis` | the project's signed analyses with a small variant CoGA's current ClinVar release classifies otherwise than the signed version saw (*ClinVar reclassifications since sign-out*) |
 

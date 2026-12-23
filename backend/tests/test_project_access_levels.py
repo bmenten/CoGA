@@ -386,6 +386,8 @@ def test_a_mixed_member_is_refused_only_where_they_are_a_reader(api: dict) -> No
         ("put", "/api/families/FAM_B/repeat-expansions/FXS_FMR1/review", {"note": "x", "expected_updated_at": None}),
         ("put", "/api/families/FAM_B/paraphase/smn1/review", {"note": "x", "expected_updated_at": None}),
         ("post", "/api/families/FAM_B/report/sign-out", None),
+        ("post", "/api/families/FAM_B/report/submission", {}),
+        ("post", "/api/families/FAM_B/report/submission/return", {"reason": "x"}),
         ("post", "/api/ped/manual", {"family_id": "NEW_FAM", "project_id": PROJECT_B, "members": [{"sample_id": "NEW_S1"}]}),
     ],
 )
@@ -456,6 +458,8 @@ CHECKPOINT_ROUTES = {
     ("PUT", "/api/families/{family_id}/paraphase/{gene_symbol}/review"),
     ("PUT", "/api/families/{family_id}/nipt/diagnostic-panel"),
     ("POST", "/api/families/{family_id}/report/sign-out"),
+    ("POST", "/api/families/{family_id}/report/submission"),
+    ("POST", "/api/families/{family_id}/report/submission/return"),
 }
 # The configuration the analyses read, and package import: a superuser's or an admin's
 # (get_current_superuser). Every other route an admin's alone changes is get_current_admin_user's.

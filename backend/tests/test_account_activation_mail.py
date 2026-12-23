@@ -126,7 +126,7 @@ def test_a_value_cannot_break_a_line_of_the_mail(monkeypatch: pytest.MonkeyPatch
         (
             {"SMTP_HOST": "smtprelay.example.org"},
             "a@example.org, b@example.org",
-            "no mail about the account activation: the account has no plain e-mail address",
+            "no mail about the account activation: the user has no plain e-mail address",
             logging.WARNING,
         ),
     ],

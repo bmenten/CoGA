@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import FamilyNiptReportPage from '../FamilyNiptReportPage';
 import { READ_ONLY_HINT } from '../../../lib/familyAccess';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { INCOMPLETE_IMPORT_METADATA, findImportIncompleteBanner } from '../../../test/familyPageBanners';
 
@@ -27,7 +28,7 @@ vi.mock('../../../lib/api', () => ({
         ? apiMock.version()
         : String(args[0]).endsWith('/nipt/diagnostic-candidates')
           ? apiMock.diagnosticCandidates(...args)
-          : apiMock.get(...args),
+          : servingSignouts(args[0], apiMock.get(...args)),
     post: (...args: unknown[]) => apiMock.post(...args),
   },
 }));
@@ -712,7 +713,7 @@ describe('FamilyNiptReportPage', () => {
                 data: {
                   family_id: 'NIPT001',
                   latest,
-                  latest_per_analysis: latest ? [latest] : [],
+                  submissions: [], latest_per_analysis: latest ? [latest] : [],
                   signouts: latest ? [latest] : [],
                 },
               });
@@ -836,7 +837,7 @@ describe('FamilyNiptReportPage', () => {
         }
         if (url === '/families/NIPT001/report/sign-outs') {
           return Promise.resolve({
-            data: { family_id: 'NIPT001', latest, latest_per_analysis: latest ? [latest] : [], signouts: latest ? [latest] : [] },
+            data: { family_id: 'NIPT001', latest, submissions: [], latest_per_analysis: latest ? [latest] : [], signouts: latest ? [latest] : [] },
           });
         }
         if (url === '/families/NIPT001/report/sign-out-check') {
@@ -936,7 +937,7 @@ describe('FamilyNiptReportPage', () => {
             data: {
               family_id: 'NIPT001',
               latest: CONVENTIONAL,
-              latest_per_analysis: [CONVENTIONAL, MONOGENIC],
+              submissions: [], latest_per_analysis: [CONVENTIONAL, MONOGENIC],
               signouts: [CONVENTIONAL, MONOGENIC],
             },
           });

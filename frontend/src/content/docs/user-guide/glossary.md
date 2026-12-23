@@ -89,6 +89,8 @@
 - **Sign-out** — the analytical sign-off in CoGA, by a supervisor, a superuser or an administrator: it
   closes the analysis and freezes it into a signed version that can never change. The medical
   sign-off is given on the clinical report, in the EPD.
+- **Sign-out queue** — the analyses submitted for sign-out in your projects: those that wait for a
+  supervisor and those sent back with a reason.
 - **STRchive** — the catalogue of disease-causing repeat loci whose thresholds the repeat page reads.
 - **Trans / cis** — two variants on opposite homologs (trans) or on the same homolog (cis).
 - **TRGT** — tandem-repeat genotyping, used for repeat-expansion calls.

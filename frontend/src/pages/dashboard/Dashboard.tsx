@@ -35,6 +35,9 @@ const Dashboard: React.FC = () => {
           </label>
         </div>
         <div className="compact-toolbar dashboard-toolbar dashboard-top-card-actions">
+          <Link to="/sign-out-queue" className="button-secondary hover:no-underline">
+            Sign-out queue
+          </Link>
           <Link to="/genes" className="button-secondary hover:no-underline">
             Gene explorer
           </Link>

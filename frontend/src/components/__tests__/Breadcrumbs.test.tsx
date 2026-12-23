@@ -229,6 +229,7 @@ test.each([
   // A report code is an identifier: it reads as it is written, hyphens and all.
   ['/report-codes/0A1B2C-3D4E', 'Report codes · 0A1B2C-3D4E · CoGA'],
   ['/dashboard', 'Dashboard · CoGA'],
+  ['/sign-out-queue', 'Sign-out queue · CoGA'],
   ['/admin/variants/tags', 'Admin · Variants · Tags · CoGA'],
 ])('titles the tab of %s "%s"', (route, title) => {
   renderAt(route);

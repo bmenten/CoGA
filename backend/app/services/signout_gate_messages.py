@@ -716,23 +716,24 @@ class SignoutGateContext:
 def build_signout_gate_context(
     body: ReportSnapshotBody,
     *,
-    acknowledge_drift: bool,
-    drift_acknowledgement_reason: str | None,
-    drift_concerns_fingerprint: str | None,
-    acknowledge_qc: bool,
-    qc_acknowledgement_reason: str | None,
-    qc_concerns_fingerprint: str | None,
-    acknowledge_import_incomplete: bool,
-    import_incomplete_acknowledgement_reason: str | None,
-    import_incomplete_concerns_fingerprint: str | None,
-    acknowledge_package_source_change: bool,
-    package_source_change_acknowledgement_reason: str | None,
-    package_source_change_concerns_fingerprint: str | None,
-    acknowledge_unreviewed_findings: bool,
-    unreviewed_findings_acknowledgement_reason: str | None,
-    unreviewed_findings_concerns_fingerprint: str | None,
+    acknowledge_drift: bool = False,
+    drift_acknowledgement_reason: str | None = None,
+    drift_concerns_fingerprint: str | None = None,
+    acknowledge_qc: bool = False,
+    qc_acknowledgement_reason: str | None = None,
+    qc_concerns_fingerprint: str | None = None,
+    acknowledge_import_incomplete: bool = False,
+    import_incomplete_acknowledgement_reason: str | None = None,
+    import_incomplete_concerns_fingerprint: str | None = None,
+    acknowledge_package_source_change: bool = False,
+    package_source_change_acknowledgement_reason: str | None = None,
+    package_source_change_concerns_fingerprint: str | None = None,
+    acknowledge_unreviewed_findings: bool = False,
+    unreviewed_findings_acknowledgement_reason: str | None = None,
+    unreviewed_findings_concerns_fingerprint: str | None = None,
 ) -> SignoutGateContext:
-    """Build evaluation inputs and audit metadata for all five acknowledgable sign-out gates."""
+    """Build evaluation inputs and audit metadata for all five acknowledgable sign-out gates:
+    without the acknowledgements, what a sign-out of ``body`` has to acknowledge."""
     structural_drifted_count = body.structural_drift.drifted_count
     finding_drifted_count = body.finding_review_drift.drifted_count
     drifted_count = body.drift.drifted_count + structural_drifted_count + finding_drifted_count

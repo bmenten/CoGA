@@ -45,6 +45,7 @@ import {
   pregnancyOf,
 } from '../../lib/familyAnalyses';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
+import SignoutHandover from './SignoutHandover';
 import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
 import { describeReportSections, LIVE_REPORT_SIGN_OFF_STATEMENT } from './signedReportRecord';
 import { raw, routePath } from '../../lib/routePath';
@@ -233,6 +234,7 @@ const FamilyNiptReportPage: React.FC = () => {
     signOutError,
     signOutDialogs,
     signOutBlocked,
+    handover,
   } = useLiveReportSignOut({
     familyId,
     family,
@@ -495,6 +497,8 @@ const FamilyNiptReportPage: React.FC = () => {
         </section>
       ) : null}
       {signOutDialogs}
+
+      {familyId && handover ? <SignoutHandover key={handover.analysis} familyId={familyId} {...handover} /> : null}
 
       {failedParts.length ? (
         <section className="surface-card report-incomplete no-print" role="alert">

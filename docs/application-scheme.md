@@ -114,7 +114,8 @@ caller. The sort keys and how storage keys are built are in
    append-only, hash-chained record ([clinical-traceability.md](clinical-traceability.md)).
 7. Mail goes out only through the mail server `SMTP_HOST` names (`services/outgoing_mail.py`):
    to the administrators about an account that waits for approval, to a user whose account an
-   administrator activates, to the user a family is assigned to, and the test of the
+   administrator activates, to the user a family is assigned to, to the other party of an analysis
+   handed over for sign-out or sent back, and the test of the
    account-request mail an administrator sends to the administrators
    (`POST /api/auth/account-request-mail/test`). Without `SMTP_HOST` no mail goes out.
 

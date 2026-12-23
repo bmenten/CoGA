@@ -21,6 +21,7 @@ import {
   type FamilyImportUnfinished,
 } from '../../components/ImportIncompleteBanner';
 import { analysisLabel } from '../../lib/familyAnalyses';
+import { SIGNOUT_QUEUE_KEY } from '../../lib/signoutQueue';
 import { apiErrorMessage } from './reportSignoutQueries';
 import {
   PackageSourceChangePaths,
@@ -626,6 +627,7 @@ export const useReportSignOut = (
       queryClient.invalidateQueries({ queryKey: ['family', targetFamilyId, 'report-signouts'] });
       queryClient.invalidateQueries({ queryKey: ['family', targetFamilyId, 'report-signout-check'] });
       queryClient.invalidateQueries({ queryKey: ['family', targetFamilyId, 'clinical-audit'] });
+      queryClient.invalidateQueries({ queryKey: SIGNOUT_QUEUE_KEY });
     },
   });
 

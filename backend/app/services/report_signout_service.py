@@ -122,6 +122,7 @@ from .signout_queries import (
 )
 from .signout_reviews import read_signout_reviews, reported_structural_variants, reported_variants
 from .signout_scope import SignoutScope, signout_scope
+from .signout_submission_pg import close_submission
 
 logger = logging.getLogger(__name__)
 
@@ -587,6 +588,63 @@ async def _report_snapshot(
     )
 
 
+async def read_signable_report(
+    session: AsyncSession,
+    context: FamilyMetadataContext,
+    *,
+    family_id: str,
+    user: CurrentUser,
+    project_id: str | None,
+    analysis_type: str | None,
+) -> ReportSnapshotBody:
+    """The report of an analysis as a sign-out would freeze it now, for the sign-out and for its
+    submission (``signout_submissions``). Refuses (409) an assembly out of scope and a family being
+    written, which no acknowledgement lets through. Holds the family as it was read until the
+    transaction ends."""
+    # Off-scope gate (TF-06 H12), first and not overridable: a report on an assembly the
+    # device is not validated on must not become a signed clinical record. The
+    # structured detail keeps the report page from offering the drift override for it.
+    assembly_name = context.assembly_name
+    if not is_validated_assembly(assembly_name):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "gate": "assembly_scope",
+                "message": off_scope_message(assembly_name),
+                "assembly": assembly_name,
+                "validated_assemblies": validated_assemblies(),
+            },
+        )
+    # Nothing of the family is being written, and no write of its variants starts before
+    # this transaction ends (TF-06 H16). Not acknowledgeable: the data is not yet what it
+    # will be. Before the snapshot, so a refused sign-out costs nothing, and before the
+    # sign-out chain and pedigree locks below, as every variant-write lock comes first.
+    await _refuse_while_family_is_written(session, context)
+    # Lock the sign-out chain and hold the pedigree chain shared BEFORE building the
+    # snapshot, so neither a concurrent sign-out nor a concurrent pedigree edit can change
+    # the family between snapshot assembly and the signed insert. Global lock order:
+    # family-variant-writes -> rs:<family_id> -> fsv:<family_id> -> clinvar-current-release
+    # -> report-code -> cae:<family_id>.
+    # Partition the chain on the IMMUTABLE family_identifier (not the mutable family_id,
+    # which an ON DELETE SET NULL cascade nulls), so a deleted family's signed history
+    # stays verifiable. One family ID can name several family rows over time (a family
+    # deleted and made again under its ID): the lock, the chain and the version numbers
+    # (_next_version) are the family ID's, so the version order is the chain's order.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"rs:{context.family_id}"},
+    )
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock_shared(hashtext(:k))"),
+        {"k": f"fsv:{context.family_id}"},
+    )
+    body = await build_report_snapshot(
+        session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
+    )
+    # An import claimed while the snapshot was read may have written part of what it read.
+    await _refuse_if_import_started(session, context)
+    return body
+
 
 async def sign_out_report(
     session: AsyncSession,
@@ -635,48 +693,9 @@ async def sign_out_report(
     # a reader is told they only read; before every gate, so an analyst is not sent through
     # acknowledgements they cannot use.
     require_sign_out_authority(user)
-    # Off-scope gate (TF-06 H12), first and not overridable: a report on an assembly the
-    # device is not validated on must not become a signed clinical record. The
-    # structured detail keeps the report page from offering the drift override for it.
-    assembly_name = context.assembly_name
-    if not is_validated_assembly(assembly_name):
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "gate": "assembly_scope",
-                "message": off_scope_message(assembly_name),
-                "assembly": assembly_name,
-                "validated_assemblies": validated_assemblies(),
-            },
-        )
-    # Nothing of the family is being written, and no write of its variants starts before
-    # this transaction ends (TF-06 H16). Not acknowledgeable: the data is not yet what it
-    # will be. Before the snapshot, so a refused sign-out costs nothing, and before the
-    # sign-out chain and pedigree locks below, as every variant-write lock comes first.
-    await _refuse_while_family_is_written(session, context)
-    # Lock the sign-out chain and hold the pedigree chain shared BEFORE building the
-    # snapshot, so neither a concurrent sign-out nor a concurrent pedigree edit can change
-    # the family between snapshot assembly and the signed insert. Global lock order:
-    # family-variant-writes -> rs:<family_id> -> fsv:<family_id> -> clinvar-current-release
-    # -> report-code -> cae:<family_id>.
-    # Partition the chain on the IMMUTABLE family_identifier (not the mutable family_id,
-    # which an ON DELETE SET NULL cascade nulls), so a deleted family's signed history
-    # stays verifiable. One family ID can name several family rows over time (a family
-    # deleted and made again under its ID): the lock, the chain and the version numbers
-    # (_next_version) are the family ID's, so the version order is the chain's order.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-        {"k": f"rs:{context.family_id}"},
+    body = await read_signable_report(
+        session, context, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
     )
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock_shared(hashtext(:k))"),
-        {"k": f"fsv:{context.family_id}"},
-    )
-    body = await build_report_snapshot(
-        session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
-    )
-    # An import claimed while the snapshot was read may have written part of what it read.
-    await _refuse_if_import_started(session, context)
     # What the PGT embryo calls were made for: refused while an indication is incomplete, and
     # confirmed by the signer as exactly the request's, before any gate the signer acknowledges.
     indications_confirmation = confirm_pgt_indications(body.pgt_analysis, indications_confirmation_fingerprint)
@@ -808,6 +827,7 @@ async def sign_out_report(
             "prev_hash": prev_hash,
         },
     )
+    await close_submission(session, context.family_uuid, body.analysis_type)
     gaps = snapshot_gaps(body)
     # The analysis the record closes, named on the trail as the record names it (none: a family
     # that holds no analysis, signed out whole).

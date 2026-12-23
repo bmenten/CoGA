@@ -78,6 +78,7 @@ const FamilyNiptCoveragePage = lazyPage(
   () => import('./pages/families/FamilyNiptCoveragePage')
 );
 const GeneInfoPage = lazyPage(() => import('./pages/genes/GeneInfoPage'));
+const SignoutQueuePage = lazyPage(() => import('./pages/reports/SignoutQueuePage'));
 const ReportCodeLookupPage = lazyPage(() => import('./pages/reports/ReportCodeLookupPage'));
 const ClinvarReanalysisPage = lazyPage(() => import('./pages/reports/ClinvarReanalysisPage'));
 const GlobalSmallVariantExplorerPage = lazyPage(
@@ -251,6 +252,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
                 element={routeElement(<FamilyIgvPage />)}
               />
               <Route path="/genes" element={routeElement(<GeneInfoPage />)} />
+              <Route path="/sign-out-queue" element={routeElement(<SignoutQueuePage />)} />
               <Route path="/report-codes" element={routeElement(<ReportCodeLookupPage />)} />
               <Route path="/clinvar-reanalysis" element={routeElement(<ClinvarReanalysisPage />)} />
               <Route

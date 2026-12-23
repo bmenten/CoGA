@@ -246,6 +246,7 @@ describe('Layout main menu', () => {
       '/cnv-explorer',
     );
     expect(within(nav).getByRole('link', { name: 'Panels' })).toHaveAttribute('href', '/panels');
+    expect(within(nav).getByRole('link', { name: 'Sign-out queue' })).toHaveAttribute('href', '/sign-out-queue');
     expect(within(nav).getByRole('link', { name: 'Report codes' })).toHaveAttribute(
       'href',
       '/report-codes',

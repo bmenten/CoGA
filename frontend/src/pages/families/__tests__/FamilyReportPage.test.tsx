@@ -7,6 +7,7 @@ import FamilyReportPage from '../FamilyReportPage';
 import { useReportSignOut } from '../reportSignOut';
 import { APP_VERSION_QUERY_KEY } from '../../../lib/appVersion';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { NOTHING_SIGNED_OUT, servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import {
   SIGNED_ANALYSIS,
@@ -51,7 +52,8 @@ const apiMock = vi.hoisted(() => ({
 
 vi.mock('../../../lib/api', () => ({
   default: {
-    get: (...args: unknown[]) => (args[0] === '/version' ? apiMock.version() : apiMock.get(...args)),
+    get: (...args: unknown[]) =>
+      args[0] === '/version' ? apiMock.version() : servingSignouts(args[0], apiMock.get(...args)),
     post: apiMock.post,
   },
 }));
@@ -1017,7 +1019,7 @@ describe('FamilyReportPage', () => {
         return Promise.resolve({ data: { variants: [], total: 0 } });
       }
       if (url === '/families/F1/report/sign-outs') {
-        return Promise.resolve({ data: { family_id: 'F1', latest: null, latest_per_analysis: [], signouts: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', latest: null, submissions: [], latest_per_analysis: [], signouts: [] } });
       }
       return Promise.resolve({ data: [] });
     });
@@ -1258,7 +1260,7 @@ describe('FamilyReportPage', () => {
         return Promise.resolve({ data: { variants: [], total: 0 } });
       }
       if (url === '/families/F1/report/sign-outs') {
-        return Promise.resolve({ data: { family_id: 'F1', latest: null, latest_per_analysis: [], signouts: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', latest: null, submissions: [], latest_per_analysis: [], signouts: [] } });
       }
       return Promise.resolve({ data: [] });
     });
@@ -1286,7 +1288,7 @@ describe('FamilyReportPage', () => {
         return Promise.resolve({ data: { variants: [], total: 0 } });
       }
       if (url === '/families/F1/report/sign-outs') {
-        return Promise.resolve({ data: { family_id: 'F1', latest: null, latest_per_analysis: [], signouts: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', latest: null, submissions: [], latest_per_analysis: [], signouts: [] } });
       }
       return Promise.resolve({ data: [] });
     });
@@ -1481,7 +1483,7 @@ describe('FamilyReportPage', () => {
       }
       if (url === '/families/F1/cnipt') return Promise.resolve({ data: result });
       if (url === '/families/F1/report/sign-outs') {
-        return Promise.resolve({ data: { family_id: 'F1', latest: null, latest_per_analysis: [], signouts: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', latest: null, submissions: [], latest_per_analysis: [], signouts: [] } });
       }
       return Promise.resolve({ data: url.startsWith('/families/F1/small-variants') ? { variants: [], total: 0 } : [] });
     });
@@ -1788,7 +1790,7 @@ describe('FamilyReportPage', () => {
     apiMock.get.mockImplementation((url: string, config?: unknown) => {
       if (url === '/families/F1/report/sign-outs') {
         return Promise.resolve({
-          data: { family_id: 'F1', latest: versions[0], latest_per_analysis: latestPerAnalysis(versions), signouts: versions },
+          data: { family_id: 'F1', latest: versions[0], submissions: [], latest_per_analysis: latestPerAnalysis(versions), signouts: versions },
         });
       }
       if (url === '/families/F1/report/sign-out-check') return check();
@@ -3884,7 +3886,7 @@ describe('FamilyReportPage', () => {
           data: {
             family_id: 'F1',
             latest: signed ? V1_SIGNED : null,
-            latest_per_analysis: signed ? [V1_SIGNED] : [],
+            submissions: [], latest_per_analysis: signed ? [V1_SIGNED] : [],
             signouts: signed ? [V1_SIGNED] : [],
           },
         });
@@ -4327,6 +4329,33 @@ describe('FamilyReportPage', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Sign out the short-read WGS' }));
       await waitFor(() => expect(apiMock.post).toHaveBeenCalled());
       expect(apiMock.post.mock.calls[0][1]).toMatchObject({ analysis_type: 'short_read_wgs' });
+    });
+
+    it('opens on the analysis the sign-out queue links, with its own hand-over', async () => {
+      const submission = {
+        analysis_type: 'short_read_wgs',
+        submitted_by: 'analyst',
+        submitted_at: '2026-12-22T09:00:00Z',
+        concerns: [],
+        changed_at: null,
+        returned_by: null,
+        returned_at: null,
+        return_reason: null,
+      };
+      serveAnalyses(['long_read_wgs', 'short_read_wgs'], []);
+      const base = apiMock.get.getMockImplementation()!;
+      apiMock.get.mockImplementation((url: string, config?: unknown) =>
+        url === '/families/F1/report/sign-outs'
+          ? Promise.resolve({ data: { ...NOTHING_SIGNED_OUT, submissions: [submission] } })
+          : base(url, config),
+      );
+      renderPage(undefined, '/families/F1/report?view=live&analysis=short_read_wgs');
+
+      expect(await screen.findByRole('button', { name: 'Sign out the short-read WGS' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Sign-out hand-over' })).toHaveTextContent('Waiting for sign-out.');
+      fireEvent.change(screen.getByRole('combobox', { name: 'Analysis to sign out' }), { target: { value: 'long_read_wgs' } });
+      expect(await screen.findByRole('button', { name: 'Sign out the long-read WGS' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Sign-out hand-over' })).not.toHaveTextContent('Waiting for sign-out.');
     });
 
     // The answer of a sign-out is shown for the analysis chosen: no other can be chosen until it came.
@@ -5878,7 +5907,7 @@ describe('FamilyReportPage', () => {
             data: {
               family_id: 'F1',
               latest: { ...SIGNED_ENTRY, version: 4, analysis_type: 'monogenic_nipt:ZW2' },
-              latest_per_analysis: [{ ...SIGNED_ENTRY, version: 4, analysis_type: 'monogenic_nipt:ZW2' }],
+              submissions: [], latest_per_analysis: [{ ...SIGNED_ENTRY, version: 4, analysis_type: 'monogenic_nipt:ZW2' }],
               signouts: [{ ...SIGNED_ENTRY, version: 4, analysis_type: 'monogenic_nipt:ZW2' }],
             },
           });

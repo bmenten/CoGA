@@ -345,7 +345,7 @@ describe('SignedFamilyReport', () => {
       if (url === '/version') return Promise.resolve({ data: { version: '0.2.0', git_sha: '0123456789abcdef' } });
       if (url === '/families/F1/report/sign-outs') {
         return Promise.resolve({
-          data: { family_id: 'F1', latest: SIGNED_ENTRY, latest_per_analysis: [SIGNED_ENTRY], signouts: [SIGNED_ENTRY] },
+          data: { family_id: 'F1', latest: SIGNED_ENTRY, submissions: [], latest_per_analysis: [SIGNED_ENTRY], signouts: [SIGNED_ENTRY] },
         });
       }
       if (url === '/families/F1/report/sign-out-check') {

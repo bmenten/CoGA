@@ -83,12 +83,20 @@ export const useLiveReportSignOut = ({
     error: signOutError,
     dialogs: signOutDialogs,
   } = useReportSignOut(familyId, onSigned, { readOnly, canSignOut, analysisType: signOutAnalysis });
-  const signOutBlocked =
+  const refusalFor = (mayAct: boolean) =>
     extraSignOutRefusal ??
     signOutRefusal(
-      { readOnly, canSignOut, assemblyValidated, signoutsFailed, signoutsPending },
+      { readOnly, canSignOut: mayAct, assemblyValidated, signoutsFailed, signoutsPending },
       subject,
     );
+  // The hand-over (`SignoutHandover`) of the analysis the page signs out, once its record is read.
+  // Submitting is an analyst's too: refused for the sign-out's other reasons only.
+  const handover = signouts && {
+    analysis: recordAnalysis,
+    submission: signouts.submissions.find((entry) => entry.analysis_type === recordAnalysis) ?? null,
+    canSubmit: refusalFor(true) === null,
+    canSignOut,
+  };
 
   return {
     readOnly,
@@ -104,6 +112,7 @@ export const useLiveReportSignOut = ({
     signOutPending,
     signOutError,
     signOutDialogs,
-    signOutBlocked,
+    signOutBlocked: refusalFor(canSignOut),
+    handover,
   };
 };

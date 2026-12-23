@@ -101,10 +101,16 @@ async def _collect(root: Path, family_id: str) -> dict:
         family = f"/api/families/{family_id}"
         r["family"] = capture(await ac.get(family))
         r["analysis"] = capture(await ac.get(f"{family}/pgt-analysis"))
+        r["preview"] = capture(await ac.get(f"{family}/report/sign-out-preview"))
+        submitted = await ac.post(f"{family}/report/submission", json={})
+        assert submitted.status_code == 204, submitted.text
+        r["queue"] = capture(await ac.get("/api/sign-out-queue"))
+        r["submitted"] = capture(await ac.get(f"{family}/report/sign-outs"))
         r["unconfirmed"] = capture(await ac.post(f"{family}/report/sign-out", json={}))
         r["signout"] = capture(await _harness.sign_out(ac, f"{family}/report/sign-out", SIGN_OUT_BODY))
         version = (r["signout"]["json"] or {}).get("version")
         r["detail"] = capture(await ac.get(f"{family}/report/sign-outs/{version}"))
+        r["signed"] = capture(await ac.get(f"{family}/report/sign-outs"))
         r["check"] = capture(await ac.get(f"{family}/report/sign-out-check"))
         r["analysis_after"] = capture(await ac.get(f"{family}/pgt-analysis"))
         r["chain"] = capture(
@@ -282,3 +288,20 @@ def test_each_embryo_call_carries_its_qc_verdict_and_the_record_freezes_it(pgt) 
 def test_a_user_outside_the_familys_projects_gets_the_404_of_an_unknown_family(pgt) -> None:
     hidden, unknown = pgt["responses"]["outsider"], pgt["responses"]["outsider_unknown"]
     assert hidden["status"] == unknown["status"] == 404, (hidden, unknown)
+
+
+def test_a_submission_waits_until_the_sign_out_with_the_gates_it_would_refuse_for(pgt) -> None:
+    preview = _ok(pgt, "preview")
+    [submission] = _ok(pgt, "submitted")["submissions"]
+    [queued] = [item for item in _ok(pgt, "queue")["items"] if item["family_id"] == pgt["family_id"]]
+    assert queued == {**submission, "family_id": pgt["family_id"]}
+    assert (submission["analysis_type"], submission["concerns"]) == (preview["analysis_type"], preview["concerns"])
+    assert submission["changed_at"] is None and submission["returned_at"] is None
+    # The gates the signer acknowledges are the preview's, no more and no fewer.
+    snapshot = _ok(pgt, "detail")["snapshot"]
+    acknowledged = {
+        "evidence_drift": snapshot["acknowledged_drift"],
+        "sample_qc": snapshot["acknowledged_qc"],
+    }
+    assert {gate for gate, given in acknowledged.items() if given} == {concern["gate"] for concern in preview["concerns"]}
+    assert _ok(pgt, "signed")["submissions"] == []

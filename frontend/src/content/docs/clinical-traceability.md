@@ -139,6 +139,7 @@ and what changed (before → after). It lists:
 - a change to the pedigree or its members (below);
 - each change of the family's indications, by the editor, an import or a PED upload;
 - each change of an analysis's diagnostic gene panel;
+- each submission for sign-out and each return, with its reason;
 - each sign-out;
 - each replacement of the pipeline versions;
 - each change to the family's phenotypes: an HPO term added, changed or removed, in the member dialog
@@ -522,6 +523,14 @@ reader, **Sign out report** is disabled and says why, and CoGA refuses the sign-
 still decides who gets the supervisor role: an administrator gives it only to those it authorises to
 sign out an analysis. CoGA records who signed each version, in the signed record and in the audit
 trail. The medical sign-off of the clinical report is given in the EPD, under its own signing rights.
+
+### Handing an analysis over
+
+An analyst can submit an analysis for sign-out from its live report; it then waits in the **Sign-out
+queue** until a supervisor signs it out or sends it back with a reason. Before submitting, CoGA runs the
+sign-out's own checks and lists what the signer will have to acknowledge. A submission acknowledges
+nothing and the sign-out does not need it: the sign-out runs every check again. An analysis that
+changes after its submission stays in the queue, marked with the time of its last change.
 
 ### Amendments
 

@@ -523,6 +523,30 @@ CREATE TRIGGER report_signouts_immutable
     FOR EACH ROW EXECUTE FUNCTION report_signouts_block_mutation();
 
 -- ---------------------------------------------------------------------------
+-- signout_submissions — the analyses handed over for sign-out
+-- ---------------------------------------------------------------------------
+-- One row per analysis an analyst submitted (analysis '' for a family that holds none): it
+-- waits for a supervisor until it is signed out, which removes the row, or sent back with a
+-- reason, which stays here until it is submitted again. The work list only: each submission
+-- and return is a clinical_audit_events row, and the sign-out reads none of this.
+CREATE TABLE signout_submissions (
+    family_id       UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    analysis        TEXT NOT NULL,
+    submitted_by    TEXT NOT NULL,   -- denormalised actor identity (survives account removal)
+    submitted_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    submitted_at    TIMESTAMPTZ NOT NULL,
+    concerns        JSONB NOT NULL,  -- what the sign-out would have to acknowledge, as submitted
+    returned_by     TEXT,
+    returned_at     TIMESTAMPTZ,
+    return_reason   TEXT,
+    PRIMARY KEY (family_id, analysis),
+    CHECK (num_nonnulls(returned_by, returned_at, return_reason) IN (0, 3))
+);
+
+CREATE INDEX idx_signout_submissions_submitted_by_id
+    ON signout_submissions (submitted_by_id) WHERE (submitted_by_id IS NOT NULL);
+
+-- ---------------------------------------------------------------------------
 -- integrity_anchors — external SIGNED CHAIN-HEAD ANCHOR
 -- ---------------------------------------------------------------------------
 -- The per-family hash chains (clinical_audit_events/report_signouts/

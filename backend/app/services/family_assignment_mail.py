@@ -21,8 +21,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from urllib.parse import quote
 
-from ..core.coga_logging import error_text
-from .outgoing_mail import MailNotSent, app_url, mail_enabled, mail_field, new_message, plain_address, send_mail
+from .outgoing_mail import app_url, mail_field, new_message, send_to_person
 
 logger = logging.getLogger(__name__)
 
@@ -80,17 +79,10 @@ def family_assignment_message(assignment: FamilyAssignment, recipient: str) -> E
 def notify_family_assignment(assignment: FamilyAssignment) -> bool:
     """Tell a user of the family assigned to them. Best-effort: returns whether the mail went
     out, and never raises."""
-    if not mail_enabled():
-        logger.info("SMTP_HOST not set: no mail about the family assignment")
-        return False
-    recipient = plain_address(assignment.assignee_email)
-    if recipient is None:
-        logger.warning("no mail about the family assignment: the assignee has no plain e-mail address")
-        return False
-    try:
-        send_mail(family_assignment_message(assignment, recipient))
-    except MailNotSent as exc:
-        logger.error("the mail about the family assignment was not sent: %s", error_text(exc))
-        return False
-    logger.info("the mail about the family assignment went to its assignee")
-    return True
+    return send_to_person(
+        lambda recipient: family_assignment_message(assignment, recipient),
+        assignment.assignee_email,
+        about="the family assignment",
+        reader="assignee",
+        log=logger,
+    )
