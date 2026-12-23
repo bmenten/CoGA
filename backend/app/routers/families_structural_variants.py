@@ -230,6 +230,9 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("gene_location", "Gene location"),
     ("gene_location_genes", "Exons or introns"),
     ("cytoband", "Cytoband"),
+    # Its code as the card and the signed record name it (`sv_iscn`); empty for an SV that
+    # changes no copy.
+    ("iscn", "ISCN"),
     ("inheritance", "Inheritance"),
     ("control_af", "Control AF"),
     ("population_af", "Population AF"),

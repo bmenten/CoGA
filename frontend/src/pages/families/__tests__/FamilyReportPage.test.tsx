@@ -313,6 +313,7 @@ describe('FamilyReportPage', () => {
       length: 49000,
       type: 'DEL',
       gene: 'GENE_DEL',
+      iscn: 'seq[GRCh38] 2p25.3(1000_50000)x1',
       genotypes: [{ sample: 'PROBAND', gt: '0/1' }],
       review: { tags: ['report', 'cnv_class_5'], classification: 'Pathogenic - class 5' },
     };
@@ -341,6 +342,7 @@ describe('FamilyReportPage', () => {
     const heading = await screen.findByRole('heading', { name: 'Deletion — GENE_DEL' });
     const article = heading.closest('article')!;
     expect(article).toHaveTextContent('Pathogenic - class 5');
+    expect(within(article).getByText('ISCN seq[GRCh38] 2p25.3(1000_50000)x1')).toBeInTheDocument();
     expect(await within(article).findByText(/GENE_DEL is haploinsufficient\./)).toBeInTheDocument();
     expect(article).toHaveTextContent('GENE_DEL dosage-sensitive gene — GENE_DEL is haploinsufficient.');
     expect(article).toHaveTextContent(
