@@ -19,6 +19,10 @@ from .data_scope import normalize_chromosome
 from .family_metadata_context import SampleMetadataContext
 from .haplotype_phase_correction import FAMILY_METADATA_KEY as PHASE_CORRECTIONS_KEY, PhaseCorrection
 
+# ``families.metadata``'s key of the PGT pipeline's own reading of the affected parent's
+# haplotypes (``schemas.pgt.PgtPipelineReadingOut``), which its package's import records.
+PIPELINE_READING_KEY = "pipeline_haplotype_origin"
+
 
 async def _delete_family_haplotype_blocks(
     session: AsyncSession,
@@ -73,13 +77,14 @@ async def record_haplotype_phase_corrections(
 ) -> None:
     """Keep on the family the parents' phase switches its haplotype blocks undid
     (``families.metadata.haplotype_phase_corrections``), replacing an earlier upload's:
-    the lineage and marker views swap those parents' alleles there."""
+    the lineage and marker views swap those parents' alleles there. The PGT pipeline's reading of
+    the earlier upload's haplotypes goes with them: the package's import records its own after."""
     await session.execute(
         text(
             """
             UPDATE families
             SET metadata = jsonb_set(
-                metadata,
+                metadata - CAST(:pipeline_reading AS text),
                 CAST(:path AS text[]),
                 CAST(:corrections AS jsonb),
                 true
@@ -90,6 +95,7 @@ async def record_haplotype_phase_corrections(
         {
             "family_uuid": family_uuid,
             "path": [PHASE_CORRECTIONS_KEY],
+            "pipeline_reading": PIPELINE_READING_KEY,
             "corrections": json.dumps([correction.as_metadata() for correction in corrections]),
         },
     )

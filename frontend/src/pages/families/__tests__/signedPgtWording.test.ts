@@ -14,6 +14,7 @@ import {
   describeCallWarning,
   describePgtInputs,
   describePgtMembers,
+  describePipelineReading,
   describeQcThresholds,
   describeSignedPhaseCorrections,
   describeSignedQcVerdict,
@@ -206,6 +207,23 @@ describe('the PGT embryo results as worded', () => {
       'no recorded haplotype file',
     );
     expect(describePgtMembers([])).toBeNull();
+  });
+
+  it("words the pipeline's own reading, apart from CoGA's homologs", () => {
+    const apart =
+      'This is a second reading of the same genotypes, not independent proof. The pipeline’s haplotype names are its own: CoGA does not match them to P1, P2, M1 or M2, and no call reads them.';
+    expect(describePipelineReading(analysis.pipeline_reading!)).toBe(
+      `The PGT pipeline read the haplotypes of FATHER itself. Its conclusion: “FATHER: H1 is normal haplotype and H2 is affected haplotype.” Sites shared with the index’s affected and normal haplotype: H1 0 and 500; H2 400 and 0. ${apart}`,
+    );
+    expect(
+      describePipelineReading({
+        parent: null,
+        haplotypes: [{ haplotype: 'H1', affected: null, normal: 3 }],
+        conclusion: null,
+      }),
+    ).toBe(
+      `The PGT pipeline read the haplotypes of the affected parent itself. Sites shared with the index’s affected and normal haplotype: H1 n/a and 3. ${apart}`,
+    );
   });
 
   it('says a son’s call rests on what the indication states of his egg donor', () => {

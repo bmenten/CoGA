@@ -15,6 +15,7 @@ import type {
   PgtIndicationOut,
   PgtInheritedHaplotypeOut,
   PgtMemberOut,
+  PgtPipelineReadingOut,
   PgtQcThresholdsOut,
   PgtRegionOfInterestOut,
   PgtRulesOut,
@@ -60,6 +61,25 @@ export const describeDiseaseHaplotypes = (indication: PgtIndicationOut): string 
         ),
       )
     : null;
+
+/**
+ * The PGT pipeline's own reading of the affected parent's haplotypes, for the analyst to hold
+ * beside the disease haplotype CoGA found: its sentence, and the sites each haplotype shares with
+ * the index's affected and normal ones. No call reads it.
+ */
+export const describePipelineReading = (reading: PgtPipelineReadingOut): string => {
+  const counts = reading.haplotypes
+    .map(({ haplotype, affected, normal }) => `${haplotype} ${affected ?? 'n/a'} and ${normal ?? 'n/a'}`)
+    .join('; ');
+  return [
+    `The PGT pipeline read the haplotypes of ${reading.parent ?? 'the affected parent'} itself.`,
+    reading.conclusion ? `Its conclusion: “${reading.conclusion}”` : null,
+    counts ? `Sites shared with the index’s affected and normal haplotype: ${counts}.` : null,
+    'This is a second reading of the same genotypes, not independent proof. The pipeline’s haplotype names are its own: CoGA does not match them to P1, P2, M1 or M2, and no call reads them.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+};
 
 /**
  * The warning of the parents' phase corrections near an indication's ROI, as the record froze

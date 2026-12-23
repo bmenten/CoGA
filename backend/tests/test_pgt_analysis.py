@@ -494,6 +494,23 @@ def test_an_affected_member_without_blocks_does_not_withhold_the_disease_haploty
     assert [embryo.call for embryo in at.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
 
 
+def test_the_pipelines_reading_stands_beside_calls_that_do_not_read_it(monkeypatch) -> None:
+    _patch_reads(monkeypatch)
+    without = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    assert without.pipeline_reading is None
+
+    # The pipeline names the haplotype CoGA finds clear the affected one: shown, and no call moves.
+    reading = {
+        "parent": "FATHER",
+        "haplotypes": [{"haplotype": "H1", "affected": 400, "normal": 0}, {"haplotype": "H2", "affected": 0, "normal": None}],
+        "conclusion": "FATHER: H1 is affected haplotype.",
+    }
+    stored = {"pipeline_haplotype_origin": {**reading, "files": {"haplotype_conclusion": "FATHER_haplotype_conclusion.txt"}}}
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context(family_metadata=stored)))
+    assert out.pipeline_reading is not None and out.pipeline_reading.model_dump() == reading
+    assert out.model_copy(update={"pipeline_reading": None}) == without
+
+
 def test_an_embryo_whose_qc_meets_every_threshold_passes(monkeypatch) -> None:
     markers = _markers()
     risk = markers.samples[1]

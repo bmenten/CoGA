@@ -60,6 +60,7 @@ export const pgtAnalysis = (
     call: embryo.call ?? null,
     indications: embryo.call ? [1] : [],
   })),
+  pipeline_reading: null,
   inputs: { haplotype_sources: [], blocks_outdated: false },
   rules: {
     window_flank: 1_000_000,

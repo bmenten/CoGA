@@ -314,7 +314,8 @@ both.
 - **Disease haplotype and embryo call** — the backend makes the embryo calls in
   `backend/app/services/pgt_embryo_calls.py`: `infer_disease_haplotypes` (under a dominant model an
   affected member or obligate carrier with a lane of `unknown` lineage at the ROI is not counted, as it
-  may carry the haplotype there); `assess_member` (the call
+  may carry the haplotype there; the PGT pipeline's own reading is served beside the calls as
+  `PgtAnalysisOut.pipeline_reading` and never read here); `assess_member` (the call
   and, when it is uninformative or depends on the sex, why); `call_embryos` (each embryo's call with
   the homologs it carries at the ROI and the recombinations near it); `lane_signature`, which treats
   the lineage tags as authoritative over the flat `role`; `call_sides` (the parental sides a call

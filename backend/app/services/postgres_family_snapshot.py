@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .haplotype_block_storage import PIPELINE_READING_KEY
 from .hpo_service import (
     PHENOTYPES_PUT_BACK,
     PhenotypeImport,
@@ -61,7 +62,7 @@ _LOOP_MODIFIED_TABLES: tuple[str, ...] = (
 _LOOP_MODIFIED_FAMILY_METADATA_KEYS: tuple[str, ...] = (
     "pipeline",
     "pipeline_qc",
-    "pipeline_haplotype_origin",
+    PIPELINE_READING_KEY,
     "haplotype_phase_corrections",
 )
 

@@ -16,7 +16,8 @@ the side has no marker at all. It adds a digest of the blocks read. The members 
 haplotype is read from are held to the same gates at the ROI: where one fails, no disease
 haplotype is resolved, and no embryo is called (``gated_members``). It then reads each embryo's calls
 at the indications together, the worst winning (``combined_call``), and names the haplotype files
-each member's blocks were built from.
+each member's blocks were built from. Beside the calls stands the PGT pipeline's own reading of the
+affected parent's haplotypes, where its package held one: evidence no call reads.
 
 The family page shows these calls (``GET /families/{family_id}/pgt-analysis``), and a sign-out
 of a PGT family freezes the same object into the signed record (``signed_record_sections``),
@@ -48,10 +49,18 @@ from ..schemas import (
     PgtSexDependentCallOut,
     PgtWindowOut,
 )
-from ..schemas.pgt import PgtCombinedCallOut, PgtGatedMemberOut, PgtIndicationOut, PgtParentSide, PgtRiskState
+from ..schemas.pgt import (
+    PgtCombinedCallOut,
+    PgtGatedMemberOut,
+    PgtIndicationOut,
+    PgtParentSide,
+    PgtPipelineReadingOut,
+    PgtRiskState,
+)
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
+from .haplotype_block_storage import PIPELINE_READING_KEY
 from .family_indications import read_family_indications
 from .family_metadata_context import FamilyMetadataContext
 from .haplotype_pedigree import build_pedigree, member_places
@@ -384,9 +393,11 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         await _indication_analysis(session, context, indication, embryo_rows, outdated=inputs.blocks_outdated)
         for indication in await read_family_indications(session, context.family_uuid)
     ]
+    reading = context.family_metadata.get(PIPELINE_READING_KEY)
     return PgtAnalysisOut(
         indications=indications,
         combined=_combined_calls(embryo_rows, indications),
+        pipeline_reading=PgtPipelineReadingOut.model_validate(reading) if reading else None,
         inputs=inputs,
         rules=RULES,
     )

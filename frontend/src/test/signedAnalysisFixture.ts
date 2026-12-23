@@ -624,6 +624,14 @@ export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
     { sample: 'E2', sex: 'und', call: 'uninformative', indications: [1] },
     { sample: 'E3', sex: 'female', call: 'unaffected_non_carrier', indications: [1] },
   ],
+  pipeline_reading: {
+    parent: 'FATHER',
+    haplotypes: [
+      { haplotype: 'H1', affected: 0, normal: 500 },
+      { haplotype: 'H2', affected: 400, normal: 0 },
+    ],
+    conclusion: 'FATHER: H1 is normal haplotype and H2 is affected haplotype.',
+  },
   inputs: {
     haplotype_sources: [
       { sample: 'E1', source: 'glimpse2', filename: 'family.vcf.gz', blocks: 30, loaded_at: '2026-10-01T09:00:00+00:00' },

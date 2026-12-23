@@ -246,6 +246,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     fail such a check;
   - for each embryo, its calls read together, the worst winning (*Combined*), with the indications
     whose call it is;
+  - the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one.
+    It is a second reading of the same genotypes, and no call reads it;
   - the haplotype file the calls were read from;
   - a NIPT pregnancy's fetus (role `fetus`) is no embryo: it has no data of its own, and the record
     holds no embryo calls for it;

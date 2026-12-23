@@ -282,6 +282,23 @@ read from fails one of the embryos' marker checks at the ROI on that side: its b
 wrong homolog (see [Markers of a member the disease haplotype is read
 from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
+The last row of the **Embryo results** table names the disease haplotype of each indication (P1, P2, M1
+or M2) or says that none was resolved.
+
+### The PGT pipeline's own reading
+
+The PGT pipeline also works out which haplotype of the affected parent is the affected one. Where its
+package holds that reading, the family page gives it under the **Embryo results** table: the pipeline's
+sentence, and how many sites each haplotype shares with the index's affected and normal haplotypes. A run
+with a sibling as its index gives no such table. The signed version holds the same text.
+
+Use it to check CoGA's disease haplotype, and mind three things:
+
+- it reads the same phased genotypes, so its agreement is not independent proof;
+- its names (H1 and H2) are the pipeline's own. CoGA does not match them to P1, P2, M1 and M2, and does not
+  compare the two readings for you;
+- no call reads it, and a difference does not hold the sign-out back.
+
 ---
 
 ## The embryo call (at the ROI)

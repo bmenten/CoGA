@@ -268,7 +268,7 @@ First the import registers the family and the provenance, then the datasets foll
 | `repeats_trgt` (VCF) | `repeat_expansions` | Postgres |
 | `paraphase` (JSON) | `sample_paraphase_results` | Postgres |
 | `qc`, `alignments` | The sample's metadata (`samples.metadata`); the PGT pipeline's KING table in the family's metadata | Postgres |
-| `haplotypes` | In the family's metadata: the parents' phase corrections (`haplotype_phase_corrections`, replaced on every import) and the PGT pipeline's reading of the haplotype origin (`pipeline_haplotype_origin`) | Postgres |
+| `haplotypes` | In the family's metadata: the parents' phase corrections (`haplotype_phase_corrections`, replaced on every import) and the PGT pipeline's reading of the haplotype origin (`pipeline_haplotype_origin`, gone when an import brings none) | Postgres |
 | `pipeline_info` | `family_annotation_manifest` and the family's metadata | Postgres |
 | Phenotypes (HPO) | `individual_hpo`; per member one `phenotype` line with what the import changed in the clinical audit trail (`clinical_audit_events`, chapter 11), in the name of whoever started the import | Postgres |
 | Family structure (PED, manifest) | `families`, `samples`, `family_members`, `family_relationships`, `family_structure_versions` (a first version), `family_projects` | Postgres |

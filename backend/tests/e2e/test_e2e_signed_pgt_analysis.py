@@ -19,6 +19,8 @@ chr1, the inheritance model AD and an ROI on chr1), through the API, this:
 * signs the family out and reads the record back: it holds those calls as served and the
   confirmation, verifies, and still matches right after it was signed, with nothing named as
   not captured;
+* shows and signs the pipeline's own reading of the father's haplotypes beside the calls, and
+  drops it when the haplotypes are imported again from a package without it;
 * answers a user outside the family's projects with the 404 of an unknown family.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
@@ -30,6 +32,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import yaml
 
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
@@ -83,11 +86,15 @@ async def _collect(root: Path, family_id: str) -> dict:
     sessionmaker = get_postgres_sessionmaker()
     async with sessionmaker() as session:
         admin, project_id, _assembly_id = await _harness.ensure_e2e_project(session)
-    async with sessionmaker() as session:
-        result = await package_import.execute_family_package_import(
-            session, folder_path=str(root), project_id=project_id, dry_run=False, user=admin, conflict_mode="cancel",
-            manifest_text=kept_manifest(root),
-        )
+
+    async def run_import(manifest_text: str, conflict_mode: str):
+        async with sessionmaker() as session:
+            return await package_import.execute_family_package_import(
+                session, folder_path=str(root), project_id=project_id, dry_run=False, user=admin,
+                conflict_mode=conflict_mode, manifest_text=manifest_text,
+            )
+
+    result = await run_import(kept_manifest(root), "cancel")
     out: dict = {
         "completed": result.completed,
         "error": result.error,
@@ -123,6 +130,13 @@ async def _collect(root: Path, family_id: str) -> dict:
             r["outsider_unknown"] = capture(await outsider.get(f"/api/families/NO_SUCH_{family_id}/pgt-analysis"))
         finally:
             await outsider.aclose()
+
+        manifest = yaml.safe_load(kept_manifest(root))
+        for role in ("haplotype_origin", "haplotype_conclusion"):
+            del manifest["datasets"]["haplotypes"][role]
+        again = await run_import(yaml.safe_dump(manifest), "overwrite")
+        out["imported_again"] = (again.completed, again.error)
+        r["analysis_without_reading"] = capture(await ac.get(f"{family}/pgt-analysis"))
     return out
 
 
@@ -225,6 +239,28 @@ def test_the_signed_record_holds_the_calls_the_family_page_shows(pgt) -> None:
     check = _ok(pgt, "check")
     assert check["matches"] is True and check["changed_sections"] == [], check
     assert check["changed_indications"] == []
+
+
+def test_the_pipelines_own_reading_stands_beside_the_calls_until_the_haplotypes_are_replaced(pgt) -> None:
+    father = pgt["names"]["FATHER"]
+    reading = {
+        "parent": father,
+        "haplotypes": [
+            {"haplotype": "H1", "affected": 0, "normal": 10},
+            {"haplotype": "H2", "affected": 10, "normal": 0},
+        ],
+        "conclusion": f"{father}: H1 is normal haplotype and H2 is affected haplotype.",
+    }
+    analysis = _ok(pgt, "analysis")
+    assert analysis["pipeline_reading"] == reading
+    assert _ok(pgt, "detail")["snapshot"]["pgt_analysis"]["pipeline_reading"] == reading
+
+    # A package without the files says nothing of the blocks it brings: the reading of the
+    # blocks it replaced is gone, and the calls, which never read it, stand.
+    assert pgt["imported_again"] == (True, None)
+    without = _ok(pgt, "analysis_without_reading")
+    assert without["pipeline_reading"] is None
+    assert without["combined"] == analysis["combined"]
 
 
 def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_record_says_so(pgt) -> None:

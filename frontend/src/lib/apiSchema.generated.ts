@@ -4067,6 +4067,7 @@ export interface PedUploadResult {
 export interface PgtAnalysisOut {
   indications: PgtIndicationOut[];
   combined: PgtCombinedCallOut[];
+  pipeline_reading: PgtPipelineReadingOut | null;
   inputs: PgtInputsOut;
   rules: PgtRulesOut;
 }
@@ -4240,6 +4241,29 @@ export interface PgtPhaseCorrectionOut {
   end: number;
   children_switching: number;
   children: number;
+}
+
+/**
+ * One haplotype of the affected parent, by the pipeline's own name for it, and how many
+ * sites it shares with the index's affected and normal haplotypes; None for a count the
+ * pipeline's table does not give as a number.
+ */
+export interface PgtPipelineHaplotypeOut {
+  haplotype: string;
+  affected: number | null;
+  normal: number | null;
+}
+
+/**
+ * The PGT pipeline's own reading of which haplotype of the affected parent carries the
+ * disease, as its files state it: evidence beside the calls, which do not read it. It is read
+ * from the same phased genotypes as CoGA's, and its haplotype names are not matched to CoGA's
+ * homologs.
+ */
+export interface PgtPipelineReadingOut {
+  parent: string | null;
+  haplotypes: PgtPipelineHaplotypeOut[];
+  conclusion: string | null;
 }
 
 /**

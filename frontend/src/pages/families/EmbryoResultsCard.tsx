@@ -22,6 +22,7 @@ import {
 import { useEmbryoSegregation } from '../../lib/useEmbryoSegregation';
 import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
+import { describeDiseaseHaplotypes, describePipelineReading } from './signedPgtWording';
 
 /** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
 const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embryoClass }) => {
@@ -274,8 +275,21 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                 </tr>
               ))}
             </tbody>
+            {/* The haplotype each column's calls were made against. */}
+            <tfoot>
+              <tr>
+                <th scope="row">Disease haplotype</th>
+                {indications.map((indication) => (
+                  <td key={indication.position}>{describeDiseaseHaplotypes(indication) ?? 'none resolved'}</td>
+                ))}
+                <td />
+              </tr>
+            </tfoot>
           </table>
         </div>
+      ) : null}
+      {analysis?.pipeline_reading ? (
+        <p className="dashboard-link-note">{describePipelineReading(analysis.pipeline_reading)}</p>
       ) : null}
     </section>
   );

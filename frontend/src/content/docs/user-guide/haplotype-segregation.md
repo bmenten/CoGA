@@ -89,6 +89,10 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
   for a daughter. Record the sex and import the phased genotypes again to know which applies.
 
+The table's last row names the disease haplotype at each indication. Below it stands the PGT pipeline's
+own reading of the affected parent's haplotypes, where its package held one. It is a second reading of
+the same genotypes, not independent proof, and no call reads it.
+
 **Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
 neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong

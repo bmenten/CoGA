@@ -76,6 +76,7 @@ def _analysis(*indications: dict) -> PgtAnalysisOut:
         {
             "indications": list(indications),
             "combined": [],
+            "pipeline_reading": None,
             "inputs": {"haplotype_sources": [], "blocks_outdated": False},
             "rules": _RULES,
         }
