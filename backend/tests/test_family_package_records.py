@@ -760,6 +760,7 @@ def test_an_import_clears_only_its_own_analysis_entries_with_the_analysis_bound(
 
     (
         (family_sql, family_params),
+        (kinship_sql, kinship_params),
         (samples_sql, samples_params),
         (tracks_sql, tracks_params),
         (depths_sql, depths_params),
@@ -767,6 +768,9 @@ def test_an_import_clears_only_its_own_analysis_entries_with_the_analysis_bound(
     # The run parameters of the analysis, on its family; each of its samples' QC and alignment,
     # and the signal tracks that name it.
     assert family_sql.startswith("UPDATE families SET metadata = metadata #- ARRAY['pipeline', CAST(:analysis AS text)]")
+    # The pipeline's kinship table, when that analysis's package held it.
+    assert kinship_sql.startswith("UPDATE families SET metadata = metadata - 'pipeline_qc'")
+    assert "metadata #>> '{pipeline_qc,analysis}' = CAST(:analysis AS text)" in kinship_sql
     assert "#- ARRAY['sequencing_qc', CAST(:analysis AS text)] #- ARRAY['alignments', CAST(:analysis AS text)]" in samples_sql
     assert "WHERE family_id = CAST(:family_uuid AS uuid)" in samples_sql
     assert "caller.value ->> 'package' IS DISTINCT FROM CAST(:analysis AS text)" in tracks_sql
@@ -778,12 +782,13 @@ def test_an_import_clears_only_its_own_analysis_entries_with_the_analysis_bound(
     # The analysis is a bound parameter, never part of the statement.
     assert (
         family_params
+        == kinship_params
         == samples_params
         == tracks_params
         == depths_params
         == {"family_uuid": "family-uuid", "analysis": analysis}
     )
-    assert "DROP TABLE" not in family_sql + samples_sql + tracks_sql + depths_sql
+    assert "DROP TABLE" not in family_sql + kinship_sql + samples_sql + tracks_sql + depths_sql
     assert session.committed
 
 

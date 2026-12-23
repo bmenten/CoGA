@@ -210,6 +210,7 @@ const SNAPSHOT: ReportSnapshot = {
         informative_sites: 5000,
         status: 'pass',
         message: 'Parent–child confirmed.',
+        pipeline_kinship: { kinship: 0.24, ibs0_rate: 0.0002, sites: 5000, degree: 'first-degree', note: null },
       },
     ],
     mendelian_checks: [
@@ -329,7 +330,7 @@ describe('parseSignedReport', () => {
     expect(record.sampleQc.applicationLabel).toBe('Trio WGS');
     expect(record.sampleQc.checks).toEqual([
       { label: 'Sex of P1', status: 'pass', message: 'Sex matches.' },
-      { label: 'Relatedness of F1 and P1 (expected parent-child)', status: 'pass', message: 'Parent–child confirmed.' },
+      { label: 'Relatedness of F1 and P1 (expected parent-child)', status: 'pass', message: "Parent–child confirmed. The PGT pipeline's KING: kinship 0.240 (first-degree)." },
       { label: 'Mendelian consistency of P1', status: 'warn', message: 'Elevated Mendelian-error rate.' },
     ]);
     expect(record.sampleQc.notes).toEqual(['Genotypes from the trio callset.']);

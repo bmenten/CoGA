@@ -1,3 +1,4 @@
+from dataclasses import fields
 
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -5,10 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_admin_user, get_current_user
 from ..schemas import (
-    SampleIntegrityCategoryQcOut,
-    SampleIntegrityFetalSexCheckOut,
-    SampleIntegrityMendelianCheckOut,
-    SampleIntegrityPaternityCheckOut,
     AnnotationManifestOut,
     AnnotationManifestUpdate,
     ClassificationDriftOut,
@@ -18,8 +15,6 @@ from ..schemas import (
     ReportSignoutListOut,
     ReportSignoutRequest,
     SampleIntegrityQcOut,
-    SampleIntegrityRelatednessCheckOut,
-    SampleIntegritySexCheckOut,
 )
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.access_control import CurrentUser
@@ -251,91 +246,8 @@ async def get_family_sample_integrity_qc_endpoint(
     report = await get_family_sample_integrity_qc(
         session, family_id=family_id, user=user, project_id=project_id, analysis=analysis
     )
-    return SampleIntegrityQcOut(
-        family_id=family_id,
-        overall_status=report.overall_status,
-        application=report.application,
-        application_label=report.application_label,
-        application_summary=report.application_summary,
-        genotype_source=report.genotype_source,
-        paternity_check=(
-            SampleIntegrityPaternityCheckOut(
-                father=report.paternity_check.father,
-                transmitted_sites=report.paternity_check.transmitted_sites,
-                informative_sites=report.paternity_check.informative_sites,
-                hom_alt_transmitted=report.paternity_check.hom_alt_transmitted,
-                hom_alt_not_transmitted=report.paternity_check.hom_alt_not_transmitted,
-                het_transmitted=report.paternity_check.het_transmitted,
-                het_not_transmitted=report.paternity_check.het_not_transmitted,
-                status=report.paternity_check.status,
-                message=report.paternity_check.message,
-            )
-            if report.paternity_check is not None
-            else None
-        ),
-        fetal_sex_check=(
-            SampleIntegrityFetalSexCheckOut(
-                inferred_sex=report.fetal_sex_check.inferred_sex,
-                x_transmitted=report.fetal_sex_check.x_transmitted,
-                x_not_transmitted=report.fetal_sex_check.x_not_transmitted,
-                informative_sites=report.fetal_sex_check.informative_sites,
-                status=report.fetal_sex_check.status,
-                message=report.fetal_sex_check.message,
-            )
-            if report.fetal_sex_check is not None
-            else None
-        ),
-        category_qc_check=(
-            SampleIntegrityCategoryQcOut(
-                denovo=report.category_qc_check.denovo,
-                paternal_absent=report.category_qc_check.paternal_absent,
-                maternal_informative=report.category_qc_check.maternal_informative,
-                maternal_inherited=report.category_qc_check.maternal_inherited,
-                maternal_inherited_rate=report.category_qc_check.maternal_inherited_rate,
-                status=report.category_qc_check.status,
-                message=report.category_qc_check.message,
-            )
-            if report.category_qc_check is not None
-            else None
-        ),
-        sex_checks=[
-            SampleIntegritySexCheckOut(
-                sample_id=check.sample_id,
-                recorded_sex=check.recorded_sex,
-                inferred_sex=check.inferred_sex,
-                x_het_rate=check.x_het_rate,
-                x_sites=check.x_sites,
-                status=check.status,
-                message=check.message,
-            )
-            for check in report.sex_checks
-        ],
-        relatedness_checks=[
-            SampleIntegrityRelatednessCheckOut(
-                sample_a=check.sample_a,
-                sample_b=check.sample_b,
-                expected_relationship=check.expected_relationship,
-                inferred_relationship=check.inferred_relationship,
-                kinship=check.kinship,
-                ibs0_rate=check.ibs0_rate,
-                informative_sites=check.informative_sites,
-                status=check.status,
-                message=check.message,
-            )
-            for check in report.relatedness_checks
-        ],
-        mendelian_checks=[
-            SampleIntegrityMendelianCheckOut(
-                child=check.child,
-                parents=check.parents,
-                informative_sites=check.informative_sites,
-                mendel_errors=check.mendel_errors,
-                mendel_rate=check.mendel_rate,
-                status=check.status,
-                message=check.message,
-            )
-            for check in report.mendelian_checks
-        ],
-        autosomal_sites=report.autosomal_sites,
-        notes=report.notes,
+    # The report's checks are read by their fields and the totals they work out.
+    return SampleIntegrityQcOut.model_validate(
+        {"family_id": family_id, **{part.name: getattr(report, part.name) for part in fields(report)}},
+        from_attributes=True,
     )

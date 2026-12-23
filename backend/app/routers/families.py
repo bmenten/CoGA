@@ -493,6 +493,7 @@ async def delete_family_hpo(
 # same prefix ("/families") so every route path is unchanged.
 from . import (  # noqa: E402
     families_cnipt,
+    families_chromosome_depth,
     families_gene_coverage,
     families_nipt,
     families_reports,
@@ -507,6 +508,7 @@ for _sub_router in (
     families_structural_variants.router,
     families_nipt.router,
     families_cnipt.router,
+    families_chromosome_depth.router,
     families_gene_coverage.router,
     families_reports.router,
     families_submissions.router,

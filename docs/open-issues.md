@@ -20,6 +20,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | REG-8 | P1 | Confirm QA's per-release review; record the first before the RC tag | QA | RC |
 | CLIN-70 | P2 | Enter each QC profile's sequencing-QC cut-offs: all ship empty, so nothing is judged (TF-06 H14) | lab director, QA | go-live |
 | CLIN-68 | P2 | Add gnomAD's hom, hemi and AC counts to the lab's VEP run; meanwhile decide whether presets rely on them | lab director, owner | validation |
+| CLIN-86 | P2 | Decide how a sex-chromosome finding nobody asked for is handled when the Sample QC's depth per chromosome shows it (REQ-QC-010) | lab director | validation |
 | CLIN-61 | P2 | Confirm or change the provisional PGT phasing-QC thresholds and window, and the constants the blocks are read with | lab director, QA | validation |
 | SEC-6 | P2 | Confirm the retention terms of the request audit (10 years) and the UI-event log (6 months), the settings' defaults (TF-14 §3, INPUTS E5) | DPO, QA | go-live |
 | REG-12 | P2 | Confirm or reverse the choices the fix PRs left for the owner or QA | QA, owner | RC |

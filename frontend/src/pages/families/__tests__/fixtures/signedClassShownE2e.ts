@@ -198,7 +198,8 @@ const SIGNED_SNAPSHOT = {
         ibs0_rate: 0.0,
         informative_sites: 6,
         expected_relationship: "unrelated",
-        inferred_relationship: "indeterminate"
+        inferred_relationship: "indeterminate",
+        pipeline_kinship: null
       },
       {
         status: "warn",
@@ -209,7 +210,8 @@ const SIGNED_SNAPSHOT = {
         ibs0_rate: 0.0,
         informative_sites: 6,
         expected_relationship: "parent-child",
-        inferred_relationship: "indeterminate"
+        inferred_relationship: "indeterminate",
+        pipeline_kinship: null
       },
       {
         status: "warn",
@@ -220,7 +222,8 @@ const SIGNED_SNAPSHOT = {
         ibs0_rate: 0.0,
         informative_sites: 6,
         expected_relationship: "parent-child",
-        inferred_relationship: "indeterminate"
+        inferred_relationship: "indeterminate",
+        pipeline_kinship: null
       }
     ],
     application_summary: "Full pedigree QC on the SNV call set: sex concordance, relatedness vs the pedigree, and the Mendelian-error rate for parent-child pairs."
@@ -1251,7 +1254,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
         ibs0_rate: 0.0,
         informative_sites: 6,
         expected_relationship: "unrelated",
-        inferred_relationship: "indeterminate"
+        inferred_relationship: "indeterminate",
+        pipeline_kinship: null
       },
       {
         status: "warn",
@@ -1262,7 +1266,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
         ibs0_rate: 0.0,
         informative_sites: 6,
         expected_relationship: "parent-child",
-        inferred_relationship: "indeterminate"
+        inferred_relationship: "indeterminate",
+        pipeline_kinship: null
       },
       {
         status: "warn",
@@ -1273,7 +1278,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
         ibs0_rate: 0.0,
         informative_sites: 6,
         expected_relationship: "parent-child",
-        inferred_relationship: "indeterminate"
+        inferred_relationship: "indeterminate",
+        pipeline_kinship: null
       }
     ],
     application_summary: "Full pedigree QC on the SNV call set: sex concordance, relatedness vs the pedigree, and the Mendelian-error rate for parent-child pairs."

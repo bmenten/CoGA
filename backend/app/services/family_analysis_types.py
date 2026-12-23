@@ -41,6 +41,10 @@ PREGNANCY_ANALYSIS_TYPES: tuple[str, ...] = ("monogenic_nipt", "conventional_nip
 # over the targeted genes and chrM. Their depth is read over the targets, never genome-wide
 # (``family_package_qc.parse_mosdepth_summary_text``).
 TARGETED_ANALYSIS_TYPES: tuple[str, ...] = ("long_read_adaptive_sampling",)
+# The analysis types that read a whole genome evenly: their callsets hold a variant on every
+# chromosome (``family_package_content_checks``), and their depth can be compared between
+# chromosomes (``chromosome_depth``).
+WHOLE_GENOME_ANALYSIS_TYPES: tuple[str, ...] = ("long_read_wgs", "short_read_wgs")
 # Between the analysis type and the pregnancy in the key of a pregnancy's analysis.
 PREGNANCY_SEPARATOR = ":"
 # The member role of a pregnancy's fetus: a member without data of its own, listed by its

@@ -21,6 +21,8 @@ chr1, the inheritance model AD and an ROI on chr1), through the API, this:
   not captured;
 * shows and signs the pipeline's own reading of the father's haplotypes beside the calls, and
   drops it when the haplotypes are imported again from a package without it;
+* shows and signs the pipeline's own KING kinship of a pair beside the Sample QC's (REQ-QC-009),
+  and drops it when the package is imported again without the table;
 * answers a user outside the family's projects with the 404 of an unknown family.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
@@ -35,7 +37,7 @@ import pytest
 import yaml
 
 from backend.tests._kept_manifest import kept_manifest
-from backend.tests.e2e._harness import capture, ensure_postgres_schema
+from backend.tests.e2e._harness import capture, ensure_postgres_schema, write_file
 from backend.tests.e2e._pgt_package import SIGN_OUT_BODY, write_pgt_package
 
 pytestmark = pytest.mark.integration
@@ -108,6 +110,7 @@ async def _collect(root: Path, family_id: str) -> dict:
         family = f"/api/families/{family_id}"
         r["family"] = capture(await ac.get(family))
         r["analysis"] = capture(await ac.get(f"{family}/pgt-analysis"))
+        r["qc"] = capture(await ac.get(f"{family}/qc/sample-integrity"))
         r["preview"] = capture(await ac.get(f"{family}/report/sign-out-preview"))
         submitted = await ac.post(f"{family}/report/submission", json={})
         assert submitted.status_code == 204, submitted.text
@@ -134,10 +137,25 @@ async def _collect(root: Path, family_id: str) -> dict:
         manifest = yaml.safe_load(kept_manifest(root))
         for role in ("haplotype_origin", "haplotype_conclusion"):
             del manifest["datasets"]["haplotypes"][role]
+        del manifest["datasets"]["qc"]
         again = await run_import(yaml.safe_dump(manifest), "overwrite")
         out["imported_again"] = (again.completed, again.error)
         r["analysis_without_reading"] = capture(await ac.get(f"{family}/pgt-analysis"))
+        r["qc_without_kinship"] = capture(await ac.get(f"{family}/qc/sample-integrity"))
     return out
+
+
+def _add_kinship_table(root: Path, names: dict[str, str]) -> None:
+    """The package's KING table, of the index and the father alone."""
+    index, father = names["INDEX"], names["FATHER"]
+    write_file(
+        root,
+        "king/family.kin0",
+        "FID1\tID1\tFID2\tID2\tN_SNP\tHetHet\tIBS0\tKinship\n"
+        f"{index}\t{index}\t{father}\t{father}\t5000\t0.0170\t0.0002\t0.2400\n",
+    )
+    with (root / "manifest.yaml").open("a", encoding="utf-8") as manifest:
+        manifest.write("  qc:\n    kinship: king/family.kin0\n")
 
 
 @pytest.fixture(scope="module")
@@ -148,6 +166,7 @@ def pgt(tmp_path_factory, request) -> dict:
     base = tmp_path_factory.mktemp("e2e_pgt_record")
     family_id = f"FAM_PGT_{uuid4().hex[:8]}"
     names = write_pgt_package(base / family_id, family_id)
+    _add_kinship_table(base / family_id, names)
     mp = pytest.MonkeyPatch()
     mp.setattr(settings, "family_import_roots", [str(base)])
     request.addfinalizer(mp.undo)
@@ -261,6 +280,23 @@ def test_the_pipelines_own_reading_stands_beside_the_calls_until_the_haplotypes_
     without = _ok(pgt, "analysis_without_reading")
     assert without["pipeline_reading"] is None
     assert without["combined"] == analysis["combined"]
+
+
+def test_the_pipelines_kinship_stands_beside_the_sample_qcs_until_an_import_without_it(pgt) -> None:
+    pair = {pgt["names"]["INDEX"], pgt["names"]["FATHER"]}
+
+    def beside(report: dict) -> list[tuple[set[str], dict]]:
+        return [
+            ({check["sample_a"], check["sample_b"]}, check["pipeline_kinship"])
+            for check in report["relatedness_checks"]
+            if check["pipeline_kinship"]
+        ]
+
+    # Twenty sites are too few for a reading of CoGA's own, so there is no degree to differ from.
+    king = {"kinship": 0.24, "ibs0_rate": 0.0002, "sites": 5000, "degree": "first-degree", "note": None}
+    assert beside(_ok(pgt, "qc")) == [(pair, king)]
+    assert beside(_ok(pgt, "detail")["snapshot"]["sample_qc"]) == [(pair, king)]
+    assert beside(_ok(pgt, "qc_without_kinship")) == []
 
 
 def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_record_says_so(pgt) -> None:

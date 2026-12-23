@@ -56,7 +56,7 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
     coverage and an ngs-bits sex check, and per family the tables covering every embryo
     (allele drop-out/drop-in, Mendelian concordance before and after imputation) and the
     KING kinship of every pair. The embryo rows go onto each embryo's QC; the kinship
-    table onto the family.
+    table onto the family, under the analysis whose package holds it.
     """
     session, bundle, dataset, summary = job.session, job.bundle, job.dataset, job.summary
     sample_contexts = job.sample_contexts
@@ -97,6 +97,7 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
     kinship = family_tables.get("kinship")
     if kinship:
         family_result = {
+            "analysis": bundle.manifest.analysis_key,
             "kinship": kinship["pairs"],
             "files": {role: table["file"] for role, table in family_tables.items()},
         }

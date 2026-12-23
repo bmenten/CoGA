@@ -41,7 +41,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/import_worker.py": 94.0,
     "backend/app/routers/admin_clinical.py": 84.0,
     "backend/app/routers/admin_references.py": 80.0,
+    "backend/app/routers/families_chromosome_depth.py": 90.0,
     # The signed record's contract: models only, every line a field.
+    "backend/app/schemas/chromosome_depth.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
@@ -58,6 +60,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/auth_rate_limit_pg.py": 89.0,
     # (89.4 measured locally: a conventional NIPT's ccnv output, read strictly)
     "backend/app/services/ccnv_output.py": 86.0,
+    "backend/app/services/chromosome_depth.py": 97.0,
     "backend/app/services/classification_drift_service.py": 97.0,  # (100.0, 2026-11-03)
     # (94.7 measured locally: shared ClickHouse whole-family cleanup helper)
     "backend/app/services/clickhouse_family_cleanup.py": 91.0,
@@ -100,6 +103,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the manifest the import reads for a package file)
     "backend/app/services/coga_package_manifest.py": 97.0,
     "backend/app/services/compound_het_phase.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/pipeline_kinship.py": 97.0,
     "backend/app/services/segment_calls.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/coverage_content.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/coverage_read_depth.py": 97.0,  # (100.0, measured locally)

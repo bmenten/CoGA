@@ -643,7 +643,8 @@ async def record_family_pipeline_metadata(
 
 async def clear_analysis_import_records(session: AsyncSession, *, family_uuid: str, analysis: str) -> None:
     """Take away what an earlier import of ``analysis`` recorded under that analysis's key: its
-    run parameters (``families.metadata["pipeline"][analysis]``), each of the family's samples'
+    run parameters (``families.metadata["pipeline"][analysis]``) and kinship table
+    (``families.metadata["pipeline_qc"]``, which names its analysis), each of the family's samples'
     sequencing QC and alignment (``samples.metadata["sequencing_qc"][analysis]``,
     ``samples.metadata["alignments"][analysis]``), their depth per gene (``sample_gene_depths``)
     and the signal tracks that name it (``samples.metadata["signal_tracks"]``, each caller's
@@ -662,6 +663,17 @@ async def clear_analysis_import_records(session: AsyncSession, *, family_uuid: s
             SET metadata = metadata #- ARRAY['pipeline', CAST(:analysis AS text)]
             WHERE id = CAST(:family_uuid AS uuid)
               AND jsonb_typeof(metadata -> 'pipeline') = 'object'
+            """
+        ),
+        params,
+    )
+    await session.execute(
+        text(
+            """
+            UPDATE families
+            SET metadata = metadata - 'pipeline_qc'
+            WHERE id = CAST(:family_uuid AS uuid)
+              AND metadata #>> '{pipeline_qc,analysis}' = CAST(:analysis AS text)
             """
         ),
         params,
@@ -719,7 +731,8 @@ async def record_family_pipeline_qc(
     pipeline_qc: dict[str, Any],
 ) -> None:
     """Store the QC the pipeline reported for the family as a whole -- the KING kinship
-    of every pair -- under ``families.metadata["pipeline_qc"]``."""
+    of every pair, with the analysis whose package holds it -- under
+    ``families.metadata["pipeline_qc"]``."""
     await _set_family_metadata_key(session, family_uuid=family_uuid, key="pipeline_qc", value=pipeline_qc)
 
 

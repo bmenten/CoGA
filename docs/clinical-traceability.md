@@ -1654,8 +1654,9 @@ results). It shows:
   package and its corrections (*Package intake*: the analysis, the run, the package file and the
   revision imported, and each correction with what it changed, a change the pipeline used marked,
   why, by whom and when); and the reference-data releases;
-- the drift, Sample QC, sequencing QC and import state, with the acknowledgements; the sequencing
-  QC per analysis the record holds, named when it holds several, with the profiles its cut-offs
+- the drift, Sample QC, sequencing QC and import state, with the acknowledgements; beside a pair's
+  kinship the PGT pipeline's own (`pipeline_kinship`, REQ-QC-009) with a note where the two differ in
+  degree; the sequencing QC per analysis the record holds, named when it holds several, with the profiles its cut-offs
   came from (*judged against the cut-offs of Short-read WGS, else Default, each warning and error
   cut-off on its own*);
 - in the footer, with the report code, the frozen modules and beside them the reference-data

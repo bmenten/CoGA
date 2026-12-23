@@ -10,6 +10,7 @@ import FamilyCaseHeader from './FamilyCaseHeader';
 import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
 import { ANALYSIS_PARAM, pregnancyAnalyses, pregnancyAnalysisOf } from '../../lib/familyAnalyses';
 import FamilyAncestryPanel from './FamilyAncestryPanel';
+import FamilyChromosomeDepthPanel from './FamilyChromosomeDepthPanel';
 import InfoTip from '../../components/InfoTip';
 import Pedigree, { type PedigreeQcStatus } from '../../components/visualizations/Pedigree';
 import type {
@@ -29,6 +30,7 @@ import { SequencingQcCell, sequencingQcColumns, sequencingQcNote } from './seque
 import { analysisLabel } from '../../lib/familyAnalyses';
 import type { ApiSampleSequencingQcEvaluation } from '../../lib/apiTypes';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
+import { relatednessMessage } from './signedQcWording';
 
 /** A member's sequencing QC verdicts, one per analysis, in the analyses' order. */
 const sequencingEntries = (
@@ -370,7 +372,7 @@ const RelatednessMatrix: React.FC<{
                       ? ' qc-matrix-cell--warn'
                       : '';
                 const color = relationshipColor(check.inferred_relationship);
-                const tooltip = `${check.sample_a} ↔ ${check.sample_b}: expected ${check.expected_relationship}, observed ${check.inferred_relationship}. φ=${check.kinship.toFixed(3)}, IBS0=${check.ibs0_rate.toFixed(3)}. ${check.message}`;
+                const tooltip = `${check.sample_a} ↔ ${check.sample_b}: expected ${check.expected_relationship}, observed ${check.inferred_relationship}. φ=${check.kinship.toFixed(3)}, IBS0=${check.ibs0_rate.toFixed(3)}. ${relatednessMessage(check)}`;
                 return (
                   <td
                     key={colSample}
@@ -383,6 +385,12 @@ const RelatednessMatrix: React.FC<{
                       </span>
                       <span className="qc-matrix-metric">φ {check.kinship.toFixed(3)}</span>
                       <span className="qc-matrix-metric">IBS0 {check.ibs0_rate.toFixed(3)}</span>
+                      {check.pipeline_kinship ? (
+                        <span className="qc-matrix-metric">
+                          KING φ {check.pipeline_kinship.kinship.toFixed(3)}
+                          {check.pipeline_kinship.note ? ' ≠' : ''}
+                        </span>
+                      ) : null}
                     </InfoTip>
                   </td>
                 );
@@ -646,6 +654,21 @@ const FamilySampleQcPage: React.FC = () => {
             amber for a warning.
           </p>
           <RelatednessMatrix samples={relatednessSamples} checks={qc.relatedness_checks} />
+          {qc.relatedness_checks.some((check) => check.pipeline_kinship) ? (
+            <p className="table-subtle">
+              KING φ is the PGT pipeline&apos;s own estimate of the pair, beside CoGA&apos;s. No check judges it.
+            </p>
+          ) : null}
+          {qc.relatedness_checks.map((check) =>
+            check.pipeline_kinship?.note ? (
+              <p key={`${check.sample_a}|${check.sample_b}`} className="status-note">
+                <strong>
+                  {check.sample_a} and {check.sample_b}:
+                </strong>{' '}
+                {check.pipeline_kinship.note}
+              </p>
+            ) : null,
+          )}
         </section>
       ) : null}
 
@@ -684,6 +707,8 @@ const FamilySampleQcPage: React.FC = () => {
           </div>
         </section>
       ) : null}
+
+      <FamilyChromosomeDepthPanel familyId={familyId} members={members} />
 
       {/* Exploratory, outside the intended purpose: the individuals' genetic similarity to
           public reference populations, read from the same stored genotypes. Last, after the

@@ -432,6 +432,12 @@ export interface CcnvTrackSummaryOut {
   low_ff_warning: boolean | null;
 }
 
+export interface ChromosomeDepthOut {
+  chromosome: string;
+  mean_depth: number;
+  ratio: number;
+}
+
 export interface ChromosomeOut {
   id: string;
   assembly_id: string;
@@ -1218,6 +1224,11 @@ export interface FamilyCatalogRowOut {
   project_ids: string[];
   analyses: FamilyCatalogAnalysisOut[];
   import_incomplete: boolean;
+}
+
+/** One entry per sample and whole-genome analysis with a depth per chromosome; no verdict. */
+export interface FamilyChromosomeDepthOut {
+  samples: SampleChromosomeDepthOut[];
 }
 
 /**
@@ -5129,6 +5140,13 @@ export interface ReportSnapshotGapOut {
   reason: string;
 }
 
+export interface SampleChromosomeDepthOut {
+  sample_id: string;
+  analysis: string;
+  autosome_depth: number;
+  chromosomes: ChromosomeDepthOut[];
+}
+
 /**
  * What deleting a sample removed: its interval tracks (``bed``), the SVs and small
  * variants that went with its calls, its repeat calls and the kept copies of its uploads.
@@ -5196,6 +5214,18 @@ export interface SampleIntegrityPaternityCheckOut {
 }
 
 /**
+ * The PGT pipeline's own KING estimate of a pair, beside CoGA's; no check judges it.
+ * ``note`` is set when it places the pair in another degree than CoGA does.
+ */
+export interface SampleIntegrityPipelineKinshipOut {
+  kinship: number;
+  ibs0_rate: number | null;
+  sites: number | null;
+  degree: string;
+  note: string | null;
+}
+
+/**
  * Per-family sample-integrity QC, adapted to the application.
  *
  * Catches sample swaps and mislabelled relationships before interpretation. The
@@ -5234,6 +5264,7 @@ export interface SampleIntegrityRelatednessCheckOut {
   informative_sites: number;
   status: string;
   message: string;
+  pipeline_kinship: SampleIntegrityPipelineKinshipOut | null;
 }
 
 /** Genotype-inferred sex vs the recorded sex for one sample. */
@@ -6477,6 +6508,18 @@ export interface SnapshotPaternityCheck {
   message: string;
 }
 
+/**
+ * The PGT pipeline's own estimate of the pair, which no check judges
+ * (``services/pipeline_kinship.py``).
+ */
+export interface SnapshotPipelineKinship {
+  kinship: number;
+  ibs0_rate: number | null;
+  sites: number | null;
+  degree: string;
+  note: string | null;
+}
+
 export interface SnapshotQcMetric {
   metric_key: string;
   label: string;
@@ -6522,6 +6565,7 @@ export interface SnapshotRelatednessCheck {
   informative_sites: number;
   status: "pass" | "warn" | "fail" | "skip";
   message: string;
+  pipeline_kinship: SnapshotPipelineKinship | null;
 }
 
 export interface SnapshotRepeatAllele {

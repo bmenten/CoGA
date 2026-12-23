@@ -56,6 +56,7 @@ const mockApi = (qcData: unknown, family: unknown = TRIO_FAMILY) => {
     if (url === '/families/FAM1/qc/sample-integrity') return Promise.resolve({ data: qcData });
     if (url === '/families/FAM1') return Promise.resolve({ data: family });
     if (url === '/families/FAM1/ancestry') return Promise.resolve({ data: NO_ANCESTRY });
+    if (url === '/families/FAM1/qc/chromosome-depth') return Promise.resolve({ data: { samples: [] } });
     return Promise.resolve({ data: {} });
   });
 };
@@ -110,6 +111,13 @@ describe('FamilySampleQcPage', () => {
           informative_sites: 80000,
           status: 'fail',
           message: 'Recorded parent-child but genotypes look unrelated.',
+          pipeline_kinship: {
+            kinship: 0.24,
+            ibs0_rate: 0.0002,
+            sites: 5000,
+            degree: 'first-degree',
+            note: "The PGT pipeline's KING reads this pair as first-degree, CoGA as unrelated.",
+          },
         },
         {
           sample_a: 'FATHER',
@@ -160,6 +168,9 @@ describe('FamilySampleQcPage', () => {
     // page says which outline means what.
     expect(container.querySelector('.qc-matrix-cell--warn')).toBeTruthy();
     expect(screen.getByText(/are outlined: red for a fail, amber for a warning\./)).toBeInTheDocument();
+    // The PGT pipeline's own kinship stands beside CoGA's, with what differs written out.
+    expect(container.querySelector('.qc-matrix-cell--fail')).toHaveTextContent('KING φ 0.240 ≠');
+    expect(screen.getByText(/KING reads this pair as first-degree, CoGA as unrelated\./, { selector: 'p' })).toBeInTheDocument();
   });
 
   it('opens with the shared family header', async () => {
@@ -199,6 +210,7 @@ describe('FamilySampleQcPage', () => {
         });
       }
       if (url === '/projects/summaries') return Promise.resolve({ data: [offScopeProject('p1')] });
+      if (url === '/families/FAM1/qc/chromosome-depth') return Promise.resolve({ data: { samples: [] } });
       return Promise.resolve({ data: {} });
     });
     renderPage();
@@ -797,6 +809,7 @@ describe('FamilySampleQcPage', () => {
         if (url === '/families/FAM1/qc/sample-integrity') return Promise.resolve({ data: PASSING_QC });
         if (url === '/families/FAM1') return family();
         if (url === '/projects/summaries') return projects();
+        if (url === '/families/FAM1/qc/chromosome-depth') return Promise.resolve({ data: { samples: [] } });
         return Promise.resolve({ data: {} });
       });
     };

@@ -341,7 +341,12 @@ Welke controles draaien, hangt af van de toepassing (familie met ouders, PGT, NI
 
 **Een mislukte stap.** Mislukt het laden van de genotypes of de cfDNA-analyse, dan zegt een vaste notitie dat (*Genotypes could not be loaded.*, *NIPT cfDNA analysis could not run.*, *The NIPT parents' sex could not be checked.*), nooit met de tekst van de fout. De notities worden immers mee in het ondertekende snapshot bevroren, en de tekst van een mislukte query citeert de SQL en de parameters. De waarschuwing die de backend ernaast logt, noemt het soort fout (hoofdstuk 7). Kunnen de genotypes van de NIPT-ouders niet geladen worden, dan leest hun geslacht *indeterminate*, zoals bij een ouder zonder chrX-calls. Geen verwantschapscontrole dekt die samples, dus het ondertekenen wacht op een reden (hoofdstuk 11). Een *Fail* blokkeert het ondertekenen tot hij erkend is (hoofdstuk 11). De regels voor het labo staan in de app (*Docs → Sample-integrity QC*, `frontend/src/content/docs/sample-qc.md`).
 
-**Waar in de code:** `backend/app/services/mitochondrial_analysis.py`; `sample_integrity_qc.py` (de rekenkern) en `sample_integrity_service.py` (laden en toepassingsprofielen); de pagina's `FamilyMitoDNAAnalysisPage.tsx` en `FamilySampleQcPage.tsx`.
+**Twee lezingen zonder oordeel.** De pagina toont ook wat de pipeline zelf mat, zonder dat een controle het beoordeelt.
+
+- **De kinship van de pipeline.** Het pakket van een PGT-familie kan de tabel van KING bevatten (`king/<family>.kin0`, bewaard in `families.metadata.pipeline_qc`). De verwantschapsmatrix toont die waarde (*KING φ*) naast die van CoGA, en merkt een paar dat de twee in een andere graad plaatsen met ≠ en een notitie (`pipeline_kinship.py`). De status blijft die van CoGA's lezing. Het ondertekende snapshot bevriest beide waarden en de notitie.
+- **Diepte per chromosoom.** Voor een heel genoom deelt `chromosome_depth.py` de gemiddelde diepte per chromosoom uit mosdepth door de mediaan van de autosomen van het sample: ongeveer 1 bij twee kopieën, 1,5 bij drie, 0,5 bij één. Een plot zet X uit tegen Y. Een gerichte analyse doet niet mee, want haar diepte volgt de targets. Het snapshot bevat deze waarden niet. Ze kunnen een bevinding op de geslachtschromosomen tonen waar niemand naar vroeg; hoe het labo daarmee omgaat, is aan de labodirecteur.
+
+**Waar in de code:** `backend/app/services/mitochondrial_analysis.py`; `sample_integrity_qc.py` (de rekenkern) en `sample_integrity_service.py` (laden en toepassingsprofielen); `pipeline_kinship.py` en `chromosome_depth.py` (de lezingen zonder oordeel); de pagina's `FamilyMitoDNAAnalysisPage.tsx` en `FamilySampleQcPage.tsx`, met `FamilyChromosomeDepthPanel.tsx`.
 
 ### Paraphase: paraloge genen
 

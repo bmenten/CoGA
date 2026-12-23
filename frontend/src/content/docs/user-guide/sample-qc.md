@@ -69,6 +69,14 @@ of sites). A genotype with a quality (GQ) below 20 counts as a no-call.
   shows each analysis's value, named, each judged against that analysis's cut-offs. These values do
   not change the sample's status or the overall verdict, and do not stop sign-out. The signed report
   records every value.
+- **KING φ** — in a PGT family, the pipeline's own kinship of a pair, in the cell of the relatedness
+  matrix. No check judges it. **≠** marks a pair the pipeline places in another degree than CoGA, and a
+  note under the matrix gives both values.
+- **Depth per chromosome** — for a whole genome, each chromosome's mean depth over the median of the
+  sample's autosomes: about 1 for two copies, 1.5 for three, 0.5 for one. A plot sets X against Y, with
+  the recorded sex as symbol. No check judges these values and the signed report does not hold them. An
+  even row does not exclude an aneuploidy. The plot can show a sex-chromosome finding nobody asked for:
+  handle it as an incidental finding.
 
 > **What to do with a warning or a fail.** A fail points to a real problem: re-check the sample sheet,
 > the pedigree and the genotypes before you interpret. A warning usually means too little data to decide

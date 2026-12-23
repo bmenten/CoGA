@@ -143,6 +143,7 @@ const PAGE_DATA: Record<string, PageData> = {
         project_id: 'p1', state: 'GRCh38_required', can_calculate: false, reference: null,
         analysis: null, runs: [], notices: [], active_reference_sha256: null,
       },
+      '/families/F1/qc/chromosome-depth': { samples: [] },
       '/families/F1/qc/sample-integrity': {
         family_id: 'F1',
         overall_status: 'pass',

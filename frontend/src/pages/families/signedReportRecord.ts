@@ -77,6 +77,7 @@ import {
   type SignedEvidence,
 } from './signedSmallVariantEvidence';
 import { sourceBase } from '../../lib/pregnancySources';
+import { relatednessMessage } from './signedQcWording';
 import { formatCompoundHetPhaseStatus } from './smallVariantResultUtils';
 
 // --- The sections of the record ---------------------------------------------------------
@@ -413,7 +414,7 @@ const sampleQc = (qc: SnapshotSampleQc): SignedSampleQc => ({
     ...qc.relatedness_checks.map((check) => ({
       label: `Relatedness of ${check.sample_a} and ${check.sample_b} (expected ${check.expected_relationship})`,
       status: check.status,
-      message: check.message,
+      message: relatednessMessage(check),
     })),
     ...qc.mendelian_checks.map((check) => ({
       label: `Mendelian consistency of ${check.child}`,

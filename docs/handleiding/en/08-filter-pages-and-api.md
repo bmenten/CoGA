@@ -341,7 +341,12 @@ Which checks run depends on the application (family with parents, PGT, NIPT, con
 
 **A failed step.** If loading the genotypes or the cfDNA analysis fails, a fixed note says so (*Genotypes could not be loaded.*, *NIPT cfDNA analysis could not run.*, *The NIPT parents' sex could not be checked.*), never with the text of the error. After all, the notes are frozen into the signed snapshot, and the text of a failed query quotes the SQL and the parameters. The warning that the backend logs alongside names the kind of error (chapter 7). If the genotypes of the NIPT parents cannot be loaded, their sex reads *indeterminate*, as for a parent without chrX calls. No relatedness check covers those samples, so sign-out waits for a reason (chapter 11). A *Fail* blocks sign-out until it is acknowledged (chapter 11). The rules for the laboratory are in the app (*Docs → Sample-integrity QC*, `frontend/src/content/docs/sample-qc.md`).
 
-**Where in the code:** `backend/app/services/mitochondrial_analysis.py`; `sample_integrity_qc.py` (the computing core) and `sample_integrity_service.py` (loading and application profiles); the pages `FamilyMitoDNAAnalysisPage.tsx` and `FamilySampleQcPage.tsx`.
+**Two readings without a verdict.** The page also shows what the pipeline measured itself, with no check that judges it.
+
+- **The pipeline's kinship.** The package of a PGT family can hold KING's table (`king/<family>.kin0`, kept in `families.metadata.pipeline_qc`). The relatedness matrix shows its value (*KING φ*) beside CoGA's own, and marks a pair the two place in another degree with ≠ and a note (`pipeline_kinship.py`). The status stays that of CoGA's reading. The signed snapshot freezes both values and the note.
+- **Depth per chromosome.** For a whole genome, `chromosome_depth.py` divides the mean depth per chromosome from mosdepth by the median of the sample's autosomes: about 1 for two copies, 1.5 for three, 0.5 for one. A plot sets X against Y. A targeted analysis does not take part, because its depth follows the targets. The snapshot does not hold these values. They can show a sex-chromosome finding nobody asked for; how the laboratory handles that is for the lab director.
+
+**Where in the code:** `backend/app/services/mitochondrial_analysis.py`; `sample_integrity_qc.py` (the computing core) and `sample_integrity_service.py` (loading and application profiles); `pipeline_kinship.py` and `chromosome_depth.py` (the readings without a verdict); the pages `FamilyMitoDNAAnalysisPage.tsx` and `FamilySampleQcPage.tsx`, with `FamilyChromosomeDepthPanel.tsx`.
 
 ### Paraphase: paralogous genes
 

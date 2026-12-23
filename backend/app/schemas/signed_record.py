@@ -162,6 +162,17 @@ class SnapshotSexCheck(SnapshotModel):
     message: str
 
 
+class SnapshotPipelineKinship(SnapshotModel):
+    """The PGT pipeline's own estimate of the pair, which no check judges
+    (``services/pipeline_kinship.py``)."""
+
+    kinship: Number
+    ibs0_rate: Optional[Number]
+    sites: Optional[int]
+    degree: str
+    note: Optional[str]
+
+
 class SnapshotRelatednessCheck(SnapshotModel):
     sample_a: str
     sample_b: str
@@ -172,6 +183,7 @@ class SnapshotRelatednessCheck(SnapshotModel):
     informative_sites: int
     status: QcStatus
     message: str
+    pipeline_kinship: Optional[SnapshotPipelineKinship]
 
 
 class SnapshotMendelianCheck(SnapshotModel):

@@ -41,6 +41,7 @@ from .metadata_service import get_family_record
 from .access_control import CurrentUser
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, is_maternal_plasma, nipt_analysis_in_scope, resolve_nipt_trio
 from .pgt_embryo_calls import normalize_sex
+from .pipeline_kinship import add_pipeline_kinship, stored_pipeline_kinship
 from .family_package_records import UNSPECIFIED_ANALYSIS
 from .pedigree_relationships import SAME_INDIVIDUAL_RELATION, pair_key, pedigree_relationships, sample_pairs
 from .same_individual import persons, same_individual_pairs
@@ -643,7 +644,8 @@ async def get_family_sample_integrity_qc(
     A worker process keeps the reports it computed (``_KEPT_REPORTS``): one is served only to a
     request whose every input (``_ReportInputs``) equals those it was computed from, read again
     for each request, and a report one of whose genotype reads failed is never kept. The copy
-    served is the caller's own."""
+    served is the caller's own; the PGT pipeline's own kinship of each pair, which no check reads,
+    is added to it (``pipeline_kinship``)."""
     context = await build_family_metadata_context(
         session, family_identifier=family_id, user=user, project_id=project_id, analysis=analysis
     )
@@ -699,4 +701,8 @@ async def get_family_sample_integrity_qc(
         report = await _KEPT_REPORTS.result(key, inputs, lambda: _computed_report(inputs), data_version)
     except _ReadFailed as failed:
         report = failed.report
-    return copy.deepcopy(report)
+    served = copy.deepcopy(report)
+    add_pipeline_kinship(
+        served.relatedness_checks, stored_pipeline_kinship(metadata, (*analyses, UNSPECIFIED_ANALYSIS))
+    )
+    return served

@@ -138,6 +138,22 @@ class ReadSexCall:
     ratio_chry_chrx: float | None = None
 
 
+# How close two samples are by their kinship alone, on KING's cut-points.
+KinshipDegree = Literal["duplicate", "first-degree", "second-degree", "third-degree", "unrelated"]
+
+
+@dataclass(slots=True)
+class PipelineKinship:
+    """The PGT pipeline's own KING estimate of a pair (``pipeline_kinship``), which no check
+    judges: ``note`` says so when it places the pair in another degree than CoGA does."""
+
+    kinship: float
+    ibs0_rate: float | None
+    sites: int | None
+    degree: KinshipDegree
+    note: str | None
+
+
 @dataclass(slots=True)
 class RelatednessCheck:
     sample_a: str
@@ -149,6 +165,7 @@ class RelatednessCheck:
     informative_sites: int
     status: Status
     message: str
+    pipeline_kinship: PipelineKinship | None = None
 
 
 @dataclass(slots=True)
@@ -388,6 +405,18 @@ def king_relatedness(
     return kinship, opp_hom / n, n
 
 
+def kinship_degree(kinship: float) -> KinshipDegree:
+    if kinship > KINSHIP_DUPLICATE:
+        return "duplicate"
+    if kinship > KINSHIP_FIRST_DEGREE:
+        return "first-degree"
+    if kinship > KINSHIP_SECOND_DEGREE:
+        return "second-degree"
+    if kinship > KINSHIP_THIRD_DEGREE:
+        return "third-degree"
+    return "unrelated"
+
+
 def classify_relatedness(
     kinship: float,
     ibs0_rate: float,
@@ -397,15 +426,10 @@ def classify_relatedness(
 ) -> str:
     if n_sites < MIN_RELATEDNESS_SITES:
         return "indeterminate"
-    if kinship > KINSHIP_DUPLICATE:
-        return "duplicate"
-    if kinship > KINSHIP_FIRST_DEGREE:
+    degree = kinship_degree(kinship)
+    if degree == "first-degree":
         return "parent-child" if ibs0_rate < ibs0_parent_child_max else "sibling"
-    if kinship > KINSHIP_SECOND_DEGREE:
-        return "second-degree"
-    if kinship > KINSHIP_THIRD_DEGREE:
-        return "third-degree"
-    return "unrelated"
+    return degree
 
 
 # --- Mendelian consistency ---------------------------------------------------

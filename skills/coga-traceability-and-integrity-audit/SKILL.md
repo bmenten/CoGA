@@ -24,7 +24,8 @@ CoGA's IVDR boundary is _annotated VCF → closed, frozen analysis in CoGA_. The
 | Evidence / classification drift | `GET /api/families/{family_id}/classification-drift` | Compares each reviewed variant's frozen evidence snapshot against current data/annotations. |
 | Clinical audit trail | `GET /api/families/{family_id}/clinical-audit` | Hash-chained chronological record of clinical reviews, classifications, tags, and sign-outs. |
 | Annotation & tool manifest | `GET /api/families/{family_id}/annotation-manifest` | Tool and database versions extracted from VCF headers and package records. |
-| Sample integrity QC | `GET /api/families/{family_id}/qc/sample-integrity` | Sex, relatedness, Mendelian, and fetal-sex QC checks. |
+| Sample integrity QC | `GET /api/families/{family_id}/qc/sample-integrity` | Sex, relatedness, Mendelian, and fetal-sex QC checks; in a PGT family also the pipeline's own kinship of a pair (`pipeline_kinship`), which no check judges. |
+| Depth per chromosome | `GET /api/families/{family_id}/qc/chromosome-depth` | Each whole genome's mean depth per chromosome over the median of the sample's autosomes. Shown without a verdict; not in the signed record. |
 
 ## 3. Tamper-Evidence Verification (Administrator)
 
