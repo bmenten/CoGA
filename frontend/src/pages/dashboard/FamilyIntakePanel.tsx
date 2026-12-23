@@ -14,6 +14,7 @@ import {
   DraftCouple,
   DraftMember,
   Sex,
+  carrierFieldsFor,
   createDraftCouple,
   createDraftMember,
   pedPreviewFor,
@@ -408,8 +409,7 @@ const FamilyIntakePanel: React.FC = () => {
         sex: member.sex,
         clinical_status: member.affected ? 'affected' : 'unaffected',
         is_proband: member.isProband,
-        carrier_status: member.carrierStatus ? 'carrier' : 'not_carrier',
-        carrier_type: member.carrierStatus ? member.carrierType : null,
+        ...carrierFieldsFor(member),
         ...(member.isCfdna ? { metadata: { assays: ['nipt_cfdna'] } } : {}),
       })),
       couples: couples

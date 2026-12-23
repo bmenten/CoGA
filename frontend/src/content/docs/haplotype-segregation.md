@@ -880,6 +880,13 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   that relative has the disease on it, and does not compare the X of an affected man among them with the
   son's. Under a recessive model CoGA reads each parent's side from the affected members, whether the
   parents are related or not: record the status of both parents.
+- **X-linked recessive, relatives who hold back no call.** Beside an affected son, an embryo with the mother's
+  other X is called although one of these may have the disease on that X:
+  - a second affected son of hers who is not in the phased file;
+  - her affected father who is not in the phased file, where her mother is seen to have the son's X;
+  - an affected sister of hers who has both of the mother's X's.
+
+  Look at the pedigree yourself in such a family before you rely on the call.
 - **Relatives stay grey on chrY and the mitochondrion**, and on chrX of an assembly whose PAR bounds
   CoGA does not have. The nuclear family keeps its colours there.
 - **Very large regions.** On a very large region the marker dots are hidden and the track asks you to

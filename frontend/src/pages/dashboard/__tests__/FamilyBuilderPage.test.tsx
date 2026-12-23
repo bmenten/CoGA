@@ -288,7 +288,8 @@ describe('FamilyBuilderPage', () => {
             sex: 'female',
             clinical_status: 'affected',
             is_proband: true,
-            carrier_status: 'not_carrier',
+            // *Carrier* is not ticked, which does not say that the member was tested.
+            carrier_status: 'unknown',
             carrier_type: null,
           },
           {
@@ -298,7 +299,7 @@ describe('FamilyBuilderPage', () => {
             sex: 'male',
             clinical_status: 'unaffected',
             is_proband: false,
-            carrier_status: 'not_carrier',
+            carrier_status: 'unknown',
             carrier_type: null,
           },
         ],
