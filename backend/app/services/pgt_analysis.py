@@ -53,7 +53,6 @@ from ..schemas.pgt import (
     PgtCombinedCallOut,
     PgtGatedMemberOut,
     PgtIndicationOut,
-    PgtParentSide,
     PgtPipelineReadingOut,
     PgtRiskState,
 )
@@ -65,24 +64,23 @@ from .family_indications import read_family_indications
 from .family_metadata_context import FamilyMetadataContext
 from .haplotype_pedigree import build_pedigree, member_places
 from .hash_chain import canonical_hash, canonical_json
+from .pgt_disease_haplotype import (
+    DiseaseModel,
+    infer_disease_haplotypes,
+    normalize_inheritance,
+    rule_members,
+    sides_read,
+)
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
     ROI_RECOMBINATION_FLANK,
     ROI_WINDOW_FLANK,
-    DiseaseModel,
     EmbryoCall,
-    Region,
     call_embryos,
-    homologs_in_region,
-    infer_disease_haplotypes,
     is_embryo,
-    SegmentMap,
-    normalize_inheritance,
     phase_corrections_near,
-    reference_members,
-    segment_map,
-    with_clear_donor,
 )
+from .pgt_haplotype_blocks import Region, SegmentMap, homologs_in_region, segment_map
 from .pgt_embryo_qc import (
     QC_THRESHOLDS,
     block_discordance,
@@ -182,6 +180,7 @@ def _member(row: Mapping[str, Any]) -> PgtMemberOut:
         person_id=row["person_id"],
         role=text_or_none(row.get("role")),
         parent_side=row["parent_side"],
+        parents=row["parents"],
         open_sides=row["open_sides"],
         parents_related=row["parents_related"],
         sex=text_or_none(row.get("sex")),
@@ -303,18 +302,15 @@ def _gated_members(
     *,
     father_one_x: bool,
 ) -> list[PgtGatedMemberOut]:
-    """The members the disease haplotype is read from whose markers at the ROI, on a side it is
-    read from them on, mix both of that parent's homologs, disagree with the member's block or are missing
-    beside it, as an embryo's would leave it uncalled: the haplotype read from that block may be
-    the wrong one. A member without a phasing QC (a parent, whose blocks follow its own phase, or
-    a relative who is no child of the couple) is not judged."""
-    sides_read: dict[str, list[PgtParentSide]] = {}
-    for origin in dict.fromkeys(signature.origin for signature in model.signatures):
-        for member in reference_members(members, model.mode, origin, segments, region):
-            sides_read.setdefault(str(member.get("sample_id")), []).append(origin)
+    """The members the disease haplotype is read from, and an affected daughter whose X clears the mother's
+    other one, whose markers at the ROI, on a side they are read on (``sides_read``), mix both of that
+    parent's homologs, disagree with the member's block or are missing beside it, as an embryo's would leave
+    it uncalled: the haplotype read from that block may be the wrong one. A member without a phasing QC (a
+    parent, whose blocks follow its own phase, or a relative who is no child of the couple) is not judged."""
+    read = sides_read(model, members, segments, region)
     gated: list[PgtGatedMemberOut] = []
     for member in members:
-        sides = sides_read.get(str(member.get("sample_id")))
+        sides = read.get(str(member.get("sample_id")))
         qc = qc_by_sample.get(str(member.get("sample_id")))
         if sides is None or qc is None:
             continue
@@ -415,7 +411,7 @@ async def _indication_analysis(
     """The disease haplotype at the indication's ROI and each embryo's call against it, from
     its members' statuses for its disorder."""
     rows = _with_pedigree(_with_indication_statuses(context.sample_rows, indication), context)
-    members = with_clear_donor(rows, indication.clear_donor)
+    members = rule_members(rows, indication.clear_donor)
     roi = _region_of_interest(indication)
     analysis = PgtIndicationOut(
         position=indication.position,

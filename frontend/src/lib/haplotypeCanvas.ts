@@ -1,11 +1,11 @@
 import { cssVar } from './colors';
+import type { DiseaseHaplotypeKind } from './diseaseHaplotype';
 import {
   getHaplotypeLaneSignature,
-  type DiseaseHaplotypeKind,
   type HaplotypeLane,
   type HaplotypeMemberLike,
   type HaplotypeSegmentLike,
-} from './haplotypeRisk';
+} from './haplotypeBlocks';
 import { isDeletedHaplotype } from './phasedMarkers';
 
 /**

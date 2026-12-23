@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Collection, Iterable, Literal, Mapping, TypedDict
 
 from .genotypes import one_copy_alleles, phased_haplotype_alleles
-from .pgt_embryo_calls import normalize_sex
+from .pgt_haplotype_blocks import normalize_sex
 from .same_individual import person_of, same_individual_pairs
 
 logger = logging.getLogger(__name__)
@@ -495,24 +495,23 @@ class MemberPlace(TypedDict):
     """A member's place in the pedigree of the embryos, as the calls and the tracks read it."""
 
     parent_side: ParentSide | None
-    may_be_father: bool
+    parents: list[str]
     mothers_family: bool
     open_sides: list[ParentSide]
     parents_related: SharedAncestry | None
 
 
 def member_places(pedigree: Pedigree) -> dict[str, MemberPlace]:
-    """Each member's :class:`MemberPlace` (:func:`core_parent_sides`, :func:`possible_fathers`,
+    """Each member's :class:`MemberPlace` (:func:`core_parent_sides`, every sample of its recorded parents,
     :func:`mothers_family`, :func:`open_sides`, and of the embryos' parents :func:`shared_ancestry`)."""
     sides = core_parent_sides(pedigree)
-    fathers = possible_fathers(pedigree, sides)
     family = mothers_family(pedigree, sides)
     open_to = open_sides(pedigree, sides)
     related = shared_ancestry(pedigree, sides)
     return {
         name: {
             "parent_side": sides.get(name),
-            "may_be_father": name in fathers,
+            "parents": sorted(pedigree.parents_of_person(name)),
             "mothers_family": name in family,
             "open_sides": open_to.get(name, []),
             "parents_related": related if name in sides else None,

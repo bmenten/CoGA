@@ -37,7 +37,7 @@ import type { CcnvTrackSummaryOut, FamilyPackageSourceChangeOut } from '../../li
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
-import { normalizeHaplotypeChrom } from '../../lib/haplotypeRisk';
+import { normalizeHaplotypeChrom } from '../../lib/haplotypeBlocks';
 import type { HaplotypePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import { formatResolvedReferenceLabel } from '../../lib/reference';
 import CoverageScaleNote from './CoverageScaleNote';

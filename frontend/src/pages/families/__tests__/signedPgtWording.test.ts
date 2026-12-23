@@ -111,7 +111,7 @@ describe('the PGT embryo results as worded', () => {
       "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. " +
         'Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI. ' +
         "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
-        'The members the disease haplotype was read from were held to the same, each on the side where it was read from them: where one failed, no disease haplotype was resolved and no embryo was called.',
+        'The members the calls rested on were held to the same, on each side they were read on for them (under a dominant model, each side where they had a haplotype): where one failed, no disease haplotype was resolved and no embryo was called.',
     );
   });
 
@@ -161,7 +161,7 @@ describe('the PGT embryo results as worded', () => {
     });
     const expected =
       "No disease haplotype is resolved at the ROI, so no embryo is called: INDEX's markers near the ROI disagree with its haplotype block on the father's side (100% of 55 markers off the block; above 10%). " +
-      'The disease haplotype is read from the haplotype blocks of INDEX, which may name the wrong homolog at the ROI. Read their phased markers at the ROI.';
+      'The calls rest on the haplotype blocks of INDEX, which may name the wrong homolog at the ROI. Read their phased markers at the ROI.';
     expect(diseaseHaplotypeWithheldWarning(withWithheld, withheld)).toBe(expected);
     // Every embryo gives that reason, before any of its own.
     expect(withheld.embryos.map((embryo) => describeCallWarning(embryo, withheld, withWithheld))).toEqual(
@@ -200,7 +200,7 @@ describe('the PGT embryo results as worded', () => {
       ),
     });
     expect(describeCallWarning(heldOpen, xLinked, withXLinked)).toMatch(
-      /^This embryo's sex is not recorded, .*unaffected if male, uninformative if female\. Record the sex .+ to know which applies\. The recorded statuses do not say whether the embryos' father is affected, .+ so no call can be made for a female embryo\.$/,
+      /^This embryo's sex is not recorded, .*unaffected if male, uninformative if female\. Record the sex .+ to know which applies\. The recorded statuses do not say whether the embryos' father is affected, .+ so no call can be made for a female embryo\. Record his status\./,
     );
     expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
     expect(describePgtInputs({ ...analysis, inputs: { ...analysis.inputs, haplotype_sources: [] } })).toBe(

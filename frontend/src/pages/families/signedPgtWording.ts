@@ -36,7 +36,7 @@ import {
 } from '../../lib/embryoSegregation';
 import { CLEAR_DONOR_LABELS } from '../../lib/familyIndication';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
-import type { ClearDonor } from '../../lib/haplotypeRisk';
+import type { ClearDonor } from '../../lib/diseaseHaplotype';
 import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 
 /** A homolog as the haplotype track's legend names it: P1/P2 the father's, M1/M2 the mother's. */
@@ -178,7 +178,7 @@ export const describeQcThresholds = (thresholds: PgtQcThresholdsOut): string =>
  * one homolog (or two either side of one crossover), over at least 20 of them, was not called: …
  * Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its
  * haplotype block there, over at least 20 of them: … Nor was one without a marker at the ROI or
- * its flanks on such a side: … The members the disease haplotype was read from were held to the
+ * its flanks on such a side: … The members the calls rested on were held to the
  * same: …"
  */
 export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_flank: flank }: PgtRulesOut): string => {
@@ -188,7 +188,7 @@ export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_f
     `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${maximum} off one homolog (or two either side of one crossover), over at least ${markers} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. ` +
     `Nor was one whose markers within ${(flank / 1000).toLocaleString()} kb of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI. ` +
     "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
-    'The members the disease haplotype was read from were held to the same, each on the side where it was read from them: where one failed, no disease haplotype was resolved and no embryo was called.'
+    'The members the calls rested on were held to the same, on each side they were read on for them (under a dominant model, each side where they had a haplotype): where one failed, no disease haplotype was resolved and no embryo was called.'
   );
 };
 

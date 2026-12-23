@@ -243,12 +243,16 @@ boundary lies partly in the PAR, where he has two copies, and needs a marker. An
 QC (not a child of the couple, or a window with more sites than the marker read takes) is not called
 either.
 
-The members the disease haplotype is read from (`pgt_embryo_calls.reference_members`: under a
+The members the disease haplotype is read from (`pgt_disease_haplotype.reference_members`: under a
 dominant model the affected members, the obligate carriers and those recorded as not carriers;
 under a recessive one the affected members; under X-linked recessive the affected males whose X is
 of the side, where none has one the affected females; none on the side of an affected parent whose
-homologs all carry the disease) are held to these gates too, each on the side where it is read from
-them, with their phasing QC counted as an embryo's. A child of the couple has one; a parent has none,
+homologs all carry the disease) are held to these gates too, with their phasing QC counted as an
+embryo's, each on the sides `sides_read` gives: under a recessive model those where the disease haplotype
+is read from them; under a dominant one each side where they show a homolog (the owner's decision of
+2026-12-23), as the one homolog they share is looked for on both. Under X-linked recessive so is an affected
+female who is not read, on the mother's side, where the X she shows is why the mother's other one is clear
+(`_clearing_her_other_x`). A child of the couple has one; a parent has none,
 as its blocks follow its own phase, and is not judged. Nor has any other relative, such as an affected
 grandparent, who is not judged either. Where one fails a gate, its block may name the wrong
 homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved, and no
@@ -312,13 +316,15 @@ both.
   (`FamilyRoiMarkersPage.tsx`) shades its Mendelian errors by the same rule. The review's
   rows and the haplotype track's marker tooltip show a man's call there, and any call of one allele,
   as that one allele (`rowAlleles` in `frontend/src/lib/phasedMarkers.ts`).
-- **Disease haplotype and embryo call** — the backend makes the embryo calls in
-  `backend/app/services/pgt_embryo_calls.py`: `infer_disease_haplotypes` (under a dominant model an
-  affected member or obligate carrier with a lane of `unknown` lineage at the ROI is not counted, as it
-  may carry the haplotype there; the PGT pipeline's own reading is served beside the calls as
-  `PgtAnalysisOut.pipeline_reading` and never read here); `assess_member` (the call
+- **Disease haplotype and embryo call** — the backend finds the disease haplotype in
+  `backend/app/services/pgt_disease_haplotype.py`: `infer_disease_haplotypes` (under a dominant model an
+  affected member or obligate carrier with a lane at the ROI of `unknown` lineage or without a homolog read
+  is not counted, as it may carry the haplotype there: `_tells_each_lane`; the PGT pipeline's own reading is
+  served beside the calls as `PgtAnalysisOut.pipeline_reading` and never read here). It makes the embryo
+  calls against it in `backend/app/services/pgt_embryo_calls.py`: `assess_member` (the call
   and, when it is uninformative or depends on the sex, why); `call_embryos` (each embryo's call with
-  the homologs it carries at the ROI and the recombinations near it); `lane_signature`, which treats
+  the homologs it carries at the ROI and the recombinations near it). Both read the blocks through
+  `backend/app/services/pgt_haplotype_blocks.py`, of which `lane_signature` treats
   the lineage tags as authoritative over the flat `role`; `call_sides` (the parental sides a call
   reads).
   `pgt_analysis.py` reads, for each of the family's indications, what its calls rest on (its ROI,
@@ -340,11 +346,11 @@ both.
   uninformative with the family page's reason, and draw no risk haplotype where it is withheld.
   A track's border shows the worst of a member's states, in
   the order `combined_call` reads an embryo's calls (`worstIndicationState`), and its name gives the
-  state at each indication. The rules are in
-  `frontend/src/lib/haplotypeRisk.ts` (`inferDiseaseHaplotypes`, `assessSampleHaplotypeRisk`,
-  `getHaplotypeLaneSignature`), by the same rules. Both sides prove them on the parity cases of
+  state at each indication. The rules are in `frontend/src/lib/diseaseHaplotype.ts`
+  (`inferDiseaseHaplotypes`) and `frontend/src/lib/haplotypeRisk.ts` (`assessSampleHaplotypeRisk`), over
+  `frontend/src/lib/haplotypeBlocks.ts` (`getHaplotypeLaneSignature`), by the same rules. Both sides prove them on the parity cases of
   `frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json` (`test_pgt_embryo_calls.py`,
-  `haplotypeRisk.test.ts`); `haplotypeIndicationRisk.test.ts` reads its families of several
+  `diseaseHaplotype.test.ts`); `haplotypeIndicationRisk.test.ts` reads its families of several
   indications through the tracks' reading, each indication's call and the worst of them. A change to
   the rules is made on both sides and in that file.
 - **X-linked recessive, a female embryo** — `assess_member` (and `assessSampleHaplotypeRisk`) reads
@@ -403,15 +409,32 @@ both.
     affected daughter of an affected father. With an affected son and daughter the father's side is
     undecided until his status is recorded.
 
+  And on 2026-12-23, under X-linked recessive inheritance:
+  - an affected man or a carrier who is not of the mother's family leaves the father's side undecided while
+    his status is not recorded (`_may_have_his_x`), unless the blocks show another X than his
+    (`_shows_another_x`) or the links rule his X out: a carrier daughter of the mother's; and where a man has
+    one X, his father, a son of his and a son of the mother's;
+  - beside an affected male, or a daughter of the couple who shows the mother's disease haplotype and whose
+    father is recorded as without the disease, an affected daughter of the mother leaves the mother's other X
+    undecided (`_may_be_ill_on_her_other_x`). One who shows it does, unless her recorded father has the disease, or
+    nothing is recorded of his status and the mother is recorded as unaffected; one in whom neither X of the
+    mother's was seen does, unless her recorded father has the disease or the mother is recorded as
+    unaffected. A mother recorded as not a carrier settles both;
+  - where the disease haplotype is read from an affected daughter of the father whose X from her mother was
+    not seen, and no other woman is recorded as her mother (`_may_be_the_couples`), the mother's side is
+    undecided although the mother is recorded, or the egg donor stated, as not a carrier. CoGA reads it so
+    beside another daughter in whom the mother's X was seen, too.
+
   CoGA reads these alike, under X-linked recessive inheritance:
   - a father recorded as a carrier as an affected one (`_every_homolog_diseased`), so with a mother recorded
     as not a carrier an affected daughter tells nothing of her X's (`reference_members`);
   - any affected female the mother's disease haplotype is read from as the daughter of an affected father,
     unless the mother is recorded as not a carrier, or the couple's daughter shows it and her father is
     recorded as unaffected or not a carrier;
-  - the mother's other X stays open where the affected daughter of a father recorded as unaffected or not a
-    carrier, or an affected daughter of the mother beside a sperm donor stated to be unaffected, shows it,
-    and the affected males do not, unless the mother is recorded as not a carrier;
+  - the mother's other X stays open too where another affected female who may have an X of the embryos' father
+    shows it, and the affected males do not, though he is recorded as unaffected or not a carrier, or the
+    donor stated to be unaffected, unless the mother is recorded as not a carrier. A daughter of the mother's
+    without a father recorded may be his or another man's, and the reading that holds the call back is taken;
   - any affected female who is not of the mother's family as one who may have the father's X
     (`haplotype_pedigree.mothers_family`: she and everyone the recorded links join to her but through her
     children with him, or she alone where they join her to him too). Where the embryos have no father
@@ -436,26 +459,32 @@ both.
     `undecidedSideReason` in `frontend/src/lib/embryoSegregation.ts`);
   - under recessive inheritance a parent not recorded as affected is read as unaffected.
 
+  Two samples of one person are read as that person, under every model: a status or a sex recorded for one
+  holds for both (`rule_members`, `byPerson` in the browser), the disease over a status without it, and what
+  the person's X shows is read from any of the samples (`_shown_by_person`).
+
   The two parents are the members with a `parent_side`, each sample of a parent sampled twice included
   (`haplotype_pedigree.core_parent_sides`): the role does not tell them, as a grandparent is a father or
   a mother too. The haplotype response names it on each sample (`HaplotypeSample.parent_side`), from
   which the tracks read it, and the PGT analysis on each member of an indication
-  (`PgtMemberOut.parent_side`). `HaplotypeSample.mothers_family` and `HaplotypeSample.may_be_father` serve
-  the tracks the mother's family and the men who may be the embryos' father (all from
-  `haplotype_pedigree.member_places`, as the `open_sides` and `parents_related` both name). Where the embryos name one parent by role, the other
+  (`PgtMemberOut.parent_side`). Both name each member's recorded `parents`, and `HaplotypeSample.mothers_family`
+  serves the tracks the mother's family (all from `haplotype_pedigree.member_places`, as the `open_sides` and
+  `parents_related` both name). Where the embryos name one parent by role, the other
   parent they are recorded under, whose link says neither father nor mother, or two people, has the other
   side: the blocks read them as a donor's, but the recorded statuses count.
-  `test_pgt_parent_status.py` goes from the genotypes to the calls; the parity cases hold each rule.
+  `test_pgt_parent_status.py` and `test_pgt_x_linked_relatives.py` go from the genotypes to the calls; the
+  parity cases hold each rule.
 - **A donor without the disease** — a donor is no member and has no status, so an X-linked recessive
   indication states that the egg donor is not a carrier or the sperm donor unaffected
-  (`family_indications.clear_donor`; the owner's decision of 2026-12-22). `with_clear_donor`
-  (`withClearDonor` in the browser) adds the donor to the members the rules read, as the embryos' parent
+  (`family_indications.clear_donor`; the owner's decision of 2026-12-22). `rule_members`
+  (`ruleMembers` in the browser) adds the donor to the members the rules read, as the embryos' parent
   on that side, recorded as not a carrier and without a sample. It adds none where a parent is recorded
   there, and the analysis then serves `PgtIndicationOut.clear_donor` as null. So an egg donor beside an
   affected father leaves no side undecided, and a sperm donor beside an affected son holds no daughter's
   call open.
-  - An egg donor's son has one X, the donor's, which no block shows outside the PARs. `_one_x_side` reads
-    him on no side (`DiseaseModel.clear_donor_side`), from his own blocks at the ROI or, as he has none
+  - An egg donor's son has one X, the donor's, which no block shows outside the PARs. Unless an affected
+    daughter of the father leaves the donor's side undecided (above), when he is uninformative, `_one_x_side`
+    reads him on no side (`DiseaseModel.clear_donor_side`), from his own blocks at the ROI or, as he has none
     there, from the family's. He is called *Unaffected* once he was read at all: a homolog at the ROI, or
     a stored block of his on any chromosome (`HaplotypeSample.has_blocks`). Else he is *Uninformative*
     (`roi_not_covered`).
@@ -479,7 +508,7 @@ both.
 - **One copy in males** — `haplotype_view_service._mark_hemizygous_blocks` marks each block it serves
   `hemizygous_in_males` with `sex_chromosomes.hemizygous_interval`, the PAR table the variant queries
   use. A block over a PAR edge of chrX is cut there first, also a grey one of a member the lineage
-  does not read, so that each block has one copy in males or two. `haplotypeRisk.ts` reads a male on one
+  does not read, so that each block has one copy in males or two. `haplotypeBlocks.ts` reads a male on one
   lane only on the first, so in a PAR he is read on both. The per-child QC and the block builder read the
   same table site by site (`is_one_copy_x_site`).
 - **chrX in the blocks** — `haplotype_block_builder.py` reads chrX outside the PARs by the phasing

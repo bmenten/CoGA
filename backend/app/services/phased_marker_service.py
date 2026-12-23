@@ -57,7 +57,7 @@ from .haplotype_block_builder import (
     _transmitted_single_parent_haplotype,
     is_one_copy_x_site,
 )
-from .pgt_embryo_calls import normalize_sex
+from .pgt_haplotype_blocks import normalize_sex
 from .sample_integrity_qc import mendelian_consistent, shares_allele
 from .sex_chromosomes import pseudoautosomal_regions, sex_chromosome
 

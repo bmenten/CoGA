@@ -250,6 +250,16 @@ def test_the_contexts_that_mark_a_couple_as_related() -> None:
     assert [context for context in cases["not_related"] if marks_related(context)] == []
 
 
+def test_each_member_names_every_sample_of_its_recorded_parents() -> None:
+    places = _places(
+        {"E_00": COUPLE, "HALF": (None, "MOTHER_2"), "MOTHER": ("GRANDFATHER", None)}, _same("MOTHER_2", "MOTHER")
+    )
+    assert {name: place["parents"] for name, place in places.items() if place["parents"]} == {
+        "E_00": ["FATHER", "MOTHER", "MOTHER_2"], "HALF": ["MOTHER", "MOTHER_2"],
+        "MOTHER": ["GRANDFATHER"], "MOTHER_2": ["GRANDFATHER"],
+    }
+
+
 def test_embryos_with_one_known_parent_have_no_related_parents() -> None:
     places = _places({"E_00": (None, "MOTHER"), "CHILD": ("PARTNER", "MOTHER")}, _relative("PARTNER", "MOTHER"))
     assert {place["parents_related"] for place in places.values()} == {None}

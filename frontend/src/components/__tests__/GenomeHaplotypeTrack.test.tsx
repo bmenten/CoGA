@@ -8,6 +8,7 @@ import React, { type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestQueryClient } from '../../test/createTestQueryClient';
+import { placeOf } from '../../test/placedMember';
 import { trackIndication } from '../../test/trackIndication';
 import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
 
@@ -40,6 +41,12 @@ const TRIO = [
   { sample_id: 'CHILD', role: 'proband', affected: true },
 ];
 const segments = (chr: string) => [{ chr, start: 0, end: 1000, hap1: '0', hap2: '1', ps: 1 }];
+// Each of them as the haplotype response names it.
+const TRIO_SAMPLES = [
+  { sample: 'FATHER', ...placeOf('paternal') },
+  { sample: 'MOTHER', ...placeOf('maternal') },
+  { sample: 'CHILD', ...placeOf() },
+];
 
 const renderWithClient = (ui: ReactElement) =>
   render(<QueryClientProvider client={createTestQueryClient()}>{ui}</QueryClientProvider>);
@@ -81,7 +88,7 @@ beforeEach(() => {
   trackFetchMock.mockImplementation(async (url: string) => {
     const chr = url.endsWith('chr=2') ? '2' : '1';
     return {
-      samples: ['FATHER', 'CHILD'].map((sample) => ({ sample, segments: segments(chr) })),
+      samples: TRIO_SAMPLES.map((place) => ({ ...place, segments: segments(chr) })),
     };
   });
 });
@@ -122,14 +129,6 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
 
   // An affected parent has a recessive disease on both homologs: the samples name the parents.
   it('reads the statuses of the parents the haplotypes name', async () => {
-    const side = { FATHER: 'paternal', MOTHER: 'maternal', CHILD: null };
-    trackFetchMock.mockImplementation(async (url: string) => ({
-      samples: Object.entries(side).map(([sample, parent_side]) => ({
-        sample,
-        parent_side,
-        segments: segments(url.endsWith('chr=2') ? '2' : '1'),
-      })),
-    }));
     const members = TRIO.map((member) => ({ ...member, affected: member.sample_id !== 'CHILD' }));
     renderWithClient(
       trackOf([trackIndication({ region: { chr: '1', start: 400, end: 600 }, inheritanceModel: 'AR', members })]),
@@ -146,7 +145,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
       const chr = url.endsWith('chr=2') ? '2' : '1';
       return {
         blocks_outdated: true,
-        samples: ['FATHER', 'CHILD'].map((sample) => ({ sample, segments: segments(chr) })),
+        samples: TRIO_SAMPLES.map((place) => ({ ...place, segments: segments(chr) })),
       };
     });
     const { container } = renderWithClient(track({ chr: '1', start: 400, end: 600 }));

@@ -799,14 +799,15 @@ analysis at each of the family's indications, the object the family page reads i
     `sperm`: the sperm donor is unaffected). Null where it states nothing, and where the embryos have a
     parent recorded on that side, whose status counts instead (the owner's decision of 2026-12-22);
   - each member's role, sex, the person it is a sample of (`person_id`), whether it is the embryos'
-    father or mother (`parent_side`), whether it may be a relative of the embryos' other parent too
+    father or mother (`parent_side`), the samples of its recorded parents (`parents`), whether it may be a
+    relative of the embryos' other parent too
     (`open_sides`: one of its own parents is not recorded, or the embryos have one parent recorded and it is
     that one's child), whether the embryos' parents are related (`parents_related`),
     and affected and carrier status for the indication, from which the disease haplotype is inferred (a
     member the indication does not list is unknown, never read from `family_members`), and the
     disease haplotype(s) found at the ROI (side, homolog, kind) or that none was;
-  - the members the disease haplotype is read from whose markers at the ROI, on the side where it is
-    read from them, fail a gate below (`gated_members`, each with its phasing QC and the gates it fails):
+  - the members the calls rest on whose markers at the ROI, on a side they are read on for them, fail a gate
+    below (`gated_members`, each with its phasing QC and the gates it fails):
     with any, no disease haplotype is resolved and no embryo is called;
   - the parents' phase corrections near the ROI;
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
@@ -862,13 +863,13 @@ that makes the section a PGT analysis: a NIPT family with them keeps it, as the 
 such an embryo.
 
 The backend makes the embryo calls from the stored haplotype blocks
-(`services/pgt_embryo_calls.py`); the family page shows the calls the backend serves, and sign-out
-freezes the same object. So the record holds the calls the analyst saw, made by one implementation
-from stored data. The haplotype tracks also draw the risk lane and each member's risk state in the
-browser, at each indication (`frontend/src/lib/haplotypeRisk.ts`,
+(`services/pgt_embryo_calls.py`, against the disease haplotype `services/pgt_disease_haplotype.py` finds);
+the family page shows the calls the backend serves, and sign-out freezes the same object. So the record
+holds the calls the analyst saw, made by one implementation from stored data. The haplotype tracks also draw the risk lane and each member's risk state in the
+browser, at each indication (`frontend/src/lib/haplotypeRisk.ts`, `frontend/src/lib/diseaseHaplotype.ts`,
 `frontend/src/lib/haplotypeIndicationRisk.ts`). Both implementations answer the cases of
 `frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json` alike, which
-`test_pgt_embryo_calls.py`, `haplotypeRisk.test.ts` and `haplotypeIndicationRisk.test.ts` run. The live family report does not
+`test_pgt_embryo_calls.py`, `diseaseHaplotype.test.ts` and `haplotypeIndicationRisk.test.ts` run. The live family report does not
 show the embryo calls; its signed version does.
 
 **`nipt`** (a monogenic NIPT family only; `services/signed_record_nipt.py`; REQ-NIPT-001, -004,
@@ -2112,7 +2113,10 @@ anchors can be deleted without trace unless a copy is kept outside the database.
     judge there. On a father's one X, which no marker can show, his daughter's informative sites
     count instead. Nor is an embryo called whose QC was not counted.
   - **Gate: the members the disease haplotype is read from.** Each child it is read from is held to
-    these gates, each on the side where it is read from them (`pgt_analysis._gated_members`). Where
+    these gates (`pgt_analysis._gated_members`): on the side where it is read from them, and under a
+    dominant model on each side where they show a homolog (`pgt_disease_haplotype.sides_read`, the owner's
+    decision of 2026-12-23). Under X-linked recessive so is an affected daughter whose X from the mother
+    shows that the mother's other X is clear. Where
     one fails any, no disease haplotype is resolved and no embryo is called at that indication: the
     record names the member and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of

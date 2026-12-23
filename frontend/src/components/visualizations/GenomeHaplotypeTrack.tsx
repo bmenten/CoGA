@@ -10,7 +10,7 @@ import {
   readHaplotypePalette,
 } from '../../lib/haplotypeCanvas';
 import { BLOCKS_OUTDATED_WARNING } from '../../lib/embryoSegregation';
-import { getRenderableHaplotypeLanes, type HaplotypeMemberLike } from '../../lib/haplotypeRisk';
+import { getRenderableHaplotypeLanes, type HaplotypeMemberLike } from '../../lib/haplotypeBlocks';
 import {
   describeIndicationRisks,
   indicationRiskKindForLane,
