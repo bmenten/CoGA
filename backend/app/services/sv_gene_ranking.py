@@ -64,7 +64,7 @@ class GeneReference:
     pli: float | None
 
 
-def _key(symbol: str) -> str:
+def gene_key(symbol: str) -> str:
     """A gene's key, as list_gene_disease_links keys the genes it is asked for."""
     return symbol.strip().upper()
 
@@ -81,14 +81,14 @@ async def fetch_gene_references(
         return {}
     links = await list_gene_disease_links(session, symbols=asked)
     constraint = await fetch_gene_constraint_metrics(
-        session, [(_key(entry.symbol), entry.symbol, None) for entry in links], assembly_id=assembly_id
+        session, [(gene_key(entry.symbol), entry.symbol, None) for entry in links], assembly_id=assembly_id
     )
     references = {
-        _key(entry.symbol): GeneReference(entry, constraint.get(_key(entry.symbol), {}).get("gene_pli"))
+        gene_key(entry.symbol): GeneReference(entry, constraint.get(gene_key(entry.symbol), {}).get("gene_pli"))
         for entry in links
     }
     for symbol in asked:
-        references.setdefault(_key(symbol), GeneReference(_no_links(symbol), None))
+        references.setdefault(gene_key(symbol), GeneReference(_no_links(symbol), None))
     return references
 
 
@@ -100,6 +100,7 @@ def _no_links(symbol: str) -> GeneDiseaseLinksOut:
         omim=[],
         inheritance=[],
         dosage=None,
+        dosage_release=None,
         acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status="not_consulted"),
     )
 
@@ -174,5 +175,5 @@ def ranked_location(
 ) -> SvGeneLocationOut:
     """``location`` as the SV page serves it: its genes with the gene reference's facts, ranked
     for an SV making ``copy_change``. ``references`` holds every gene of the page."""
-    genes = [gene_with_reference(gene, references[_key(gene.gene)], copy_change) for gene in location.genes]
+    genes = [gene_with_reference(gene, references[gene_key(gene.gene)], copy_change) for gene in location.genes]
     return SvGeneLocationOut(location=location.location, genes=rank_sv_genes(genes))

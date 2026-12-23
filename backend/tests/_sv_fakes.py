@@ -107,6 +107,7 @@ def gene_reference(
         None
         if hi is None and ts is None
         else GeneDosageSensitivityOut(
+            source="clingen",
             haploinsufficiency_score=hi,
             haploinsufficiency=None,
             triplosensitivity_score=ts,
@@ -121,6 +122,7 @@ def gene_reference(
         omim=[],
         inheritance=[],
         dosage=dosage,
+        dosage_release=None,
         acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status="not_consulted"),
     )
     return GeneReference(links, pli)

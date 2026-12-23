@@ -700,6 +700,7 @@ describe('SmallVariantCards', () => {
           { mode: 'AR', label: 'Autosomal recessive', evidence: ['ClinGen Definitive', 'GenCC Definitive'] },
         ],
         dosage: {
+          source: 'clingen',
           haploinsufficiency_score: 3,
           haploinsufficiency: 'Sufficient Evidence for Haploinsufficiency',
           triplosensitivity_score: 0,
@@ -714,6 +715,7 @@ describe('SmallVariantCards', () => {
       GENE3: {},
       GENE4: {
         dosage: {
+          source: 'clingen',
           haploinsufficiency_score: 30,
           haploinsufficiency: 'Gene Associated with Autosomal Recessive Phenotype',
           triplosensitivity_score: null,

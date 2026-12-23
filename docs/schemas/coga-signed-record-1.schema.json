@@ -476,9 +476,45 @@
       "title": "CniptFetalFractionOut",
       "type": "object"
     },
+    "CniptFindingGenesOut": {
+      "additionalProperties": false,
+      "description": "The protein-coding genes a segmental CNV overlaps: how many, and those ClinGen scores 3\n(sufficient evidence) for its change, haploinsufficiency for a loss and triplosensitivity for\na gain, in genomic order. ``dosage_unread`` counts the genes no sync looked up in ClinGen's\ndosage file, so none of them reads as not sensitive; ``dosage_releases`` names each release\nof the file the others were looked up in (more than one after a partial refresh). A newer file\nthat names the same genes is no change of a signed result (``signout_check``).",
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "dosage_sensitive": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dosage Sensitive",
+          "type": "array"
+        },
+        "dosage_unread": {
+          "title": "Dosage Unread",
+          "type": "integer"
+        },
+        "dosage_releases": {
+          "items": {
+            "$ref": "#/$defs/GeneSourceReleaseOut"
+          },
+          "title": "Dosage Releases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "count",
+        "dosage_sensitive",
+        "dosage_unread",
+        "dosage_releases"
+      ],
+      "title": "CniptFindingGenesOut",
+      "type": "object"
+    },
     "CniptFindingOut": {
       "additionalProperties": false,
-      "description": "A segment the rule looked at: one ccnv called, or one whose |z-score| reaches the grey\nzone. ``kind`` says whether it is read as an aneuploidy of its chromosome (``chromosome``)\nor as a segmental CNV; ``implied_ff_ratio`` is its implied fetal fraction over the\nplasma's.",
+      "description": "A segment the rule looked at: one ccnv called, or one whose |z-score| reaches the grey\nzone. ``kind`` says whether it is read as an aneuploidy of its chromosome (``chromosome``)\nor as a segmental CNV; ``implied_ff_ratio`` is its implied fetal fraction over the\nplasma's. The result reads none of its names (``cnipt_finding_names``).",
       "properties": {
         "chrom": {
           "title": "Chrom",
@@ -637,6 +673,41 @@
           },
           "title": "Reasons",
           "type": "array"
+        },
+        "cytoband": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cytoband"
+        },
+        "genes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CniptFindingGenesOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "known_cnv_regions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KnownCnvRegionOut"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Known Cnv Regions"
         }
       },
       "required": [
@@ -649,7 +720,10 @@
         "discordant",
         "kind",
         "verdict",
-        "reasons"
+        "reasons",
+        "cytoband",
+        "genes",
+        "known_cnv_regions"
       ],
       "title": "CniptFindingOut",
       "type": "object"
@@ -912,6 +986,39 @@
       "title": "CnvAcmgCriterion",
       "type": "object"
     },
+    "GeneSourceReleaseOut": {
+      "description": "The release of a gene-reference source: the label the source states (None: it states none)\nand the SHA-256 of the file that was read.",
+      "properties": {
+        "release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Release"
+        },
+        "checksum": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Checksum"
+        }
+      },
+      "required": [
+        "release",
+        "checksum"
+      ],
+      "title": "GeneSourceReleaseOut",
+      "type": "object"
+    },
     "HeteroplasmyIntervalOut": {
       "description": "The Wilson 95 % interval of a call's heteroplasmy at its depth: the sampling of the reads\nalone, not the assay's bias.",
       "properties": {
@@ -932,6 +1039,86 @@
       "type": "object"
     },
     "JsonValue": {},
+    "KnownCnvRegionOut": {
+      "description": "A known CNV region of the clinical CNV knowledgebase that an SV's loss or gain matches\n(``sv_known_cnv_regions``): one of ClinGen's recurrent CNV regions, or a region it scores 3\nfor the change, with the fraction of it the SV covers.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "chr": {
+          "title": "Chr",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "cytoband": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cytoband"
+        },
+        "recurrent": {
+          "title": "Recurrent",
+          "type": "boolean"
+        },
+        "hi_score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hi Score"
+        },
+        "ts_score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ts Score"
+        },
+        "covered": {
+          "title": "Covered",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "chr",
+        "start",
+        "end",
+        "recurrent",
+        "covered"
+      ],
+      "title": "KnownCnvRegionOut",
+      "type": "object"
+    },
     "PgtAnalysisOut": {
       "description": "The PGT analysis: each indication's calls, in their order, and each embryo's calls at them\nread together.",
       "properties": {

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import FamilyCniptPage from '../FamilyCniptPage';
 import { boundValue } from '../cniptResult';
+import { segmentalLoss } from '../../../test/cniptFinding';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import type { CniptAssessmentOut, CniptSampleResultOut } from '../../../lib/apiSchema.generated';
 
@@ -72,6 +73,9 @@ const sample = (overrides: Partial<CniptSampleResultOut> = {}): CniptSampleResul
       kind: 'chromosome',
       verdict: 'high_risk',
       reasons: ['|z| 9.0 ≥ 3, concordant with the fetal fraction, origin FETAL_CONSTITUTIONAL'],
+      cytoband: '21p13-21q22.3',
+      genes: null,
+      known_cnv_regions: null,
     },
   ],
   bounds: [
@@ -192,6 +196,33 @@ describe('FamilyCniptPage', () => {
     expect(within(fetal).getByText('provisional')).toBeInTheDocument();
     expect(within(fetal).getByText('4.0%')).toBeInTheDocument();
     expect(within(zscore).getByText('QA')).toBeInTheDocument();
+  });
+
+  it('names a segmental CNV by its bands, genes and known CNV regions, and an aneuploidy by its bands', async () => {
+    const [trisomy] = sample().findings;
+    const unnamed = { ...segmentalLoss, chrom: '5', cytoband: null, genes: null, known_cnv_regions: null };
+    const genes = { count: 7, dosage_sensitive: [], dosage_unread: 7, dosage_releases: [] };
+    const unread = { ...segmentalLoss, chrom: '6', genes };
+    const gain = { ...segmentalLoss, chrom: '7', direction: 'gain' as const, genes: { ...genes, dosage_unread: 2 } };
+    serve(sample({ findings: [trisomy, segmentalLoss, unnamed, unread, gain] }));
+    renderPage();
+
+    const findings = await screen.findByRole('region', { name: 'Findings of CFDNA1' });
+    const [aneuploidy, loss, bare, unreadLoss, partlyRead] = within(findings).getAllByRole('row').slice(1);
+    expect(within(aneuploidy).getByText('21p13-21q22.3')).toBeInTheDocument();
+    expect(within(aneuploidy).queryByText(/gene|region/i)).toBeNull();
+    expect(within(loss).getByText('22q11.21-22q12.1')).toBeInTheDocument();
+    expect(within(loss).getByText('120 genes, ClinGen HI 3: GENE_A')).toBeInTheDocument();
+    expect(within(loss).getByRole('link', { name: 'REGION_A' })).toHaveAttribute('href', '/cnv-details/r1');
+    expect(within(loss).getByText('whole region')).toBeInTheDocument();
+    // An assembly that cannot answer says so, never "no gene" or "no region".
+    expect(within(bare).getByText('No genes loaded for this assembly')).toBeInTheDocument();
+    expect(within(bare).getByText('No clinical CNV knowledgebase for this assembly')).toBeInTheDocument();
+    // Nor do genes whose ClinGen scores were not read count as "none".
+    expect(within(unreadLoss).getByText('7 genes, ClinGen dosage not read')).toBeInTheDocument();
+    expect(
+      within(partlyRead).getByText('7 genes, none with ClinGen TS 3, ClinGen dosage not read for 2'),
+    ).toBeInTheDocument();
   });
 
   it('says why there is no result', async () => {

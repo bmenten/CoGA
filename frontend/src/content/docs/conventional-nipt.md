@@ -93,6 +93,22 @@ grey zone.
   or the mother's own mosaic event), super-fetal (the mother's own CNV), maternal or mosaic by its
   fragment sizes. It is inconclusive too when its |z-score| lies in the grey zone (2.5 to 3).
 
+**What a finding overlaps.** The table of findings names each one; the verdict reads none of these
+names.
+
+- Every finding shows the **cytogenetic bands** it lies in.
+- A segmental CNV shows **how many protein-coding genes** it overlaps, and names those with
+  sufficient evidence at ClinGen (score 3) for its change: *HI 3* (haploinsufficiency) for a loss,
+  *TS 3* (triplosensitivity) for a gain. The other genes are counted, not named. *ClinGen dosage not read* means that
+  CoGA could not read ClinGen's own dosage file for these genes, so look them up at ClinGen.
+- A segmental CNV shows the **known CNV regions** it matches, as the card of a structural variant
+  does: ClinGen's recurrent microdeletion and microduplication regions, and those ClinGen scores 3
+  for its change, each with how much of the region it covers.
+
+The ends of a finding are those of ccnv's 100-kb bins: a gene or region at its edge may lie just
+outside the CNV itself. A known region says what the CNV may cause, not that the fetus carries it:
+segmental CNVs are outside the validated claim.
+
 **The sex chromosomes** follow ccnv's sex-chromosome call. At a confidence of 99 % or more, a
 euploid call (XX, XY) is low risk, and any other call (XO, XXX, XXY, XYY…), or one ccnv marks
 aneuploid, is high risk. A call below that confidence, or of mixed signals, is inconclusive. An
@@ -171,7 +187,7 @@ asks for it again.
 
 The family is signed out from its **Report** page, which shows the result above the reported
 findings. The signed version freezes the result of each plasma of the pregnancy as the cNIPT page showed it:
-the verdicts, each target in or outside the validated claim, its assessment, the findings, the fetal fractions, the
+the verdicts, each target in or outside the validated claim, its assessment, the findings with their names, the fetal fractions, the
 bounds (each QA's or provisional) and the files it was read from, with the pregnancy's fetuses and the
 multiple-pregnancy note. A family that also holds another analysis (the monogenic NIPT of the
 pregnancy, or another pregnancy's NIPT) signs out each analysis on its own: the **Report** page then

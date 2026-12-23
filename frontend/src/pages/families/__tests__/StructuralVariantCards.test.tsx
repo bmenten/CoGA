@@ -248,6 +248,7 @@ describe('StructuralVariantCards per caller', () => {
 // the first its annotation lists.
 describe('StructuralVariantCards anatomy', () => {
   const HI3 = {
+    source: 'clingen' as const,
     haploinsufficiency_score: 3,
     haploinsufficiency: 'Sufficient Evidence for Haploinsufficiency',
     triplosensitivity_score: null,
@@ -293,6 +294,7 @@ describe('StructuralVariantCards anatomy', () => {
         ],
         inheritance: [{ mode: 'AR', label: 'Autosomal recessive', evidence: ['GenCC Definitive'] }],
         dosage: {
+          source: 'clingen',
           haploinsufficiency_score: 3,
           haploinsufficiency: 'Sufficient Evidence for Haploinsufficiency',
           triplosensitivity_score: null,

@@ -34,6 +34,7 @@ from backend.app.services.sv_gene_ranking import (
 
 def dosage(hi: int | None = None, ts: int | None = None) -> GeneDosageSensitivityOut:
     return GeneDosageSensitivityOut(
+        source="clingen",
         haploinsufficiency_score=hi,
         haploinsufficiency=None,
         triplosensitivity_score=ts,
@@ -67,6 +68,7 @@ def links(
         omim=[GeneDiseaseOmimOut(label=label) for label in omim],
         inheritance=[GeneInheritanceOut(mode=mode, label=mode, evidence=["GenCC Definitive"]) for mode in modes],
         dosage=gene_dosage,
+        dosage_release=None,
         acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status=acmg_sf),
     )
 

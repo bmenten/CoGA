@@ -40,6 +40,7 @@ const LINKS: GeneDiseaseLinksOut = {
   ],
   inheritance: [],
   dosage: null,
+  dosage_release: null,
   acmg_secondary_finding: { listed: 'no', source: null } as unknown as GeneDiseaseLinksOut['acmg_secondary_finding'],
 };
 

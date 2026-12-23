@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type {
+  CniptFindingGenesOut,
   ReportSnapshot,
   SnapshotReportedVariant,
   SnapshotVariantDescriptions,
 } from '../../../lib/apiSchema.generated';
+import { segmentalLoss } from '../../../test/cniptFinding';
 import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signedAnalysisFixture';
 import {
   describePartChange,
@@ -13,7 +15,7 @@ import {
   SMALL_VARIANT_PARTS,
   STRUCTURAL_VARIANT_PARTS,
 } from '../signedRecordComparison';
-import { COMPLETE_SNAPSHOT } from './fixtures/completeSnapshot';
+import { CNIPT, COMPLETE_SNAPSHOT } from './fixtures/completeSnapshot';
 
 // Two signed versions of one analysis, compared from their frozen records alone (REQ-TRACE-028).
 
@@ -188,6 +190,16 @@ describe('signedVersionChanges', () => {
     expect(changes({}, { package_source_changes: [{ ...found, kind: 'gone' }] }).sections).toBe(
       'package folders after their import',
     );
+  });
+
+  it('leaves out the release of the dosage file a conventional NIPT’s genes were looked up in', () => {
+    const named = (genes: Partial<CniptFindingGenesOut>): Partial<ReportSnapshot> => {
+      const finding = { ...segmentalLoss, genes: { ...segmentalLoss.genes!, ...genes } };
+      return { cnipt: { ...CNIPT, samples: [{ ...CNIPT.samples[0], findings: [finding] }] } };
+    };
+    const newer = { dosage_releases: [{ release: '2026-12-22', checksum: 'sha-2' }] };
+    expect(changes(named({}), named(newer)).sections).toBe('');
+    expect(changes(named({}), named({ ...newer, dosage_sensitive: [] })).sections).toBe('conventional NIPT results');
   });
 });
 

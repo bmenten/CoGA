@@ -953,8 +953,13 @@ order (`samples`):
   who saved it and when, the verdict it was made of, and whether that is still the target's result
   (`current`; REQ-CNIPT-012);
 - the findings the rule looked at, each with ccnv's values (log2 ratio, z-score, implied fetal
-  fraction, discordance, origin), whether it is read as an aneuploidy or a segmental CNV, and its
-  verdict;
+  fraction, discordance, origin), whether it is read as an aneuploidy or a segmental CNV, its
+  verdict, and its names: its bands (`cytoband`) and, for a segmental CNV, its genes (`genes`, with the
+  releases of ClinGen's dosage file they were looked up in and how many were in none) and the known CNV
+  regions it matches (`known_cnv_regions`), so a newer gene reference or clinical CNV knowledgebase
+  that names a finding otherwise reads as a change of `cnipt`. One that names it the same does not: the
+  sign-out check leaves the dosage file's release out of the comparison, and a region's ID is made from
+  its place and name;
 - the fetal fractions (the effective one the rule reads and every other estimate), the fetal sex,
   the sex-chromosome call, the pregnancy, the limits of detection, ccnv's read metrics and warnings;
 - the bounds the rule applied, each QA's or provisional (`bounds`), and what of the rule is fixed in
@@ -1156,19 +1161,20 @@ report*, *The NIPT report*, below).
   refuses a second record under them (`uq_report_signouts_family_identifier_version`). The family's
   pages list only its own versions; the deleted family's stay on the chain, verifiable by the ID,
   and are not opened through the new family.
-- **The sign-out check** (`signout_check.py`, `compare_report_with_latest_signout`) is of one analysis
-  (`analysis_type`, named as for a sign-out): it compares that analysis's latest record with the
-  snapshot a sign-out of it would freeze now. It reads the one snapshot format CoGA writes: every
-  record holds every section and field (a section of one application, that application's families'
-  records only). Each section is compared whole, so a section that differs, or that only one of the
-  record and the family's current data holds, is changed. A section that neither holds (the NIPT
-  results of a family that is not a NIPT family) is not compared. An analysis signed out whole, as
-  the family's only one, and checked once the family holds another compares the same sections: its
-  own manifest, and repeat and Paraphase sections without the other analysis's calls. The live
-  report, the signed version and the NIPT pages say whether the family's data still matches the
-  analysis's latest version, and name the sections that changed. A page that signs out a family of
-  one analysis reads that analysis's latest version, as the check does, never the latest version of
-  another analysis or of none.
+- **The sign-out check** (`signout_check.py`, `compare_report_with_latest_signout`) is of one
+  analysis (`analysis_type`, named as for a sign-out): it compares that analysis's latest record
+  with the snapshot a sign-out of it would freeze now. It reads the one snapshot format CoGA writes:
+  every record holds every section and field (a section of one application, that application's
+  families' records only). Each section is compared whole, but for when a change of a package folder
+  was found and the release of ClinGen's dosage file (`_NOT_COMPARED`), so a section that differs,
+  or that only one of the record and the family's current data holds, is changed. A section that
+  neither holds (the NIPT results of a family that is not a NIPT family) is not compared. An
+  analysis signed out whole, as the family's only one, and checked once the family holds another
+  compares the same sections: its own manifest, and repeat and Paraphase sections without the other
+  analysis's calls. The live report, the signed version and the NIPT pages say whether the family's
+  data still matches the analysis's latest version, and name the sections that changed. A page that
+  signs out a family of one analysis reads that analysis's latest version, as the check does, never
+  the latest version of another analysis or of none.
 - **The check, kept per worker** (`signout_check.py`). Each server process keeps the record the
   check last built of a few analyses (`MAX_KEPT_CHECKS`, 128): the fingerprint of each section,
   under the versions of every input the record reads (below), and of the family's metadata context
@@ -1204,7 +1210,7 @@ report*, *The NIPT report*, below).
   takes 57 ms (golden trio) and 82 ms (monogenic NIPT demo) built and 10 and 11 ms kept, of which
   the folders' section (the walk with the reads of the folders' records) takes about 0.9 ms.
 
-Because each section is compared whole, these read as a change since signing:
+Because everything else in each section is compared, these read as a change since signing:
 
 - a reference module loaded since sign-out, or a new release of one: a change to `modules` (a
   module in the record's `modules` was loaded at sign-out);
@@ -1866,8 +1872,8 @@ the two frozen records alone; no live data enter it.
   the criteria that score it with their points, the compound-het pair, the tags, the note, and who
   classified it and when. A part whose words read the same, or that has none (the frozen evidence),
   is still named as changed.
-- Every other section of the report's content that differs, named as the sign-out check names it; of
-  the PGT embryo results also the indications.
+- Every other section of the report's content that differs, compared and named as the sign-out check
+  does; of the PGT embryo results also the indications.
 - What a sign-out itself adds is not compared: its signer and time, its acknowledgements, the build
   and the amendment.
 - When the stored earlier record fails its content hash, the list says it cannot be relied on.
@@ -2040,7 +2046,8 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 - There is no byte-stable PDF: a signed version is printed from the browser, laid out by the build
   that renders it (named in its footer).
 - The gene reference is frozen for the reported variants' genes only: a record without a reported
-  variant names no gene-reference release. The gene loci the panel filters read are in the manifest
+  variant names no gene-reference release, but for ClinGen's dosage file, which the findings of a
+  conventional NIPT name themselves (`cnipt`, above). The gene loci the panel filters read are in the manifest
   (`gene_loci`).
 - The clinical CNV knowledgebase states no release of its own. The record names the files a rebuild
   read: the pinned one, ClinGen's recurrent CNV file, by release and SHA-256; the rest (the ClinGen

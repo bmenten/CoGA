@@ -26,6 +26,17 @@ def _parsed(*lines: str) -> list[dict[str, Any]]:
     return parse_clinical_cnv_rows("\n".join([_HEADER, *lines]), assembly_id="assembly-1")
 
 
+def test_a_region_keeps_its_id_through_a_reload_that_leaves_its_place_and_name() -> None:
+    line = "{0}\tREGION_A\tchr22\t100\t200\t22q11\tClinGen\tISCA-1\t{1}\t0".format
+    first, second = _parsed(line("kb1", 3), line("kb2", 3))
+    assert first["id"] != second["id"]
+    # A new score is a change of the region, not another region.
+    assert [row["id"] for row in _parsed(line("kb1", 2), line("kb2", 3))] == [first["id"], second["id"]]
+    assert _parsed(line("kb1", 3).replace("200", "201"))[0]["id"] != first["id"]
+    elsewhere = parse_clinical_cnv_rows("\n".join([_HEADER, line("kb1", 3)]), assembly_id="assembly-2")
+    assert elsewhere[0]["id"] != first["id"]
+
+
 def test_the_knowledgebase_dosage_scores_and_recurrent_regions_are_loaded() -> None:
     rows = _parsed(
         "kb1\tREGION_A\tchr7\t1000\t5000\t7q11.23\tClinGen;ClinGen recurrent CNV\tISCA-1\t3\t3",

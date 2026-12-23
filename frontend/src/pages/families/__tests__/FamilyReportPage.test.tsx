@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import FamilyReportPage from '../FamilyReportPage';
 import { useReportSignOut } from '../reportSignOut';
 import { APP_VERSION_QUERY_KEY } from '../../../lib/appVersion';
+import { segmentalLoss } from '../../../test/cniptFinding';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { NOTHING_SIGNED_OUT, servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
@@ -1484,9 +1485,29 @@ describe('FamilyReportPage', () => {
             { target: '18', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
             { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true, assessment: null },
             { target: 'sex_chromosomes', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
-            { target: 'segmental', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
+            {
+              target: 'segmental',
+              verdict: 'high_risk',
+              reasons: ['chr22:18000000-26000000: |z| 4.2 at or above 3'],
+              claimed: false,
+              assessment: null,
+            },
           ],
-          findings: [],
+          findings: [
+            // Another finding under the same target, not of its verdict: it says so itself.
+            {
+              ...segmentalLoss,
+              chrom: '4',
+              cytoband: null,
+              verdict: 'inconclusive',
+              reasons: ['its origin is MATERNAL_UNINHERITED'],
+              genes: { count: 40, dosage_sensitive: [], dosage_unread: 0, dosage_releases: [] },
+              known_cnv_regions: [],
+            },
+            segmentalLoss,
+            // A finding that is low risk is on the cNIPT page alone.
+            { ...segmentalLoss, chrom: '5', cytoband: '5q14', verdict: 'low_risk' },
+          ],
           bounds: [
             { key: 'cnipt.fetal_fraction', label: 'cNIPT: fetal fraction', unit: 'fraction', error_value: 0.04, provisional: true },
           ],
@@ -1522,7 +1543,11 @@ describe('FamilyReportPage', () => {
       'Chromosome 18 (T18): Low risk',
       'Chromosome 13 (T13): Low risk',
       'Sex chromosomes: Low risk',
-      'Segmental CNVs (outside the validated claim): Low risk',
+      'Segmental CNVs (outside the validated claim): High risk — chr22:18000000-26000000: |z| 4.2 at or above 3' +
+        'chr4:18000000-26000000, 8 Mb loss: Inconclusive — its origin is MATERNAL_UNINHERITED · ' +
+        '40 genes, none with ClinGen HI 3 · Known CNV regions: it matches none' +
+        'chr22:18000000-26000000 (22q11.21-22q12.1), 8 Mb loss: High risk · 120 genes, ClinGen HI 3: GENE_A · ' +
+        'Known CNV regions: REGION_A (ClinGen recurrent CNV region, HI 3, TS 2, whole region)Assessment: none',
       'Chromosome 8 (outside the validated claim): Inconclusive — its origin is MATERNAL_MOSAIC' +
         'Assessment: Agreed with the result (analyst, 2026-11-20 13:00 UTC)',
       'The other autosome (outside the validated claim): Low risk',
@@ -2707,7 +2732,9 @@ describe('FamilyReportPage', () => {
               bin_count: null, ccnv_call: 'gain', expected_ratio: null, implied_ff: 0.1, implied_ff_ratio: 1,
               discordant: false, discordance_reason: null, origin_call: 'FETAL_CONSTITUTIONAL',
               kind: 'chromosome', verdict: 'high_risk', reasons: ['concordant with the fetal fraction'],
+              cytoband: '21p13-21q22.3', genes: null, known_cnv_regions: null,
             },
+            segmentalLoss,
           ],
           bounds: [
             { key: 'cnipt.fetal_fraction', label: 'cNIPT: fetal fraction', unit: 'fraction', warn_value: null, error_value: 0.04, provisional: true },
@@ -2748,7 +2775,13 @@ describe('FamilyReportPage', () => {
       expect(cnipt).toHaveTextContent('Fetal sex: F; sex chromosomes XX (confidence 99.80%)');
       expect(cnipt).toHaveTextContent('Warnings: ccnv warns of a low fetal fraction');
       expect(cnipt).toHaveTextContent(
-        'chr21:0–46,000,000 (46 Mb, aneuploidy (gain), log2 ratio 0.07, z 9, implied FF 10.0% (1 × FF), origin FETAL_CONSTITUTIONAL): High risk — concordant with the fetal fraction',
+        'chr21:0–46,000,000 (21p13-21q22.3, 46 Mb, aneuploidy (gain), log2 ratio 0.07, z 9, implied FF 10.0% (1 × FF), origin FETAL_CONSTITUTIONAL): High risk — concordant with the fetal fraction',
+      );
+      // A segmental finding names what it overlaps; the aneuploidy, its chromosome.
+      const [trisomy, loss] = within(within(cnipt).getByRole('list', { name: 'Findings of CFDNA1' })).getAllByRole('listitem');
+      expect(trisomy).not.toHaveTextContent(/genes|Known CNV regions/);
+      expect(loss).toHaveTextContent(
+        /: High risk — .z. 4\.2 at or above 3 · 120 genes, ClinGen HI 3: GENE_A · Known CNV regions: REGION_A \(ClinGen recurrent CNV region, HI 3, TS 2, whole region\) · ClinGen dosage file: 2026-12-01 \(SHA-256 sha-1\)$/,
       );
       expect(cnipt).toHaveTextContent(
         'The result rests on provisional bounds, which QA had not set when this version was signed: fetal fraction.',
@@ -5941,6 +5974,9 @@ describe('FamilyReportPage', () => {
                           kind: 'chromosome',
                           verdict: 'inconclusive',
                           reasons: [],
+                          cytoband: null,
+                          genes: null,
+                          known_cnv_regions: null,
                         },
                       ],
                       bounds: [],

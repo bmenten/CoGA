@@ -97,6 +97,7 @@ MODULE_FLOORS: dict[str, float] = {
     # refused one; its Postgres reads run in the integration suite)
     "backend/app/services/clinvar_weekly_load.py": 90.0,
     # (97.6 measured locally: the conventional NIPT's result rule)
+    "backend/app/services/cnipt_finding_names.py": 97.0,
     "backend/app/services/cnipt_result.py": 94.0,
     # (96.9 measured locally: the conventional NIPT's result for a family)
     "backend/app/services/cnipt_service.py": 93.0,

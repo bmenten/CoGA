@@ -14,7 +14,7 @@ import type {
   SnapshotPackageSourceChange,
 } from '../../../../lib/apiSchema.generated';
 
-const CNIPT = {
+export const CNIPT = {
   analysis: 'conventional_nipt:ZW1',
   fetuses: ['FETUS1'],
   multiple_pregnancy_note: null,
@@ -54,6 +54,7 @@ const CNIPT = {
           bin_count: 400, ccnv_call: 'gain', expected_ratio: 0.07, implied_ff: 0.1, implied_ff_ratio: 1,
           discordant: false, discordance_reason: null, origin_call: 'FETAL_CONSTITUTIONAL', kind: 'chromosome',
           verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'],
+          cytoband: '21p13-21q22.3', genes: null, known_cnv_regions: null,
         },
       ],
       bounds: [

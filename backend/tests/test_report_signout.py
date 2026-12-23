@@ -2662,6 +2662,19 @@ def test_a_change_only_the_sign_outs_own_check_found_gates_it_and_says_so(monkey
     assert "Import the folder's new delivery with overwrite (an update skips" in detail["message"]
 
 
+def test_a_newer_dosage_file_that_names_the_same_genes_is_no_change_of_a_conventional_nipt() -> None:
+    def fingerprint(genes: dict[str, Any]) -> str | None:
+        found = {"count": 2, "dosage_sensitive": ["GENE_A"], "dosage_unread": 0, **genes}
+        return check.section_fingerprint("cnipt", {"samples": [{"findings": [{"genes": found}, {"genes": None}]}]})
+
+    signed = fingerprint({"dosage_releases": [{"release": "2026-12-01", "checksum": "sha-1"}]})
+    newer = [{"release": "2026-12-22", "checksum": "sha-2"}]
+    assert fingerprint({"dosage_releases": newer}) == signed
+    # What the finding is named by is compared whole.
+    assert fingerprint({"dosage_releases": newer, "dosage_sensitive": []}) != signed
+    assert fingerprint({"dosage_releases": newer, "dosage_unread": 1}) != signed
+
+
 def test_the_sign_out_check_compares_a_folder_change_by_what_changed_not_who_found_it() -> None:
     found_at_sign_out = {**_SOURCE_CHANGED, "detected_at": None, "found_at_sign_out": True}
     found_by_the_watcher = {**_SOURCE_CHANGED, "found_at_sign_out": False}
@@ -2676,7 +2689,9 @@ def test_the_sign_out_check_compares_a_folder_change_by_what_changed_not_who_fou
     assert not same([found_by_the_watcher], [other])
     assert not same([found_by_the_watcher], [])
     # Every other section is compared whole.
-    assert check._comparable("import_incomplete", {"at": "t"}) == {"at": "t"}
+    assert check.section_fingerprint("import_incomplete", {"detected_at": "t"}) != check.section_fingerprint(
+        "import_incomplete", {"detected_at": "u"}
+    )
 
 
 def test_the_sign_out_reads_the_watchers_finding_and_checks_the_folder_itself(monkeypatch) -> None:

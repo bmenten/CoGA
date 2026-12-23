@@ -506,6 +506,8 @@ Conventional NIPT screens a pregnancy for aneuploidies and copy-number changes t
 - The sex chromosomes follow ccnv's sex-chromosome call and its confidence (`cnipt.sca_confidence`).
 - Below ccnv's limit of detection of arm-level events (`lod_ff_35mb`) a claimed target is never low risk: it is **inconclusive**, because the plasma cannot show its aneuploidy. A finding the plasma does show keeps its verdict.
 
+**The names.** Beside its verdict, which does not read them, each finding gets its names (`cnipt_finding_names.py`): the cytogenetic bands (`cytoband`) and, for a segmental CNV, the number of protein-coding genes it overlaps with the names of those ClinGen scores 3 for its change (`genes`: haploinsufficiency for a loss, triplosensitivity for a gain), and the known CNV regions it matches (`known_cnv_regions`), by the same rule as the SV card. For an aneuploidy the genes and regions are always empty (`null`); for a segmental CNV an empty value says that the assembly has no answer, never that there is no gene or region. The scores come from ClinGen's own dosage file, not from dbNSFP's copy of them. The genes that file was not read for are counted apart (`dosage_unread`), with the releases of the file the others were looked up in (`dosage_releases`); a newer release that names the same genes does not count as a change in the check after sign-out. The family report names each segmental finding with a high risk or an inconclusive result this way, each with its own verdict, and the signed version freezes the names.
+
 **The claim.** Each target says whether the intended purpose claims it (`claimed`, from `CLAIMED_TARGETS`): the trisomies 21, 18 and 13 and the sex chromosomes, for the sex-chromosome aneuploidies (TF-01 §3.7). The other autosomes and the segmental CNVs keep their result, but the cNIPT page, the family report and the signed version mark them *outside the validated claim* and state the claim. The validated population is pregnancies of more than 12 weeks, singleton or twin; triplets or more, a vanishing twin, a maternal organ or bone-marrow transplant or a blood transfusion in the months before sampling, and a known maternal malignancy fall outside it.
 
 **The bounds.** QA sets them in the profile *Conventional NIPT* of the QC thresholds (chapter 15), each change with a reason. As long as QA has not set a bound, the rule applies a provisional value (`PROVISIONAL_BOUNDS`), and the result marks it as provisional.
@@ -514,7 +516,7 @@ Conventional NIPT screens a pregnancy for aneuploidies and copy-number changes t
 
 The clinical explanation is in the app (*Docs → Conventional NIPT (cell-free DNA)*, `frontend/src/content/docs/conventional-nipt.md`), the design in `docs/conventional-nipt.md`.
 
-**Where in the code:** `backend/app/services/cnipt_result.py` (the rule), `cnipt_service.py` (link with the data), `cnipt_assessment_pg.py` (the assessments), `ccnv_output.py` (ccnv's output), `routers/families_cnipt.py`; the page `FamilyCniptPage.tsx` with `cniptResult.ts` and `useCniptAssessments.tsx`.
+**Where in the code:** `backend/app/services/cnipt_result.py` (the rule), `cnipt_service.py` (link with the data), `cnipt_finding_names.py` (the names of the findings), `cnipt_assessment_pg.py` (the assessments), `ccnv_output.py` (ccnv's output), `routers/families_cnipt.py`; the page `FamilyCniptPage.tsx` with `cniptResult.ts` and `useCniptAssessments.tsx`.
 
 ### PGT: haplotype segregation
 

@@ -4,7 +4,8 @@ ccnv QC (``samples.metadata["ccnv"]``) and segments (its ``segments`` track, und
 own ``ccnv`` source), judged by the result rule (``cnipt_result``) with the bounds of the profile
 ``nipt_conventional``. A family holds one conventional NIPT per pregnancy, read one at a time. The
 signed record's ``cnipt`` section (``signed_record_cnipt``) freezes the same results, from the same
-code. An analyst's assessment stands beside each target (``cnipt_assessment_pg``)."""
+code. An analyst's assessment stands beside each target (``cnipt_assessment_pg``), and each finding
+is named by its bands, genes and known CNV regions (``cnipt_finding_names``)."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from .bed_service import _segment_details
 from .ccnv_output import CCNV_SOURCE, stored_ccnv_qc
 from .clickhouse_interval_tracks import fetch_interval_track_rows
 from .cnipt_assessment_pg import cnipt_assessment_rows, save_cnipt_assessment, serialize_cnipt_assessment
+from .cnipt_finding_names import named_cnipt_findings
 from .cnipt_result import (
     CNIPT_THRESHOLD_PROFILE,
     CcnvSegment,
@@ -128,6 +130,9 @@ async def family_cnipt_results(
         )
         segments = ccnv_segment_rows(rows, _segment_details)
         result = evaluate_cnipt(qc, segments, bounds)
+        result["findings"] = await named_cnipt_findings(
+            session, assembly_id=context.assembly_id, findings=result["findings"]
+        )
         result["bounds"] = [
             {
                 **bound,

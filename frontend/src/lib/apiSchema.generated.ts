@@ -887,10 +887,25 @@ export interface CniptFetalFractionOut {
 }
 
 /**
+ * The protein-coding genes a segmental CNV overlaps: how many, and those ClinGen scores 3
+ * (sufficient evidence) for its change, haploinsufficiency for a loss and triplosensitivity for
+ * a gain, in genomic order. ``dosage_unread`` counts the genes no sync looked up in ClinGen's
+ * dosage file, so none of them reads as not sensitive; ``dosage_releases`` names each release
+ * of the file the others were looked up in (more than one after a partial refresh). A newer file
+ * that names the same genes is no change of a signed result (``signout_check``).
+ */
+export interface CniptFindingGenesOut {
+  count: number;
+  dosage_sensitive: string[];
+  dosage_unread: number;
+  dosage_releases: GeneSourceReleaseOut[];
+}
+
+/**
  * A segment the rule looked at: one ccnv called, or one whose |z-score| reaches the grey
  * zone. ``kind`` says whether it is read as an aneuploidy of its chromosome (``chromosome``)
  * or as a segmental CNV; ``implied_ff_ratio`` is its implied fetal fraction over the
- * plasma's.
+ * plasma's. The result reads none of its names (``cnipt_finding_names``).
  */
 export interface CniptFindingOut {
   chrom: string;
@@ -911,6 +926,9 @@ export interface CniptFindingOut {
   kind: "chromosome" | "segmental";
   verdict: "high_risk" | "inconclusive" | "low_risk" | "no_result" | "not_assessed";
   reasons: string[];
+  cytoband: string | null;
+  genes: CniptFindingGenesOut | null;
+  known_cnv_regions: KnownCnvRegionOut[] | null;
 }
 
 /**
@@ -2018,7 +2036,8 @@ export interface GeneCoverageSampleOut {
  * ``symbol`` is the symbol as asked. Monarch's links come causal first, then by name, as on
  * the gene profile; OMIM's in the order the gene reference holds them. ``inheritance``,
  * ``dosage`` and ``acmg_secondary_finding`` come from the same gene reference as OMIM's
- * diseases.
+ * diseases. ``dosage_release`` is the release of ClinGen's own dosage file the gene was looked
+ * up in, None where no sync read it for the gene: a missing ``dosage`` then says nothing.
  */
 export interface GeneDiseaseLinksOut {
   symbol: string;
@@ -2026,6 +2045,7 @@ export interface GeneDiseaseLinksOut {
   omim: GeneDiseaseOmimOut[];
   inheritance: GeneInheritanceOut[];
   dosage: GeneDosageSensitivityOut | null;
+  dosage_release: GeneSourceReleaseOut | null;
   acmg_secondary_finding: GeneAcmgSecondaryFindingOut;
 }
 
@@ -2052,9 +2072,11 @@ export interface GeneDiseaseOmimOut {
  * evidence, 30 gene associated with an autosomal recessive phenotype, 40 dosage sensitivity
  * unlikely; None where the curation states none. The texts are the curation's own words.
  * ``gene_url`` is ClinGen's page of the gene; ``report_url`` its page of the dosage curation,
- * where the curation names one.
+ * where the curation names one. ``source`` says where CoGA read it: ClinGen's own file, or
+ * dbNSFP's copy of the haploinsufficiency score.
  */
 export interface GeneDosageSensitivityOut {
+  source: "clingen" | "dbnsfp";
   haploinsufficiency_score: number | null;
   haploinsufficiency: string | null;
   triplosensitivity_score: number | null;
@@ -2404,6 +2426,15 @@ export interface GeneSearchResultOut {
   end: number;
   transcript_count: number;
   assembly_count: number;
+}
+
+/**
+ * The release of a gene-reference source: the label the source states (None: it states none)
+ * and the SHA-256 of the file that was read.
+ */
+export interface GeneSourceReleaseOut {
+  release: string | null;
+  checksum: string | null;
 }
 
 /**
@@ -5045,7 +5076,8 @@ export interface ReportCodeLookupOut {
  *
  * ``matches`` is None when the family has never been signed out. ``changed_sections``
  * names the snapshot sections whose content differs from the signed one, each section
- * compared whole; ``not_captured`` the parts the signed snapshot records as unavailable.
+ * compared whole but for what ``signout_check`` leaves out; ``not_captured`` the parts the
+ * signed snapshot records as unavailable.
  */
 export interface ReportSignoutCheckOut {
   family_id: string;

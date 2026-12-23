@@ -3,9 +3,15 @@
  * backend `cnipt_result.py`): its labels, tones and the order its targets are read in.
  */
 
-import type { CniptAssessmentOut, CniptSampleResultOut, CniptTargetOut } from '../../lib/apiSchema.generated';
+import type {
+  CniptAssessmentOut,
+  CniptFindingOut,
+  CniptSampleResultOut,
+  CniptTargetOut,
+} from '../../lib/apiSchema.generated';
 import { holdsAnalysis } from '../../lib/familyAnalyses';
 import { formatUtcMinute } from '../../lib/format';
+import { describeKnownCnvRegions } from './signedVariantDescriptions';
 
 /** The analysis type of a conventional NIPT, among a family's analysis types (`familyAnalysisTypes`). */
 export const CONVENTIONAL_NIPT_ANALYSIS_TYPE = 'conventional_nipt';
@@ -84,6 +90,36 @@ export const cniptTargetLabel = (target: string): string => {
  */
 export const CNIPT_CLAIM_NOTE =
   'The validated claim covers trisomies 21, 18 and 13 and the sex-chromosome aneuploidies. The other autosomes and the segmental CNVs are shown outside it: screen them as findings outside the claim.';
+
+/**
+ * A segmental finding's genes in one line: how many it overlaps, by name those ClinGen scores 3 for
+ * its change (haploinsufficiency for a loss, triplosensitivity for a gain) or that there is none,
+ * and how many ClinGen's dosage file was not read for. Null where the assembly holds no genes, and
+ * for an aneuploidy, which its chromosome names.
+ */
+export const describeCniptGenes = ({
+  genes,
+  direction,
+}: Pick<CniptFindingOut, 'genes' | 'direction'>): string | null => {
+  if (!genes) return null;
+  const { count, dosage_sensitive: sensitive, dosage_unread: unread } = genes;
+  const score = `ClinGen ${direction === 'loss' ? 'HI' : 'TS'} 3`;
+  const parts = [count === 1 ? '1 gene' : `${count} genes`];
+  if (sensitive.length) parts.push(`${score}: ${sensitive.join(', ')}`);
+  else if (unread < count) parts.push(`none with ${score}`);
+  if (unread) parts.push(`ClinGen dosage not read${unread < count ? ` for ${unread}` : ''}`);
+  return parts.join(', ');
+};
+
+/** What a segmental finding overlaps, in words: its genes and the known CNV regions it matches;
+ * nothing for an aneuploidy. */
+export const describeCniptFindingContents = (finding: CniptFindingOut): string[] =>
+  finding.kind === 'chromosome'
+    ? []
+    : [
+        describeCniptGenes(finding) ?? 'Genes: none read, the assembly has no gene reference',
+        describeKnownCnvRegions(finding.known_cnv_regions),
+      ];
 
 /** What a target outside the claim adds to its label. */
 export const OUTSIDE_CLAIM = 'outside the validated claim';

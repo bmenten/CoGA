@@ -6,18 +6,41 @@ import { useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
-import type { CniptSampleResultOut, FamilyCniptOut } from '../../lib/apiSchema.generated';
+import type { CniptFindingOut, CniptSampleResultOut, CniptTargetOut, FamilyCniptOut } from '../../lib/apiSchema.generated';
 import { routePath } from '../../lib/routePath';
 import {
   CNIPT_CLAIM_NOTE,
   CNIPT_VERDICT_CHIP,
   CNIPT_VERDICT_LABEL,
   cniptTargetLabel,
+  describeCniptFindingContents,
   describeCniptAssessment,
   orderCniptTargets,
   OUTSIDE_CLAIM,
   percent,
 } from './cniptResult';
+
+/** Where a segmental finding lies, its coordinates as the target's reasons write them. */
+const findingPlace = ({ chrom, start, end, cytoband, direction, size_mb }: CniptFindingOut): string =>
+  `chr${chrom}:${start}-${end}${cytoband ? ` (${cytoband})` : ''}, ${size_mb} Mb ${direction}`;
+
+/** The segmental findings an analyst reads, high risk or inconclusive, each with its own verdict and
+ * what it overlaps. The target takes the worst verdict and gives the reasons of the findings that
+ * decide it, so another finding states its own. */
+const SegmentalFindings: React.FC<{ findings: CniptFindingOut[]; target: CniptTargetOut }> = ({ findings, target }) => (
+  <>
+    {findings
+      .filter(({ kind, verdict }) => kind === 'segmental' && (verdict === 'high_risk' || verdict === 'inconclusive'))
+      .map((finding) => (
+        <div key={`${finding.chrom}:${finding.start}`}>
+          {findingPlace(finding)}:{' '}
+          <span className={CNIPT_VERDICT_CHIP[finding.verdict]}>{CNIPT_VERDICT_LABEL[finding.verdict]}</span>
+          {finding.verdict !== target.verdict && finding.reasons.length ? ` — ${finding.reasons.join('; ')}` : ''}
+          {['', ...describeCniptFindingContents(finding)].join(' · ')}
+        </div>
+      ))}
+  </>
+);
 
 const PlasmaSummary: React.FC<{ sample: CniptSampleResultOut }> = ({ sample }) => {
   const { listed, lowRisk } = orderCniptTargets(sample.targets);
@@ -49,6 +72,7 @@ const PlasmaSummary: React.FC<{ sample: CniptSampleResultOut }> = ({ sample }) =
               {target.claimed ? '' : ` (${OUTSIDE_CLAIM})`}:{' '}
               <span className={CNIPT_VERDICT_CHIP[target.verdict]}>{CNIPT_VERDICT_LABEL[target.verdict]}</span>
               {target.reasons.length ? ` — ${target.reasons.join('; ')}` : ''}
+              {target.target === 'segmental' ? <SegmentalFindings findings={sample.findings} target={target} /> : null}
               {assessment ? <div>Assessment: {assessment}</div> : null}
             </li>
           );
