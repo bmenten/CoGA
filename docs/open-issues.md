@@ -26,7 +26,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | SEC-42 | P2 | Witness on the test server that `login.ugent.be` asks for the password after an idle lock, while the user's session there is open (REQ-SEC-009) | ops, QA | go-live |
 | REG-12 | P2 | Confirm or reverse the choices the fix PRs left for the owner or QA | QA, owner | RC |
 | REG-14 | P2 | Decide which browser journeys back a TF-09d claim | owner, QA | RC |
-| REG-16 | P2 | Add to TF-10 §8 the clinical behaviour no area covers; validate the two Major filter changes with it | developer, QA | RC |
+| REG-16 | P2 | Confirm the clinical behaviour added to TF-10 §8; validate the Major filter changes with it | QA | RC |
 | REG-17 | P2 | Confirm the short-read WGS application's population and SNV/indel scope (TF-01 §3.6); define its TF-10 §3.6 study | owner, QA | validation |
 | REG-15 | P2 | Decide whether the variant summary's figures belong in the validation scope: no rule reads them, but its Mendelian table can point to UPD | QA | RC |
 | CLIN-9 | P2 | Confirm the carrier-screening preset, the chrM exclusion and a male partner's X-linked variant as a finding on its own | QA | RC |
@@ -51,6 +51,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
+| CLIN-91 | P2 | Apply PVS1 where dbNSFP gives ClinGen's score as a number: the ACMG dialog reads only its words, and offers PVS1 for review | developer | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -58,11 +59,14 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
 | CLIN-87 | P3 | Calibrate the contamination estimate (REQ-QC-011) per caller, depth and application on known mixtures; then decide on a cut-off | lab director, QA | |
+| CLIN-92 | P3 | Keep the FILTER of a sample taken out of the family from deciding *Pass variants only* where no member's call states one | developer | |
+| CLIN-93 | P3 | Decide whether a gnomAD field that lists several values may count as absent from gnomAD for PM2 | owner | |
 | CLIN-78 | P3 | Decide which class an Explorer row shows under a class filter: the most severe across families, or the one that matched | owner | |
 | CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
 | TRACE-21 | P3 | Decide whether a family that loses a project link gets a clinical audit event | owner | |
 | TRACE-22 | P3 | Decide what deleting a status or a user's account does to the families that name it: the field is emptied with no clinical audit event | owner | |
+| TRACE-23 | P3 | Decide whether sign-out still asks about a changed package folder once its new delivery was refused | owner | |
 | OPS-12 | P3 | Finish what Dependabot cannot update: the workflow pins, a Terraform lock file, the Cloud Build builder | owner | |
 | OPS-26 | P3 | At the first apply, check the ClickHouse VM's certificate refresh runs (`/etc` may be no-exec) | ops | |
 
@@ -72,7 +76,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
@@ -262,24 +266,15 @@ HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file call each sam
 - `frontend/e2e/` holds `findingReview.spec.ts` and `ancestry.spec.ts` beside the journeys TF-09d §3 lists. Listing them widens the claim; the ancestry journey checks a phone viewport, which TF-09d puts out of scope.
 - `findingReview.spec.ts` saves a repeat locus's review from its card and reads it back after a reload; it could also back TF-09b's REQ-DIAG-009.
 
-### REG-16 · Clinical behaviour no TF-10 §8 area covers
+### REG-16 · Clinical behaviour added to the validation scope
 
-- TF-10 §8 lists the clinical behaviour the first validation must exercise; a pre-release change adds a line only where no area covers it. It has none for:
-    - one definition of the small-variant filters, the family search's SQL: the ranked, paired and carrier-screening views keep what the plain list keeps, and the phase-set and PASS-only filters read only the family's members' calls (both Major, by the owner's decision of 2026-11-06; each asked for a clinical follow-up validation before the RC);
-    - the PASS-only filter: every member's call that carries the ALT allele passed (PASS, `.` or none), read from its own FILTER in a callset of one file per sample and from the record's in a multi-sample VCF;
-    - the Variant Explorer: each family's rows read through the family search's filters, counting only the members the family shows;
-    - the annotation reading: a multi-allelic record's annotation tied to its ALT, a field listing several values read as none, VEP's `MAX_AF` kept apart from gnomAD's popmax, and the owner's ACMG rules of 2026-11-06 (no criterion applied on a missing value; BA1/BS1 on gnomAD's FAF95; PP5/BP6 always to consider; PVS1 to consider on a LOFTEE flag or an NMD-escaping variant; the mtDNA frequencies);
-    - imports from a watched folder: the package file and its checksums, the manifest made from it, the approval queue, the manifest kept in CoGA, and an import refused or undone when its package changed;
-    - a new instance's references: HPO's newest release, recorded with its SHA-256, and Monarch's newest release, recorded in the annotation manifest;
-    - a package folder that changes or goes after its import: noticed, shown on the family and warned of at sign-out; only an overwrite import ends the notice, and a superuser confirms a gone folder as archived, with a reason;
-    - the Variant Explorer's counts read from the carrier summary kept as families are written, the families not yet up to date named as pending;
-    - PM2 applied as absent from gnomAD where the callset's annotation declares gnomAD genomes or the joint set (VEP's cache counts; exomes alone do not), on chromosomes 1–22, X and Y;
-    - a gene panel that names a gene by its Ensembl gene ID: kept by the ID, its symbol and its loci;
-    - the Sample QC's genotypes read from GQ 20, and a first-degree pair read as parent–child below an eighth of the IBS0 of the family's co-parents (0.8 % without such a pair);
-    - the short-read WGS package layout: a GATK HaplotypeCaller callset at the folder's top, with VEP's `MAX_AF` read under the annotation's own field name;
-    - the NIPT artifact list's auto-seed: a variant unexplained at low VAF in at least three of the assay's cfDNA samples (`min_unexplained_samples`).
-- The review-classification filters keep a variant by the class its review shows (Major; the owner signed off the table of its effect on 2026-11-10). TF-10 §8 has its own line for it; its follow-up validation joins this list.
-- The developer drafts the lines, after checking each against the code; QA confirms them with the list at the RC (REG-3).
+- TF-10 §8 lists the small-variant filters' one definition, *Pass variants only*, the Variant Explorer and its counts, panels by Ensembl gene ID, the annotation reading, the ACMG rules on missing evidence, the Sample QC's genotype limits, the NIPT artifact list's auto-seed, the short-read WGS layout, the watched folders and a new instance's references. Each line was checked against the code.
+- QA confirms them with the list at the RC (REG-3).
+- Three of them are Major and need a clinical follow-up validation before the RC (the owner's decisions of 2026-11-06 and 2026-11-10): the one filter definition, the phase-set and *Pass variants only* filters that read only the members' calls, and the review-classification filters.
+
+### CLIN-91 · PVS1 and dbNSFP's copy of ClinGen's score
+
+- The gene profile lists dbNSFP's copy of ClinGen's dosage curation first where the dbNSFP gene file is loaded, with the score as a number (`3`). The ACMG dialog takes the first entry and looks for the words *sufficient evidence*, so in such a gene PVS1 is offered for review instead of applied. The variant card reads both forms (`gene_metadata_service._dosage_score`).
 
 ### REG-15 · The variant summary's figures (PROD-1)
 
@@ -369,6 +364,18 @@ HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file call each sam
 - Workflow edits: install `ci/requirements-*.txt` in `ci.yml` and `security.yml`; drop the smoke job's own fake-gcs `docker run`; move `build.yml`'s `terraform_version` with each Terraform bump. CI's Postgres and ClickHouse service images still follow compose by hand. Until the workflows match, Dependabot's `/ci` PRs fail `test_pinned_images.py`, which names the file to move.
 - Commit `.terraform.lock.hcl`, generated with Terraform for linux_amd64 and darwin_arm64 (remove its `.gitignore` line).
 - `gcr.io/cloud-builders/docker` is frozen at Docker 20.10.24: move the Cloud Build configs to `docker:<version>-cli` by digest.
+
+### CLIN-92 · *Pass variants only* and a sample taken out
+
+- In a callset of one file per sample, a call is read by its own FILTER once a member's call at the site states one. Where none does (all `.`), the site's joined FILTER is read, which holds that of a sample taken out of the family too: its failed call then holds the variant back. DeepVariant writes `PASS`, so its callsets are not affected.
+
+### CLIN-93 · PM2 and a gnomAD field with several values
+
+- A gnomAD field that lists several different values counts as no frequency. Where the callset was annotated with gnomAD's genomes, PM2 is then applied as *absent from gnomAD*, although gnomAD holds the position. The owner decides whether it is offered for review instead.
+
+### TRACE-23 · Sign-out after a refused delivery
+
+- A changed package folder is no longer shown on the family once a superuser refuses its new delivery with a reason, but sign-out compares the folder itself with the import and still asks for a reason. `docs/clinical-traceability.md` and REQ-TRACE-018 name the refusal among what ends the change. The owner decides which holds.
 
 ### CLIN-73 · Multi-allelic records
 
