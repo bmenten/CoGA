@@ -8,6 +8,10 @@ export const AUTH_STORAGE_KEYS = {
   // before it expires, through the organisation's CAS server, or with a password. The
   // last two hold a token this server issued.
   signIn: 'sign_in',
+  // The idle lock (REQ-SEC-009), which the tabs share: when the session was last used, in
+  // milliseconds, and how many minutes it may go unused, as the server sets it.
+  lastUse: 'last_use',
+  idleMinutes: 'idle_minutes',
 } as const;
 
 /**
@@ -54,8 +58,39 @@ export function getSessionSignIn(): SignInMethod {
   return signIn === 'microsoft' || signIn === 'cas' ? signIn : 'password';
 }
 
+/** How many minutes a session may go unused (`GET /auth/config`), kept for every tab: one opened
+ * again after a night knows that its session has locked before it shows anything. */
+export function keepIdleMinutes(minutes: number): void {
+  storage.setItem(AUTH_STORAGE_KEYS.idleMinutes, String(minutes));
+}
+
+/** In how many milliseconds the session locks if no tab uses it before then. A clock set back
+ * counts as time without use too: it does not keep a session open. */
+export function sessionLocksIn(): number {
+  const unused = Math.abs(Date.now() - Number(storage.getItem(AUTH_STORAGE_KEYS.lastUse)));
+  return Number(storage.getItem(AUTH_STORAGE_KEYS.idleMinutes)) * 60_000 - unused;
+}
+
+/**
+ * Whether the session, or the one that expired and whose account has not signed in again, went
+ * unused for too long: it is over, and the next sign-in asks for the credentials. A logout leaves
+ * no session to lock.
+ */
+export function isSessionLocked(): boolean {
+  // Not `<= 0`: a last use or a limit that is no number (NaN) locks too.
+  return getStoredUsername() !== null && !(sessionLocksIn() > 0);
+}
+
+/** Note that the session is used now. Not once it has locked: the first touch after a night does
+ * not open it again, only a sign-in does. */
+export function markSessionUsed(): void {
+  if (getStoredUsername() !== null && !isSessionLocked()) {
+    storage.setItem(AUTH_STORAGE_KEYS.lastUse, String(Date.now()));
+  }
+}
+
 export function isAuthenticated(): boolean {
-  return Boolean(getAuthToken());
+  return Boolean(getAuthToken()) && !isSessionLocked();
 }
 
 /** Whether the signed-in user has the whole administration: an admin. */
@@ -80,6 +115,7 @@ export function persistSession(
   storage.setItem(AUTH_STORAGE_KEYS.username, username);
   storage.setItem(AUTH_STORAGE_KEYS.role, role);
   storage.setItem(AUTH_STORAGE_KEYS.signIn, signIn);
+  storage.setItem(AUTH_STORAGE_KEYS.lastUse, String(Date.now()));
   // Last: the other tabs are told of each key in turn, and must know whose token it is.
   storage.setItem(AUTH_STORAGE_KEYS.token, token);
 }
@@ -100,13 +136,14 @@ export function clearSession(): void {
   storage.removeItem(AUTH_STORAGE_KEYS.username);
   storage.removeItem(AUTH_STORAGE_KEYS.role);
   storage.removeItem(AUTH_STORAGE_KEYS.signIn);
+  storage.removeItem(AUTH_STORAGE_KEYS.lastUse);
   window.dispatchEvent(new Event(SESSION_CLEARED));
 }
 
 /**
- * End a session the API refused (401): its token is emptied, not removed, and its account stays,
- * so every tab that shares the session can tell an expiry, after which the same account may sign
- * in again and go on, from a logout, and from a sign-in of another account.
+ * End a session the API refused (401), or one that locked: its token is emptied, not removed, and
+ * its account stays, so every tab that shares the session can tell an expiry, after which the same
+ * account may sign in again and go on, from a logout, and from a sign-in of another account.
  */
 export function expireSession(): void {
   storage.setItem(AUTH_STORAGE_KEYS.token, '');
@@ -135,7 +172,8 @@ export function onSessionEndedElsewhere(onEnded: (how: 'expired' | 'ended') => v
       event.newValue !== null &&
       event.newValue !== event.oldValue;
     if (tokenChanged && event.newValue === '') {
-      onEnded('expired');
+      // Not when the browser tells a tab it had suspended of it after a new sign-in there.
+      if (!getAuthToken()) onEnded('expired');
     } else if ((tokenChanged && event.newValue === null) || otherAccount) {
       onEnded('ended');
     }

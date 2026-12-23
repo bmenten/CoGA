@@ -21,6 +21,7 @@ import {
 import { forgetMicrosoftAccount } from '../lib/microsoftSignIn';
 import { DEVICE_MANUFACTURER, DEVICE_NAME, DEVICE_STATUS } from '../lib/deviceLabel';
 import { githubRepositoryUrl } from '../lib/githubLinks';
+import { useIdleLock } from '../lib/idleLock';
 import { currentProblemReportLink } from '../lib/problemReport';
 import { useUiTelemetry } from '../lib/useUiTelemetry';
 import { flushUiEventsNow } from '../lib/telemetry';
@@ -40,6 +41,7 @@ const Layout: React.FC = () => {
   const problemReport = currentProblemReportLink();
 
   useUiTelemetry();
+  const idleLock = useIdleLock();
 
   const handleLogout = () => {
     if (!confirmLeavingPage()) return;
@@ -243,6 +245,11 @@ const Layout: React.FC = () => {
         </ModalDialog>
       )}
       {isSignedOutPage(location.pathname) ? null : <SessionEndedDialog />}
+      {idleLock === 'locks-soon' && (
+        <p className="idle-lock-notice status-note status-note--warning" role="alert">
+          CoGA locks in less than a minute. Move the mouse or press a key to stay signed in.
+        </p>
+      )}
     </div>
   );
 };

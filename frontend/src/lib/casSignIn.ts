@@ -5,10 +5,14 @@
 // and comes back to /login with a one-time service ticket, which the API checks with the CAS
 // server (POST /auth/cas/session) before it starts the session with a token of its own.
 //
+// After an idle lock (REQ-SEC-009) the CAS server is asked to ask for the credentials, also while
+// the user's session there is still open, and the API accepts no ticket of an open session.
+//
 // The CAS server sends the browser back to exactly the service it was given, /login without a
 // query string, so the page to open after the sign-in waits in this tab's session storage.
 import api from './api';
-import type { CasSignInOut } from './apiSchema.generated';
+import type { CasSignInOut, CasTicketIn } from './apiSchema.generated';
+import { isSessionLocked } from './auth';
 
 export type CasSignIn = CasSignInOut;
 
@@ -29,7 +33,7 @@ export const startCasSignIn = (config: CasSignIn, nextPath: string): void => {
   } catch {
     // Without session storage the sign-in still works; it opens the dashboard.
   }
-  window.location.assign(config.login_url);
+  window.location.assign(isSessionLocked() ? config.renew_login_url : config.login_url);
 };
 
 export interface CompletedCasSignIn {
@@ -39,7 +43,8 @@ export interface CompletedCasSignIn {
 
 /** Have the API check the ticket and start the session; the page asked for before it. */
 export const completeCasSignIn = async (ticket: string): Promise<CompletedCasSignIn> => {
-  const response = await api.post('/auth/cas/session', { ticket });
+  const request: CasTicketIn = { ticket, renew: isSessionLocked() };
+  const response = await api.post('/auth/cas/session', request);
   let nextPath: string | null = null;
   try {
     nextPath = window.sessionStorage.getItem(NEXT_PATH_KEY);

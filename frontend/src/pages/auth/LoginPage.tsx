@@ -3,7 +3,7 @@ import { Navigate, useNavigate, Link, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import AuthIntro from './AuthIntro';
-import { isAuthenticated, persistSession } from '../../lib/auth';
+import { isAuthenticated, isSessionLocked, persistSession } from '../../lib/auth';
 import { buildApiUnavailableMessage, getErrorMessage } from '../../lib/errorMessage';
 import { casTicketFrom, completeCasSignIn, startCasSignIn } from '../../lib/casSignIn';
 import {
@@ -279,6 +279,11 @@ const LoginPage: React.FC<LoginPageProps> = ({ emergency = false }) => {
               {loggedOut && (
                 <p className="status-note status-note--success auth-inline-status" role="status">
                   {usesMicrosoft || usesCas ? 'You have been signed out of CoGA.' : 'You have been signed out.'}
+                </p>
+              )}
+              {signInConfig.isSuccess && isSessionLocked() && (
+                <p className="status-note status-note--warning auth-inline-status" role="status">
+                  {`CoGA locked after ${signInConfig.data.session_idle_minutes} minutes without use. This sign-in asks for your password again.`}
                 </p>
               )}
               {nextPath !== '/dashboard' && !loggedOut && (

@@ -123,6 +123,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(
         default=120, ge=1, alias="ACCESS_TOKEN_EXPIRE_MINUTES"
     )
+    # The idle lock (REQ-SEC-009): after this many minutes without use, CoGA locks in every tab
+    # of the browser and asks for the password again. Bounded, so that no value switches it off.
+    session_idle_minutes: int = Field(default=60, ge=5, le=120, alias="SESSION_IDLE_MINUTES")
     postgres_host: str = Field(default="localhost", alias="POSTGRES_HOST")
     postgres_port: int = Field(default=5432, alias="POSTGRES_PORT")
     postgres_db: str = Field(default="coga", alias="POSTGRES_DB")

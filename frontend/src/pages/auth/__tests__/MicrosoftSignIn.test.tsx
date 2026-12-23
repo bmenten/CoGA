@@ -17,7 +17,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import LoginPage from '../LoginPage';
 import api from '../../../lib/api';
-import { clearSession } from '../../../lib/auth';
+import { clearSession, keepIdleMinutes, persistSession } from '../../../lib/auth';
 import { resetMicrosoftSignInForTests } from '../../../lib/microsoftSignIn';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 
@@ -81,7 +81,7 @@ type Served = { microsoft?: typeof MICROSOFT | null; me?: Record<string, unknown
 
 const serve = ({ microsoft = MICROSOFT, me, meFailure }: Served = {}) => {
   (api.get as unknown as Mock).mockImplementation(async (url: string) => {
-    if (url === '/auth/config') return { data: { microsoft } };
+    if (url === '/auth/config') return { data: { session_idle_minutes: 60, microsoft, cas: null } };
     if (url === '/auth/me') {
       if (meFailure) throw meFailure;
       return { data: me };
@@ -164,6 +164,20 @@ describe('LoginPage with Microsoft sign-in', () => {
       },
     ]);
     expect(msal.client.initialize).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the credentials again after an idle lock', async () => {
+    keepIdleMinutes(60);
+    persistSession('', 'a.colleague@example.org', 'viewer', 'microsoft');
+    localStorage.setItem('last_use', String(Date.now() - 60 * 60_000));
+    serve();
+    render('/login');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with Microsoft' }));
+
+    expect(screen.getByText(/This sign-in asks for your password again/)).toBeInTheDocument();
+    await waitFor(() => expect(msal.client.loginRedirect).toHaveBeenCalledTimes(1));
+    expect(msal.client.loginRedirect.mock.calls[0][0]).toMatchObject({ prompt: 'login' });
   });
 
   it('completes the sign-in Microsoft returns with, checks it with the API and opens the page asked for', async () => {

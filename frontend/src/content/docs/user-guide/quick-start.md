@@ -15,6 +15,12 @@ an edit of a family's members. If your session ends while a page holds such chan
 choose **Sign in in a new tab**, sign in with the same account, come back to the first tab and save.
 Any other page opens the sign-in page, and returns once you have signed in.
 
+CoGA locks after an hour without use, in every tab, and says so a minute before: move the mouse or
+press a key to stay signed in. To go on after a lock, sign in with your password again. A page with
+unsaved changes stays, covered, until you have signed in with the same account. The lock does not
+replace your own: lock your computer when you leave it. Until CoGA locks, anyone at your screen works
+under your name.
+
 **Logout** signs you out of CoGA, on every computer and in every browser where you are signed in:
 each of them asks you to sign in again. On a shared computer, then also choose **Sign out of
 Microsoft** (or of your organisation) on the sign-in page.

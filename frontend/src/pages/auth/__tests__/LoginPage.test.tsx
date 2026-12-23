@@ -32,10 +32,17 @@ const submitLogin = async (email: string, password: string) => {
   fireEvent.click(screen.getByRole('button', { name: /login/i }));
 };
 
+/** Answers how users sign in, with a password here, and whose token a sign-in started. */
+const serve = (me: { email: string; role: string } = { email: 'user@example.com', role: 'viewer' }) =>
+  (api.get as unknown as Mock).mockImplementation(async (url: string) => ({
+    data: url === '/auth/config' ? { session_idle_minutes: 60, microsoft: null, cas: null } : me,
+  }));
+
 const startSession = () => {
   vi.resetAllMocks();
   clearSession();
   localStorage.clear();
+  serve();
   queryClient = createTestQueryClient();
 };
 
@@ -121,12 +128,7 @@ describe('LoginPage', () => {
         role: 'admin',
       },
     });
-    (api.get as unknown as Mock).mockResolvedValue({
-      data: {
-        email: 'admin@example.com',
-        role: 'admin',
-      },
-    });
+    serve({ email: 'admin@example.com', role: 'admin' });
 
     renderLogin();
     await submitLogin('admin@example.com', 'admin');
@@ -146,7 +148,7 @@ describe('LoginPage', () => {
     // Data an earlier session loaded in this tab must not be shown to the next user.
     queryClient.setQueryData(['family', 'F1'], { family_id: 'F1', members: ['someone else'] });
     (api.post as unknown as Mock).mockResolvedValue({ data: { access_token: 'token-456' } });
-    (api.get as unknown as Mock).mockResolvedValue({ data: { email: 'next@example.com', role: 'viewer' } });
+    serve({ email: 'next@example.com', role: 'viewer' });
 
     renderLogin();
     await submitLogin('next@example.com', 'pw');
@@ -191,9 +193,7 @@ describe('LoginPage: the page `next` asks for', () => {
     (api.post as unknown as Mock).mockResolvedValue({
       data: { access_token: 'token-123', role },
     });
-    (api.get as unknown as Mock).mockResolvedValue({
-      data: { email: `${role}@example.com`, role },
-    });
+    serve({ email: `${role}@example.com`, role });
     await submitLogin(`${role}@example.com`, `${role}-password`);
   };
 

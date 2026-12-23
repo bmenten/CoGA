@@ -423,6 +423,7 @@ const AdminAuditLogsPage: React.FC = () => {
                 <option value="submit">submit</option>
                 <option value="view">view</option>
                 <option value="query">query</option>
+                <option value="lock">lock</option>
               </select>
               <select
                 aria-label="Filter user"

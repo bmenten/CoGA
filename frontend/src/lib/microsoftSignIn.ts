@@ -15,6 +15,7 @@ import { queryOptions } from '@tanstack/react-query';
 import type { PublicClientApplication } from '@azure/msal-browser';
 import api from './api';
 import type { MicrosoftSignInOut, SignInConfigOut } from './apiSchema.generated';
+import { isSessionLocked, keepIdleMinutes } from './auth';
 
 export type MicrosoftSignIn = MicrosoftSignInOut;
 
@@ -27,10 +28,12 @@ let redirectRequest: Promise<CompletedMicrosoftSignIn | null> | null = null;
 let tokenRequest: Promise<string | null> | null = null;
 
 /** How users sign in, as the backend says: with Microsoft, through the organisation's CAS
- * server, or (both null) with a password. */
+ * server, or (both null) with a password. How long a session may go unused comes with it, and is
+ * kept for the session that a sign-in starts. */
 export const fetchSignInConfig = async (): Promise<SignInConfigOut> => {
-  const data = (await api.get('/auth/config'))?.data as SignInConfigOut | undefined;
-  return { microsoft: data?.microsoft ?? null, cas: data?.cas ?? null };
+  const { data } = await api.get<SignInConfigOut>('/auth/config');
+  keepIdleMinutes(data.session_idle_minutes);
+  return data;
 };
 
 export const signInConfigQuery = queryOptions({
@@ -104,8 +107,9 @@ export const startMicrosoftSignIn = async (config: MicrosoftSignIn, nextPath: st
     scopes: [config.api_scope],
     state: rememberNextPath(nextPath),
     // Always show which account continues, so a shared workstation never signs the next
-    // person in as the previous one without asking.
-    prompt: 'select_account',
+    // person in as the previous one without asking; after an idle lock (REQ-SEC-009), ask for
+    // the credentials too, also while the account is still signed in at Microsoft.
+    prompt: isSessionLocked() ? 'login' : 'select_account',
   });
 };
 

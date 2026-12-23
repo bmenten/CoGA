@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { accessToken } from '../../test/accessToken';
 import api from '../api';
-import { getAuthToken, persistSession } from '../auth';
+import { getAuthToken, keepIdleMinutes, persistSession } from '../auth';
 import {
   forgetMicrosoftAccount,
   freshMicrosoftAccessToken,
@@ -58,7 +58,7 @@ const originalAdapter = api.defaults.adapter;
 
 const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
   requests.push({ url: config.url, authorization: config.headers?.Authorization });
-  const data = config.url === '/auth/config' ? { microsoft } : { ok: true };
+  const data = config.url === '/auth/config' ? { session_idle_minutes: 60, microsoft, cas: null } : { ok: true };
   return { data, status: 200, statusText: 'OK', headers: {}, config };
 };
 
@@ -66,6 +66,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   resetMicrosoftSignInForTests();
   localStorage.clear();
+  keepIdleMinutes(60);
   requests = [];
   microsoft = MICROSOFT;
   msal.constructed = 0;

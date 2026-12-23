@@ -5,6 +5,7 @@ import { beforeEach, describe, it, vi } from 'vitest';
 import SampleUpload from '../SampleUpload';
 import api from '../../../lib/api';
 import type { SmallVariantUploadResult } from '../../../lib/apiSchema.generated';
+import { hasUnsavedWork } from '../../../lib/unsavedWork';
 
 vi.mock('../../../lib/api');
 
@@ -73,6 +74,20 @@ describe('SampleUpload', () => {
     expect(screen.getByRole('heading', { name: /structural variants/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /bed tracks/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /repeat expansions/i })).toBeInTheDocument();
+  });
+
+  it('holds the page while an upload runs, so that a session that locks does not cut it off', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    mockedPost.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderPage();
+    expect(hasUnsavedWork()).toBe(false);
+
+    submitFamilyUpload();
+    await waitFor(() => expect(hasUnsavedWork()).toBe(true));
+
+    finish({ data: servedFamilyUpload });
+    expect(await screen.findByText(/Imported 3 small variants/)).toBeInTheDocument();
+    await waitFor(() => expect(hasUnsavedWork()).toBe(false));
   });
 
   it('uploads family small variants with parser selection', async () => {

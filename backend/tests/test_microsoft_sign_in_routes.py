@@ -274,10 +274,14 @@ def _rows(audit_rows: list[Any], path: str) -> list[Any]:
 # --------------------------------------------------------------------------- #
 
 
-def test_without_azure_the_browser_is_told_to_use_the_password_sign_in(client: TestClient) -> None:
+def test_without_azure_the_browser_is_told_to_use_the_password_sign_in(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "session_idle_minutes", 45)
     response = client.get("/api/auth/config")
     assert response.status_code == 200, response.text
-    assert response.json() == {"microsoft": None, "cas": None}
+    # And after how many minutes without use CoGA locks (REQ-SEC-009).
+    assert response.json() == {"session_idle_minutes": 45, "microsoft": None, "cas": None}
 
 
 def test_with_azure_the_browser_gets_the_application_authority_and_scope(
@@ -286,6 +290,7 @@ def test_with_azure_the_browser_gets_the_application_authority_and_scope(
     response = client.get("/api/auth/config")
     assert response.status_code == 200, response.text
     assert response.json() == {
+        "session_idle_minutes": 60,
         "microsoft": {
             "client_id": azure["client"],
             "authority": f"https://login.microsoftonline.com/{azure['tenant']}",

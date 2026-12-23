@@ -499,6 +499,60 @@ issued after the logout, until that refresh token expires; ending the user's ses
 ID (*Revoke sessions*) stops that. For a single-lab internal deployment this is an **accepted
 residual**.
 
+**The idle lock** (REQ-SEC-009). A session nobody used for `SESSION_IDLE_MINUTES` (60 by default;
+5 to 120, so no value switches it off, and the backend refuses to start on another) locks: it ends
+in every tab of the browser, and the sign-in after it asks for the credentials (`lib/idleLock.ts`,
+mounted in `Layout`).
+
+- Use is the user's own input in any tab: a pointer, a key, the wheel. What a page does by itself
+  is not: a list it asks for again, telemetry, a renewed token.
+- The time of the last use and the limit (`GET /auth/config`) are in the `localStorage` the tabs
+  share, and are read against the clock (`isSessionLocked` in `lib/auth.ts`). So a tab in use keeps
+  the others open; a computer that slept locks as it wakes, before its first touch counts as use;
+  and a tab opened again asks to sign in first. The API client sends no request with the token of a
+  locked session, also before a tab has noticed the lock (`sessionAccessToken` in `lib/api.ts`). A
+  last use or a limit that is missing or cannot be read locks, and so does a clock set back by more
+  than the limit.
+- A minute before, every tab says so; any use keeps the session open.
+- A page without unsaved work goes to the sign-in page, which returns to it. One with unsaved work,
+  or with an upload of sample data under way, stays, and an opaque dialog covers it
+  (`SessionEndedDialog`): nothing of the page can be read, selected, searched or printed, and the
+  tab's title names no family. It opens again only once the same account has signed in; a sign-in of
+  another account ends it.
+- That sign-in, and only that one, asks for the credentials: the CAS server gets `renew=true`, at
+  its login page and as it checks the ticket (`core/cas.py`); Microsoft gets `prompt=login`; the
+  password form asks by itself. An ordinary sign-in goes on with a session that is open at the
+  organisation. A session that expired and was then left unused for as long counts as locked; one
+  that was logged out does not.
+- The lock is recorded in the UI-event log, under the user who left the session open (`lock`).
+
+What the lock does not protect against:
+
+- **The server knows nothing of it.** The token stays valid there until it expires (2 hours for
+  CoGA's own, about an hour for Microsoft's), and MSAL's refresh token stays in a tab that keeps
+  unsaved work. Someone who copied a token, or who opens the browser's developer tools on the
+  unattended computer, is not stopped. Nor is someone who clears the site's data in the browser:
+  CoGA then knows of no lock, and the next sign-in is an ordinary one, which an open session at the
+  organisation lets through. Only a logout ends the session on the server; the lock does
+  not log out, because that would also end the user's session on another computer.
+- **Until it locks, the screen is open.** For up to the limit anyone at the computer reads, reviews
+  and signs out as its user: CoGA asks for no PIN or password at a review or at the sign-out. Users
+  lock their computer when they leave it (TF-15 §3 item 8).
+- **The sign-in is as strong as the organisation makes it.** Whether it asks for a second factor is
+  its policy, and a browser that keeps passwords may fill one in. After a colleague has signed in
+  at the lock with their own Microsoft account and logged out, Microsoft's list of accounts still
+  offers the first user's, as after any logout: on a shared computer, *Sign out of Microsoft* too.
+- **Whether the credentials were asked** is for the CAS server to say, by its protocol, as it
+  checks the ticket. For Microsoft, `prompt=login` is the browser's request, and CoGA does not
+  check that it was followed. That `login.ugent.be` asks for the password while its own session is
+  open is to be witnessed on the test server ([SEC-42](open-issues.md)).
+- **A question of the browser's own** (*Leave it and lose them?*, a replacement to confirm) stops the
+  page while it is open: the page beneath stays in view, and locks once it is answered. What the
+  answer sends after the limit goes without the user's token, and is refused.
+- **What is outside CoGA's pages** stays: a pipeline QC report opened in a tab of its own (reading
+  it is no use of CoGA either), a downloaded or printed report, and the address bar and the
+  history, which name the page with its family ID.
+
 The UI telemetry sends its last events, as the page is hidden or closed, with a `keepalive`
 request that cannot wait for a renewal: it sends the token the session holds. So the flush
 timer renews a Microsoft session's token that expires within five minutes, also when nothing
@@ -868,8 +922,8 @@ What the application relies on there:
     the page as above. A refusal of a token that has been replaced since ends nothing. A sign-in page
     opened without a session forgets the Microsoft account an ended one left in its tab.
   - A page that holds unsaved work (`lib/unsavedWork.ts`) stays open when its session expires, with
-    the family's data on it, and asks the user to sign in again in a new tab and save, or to leave
-    without saving (`SessionEndedDialog`). It reads and saves nothing more until then: every
+    the family's data on it (covered once the session has locked, *The idle lock*, §1), and asks the
+    user to sign in again in a new tab and save, or to leave without saving (`SessionEndedDialog`). It reads and saves nothing more until then: every
     request without a session is refused, and a refused read waits for the sign-in, because a
     failed one would take the place of the page and its unsaved work. That read is sent again for the
     same account only: a logout, or a sign-in of another account, ends the wait (`sessionGoesOn` in
@@ -877,8 +931,9 @@ What the application relies on there:
     user decides. A logout, or a sign-in of another account, ends it at once, in every tab.
   - Login starts with an empty cache. The Microsoft sign-in always asks which account
     continues, so a shared workstation never silently signs the next person in as the previous
-    one. The page CoGA asked for travels to Microsoft only as a random key (the path, with any
-    family ID in it, stays in the tab).
+    one. A page that Back brings as the browser had kept it is loaded again (`lib/idleLock.ts`), so
+    it shows nothing of a session that has ended. The page CoGA asked for travels to Microsoft only
+    as a random key (the path, with any family ID in it, stays in the tab).
 - ✅ **A sign-in returns only to a page of this site.** The login page follows a `next` only in
   the form the route guards and the expired-session handler write (`signInPath` in
   `lib/auth.ts`): a `/`, a letter or a digit, then printable ASCII without a backslash

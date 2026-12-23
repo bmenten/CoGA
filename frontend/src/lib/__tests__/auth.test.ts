@@ -9,9 +9,13 @@ import {
   getStoredUsername,
   isAdmin,
   isAuthenticated,
+  isSessionLocked,
+  keepIdleMinutes,
+  markSessionUsed,
   onSessionEndedElsewhere,
   onSignedInAgainElsewhere,
   persistSession,
+  sessionLocksIn,
   updateSessionToken,
 } from '../auth';
 import { storage } from '../storage';
@@ -19,6 +23,7 @@ import { storage } from '../storage';
 describe('auth storage helpers', () => {
   beforeEach(() => {
     localStorage.clear();
+    keepIdleMinutes(60);
   });
 
   it('persists and reads a session', () => {
@@ -34,7 +39,7 @@ describe('auth storage helpers', () => {
   it('writes the token last, when the tabs it reaches know whose it is', () => {
     const setItem = vi.spyOn(storage, 'setItem');
     persistSession(['session', 'access'].join('-'), 'user@example.com', 'viewer');
-    expect(setItem.mock.calls.map(([key]) => key)).toEqual(['username', 'role', 'sign_in', 'token']);
+    expect(setItem.mock.calls.map(([key]) => key)).toEqual(['username', 'role', 'sign_in', 'last_use', 'token']);
     setItem.mockRestore();
   });
 
@@ -75,6 +80,65 @@ describe('auth storage helpers', () => {
     updateSessionToken(renewed);
     expect(getAuthToken()).toBe(renewed);
     expect(getStoredUsername()).toBe('user@example.com');
+  });
+});
+
+// REQ-SEC-009: the session's last use and how long it may go unused, which every tab reads.
+describe('a session that goes unused', () => {
+  const MINUTE = 60_000;
+  const token = ['session', 'access'].join('-');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    keepIdleMinutes(60);
+    persistSession(token, 'user@example.com', 'viewer');
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const pass = (minutes: number) => vi.setSystemTime(Date.now() + minutes * MINUTE);
+
+  it('locks after its limit since the last use, and only a sign-in opens it again', () => {
+    pass(40);
+    markSessionUsed();
+    expect(sessionLocksIn()).toBe(60 * MINUTE);
+    pass(59);
+    expect(isAuthenticated()).toBe(true);
+    pass(1);
+
+    // The token is still there: no tab has ended the session yet.
+    expect(getAuthToken()).toBe(token);
+    expect(isAuthenticated()).toBe(false);
+    markSessionUsed();
+    expect(isSessionLocked()).toBe(true);
+
+    persistSession(token, 'user@example.com', 'viewer');
+    expect(isSessionLocked()).toBe(false);
+    expect(isAuthenticated()).toBe(true);
+  });
+
+  it('locks when it has expired too, but not after a logout', () => {
+    expireSession();
+    expect(isSessionLocked()).toBe(false);
+    pass(60);
+    expect(isSessionLocked()).toBe(true);
+
+    clearSession();
+    expect(isSessionLocked()).toBe(false);
+  });
+
+  it('locks when the clock was set back past the limit, or the last use or the limit is not known', () => {
+    pass(-30);
+    expect(isSessionLocked()).toBe(false);
+    pass(-30);
+    expect(isSessionLocked()).toBe(true);
+
+    for (const key of ['last_use', 'idle_minutes']) {
+      persistSession(token, 'user@example.com', 'viewer');
+      expect(isSessionLocked()).toBe(false);
+      localStorage.removeItem(key);
+      expect(isSessionLocked()).toBe(true);
+    }
   });
 });
 
@@ -168,6 +232,17 @@ describe('a session shared by the tabs of a browser', () => {
     inAnotherTab(() => persistSession(token, 'colleague@example.com', 'viewer'));
     expect(onEnded).toHaveBeenLastCalledWith('ended');
     stops.forEach((stop) => stop());
+  });
+
+  it('goes on in a tab the browser tells of its end only after a new sign-in', () => {
+    const onEnded = vi.fn();
+    const stop = onSessionEndedElsewhere(onEnded);
+    const token = ['session', 'access'].join('-');
+    persistSession(token, 'user@example.com', 'viewer');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 'earlier', newValue: '' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: '', newValue: token }));
+    expect(onEnded).not.toHaveBeenCalled();
+    stop();
   });
 
   // A sign-in of another account in another tab (on a sign-in page left open there from before

@@ -198,6 +198,21 @@ Een geweigerd ticket antwoordt `401` en telt mee voor het bron-IP (`auth_login_a
 
 **Waar in de code:** `backend/app/core/cas.py` (het ticket en het antwoord), `cas_session` in `backend/app/routers/auth.py`, `_cas_session_user` in `backend/app/dependencies.py`, `backend/app/services/user_accounts.py` (het account), en in de browser `frontend/src/lib/casSignIn.ts` en `frontend/src/pages/auth/LoginPage.tsx`.
 
+## Vergrendeling zonder gebruik
+
+Laat een gebruiker CoGA een uur ongebruikt, dan vergrendelt het: de sessie eindigt in elk tabblad van de browser, en de aanmelding erna vraagt opnieuw het wachtwoord. Het aantal minuten is `SESSION_IDLE_MINUTES` (standaard 60, van 5 tot 120, zodat geen enkele waarde de vergrendeling uitzet). De browser krijgt het met `GET /auth/config`.
+
+- **Gebruik** is wat de gebruiker zelf doet, in eender welk tabblad: de muis bewegen, klikken, scrollen of een toets indrukken. Wat een pagina uit zichzelf doet (een lijst opnieuw ophalen, UI-events versturen, een token vernieuwen), telt niet.
+- **De klok telt, geen timer.** Het tijdstip van het laatste gebruik staat in de `localStorage` die de tabbladen delen. Een tabblad dat gebruikt wordt, houdt de andere dus open. Een computer die sliep, vergrendelt bij het ontwaken, en een tabblad dat opnieuw geopend wordt, vraagt meteen de aanmelding. Ontbreekt het tijdstip of de limiet, dan is de sessie vergrendeld.
+- **Een minuut vooraf** zegt elk tabblad dat CoGA gaat vergrendelen. Een toets of een muisbeweging houdt de sessie open.
+- **De pagina.** Een pagina zonder onbewaard werk gaat naar de inlogpagina en keert na de aanmelding terug. Een pagina met onbewaard werk, of met een lopende upload van sampledata, blijft staan achter een ondoorzichtig venster (`SessionEndedDialog`): er is niets van te lezen, en ook de titel van het tabblad noemt de familie niet. Ze komt pas terug als hetzelfde account zich in een nieuw tabblad opnieuw heeft aangemeld.
+- **De aanmelding erna** vraagt de inloggegevens, ook als de gebruiker bij de organisatie nog aangemeld is. CoGA stuurt de browser met `renew=true` naar de CAS-server en laat ook het ticket met `renew=true` controleren; Microsoft krijgt `prompt=login`. Een gewone aanmelding verandert niet.
+- **Het spoor.** De vergrendeling komt als `lock` in de UI-events, op naam van de gebruiker die de sessie open liet.
+
+**Wat de vergrendeling niet doet.** Ze werkt in de browser. Op de server blijft het token geldig tot het verloopt, dus wie een token kopieerde, wordt niet tegengehouden. Ook wie in de browser de gegevens van de site wist, raakt voorbij de vergrendeling zolang de gebruiker bij de organisatie nog aangemeld is. Tot CoGA vergrendelt, werkt iedereen aan het scherm op naam van de gebruiker, want CoGA vraagt geen pincode, ook niet bij de sign-out: wie weggaat, vergrendelt zijn computer. Een QC-rapport van de pipeline dat in een eigen tabblad openstaat, valt buiten de vergrendeling. Staat er een vraag van de browser zelf open, dan blijft de pagina eronder zichtbaar tot iemand antwoordt; wat dat antwoord na de limiet verstuurt, gaat zonder token en wordt geweigerd. Of `login.ugent.be` het wachtwoord werkelijk opnieuw vraagt, moet nog op de testserver getest worden (`SEC-42` in `docs/open-issues.md`).
+
+**Waar in de code:** `frontend/src/lib/idleLock.ts`, `isSessionLocked` in `frontend/src/lib/auth.ts`, `frontend/src/components/SessionEndedDialog.tsx`, en `login_url` en `verify_service_ticket` in `backend/app/core/cas.py`.
+
 ## Veiligheid en traceerbaarheid
 
 - **Elk verzoek wordt gelogd,** ook elke loginpoging, met statuscode, tijdstip, bron-IP en user-agent (hoofdstuk 7). Een mislukte login is herkenbaar aan `400`, `403` of `429`.
@@ -222,4 +237,5 @@ Een geweigerd ticket antwoordt `401` en telt mee voor het bron-IP (`auth_login_a
 | `frontend/src/pages/auth/LoginPage.tsx` · `SignupPage.tsx` | Inloggen (ook met Microsoft en op `/login/emergency`) en registreren |
 | `frontend/src/lib/microsoftSignIn.ts` | De aanmelding met Microsoft in de browser (MSAL) |
 | `frontend/src/lib/casSignIn.ts` | De aanmelding via CAS in de browser |
+| `frontend/src/lib/idleLock.ts` | De vergrendeling zonder gebruik |
 | `frontend/src/lib/auth.ts` · `frontend/src/lib/storage.ts` | De sessie in de browser |

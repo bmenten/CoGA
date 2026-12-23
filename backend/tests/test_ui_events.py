@@ -111,6 +111,18 @@ def test_payload_takes_actor_from_user_not_body_and_drops_unknown_type() -> None
     assert payload.to_path == "/families/:id/small-variants"
 
 
+def test_an_idle_lock_is_recorded_under_the_user_who_left_the_session_open() -> None:
+    payload = _payload_from_event(
+        UiEventIn(event_type="lock", category="session", label="Session locked", path="/families/FAM1/qc"),
+        user=SimpleNamespace(id="u-1", email="analyst@example.com", role="viewer"),
+        remote_ip="127.0.0.1",
+        user_agent="pytest",
+    )
+    assert payload is not None
+    assert (payload.event_type, payload.category, payload.user_email) == ("lock", "session", "analyst@example.com")
+    assert payload.path == "/families/:id/qc"
+
+
 def test_event_batch_accepts_up_to_the_cap() -> None:
     batch = UiEventBatchIn(
         events=[UiEventIn(event_type="click")] * UI_EVENT_BATCH_MAX_EVENTS

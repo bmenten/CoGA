@@ -316,28 +316,27 @@ async def token(
     response_model=SignInConfigOut,
     summary="How users sign in",
     description=(
-        "With Microsoft sign-in configured, what the browser needs for it: the application "
-        "(client) ID, the directory's authority and CoGA's API scope. None of it is secret."
+        "What the browser needs for the sign-in configured: Microsoft's application (client) ID, "
+        "directory authority and API scope, or the CAS server's pages. And after how many minutes "
+        "without use CoGA locks. None of it is secret."
     ),
 )
 async def sign_in_config() -> SignInConfigOut:
+    config = SignInConfigOut(session_idle_minutes=settings.session_idle_minutes)
     if settings.cas_enabled:
-        return SignInConfigOut(
-            cas=CasSignInOut(
-                display_name=settings.cas_display_name,
-                login_url=cas.login_url(),
-                logout_url=cas.logout_url(),
-            )
+        config.cas = CasSignInOut(
+            display_name=settings.cas_display_name,
+            login_url=cas.login_url(),
+            renew_login_url=cas.login_url(renew=True),
+            logout_url=cas.logout_url(),
         )
-    if not settings.azure_ad_enabled:
-        return SignInConfigOut(microsoft=None)
-    return SignInConfigOut(
-        microsoft=MicrosoftSignInOut(
+    elif settings.azure_ad_enabled:
+        config.microsoft = MicrosoftSignInOut(
             client_id=str(settings.azure_client_id),
             authority=azure_authority(str(settings.azure_tenant_id)),
             api_scope=settings.azure_api_scope_value,
         )
-    )
+    return config
 
 
 @router.post(
@@ -347,7 +346,9 @@ async def sign_in_config() -> SignInConfigOut:
     description=(
         "Checks the service ticket the organisation's CAS server sent the browser back with, "
         "for CoGA's own service, and starts the session of the account it signs in. A first "
-        "sign-in makes an account that waits for an administrator's approval (403 until then)."
+        "sign-in makes an account that waits for an administrator's approval (403 until then). "
+        "After an idle lock the browser asks with `renew` that only a ticket of a sign-in that "
+        "asked for the credentials is accepted."
     ),
 )
 async def cas_session(
@@ -366,7 +367,7 @@ async def cas_session(
             headers={"Retry-After": str(throttle_state.retry_after_seconds)},
         )
     try:
-        identity = await cas.verify_service_ticket(ticket_in.ticket)
+        identity = await cas.verify_service_ticket(ticket_in.ticket, renew=ticket_in.renew)
     except cas.CasError as exc:
         # Why, never the ticket or the CAS server's answer.
         logger.warning("cas sign-in: ticket refused: %s", error_text(exc))

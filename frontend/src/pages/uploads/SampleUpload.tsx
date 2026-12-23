@@ -3,6 +3,7 @@ import api from '../../lib/api';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { apiPath } from '../../lib/apiPath';
 import { CALLER_LABELS } from '../../lib/callsets';
+import { useUnsavedWork } from '../../lib/unsavedWork';
 import type {
   BedUploadResult,
   SmallVariantUploadResult,
@@ -86,6 +87,9 @@ const SampleUpload: FC = () => {
   const [repeatSample, setRepeatSample] = useState('');
   const [repeatStatus, setRepeatStatus] = useState('');
   const [repeatLoading, setRepeatLoading] = useState(false);
+
+  // Leaving the page would cut a running upload off; a session that locks meanwhile keeps the page.
+  useUnsavedWork(() => familyLoading || variantLoading || bedLoading || repeatLoading);
 
   const handleFamilySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
