@@ -41,7 +41,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | OPS-7 | P3 | Approve the integrity-anchor residual (TF-13 §3) and set how often anchors are made | QA, owner | |
 | OPS-22 | P3 | Keep PRs that pass alone from failing together: a merge queue needs an organisation-owned repository | owner | |
 | SEC-19 | P3 | Accept in TF-13: best-effort ClickHouse shutdown, bucket-wide grants, VM restart after a certificate reissue | QA | |
-| SEC-23 | P3 | Close the HSTS gaps | QA, owner, developer | |
+| SEC-23 | P3 | Close the HSTS gaps | QA, owner | |
 | SEC-41 | P3 | Decide whether CoGA gets a credential for a machine: with organisation sign-in no program can call the API | owner, QA | |
 | UI-8 | P3 | Mark a held tag of a project the family left apart from a deleted one; show a detached tag's label in the Explorer | owner, developer | |
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
@@ -305,7 +305,6 @@ What the pedigree does not record, no rule reads:
 
 - After the first apply, QA checks the load balancer's and Cloud Armor's own answers (refusal, rate limit, 502).
 - The frontend's `/api` fallback reaches the backend only through VPC egress (owner).
-- Express's default 500 and Node's own 400 carry no headers.
 
 ### SEC-41 · No credential for a machine
 

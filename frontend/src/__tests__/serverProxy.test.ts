@@ -2,14 +2,20 @@
 // The /api proxy in server.mjs: an upstream reset mid-stream ends that response and the server
 // keeps serving, a backend that does not answer in time gets a 504, a 502 does not name the
 // internal backend URL, and the backend gets one clean client address, not the client's own
-// X-Forwarded-For. Its own 502 and 504 carry the server's security headers.
+// X-Forwarded-For. Every answer the server gives itself carries its security headers: its 502 and
+// 504, that to an error nothing else answered, and that to a request Node cannot read.
 
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { clientAddress, forwardedHeaders } from '../../proxyRequest.mjs';
 import { CSP, PERMISSIONS_POLICY } from '../../securityHeaders.mjs';
+
+vi.mock('../../proxyRequest.mjs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../proxyRequest.mjs')>();
+  return { ...actual, forwardedHeaders: vi.fn(actual.forwardedHeaders) };
+});
 
 // The API's own policy, as backend/app/middleware/security_headers.py sends it.
 const BACKEND_CSP = "default-src 'none'; frame-ancestors 'none'";
@@ -62,8 +68,8 @@ beforeAll(async () => {
   backendUrl = await listen(backend);
   process.env.BACKEND_URL = backendUrl;
   process.env.API_PROXY_TIMEOUT_MS = '300';
-  const { app } = await import('../../server.mjs');
-  frontend = http.createServer(app);
+  const { answerUnreadableRequest, app } = await import('../../server.mjs');
+  frontend = http.createServer(app).on('clientError', answerUnreadableRequest);
   base = await listen(frontend);
 });
 
@@ -180,6 +186,58 @@ describe('API proxy', () => {
     expect(logged).toHaveBeenLastCalledWith('API proxy failed for %s %s', 'GET', '/api/ok%25s', expect.anything());
     logged.mockRestore();
     backend = http.createServer();
+  });
+});
+
+describe('errors nothing else answers', () => {
+  /** What the server sends back on one connection, until it closes it. */
+  const answerTo = (sent: string) =>
+    new Promise<string>((resolve, reject) => {
+      let received = '';
+      const socket = connect((frontend.address() as AddressInfo).port, '127.0.0.1', () => socket.write(sent));
+      socket.on('data', (chunk) => (received += chunk));
+      socket.on('error', reject);
+      socket.on('close', () => resolve(received));
+    });
+
+  it('answers 500 and no more, with the security headers, and logs what went wrong', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(forwardedHeaders).mockImplementationOnce(() => {
+      throw new Error('an internal detail');
+    });
+    const failed = await fetch(`${base}/api/ok`);
+    expect([failed.status, await failed.text()]).toEqual([500, 'Internal Server Error']);
+    expectSecurityHeaders(failed);
+    expect(logged).toHaveBeenLastCalledWith('Request failed for %s %s', 'GET', '/api/ok', expect.any(Error));
+    logged.mockRestore();
+  });
+
+  it.each([
+    ['400 Bad Request', 'not a request\r\n\r\n'],
+    ['431 Request Header Fields Too Large', `GET / HTTP/1.1\r\nX-Long: ${'a'.repeat(20_000)}\r\n\r\n`],
+  ])('answers %s to a request it cannot read, with the security headers', async (status, sent) => {
+    vi.stubEnv('ENABLE_HSTS', '1');
+    const answer = await answerTo(sent);
+    vi.unstubAllEnvs();
+    expect(answer.startsWith(`HTTP/1.1 ${status}\r\nConnection: close\r\n`)).toBe(true);
+    expect(answer).toContain(`Content-Security-Policy: ${CSP}\r\n`);
+    expect(answer).toContain(`Strict-Transport-Security: ${HSTS}\r\n`);
+    expect(answer.endsWith('\r\n\r\n')).toBe(true);
+  });
+
+  it('closes a connection that carried an answer already, without a second one', async () => {
+    const answer = await new Promise<string>((resolve) => {
+      let received = '';
+      const socket = connect((frontend.address() as AddressInfo).port, '127.0.0.1', () =>
+        socket.write('GET /assets/none.js HTTP/1.1\r\nHost: coga.example\r\n\r\n'),
+      );
+      socket.on('data', (chunk) => {
+        received += chunk;
+        if (received.endsWith('Not found.')) socket.write('not a request\r\n\r\n');
+      });
+      socket.on('close', () => resolve(received));
+    });
+    expect(answer.match(/HTTP\/1\.1 /g)).toHaveLength(1);
   });
 });
 
