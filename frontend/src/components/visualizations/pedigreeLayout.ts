@@ -11,33 +11,23 @@ import {
   LayoutResult,
   NODE_SIZE,
   NormalizedPedigree,
-  ParentInfo,
   PedigreeMember,
   PedigreeRelationship,
   Position,
   SVG_PADDING_BOTTOM,
   SVG_PADDING_TOP,
   SVG_PADDING_X,
-  addUnique,
   average,
   blockEndReach,
   estimateLabelWidth,
   labelFontSize,
   mergeSameIndividuals,
   normalizePedigree,
+  parentIdsOf,
   partnerGap,
   sampleOrder,
   symbolLabel,
 } from './pedigreeModel';
-
-const parentIdsFromInfo = (info?: ParentInfo): string[] => {
-  if (!info) return [];
-  const parents: string[] = [];
-  addUnique(parents, info.father);
-  addUnique(parents, info.mother);
-  info.others.forEach((parentId) => addUnique(parents, parentId));
-  return parents;
-};
 
 const assignGenerations = (
   normalized: NormalizedPedigree
@@ -49,7 +39,7 @@ const assignGenerations = (
     if (generationCache.has(sampleId)) return generationCache.get(sampleId)!;
     if (visiting.has(sampleId)) return 0;
     visiting.add(sampleId);
-    const parents = parentIdsFromInfo(
+    const parents = parentIdsOf(
       normalized.parentInfoByChild.get(sampleId)
     );
     const generation = parents.length
@@ -103,7 +93,7 @@ const assignGenerations = (
     // A member related to the family by an unknown degree, without recorded parents,
     // stands in the generation of the member it is related through.
     normalized.relativeEdges.forEach((edge) => {
-      if (parentIdsFromInfo(normalized.parentInfoByChild.get(edge.member)).length) return;
+      if (parentIdsOf(normalized.parentInfoByChild.get(edge.member)).length) return;
       const anchorGeneration = generationCache.get(edge.anchor) ?? 0;
       if ((generationCache.get(edge.member) ?? 0) < anchorGeneration) {
         generationCache.set(edge.member, anchorGeneration);
@@ -112,7 +102,7 @@ const assignGenerations = (
     });
 
     normalized.parentInfoByChild.forEach((_info, childId) => {
-      const parents = parentIdsFromInfo(
+      const parents = parentIdsOf(
         normalized.parentInfoByChild.get(childId)
       );
       if (!parents.length) return;
@@ -419,7 +409,7 @@ const refineBlockOrdering = (
   ): number | undefined => {
     const scores: number[] = [];
     block.members.forEach((member) => {
-      parentIdsFromInfo(normalized.parentInfoByChild.get(member)).forEach(
+      parentIdsOf(normalized.parentInfoByChild.get(member)).forEach(
         (parentId) => {
           const parentBlock = memberToBlock.get(parentId);
           if (!parentBlock || parentBlock.generation === block.generation)

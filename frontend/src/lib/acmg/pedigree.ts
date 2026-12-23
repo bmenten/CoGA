@@ -1,6 +1,6 @@
 // The proband's parents for the de novo criteria (PS2 / PM6), read from the pedigree's
 // parent-child links as the backend's de novo mode reads them
-// (small_variant_inheritance_pairs._de_novo_parent_links), and not from the member roles: a PED
+// (small_variant_inheritance_pairs._parents_by_child), and not from the member roles: a PED
 // import stores everyone who has a child as 'father' or 'mother' (ped_service), so a lookup
 // by role can find a grandparent and compare the proband with them.
 

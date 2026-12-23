@@ -73,21 +73,13 @@ def _parent_child_links(context: FamilyMetadataContext) -> list[tuple[str, str, 
     return links
 
 
-def _de_novo_parent_links(context: FamilyMetadataContext) -> dict[str, dict[str, str]]:
+def _parents_by_child(context: FamilyMetadataContext) -> dict[str, dict[str, str]]:
     """Each child sample's linked biological parents, with the role that link gives each,
     "mother" or "father"."""
     links: dict[str, dict[str, str]] = {}
     for child, parent, role in _parent_child_links(context):
         links.setdefault(child, {})[parent] = role
     return links
-
-
-def _child_parent_map(context: FamilyMetadataContext) -> dict[str, set[str]]:
-    """Map each child sample name to its parent sample names from the pedigree."""
-    parents: dict[str, set[str]] = {}
-    for child, parent, _role in _parent_child_links(context):
-        parents.setdefault(child, set()).add(parent)
-    return parents
 
 
 def _parent_roles(context: FamilyMetadataContext) -> dict[str, str]:
@@ -104,7 +96,7 @@ def _family_pedigree(context: FamilyMetadataContext) -> FamilyPedigree:
     """
     sample_sex = _sample_sex_map(context.sample_rows)
     return FamilyPedigree(
-        parents_of={child: frozenset(parents) for child, parents in _child_parent_map(context).items()},
+        parents_of={child: frozenset(parents) for child, parents in _parents_by_child(context).items()},
         parent_roles=_parent_roles(context),
         males=frozenset(sample for sample, value in sample_sex.items() if _is_male_sex(value)),
         assembly_name=context.assembly_name,
@@ -131,24 +123,24 @@ def _person_has_alt(call_map: dict[str, SmallVariantCall], samples: Sequence[str
     return any(_call_has_alt(call_map.get(sample)) for sample in samples)
 
 
-def _parent_roles_by_person(
+def _parent_role_by_person(
     child_person: Sequence[str],
     parent_links: Mapping[str, Mapping[str, str]],
     people: FamilyPeople,
-) -> dict[tuple[str, ...], frozenset[str]]:
+) -> dict[tuple[str, ...], str]:
     """The child person's biological parents, each a person (``people.samples_of``), with the
-    roles the links to any of the child's samples give them."""
-    roles: dict[tuple[str, ...], set[str]] = {}
-    for sample in child_person:
-        for parent, role in parent_links.get(sample, {}).items():
-            roles.setdefault(people.samples_of(parent), set()).add(role)
-    return {parent: frozenset(held) for parent, held in roles.items()}
+    role the links to the child's samples give them."""
+    return {
+        people.samples_of(parent): role
+        for sample in child_person
+        for parent, role in parent_links.get(sample, {}).items()
+    }
 
 
 def _hemizygous_inheritance_ruled_out(
     call_map: dict[str, SmallVariantCall],
     *,
-    parents: Mapping[tuple[str, ...], frozenset[str]],
+    parents: Mapping[tuple[str, ...], str],
     chromosome: SexChromosome,
 ) -> bool:
     """For a son at a position where he is hemizygous: can no parent have passed it on?
@@ -161,7 +153,7 @@ def _hemizygous_inheritance_ruled_out(
     males, or a sample problem, not to a de novo event (the laboratory's decision of 2026-09-29).
     """
     wanted = "mother" if chromosome == "X" else "father"
-    transmitting = [parent for parent, roles in parents.items() if wanted in roles]
+    transmitting = [parent for parent, role in parents.items() if role == wanted]
     if len(transmitting) != 1:
         return False
     (transmitter,) = transmitting
@@ -181,7 +173,7 @@ def _record_matches_de_novo(
     """True de novo: carried by an affected person, and by no biological parent who could have
     passed it on. People, not samples, are read: a person carries the variant when one of their
     samples does, and the parents are those linked to any of the child's samples
-    (``_de_novo_parent_links``, the role each link gives).
+    (``_parents_by_child``, the role each link gives).
 
     On an autosome, in a PAR and in a daughter the child's call must be heterozygous in one of
     their samples, and the two parents both confidently reference
@@ -198,7 +190,7 @@ def _record_matches_de_novo(
     call_map = _small_call_map(record)
     hemizygous_on = hemizygous_chromosome(assembly_name, record.chr, record.start)
     for child in people.affected:
-        parents = _parent_roles_by_person(child, parent_links, people)
+        parents = _parent_role_by_person(child, parent_links, people)
         if hemizygous_on is not None and any(_is_male_sex(sample_sex.get(sample, "")) for sample in child):
             if _person_has_alt(call_map, child) and _hemizygous_inheritance_ruled_out(
                 call_map, parents=parents, chromosome=hemizygous_on

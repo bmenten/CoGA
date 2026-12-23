@@ -306,10 +306,8 @@ const RoiMarkerReview: React.FC<{ position: string }> = ({ position }) => {
       const childIdx = idxBySample.get(child);
       const genotyped = parents.filter((parent) => idxBySample.has(parent.sample));
       if (childIdx === undefined || genotyped.length === 0) return;
-      // A son's one X is his mother's: the parent who is his mother, or else recorded female.
-      const mother =
-        genotyped.find((parent) => parent.role === 'mother') ??
-        genotyped.find((parent) => parent.role !== 'father' && sexBySample.get(parent.sample) === 'female');
+      // A son's one X is his mother's.
+      const mother = genotyped.find((parent) => parent.role === 'mother');
       const male = (sample: string) => sexBySample.get(sample) === 'male';
       const errors = new Map<number, MendelError>();
       shownSites.forEach((site) => {

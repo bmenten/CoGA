@@ -26,7 +26,7 @@ from backend.app.services.clickhouse_variant_queries import (
 )
 from backend.app.services.small_variant_gene_keys import _call_is_confident_hom_ref
 from backend.app.services.small_variant_inheritance_conditions import _small_native_inheritance_clauses
-from backend.app.services.small_variant_inheritance_pairs import _de_novo_parent_links, _record_matches_de_novo
+from backend.app.services.small_variant_inheritance_pairs import _parents_by_child, _record_matches_de_novo
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
@@ -92,8 +92,8 @@ def _trio_de_novo(record: SmallVariantRecord, parents: dict[str, str] | None = N
     )
 
 
-def test_de_novo_parent_links_extract_both_parents_with_their_roles() -> None:
-    assert _de_novo_parent_links(_TRIO_CONTEXT) == {"CH": {"FA": "father", "MO": "mother"}}
+def test_parents_by_child_extract_both_parents_with_their_roles() -> None:
+    assert _parents_by_child(_TRIO_CONTEXT) == {"CH": {"FA": "father", "MO": "mother"}}
 
 
 def test_de_novo_when_child_het_and_both_parents_hom_ref() -> None:

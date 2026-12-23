@@ -331,6 +331,24 @@ def test_a_new_family_is_refused_a_member_who_is_their_own_parent() -> None:
     assert (exc.value.status_code, exc.value.detail) == (400, "A member cannot be their own parent")
 
 
+def test_a_new_family_is_refused_a_father_recorded_female_and_a_mother_recorded_male() -> None:
+    # A PED with the father and mother columns swapped, and one alone.
+    members = [
+        {"sample_id": sample_id, "sex": sex, "clinical_status": "unknown", "carrier_status": "unknown"}
+        for sample_id, sex in (("FATHER1", "male"), ("MOTHER", "female"), ("EMB1", "und"))
+    ]
+    refuse_new_family_conflicts(
+        members, [_parent_child("FATHER1", "EMB1", "father"), _parent_child("MOTHER", "EMB1", "mother")]
+    )
+
+    for parent, role, sex in (("MOTHER", "father", "female"), ("FATHER1", "mother", "male")):
+        with pytest.raises(HTTPException) as exc:
+            refuse_new_family_conflicts(members, [_parent_child(parent, "EMB1", role)])
+        assert (exc.value.status_code, exc.value.detail) == (
+            400, f"{parent} cannot be recorded as {role} because the member sex is {sex}"
+        )
+
+
 def test_a_new_familys_sample_ids_that_differ_in_case_are_two_members() -> None:
     # A new family's IDs are stored as written: EMB1 and emb1 are two members, so a grandfather
     # emb1 of EMB1 is no cycle, and each a parent of the other is one.
@@ -391,7 +409,7 @@ def test_an_overwrite_naming_the_familys_links_again_takes_each_once() -> None:
                 _parent_child("GRANDFATHER3", "FETUS", "mother"),
                 _same("PLASMA3", "GRANDFATHER3"),
             ],
-            "FETUS's parents PLASMA3 and GRANDFATHER3 are linked as the same individual",
+            "GRANDFATHER3 and PLASMA3 are one person, recorded as a father and as a mother",
         ),
         (
             # One person recorded as the father of one sample and the mother of the other.

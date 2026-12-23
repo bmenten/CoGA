@@ -143,10 +143,11 @@ old ID of one it renames (400).
 - A family keeps at least one active member and at most one active proband.
 - Relationships must name active members. A parent-child link names the parent as the child's
   father or mother (`parent_role`, required; anything else is refused, 422). A child has at most
-  one of each, and no one is a father by one link and a mother by another. Parent-child links
-  cannot form a cycle, and no one is their own parent. A new family is refused all of these too,
-  whichever way it is made (a PED upload, the Family Builder, a package import). Duplicate couples
-  are refused.
+  one of each, and no one is a father by one link and a mother by another. A father cannot be a
+  member recorded as female, and a mother cannot be one recorded as male; a member of unknown sex
+  may be either. Parent-child links cannot form a cycle, and no one is their own parent. A new
+  family is refused all of these too, whichever way it is made (a PED upload, the Family Builder, a
+  package import). Duplicate couples are refused.
 - A link of unknown degree (`relationships.relatives`: a `member` and the member it is
   `related_to`) joins two different members once, and never two the family already links as
   parent and child or as a couple. A structure update without `relatives` keeps the family's
@@ -173,8 +174,6 @@ old ID of one it renames (400).
   statuses ([data-import.md](data-import.md#the-existing-familys-members)). A structure update
   without `same_individual` keeps the family's same-individual links between active members; a
   list replaces them. A renamed member keeps its links.
-- A father cannot be a member recorded as female, and a mother cannot be one recorded as
-  male. A member of unknown sex may be either.
 - Removing a member makes them inactive. The sample row is kept for auditability.
 - Renaming a member is refused while imported genomic data still uses the old sample ID, and
   when ClickHouse cannot be reached, because CoGA cannot then confirm that nothing would be

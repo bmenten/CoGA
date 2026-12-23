@@ -65,7 +65,6 @@ from .family_structure_validation import (
     _same_individual_relationship_row,
     _sample_key,
     _validate_member_updates,
-    _validate_parent_role,
     _validate_relationship_graph,
     refuse_new_family_conflicts,
 )
@@ -102,7 +101,6 @@ __all__ = [
     "_sample_key",
     "_unknown_values_filled",
     "_validate_member_updates",
-    "_validate_parent_role",
     "_validate_relationship_graph",
     "refuse_new_family_conflicts",
     "same_individual_groups",
