@@ -149,6 +149,9 @@ export type StructuralFilterState = {
   min_pli: string;
   // At most this many other families in CoGA carry the SV (sv_cohort_recurrence).
   max_other_families: string;
+  // A known CNV syndrome's loss or gain stays above the two rarity cut-offs
+  // (clickhouse_family_sv_rarity).
+  keep_known_cnvs: string;
   classification: string;
   review_tags: string;
   exclude_review_tags: string;
@@ -185,10 +188,15 @@ export type StructuralPreset = 'dominant' | 'recessive' | 'any_affected' | 'mend
 
 // The rarity every preset, and the default view of a family other than a PGT, asks of an SV: a
 // population frequency below 1%, and at most 3 other families in CoGA carrying it
-// (sv_cohort_recurrence).
-const PRESET_RARITY: Pick<StructuralFilterState, 'max_population_af' | 'max_other_families'> = {
+// (sv_cohort_recurrence). A known CNV syndrome recurs by nature, so its loss or gain stays
+// however common it is.
+const PRESET_RARITY: Pick<
+  StructuralFilterState,
+  'max_population_af' | 'max_other_families' | 'keep_known_cnvs'
+> = {
   max_population_af: '0.01',
   max_other_families: '3',
+  keep_known_cnvs: 'true',
 };
 
 export const CARD_VIEW_THRESHOLD = 20;
@@ -227,6 +235,7 @@ const STRUCTURAL_FILTER_LABELS: Record<keyof StructuralFilterState, string> = {
   max_population_af: 'Max population AF',
   min_pli: 'Min pLI',
   max_other_families: 'Max other families (CoGA)',
+  keep_known_cnvs: 'Known CNV syndromes kept',
   classification: 'Classification',
   review_tags: 'Review tags',
   exclude_review_tags: 'Exclude review tags',
@@ -265,6 +274,7 @@ export const createEmptyStructuralFilters = (): StructuralFilterState => ({
   max_population_af: '',
   min_pli: '',
   max_other_families: '',
+  keep_known_cnvs: '',
   classification: '',
   review_tags: '',
   exclude_review_tags: '',
@@ -461,6 +471,7 @@ export const buildStructuralVariantQueryParams = (
   if (currentFilters.max_other_families) {
     params.set('max_other_families', currentFilters.max_other_families);
   }
+  if (currentFilters.keep_known_cnvs === 'true') params.set('keep_known_cnvs', 'true');
   parseCommaSeparatedValues(currentFilters.region_flags).forEach((flag) => {
     params.append('region_flag', flag);
   });

@@ -1,7 +1,9 @@
-"""The SQL where clauses of a structural-variant search: scope, locus, region, panel and annotation filters."""
+"""The SQL where clauses of a structural-variant search: scope, locus, region, panel, rarity and
+annotation filters."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Collection, Sequence
 from .analysis_scope import left_out_source_clauses
 from .clickhouse_variant_ids import _structural_table_name
@@ -190,6 +192,22 @@ def _structural_panel_filter_condition(
     return f"({' OR '.join(conditions)})" if conditions else "0"
 
 
+@dataclass(frozen=True, slots=True)
+class SvRarityKeys:
+    """What an SV search read for its rarity filters before its query, by key
+    (``clickhouse_family_sv_rarity.read_sv_rarity_keys``): the SVs more other families carry than
+    ``max_other_families`` allows (``recurrent``), and the known CNVs ``keep_known_cnvs`` keeps
+    although a rarity filter leaves them out (``known_cnvs``). ``no_known_regions``: the search
+    asks to keep them, on an assembly whose known CNV regions CoGA does not hold."""
+
+    recurrent: frozenset[int] = frozenset()
+    known_cnvs: frozenset[int] = frozenset()
+    no_known_regions: bool = False
+
+
+NO_RARITY_KEYS = SvRarityKeys()
+
+
 def _structural_variant_where_clauses(
     context: FamilyMetadataContext,
     filters: StructuralVariantQueryFilters,
@@ -197,16 +215,16 @@ def _structural_variant_where_clauses(
     include_variant_ids: Collection[str] | None = None,
     exclude_variant_ids: Collection[str] = (),
     panel: PanelFilterConstraints | None = None,
-    recurrent_keys: Collection[int] = (),
+    rarity: SvRarityKeys = NO_RARITY_KEYS,
 ) -> tuple[list[str], dict[str, Any]]:
     """The WHERE of the family's SV rows (alias ``e``): its scope
-    (``_structural_variant_scope_clauses``), then its gene filter, panel and in-house
-    recurrence (``_structural_variant_filter_clauses``)."""
+    (``_structural_variant_scope_clauses``), then its gene filter, panel, rarity and annotation
+    filters (``_structural_variant_filter_clauses``)."""
     where_clauses, params = _structural_variant_scope_clauses(
         context, filters, include_variant_ids=include_variant_ids, exclude_variant_ids=exclude_variant_ids
     )
     where_clauses.extend(
-        _structural_variant_filter_clauses(context, filters, gene, panel, recurrent_keys=recurrent_keys, params=params)
+        _structural_variant_filter_clauses(context, filters, gene, panel, rarity=rarity, params=params)
     )
     return where_clauses, params
 
@@ -217,14 +235,13 @@ def _structural_variant_filter_clauses(
     gene: PanelFilterConstraints | None,
     panel: PanelFilterConstraints | None,
     *,
-    recurrent_keys: Collection[int],
+    rarity: SvRarityKeys,
     params: dict[str, Any],
 ) -> list[str]:
     """The clauses of a search's gene filter and gene panel, each by the panel rule
-    (``_structural_panel_filter_condition``), and of its in-house recurrence: the SVs
-    ``recurrent_keys`` names, which more other families carry than ``max_other_families``
-    allows (read once per search, ``clickhouse_family_sv_annotations._recurrent_structural_variant_keys``),
-    left out. On the rows of its scope (alias ``e``), binding their values in ``params``.
+    (``_structural_panel_filter_condition``), of its rarity filters
+    (``_structural_rarity_clauses``) and of its annotation filters. On the rows of its scope
+    (alias ``e``), binding their values in ``params``.
 
     These filters are applied in SQL. Pushing them into SQL is what makes a candidate cap
     safe: the cap then bounds the ranking of an already-narrowed set rather than deciding,
@@ -234,11 +251,40 @@ def _structural_variant_filter_clauses(
         for prefix, constraints in (("sv_gene", gene), ("sv_panel", panel))
         if constraints is not None
     ]
-    if recurrent_keys:
-        where_clauses.append("e.key NOT IN %(sv_recurrent_keys)s")
-        params["sv_recurrent_keys"] = tuple(sorted(recurrent_keys))
+    where_clauses.extend(_structural_rarity_clauses(filters, rarity, params=params))
     where_clauses.extend(_structural_annotation_filter_clauses(filters, params=params))
     return where_clauses
+
+
+def _structural_too_common_clauses(
+    filters: StructuralVariantQueryFilters, recurrent: frozenset[int], *, params: dict[str, Any]
+) -> list[str]:
+    """One condition per rarity filter, met by the SVs it leaves out: above
+    ``max_population_af`` (one without the frequency is not), or of the ``recurrent`` keys, which
+    more other families carry than ``max_other_families`` allows."""
+    clauses: list[str] = []
+    if filters.max_population_af is not None:
+        params["sv_max_population_af"] = filters.max_population_af
+        clauses.append("ifNull(e.maxPopulationAf > %(sv_max_population_af)s, 0)")
+    if recurrent:
+        params["sv_recurrent_keys"] = tuple(sorted(recurrent))
+        clauses.append("e.key IN %(sv_recurrent_keys)s")
+    return clauses
+
+
+def _structural_rarity_clauses(
+    filters: StructuralVariantQueryFilters, rarity: SvRarityKeys, *, params: dict[str, Any]
+) -> list[str]:
+    """The search's rarity filters: an SV that none of them finds too common, or that is one of
+    the known CNVs the search keeps."""
+    too_common = _structural_too_common_clauses(filters, rarity.recurrent, params=params)
+    if not too_common:
+        return []
+    rare = f"NOT ({' OR '.join(too_common)})"
+    if not rarity.known_cnvs:
+        return [rare]
+    params["sv_kept_known_cnv_keys"] = tuple(sorted(rarity.known_cnvs))
+    return [f"({rare} OR e.key IN %(sv_kept_known_cnv_keys)s)"]
 
 
 def _structural_annotation_filter_clauses(
@@ -266,13 +312,9 @@ def _structural_annotation_filter_clauses(
         params["sv_region_flags"] = requested_flags
         clauses.append("hasAny(e.regionFlags, %(sv_region_flags)s)")
     # Above the threshold leaves an SV out; one without the frequency stays.
-    for name, column, threshold in (
-        ("sv_max_control_af", "controlAf", filters.max_control_af),
-        ("sv_max_population_af", "maxPopulationAf", filters.max_population_af),
-    ):
-        if threshold is not None:
-            params[name] = threshold
-            clauses.append(f"NOT ifNull(e.{column} > %({name})s, 0)")
+    if filters.max_control_af is not None:
+        params["sv_max_control_af"] = filters.max_control_af
+        clauses.append("NOT ifNull(e.controlAf > %(sv_max_control_af)s, 0)")
     # Below the minimum, or without a pLI, leaves an SV out.
     if filters.min_pli is not None:
         params["sv_min_pli"] = filters.min_pli

@@ -42,14 +42,16 @@ from .clickhouse_family_small_reads import (
 )
 from .clickhouse_family_sv_annotations import (
     _ensure_family_sv_gene_index,
-    _recurrent_structural_variant_keys,
     _structural_page_variants,
 )
+from .clickhouse_family_sv_rarity import read_sv_rarity_keys
 from .clickhouse_family_sv_search import (
     _fetch_structural_variant_rows,
     _prioritized_structural_variants_page,
     _structural_candidates,
 )
+from .compound_het_phase import FamilyPedigree
+from .structural_variant_sql_filters import SvRarityKeys
 
 
 async def get_family_small_variants_page(
@@ -470,9 +472,15 @@ async def get_family_structural_variants_page(
         # structural-variants workspace.
         exists = await _family_has_structural_variants(context)
         return VariantPage(total=1 if exists else 0, variants=[], summary={})
-    recurrent_keys = await _recurrent_structural_variant_keys(session, context, filters)
+    # The males, who keep one copy of chrX and chrY outside the PARs, for each row's copy
+    # change, and each child's parents, for each row's inheritance (``_structural_variant_out``)
+    # and the inheritance filter.
+    pedigree = _family_pedigree(context)
+    rarity = await read_sv_rarity_keys(
+        session, context, filters, selected_samples=selected_samples, pedigree=pedigree
+    )
     if prioritize and not track_mode:
-        ranked = await _prioritized_structural_variants_page(
+        result = await _prioritized_structural_variants_page(
             session,
             context=context,
             filters=filters,
@@ -480,16 +488,41 @@ async def get_family_structural_variants_page(
             page_size=page_size,
             selected_samples=selected_samples,
             rank_by=rank_by,
-            recurrent_keys=recurrent_keys,
+            rarity=rarity,
         )
-        ranked.ranked_by = rank_by
-        return ranked
-    # The males, who keep one copy of chrX and chrY outside the PARs, for each row's copy
-    # change, and each child's parents, for each row's inheritance (``_structural_variant_out``)
-    # and the inheritance filter.
-    pedigree = _family_pedigree(context)
+        result.ranked_by = rank_by
+    else:
+        result = await _listed_structural_variants_page(
+            session,
+            context=context,
+            filters=filters,
+            page=page,
+            page_size=page_size,
+            selected_samples=selected_samples,
+            pedigree=pedigree,
+            rarity=rarity,
+            track_mode=track_mode,
+        )
+    result.known_cnvs_unavailable = rarity.no_known_regions
+    return result
+
+
+async def _listed_structural_variants_page(
+    session: AsyncSession,
+    *,
+    context: FamilyMetadataContext,
+    filters: StructuralVariantQueryFilters,
+    page: int,
+    page_size: int,
+    selected_samples: Sequence[str],
+    pedigree: FamilyPedigree,
+    rarity: SvRarityKeys,
+    track_mode: bool,
+) -> VariantPage:
+    """A page of the SVs in the list's own order or its sort's: paged in SQL where it answers
+    every filter, else cut from the candidates (``_structural_candidates``)."""
     if _can_use_structural_native_page(filters, track_mode=track_mode):
-        total, summary = await _fetch_structural_variant_summary(context, filters, recurrent_keys)
+        total, summary = await _fetch_structural_variant_summary(context, filters, rarity)
         if total == 0:
             return VariantPage(total=0, variants=[], summary={})
         page_records = await _fetch_structural_variant_rows(
@@ -497,7 +530,7 @@ async def get_family_structural_variants_page(
             filters,
             limit=page_size,
             offset=_page_offset(page, page_size),
-            recurrent_keys=recurrent_keys,
+            rarity=rarity,
         )
         variants = await _structural_page_variants(
             session,
@@ -505,6 +538,7 @@ async def get_family_structural_variants_page(
             records=page_records,
             selected_samples=selected_samples,
             pedigree=pedigree,
+            rarity=rarity,
         )
         return VariantPage(total=total, variants=variants, summary=summary)
 
@@ -515,7 +549,7 @@ async def get_family_structural_variants_page(
         selected_samples=selected_samples,
         pedigree=pedigree,
         track_mode=track_mode,
-        recurrent_keys=recurrent_keys,
+        rarity=rarity,
     )
     if candidates is None:
         return VariantPage(total=0, variants=[], summary={})
@@ -534,6 +568,7 @@ async def get_family_structural_variants_page(
         records=page_records,
         selected_samples=selected_samples,
         pedigree=pedigree,
+        rarity=rarity,
         track_mode=track_mode,
     )
     # A track gets the total and the cap as well: without them, a view holding more SVs

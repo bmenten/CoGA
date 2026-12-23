@@ -15,8 +15,7 @@ from ..core.coga_logging import describe_error
 from ..schemas import SmallVariantReviewOut, SvRecurrenceOut, SvSecondHitOut, VariantOut
 from .cytoband_labels import CytobandSpan, fetch_cytoband_spans
 from .family_metadata_context import FamilyMetadataContext
-from .family_variant_filters import StructuralVariantQueryFilters
-from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts, uncounted_carrier
+from .sv_cohort_recurrence import structural_recurrence_counts, uncounted_carrier
 from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
@@ -29,7 +28,7 @@ from .sv_gene_index_service import (
 from .structural_variant_review_pg import get_structural_variant_review_map
 from .clickhouse_variant_records import StructuralVariantRecord, _coerce_float
 from .small_variant_inheritance_pairs import _family_pedigree
-from .structural_variant_sql_filters import _structural_variant_scope_clauses
+from .structural_variant_sql_filters import SvRarityKeys
 from .variant_query_common import _collect_annotations, _decode_json_payload
 from .variant_record_builders import _structural_variant_out, _variant_gene_keys
 from .clickhouse_variant_ids import _structural_table_name
@@ -66,26 +65,6 @@ async def _uncounted_carriers(session: AsyncSession) -> list[str]:
         )
     )
     return [uncounted_carrier(family, sample) for family, sample in rows.all()]
-
-
-async def _recurrent_structural_variant_keys(
-    session: AsyncSession, context: FamilyMetadataContext, filters: StructuralVariantQueryFilters
-) -> frozenset[int]:
-    """The SVs of the family's scope (``_structural_variant_scope_clauses``) that more other
-    families in CoGA carry than the search's ``max_other_families`` allows, by key
-    (``sv_cohort_recurrence``, embryos not counted): what that filter leaves out, read once per
-    search and left out of each of its queries. None without the filter."""
-    if filters.max_other_families is None or not context.assembly_name:
-        return frozenset()
-    scope_clauses, params = _structural_variant_scope_clauses(context, filters)
-    keys = recurrent_structural_variant_keys(
-        context.assembly_name,
-        scope_clauses,
-        filters.max_other_families,
-        uncounted=await _uncounted_carriers(session),
-        params=params,
-    )
-    return frozenset(int(key) for (key,) in await _execute_clickhouse(keys, params))
 
 
 async def _fetch_structural_recurrence_map(
@@ -163,13 +142,15 @@ async def _structural_page_variants(
     records: Sequence[StructuralVariantRecord],
     selected_samples: Sequence[str],
     pedigree: FamilyPedigree,
+    rarity: SvRarityKeys,
     track_mode: bool = False,
 ) -> list[VariantOut]:
     """A page's SVs as served, in the order of ``records``, which are read without their
     annotation (``_fetch_structural_variant_rows``): each with its annotation, its review, its
     cytoband, where it lies against the genes (``sv_gene_location``) with those genes ranked for
     reading (``sv_gene_ranking``), the known CNV regions its loss or gain matches
-    (``sv_known_cnv_regions``), and how many other families in CoGA carry it
+    (``sv_known_cnv_regions``), whether the search kept it as one however common it is
+    (``rarity``), and how many other families in CoGA carry it
     (``sv_cohort_recurrence``). A track shows none of these, so its rows read none of them:
     Postgres round trips over thousands of variant ids, and a ClickHouse join."""
     if track_mode:
@@ -236,6 +217,7 @@ async def _structural_page_variants(
         row.known_cnv_regions = known_cnv_region_overlaps(
             chrom=record.chr, start=record.start, end=record.end, change=row.copy_change, regions=known_regions
         )
+        row.kept_as_known_cnv = record.variant_key in rarity.known_cnvs
         rows.append(row)
     return rows
 

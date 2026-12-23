@@ -181,10 +181,17 @@ def annotation_columns_keep(record: StructuralVariantRecord, filters: Structural
     requested = {_casefold(flag) for flag in filters.region_flags if str(flag).strip()}
     if requested and requested.isdisjoint(values["regionFlags"]):
         return False
-    for column, threshold in (("controlAf", filters.max_control_af), ("maxPopulationAf", filters.max_population_af)):
-        if threshold is not None and values[column] is not None and values[column] > threshold:
-            return False
+    if filters.max_control_af is not None and values["controlAf"] is not None and values["controlAf"] > filters.max_control_af:
+        return False
     return filters.min_pli is None or (values["pli"] is not None and not values["pli"] < filters.min_pli)
+
+
+def above_population_af(record: StructuralVariantRecord, filters: StructuralVariantQueryFilters) -> bool:
+    """Whether the search's population-frequency filter finds ``record`` too common
+    (``_structural_too_common_clauses``), on the column its writer fills."""
+    values = dict(zip(SV_ANNOTATION_FILTER_COLUMNS, sv_annotation_filter_values(record), strict=True))
+    frequency = values["maxPopulationAf"]
+    return filters.max_population_af is not None and frequency is not None and frequency > filters.max_population_af
 
 
 def serve_record_annotations(monkeypatch: pytest.MonkeyPatch) -> None:

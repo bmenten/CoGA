@@ -580,6 +580,18 @@ describe('StructuralVariantCards anatomy', () => {
     );
   });
 
+  it('says that the search kept it as a known CNV although it is common', () => {
+    const loss = { ...variant, copy_change: 'loss' as const, known_cnv_regions: [knownRegion('REGION_WHOLE', 1)] };
+    const kept = renderCards({ variants: [{ ...loss, kept_as_known_cnv: true }] });
+    expect(within(theCard(kept.container)).getByText('Kept although common')).toHaveAttribute(
+      'title',
+      expect.stringContaining('covers at least half of a known CNV region'),
+    );
+    kept.unmount();
+    const rare = renderCards({ variants: [loss] });
+    expect(within(theCard(rare.container)).queryByText('Kept although common')).toBeNull();
+  });
+
   it('says nothing of known regions where it matches none, and says so where none could be matched', () => {
     const none = renderCards({ variants: [{ ...variant, copy_change: 'loss', known_cnv_regions: [] }] });
     expect(within(theCard(none.container)).queryByText(/Known CNV region/)).toBeNull();

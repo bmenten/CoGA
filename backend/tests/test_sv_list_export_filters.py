@@ -54,7 +54,15 @@ from backend.app.services.family_variant_filters import StructuralVariantQueryFi
 from backend.app.services.structural_variant_review_pg import list_matching_structural_variant_review_ids
 from backend.app.schemas.variants import SvGeneLocationKind
 from backend.app.services.sv_gene_location import SvGeneLocation
-from backend.tests._sv_fakes import annotation_columns_keep, count_embryos_of, place_svs_in_genes, serve_record_annotations
+from backend.app.services.structural_variant_sql_filters import NO_RARITY_KEYS, SvRarityKeys
+from backend.app.services.sv_known_cnv_regions import KnownCnvRegion
+from backend.tests._sv_fakes import (
+    above_population_af,
+    annotation_columns_keep,
+    count_embryos_of,
+    place_svs_in_genes,
+    serve_record_annotations,
+)
 from backend.tests._family_variant_patching import patch_family_variant_name
 
 _LIST_ROUTE = "/{family_id}/structural-variants"
@@ -95,6 +103,7 @@ _FILTERS = {
     "max_population_af": "number",
     "min_pli": "number",
     "max_other_families": "integer",
+    "keep_known_cnvs": "boolean",
     "classification": "array",
     "review_tag": "array",
     "exclude_review_tag": "array",
@@ -275,6 +284,7 @@ _EVERY_FILTER: list[tuple[str, str]] = [
     ("max_population_af", "0.02"),
     ("min_pli", "0.9"),
     ("max_other_families", "2"),
+    ("keep_known_cnvs", "true"),
     ("classification", "pathogenic"),
     ("classification", "likely pathogenic"),
     ("review_tag", "report"),
@@ -311,6 +321,7 @@ _EVERY_FILTER_READ = StructuralVariantQueryFilters(
     max_population_af=0.02,
     min_pli=0.9,
     max_other_families=2,
+    keep_known_cnvs=True,
     review_classifications=["pathogenic", "likely pathogenic"],
     review_tags=["report", "follow-up"],
     exclude_review_tags=["artefact", "benign-polymorphism"],
@@ -474,6 +485,13 @@ _REVIEWS: dict[str, tuple[str, tuple[str, ...], str]] = {
 _GENES = {"GENEA": PanelFilterConstraints(genes=("GENEA",), regions=(Region("1", 9_000, 35_000),))}
 # How many other families carry each SV, which the in-house recurrence filter reads (none: 0).
 _OTHER_FAMILIES = {"sv-del-a": 4, "sv-dup-c": 2, "sv-bnd-e": 1}
+# The assembly's known CNV regions, and the SV that is one's gain over at least half of it.
+_KNOWN_REGIONS = [
+    KnownCnvRegion(
+        id="region-1", label="REGION", chr="1", start=30_000, end=36_000, cytoband=None, recurrent=True, hi_score=None, ts_score=None
+    )
+]
+_KNOWN_CNV = "sv-dup-c"
 # Where each SV lies against the assembly's transcripts, which the exon filter reads (none: intergenic).
 _GENE_LOCATIONS: dict[str, SvGeneLocationKind] = {
     "sv-del-a": "exonic",
@@ -508,6 +526,7 @@ _CASES: dict[str, list[tuple[str, str]]] = {
     "max_population_af": [("max_population_af", "0.01")],
     "min_pli": [("min_pli", "0.9")],
     "max_other_families": [("max_other_families", "1")],
+    "keep_known_cnvs": [("keep_known_cnvs", "true"), ("max_other_families", "0"), ("max_population_af", "0.01")],
     "classification": [("classification", "pathogenic")],
     "review_tag": [("review_tag", "report")],
     "exclude_review_tag": [("exclude_review_tag", "artefact")],
@@ -530,11 +549,11 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
         limit: int | None = None,
         offset: int = 0,
         gene: PanelFilterConstraints | None = None,
-        recurrent_keys: Any = (),
+        rarity: SvRarityKeys = NO_RARITY_KEYS,
         **_kwargs: Any,
     ) -> list[StructuralVariantRecord]:
-        # ClickHouse narrows by what its SQL reads: here by the search's own rule, and by the
-        # SVs the search's recurrence leaves out.
+        # ClickHouse narrows by what its SQL reads: here by the search's own rule, and by its
+        # rarity filters, above which the known CNVs it read stay.
         pedigree = _family_pedigree(context)
         gene_match = _StructuralPanelMatch(gene) if gene is not None else None
         rows = [
@@ -542,13 +561,18 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
             for record in _CALLSET
             if _structural_record_matches(record, filters, [], pedigree=pedigree, gene=gene_match)
             and annotation_columns_keep(record, filters)
-            and record.variant_key not in recurrent_keys
+            and (
+                record.variant_key in rarity.known_cnvs
+                or not (above_population_af(record, filters) or record.variant_key in rarity.recurrent)
+            )
         ]
         rows = rows[offset:]
         return rows if limit is None else rows[:limit]
 
-    async def summary(context: Any, filters: StructuralVariantQueryFilters, recurrent_keys: Any = ()) -> tuple[int, dict]:
-        rows = await fetch_rows(context, filters, recurrent_keys=recurrent_keys)
+    async def summary(
+        context: Any, filters: StructuralVariantQueryFilters, rarity: SvRarityKeys = NO_RARITY_KEYS
+    ) -> tuple[int, dict]:
+        rows = await fetch_rows(context, filters, rarity=rarity)
         counts: dict[str, dict[str, int]] = {}
         for row in rows:
             by_source = counts.setdefault(row.sv_type, {})
@@ -599,6 +623,12 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
             _key(variant_id) for variant_id, count in _OTHER_FAMILIES.items() if most is not None and count > most
         )
 
+    async def known_regions(*_args: Any, **_kwargs: Any) -> list[KnownCnvRegion]:
+        return _KNOWN_REGIONS
+
+    async def known_cnv_keys(*_args: Any, **_kwargs: Any) -> frozenset[int]:
+        return frozenset({_key(_KNOWN_CNV)})
+
     async def no_phenotypes(*_args: Any, **_kwargs: Any) -> tuple[list[str], dict[str, str]]:
         return [], {}
 
@@ -621,6 +651,8 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
             for record in _CALLSET
         },
     )
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", known_regions)
+    patch_family_variant_name(monkeypatch, "_common_known_cnv_keys", known_cnv_keys)
 
     def _run(query: list[tuple[str, str]]) -> tuple[_Shown, _Shown]:
         listed = routes.get(_LIST, params=[("page_size", "100"), *query])
@@ -652,6 +684,26 @@ def test_the_list_and_its_csv_hold_the_same_svs_for_each_filter(search, name: st
     assert exported == shown
     # The filter decides: it keeps some of the family's SVs and drops others.
     assert 0 < len(shown) < len(_CALLSET), shown
+
+
+def test_the_known_cnv_switch_keeps_a_known_cnv_the_rarity_filters_leave_out(search) -> None:
+    rare = [("max_other_families", "0"), ("max_population_af", "0.01")]
+    without, _ = search(rare)
+    kept, _ = search([*rare, ("keep_known_cnvs", "true")])
+    # Two other families carry it; the switch adds it alone, and does nothing without a rarity filter.
+    assert [row for row in kept if row not in without] == [("1", 30_000, 34_000, "DUP", "sniffles")]
+    assert search([("keep_known_cnvs", "true")]) == search([])
+
+
+def test_the_list_and_the_csv_say_which_sv_was_kept_as_a_known_cnv(search, routes: TestClient) -> None:
+    query = [("max_other_families", "0"), ("keep_known_cnvs", "true")]
+    listed = routes.get(_LIST, params=query).json()
+    assert {variant["id"] for variant in listed["variants"] if variant["kept_as_known_cnv"]} == {_KNOWN_CNV}
+    assert listed["known_cnvs_unavailable"] is False
+    rows = list(csv.DictReader(io.StringIO(routes.get(_EXPORT, params=query).text)))
+    assert [(row["Start"], row["Known CNV regions"]) for row in rows if row["Kept as known CNV"] == "yes"] == [
+        ("30000", "REGION (66%)")
+    ]
 
 
 def test_the_ranked_list_and_its_ranked_csv_hold_the_same_svs_in_the_same_order(search) -> None:

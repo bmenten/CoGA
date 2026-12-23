@@ -94,6 +94,18 @@ const renderTable = (props: Partial<React.ComponentProps<typeof StructuralVarian
 
 const row = () => screen.getAllByRole('row')[1];
 
+describe('the "In CoGA" column', () => {
+  it('says which common SV the search kept as a known CNV', () => {
+    renderTable({ variants: [sv({ kept_as_known_cnv: true, sv_recurrence: { other_families: 9, other_samples: 9 } })] });
+    expect(within(row()).getByText('Kept: known CNV').closest('td')).toHaveTextContent('9 families · 9 samples');
+  });
+
+  it('says nothing for an SV that is rare enough', () => {
+    renderTable();
+    expect(within(row()).queryByText('Kept: known CNV')).toBeNull();
+  });
+});
+
 describe('formatStructuralLength', () => {
   it.each([
     [150, '150 bp'],

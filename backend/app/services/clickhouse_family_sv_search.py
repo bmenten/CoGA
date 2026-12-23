@@ -27,6 +27,8 @@ from .structural_variant_record_matching import (
     _structural_record_matches,
 )
 from .structural_variant_sql_filters import (
+    NO_RARITY_KEYS,
+    SvRarityKeys,
     _structural_row_details,
     _structural_variant_filter_clauses,
     _structural_variant_scope_clauses,
@@ -54,16 +56,16 @@ async def _fetch_structural_variant_rows(
     include_variant_ids: Collection[str] | None = None,
     exclude_variant_ids: Collection[str] = (),
     panel: PanelFilterConstraints | None = None,
-    recurrent_keys: Collection[int] = (),
+    rarity: SvRarityKeys = NO_RARITY_KEYS,
 ) -> list[StructuralVariantRecord]:
     """The family view of its SVs: the visible projects and samples, grouped per SV, in the
     order of the search's sort (``structural_variant_order_by``: by position without one).
 
     ``gene`` (the gene filter, ``_fetch_structural_gene_filter``) and ``panel`` (a gene
     panel) are each applied by the panel rule (``_structural_panel_filter_condition``): the
-    SVs whose annotation names one of its genes or that overlap one of its regions. The SVs
-    ``recurrent_keys`` names (``_recurrent_structural_variant_keys``) are left out, and the
-    annotation filters apply to the columns the writer fills (``sv_annotation_info``).
+    SVs whose annotation names one of its genes or that overlap one of its regions. ``rarity``
+    holds the keys the rarity filters read before (``SvRarityKeys``), and the annotation filters
+    apply to the columns the writer fills (``sv_annotation_info``).
 
     The records hold no annotation: a reader that shows it reads the (multi-KB-per-variant)
     annotation JSON of the records it shows alone (``_with_structural_annotations``), and
@@ -92,7 +94,7 @@ async def _fetch_structural_variant_rows(
     where_clauses = [
         *scope_clauses,
         *_structural_variant_filter_clauses(
-            context, filters, gene, panel, recurrent_keys=recurrent_keys, params=params
+            context, filters, gene, panel, rarity=rarity, params=params
         ),
     ]
     detail_columns = ["remoteChrom", "remoteStart", "svLen", "filters"]
@@ -137,14 +139,14 @@ async def _structural_candidates(
     selected_samples: Sequence[str],
     pedigree: FamilyPedigree,
     track_mode: bool = False,
-    recurrent_keys: Collection[int] = (),
+    rarity: SvRarityKeys = NO_RARITY_KEYS,
 ) -> _StructuralCandidates | None:
     """The family's SVs ``filters`` keeps, for the ranked and the unranked search alike; None
     when none can: an empty gene panel, a gene filter the reference knows no gene of, a review
     selection no review meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
 
     The read is narrowed in SQL by the gene filter, the panel, the review selection, the
-    in-house recurrence and the annotation filters, and capped only after them: capping first
+    rarity filters and the annotation filters, and capped only after them: capping first
     would decide which rows a filter may see, so a gene-filtered search would return nothing
     whenever that gene's SV fell outside the first rows, which reads as "no such SV" rather than
     "only part of the callset was read". The report's list of reported SVs is such a review
@@ -194,7 +196,7 @@ async def _structural_candidates(
         # A track draws one sample: the cap should count that sample's SVs.
         call_sample_names=selected_samples if track_mode and filters.selected_samples else (),
         panel=panel,
-        recurrent_keys=recurrent_keys,
+        rarity=rarity,
     )
     gene_match = _StructuralPanelMatch(gene) if gene is not None else None
     panel_match = _StructuralPanelMatch(panel) if panel is not None else None
@@ -224,7 +226,7 @@ async def _prioritized_structural_variants_page(
     page_size: int,
     selected_samples: Sequence[str],
     rank_by: RankBy = RANK_BY_COMBINED_SCORE,
-    recurrent_keys: Collection[int] = (),
+    rarity: SvRarityKeys = NO_RARITY_KEYS,
 ) -> VariantPage:
     """Phenotype-aware ranking of structural variants (Exomiser-style).
 
@@ -244,7 +246,7 @@ async def _prioritized_structural_variants_page(
         filters=filters,
         selected_samples=selected_samples,
         pedigree=pedigree,
-        recurrent_keys=recurrent_keys,
+        rarity=rarity,
     )
     if candidates is None:
         return VariantPage(total=0, variants=[], summary={})
@@ -376,6 +378,7 @@ async def _prioritized_structural_variants_page(
         records=[record for record, _priority in page_items],
         selected_samples=selected_samples,
         pedigree=pedigree,
+        rarity=rarity,
     )
     for variant, (_record, priority) in zip(variants, page_items, strict=True):
         variant.priority = priority

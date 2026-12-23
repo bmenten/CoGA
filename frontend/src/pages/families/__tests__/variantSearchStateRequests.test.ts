@@ -442,6 +442,7 @@ const EVERY_SV_FILTER: StructuralFilterState = {
   max_population_af: '0.02',
   min_pli: '0.9',
   max_other_families: '3',
+  keep_known_cnvs: 'true',
   classification: 'Pathogenic,VUS',
   review_tags: 'candidate',
   exclude_review_tags: 'artefact',

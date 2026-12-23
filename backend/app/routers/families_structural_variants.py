@@ -98,6 +98,7 @@ async def _family_structural_variant_filters(
     max_population_af: FiniteThreshold = None,
     min_pli: FiniteThreshold = None,
     max_other_families: int | None = Query(default=None, ge=0),
+    keep_known_cnvs: bool = False,
     classifications: List[str] = Query(default_factory=list, alias="classification"),
     review_tags: List[str] = Query(default_factory=list, alias="review_tag"),
     exclude_review_tags: List[str] = Query(default_factory=list, alias="exclude_review_tag"),
@@ -138,6 +139,7 @@ async def _family_structural_variant_filters(
         max_population_af=max_population_af,
         min_pli=min_pli,
         max_other_families=max_other_families,
+        keep_known_cnvs=keep_known_cnvs,
         review_classifications=classifications,
         review_tags=review_tags,
         exclude_review_tags=exclude_review_tags,
@@ -236,6 +238,10 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
     # How many other families in CoGA, and how many of their samples, carry the SV.
     ("other_families", "Other families (CoGA)"),
     ("other_samples", "Other samples (CoGA)"),
+    # The known CNV regions its loss or gain matches, each with the share of it the SV covers,
+    # then whether the search kept it as one although too common for its rarity filters.
+    ("known_cnv_regions", "Known CNV regions"),
+    ("kept_as_known_cnv", "Kept as known CNV"),
     # The class the review shows, then its classification text as written.
     ("classification", "Classification"),
     ("classification_text", "Classification text"),
@@ -245,9 +251,9 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
 
 
 def _family_sv_export_cell(variant: VariantOut, field: str) -> str:
-    """The SV-only columns, read from ``annotation_extra``, ``gene_location`` and
-    ``sv_recurrence``; every other column as in the small-variant export (priority, review,
-    genotypes, plain attributes)."""
+    """The SV-only columns, read from ``annotation_extra``, ``gene_location``,
+    ``sv_recurrence`` and ``known_cnv_regions``; every other column as in the small-variant
+    export (priority, review, genotypes, plain attributes)."""
     location = variant.gene_location
     if field == "gene_location":
         return location.location if location else ""
@@ -258,6 +264,12 @@ def _family_sv_export_cell(variant: VariantOut, field: str) -> str:
         return "" if recurrence is None else str(recurrence.other_families)
     if field == "other_samples":
         return "" if recurrence is None else str(recurrence.other_samples)
+    if field == "known_cnv_regions":
+        # The share rounded down, as the card writes it: just under half never reads as half.
+        regions = variant.known_cnv_regions or []
+        return "; ".join(f"{region.label} ({int(region.covered * 100)}%)" for region in regions)
+    if field == "kept_as_known_cnv":
+        return "yes" if variant.kept_as_known_cnv else ""
     extra = variant.annotation_extra or {}
     if field in {"cytoband", "inheritance", "control_af", "population_af"}:
         value = extra.get(field)

@@ -90,6 +90,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   transcripts: [],
   filter_transcript: null,
   kept_by_spliceai: false,
+  kept_as_known_cnv: false,
   genotypes: [],
   hemizygous_in_males: false,
   copy_change: null,

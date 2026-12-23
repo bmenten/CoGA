@@ -74,6 +74,7 @@ _COLUMNS = [
     "Region flags",
     "Other families (CoGA)",
     "Other samples (CoGA)",
+    "Known CNV regions", "Kept as known CNV",
     "Classification",
     "Classification text",
     "Tags",
@@ -218,7 +219,7 @@ def export(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[list[str]]]:
         rows = records[offset:]
         return rows if limit is None else rows[:limit]
 
-    async def summary(_context, _filters, _recurrent_keys=()) -> tuple[int, dict]:
+    async def summary(_context, _filters, _rarity=None) -> tuple[int, dict]:
         return len(records), {}
 
     async def family_context(_session, *, family_identifier, user, project_id=None, analysis=None, variant_kind=None):

@@ -397,6 +397,14 @@ const FamilyStructuralVariantsPage: React.FC = () => {
         />
       ) : null}
 
+      {data?.known_cnvs_unavailable ? (
+        <p className="status-note status-note--warning" role="alert">
+          The known CNV syndromes could not be kept: CoGA holds no known CNV regions for this
+          assembly. One above the maximum population AF or number of other families is left out,
+          as any common SV is.
+        </p>
+      ) : null}
+
       <div className="variant-results-region">
         {/* A new search covers the previous results; the same search run again does not. */}
         {isFetching && isPlaceholderData ? (

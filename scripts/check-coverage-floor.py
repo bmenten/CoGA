@@ -369,6 +369,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/clickhouse_family_small_prioritized.py": 90.0,
     "backend/app/services/clickhouse_family_small_reads.py": 90.0,
     "backend/app/services/clickhouse_family_sv_annotations.py": 90.0,
+    "backend/app/services/clickhouse_family_sv_rarity.py": 95.0,
     "backend/app/services/clickhouse_family_sv_search.py": 90.0,
     "backend/app/services/clickhouse_family_variants.py": 90.0,  # (93.9 before the split, 2026-11-03)
     "backend/app/services/clickhouse_variant_storage.py": 96.0,  # (99.2, 2026-11-03)
