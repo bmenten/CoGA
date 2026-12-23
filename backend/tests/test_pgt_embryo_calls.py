@@ -270,17 +270,20 @@ def test_the_sides_a_member_is_read_on_for_the_disease_haplotype(
 def test_an_affected_daughter_beside_an_affected_son_is_read_on_the_side_a_call_rests_on(
     mode: disease.Mode, her_paternal: str, expected: dict[str, list[str]]
 ) -> None:
+    # The mother's sister, who is no child of the couple's, has no phasing QC to check: she is not listed.
     couple = ["FATHER", "MOTHER"]
     members = _placed([
-        {"sample_id": "FATHER", "sex": "male", "parent_side": "paternal"},
+        {"sample_id": "FATHER", "clinical_status": "unaffected", "sex": "male", "parent_side": "paternal"},
         {"sample_id": "MOTHER", "sex": "female", "parent_side": "maternal"},
+        {"sample_id": "SISTER", "clinical_status": "affected", "sex": "female", "mothers_family": True},
         {"sample_id": "BROTHER", "clinical_status": "affected", "sex": "male"},
         {"sample_id": "SON", "clinical_status": "affected", "sex": "male", "parents": couple},
         {"sample_id": "DAUGHTER", "clinical_status": "affected", "sex": "female", "parents": couple},
     ])
     # A man's X lies in the second lane; the father's brother has the father's.
     shown = {
-        "BROTHER": ("?", "0", "paternal"), "SON": ("?", "1", "maternal"), "DAUGHTER": (her_paternal, "1", "maternal")
+        "BROTHER": ("?", "0", "paternal"), "SON": ("?", "1", "maternal"), "DAUGHTER": (her_paternal, "1", "maternal"),
+        "SISTER": ("?", "1", "maternal"),
     }
     segments = segment_map([
         {"sample": sample, "segments": [

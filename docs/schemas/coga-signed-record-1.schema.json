@@ -1381,7 +1381,7 @@
       "type": "object"
     },
     "PgtGatedMemberOut": {
-      "description": "A member the indication's disease haplotype is read from, or an affected daughter whose X clears the\nmother's other one, whose markers at the ROI fail a QC gate the embryos are held to, on a side the member\nis read on (``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is\nread from it may be wrong.",
+      "description": "A member the indication's disease haplotype is read from, or whose X clears the mother's other one\n(a relative who is not a carrier, or a child with the disease who shows the disease haplotype), whose\nmarkers at the ROI fail a QC gate the embryos are held to, on a side the member is read on\n(``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is read from\nit may be wrong.",
       "properties": {
         "sample": {
           "title": "Sample",

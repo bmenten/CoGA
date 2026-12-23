@@ -184,7 +184,7 @@ describe('embryoClassificationsAt', () => {
       );
     }
     expect(reason([x('paternal'), x('maternal')], ['maternal'], affected)).toMatch(
-      /^This embryo has the mother's other haplotype at the ROI, and she is recorded as affected/,
+      /^This embryo has the mother's other haplotype at the ROI, and she is recorded as affected.* What may settle it: that a relative with this haplotype is not a carrier\.$/,
     );
     for (const fathers of [[affected], [carrier], [clear, affected]]) {
       expect(reason([x('maternal')], ['paternal'], ...fathers)).toMatch(
@@ -247,7 +247,7 @@ describe('embryoClassificationsAt', () => {
 
     it("says what may settle the mother's other X", () => {
       expect(reason('maternal', [father, carrier, son, daughter(['MOTHER'])], { resolved: 'maternal' })).toBe(
-        "This embryo has the mother's other haplotype at the ROI. It may carry the disease too, as an affected female may be ill through either of her X's, so no call can be made. What may settle it, where it is missing: the phased genotypes of each affected relative, both parents of each affected daughter and their statuses, or that the mother is unaffected or not a carrier.",
+        "This embryo has the mother's other haplotype at the ROI. It may carry the disease too, as an affected female or a carrier may have the disease on either of her X's, so no call can be made. What may settle it, where it is missing: the phased genotypes of each affected relative, both parents of each affected female or carrier and their statuses, that the mother is unaffected or not a carrier, or that a relative with this haplotype is not a carrier.",
       );
     });
 
