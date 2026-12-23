@@ -45,6 +45,24 @@
           "title": "Family Id",
           "type": "string"
         },
+        "purpose": {
+          "anyOf": [
+            {
+              "enum": [
+                "patient",
+                "control",
+                "eqa",
+                "training"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purpose"
+        },
         "indications": {
           "items": {
             "$ref": "#/$defs/PackageIndication"

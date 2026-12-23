@@ -1178,12 +1178,13 @@ export interface FamilyCatalogAnalysisOut {
 }
 
 /**
- * What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each status,
- * assignee and reviewer set on at least one family the caller can see, and each analysis type
+ * What the family catalogue can be narrowed to (``GET /family-catalog/filters``): each purpose,
+ * status, assignee and reviewer of at least one family the caller can see, and each analysis type
  * one of them holds, so every choice lists a family. Statuses in their catalogue order, people
  * by name.
  */
 export interface FamilyCatalogFiltersOut {
+  purposes: ("patient" | "control" | "eqa" | "training")[];
   statuses: FamilyStatusRef[];
   assigned_to: UserRefOut[];
   reviewed_by: UserRefOut[];
@@ -1209,6 +1210,7 @@ export interface FamilyCatalogPageOut {
 export interface FamilyCatalogRowOut {
   family_id: string;
   created_at: string;
+  purpose: "patient" | "control" | "eqa" | "training";
   status: FamilyStatusRef | null;
   assigned_to: UserRefOut | null;
   reviewed_by: UserRefOut | null;
@@ -1474,15 +1476,17 @@ export interface FamilyMemberUpdateOut {
 }
 
 /**
- * Partial update of a family's case: its status, assignee and reviewer.
+ * Partial update of a family's case: its purpose, status, assignee and reviewer.
  *
  * Only the fields actually present in the request body are applied (tracked
- * via ``model_fields_set``); a field sent explicitly as ``null`` clears it.
+ * via ``model_fields_set``); a field sent explicitly as ``null`` clears it, the purpose aside,
+ * which every family has.
  * ``case_version``: the version of the case the change was made from
  * (``FamilyOut.case_version``); a save made from another is refused, so that it never
  * replaces what another save changed since.
  */
 export interface FamilyMetadataUpdate {
+  purpose?: "patient" | "control" | "eqa" | "training" | null;
   status_key?: string | null;
   assigned_to?: string | null;
   reviewed_by?: string | null;
@@ -1512,6 +1516,7 @@ export interface FamilyOut {
   pedigree: string | null;
   indications: FamilyIndicationOut[];
   projects: string[];
+  purpose: "patient" | "control" | "eqa" | "training";
   status: FamilyStatusRef | null;
   assigned_to: UserRefOut | null;
   reviewed_by: UserRefOut | null;
@@ -1522,8 +1527,8 @@ export interface FamilyOut {
   /** The version of ``indications`` an indication save names (``FamilyIndicationsUpdate``). */
   indications_version: string;
   /**
-   * The version of the case (``status``, ``assigned_to``, ``reviewed_by``) a save of one of
-   * them names (``FamilyMetadataUpdate``).
+   * The version of the case (``purpose``, ``status``, ``assigned_to``, ``reviewed_by``) a
+   * save of one of them names (``FamilyMetadataUpdate``).
    */
   case_version: string;
 }
@@ -5071,6 +5076,7 @@ export interface ReportSignoutSummary {
 export interface ReportSnapshot {
   record_statement: string;
   family_id: string;
+  family_purpose: "patient" | "control" | "eqa" | "training";
   analysis_type: string | null;
   assembly: string | null;
   modules: SnapshotModule[];

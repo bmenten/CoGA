@@ -140,6 +140,7 @@ const FamilyIgvPage: React.FC = () => {
         </div>
         <FamilyPageBanners
           metadata={data.metadata}
+          purpose={data.purpose}
           packageSourceChanges={data.package_source_changes}
           assemblyScope={{ name: assemblyName, validated: assemblyValidated }}
         />

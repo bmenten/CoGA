@@ -530,6 +530,7 @@ _PGT = {
 SNAPSHOT_BODY: dict[str, Any] = {
     "record_statement": STATEMENT,
     "family_id": "FAM001",
+    "family_purpose": "patient",
     "analysis_type": "monogenic_nipt:ZW1",
     "assembly": "GRCh38",
     "modules": [
@@ -1470,6 +1471,11 @@ def built(type_: Any, value: Any) -> Any:
     section's model, a list of entries, a ``RecordSections`` or a ``FindingReviews``), so a fake
     of a builder returns what the builder returns."""
     return TypeAdapter(type_).validate_python(value)
+
+
+async def a_patients_family(_session: Any, _family_uuid: str) -> str:
+    """The purpose of the family a sign-out reads, for a session that answers no query."""
+    return "patient"
 
 
 def json_of(value: Any) -> Any:

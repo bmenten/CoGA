@@ -16,6 +16,7 @@ export function catalogFamily(
   return {
     family_id: familyId,
     created_at: '2026-01-01T00:00:00Z',
+    purpose: 'patient',
     status: null,
     assigned_to: null,
     reviewed_by: null,
@@ -71,6 +72,7 @@ export function answerFamilyCatalog(
   const term = (params.get('search') ?? '').toLowerCase();
   const projectId = params.get('project_id');
   const unassigned = params.get('unassigned') === 'true';
+  const purpose = params.get('purpose');
   const status = params.get('status');
   const assignedTo = params.get('assigned_to');
   const reviewedBy = params.get('reviewed_by');
@@ -98,6 +100,7 @@ export function answerFamilyCatalog(
       (family) =>
         (!projectId || family.project_ids.includes(projectId)) &&
         (!unassigned || family.project_ids.length === 0) &&
+        (!purpose || family.purpose === purpose) &&
         (!status || family.status?.key === status) &&
         (!assignedTo || assigned(family)) &&
         (!reviewedBy || family.reviewed_by?.id === reviewedBy) &&
@@ -127,8 +130,8 @@ export function answerFamilyCatalog(
 }
 
 /**
- * The answer `GET /family-catalog/filters` gives over `families`: each status, assignee and
- * reviewer set on one of them and each analysis type, once. Null for any other URL.
+ * The answer `GET /family-catalog/filters` gives over `families`: each purpose, status, assignee
+ * and reviewer of one of them and each analysis type, once. Null for any other URL.
  */
 export function answerFamilyCatalogFilters(
   url: string,
@@ -139,6 +142,7 @@ export function answerFamilyCatalogFilters(
     ...new Map(values.filter((value): value is T => value != null).map((value) => [key(value), value])).values(),
   ];
   return {
+    purposes: unique(families.map((family) => family.purpose), (purpose) => purpose),
     statuses: unique(families.map((family) => family.status), (status) => status.key),
     assigned_to: unique(families.map((family) => family.assigned_to), (user) => user.id),
     reviewed_by: unique(families.map((family) => family.reviewed_by), (user) => user.id),

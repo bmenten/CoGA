@@ -32,7 +32,7 @@ from typing import Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from ..services.sample_tissue import Tissue
-from .families import ClinicalStatus, MemberRole, MemberSex
+from .families import ClinicalStatus, FamilyPurpose, MemberRole, MemberSex
 from .pgt import PgtAnalysisOut
 from .reviews import AcmgClassificationPayload, CnvAcmgClassificationPayload
 from .signed_record_findings import (
@@ -712,6 +712,8 @@ class ReportSnapshotBody(SnapshotModel):
 
     record_statement: str
     family_id: str
+    # What the family was in CoGA for: a record of a control, an EQA case or training is no patient's.
+    family_purpose: FamilyPurpose
     # The analysis the record closes; null for a family that holds none (its record covers it
     # whole).
     analysis_type: Optional[str]

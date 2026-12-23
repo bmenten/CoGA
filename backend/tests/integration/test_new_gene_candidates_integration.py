@@ -126,6 +126,9 @@ def test_a_project_lists_the_variants_in_genes_linked_since_each_sign_out() -> N
                 reported_variants=[reported_variant("1-800-G-A")],
             )
             await signed_family(s, project, f"LATER-{tag}", assembly=assembly, signed_at=_LATER)
+            # A signed EQA family is no patient to look at again.
+            eqa = await signed_family(s, project, f"EQA-{tag}", assembly=assembly, signed_at=_SIGNED)
+            await s.execute(text("UPDATE families SET purpose = 'eqa' WHERE id = CAST(:f AS uuid)"), {"f": eqa})
             uuids = {}
             for sample, role, sex, status in (
                 (proband, "proband", "male", "affected"),

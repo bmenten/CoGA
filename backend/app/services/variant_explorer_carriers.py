@@ -20,6 +20,7 @@ from .access_control import CurrentUser, has_superuser_rights, user_metadata_pro
 from .analysis_reviews import review_in_effect_sql
 from .clickhouse_variant_ids import _small_table_name, _xpos
 from .clinvar_coga import clinvar_coga_read
+from .family_purpose import COUNTED_FAMILY
 from .genotypes import HOM_ALT, classify_genotype
 from .review_pg_utils import _as_utc, review_class_filter, review_class_label, review_class_label_sql
 from .same_individual import person_of
@@ -143,7 +144,9 @@ async def list_explorer_samples(
             SELECT DISTINCT s.sample_id, LOWER(s.sample_id) AS sort_key
             FROM family_members fm
             JOIN samples s ON s.id = fm.sample_id
+            JOIN families f ON f.id = fm.family_id
             WHERE fm.active
+              AND {COUNTED_FAMILY}
               AND EXISTS (
                   SELECT 1 FROM family_projects fp
                   WHERE fp.family_id = fm.family_id AND fp.project_id IN :project_ids
@@ -196,7 +199,8 @@ async def resolve_scope(
 
 
 async def _shown_members(session: AsyncSession, project_ids: Sequence[str]) -> list[_ShownMember]:
-    """The active members of every family of ``project_ids``: the samples the family page
+    """The active members of every patient family of ``project_ids`` (``family_purpose``: the
+    Explorer counts the lab's patients, as every recurrence does): the samples the family page
     shows (``build_family_metadata_context`` reads a family's ``family_members`` that are
     active). A member taken out of the family (a structure edit's ``remove_members``) keeps
     its calls in the family's rows until its data is cleared; it is no longer one."""
@@ -204,7 +208,7 @@ async def _shown_members(session: AsyncSession, project_ids: Sequence[str]) -> l
         return []
     result = await session.execute(
         text(
-            """
+            f"""
             SELECT
                 fm.family_id::text AS family_uuid,
                 s.sample_id,
@@ -213,7 +217,9 @@ async def _shown_members(session: AsyncSession, project_ids: Sequence[str]) -> l
                 fm.clinical_status
             FROM family_members fm
             JOIN samples s ON s.id = fm.sample_id
+            JOIN families f ON f.id = fm.family_id
             WHERE fm.active
+              AND {COUNTED_FAMILY}
               AND EXISTS (
                   SELECT 1 FROM family_projects fp
                   WHERE fp.family_id = fm.family_id AND fp.project_id IN :project_ids
@@ -252,8 +258,8 @@ async def _variant_ids_matching_reviews(
     tags: Sequence[str],
     limit: int,
 ) -> tuple[list[str], bool]:
-    """variant_id strings tagged/classified in any accessible family, in a review of any of its
-    analyses (``analysis_reviews.review_in_effect_sql``), and whether more matched than
+    """variant_id strings tagged/classified in any accessible patient family, in a review of any of
+    its analyses (``analysis_reviews.review_in_effect_sql``), and whether more matched than
     ``limit``.
 
     At most ``limit`` ids, the first in variant_id order, so a capped list is the same
@@ -272,6 +278,7 @@ async def _variant_ids_matching_reviews(
         return [], False
 
     clauses = [
+        COUNTED_FAMILY,
         "r.variant_id IS NOT NULL",
         "r.variant_id <> ''",
         "fp.project_id IN :project_ids",
@@ -308,6 +315,7 @@ async def _variant_ids_matching_reviews(
         f"""
         SELECT DISTINCT r.variant_id
         FROM small_variant_reviews r
+        JOIN families f ON f.id = r.family_id
         JOIN family_projects fp ON fp.family_id = r.family_id
         WHERE {' AND '.join(clauses)}
         ORDER BY r.variant_id
@@ -382,12 +390,14 @@ async def _review_display_map(
             r.compound_het_tags,
             r.updated_at
         FROM small_variant_reviews r
+        JOIN families f ON f.id = r.family_id
         JOIN family_projects fp ON fp.family_id = r.family_id
-        WHERE fp.project_id IN :project_ids
+        WHERE {counted}
+          AND fp.project_id IN :project_ids
           AND r.variant_id = ANY(CAST(:variant_ids AS text[]))
           AND {in_effect}
         ORDER BY r.variant_id, r.updated_at DESC, r.family_id, r.analysis
-        """.format(in_effect=review_in_effect_sql("r", "small_variant_reviews"))
+        """.format(counted=COUNTED_FAMILY, in_effect=review_in_effect_sql("r", "small_variant_reviews"))
     ).bindparams(uuid_list_bindparam("project_ids"))
     result = await session.execute(
         query,

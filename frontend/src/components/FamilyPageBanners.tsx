@@ -1,9 +1,11 @@
 import React from 'react';
 import AssemblyScopeBanner from './AssemblyScopeBanner';
+import FamilyPurposeBanner from './FamilyPurposeBanner';
 import ImportIncompleteBanner from './ImportIncompleteBanner';
 import IntakeCorrectionsNotice from './IntakeCorrectionsNotice';
 import PackageSourceChangedBanner from './PackageSourceChangedBanner';
 import type { FamilyPackageSourceChangeOut } from '../lib/apiSchema.generated';
+import type { FamilyPurpose } from '../lib/familyPurpose';
 
 /** The family's reference assembly and whether it is inside the validated scope. */
 export interface FamilyAssemblyScope {
@@ -15,8 +17,8 @@ export interface FamilyAssemblyScope {
 }
 
 /**
- * The warnings every family page carries in its header: a reference assembly outside the
- * validated scope (or one that could not be loaded), a package import of the family that
+ * The warnings every family page carries in its header: a family that is no patient's, a reference
+ * assembly outside the validated scope (or one that could not be loaded), a package import of the family that
  * partly failed or has not finished, and each package folder the family came from that changed, or
  * went, after its import (the family record's `package_source_changes`: one per analysis it was
  * imported for, such as the monogenic and the conventional NIPT of each pregnancy). Each shows only when it
@@ -30,11 +32,14 @@ export interface FamilyAssemblyScope {
 const FamilyPageBanners: React.FC<{
   /** The family record's metadata, where an import records what it left incomplete. */
   metadata?: unknown;
+  /** The family record's `purpose`: what the family is in CoGA for. */
+  purpose?: FamilyPurpose;
   assemblyScope?: FamilyAssemblyScope;
   /** The family record's `package_source_changes`: each package folder that changed or went after import. */
   packageSourceChanges?: FamilyPackageSourceChangeOut[];
-}> = ({ metadata, assemblyScope, packageSourceChanges }) => (
+}> = ({ metadata, purpose, assemblyScope, packageSourceChanges }) => (
   <>
+    <FamilyPurposeBanner purpose={purpose} />
     <AssemblyScopeBanner
       assemblyName={assemblyScope?.name}
       assemblyValidated={assemblyScope?.validated}

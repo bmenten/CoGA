@@ -12,7 +12,14 @@ of them you can work on the case and move between analyses.
 - **Status**, **Assigned to** and **Reviewed by** track the case's workflow. An analyst of the family's
   project (role analyst or higher), a superuser or an administrator can change them; a viewer and a
   reader only see them.
-- Each save that changes one of the three is on the family's clinical audit trail, with who made it
+- **Purpose** says what the family is in CoGA for: *Patient*, *Control* (a reference or validation
+  sample), *EQA* (external quality assessment) or *Training*. Whoever changes the status can change it.
+  - Only patient families count where CoGA compares families: how often a variant or SV recurs, the
+    Variant Explorer, the classes given before, the NIPT artifact list's seeding and the lists of signed
+    analyses to look at again.
+  - The family's own analysis stays the same, whatever its purpose. A family that is no patient's says
+    so at the top of its pages and of its signed record.
+- Each save that changes one of the four is on the family's clinical audit trail, with who made it
   and the value before and after. If a colleague changed one of them after you opened the page, your change
   is not saved: the page says so and shows the current values. Check them, then make your change
   again if it still applies.

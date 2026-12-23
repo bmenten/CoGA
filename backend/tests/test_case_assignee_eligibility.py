@@ -121,7 +121,7 @@ class _Database:
         self.commits = 0
 
     def case(self) -> dict[str, str | None]:
-        """The case as a family's row reads it: the status and each person with their name."""
+        """The case as a family's row reads it: the purpose, the status and each person with their name."""
         people = {
             f"{field}_{column}": value
             for field in ("assigned_to", "reviewed_by")
@@ -131,13 +131,16 @@ class _Database:
             )
         }
         status = {"status_key": "solved", "status_label": "Solved"} if self.stored["status_id"] else {}
-        return {"status_key": None, "status_label": None, **status, **people}
+        return {"purpose": "patient", "status_key": None, "status_label": None, **status, **people}
 
     def update(self, **fields: Any) -> FamilyMetadataUpdate:
         """A save of ``fields`` made from the case as it is stored."""
         case = self.case()
         return FamilyMetadataUpdate(
-            case_version=case_version(case["status_key"], case["assigned_to_id"], case["reviewed_by_id"]), **fields
+            case_version=case_version(
+                case["purpose"], case["status_key"], case["assigned_to_id"], case["reviewed_by_id"]
+            ),
+            **fields,
         )
 
     async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> _Rows:

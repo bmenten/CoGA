@@ -6,6 +6,7 @@ import { raw, routePath } from '../../lib/routePath';
 import type { ApiFamilyRecord, ApiUserRef } from '../../lib/apiTypes';
 import type { FamilyMetadataUpdate, FamilyStatusOut } from '../../lib/apiSchema.generated';
 import QueryFailure from '../../components/QueryFailure';
+import { FAMILY_PURPOSE_LABELS, FAMILY_PURPOSES, type FamilyPurpose } from '../../lib/familyPurpose';
 import { formatUserRef } from '../../lib/users';
 import { NOT_ASSIGNABLE_HINT, NOT_ASSIGNABLE_MARK, READ_ONLY_HINT } from '../../lib/familyAccess';
 import { getErrorMessage, type ApiErrorLike } from '../../lib/errorMessage';
@@ -13,12 +14,15 @@ import { Link } from 'react-router';
 import type { FamilyDataPresence } from './familyDataPresence';
 import { familyQueryKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 
+const PURPOSE_HINT =
+  'Only a patient family counts in a recurrence and in the Variant Explorer; a control, an EQA or a training family does not.';
+
 /** The one field of the case a pick saves. */
 type CasePatch = Omit<FamilyMetadataUpdate, 'case_version'>;
 
 /**
- * The case's workflow fields, in the top card of every family page: the status, who it is assigned
- * to and who reviewed it, each saved as it is picked. A reader in the family's projects changes
+ * The case's fields, in the top card of every family page: what the family is in CoGA for, its
+ * status, who it is assigned to and who reviewed it, each saved as it is picked. A reader in the family's projects changes
  * nothing: the server refuses it, and the controls say so. A save names the version of the case
  * it was made from (`case_version`), and one made from a case a colleague has changed since is
  * refused: the pickers then show the case as it is, with the server's message.
@@ -35,6 +39,7 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
   // When a save ends, whatever its outcome, they show the record as it is read then.
   const [saving, setSaving] = useState<CasePatch | null>(null);
   const shown = {
+    purpose: family?.purpose,
     status_key: family?.status?.key,
     assigned_to: family?.assigned_to?.id,
     reviewed_by: family?.reviewed_by?.id,
@@ -124,6 +129,23 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
   return (
     <>
       <div className="family-workspace-meta-row">
+        <div className="family-workspace-meta-field">
+          <span className="stat-label">Purpose</span>
+          <select
+            className="family-workspace-select"
+            aria-label="Family purpose"
+            value={shown.purpose ?? 'patient'}
+            onChange={(event) => saveMetadata({ purpose: event.target.value as FamilyPurpose })}
+            disabled={locked || busy}
+            title={readOnly ? READ_ONLY_HINT : PURPOSE_HINT}
+          >
+            {FAMILY_PURPOSES.map((purpose) => (
+              <option key={purpose} value={purpose}>
+                {FAMILY_PURPOSE_LABELS[purpose]}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="family-workspace-meta-field">
           <span className="stat-label">Status</span>
           <select

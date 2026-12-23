@@ -13,6 +13,7 @@ export const FAMILY_CATALOG_PAGE_SIZE = 50;
 /** Each filter's parameter, the same in `GET /families` and in the dashboard's own address. */
 export const FAMILY_CATALOG_FILTER_PARAMS = {
   search: 'search',
+  purpose: 'purpose',
   status: 'status',
   assignedTo: 'assigned_to',
   reviewedBy: 'reviewed_by',
@@ -23,7 +24,7 @@ export const FAMILY_CATALOG_FILTER_PARAMS = {
 
 /**
  * What the catalogue is narrowed to: a search (part of a family ID, a sample ID or a project
- * name), a status (by key), an assignee (a user ID, `me` or `nobody`), a reviewer (a user ID), an
+ * name), a purpose, a status (by key), an assignee (a user ID, `me` or `nobody`), a reviewer (a user ID), an
  * analysis type, whether an analysis (of that type) is `signed` or `unsigned`, and the families
  * whose last import did not complete (`true`). Unset, a filter lets every family through.
  */
@@ -73,9 +74,9 @@ export function familyCatalogQuery(scope: FamilyCatalogScope, page: number, page
 }
 
 /**
- * What the catalogue's filters offer (`GET /family-catalog/filters`): each status, assignee and
- * reviewer set on a family the caller can see, and each analysis type one of them holds. Under `['families', …]`, so a family's changed
- * status or assignee refreshes it with the lists.
+ * What the catalogue's filters offer (`GET /family-catalog/filters`): each purpose, status,
+ * assignee and reviewer of a family the caller can see, and each analysis type one of them holds.
+ * Under `['families', …]`, so a family's changed status or assignee refreshes it with the lists.
  */
 export const familyCatalogFiltersQuery = queryOptions({
   queryKey: ['families', 'catalog-filters'],

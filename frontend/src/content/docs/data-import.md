@@ -876,7 +876,8 @@ Paraphase results are replaced.
   the region was not checked (`manifest_roi_not_checked`). A family that holds another analysis keeps
   its indications: a package gives them only to a family without a region, and one whose indication
   states another locus, inheritance model, donor, or member status or role, or an indication the family
-  does not hold, is refused before anything is written (`package_indication_conflict`). A donor an
+  does not hold, is refused before anything is written (`package_indication_conflict`); so is a package that
+  gives the family another purpose (`package_purpose_conflict`): change it on the family page first. A donor an
   indication it keeps states and the package does not is named in a warning (`manifest_clear_donor_kept`):
   check that it holds for this package's embryos. Otherwise an
   indication of the family beyond the package's is removed, with a warning the dry run gives ahead

@@ -47,6 +47,7 @@ def test_project_and_family_schemas_accept_uuid_identifiers() -> None:
         metadata={},
     )
     family = FamilyOut(
+        purpose="patient",
         id=family_id,
         family_id="FAM1",
         created_at=datetime.now(timezone.utc),

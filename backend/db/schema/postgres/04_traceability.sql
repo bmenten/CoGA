@@ -931,19 +931,20 @@ CREATE TRIGGER clinical_audit_events_record_change_insert AFTER INSERT ON clinic
 CREATE TRIGGER family_structure_versions_record_change_insert AFTER INSERT ON family_structure_versions REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 
 -- ---------------------------------------------------------------------------
--- cohort_membership_changes — the revision of every family's samples and members
+-- cohort_membership_changes — the revision of every family's samples, members and purpose
 -- ---------------------------------------------------------------------------
 -- What a monogenic NIPT record's recurrence counts read of the other families: the cfDNA samples
--- of every family (samples.metadata: their assays and capture panel), the active fathers of their
--- families (family_members) and the families that own those samples (nipt_artifact_pg). Every
--- insert, update and delete of samples or family_members, in any family, adds one row per
--- transaction here, by the statement-level triggers below, so no writer can leave it out. The
--- revision is the count of the rows (cohort_membership_revision, family_record_revision.py): every
--- transaction that changes a sample or a member adds one, which shows when it commits, whichever
--- commits first, and no row is ever removed, so the count never returns to an earlier value (a
--- digest of the other families' revisions could: a sample tagged nipt_cfdna and untagged again
--- leaves the cohort as it was). A statement that changes no row adds none. Not a traceability
--- record: a cache of results kept under it reads the revision before the rows it versions.
+-- of every patient family (samples.metadata: their assays and capture panel; families.purpose), the
+-- active fathers of their families (family_members) and the families that own those samples
+-- (nipt_artifact_pg). Every insert, update and delete of samples or family_members and every
+-- change of a purpose, in any family, adds one row per transaction here, by the triggers below, so
+-- no writer can leave it out. The revision is the count of the rows (cohort_membership_revision,
+-- family_record_revision.py): every transaction that changes one of them adds one, which shows when
+-- it commits, whichever commits first, and no row is ever removed, so the count never returns to an
+-- earlier value (a digest of the other families' revisions could: a sample tagged nipt_cfdna and
+-- untagged again leaves the cohort as it was). A statement that changes no row adds none. Not a
+-- traceability record: a cache of results kept under it reads the revision before the rows it
+-- versions.
 CREATE TABLE cohort_membership_changes (
     transaction_id bigint DEFAULT txid_current() NOT NULL,
     CONSTRAINT cohort_membership_changes_pkey PRIMARY KEY (transaction_id)
@@ -964,6 +965,18 @@ CREATE TRIGGER samples_cohort_change_delete AFTER DELETE ON samples REFERENCING 
 CREATE TRIGGER family_members_cohort_change_insert AFTER INSERT ON family_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION cohort_membership_changed();
 CREATE TRIGGER family_members_cohort_change_update AFTER UPDATE ON family_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION cohort_membership_changed();
 CREATE TRIGGER family_members_cohort_change_delete AFTER DELETE ON family_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION cohort_membership_changed();
+
+-- A family's purpose says whether its samples count at all. By row, on that column alone: the
+-- family row is written at every status, mark and import, which moves no other family's counts.
+CREATE FUNCTION family_purpose_changed() RETURNS trigger AS $$
+BEGIN
+    INSERT INTO cohort_membership_changes DEFAULT VALUES ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER families_cohort_change_purpose AFTER UPDATE OF purpose ON families
+    FOR EACH ROW WHEN (OLD.purpose IS DISTINCT FROM NEW.purpose) EXECUTE FUNCTION family_purpose_changed();
 
 -- ---------------------------------------------------------------------------
 -- reference_changes — the revision of the reference data a signed record reads

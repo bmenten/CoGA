@@ -355,7 +355,7 @@ def test_a_reviewer_who_became_a_reader_stays_until_changed(ran: dict[str, Any])
 
 def test_a_save_made_from_another_version_of_the_case_is_refused(ran: dict[str, Any]) -> None:
     conflict = {
-        "detail": "The status, assignee or reviewer of this family was changed after you opened it; "
+        "detail": "The purpose, status, assignee or reviewer of this family was changed after you opened it; "
         "your change was not saved. Check the current values and make the change again."
     }
     # The first of two saves made from the same case goes through; the second is refused and
@@ -391,12 +391,13 @@ def test_each_change_of_the_case_is_on_the_clinical_audit_trail(ran: dict[str, A
         (winner, f"Status none → {status}"),
     ]
     _actor, _summary, before, after = ran["case_events"][4]
-    people = {
+    unchanged = {
+        "purpose": {"key": "patient", "label": "Patient"},
         "assigned_to": {"id": users["ana"], "username": ana},
         "reviewed_by": {"id": users["carl"], "username": carl},
     }
-    assert before == {"status": {"key": "solved", "label": "Solved"}, **people}
-    assert after == {"status": {"key": ran["status_key"], "label": ran["status_label"]}, **people}
+    assert before == {"status": {"key": "solved", "label": "Solved"}, **unchanged}
+    assert after == {"status": {"key": ran["status_key"], "label": ran["status_label"]}, **unchanged}
     # The family's creation (its pedigree) and the six changes of its case, on one chain.
     assert ran["chain"] == (True, 7)
 

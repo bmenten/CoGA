@@ -551,7 +551,7 @@ event, with the actor and the variants, on a chain of its own
 
 Auto-seed (`auto_seed_nipt_artifacts` → `fetch_recurrent_artifact_candidates`) reads the calls of
 the samples tagged `assay: nipt_cfdna` whose monogenic NIPT panel resolves to the scope
-(`assay_cfdna_carrier_samples`), in every family and project. It reads the `entries` rows of the
+(`assay_cfdna_carrier_samples`), in every patient family and every project. It reads the `entries` rows of the
 families that own those samples alone (`sample_families`, `family_guid IN` that list): a sample ID
 is unique across families, and a family's rows hold calls of its own samples only.
 
@@ -614,8 +614,9 @@ Recurrent artefacts sit at a low allele fraction in many plasmas. Every listed v
 recurrence in the other cfDNA samples of the family's assay, every project's and those of a family
 linked to none (`nipt_service.NiptRecurrence`, served as `nipt.recurrence`): counts only, never
 which family. `count_cfdna_recurrence` (`clickhouse_family_cfdna.py`) reads them over
-`assay_cfdna_carrier_samples`, outside the family, by `recurrence_rules`, in the `entries` rows of
-the families that own those samples and the assay's fathers alone (`sample_families`), in the
+`assay_cfdna_carrier_samples`, the cfDNA samples of patient families (`families.purpose`: a
+control's, an EQA's or a training family's counts nowhere), outside the family, by
+`recurrence_rules`, in the `entries` rows of the families that own those samples and the assay's fathers alone (`sample_families`), in the
 partitions those rows are stored under (`sample_family_projects`: each family's projects, and
 `unassigned` for a family linked to none, as every writer stores them):
 

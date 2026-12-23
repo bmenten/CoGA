@@ -31,6 +31,7 @@ class _FakeSession:
 
 def _family() -> FamilyOut:
     return FamilyOut(
+        purpose="patient",
         id="11111111-1111-1111-1111-111111111111",
         family_id="FAM1",
         created_at=datetime.now(timezone.utc),

@@ -22,6 +22,7 @@ import VizLoadingOverlay from '../../components/visualizations/VizLoadingOverlay
 import QueryFailure from '../../components/QueryFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
 import type { CcnvTrackSummaryOut, FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
+import type { FamilyPurpose } from '../../lib/familyPurpose';
 import { formatResolvedReferenceLabel } from '../../lib/reference';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import type { GenomeTrackVisibility } from './GenomeOverviewSidebar';
@@ -83,6 +84,8 @@ interface GenomeOverviewWorkspaceProps {
   assemblyValidated?: boolean;
   /** The family record's metadata, where an import records what it left incomplete. */
   familyMetadata?: unknown;
+  /** The family record's `purpose` (FamilyPageBanners). */
+  familyPurpose?: FamilyPurpose;
   /** The family record's `package_source_changes` (FamilyPageBanners). */
   familyPackageSourceChanges?: FamilyPackageSourceChangeOut[];
   projectId?: string;
@@ -262,6 +265,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
   assembly,
   assemblyValidated,
   familyMetadata,
+  familyPurpose,
   familyPackageSourceChanges,
   projectId,
   trackAreaRef,
@@ -330,6 +334,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
         )}
         <FamilyPageBanners
           metadata={familyMetadata}
+          purpose={familyPurpose}
           packageSourceChanges={familyPackageSourceChanges}
           assemblyScope={{ name: assembly, validated: assemblyValidated }}
         />

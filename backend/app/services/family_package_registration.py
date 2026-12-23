@@ -33,6 +33,7 @@ from .family_metadata_context import (
     build_family_metadata_context,
 )
 from .family_project_variants import refuse_project_on_other_assembly
+from .family_purpose import PATIENT, purpose_conflict_message
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .hpo_service import PHENOTYPES_ROLLED_BACK, PhenotypeImport, record_phenotypes_deleted_with_family
 from .access_control import CurrentUser
@@ -180,6 +181,7 @@ async def _ensure_family_from_ped(
                 if import_mark is not None
                 else None
             ),
+            purpose=bundle.manifest.purpose or PATIENT,
             created_by=user.id,
             actor=audit_actor(user),
         )
@@ -216,6 +218,11 @@ async def _ensure_family_from_ped(
         shared = shared_with_another_analysis(existing.get("metadata"), bundle)
         if shared is not None:
             raise ImportRefused(shared)
+        purpose_conflict = purpose_conflict_message(
+            family_id, held=existing["purpose"], stated=bundle.manifest.purpose
+        )
+        if purpose_conflict is not None:
+            raise ImportRefused(purpose_conflict)
         indication_conflict = await indication_conflict_message(
             session, family_id=family_id, bundle=bundle, project_id=resolved_project_id
         )

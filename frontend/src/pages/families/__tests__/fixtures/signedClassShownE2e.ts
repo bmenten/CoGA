@@ -77,6 +77,7 @@ const SIGNED_SNAPSHOT = {
     version: "0.1.0-dev"
   },
   family_id: "FAM_TRIO",
+  family_purpose: "patient",
   paraphase: {
     genes: [
       {
@@ -1129,6 +1130,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     version: "0.1.0-dev"
   },
   family_id: "FAM_TRIO",
+  family_purpose: "patient",
   paraphase: {
     genes: [
       {

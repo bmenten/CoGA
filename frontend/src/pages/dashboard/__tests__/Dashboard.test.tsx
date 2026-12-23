@@ -326,6 +326,26 @@ describe('Dashboard', () => {
     expect(screen.queryByRole('region', { name: 'Matching families' })).not.toBeInTheDocument();
   });
 
+  it('marks a family that is no patient’s, and lists those of one purpose', async () => {
+    localStorage.setItem('role', 'viewer');
+    serve([catalogFamily('F1', ['S1'], ['p1']), catalogFamily('F2', ['S2'], ['p1'], { purpose: 'training' })]);
+    renderDashboard();
+    const purpose = await screen.findByRole('combobox', { name: /^purpose/i });
+    await within(purpose).findByRole('option', { name: 'Training' });
+    // The purposes offered are those a family has.
+    expect(within(purpose).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Any purpose',
+      'Patient',
+      'Training',
+    ]);
+
+    fireEvent.change(purpose, { target: { value: 'training' } });
+    const matches = await screen.findByRole('region', { name: 'Matching families' });
+    const row = (await within(matches).findByRole('link', { name: 'F2' })).closest('tr')!;
+    expect(row).toHaveTextContent('Training');
+    expect(within(matches).queryByRole('link', { name: 'F1' })).not.toBeInTheDocument();
+  });
+
   describe('worklists', () => {
     const signed = { analysis: 'long_read_wgs', signed_version: 2, signed_at: '2026-11-12T09:00:00Z' };
     const open = (analysis: string) => ({ analysis, signed_version: null, signed_at: null });

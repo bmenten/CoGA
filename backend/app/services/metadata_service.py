@@ -272,6 +272,7 @@ def _family_out_from_mapping(
             family_mapping["family_id"], members, relationships or [], family_mapping.get("pedigree")
         ),
         projects=[ApiId(project_id) for project_id in project_ids],
+        purpose=family_mapping["purpose"],
         status=family_status_ref_from_mapping(family_mapping),
         assigned_to=user_ref_from_mapping(family_mapping, "assigned_to_"),
         reviewed_by=user_ref_from_mapping(family_mapping, "reviewed_by_"),
@@ -328,6 +329,7 @@ async def _fetch_family_rows(
             ) AS indication_loci,
             f.created_at,
             f.metadata,
+            f.purpose,
             fs.key AS status_key,
             fs.label AS status_label,
             fs.color AS status_color,

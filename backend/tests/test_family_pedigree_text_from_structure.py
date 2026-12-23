@@ -50,7 +50,13 @@ def _parent(parent: str, role: str, child: str) -> FamilyRelationshipOut:
 
 
 def _served(stored: str | None, members: list[FamilyMemberOut], relationships: list[FamilyRelationshipOut]) -> str | None:
-    mapping = {"id": "family-uuid", "family_id": FAMILY, "created_at": datetime(2026, 10, 21, tzinfo=timezone.utc), "pedigree": stored}
+    mapping = {
+        "id": "family-uuid",
+        "family_id": FAMILY,
+        "purpose": "patient",
+        "created_at": datetime(2026, 10, 21, tzinfo=timezone.utc),
+        "pedigree": stored,
+    }
     return metadata_service._family_out_from_mapping(mapping, members, [], relationships).pedigree
 
 

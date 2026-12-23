@@ -525,6 +525,45 @@ def test_a_writer_takes_the_family_out_before_its_first_write(cohort: dict[str, 
     _compare(cohort, {})
 
 
+def test_a_family_that_is_no_patients_leaves_the_counts_until_it_is_one_again(cohort: dict[str, Any]) -> None:
+    # Family C becomes a control: it is pending until the summary is brought up to date, then the
+    # explorer counts what the patient families' rows count (the reference reads the members the
+    # explorer shows, which are theirs). A patient family again, it is back.
+    from sqlalchemy import text
+
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.variant_explorer_service import GlobalVariantFilters
+
+    async def _become(purpose: str) -> tuple[int, dict[str, tuple[int, int, int, int]]]:
+        async with get_postgres_sessionmaker()() as session:
+            await session.execute(
+                text("UPDATE families SET purpose = :p WHERE id = CAST(:f AS uuid)"),
+                {"p": purpose, "f": cohort["families"]["C"]},
+            )
+            await session.commit()
+            scope = _scope(cohort, "P1", "P2")
+            pending = (await _explorer(session, scope, GlobalVariantFilters()))["pending"]
+            await _up_to_date(cohort)
+            return pending, (await _explorer(session, scope, GlobalVariantFilters()))["rows"]
+
+    async def _run() -> list[Any]:
+        await _up_to_date(cohort)
+        async with get_postgres_sessionmaker()() as session:
+            before = (await _explorer(session, _scope(cohort, "P1", "P2"), GlobalVariantFilters()))["rows"]
+        return [before, await _become("control")]
+
+    try:
+        before, (pending, as_control) = run_closing_stores(_run)
+        assert pending == 1
+        # C alone carries the variant two callsets hold.
+        assert _SPLIT in before and _SPLIT not in as_control
+        for filters in ({}, {"include_imputed": True}):
+            _compare(cohort, filters)
+    finally:
+        pending, after = run_closing_stores(lambda: _become("patient"))
+    assert (pending, after) == (1, before)
+
+
 def test_the_views_sum_what_the_variant_view_counts(cohort: dict[str, Any]) -> None:
     # The gene view's row of a gene is the sum of the variant view's rows under that gene;
     # the transcript view's, of the variants on that transcript; the frequency view's cells

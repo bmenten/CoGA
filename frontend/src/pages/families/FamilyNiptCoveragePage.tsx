@@ -402,6 +402,7 @@ const FamilyNiptCoveragePage: React.FC = () => {
         </div>
         <FamilyPageBanners
           metadata={family?.metadata}
+          purpose={family?.purpose}
           packageSourceChanges={family?.package_source_changes}
           assemblyScope={{
             name: assemblyName,

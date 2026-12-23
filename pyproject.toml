@@ -100,6 +100,7 @@ files = [
     "backend/app/services/coga_package.py",
     "backend/app/services/coga_package_manifest.py",
     "backend/app/services/compound_het_phase.py",
+    "backend/app/services/family_purpose.py",
     "backend/app/services/segment_calls.py",
     "backend/app/services/coverage_content.py",
     "backend/app/services/coverage_read_depth.py",

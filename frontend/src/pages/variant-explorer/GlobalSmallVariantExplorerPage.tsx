@@ -229,9 +229,10 @@ const GlobalSmallVariantExplorerPage = () => {
           <p className="page-kicker">Variants</p>
           <h1 className="catalog-card-title">Variant explorer</h1>
           <p className="page-copy">
-            Aggregate SNVs and small indels across every project you can access. Each row is a
-            unique variant with carrier counts summarised across the whole cohort; the same
-            variants can be viewed by gene, by transcript and by cohort frequency.
+            Aggregate SNVs and small indels across the patient families of every project you can
+            access: a control, an EQA or a training family is left out. Each row is a unique
+            variant with carrier counts summarised across the whole cohort; the same variants can be
+            viewed by gene, by transcript and by cohort frequency.
           </p>
         </div>
         <div className="variant-explorer-controls">

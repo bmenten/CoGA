@@ -57,6 +57,7 @@ def _family(
 ) -> FamilyOut:
     metadata = {"analyses": [analysis]} if analysis else {}
     return FamilyOut(
+        purpose="patient",
         id="family-uuid",
         family_id="FAM001",
         created_at=datetime.now(timezone.utc),

@@ -615,7 +615,12 @@ def test_an_update_without_a_reader_list_keeps_each_members_level(monkeypatch: p
 
 def test_the_family_and_the_project_say_whether_the_caller_only_reads_them() -> None:
     users = _users()
-    row = {"id": "uuid-FAM_B", "family_id": "FAM_B", "created_at": datetime(2026, 10, 14, tzinfo=timezone.utc)}
+    row = {
+        "id": "uuid-FAM_B",
+        "family_id": "FAM_B",
+        "purpose": "patient",
+        "created_at": datetime(2026, 10, 14, tzinfo=timezone.utc),
+    }
 
     def read_only(email: str, project_ids: list[str]) -> bool:
         return metadata_service._family_out_from_rows(row, [], project_ids, users[email]).read_only

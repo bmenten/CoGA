@@ -30,6 +30,7 @@ from ..schemas import (
     PhenotypeTermRefOut,
     UserRefOut,
 )
+from ..schemas.families import FamilyPurpose
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_assignment_mail import notify_family_assignment
 from ..services.family_metadata_context import build_family_metadata_context
@@ -83,6 +84,7 @@ async def list_families(
     search: str = Query("", max_length=200, description="Part of a family ID, a sample ID or a project name."),
     project_id: Optional[str] = Query(None, description="Only the families of this project."),
     unassigned: bool = Query(False, description="Only the families linked to no project."),
+    purpose: Optional[FamilyPurpose] = Query(None, description="Only the families of this purpose."),
     status: Optional[str] = Query(
         None, min_length=1, max_length=200, description="Only the families with this status key."
     ),
@@ -110,6 +112,7 @@ async def list_families(
         search=search,
         project_id=None if project_id is None else require_uuid(project_id, "Project not found", status_code=404),
         unassigned=unassigned,
+        purpose=purpose,
         status=status,
         assigned_to=_assignee(assigned_to, user),
         without_assignee=assigned_to == "nobody",

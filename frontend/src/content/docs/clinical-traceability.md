@@ -377,11 +377,11 @@ classifies otherwise than the signed version saw:
 - a variant the analysis classified before the sign-out and did not report, compared with the
   value the signed version saw.
 
-Each analysis is read in its latest signed version. Another classification of an ALT is listed;
-another review status or other stars of the same classification is not. Each line names the family
-and analysis, the signed version with its date and report code (linked to the signed version), the
-variant, whether it was reported, its class, and the ClinVar value as signed and now. The page names
-the release it read; with no release loaded, nothing is listed.
+Only the analyses of patient families are listed, each read in its latest signed version. Another
+classification of an ALT is listed; another review status or other stars of the same classification is
+not. Each line names the family and analysis, the signed version with its date and report code (linked
+to the signed version), the variant, whether it was reported, its class, and the ClinVar value as
+signed and now. The page names the release it read; with no release loaded, nothing is listed.
 
 Below it, **Newly pathogenic, not reviewed** lists the variants of the signed analyses that nobody
 reported or classified, and that ClinVar classifies as pathogenic or likely pathogenic, with two stars
@@ -598,6 +598,8 @@ fingerprint.
 
 It shows what the record holds (section 4):
 
+- what the family is in CoGA for: a patient, a control, an EQA case or training. A record that is no
+  patient's says so at the top;
 - the members whose samples the analysis read (*Members*), each with its role, sex, affected status
   and tissue, and the other samples of the same person;
 - each reported small variant, named by its variant ID, with its description as you reviewed it, its

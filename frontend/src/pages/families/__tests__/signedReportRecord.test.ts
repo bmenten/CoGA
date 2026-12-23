@@ -161,6 +161,7 @@ const Q30_METRIC = {
 const SNAPSHOT: ReportSnapshot = {
   ...SIGNED_ANALYSIS,
   family_id: 'F1',
+  family_purpose: 'patient' as const,
   analysis_type: null,
   assembly: 'GRCh38',
   modules: [

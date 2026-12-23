@@ -33,6 +33,7 @@ async def _fetch_existing_family(
             SELECT
                 f.id::text AS family_uuid,
                 f.metadata,
+                f.purpose,
                 COALESCE(
                     ARRAY_AGG(DISTINCT s.sample_id) FILTER (WHERE s.sample_id IS NOT NULL),
                     '{}'::text[]

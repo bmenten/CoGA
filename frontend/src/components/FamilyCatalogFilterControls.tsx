@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { UserRefOut } from '../lib/apiSchema.generated';
 import { analysisName } from '../lib/familyAnalyses';
 import { type FamilyCatalogFilters, familyCatalogFiltersQuery } from '../lib/familyCatalog';
+import { FAMILY_PURPOSE_LABELS } from '../lib/familyPurpose';
 import { formatUserRef } from '../lib/users';
 
 interface FamilyCatalogFilterControlsProps {
@@ -26,8 +27,8 @@ const QUICK_FILTERS: { label: string; filter: keyof FamilyCatalogFilters; value:
 
 /**
  * The family catalogue's filters: the worklists one click away, then a status, an assignee, a
- * reviewer, an analysis type and whether an analysis is signed. The status, people and analysis
- * types offered are those set on at least one family the user can see, so each lists a family.
+ * reviewer, an analysis type, whether an analysis is signed, and what the family is in CoGA for.
+ * The values offered are those of at least one family the user can see, so each lists a family.
  */
 const FamilyCatalogFilterControls: React.FC<FamilyCatalogFilterControlsProps> = ({ filters, onChange }) => {
   const { data } = useQuery(familyCatalogFiltersQuery);
@@ -107,6 +108,18 @@ const FamilyCatalogFilterControls: React.FC<FamilyCatalogFilterControlsProps> = 
           <option value="">Signed or not</option>
           <option value="unsigned">Not signed</option>
           <option value="signed">Signed</option>
+        </>,
+      )}
+      {select(
+        'purpose',
+        'Purpose',
+        <>
+          <option value="">Any purpose</option>
+          {data?.purposes.map((purpose) => (
+            <option key={purpose} value={purpose}>
+              {FAMILY_PURPOSE_LABELS[purpose]}
+            </option>
+          ))}
         </>,
       )}
     </div>

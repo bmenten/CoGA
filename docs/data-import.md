@@ -1258,11 +1258,11 @@ the project the package file names (`package_project_unknown`, `package_assembly
 family or samples that already exist (`existing_family`, `existing_samples`), and what the check
 reads of that family (a member's values the package states otherwise, `package_member_values_conflict`;
 the members it lacks or changes; the indications another analysis holds,
-`package_indication_conflict`). Each round, an open delivery (`ready` or `needs_attention`) seen again is
-compared with what CoGA holds now (a project added, deleted or of another assembly; a family or
-samples imported or deleted; and what its check read of the family, kept as a digest,
+`package_indication_conflict`; another purpose, `package_purpose_conflict`). Each round, an open
+delivery (`ready` or `needs_attention`) seen again is compared with what CoGA holds now (a project
+added, deleted or of another assembly; a family or samples imported or deleted; and what its check read of the family, kept as a digest,
 `validation.family_state`: the members' sample, sex, role, clinical and carrier values and whether
-active, the links between them, the region and pedigree, and the package records). When that
+active, the links between them, the region, purpose and pedigree, and the package records). When that
 differs from what its check found, it is checked again as a whole, in place (the same delivery),
 and the event `import_delivery_checked_again` records the state and issue codes before and after.
 So adding the project a package file names makes its delivery `ready` in the next round, without
@@ -1356,8 +1356,8 @@ SHA-256. The import reads the latest.
   person saw), `reason` (plain text, at most 2,000 characters) and either `changes`, each a `path`
   and a `value` (null removes a field; a list is emptied), or `package`, the whole package as
   edited, whose changes CoGA works out field by field under the same rules. A path is
-  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["family", "indications"]` (the whole
-  list), `["members", <sample ID>]` (a member added, its fields as the value, or
+  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["family", "purpose"]`,
+  `["family", "indications"]` (the whole list), `["members", <sample ID>]` (a member added, its fields as the value, or
   removed with null), `["members", <sample ID>, <field>]`, `["couples"]` or
   `["datasets", <dataset>]`.
 
@@ -1365,7 +1365,7 @@ SHA-256. The import reads the latest.
 
 | Fields | Rule |
 | --- | --- |
-| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
+| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's purpose, its region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
 | Those the pipeline used: a member's sex and parents, and the couples | changed, but while a dataset the pipeline computed with them (`pipeline_used_pedigree`) is in the import, the delivery needs attention (`package_pedigree_changed`) and is not approved: leave those datasets out, or put the value back |
 | Every other field: the format, status and run, the assembly, the family ID, every sample ID, the files, the QC, the request, the reference, the notes and `extra` | the pipeline's: refused (400) |
 
@@ -1995,6 +1995,7 @@ schema_version: 1          # must be 1
 family_id: FAM001          # defaults to the folder name
 analysis_type: monogenic_nipt   # optional
 reference: GRCh38_no_alt_analysis_set.fasta   # optional: the FASTA the pipeline aligned to
+purpose: control           # optional: patient (the default), control, eqa or training
 
 indications:               # optional: what the family is analysed for, at most five
   - label: Cystic fibrosis # optional: its name; without one, its region's
@@ -3570,6 +3571,7 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `package_members_differ_from_family` | The family exists, and the package changes or lacks one of its members (another sex, other parents). In a family that holds another analysis, only a member that only this analysis's package listed can be lacking. An update changes no member the family holds: correct the package (**Correct…**) to the family's members, or have an administrator approve it with overwrite, which makes the package's members the pedigree of its analysis and keeps the other analyses' members. |
 | `package_member_values_conflict` | The family holds another analysis, and the package gives a member the family holds a known value (sex, a parent, clinical or carrier status, carrier type or evidence) other than the family's known one; the message names the member and both values. No choice approves it: the family keeps every value it knows. Correct the package (**Correct…**), or the member in the family's members editor, then check the delivery again. |
 | `package_indication_conflict` | The family holds another analysis and a region of interest, and one of the package's indications states what the family's indication of the same number does not hold: a `roi` that resolves to another locus, another inheritance model or donor without the disorder, or a member's status, carrier status or role (stated, or derived from its model) otherwise; or the family holds no indication of that number. No choice approves it: the family keeps its indications. Correct the package's indication ([Correcting a delivery](#correcting-a-delivery)), or change the indication on the family page first. |
+| `package_purpose_conflict` | The package states another purpose (`family.purpose`) than the family has in CoGA. An import never changes whether a family counts among the patients: change the purpose on the family page, or correct the package's (**Correct…**). |
 | `manifest_indication_removed` (warning) | The family holds an indication beyond those the package names, and the import removes it: the family's indications are the package's. Set it again on the family page if the family is still analysed for it, or add it to the package (**Correct…**). |
 | `manifest_clear_donor_kept` (warning) | The family keeps its indications (it holds another analysis and a region of interest, or the package names no indication), and one of them states that the egg donor is not a carrier or the sperm donor is unaffected, which the package's indication of that number does not, or the package has none of that number. The embryo calls read the statement for this package's embryos too. Where they have another donor, change the indication on the family page. |
 | `package_same_individual_outside` | The package links a member to a sample as the same individual (`same_individual_as`), and that sample is neither in the package nor an active member of the family (its ID written as the family holds it, case included), or, for an overwrite, a member the overwrite makes inactive. Import the package that lists it first, or take the link out of the package ([Correcting a delivery](#correcting-a-delivery)) and link the samples in the family's members editor once both are in the family. |

@@ -14,6 +14,7 @@ import ReportSoftwareIdentity from './ReportSoftwareIdentity';
 import { plural } from '../../lib/countOf';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { analysisLabel } from '../../lib/familyAnalyses';
+import { NOT_A_PATIENT } from '../../lib/familyPurpose';
 import {
   importedAnalysisWords,
   pendingDatasets,
@@ -464,6 +465,11 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
               {plural(record.reportedStructuralVariants.length, 'reported structural variant')} in family{' '}
               <strong>{record.familyId}</strong>.
             </p>
+            {record.purpose === 'patient' ? null : (
+              <p className="report-paragraph" role="note">
+                <strong>{NOT_A_PATIENT[record.purpose]}</strong> This record is of no patient.
+              </p>
+            )}
             <p className="report-disclaimer">
               ACMG/AMP classifications are decision support and must be confirmed by a qualified
               clinical scientist before clinical use.

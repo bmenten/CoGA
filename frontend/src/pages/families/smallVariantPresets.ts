@@ -31,7 +31,7 @@ import type {
 export const CARRIER_SCREENING_PANEL_NAME = 'BeGECS v3';
 // What the presets add to their own cut-offs (`leaveOutCallsetRecurrent`).
 const CALLSET_RECURRENCE_NOTE =
-  'A variant two other families carry in the same callset is left out; a ClinVar pathogenic or likely pathogenic variant passes that and the impact, frequency and score cut-offs.';
+  'A variant two other patient families carry in the same callset is left out; a ClinVar pathogenic or likely pathogenic variant passes that and the impact, frequency and score cut-offs.';
 // The splice rescue's minimum (`keepSpliceVariants`): the score from which the ACMG suggestions
 // read SpliceAI as evidence for a splice effect (the owner's decision of 2026-12-22).
 const SPLICE_RESCUE_SCORE = String(SPLICEAI_PP3_SUPPORTING);

@@ -382,11 +382,11 @@ Two people saving the same review cannot silently overwrite each other.
 
 ### Concurrent saves of a family's case
 
-A family's status, assignee and reviewer are saved from the top card of every family page, one as
-it is picked, so two people can change the same case.
+A family's purpose, status, assignee and reviewer are saved from the top card of every family page,
+one as it is picked, so two people can change the same case.
 
-- The family record carries `case_version`, a digest of the status key and the ids of the assignee
-  and the reviewer. A save (`PUT /families/{family_id}/metadata`) names the version it was made from
+- The family record carries `case_version`, a digest of the purpose, the status key and the ids of
+  the assignee and the reviewer. A save (`PUT /families/{family_id}/metadata`) names the version it was made from
   and is refused without one (422). It gets 409 when the family holds another version: a colleague's
   save changed the case in between, or its status was deleted from the catalogue, or the account of
   its assignee or reviewer was. The page then reads the family again and shows the case as it is,
@@ -394,12 +394,36 @@ it is picked, so two people can change the same case.
 - Saves of one family's case wait for each other (the family's row is held until the save commits),
   so the check sees every earlier save, and the *before* of each `family_case_set` event is the case
   the save replaced.
-- A status given another label, or a user another name, is the same version: only another status,
-  assignee or reviewer is a change.
+- A status given another label, or a user another name, is the same version: only another purpose,
+  status, assignee or reviewer is a change.
 - A refused save writes nothing and e-mails nobody, so it leaves no clinical audit event.
 - Deleting a status from the catalogue, or a user's account, empties that field on every family
   that held it (the foreign key's `ON DELETE SET NULL`) and writes no event to those families'
   trails (TRACE-22).
+
+### What a family is in CoGA for
+
+A family's `purpose` is `patient`, `control` (a reference or validation sample), `eqa` (external
+quality assessment) or `training`. It is `patient` until a package or a person says otherwise, is
+never empty, and is changed on the family page only: a package that gives an existing family
+another purpose is refused (`package_purpose_conflict`).
+
+- **Every family is analysed and signed alike.** The purpose changes no filter, score, gate or
+  finding of the family itself. A family that is no patient's says so at the top of each of its
+  pages, in the family list, and in its signed record (`family_purpose`), whose view states that the
+  record is of no patient.
+- **Only a patient family counts among CoGA's families** (the owner's decision of 2026-12-22). A
+  count says how often a variant occurs among the laboratory's patients, and a list what the
+  laboratory made of it there. A reference sample imported three times would otherwise hide a
+  patient's variant as recurrent. One rule (`family_purpose.COUNTED_FAMILY`) is read by the callset
+  recurrence filter, the SV *In CoGA* count and its filter, the recurrence in other cfDNA samples and
+  the artefact list's auto-seed, the Variant Explorer, the earlier classifications of a variant, and
+  the lists of signed analyses to look at again (ClinVar reanalysis, genes linked to a disease since).
+- A family that does not count still reads the counts: its own variants are compared with the patient
+  families.
+- **A change holds from the next count.** The counts read the purpose with each request; the Variant
+  Explorer's summary is brought up to date by its worker and names the family as pending until then.
+  The change is a `family_case_set` event with the purpose before and after.
 
 ## Evidence drift
 
@@ -1078,7 +1102,7 @@ report*, *The NIPT report*, below).
 | The reference data: the assembly and its chromosomes (cytobands), the gene reference (`genes`, `gene_info`), the loaded releases of every reference dataset (ClinVar's current release included), the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds | the reference revision: statement-level triggers on each of these tables, a TRUNCATE included, add a row per transaction to `reference_changes` | `reference_revision`; [database.md](database.md) |
 | The Paraphase medical-regions catalogue | its identity (regions and digest), which the record freezes: a worker reads the file once and holds it | `paraphase_catalogue_identity` |
 | A monogenic NIPT record's recurrence counts over the other families' plasmas: their calls | the assembly's settled small-variant version: another family's write counts once it ends | `get_assembly_small_variant_settled_version` |
-| The same counts: the other families' cfDNA samples, the fathers of their families and the families that own them (`samples`, `family_members`) | the revision of every family's samples and members: statement-level triggers add a row per transaction that changed one to `cohort_membership_changes`, never removed | `cohort_membership_revision` |
+| The same counts: the other families' cfDNA samples, the fathers of their families, the families that own them and whether those count (`samples`, `family_members`, `families.purpose`) | the revision of every family's samples, members and purpose: triggers add a row per transaction that changed one to `cohort_membership_changes`, never removed | `cohort_membership_revision` |
 | The NIPT artifact list (`nipt_artifact_variants`) | the head of its audit chain `system:nipt-artifacts`: each writer records its event in the transaction of its change, and the chain's writers are serialised under its lock | `nipt_artifact_list_version` |
 | The build | the worker's own, which keeps the records | frozen in `software` |
 | The package folders | none: the check walks each folder itself at every view (`check_family_package_folders`) and compares that section as it finds it | `package_folder_sign_out.py` |
@@ -1405,7 +1429,8 @@ neither needs nor reads a submission.
 - **Changed since submitted.** A submission stays in the queue when the analysis changes, marked with
   when it last did: the latest event on the family's clinical audit trail since the submission, of
   that analysis or of no analysis. A change of the case's status, assignee or reviewer, a sign-out
-  and the hand-over's own events do not count. The submission's time is taken before its report is
+  and the hand-over's own events do not count; another purpose of the family does, as the signed
+  record states it. The submission's time is taken before its report is
   read, so a change made meanwhile counts.
 - **Sent back.** A return needs the right to sign out and a reason, and an analysis that waits. The
   report and the queue show who sent it back, when and why until it is submitted again or signed out.
@@ -1928,5 +1953,5 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   the coverage the check read or its verdict; `coverage_tracks` says which kind of coverage it
   rested on.
 - The artifact list and the recurrence counts are shared by every family of the assay: a change to
-  the list, or another pregnancy of the assay imported since that carries a reported allele, makes
-  the sign-out check name `nipt` as changed.
+  the list, or another pregnancy of the assay that carries a reported allele, imported since or whose
+  family was given another purpose, makes the sign-out check name `nipt` as changed.

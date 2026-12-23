@@ -3,6 +3,7 @@ import type { FamilyCatalogRowOut } from '../lib/apiSchema.generated';
 import { getErrorMessage } from '../lib/errorMessage';
 import { analysisName } from '../lib/familyAnalyses';
 import type { FamilyCatalogPage } from '../lib/familyCatalog';
+import { FAMILY_PURPOSE_LABELS } from '../lib/familyPurpose';
 import { formatShortDate } from '../lib/format';
 import { formatUserRef } from '../lib/users';
 import FamilyStatusBadge from './FamilyStatusBadge';
@@ -112,7 +113,12 @@ const FamilyCatalogTable: React.FC<FamilyCatalogTableProps> = ({
         <tbody>
           {data.items.map((family) => (
             <tr key={family.family_id}>
-              <td className="family-catalog-family-cell">{renderFamilyName(family.family_id)}</td>
+              <td className="family-catalog-family-cell">
+                {renderFamilyName(family.family_id)}
+                {family.purpose !== 'patient' && (
+                  <span className="badge-chip">{FAMILY_PURPOSE_LABELS[family.purpose]}</span>
+                )}
+              </td>
               {projectNames && (
                 <td className="family-catalog-projects-cell">
                   {family.project_ids.map((projectId) => projectNames.get(projectId) ?? projectId).join(', ') ||

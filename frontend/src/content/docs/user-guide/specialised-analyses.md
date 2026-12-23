@@ -131,8 +131,8 @@ on the same chromosome and:
 
 A deletion's types (*DEL*, *DEL:ME*, *LOSS*, *CNV_LOSS*) are one kind, a duplication's another, and
 *BND* and *TRA* one. A *CNV*, whose direction only its copy numbers give, matches another *CNV*. Every
-caller counts, and every family on the assembly, in every project, including projects you cannot open:
-only the counts are shown, never which families. A family carries the SV when one of its samples has
+caller counts, and every patient family on the assembly, in every project, including projects you cannot
+open: only the counts are shown, never which families. A family carries the SV when one of its samples has
 an alt call of it; this family does not count, and neither does an embryo: an embryo's aneuploidy or
 CNV says nothing about an SV being common, and would otherwise hide a patient's matching call. Under **Recurrence and known CNVs**, *Leave out an SV that more
 than … other families carry* drops the SVs more families carry. Every preset, and the page as it opens, sets it to 3; clear it to

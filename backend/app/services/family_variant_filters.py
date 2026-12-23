@@ -270,6 +270,9 @@ class SmallVariantQueryFilters:
     # the frequency filter (``_small_callset_recurrence_clause``; the owner's decisions of
     # 2026-11-28).
     max_callset_families: int | None = None
+    # The families that count in no recurrence (``family_purpose.uncounted_families``), as the
+    # request read them; the filter above is not applied without them.
+    uncounted_families: list[str] | None = None
     min_cadd: float | None = None
     min_revel: float | None = None
     min_spliceai: float | None = None

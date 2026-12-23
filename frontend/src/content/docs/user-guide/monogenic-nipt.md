@@ -89,8 +89,8 @@ its data, reviews and sign-out are its own.
     the recurrence filters choose which genes are listed, not their status.
 - **Each variant** carries its category, the plasma reads, the father's genotype, the probabilities
   that the fetus inherited the paternal or maternal allele or is homozygous, a de novo candidate's
-  priority, any flags and **Other cfDNA samples**: in how many other cfDNA samples of the assay, in
-  every project, its allele is called, and how (maternal, the father's allele, or an *unexplained
+  priority, any flags and **Other cfDNA samples**: in how many other cfDNA samples of the assay, in the
+  patient families of every project, its allele is called, and how (maternal, the father's allele, or an *unexplained
   low-VAF* call that no parent explains, the mark of a recurrent artefact); while another pregnancy
   on the assembly is being imported, the count may be the one from before that import, until it ends.
   This sits next to the usual

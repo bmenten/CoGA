@@ -258,24 +258,28 @@ def test_the_filters_offer_each_status_person_and_analysis_type_of_a_visible_fam
                 return _Result([{"key": "solved", "label": "Solved", "color": "#1f9d57", "sort_order": 1}])
             if "AS analysis_type" in str(statement):
                 return _Result(["pgt"])  # type: ignore[list-item]
+            if "f.purpose" in str(statement).split("FROM")[0]:
+                return _Result(["patient", "eqa"])  # type: ignore[list-item]
             return _Result([worker, checker] if "u.id = f.assigned_to_id" in str(statement) else [checker])
 
     session = _FilterSession()
     offered = asyncio.run(list_family_catalog_filters(session, _user("analyst", [PROJECT])))  # type: ignore[arg-type]
     assert offered.model_dump() == {
+        "purposes": ["patient", "eqa"],
         "statuses": [{"key": "solved", "label": "Solved", "color": "#1f9d57"}],
         "assigned_to": [worker, checker],
         "reviewed_by": [checker],
         "analysis_types": ["pgt"],
     }
     # Every statement reads the analyst's projects only, with no other condition bound.
-    assert len(session.statements) == 4
+    assert len(session.statements) == 5
     for _, params in session.statements:
         assert [str(value) for value in params["visible_project_ids"]] == [PROJECT]
         assert {key: value for key, value in params.items() if key != "visible_project_ids"} == {
             "project_id": None,
             "unassigned": False,
             "pattern": None,
+            "purpose": None,
             "status": None,
             "assigned_to": None,
             "without_assignee": False,
@@ -287,7 +291,7 @@ def test_the_filters_offer_each_status_person_and_analysis_type_of_a_visible_fam
 
 
 def test_the_filters_route_answers_with_what_the_service_offers(monkeypatch: pytest.MonkeyPatch) -> None:
-    offered = FamilyCatalogFiltersOut(statuses=[], assigned_to=[], reviewed_by=[], analysis_types=["pgt"])
+    offered = FamilyCatalogFiltersOut(purposes=[], statuses=[], assigned_to=[], reviewed_by=[], analysis_types=["pgt"])
     users: list[CurrentUser] = []
 
     async def filters(session: Any, user: CurrentUser) -> FamilyCatalogFiltersOut:
@@ -312,7 +316,7 @@ def test_the_filters_route_answers_with_what_the_service_offers(monkeypatch: pyt
         app.dependency_overrides = original
     assert (response.status_code, response.json()) == (
         200,
-        {"statuses": [], "assigned_to": [], "reviewed_by": [], "analysis_types": ["pgt"]},
+        {"purposes": [], "statuses": [], "assigned_to": [], "reviewed_by": [], "analysis_types": ["pgt"]},
     )
     assert [user.role for user in users] == ["viewer"]
 

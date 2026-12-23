@@ -310,9 +310,10 @@ def _small_callset_recurrence_clause(
     long-read calls of one DNA are two callsets. A pregnancy's callset is the one it is kept
     for (``_row_callset``): the plasma and father calls of every monogenic NIPT pregnancy are
     one callset, ``nipt``. A family carries the allele when a row of the callset holds an alt
-    call of any of its samples. Every family on the assembly counts, in every project, the
+    call of any of its samples. Every patient family on the assembly counts, in every project, the
     user's or not, and a family stored under two projects once; the family searched counts
-    nothing, its other pregnancies included.
+    nothing, its other pregnancies included, nor does a control, an EQA or a training family
+    (``filters.uncounted_families``, which the request reads: ``family_purpose``).
 
     The other families' rows are read only at the positions and alleles of the family's rows
     that ``family_rows`` (the search's other conditions, alias ``e``) keeps, from the entries
@@ -321,8 +322,11 @@ def _small_callset_recurrence_clause(
     that hold the searched alleles, not a granule of every family for each."""
     if filters.max_callset_families is None or not context.assembly_name:
         return None
+    if filters.uncounted_families is None:
+        raise ValueError("The callset recurrence filter needs the families that do not count (uncounted_families)")
     entries_table = _small_table_name(context.assembly_name, "entries")
     params["max_callset_families"] = int(filters.max_callset_families)
+    params["uncounted_families"] = (context.family_uuid, *filters.uncounted_families)
     carries = clickhouse_genotype_condition("gt", ALT_CLASSES, param="recurrence_alt_genotypes", params=params)
     other_callset = _row_callset("o", params=params)
     own_callset = _row_callset("e", params=params)
@@ -330,7 +334,7 @@ def _small_callset_recurrence_clause(
         SELECT {other_callset}, o.key
         FROM {entries_table} AS o
         WHERE o.sign = 1
-          AND o.family_guid != %(family_guid)s
+          AND o.family_guid NOT IN %(uncounted_families)s
           AND (o.xpos, o.key, {other_callset}) IN (
             SELECT e.xpos, e.key, {own_callset} FROM {entries_table} AS e WHERE {' AND '.join(family_rows)}
           )

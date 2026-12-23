@@ -525,6 +525,7 @@ const GenomeOverviewPage: React.FC = () => {
         assembly={assemblyName}
         assemblyValidated={assemblyValidated}
         familyMetadata={data.metadata}
+        familyPurpose={data.purpose}
         familyPackageSourceChanges={data.package_source_changes}
         projectId={resolvedProjectId}
         backDest={routePath`/families/${familyId}/structural-variants${raw(backSearch ? `?${backSearch}` : '')}`}

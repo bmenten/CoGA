@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.csv_export import TRUNCATED_BY_CANDIDATE_LIMIT, TRUNCATED_BY_ROW_LIMIT
 from ..schemas import VariantOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
+from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
 from .sv_gene_index_service import get_sv_hit_genes
 from .variant_list_sort import ListSort, SmallVariantSortColumn
@@ -242,6 +243,8 @@ async def _search_family_small_variants(
         # ``filters`` to intersect results with genes that also carry a structural variant.
         await _ensure_family_sv_gene_index(session, context)
         filters.sv_hit_genes = await get_sv_hit_genes(session, family_uuid=context.family_uuid)
+    if filters.max_callset_families is not None:
+        filters.uncounted_families = await uncounted_families(session)
     small_variant_summary = None if track_mode else await _fetch_small_variant_summary(context)
     scope = await _resolve_small_variant_scope(
         session,

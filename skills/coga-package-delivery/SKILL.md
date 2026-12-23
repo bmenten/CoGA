@@ -41,7 +41,7 @@ CoGA never modifies a pipeline's package folder (it may be mounted read-only). C
 | `assembly` | `complete` | Reference assembly matching the project's build (e.g. `"GRCh38"`; `"GRCh38.p14"` / `"hg38"` match GRCh38) |
 | `analysis_type` | `complete` | One of: `long_read_wgs`, `long_read_adaptive_sampling`, `short_read_wgs`, `pgt`, `expanded_carrier_screening`, `monogenic_nipt`, `conventional_nipt` |
 | `pregnancy_id` | NIPT `complete` | **Required** for `monogenic_nipt` and `conventional_nipt`; **forbidden** for all other `analysis_type` values. Printable, no whitespace, no `/` or `\`, not `.` or `..`, ≤ 64 chars (e.g. `"ZW2026-001"`). |
-| `family` | `complete` | `{ "family_id": "...", "indications": [ { ... } ] }`: what the family is analysed for, at most five indications (`indications` optional) |
+| `family` | `complete` | `{ "family_id": "...", "purpose": "patient" \| "control" \| "eqa" \| "training", "indications": [ { ... } ] }`: `purpose` (optional; a new family without one is a patient's) says what the family is in CoGA for, and only patient families count in a variant's recurrence, so state it for a reference sample, an EQA case or a training copy; another purpose than an existing family has is refused (`package_purpose_conflict`). `indications` (optional): what the family is analysed for, at most five |
 | `members` | optional* | Pedigree list (replaces PED; if omitted in a minimal file, CoGA proposes members from a PED/folder and warns `package_members_proposed`). |
 | `couples` | optional | `[{ "partners": ["FATHER1", "MOTHER"], "context": "reproductive" \| "carrier screening" }]` |
 | `datasets` | optional* | Dataset map (if omitted in a minimal file, CoGA proposes datasets from folder layout and warns `package_datasets_proposed`). |

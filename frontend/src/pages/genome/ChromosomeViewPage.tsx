@@ -524,6 +524,7 @@ const ChromosomeViewPage: React.FC = () => {
         assemblyId={assemblyId}
         assemblyValidated={assemblyValidated}
         familyMetadata={data.metadata}
+        familyPurpose={data.purpose}
         familyPackageSourceChanges={data.package_source_changes}
         projectId={resolvedProjectId}
         region={region}

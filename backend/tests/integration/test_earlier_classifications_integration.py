@@ -117,6 +117,8 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
         shared_with_theirs = await family("SHARED", theirs, also_mine, analyses=(SR, LR))
         hidden = await family("HIDDEN", theirs)
         elsewhere = await family("ELSEWHERE", mine_elsewhere)
+        eqa = await family("EQA", also_mine)
+        await one("UPDATE families SET purpose = 'eqa' WHERE id = CAST(:f AS uuid) RETURNING id::text", f=eqa)
 
         criteria = {
             "criteria": [
@@ -139,7 +141,9 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
         shared_review = await review(shared_with_theirs, INSERTION, "acmg_class_5", day=4, analysis=LR)
         await sign(shared_with_theirs, "SHARED", 1, LR, INSERTION, LP)
         await sign(shared_with_theirs, "SHARED", 2, SR, INSERTION, VUS)
-        # Never said: another project's family, another assembly's, a review with no class.
+        # Never said: a family's that is no patient's, another project's, another assembly's, a
+        # review with no class.
+        await review(eqa, INSERTION, "acmg_class_1", day=6)
         await review(hidden, INSERTION, "acmg_class_1", day=6)
         await review(elsewhere, INSERTION, "acmg_class_1", day=6)
         await review(same, SNV, None, day=6)

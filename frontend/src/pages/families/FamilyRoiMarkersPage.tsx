@@ -529,6 +529,7 @@ const RoiMarkerReview: React.FC<{ position: string }> = ({ position }) => {
         />
         <FamilyPageBanners
           metadata={family?.metadata}
+          purpose={family?.purpose}
           packageSourceChanges={family?.package_source_changes}
           assemblyScope={{
             name: assemblyName,
