@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { accessToken } from '../../test/accessToken';
-import { clearSession, getAuthToken, persistSession, updateSessionToken } from '../../lib/auth';
+import { clearSession, getAuthToken, keepIdleMinutes, persistSession, updateSessionToken } from '../../lib/auth';
 import IgvViewer from '../IgvViewer';
 
 const { apiGetMock, createBrowserMock, searchMock, loadIgvMock, freshMicrosoftAccessTokenMock } = vi.hoisted(() => ({
@@ -40,6 +40,7 @@ vi.mock('../../lib/igvLoader', () => ({
 describe('IgvViewer', () => {
   beforeEach(() => {
     localStorage.clear();
+    keepIdleMinutes(60);
     apiGetMock.mockReset();
     createBrowserMock.mockReset();
     searchMock.mockReset();

@@ -23,7 +23,7 @@ router = APIRouter(prefix="/ui-events", tags=["ui-events"])
 
 # Interactions the client is allowed to record. Anything else is dropped so a
 # misbehaving or tampered client cannot store arbitrary event types.
-_ALLOWED_EVENT_TYPES = {"click", "navigation", "submit", "view", "query"}
+_ALLOWED_EVENT_TYPES = {"click", "navigation", "submit", "view", "query", "lock"}
 # Single source of truth lives on the schema, which rejects oversize
 # batches with 422; this slice is a defensive backstop.
 _MAX_EVENTS_PER_BATCH = UI_EVENT_BATCH_MAX_EVENTS

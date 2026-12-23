@@ -13,7 +13,7 @@ import api, {
   shouldAttachStoredToken,
 } from '../api';
 import { inAnotherTab } from '../../test/otherTab';
-import { clearSession, expireSession, getAuthToken, persistSession } from '../auth';
+import { clearSession, expireSession, getAuthToken, keepIdleMinutes, persistSession } from '../auth';
 import { useUnsavedWork } from '../unsavedWork';
 
 describe('api auth header handling', () => {
@@ -73,9 +73,9 @@ describe('an expired session', () => {
     expect(replace).toHaveBeenCalledWith('/login?next=%2Ffamilies%2FF1%2Fsmall-variants%3Fproject_id%3DP1%23v2');
   });
 
-  it('stays on a sign-in page, which shows the refusal itself', () => {
+  it('stays on a sign-in page or the sign-up, which shows the refusal itself', () => {
     const replace = vi.fn();
-    for (const pathname of ['/login', '/login/emergency']) {
+    for (const pathname of ['/login', '/login/emergency', '/signup']) {
       endExpiredSession({ pathname, search: '', hash: '', replace });
     }
     expect(replace).not.toHaveBeenCalled();
@@ -93,6 +93,7 @@ describe('a request through the API client', () => {
     api.defaults.adapter = answers;
     // A sign-in page: the expired session is ended without navigating away, which jsdom cannot.
     window.history.replaceState(null, '', '/login');
+    keepIdleMinutes(60);
     persistSession('session-token', 'analyst', 'viewer');
   });
 
@@ -123,6 +124,25 @@ describe('a request through the API client', () => {
     refusedWith(401);
     await expect(api.get('/families')).rejects.toMatchObject({ response: { status: 401 } });
     expect(getAuthToken()).toBeNull();
+  });
+
+  // REQ-SEC-009. Before any clock was read: a question of the browser's own (window.confirm) stops
+  // the page's timers, and whoever answers it the next morning would act as the user.
+  it('goes without the token once the session has locked, and a refused read then waits for a sign-in', async () => {
+    refusedWith(401);
+    localStorage.setItem('last_use', String(Date.now() - 60 * 60_000));
+    await expect(api.post('/families/F1/reviews')).rejects.toMatchObject({ response: { status: 401 } });
+
+    const { unmount } = renderHook(() => useUnsavedWork(() => true));
+    const reads = [api.get('/families')];
+    await vi.waitFor(() => expect(answers).toHaveBeenCalledTimes(2));
+    expect(answers.mock.calls.map(([config]) => config.headers.Authorization)).toEqual([undefined, undefined]);
+    // The lock ends the session (lib/idleLock): the read was not sent again before then.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(answers).toHaveBeenCalledTimes(2);
+    expireSession();
+    await signInAgain(reads);
+    unmount();
   });
 
   it('keeps a session that replaced the one a late refusal is of', async () => {

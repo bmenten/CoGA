@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 
 import LoginPage from '../LoginPage';
 import api from '../../../lib/api';
-import { clearSession, getAuthToken, getSessionSignIn } from '../../../lib/auth';
+import { clearSession, getAuthToken, getSessionSignIn, isSessionLocked, keepIdleMinutes, persistSession } from '../../../lib/auth';
 import { casTicketFrom } from '../../../lib/casSignIn';
 import { resetMicrosoftSignInForTests } from '../../../lib/microsoftSignIn';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
@@ -26,6 +26,7 @@ vi.mock('../../../lib/api');
 const CAS = {
   display_name: 'UGent',
   login_url: 'https://login.example.org/login?service=https%3A%2F%2Fcoga.example.org%2Flogin',
+  renew_login_url: 'https://login.example.org/login?service=https%3A%2F%2Fcoga.example.org%2Flogin&renew=true',
   logout_url: 'https://login.example.org/logout',
 };
 const TICKET = ['ST', 'a1b2c3d4e5f6'].join('-');
@@ -57,7 +58,7 @@ const render = (entry: string) =>
 
 const serve = ({ session, sessionFailure }: { session?: unknown; sessionFailure?: unknown } = {}) => {
   (api.get as unknown as Mock).mockImplementation(async (url: string) => {
-    if (url === '/auth/config') return { data: { microsoft: null, cas: CAS } };
+    if (url === '/auth/config') return { data: { session_idle_minutes: 60, microsoft: null, cas: CAS } };
     if (url === '/auth/me') return { data: { email: 'a.colleague@example.org', role: 'viewer' } };
     throw new Error(`unexpected GET ${url}`);
   });
@@ -105,11 +106,31 @@ describe('the CAS sign-in', () => {
 
     expect(await screen.findByTestId('landed-on')).toHaveTextContent('/families/FAM1');
     expect(api.post).toHaveBeenCalledTimes(1);
-    expect(api.post).toHaveBeenCalledWith('/auth/cas/session', { ticket: TICKET });
+    expect(api.post).toHaveBeenCalledWith('/auth/cas/session', { ticket: TICKET, renew: false });
     expect(api.get).toHaveBeenCalledWith('/auth/me', { headers: { Authorization: `Bearer ${issued}` } });
     expect(getSessionSignIn()).toBe('cas');
     expect(getAuthToken()).toBe(issued);
     expect(sessionStorage.getItem('coga.cas-sign-in.next')).toBeNull();
+  });
+
+  it('asks for the credentials again after an idle lock, and has the ticket checked for it', async () => {
+    // An hour without use, on a clock that then goes on.
+    keepIdleMinutes(60);
+    persistSession('', 'a.colleague@example.org', 'viewer', 'cas');
+    localStorage.setItem('last_use', String(Date.now() - 60 * 60_000));
+    serve({ session: { access_token: issued, token_type: 'bearer', role: 'viewer' } });
+    const { unmount } = render('/login?next=%2Ffamilies%2FFAM1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with UGent' }));
+    expect(screen.getByText(/CoGA locked after 60 minutes without use/)).toBeInTheDocument();
+    expect(assign).toHaveBeenCalledExactlyOnceWith(CAS.renew_login_url);
+    unmount();
+
+    render(`/login?ticket=${TICKET}`);
+    expect(await screen.findByTestId('landed-on')).toHaveTextContent('/families/FAM1');
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/auth/cas/session', { ticket: TICKET, renew: true });
+    // Only that sign-in.
+    expect(isSessionLocked()).toBe(false);
   });
 
   it('tells an account that waits for approval so, and starts no session', async () => {

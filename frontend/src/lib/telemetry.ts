@@ -11,7 +11,7 @@ import { tokenAccount, tokenExpiresAt } from './accessToken';
 import { getAuthToken, getSessionSignIn } from './auth';
 import { storage } from './storage';
 
-type UiEventType = 'click' | 'navigation' | 'submit' | 'view' | 'query';
+type UiEventType = 'click' | 'navigation' | 'submit' | 'view' | 'query' | 'lock';
 
 export type UiEventInput = {
   event_type: UiEventType;

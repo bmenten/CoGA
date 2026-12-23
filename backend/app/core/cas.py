@@ -8,6 +8,11 @@ server over HTTPS) for that same service. The CAS server answers once per ticket
 the service the ticket was issued to; its answer names the user and carries the attributes it
 releases to CoGA.
 
+The CAS server signs a user whose session there is still open in without asking anything. After
+an idle lock (REQ-SEC-009) the browser goes to its login page with ``renew=true``, and the ticket
+is checked with ``renew=true``. By the CAS protocol the server then asks for the credentials again,
+and refuses a ticket it issued from an open session.
+
 CoGA accepts the sign-in only when the answer carries the user's object ID in the
 organisation's Entra ID (``CAS_OBJECT_ID_ATTRIBUTE``, a UUID): the account is bound to it
 (``users.azure_object_id``), never to an e-mail address, so a later Microsoft sign-in finds the
@@ -53,9 +58,15 @@ class CasError(Exception):
     a value from the CAS server's answer (at most the names of its attributes)."""
 
 
-def login_url() -> str:
+def _request_params(*, renew: bool, **params: str | None) -> dict[str, Any]:
+    """The query of a request to the CAS server, for CoGA's service; ``renew`` asks it to accept
+    only credentials given for this sign-in, not a session still open there."""
+    return {"service": settings.cas_service_url, **params, **({"renew": "true"} if renew else {})}
+
+
+def login_url(*, renew: bool = False) -> str:
     """Where the browser signs in: the CAS server's login page, for CoGA's service."""
-    return str(httpx.URL(f"{settings.cas_server_url}/login", params={"service": settings.cas_service_url}))
+    return str(httpx.URL(f"{settings.cas_server_url}/login", params=_request_params(renew=renew)))
 
 
 def logout_url() -> str:
@@ -150,8 +161,8 @@ def identity_from_answer(body: bytes) -> AzureIdentity:
     )
 
 
-async def _fetch_answer(ticket: str) -> bytes:
-    params: dict[str, Any] = {"service": settings.cas_service_url, "ticket": ticket}
+async def _fetch_answer(ticket: str, *, renew: bool) -> bytes:
+    params = _request_params(renew=renew, ticket=ticket)
     try:
         async with httpx.AsyncClient(timeout=_FETCH_TIMEOUT_SECONDS, follow_redirects=False) as client:
             async with client.stream("GET", f"{settings.cas_server_url}/serviceValidate", params=params) as response:
@@ -167,8 +178,9 @@ async def _fetch_answer(ticket: str) -> bytes:
         raise CasError(f"the CAS server could not be reached ({type(exc).__name__})") from exc
 
 
-async def verify_service_ticket(ticket: str) -> AzureIdentity:
-    """Who the service ticket signs in, as the CAS server confirms it for CoGA's service."""
+async def verify_service_ticket(ticket: str, *, renew: bool) -> AzureIdentity:
+    """Who the service ticket signs in, as the CAS server confirms it for CoGA's service; with
+    ``renew``, only for a ticket of a sign-in that asked for the credentials."""
     if not isinstance(ticket, str) or not _SERVICE_TICKET.fullmatch(ticket):
         raise CasError("the ticket is not a CAS service ticket")
-    return identity_from_answer(await _fetch_answer(ticket))
+    return identity_from_answer(await _fetch_answer(ticket, renew=renew))

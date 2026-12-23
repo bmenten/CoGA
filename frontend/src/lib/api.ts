@@ -5,6 +5,8 @@ import {
   getAuthToken,
   getSessionSignIn,
   getStoredUsername,
+  isAuthenticated,
+  isSignedOutPage,
   onSignedInAgainElsewhere,
   SESSION_CLEARED,
   signInPath,
@@ -82,13 +84,13 @@ export const resolveApiUrl = (
 };
 
 /**
- * The bearer token for a request of this session, or null without a session: the token the
- * session holds or, signed in with Microsoft, the one MSAL hands back, which the session then
- * keeps. Asked for at each request, the API client's and IGV's alike: a token read
- * once runs out while the page stays open.
+ * The bearer token for a request of this session, or null without a session or once it has locked,
+ * also before a tab noticed and ended it (`lib/idleLock`): the token the session holds or, signed in
+ * with Microsoft, the one MSAL hands back, which the session then keeps. Asked for at each request,
+ * the API client's and IGV's alike: a token read once runs out while the page stays open.
  */
 export const sessionAccessToken = async (): Promise<string | null> => {
-  const token = getAuthToken();
+  const token = isAuthenticated() ? getAuthToken() : null;
   if (!token || getSessionSignIn() !== 'microsoft') {
     return token;
   }
@@ -128,10 +130,11 @@ type PageLocation = Pick<Location, 'pathname' | 'search' | 'hash' | 'replace'>;
 export const SESSION_ENDED_UNDER_WORK = 'coga:session-ended-under-work';
 
 /**
- * A session the API refused (401): ended in every tab, and the user sent to sign in, which returns
- * to the page the session expired on, as a sign-in RequireAuth sends does, never the dashboard. Not
- * from a sign-in page (/login, /login/emergency): it shows the refusal itself. Nor from a page that
- * holds unsaved work: it stays, and asks the user to sign in in another tab and save.
+ * A session the API refused (401), or one that locked (`lib/idleLock`): ended in every tab, and the
+ * user sent to sign in, which returns to the page the session ended on, as a sign-in RequireAuth
+ * sends does, never the dashboard. Not from a page for a user without a session (`isSignedOutPage`):
+ * it shows the refusal itself. Nor from a page that holds unsaved work: it stays, and asks the user
+ * to sign in in another tab and save.
  */
 export const endExpiredSession = (
   location: PageLocation | undefined = typeof window !== 'undefined' ? window.location : undefined,
@@ -141,7 +144,7 @@ export const endExpiredSession = (
     window.dispatchEvent(new Event(SESSION_ENDED_UNDER_WORK));
     return;
   }
-  if (location && !/^\/login(\/|$)/.test(location.pathname)) {
+  if (location && !isSignedOutPage(location.pathname)) {
     location.replace(signInPath(`${location.pathname}${location.search}${location.hash}`));
   }
 };
@@ -219,7 +222,7 @@ const endsSession = ({ config }: { config?: InternalAxiosRequestConfig }): boole
 const sessionGoesOn = (): Promise<boolean> => {
   const username = getStoredUsername();
   return new Promise((resolve) => {
-    if (getAuthToken()) {
+    if (isAuthenticated()) {
       resolve(true);
       return;
     }

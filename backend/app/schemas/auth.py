@@ -110,26 +110,31 @@ class MicrosoftSignInOut(BaseModel):
 
 class CasSignInOut(BaseModel):
     """Where the browser signs a user in through the organisation's CAS server, and signs out
-    of it: none of it is secret."""
+    of it: none of it is secret. ``renew_login_url`` asks for the credentials also while the
+    user's session at the CAS server is open: the sign-in after an idle lock."""
 
     display_name: str
     login_url: str
+    renew_login_url: str
     logout_url: str
 
 
 class SignInConfigOut(BaseModel):
     """How users sign in: with Microsoft when ``microsoft`` is given, through the
     organisation's CAS server when ``cas`` is, else with a password (and then a new user
-    signs up)."""
+    signs up). ``session_idle_minutes``: how long a session may go unused before CoGA locks."""
 
+    session_idle_minutes: int
     microsoft: Optional[MicrosoftSignInOut] = None
     cas: Optional[CasSignInOut] = None
 
 
 class CasTicketIn(BaseModel):
-    """The service ticket the CAS server sent the browser back with."""
+    """The service ticket the CAS server sent the browser back with; ``renew``: it must come
+    from a sign-in that asked for the credentials (after an idle lock)."""
 
     ticket: str = Field(min_length=1, max_length=256)
+    renew: bool = False
 
 
 class SignupAck(BaseModel):

@@ -9,6 +9,7 @@ import type { FC } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { keepIdleMinutes, persistSession } from '../../lib/auth';
 import { useUnsavedWork } from '../../lib/unsavedWork';
 import RequireAdmin from '../RequireAdmin';
 import RequireAuth from '../RequireAuth';
@@ -58,6 +59,17 @@ describe.each([
   },
 ])('$guard', ({ Guard, protectedPath, requested, next }) => {
   it('redirects unauthenticated users to login with the requested path', () => {
+    renderGuarded(Guard, requested, protectedPath);
+
+    expect(screen.getByText(`Login page ?${next}`)).toBeInTheDocument();
+    expect(screen.queryByText('Protected page')).not.toBeInTheDocument();
+  });
+
+  it('opens nothing for a session that locked while the tab was closed', () => {
+    keepIdleMinutes(60);
+    persistSession('token-123', 'admin@example.org', 'admin');
+    localStorage.setItem('last_use', String(Date.now() - 60 * 60_000));
+
     renderGuarded(Guard, requested, protectedPath);
 
     expect(screen.getByText(`Login page ?${next}`)).toBeInTheDocument();

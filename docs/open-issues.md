@@ -23,6 +23,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-86 | P2 | Decide how a sex-chromosome finding nobody asked for is handled when the Sample QC's depth per chromosome shows it (REQ-QC-010) | lab director | validation |
 | CLIN-61 | P2 | Confirm or change the provisional PGT phasing-QC thresholds and window, and the constants the blocks are read with | lab director, QA | validation |
 | SEC-6 | P2 | Confirm the retention terms of the request audit (10 years) and the UI-event log (6 months), the settings' defaults (TF-14 §3, INPUTS E5) | DPO, QA | go-live |
+| SEC-42 | P2 | Witness on the test server that `login.ugent.be` asks for the password after an idle lock, while the user's session there is open (REQ-SEC-009) | ops, QA | go-live |
 | REG-12 | P2 | Confirm or reverse the choices the fix PRs left for the owner or QA | QA, owner | RC |
 | REG-14 | P2 | Decide which browser journeys back a TF-09d claim | owner, QA | RC |
 | REG-16 | P2 | Add to TF-10 §8 the clinical behaviour no area covers; validate the two Major filter changes with it | developer, QA | RC |
@@ -245,7 +246,7 @@ What the pedigree does not record, no rule reads:
 
 ### REG-14 · Journeys TF-09d does not list
 
-- `frontend/e2e/` holds `findingReview.spec.ts` and `ancestry.spec.ts` beside TF-09d §3's four. Listing them widens the claim; the ancestry journey checks a phone viewport, which TF-09d puts out of scope.
+- `frontend/e2e/` holds `findingReview.spec.ts` and `ancestry.spec.ts` beside the journeys TF-09d §3 lists. Listing them widens the claim; the ancestry journey checks a phone viewport, which TF-09d puts out of scope.
 - `findingReview.spec.ts` saves a repeat locus's review from its card and reads it back after a reload; it could also back TF-09b's REQ-DIAG-009.
 
 ### REG-16 · Clinical behaviour no TF-10 §8 area covers
@@ -279,6 +280,12 @@ What the pedigree does not record, no rule reads:
 - The owner added rare-disorder diagnostics from short-read WGS as a clinical application (2026-11-18): TF-01 §3.6, TF-08 B.1 (GATK), TF-10 §2 and §3.6.
 - Its input is the family's VEP-annotated joint GATK callset and each sample's alignment ([data-import.md](data-import.md)), so the application covers SNV/indel only.
 - The owner confirms the population and that scope; the owner and QA set the validation set, N, comparator and acceptance of TF-10 §3.6 (with REG-6).
+
+### SEC-42 · The sign-in after an idle lock at UGent
+
+- After a lock CoGA sends the browser to the CAS server with `renew=true` and has the ticket checked with `renew=true` (`core/cas.py`). By the CAS protocol the server then asks for the credentials and refuses a ticket of a session that was still open. That `login.ugent.be`, which signs in through Entra ID behind it, really asks for the password is not tested. If it does not, whoever sits down at an unattended computer opens CoGA again as its user.
+- Test on the test server, with QA as witness: sign in, leave CoGA until it locks (`SESSION_IDLE_MINUTES=5` shortens the wait), choose *Sign in with UGent* in the same browser, and note whether the password is asked. Then the same with a page that holds unsaved work. Repeat the test after UGent changes its sign-in.
+- The password is asked: set REQ-SEC-009 to ✅ in TF-09b, with the record of the test. It is not: the requirement is not met at UGent, and the owner and QA choose another way.
 
 ### OPS-6 · Deployment settings
 

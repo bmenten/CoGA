@@ -314,6 +314,11 @@ CAS_DISPLAY_NAME=UGent
   waits for approval on *Users*, where an administrator activates it, or deletes or archives
   it when it is not relevant. Every active administrator is told by e-mail when `SMTP_HOST` is
   set, and so is the user once their account is activated.
+- After an hour without use CoGA locks, and the sign-in after it asks the CAS server for the
+  password again, also while the UGent session in the browser is open (`renew=true`). Test that it
+  does before users work with CoGA, and again after UGent changes its sign-in; set
+  `SESSION_IDLE_MINUTES=5` for the test to shorten the wait ([open-issues.md](open-issues.md),
+  SEC-42).
 - The first administrator: sign in once through CAS, then sign in at `/login/emergency` with
   `ADMIN_EMAIL` and `ADMIN_PASSWORD` as the emergency administrator, with
   `AZURE_ADMIN_OVERRIDE=true`. Activate your account and make it an administrator, and switch

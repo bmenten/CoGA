@@ -122,6 +122,18 @@ def test_an_import_folder_named_by_a_bucket_uri_is_refused(monkeypatch, variable
         Settings(_env_file=None)
 
 
+def test_the_idle_lock_is_an_hour_and_no_value_switches_it_off(monkeypatch) -> None:
+    # REQ-SEC-009. The backend refuses to start on a value outside the bounds.
+    assert Settings(_env_file=None).session_idle_minutes == 60
+    for bound in ("5", "120"):
+        monkeypatch.setenv("SESSION_IDLE_MINUTES", bound)
+        assert Settings(_env_file=None).session_idle_minutes == int(bound)
+    for outside in ("0", "-1", "4", "121"):
+        monkeypatch.setenv("SESSION_IDLE_MINUTES", outside)
+        with pytest.raises(ValueError, match="SESSION_IDLE_MINUTES"):
+            Settings(_env_file=None)
+
+
 def test_validated_assemblies_default_to_grch38_only() -> None:
     # TF-01 §4: the validated scope is GRCh38; T2T-CHM13 is out of scope until validated.
     assert Settings(_env_file=None).validated_assemblies == ["GRCh38"]

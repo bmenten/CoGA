@@ -218,7 +218,7 @@ def test_an_answer_that_is_no_successful_cas_answer_is_refused(cas_on: None, bod
 def test_the_ticket_is_checked_for_coga_s_own_service(cas_on: None, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = _serve(monkeypatch, lambda _request: httpx.Response(200, content=_answer()))
 
-    identity = asyncio.run(cas.verify_service_ticket(_TICKET))
+    identity = asyncio.run(cas.verify_service_ticket(_TICKET, renew=False))
 
     (request,) = seen
     assert (request.url.scheme, request.url.host, request.url.path) == ("https", "login.example.org", "/serviceValidate")
@@ -232,7 +232,7 @@ def test_a_value_that_is_no_service_ticket_never_reaches_the_cas_server(
 ) -> None:
     seen = _serve(monkeypatch, lambda _request: httpx.Response(200, content=_answer()))
     with pytest.raises(cas.CasError, match="not a CAS service ticket"):
-        asyncio.run(cas.verify_service_ticket(ticket))
+        asyncio.run(cas.verify_service_ticket(ticket, renew=False))
     assert seen == []
 
 
@@ -241,14 +241,14 @@ def test_a_cas_server_that_answers_an_error_or_cannot_be_reached_refuses_the_tic
 ) -> None:
     _serve(monkeypatch, lambda _request: httpx.Response(302, headers={"Location": "https://elsewhere.example"}))
     with pytest.raises(cas.CasError, match="HTTP 302"):
-        asyncio.run(cas.verify_service_ticket(_TICKET))
+        asyncio.run(cas.verify_service_ticket(_TICKET, renew=False))
 
     def unreachable(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)
 
     _serve(monkeypatch, unreachable)
     with pytest.raises(cas.CasError, match="could not be reached"):
-        asyncio.run(cas.verify_service_ticket(_TICKET))
+        asyncio.run(cas.verify_service_ticket(_TICKET, renew=False))
 
 
 def test_the_browser_signs_in_at_the_cas_login_page_for_coga_s_service(cas_on: None) -> None:
@@ -256,6 +256,28 @@ def test_the_browser_signs_in_at_the_cas_login_page_for_coga_s_service(cas_on: N
     assert (url.scheme, url.netloc, url.path) == ("https", "login.example.org", "/login")
     assert parse_qs(url.query) == {"service": [_SERVICE]}
     assert cas.logout_url() == "https://login.example.org/logout"
+
+
+def test_a_sign_in_after_an_idle_lock_asks_the_cas_server_for_the_credentials(
+    cas_on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # REQ-SEC-009: at its login page, and again when the ticket is checked. A CAS server refuses a
+    # ticket of an open session there with INVALID_TICKET.
+    assert parse_qs(urlsplit(cas.login_url(renew=True)).query) == {"service": [_SERVICE], "renew": ["true"]}
+    refusal = (
+        f'<cas:serviceResponse xmlns:cas="{_CAS}"><cas:authenticationFailure code="INVALID_TICKET"/>'
+        "</cas:serviceResponse>"
+    ).encode()
+    seen = _serve(
+        monkeypatch,
+        lambda request: httpx.Response(200, content=refusal if request.url.params.get("renew") else _answer()),
+    )
+
+    with pytest.raises(cas.CasError, match=r"refused the ticket \(INVALID_TICKET\)"):
+        asyncio.run(cas.verify_service_ticket(_TICKET, renew=True))
+
+    (request,) = seen
+    assert dict(request.url.params) == {"service": _SERVICE, "ticket": _TICKET, "renew": "true"}
 
 
 # --------------------------------------------------------------------------- #
@@ -368,9 +390,11 @@ def signer(monkeypatch: pytest.MonkeyPatch, store: _Store, cas_on: None) -> _Sig
     return signer
 
 
-def _verified(monkeypatch: pytest.MonkeyPatch, object_id: str, email: str = "a.colleague@example.org") -> None:
-    async def verify(ticket: str) -> AzureIdentity:
-        assert ticket == _TICKET
+def _verified(
+    monkeypatch: pytest.MonkeyPatch, object_id: str, email: str = "a.colleague@example.org", *, renewed: bool = False
+) -> None:
+    async def verify(ticket: str, *, renew: bool) -> AzureIdentity:
+        assert (ticket, renew) == (_TICKET, renewed)
         return AzureIdentity(
             object_id=object_id, preferred_username="acolleague", email=email, given_name="A", family_name="Colleague", name="A Colleague"
         )
@@ -382,10 +406,12 @@ def test_the_browser_is_told_where_to_sign_in_through_cas(client: TestClient, ca
     response = client.get("/api/auth/config")
     assert response.status_code == 200, response.text
     assert response.json() == {
+        "session_idle_minutes": 60,
         "microsoft": None,
         "cas": {
             "display_name": "UGent",
             "login_url": cas.login_url(),
+            "renew_login_url": f"{cas.login_url()}&renew=true",
             "logout_url": "https://login.example.org/logout",
         },
     }
@@ -446,10 +472,22 @@ def test_an_active_account_gets_a_session_that_signs_it_in(
     assert (me.json()["email"], me.json()["sign_in"]) == ("a.colleague@example.org", "cas")
 
 
+def test_after_an_idle_lock_only_a_ticket_of_a_sign_in_with_credentials_is_accepted(
+    client: TestClient, signer: _Signer, store: _Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    object_id = str(uuid4())
+    store.accounts["a.colleague@example.org"] = _account("a.colleague@example.org", "viewer", azure_object_id=object_id)
+    _verified(monkeypatch, object_id, renewed=True)
+
+    response = client.post("/api/auth/cas/session", json={"ticket": _TICKET, "renew": True})
+
+    assert response.status_code == 200, response.text
+
+
 def test_a_refused_ticket_answers_401_and_counts_against_the_address(
     client: TestClient, signer: _Signer, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    async def refuse(_ticket: str) -> AzureIdentity:
+    async def refuse(_ticket: str, *, renew: bool) -> AzureIdentity:
         raise cas.CasError("the CAS server refused the ticket (INVALID_TICKET)")
 
     monkeypatch.setattr(auth_router.cas, "verify_service_ticket", refuse)
@@ -469,7 +507,7 @@ def test_a_throttled_address_is_refused_before_the_cas_server_is_asked(
     signer.throttled = True
     asked: list[str] = []
 
-    async def verify(ticket: str) -> AzureIdentity:
+    async def verify(ticket: str, *, renew: bool) -> AzureIdentity:
         asked.append(ticket)
         raise AssertionError("asked the CAS server")
 

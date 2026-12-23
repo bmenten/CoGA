@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api, { endExpiredSession } from '../../lib/api';
-import { getAuthToken, getStoredUsername, persistSession } from '../../lib/auth';
+import { getAuthToken, getStoredUsername, keepIdleMinutes, persistSession } from '../../lib/auth';
 import { createTestQueryClient } from '../../test/createTestQueryClient';
 import { inAnotherTab } from '../../test/otherTab';
 import ModalDialog from '../ModalDialog';
@@ -21,6 +21,7 @@ const refuseSession = (location = page()) => {
 describe('SessionEndedDialog', () => {
   beforeEach(() => {
     localStorage.clear();
+    keepIdleMinutes(60);
     persistSession(token, 'analyst@example.org', 'analyst');
     render(
       <>
@@ -106,6 +107,49 @@ describe('SessionEndedDialog', () => {
     expect(await screen.findByText('Family as it is')).toBeInTheDocument();
     expect(screen.getByLabelText('Review note')).toHaveValue('half a review');
     api.defaults.adapter = adapter;
+  });
+
+  it('covers the page of a locked session until the same account is signed in again', () => {
+    document.title = 'FAM1 · Small variants · CoGA';
+    writeNote();
+    // Ended first, as an expiry is, and unused since.
+    refuseSession();
+    expect(screen.getByLabelText('Note')).toBeVisible();
+    localStorage.setItem('last_use', String(Date.now() - 60 * 60_000));
+    refuseSession();
+
+    // Found by its role, so shown, while the document around it is not.
+    const dialog = screen.getByRole('dialog', { name: 'CoGA is locked' });
+    expect(dialog.parentElement).toHaveClass('modal-backdrop--opaque');
+    expect(screen.getByLabelText('Note')).not.toBeVisible();
+    expect(document.title).toBe('CoGA is locked');
+    // No way back to the work without a sign-in.
+    expect(screen.queryByRole('button', { name: 'Back to my changes' })).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'CoGA is locked' })).toBeInTheDocument();
+    // The key that wakes the computer, or came a moment too late to keep the session, lands on the
+    // way to sign in, never on the button that gives the work up.
+    const signIn = screen.getByRole('link', { name: 'Sign in in a new tab' });
+    expect(signIn).toHaveAttribute('href', '/login');
+    expect(signIn).toHaveFocus();
+
+    inAnotherTab(() => persistSession(next, 'analyst@example.org', 'analyst'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to my changes' }));
+    expect(screen.getByLabelText('Note')).toBeVisible();
+    expect(screen.getByLabelText('Note')).toHaveValue('half a note');
+    expect(document.title).toBe('FAM1 · Small variants · CoGA');
+  });
+
+  it('stays covered at a sign-in of another account, which ends the page (Layout)', () => {
+    writeNote();
+    localStorage.setItem('last_use', String(Date.now() - 60 * 60_000));
+    refuseSession();
+
+    inAnotherTab(() => persistSession(next, 'colleague@example.org', 'analyst'));
+
+    expect(screen.getByRole('dialog', { name: 'CoGA is locked' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Note')).not.toBeVisible();
   });
 
   it('goes back to the work, and asks again at the next refused save', () => {

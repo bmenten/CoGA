@@ -1001,6 +1001,11 @@ backend log and is flagged *Emergency sign-in* on the *Audit logs* page
 (`request_meta.emergency_sign_in`); review them after each use. CoGA does not change its
 role or deactivate it, and its password is the `coga-admin-password` secret (12.2).
 
+**The idle lock.** After an hour without use CoGA locks in every tab, and the sign-in after it
+has Microsoft ask for the credentials (`prompt=login`), also while the account is still signed in
+in the browser. Whether that includes a second factor is the directory's Conditional Access
+policy. Terraform leaves `SESSION_IDLE_MINUTES` at its default, 60 minutes.
+
 **Leavers and changes**:
 
 - Disabling the account in Entra ID stops new sign-ins; an access token already issued stays

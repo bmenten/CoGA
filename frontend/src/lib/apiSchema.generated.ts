@@ -415,17 +415,23 @@ export interface CarrierPartnerOut {
 
 /**
  * Where the browser signs a user in through the organisation's CAS server, and signs out
- * of it: none of it is secret.
+ * of it: none of it is secret. ``renew_login_url`` asks for the credentials also while the
+ * user's session at the CAS server is open: the sign-in after an idle lock.
  */
 export interface CasSignInOut {
   display_name: string;
   login_url: string;
+  renew_login_url: string;
   logout_url: string;
 }
 
-/** The service ticket the CAS server sent the browser back with. */
+/**
+ * The service ticket the CAS server sent the browser back with; ``renew``: it must come
+ * from a sign-in that asked for the credentials (after an idle lock).
+ */
 export interface CasTicketIn {
   ticket: string;
+  renew?: boolean;
 }
 
 /**
@@ -5481,9 +5487,10 @@ export type SharedStructuralVariantCountsOut = Record<string, Record<string, num
 /**
  * How users sign in: with Microsoft when ``microsoft`` is given, through the
  * organisation's CAS server when ``cas`` is, else with a password (and then a new user
- * signs up).
+ * signs up). ``session_idle_minutes``: how long a session may go unused before CoGA locks.
  */
 export interface SignInConfigOut {
+  session_idle_minutes: number;
   microsoft: MicrosoftSignInOut | null;
   cas: CasSignInOut | null;
 }

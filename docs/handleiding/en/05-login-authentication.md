@@ -198,6 +198,21 @@ A refused ticket answers `401` and counts towards the source IP (`auth_login_att
 
 **Where in the code:** `backend/app/core/cas.py` (the ticket and the response), `cas_session` in `backend/app/routers/auth.py`, `_cas_session_user` in `backend/app/dependencies.py`, `backend/app/services/user_accounts.py` (the account), and in the browser `frontend/src/lib/casSignIn.ts` and `frontend/src/pages/auth/LoginPage.tsx`.
 
+## Locking without use
+
+If a user leaves CoGA unused for an hour, it locks: the session ends in every tab of the browser, and the sign-in after it asks for the password again. The number of minutes is `SESSION_IDLE_MINUTES` (60 by default, from 5 to 120, so that no value switches the lock off). The browser gets it with `GET /auth/config`.
+
+- **Use** is what the user does, in any tab: moving the mouse, clicking, scrolling or pressing a key. What a page does by itself (fetching a list again, sending UI events, renewing a token) does not count.
+- **The clock counts, not a timer.** The time of the last use is in the `localStorage` that the tabs share. A tab in use therefore keeps the others open. A computer that was asleep locks as it wakes, and a tab that is opened again asks for the sign-in at once. If the time or the limit is missing, the session is locked.
+- **A minute before,** every tab says that CoGA is about to lock. A key or a mouse movement keeps the session open.
+- **The page.** A page without unsaved work goes to the login page and returns after the sign-in. A page with unsaved work, or with an upload of sample data under way, stays behind an opaque dialog (`SessionEndedDialog`): nothing of it can be read, and the tab's title does not name the family either. It comes back only once the same account has signed in again in a new tab.
+- **The sign-in after it** asks for the credentials, even if the user is still signed in at the organisation. CoGA sends the browser to the CAS server with `renew=true` and has the ticket validated with `renew=true` too; Microsoft gets `prompt=login`. An ordinary sign-in does not change.
+- **The trace.** The lock is recorded as `lock` in the UI events, under the name of the user who left the session open.
+
+**What the lock does not do.** It works in the browser. On the server the token stays valid until it expires, so someone who copied a token is not stopped. Someone who clears the site's data in the browser also gets past the lock while the user is still signed in at the organisation. Until CoGA locks, anyone at the screen works under the user's name, because CoGA asks for no PIN, not even at the sign-out: whoever leaves locks their computer. A pipeline QC report open in a tab of its own is outside the lock. While a question of the browser's own is open, the page beneath stays in view until someone answers; what that answer sends after the limit goes without a token and is refused. Whether `login.ugent.be` really asks for the password again still has to be tested on the test server (`SEC-42` in `docs/open-issues.md`).
+
+**Where in the code:** `frontend/src/lib/idleLock.ts`, `isSessionLocked` in `frontend/src/lib/auth.ts`, `frontend/src/components/SessionEndedDialog.tsx`, and `login_url` and `verify_service_ticket` in `backend/app/core/cas.py`.
+
 ## Security and traceability
 
 - **Every request is logged,** including every login attempt, with status code, time, source IP and user agent (chapter 7). A failed login can be recognised by `400`, `403` or `429`.
@@ -222,4 +237,5 @@ A refused ticket answers `401` and counts towards the source IP (`auth_login_att
 | `frontend/src/pages/auth/LoginPage.tsx` · `SignupPage.tsx` | Logging in (also with Microsoft and on `/login/emergency`) and registering |
 | `frontend/src/lib/microsoftSignIn.ts` | Signing in with Microsoft in the browser (MSAL) |
 | `frontend/src/lib/casSignIn.ts` | Signing in via CAS in the browser |
+| `frontend/src/lib/idleLock.ts` | The lock without use |
 | `frontend/src/lib/auth.ts` · `frontend/src/lib/storage.ts` | The session in the browser |

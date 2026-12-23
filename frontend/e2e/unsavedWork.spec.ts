@@ -1,24 +1,11 @@
-import { type Page } from '@playwright/test';
-
 import { expect, test } from './fixtures';
-import { E2E_EMAIL, E2E_PASSWORD, GOLDEN_FAMILY, login } from './helpers';
+import { openReview, submitLogin } from './helpers';
 
 /**
  * A half-written review in a real browser: Back and a reload ask before they lose it, and a
  * session that ends meanwhile keeps it, to be saved once the same account is signed in again in
  * another tab.
  */
-const openReview = async (page: Page, note: string) => {
-  await login(page);
-  await page.goto(`/families/${GOLDEN_FAMILY}`);
-  await page.locator(`a[href^="/families/${GOLDEN_FAMILY}/repeat-expansions"]`).first().click();
-  const card = page.locator('.family-repeat-list article').first();
-  await card.getByRole('button', { name: 'Tags & notes' }).click({ timeout: 20_000 });
-  const dialog = page.getByRole('dialog');
-  await dialog.getByPlaceholder('Note or rationale').fill(note);
-  return { card, dialog, noteField: dialog.getByPlaceholder('Note or rationale') };
-};
-
 test('asks before a half-written review is left by Back or a reload', async ({ page }) => {
   const { noteField } = await openReview(page, 'half a note');
   const asked: string[] = [];
@@ -56,10 +43,7 @@ test('keeps a half-written review when the session ends, and saves it after a ne
     context.waitForEvent('page'),
     ended.getByRole('link', { name: 'Sign in in a new tab' }).click(),
   ]);
-  await signIn.locator('input[type="email"]').fill(E2E_EMAIL);
-  await signIn.locator('input[type="password"]').fill(E2E_PASSWORD);
-  await signIn.getByRole('button', { name: /login|signing in/i }).click();
-  await signIn.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 });
+  await submitLogin(signIn);
 
   const signedIn = page.getByRole('dialog', { name: 'You are signed in again' });
   await signedIn.getByRole('button', { name: 'Back to my changes' }).click();

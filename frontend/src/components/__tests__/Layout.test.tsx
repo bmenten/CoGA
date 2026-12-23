@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Layout from '../Layout';
 import { SESSION_ENDED_UNDER_WORK } from '../../lib/api';
+import { keepIdleMinutes, persistSession } from '../../lib/auth';
 import { useUnsavedWork } from '../../lib/unsavedWork';
 import { createTestQueryClient } from '../../test/createTestQueryClient';
 import { inAnotherTab } from '../../test/otherTab';
@@ -39,6 +40,7 @@ const RUNNING_BUILD = { version: '0.1.0-beta.1', git_sha: '0123456789abcdef' };
 const CMGGMC_ROUTE = 'https://cmggmc.example.org/probleemmelding';
 
 beforeEach(() => {
+  keepIdleMinutes(60);
   apiMock.get.mockImplementation((url: string) =>
     url === '/version'
       ? Promise.resolve({ data: RUNNING_BUILD })
@@ -80,8 +82,7 @@ const renderLayout = (
 
 describe('Layout logout', () => {
   it('flushes telemetry, then clears the cached data and the session', () => {
-    localStorage.setItem('token', 'token-1');
-    localStorage.setItem('username', 'alice@example.org');
+    persistSession('token-1', 'alice@example.org', 'analyst');
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(['family', 'F1'], { family_id: 'F1' });
 
@@ -105,8 +106,7 @@ describe('Layout logout', () => {
 
   it('asks before it leaves unsaved work, and keeps the session while the user stays', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    localStorage.setItem('token', 'token-1');
-    localStorage.setItem('username', 'alice@example.org');
+    persistSession('token-1', 'alice@example.org', 'analyst');
     renderLayout(createTestQueryClient(), '/dashboard', <UnsavedForm />);
 
     fireEvent.click(screen.getByRole('button', { name: /logout/i }));
@@ -122,9 +122,7 @@ describe('Layout logout', () => {
 
   it('forgets the Microsoft account in the tab too after a Microsoft sign-in', () => {
     microsoftSignIn.forgetMicrosoftAccount.mockResolvedValue(undefined);
-    localStorage.setItem('token', ['microsoft', 'session'].join('-'));
-    localStorage.setItem('username', 'alice@example.org');
-    localStorage.setItem('sign_in', 'microsoft');
+    persistSession(['microsoft', 'session'].join('-'), 'alice@example.org', 'analyst', 'microsoft');
 
     renderLayout();
 
@@ -145,12 +143,7 @@ describe('Layout logout', () => {
 describe('Layout: the session ended or replaced in another tab', () => {
   const [token, renewed, next] = ['microsoft', 'renewed', 'next'].map((part) => [part, 'session'].join('-'));
 
-  const signInWithMicrosoft = () => {
-    localStorage.setItem('token', token);
-    localStorage.setItem('username', 'analyst@example.org');
-    localStorage.setItem('role', 'viewer');
-    localStorage.setItem('sign_in', 'microsoft');
-  };
+  const signInWithMicrosoft = () => persistSession(token, 'analyst@example.org', 'viewer', 'microsoft');
 
   // Another tab: the same browser storage, and a page of its own.
   const anotherTab = async () => {
@@ -240,6 +233,21 @@ describe('Layout: the session ended or replaced in another tab', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('a sign-in there of another account ends a page this tab kept under the idle lock', async () => {
+    renderSignedIn();
+    localStorage.setItem('last_use', String(Date.now() - 60 * 60_000));
+    const tabB = await anotherTab();
+    tabB.expireSession();
+    act(() => void window.dispatchEvent(new Event(SESSION_ENDED_UNDER_WORK)));
+    expect(screen.getByRole('dialog', { name: 'CoGA is locked' })).toBeInTheDocument();
+    expect(screen.getByText('Dashboard', { selector: 'p' })).not.toBeVisible();
+
+    inAnotherTab(() => tabB.persistSession(next, 'colleague@example.org', 'viewer', 'microsoft'));
+
+    expect(screen.getByText('Login page')).toBeVisible();
+    expect(screen.queryByText('Dashboard', { selector: 'p' })).not.toBeInTheDocument();
+  });
+
   it('a renewal of the token there keeps this tab signed in', async () => {
     const queryClient = renderSignedIn();
     const tabB = await anotherTab();
@@ -266,16 +274,48 @@ describe('Layout: the session ended or replaced in another tab', () => {
   });
 });
 
+describe('Layout: the idle lock', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('says before the session locks that a key or the mouse keeps it, then locks it', () => {
+    persistSession('token-1', 'alice@example.org', 'analyst');
+    renderLayout();
+    const wait = (seconds: number) => act(() => void vi.advanceTimersByTime(seconds * 1000));
+    const notice = 'CoGA locks in less than a minute. Move the mouse or press a key to stay signed in.';
+
+    wait(59 * 60);
+    expect(screen.getByRole('alert')).toHaveTextContent(notice);
+    fireEvent.keyDown(document.body, { key: 'Shift' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    wait(60 * 60);
+    expect(expiry.endExpiredSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows the signed-in header again once the same account has signed in for a page it kept', () => {
+    const signIn = () => persistSession('token-1', 'alice@example.org', 'analyst');
+    signIn();
+    renderLayout(createTestQueryClient(), '/dashboard', <UnsavedForm />);
+    act(() => void vi.advanceTimersByTime(59 * 60_000));
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument();
+
+    inAnotherTab(signIn);
+    act(() => void vi.advanceTimersByTime(1000));
+
+    expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
+    expect(screen.getByText('alice@example.org')).toBeInTheDocument();
+  });
+});
+
 describe('Layout main menu', () => {
   afterEach(() => {
     localStorage.clear();
   });
 
-  const signIn = (role: string) => {
-    localStorage.setItem('token', 'token-1');
-    localStorage.setItem('username', 'alice@example.org');
-    localStorage.setItem('role', role);
-  };
+  const signIn = (role: string) => persistSession('token-1', 'alice@example.org', role);
 
   it('keeps the main sections behind the arrow until it is opened', () => {
     signIn('viewer');

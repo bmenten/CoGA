@@ -11,6 +11,12 @@
   padding: 1rem;
 }
 
+/* Over a locked session's page (SessionEndedDialog): nothing shows through or lies above it. */
+.modal-backdrop--opaque {
+  z-index: 10000;
+  background: var(--color-surface-muted);
+}
+
 .modal-surface {
   position: relative;
   width: min(700px, 100%);

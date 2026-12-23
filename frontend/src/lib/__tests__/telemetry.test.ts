@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { accessToken } from '../../test/accessToken';
-import { getAuthToken, persistSession } from '../auth';
+import { getAuthToken, keepIdleMinutes, persistSession } from '../auth';
 
 const { postMock, freshMicrosoftAccessTokenMock } = vi.hoisted(() => ({
   postMock: vi.fn(),
@@ -110,6 +110,8 @@ describe('UI telemetry', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    // Longer than any of these pages stays unused: the idle lock is `idleLock.test.tsx`'s.
+    keepIdleMinutes(120);
     localStorage.setItem('token', 'token-1');
     postMock.mockReset();
     postMock.mockResolvedValue({ data: {} });
