@@ -191,6 +191,18 @@ const menHaveOneX = (segmentsBySample: Map<string, HaplotypeSegmentLike[]>, regi
     .filter((segment) => segmentOverlapsRegion(segment, region))
     .every((segment) => segment.hemizygous_in_males === true);
 
+/** A member's sex, where a parent-child link names it as a father or a mother by that link: its own may not be
+ * recorded. */
+const toldSex = ({ parent_role, sex }: PlacedMember): 'male' | 'female' | 'unknown' =>
+  parent_role ? ({ father: 'male', mother: 'female' } as const)[parent_role] : normalizeSex(sex);
+
+/** Whether a member has one X alone, his mother's, as a man has, or may have: one whose sex nothing tells. */
+const mayHaveOneX = (
+  member: PlacedMember,
+  segmentsBySample: Map<string, HaplotypeSegmentLike[]>,
+  region: HaplotypeRiskRegion,
+): boolean => toldSex(member) !== 'female' && menHaveOneX(segmentsBySample, region);
+
 /** Whether the pedigree relates the embryos' parents, through whom a homolog of the region may have come
  * down to both. */
 const parentsRelated = (
@@ -340,6 +352,7 @@ export const ruleMembers = <Member extends StatusLike & PersonLike>(
   const donor: PlacedMember = {
     sample_id: '',
     parent_side: DONOR_SIDES[clearDonor],
+    parent_role: null,
     parents: [],
     mothers_family: DONOR_SIDES[clearDonor] === 'maternal',
     open_sides: [],
@@ -512,16 +525,19 @@ const mayBeTheCouples = (daughter: PlacedMember, members: readonly PlacedMember[
   );
 };
 
-/** X-linked recessive: whether the record leaves a member with the disease, who is not of the family of the
- * embryos' mother's, her other X than the disease haplotype to have it on, where the member shows that X
- * (`shown`) or neither of hers (`_may_be_ill_on_her_other_x` in pgt_disease_haplotype.py).
+const mayBeHerChild = (member: PlacedMember, members: readonly PlacedMember[]): boolean =>
+  isChildOf(member, embryosParent(members, 'maternal')) || mayBeTheCouples(member, members);
+
+/** X-linked recessive: whether the record leaves a child with the disease whom the embryos' mother has, or
+ * may have (`mayBeHerChild`), her other X than the disease haplotype to have it on, where the child shows
+ * that X (`shown`) or neither of hers (`_may_be_ill_on_her_other_x` in pgt_disease_haplotype.py).
  *
- * - A son of hers does, a carrier here, of whom it is seen: a man has no X of his father's.
- * - A daughter of hers, or of the father's who may be hers, may while the mother is not recorded as
- *   unaffected, unless the daughter's other parent has the disease too.
+ * - A son does, a carrier here, of whom it is seen: a man has no X of his father's. So may a child whose sex
+ *   is not recorded.
+ * - A daughter may while the mother is not recorded as unaffected, unless the daughter's other parent has the
+ *   disease too.
  * - With an unaffected mother, who would be ill with it on both her X's, she may only where she shows it and
- *   that parent is recorded as without the disease; so may anyone else, and a daughter with no other parent
- *   recorded, by the status of the embryos' father. */
+ *   that parent is recorded as without the disease, or the embryos' father where none is recorded. */
 const mayBeIllOnHerOtherX = (
   member: PlacedMember,
   members: PlacedMember[],
@@ -529,33 +545,33 @@ const mayBeIllOnHerOtherX = (
   region: HaplotypeRiskRegion,
   shown: boolean,
 ): boolean => {
-  const fatherClear = isRecordedClear(members, 'x_linked_recessive', 'paternal');
-  const mothers = embryosParent(members, 'maternal');
-  if (!isChildOf(member, mothers) && !mayBeTheCouples(member, members)) return shown && fatherClear;
-  if (normalizeSex(member.sex) === 'male' && menHaveOneX(segmentsBySample, region)) return true;
+  if (mayHaveOneX(member, segmentsBySample, region)) return true;
   const others = parentsOf([member], members).filter(({ parent_side }) => parent_side !== 'maternal');
   if (others.some(hasTheDisease)) return false;
   if (!motherIsUnaffected(members)) return true;
-  return shown && (others.length ? isKnownClear(others, true) : fatherClear);
+  return (
+    shown &&
+    (others.length ? isKnownClear(others, true) : isRecordedClear(members, 'x_linked_recessive', 'paternal'))
+  );
 };
 
-/** Whether a member who is no child of the embryos' mother is of her family: her parents and siblings are,
- * also where the pedigree joins them to the father too. */
-const isOfHerFamily = (member: PlacedMember, members: PlacedMember[]): boolean => {
-  const mothers = embryosParent(members, 'maternal');
-  const hers = parentsOf(mothers, members);
-  return !isChildOf(member, mothers) && (member.mothers_family || hers.includes(member) || isChildOf(member, hers));
+const isHerParentOrSibling = (member: PlacedMember, members: PlacedMember[]): boolean => {
+  const hers = parentsOf(embryosParent(members, 'maternal'), members);
+  return hers.includes(member) || isChildOf(member, hers);
 };
 
-/** X-linked recessive: whether a sister of the embryos' mother's has the one X of their father's, which
- * sisters have in common, as the mother's other X than the disease haplotype (`homolog`), and not that
- * haplotype (`_has_their_fathers_x` in pgt_disease_haplotype.py). Where the mother's own mother has the
- * disease haplotype, the mother's other X is her father's, seen in the sister or not. The sister has not got
- * that haplotype where a lane of hers is told to hold neither X of the mother's, or where another woman is
- * her mother. No, where their father is recorded as without the disease. Null where this tells nothing: of a
- * man, of one with no parent in common with the mother or with another father, and where the mother's own
- * mother does not show the disease haplotype. Where the father of one of the two is not recorded, or his sex
- * is not, he may be the other's. */
+/** X-linked recessive: whether a sister of the embryos' mother's has the one X of their father's, which sisters
+ * have in common, as the mother's other X than the disease haplotype (`homolog`), and not that haplotype
+ * (`_has_their_fathers_x` in pgt_disease_haplotype.py). Where the mother's own mother has the disease
+ * haplotype, the mother's other X is her father's, seen in the sister or not. The sister has not got that
+ * haplotype where a lane of hers is told to hold neither X of the mother's, or where another woman is her
+ * mother. No, where their father is recorded as without the disease. Null where this tells nothing: of a man,
+ * of one with no parent in common with the mother or with another father, where the mother's other X is not her
+ * father's, as he shows the disease haplotype himself or her mother that X alone, and where her mother does not
+ * show that haplotype. Where the father of one of the two is not recorded, he may be the other's. A parent of
+ * either whose sex nothing tells may be the father, and may be the mother: no status then clears it, and one of
+ * the sister's alone may be another woman. A sister whose own sex nothing tells may be a brother, whom no
+ * status of their father's clears. */
 const hasTheirFathersX = (
   homolog: string,
   sister: PlacedMember,
@@ -566,33 +582,38 @@ const hasTheirFathersX = (
   const hers = parentsOf(embryosParent(members, 'maternal'), members);
   const own = parentsOf([sister], members);
   const [herFathers, ownFathers] = [hers, own].map((parents) =>
-    parents.filter(({ sex }) => normalizeSex(sex) === 'male'),
+    parents.filter((one) => toldSex(one) === 'male'),
   );
+  const shown = (parent: PlacedMember) => shownByPerson(parent, members, segmentsBySample, region, 'maternal');
+  const showsIt = (parent: PlacedMember): boolean => shown(parent).has(homolog);
+  const notHis =
+    [...herFathers, ...ownFathers].some(showsIt) ||
+    hers.some((mother) => toldSex(mother) === 'female' && shown(mother).size > 0 && !showsIt(mother));
   if (
-    normalizeSex(sister.sex) === 'male' ||
+    toldSex(sister) === 'male' ||
     !menHaveOneX(segmentsBySample, region) ||
     !own.some((one) => hers.includes(one)) ||
-    (herFathers.length && ownFathers.length && !ownFathers.some((one) => herFathers.includes(one)))
+    (herFathers.length && ownFathers.length && !ownFathers.some((one) => herFathers.includes(one))) ||
+    notHis
   ) {
     return null;
   }
-  if (isKnownClear(herFathers, true)) return false;
-  const withIt = hers.filter(
-    (one) =>
-      !herFathers.includes(one) && shownByPerson(one, members, segmentsBySample, region, 'maternal').has(homolog),
-  );
-  if (!withIt.length) return null;
-  if (isKnownClear(ownFathers, true)) return false;
-  return (
-    own.some((one) => normalizeSex(one.sex) === 'female' && !withIt.includes(one)) ||
-    samplesOf(sister, members).some((sample) => hasLaneOf('untransmitted', sample, segmentsBySample, region))
-  );
+  const sheShowsIt = hers.some(showsIt);
+  const parentsTold = [...hers, ...own].every((one) => toldSex(one) !== 'unknown');
+  if (parentsTold && (isKnownClear(herFathers, true) || (sheShowsIt && isKnownClear(ownFathers, true)))) {
+    return toldSex(sister) === 'female' ? false : null;
+  }
+  if (!sheShowsIt) return null;
+  const anotherMother = own.some((one) => toldSex(one) !== 'male' && !hers.includes(one));
+  const hasNeither = samplesOf(sister, members).some((one) => hasLaneOf('untransmitted', one, segmentsBySample, region));
+  return anotherMother || hasNeither || null;
 };
 
-/** X-linked recessive: whether one of the family of the embryos' mother's has the X of hers that is not the
- * disease haplotype (`homolog`), and has not that one in each block of a sample. It is seen in the member's
- * blocks where each lane is told: one nothing tells of may hold the disease haplotype. A sister of hers may
- * have it from their father (`hasTheirFathersX`). */
+/** X-linked recessive: whether a relative of the embryos' mother's has the X of hers that is not the disease
+ * haplotype (`homolog`), and has not that one in each block of a sample. It is seen in the blocks of a sample
+ * where each lane is told: one nothing tells of may hold the disease haplotype, but where the X seen may be a
+ * man's only one, read as two copies (`mayHaveOneX`). A sister of hers may have it from their father
+ * (`hasTheirFathersX`). */
 const hasOnlyHerOtherX = (
   homolog: string,
   member: PlacedMember,
@@ -604,19 +625,22 @@ const hasOnlyHerOtherX = (
   if (samples.some((sample) => hasItInEachBlock(homolog, sample, segmentsBySample, region))) return false;
   const fromTheirFather = hasTheirFathersX(homolog, member, members, segmentsBySample, region);
   if (fromTheirFather !== null) return fromTheirFather;
-  const shown = shownByPerson(member, members, segmentsBySample, region, 'maternal');
-  return (
-    [...shown].some((key) => key !== homolog) &&
-    samples.every((sample) => tellsEachLane(sample, segmentsBySample, region))
+  return samples.some(
+    (sample) =>
+      [...carriedSignatureKeysForMember(sample, segmentsBySample, region, 'maternal')].some((key) => key !== homolog) &&
+      (tellsEachLane(sample, segmentsBySample, region) || mayHaveOneX(member, segmentsBySample, region)),
   );
 };
 
 /** X-linked recessive: whether a member may have the disease on the X of the embryos' mother that is not the
- * disease haplotype (`homolog`; `_may_have_it_on_her_other_x` in pgt_disease_haplotype.py). Not the embryos'
- * parents, whose own statuses are read apart, nor the affected males, whose X's are compared. Of a carrier
- * only where that X is seen. One of the mother's family may who has it alone, unless the mother is
- * unaffected; of the others, who have one X of hers at most, one who is not seen to have the disease
- * haplotype alone. */
+ * disease haplotype (`homolog`; `_may_have_it_on_her_other_x` in pgt_disease_haplotype.py). A child of hers
+ * with the disease may who is not seen to have the disease haplotype alone, a carrier only where the other X is
+ * seen; and every other relative with the disease who has it alone, unless the mother is recorded as unaffected
+ * or, for a sister of hers, their father as without the disease (`hasTheirFathersX`). One who is not of her
+ * family alone, as where the pedigree joins the two, counts where she shows it at all beside a father recorded
+ * as without the disease, and the mother's being unaffected then settles it for her own mother and sisters
+ * alone. It does not for a carrier who has, or may have, that X as his only one (`mayHaveOneX`). Not the
+ * embryos' parents, whose own statuses are read apart, nor the affected males, whose X's are compared. */
 const mayHaveItOnHerOtherX = (
   homolog: string,
   member: PlacedMember,
@@ -627,12 +651,20 @@ const mayHaveItOnHerOtherX = (
   const affected = isAffectedMember(member);
   if (member.parent_side || !hasTheDisease(member)) return false;
   if (affected && normalizeSex(member.sex) === 'male') return false;
-  if (isOfHerFamily(member, members)) {
-    return !motherIsUnaffected(members) && hasOnlyHerOtherX(homolog, member, members, segmentsBySample, region);
-  }
   const shown = shownByPerson(member, members, segmentsBySample, region, 'maternal');
-  if (shown.size ? [...shown].every((key) => key === homolog) : !affected) return false;
-  return mayBeIllOnHerOtherX(member, members, segmentsBySample, region, shown.size > 0);
+  const showsIt = [...shown].some((key) => key !== homolog);
+  if (mayBeHerChild(member, members)) {
+    return (
+      (shown.size ? showsIt : affected) &&
+      mayBeIllOnHerOtherX(member, members, segmentsBySample, region, shown.size > 0)
+    );
+  }
+  const settled = motherIsUnaffected(members) && !mayHaveOneX(member, segmentsBySample, region);
+  if (isRecordedClear(members, 'x_linked_recessive', 'paternal') && !member.mothers_family && showsIt) {
+    const theirFatherIsClear = hasTheirFathersX(homolog, member, members, segmentsBySample, region) === false;
+    return !(theirFatherIsClear || (settled && isHerParentOrSibling(member, members)));
+  }
+  return !settled && hasOnlyHerOtherX(homolog, member, members, segmentsBySample, region);
 };
 
 /** X-linked recessive: whether a relative recorded as not a carrier has the X of the embryos' mother's that
@@ -668,19 +700,20 @@ const isHerOtherXInDoubt = (
 ): boolean => {
   if (embryosParent(members, 'maternal').some(isAffectedMember)) return true;
   const readers = recessiveReaders(members, segmentsBySample, region, 'x_linked_recessive', 'maternal');
+  // They share no one homolog of hers.
+  if (
+    !homolog &&
+    readers.some((reader) => carriedSignatureKeysForMember(reader, segmentsBySample, region, 'maternal').size)
+  ) {
+    return true;
+  }
   if (isRecordedClear(members, 'x_linked_recessive', 'maternal')) {
-    // What that record leaves: affected members who share no one homolog of hers, and an affected daughter
-    // of the father's whose X from her mother was not seen.
-    return (
-      (!homolog &&
-        readers.some(
-          (reader) => carriedSignatureKeysForMember(reader, segmentsBySample, region, 'maternal').size > 0,
-        )) ||
-      readers.some(
-        (reader) =>
-          mayBeTheCouples(reader, members) &&
-          !shownByPerson(reader, members, segmentsBySample, region, 'maternal').size,
-      )
+    // But for what that record leaves of an affected daughter of the father's whose X from her mother was not
+    // seen.
+    return readers.some(
+      (reader) =>
+        mayBeTheCouples(reader, members) &&
+        !shownByPerson(reader, members, segmentsBySample, region, 'maternal').size,
     );
   }
   if (!homolog) return true;

@@ -69,11 +69,11 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   the call reads, so nothing bears out its haplotype block there. The embryo is not called: it reads
   *Uninformative*, and its haplotype tracks show no risk state. Check that the phased genotypes hold the
   embryo and its parents at the ROI.
-- **⚠ reference markers** — a child the calls rest on fails one of those three marker checks at the ROI, so
-  its block may name the wrong homolog there: one the disease haplotype is read from (an affected sibling, say),
-  or under X-linked recessive one whose X shows that the mother's other X is clear. No disease
-  haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the
-  page names the member and why. Read that member's phased markers at the ROI.
+- **⚠ reference markers** — a child the calls rest on fails one of those three marker checks at the ROI, so its
+  block may name the wrong homolog there: one the disease haplotype is read from (an affected sibling, say), or
+  under X-linked recessive one whose X shows that the mother's other X, or the father's, is clear. No disease
+  haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the page
+  names the member and why. Read that member's phased markers at the ROI.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
   is made; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold
@@ -107,7 +107,8 @@ A parent recorded as affected changes what an embryo's homologs mean:
   the mother's. Without an affected relative on her side, every embryo reads *Uninformative* until the
   indication records her as *not a carrier*. With only an affected daughter, see below.
 - **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
-  embryo that has her other X reads *Uninformative*, unless a healthy relative clears that X (see below).
+  embryo that has her other X reads *Uninformative*, unless a relative who is not a carrier clears that X
+  (see below).
 
 Under a dominant model, X-linked or not, the pedigree must tell which parent the disease comes from:
 
@@ -146,16 +147,21 @@ Under X-linked recessive an affected female may be a carrier with symptoms:
   his status is not recorded, no daughter is called clear or a carrier either. The mother recorded as
   *unaffected*, if she is, then brings the sons' calls back. A son recorded as a carrier who has that X holds it
   back whatever is recorded of his parents, but for a mother who is *not a carrier*.
-- **The mother's own mother or sister, affected or a carrier, who has the mother's other X and not the
-  son's**: the same, until the mother is recorded as *unaffected* or, for a sister, their father as *unaffected*
-  or *not a carrier*, if they are. Add the mother's own mother to the phased file: without her
-  CoGA cannot tell that a full sister lacks the son's X, and the sister changes nothing.
-- **An affected daughter of the father recorded without a mother, beside an affected son**: the same. Record
-  her own mother, or the father as *affected* or a *carrier*, or the embryos' mother as *unaffected*, if so.
-- **A healthy relative with the mother's other X**, such as a brother of the embryos', clears that X once
-  recorded as *not a carrier*, also where the mother is affected. *Unaffected* is not enough: he may still become
-  ill. Daughters held back because the father's status is not recorded stay *Uninformative* until it is. The
-  mother recorded as *not a carrier* clears it too.
+- **The mother's own mother or sister, affected or a carrier, who has the mother's other X and not the son's**:
+  an embryo with that X reads *Uninformative*, whatever is recorded of the embryos' father, until the mother is
+  recorded as *unaffected* or, for a sister, their father as *unaffected* or *not a carrier*, if they are. For
+  a full sister or a half-sister by the same mother, add the mother's own mother to the phased file; for that
+  half-sister, record her father and the mother's too. For a half-sister by the same father, record her own
+  mother and the mother's, and have that father or the mother's own mother in the phased file. Without them
+  CoGA cannot tell that she lacks the son's X, and she changes nothing.
+- **An affected daughter of the father recorded without a mother, beside an affected son**: an embryo with
+  the mother's other X reads *Uninformative*. Record her own mother, or the father as *affected* or a
+  *carrier*, or the embryos' mother as *unaffected*, if so.
+- **A relative who is not a carrier and has the mother's other X**, such as a brother of the embryos', clears
+  that X, also where the mother is affected. Record *not a carrier* only where the family's variant was looked
+  for in him and not found. *Unaffected* is not enough: he may still become ill. Daughters held back because the
+  father's status is not recorded stay *Uninformative* until it is. The mother recorded as *not a carrier* clears
+  it too.
 - **Only a daughter of the couple affected, and her X from her father not seen**: no daughter is called,
   also where he is recorded as *unaffected* or *not a carrier*. An embryo with the same two X's as she has
   may be affected too. Where the embryos have no father recorded, it is so for any daughter of the mother.
@@ -164,7 +170,9 @@ Under X-linked recessive an affected female may be a carrier with symptoms:
   mother.
 
 An affected relative whose sex is not recorded leaves every embryo of an X-linked recessive disorder
-*Uninformative*: record it and import the phased genotypes again.
+*Uninformative*: record it and import the phased genotypes again. Record it for a carrier too: one
+without a recorded sex who has the mother's other X is read as one who may be a man, with that X as
+his only one.
 
 In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative
 because the donor side is unknown. Under X-linked recessive, state on the indication what is known of the

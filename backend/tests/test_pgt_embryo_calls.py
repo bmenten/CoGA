@@ -37,7 +37,7 @@ CASES_FILE = (
 def _placed(members: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The members with a place in the pedigree in full (``haplotype_pedigree.member_places``): a test
     names what it is about."""
-    nothing = {"parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None}
+    nothing = {"parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None}
     return [{**nothing, **member} for member in members]
 
 
