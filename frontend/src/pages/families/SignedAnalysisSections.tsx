@@ -475,6 +475,18 @@ export const SignedChecks: React.FC<{ record: SignedReport }> = ({ record }) => 
             ))}
           </ul>
         ) : null}
+        {sampleQc.contamination.length ? (
+          <>
+            <p className="report-paragraph">Contamination, estimated and not judged:</p>
+            <ul className="report-signed-list">
+              {sampleQc.contamination.map(({ sampleId, message }) => (
+                <li key={sampleId}>
+                  {sampleId}: {message}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         {sampleQc.notes.map((note, index) => (
           <p key={index} className="report-paragraph">
             {note}

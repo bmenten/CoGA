@@ -94,6 +94,16 @@ class SampleIntegrityCategoryQcOut(BaseModel):
     message: str
 
 
+class SampleIntegrityContaminationOut(BaseModel):
+    """A sample's estimated share of someone else's DNA (0–1), which no check judges; None with
+    too few sites."""
+
+    sample_id: str
+    estimate: Optional[float]
+    sites: int
+    message: str
+
+
 class SampleIntegrityQcOut(BaseModel):
     """Per-family sample-integrity QC, adapted to the application.
 
@@ -118,5 +128,6 @@ class SampleIntegrityQcOut(BaseModel):
     paternity_check: Optional[SampleIntegrityPaternityCheckOut] = None
     fetal_sex_check: Optional[SampleIntegrityFetalSexCheckOut] = None
     category_qc_check: Optional[SampleIntegrityCategoryQcOut] = None
+    contamination: List[SampleIntegrityContaminationOut] = Field(default_factory=list)
     autosomal_sites: int = 0
     notes: List[str] = Field(default_factory=list)

@@ -242,7 +242,8 @@ So these run in a worker thread (`asyncio.to_thread`), with their queries and wr
 loop, each giving the result it would give on the loop:
 
 - **Sample QC**: the read of the sampled sites' genotypes, their parse (each distinct genotype
-  string parsed once) and the checks (relatedness over every pair, Mendelian, sex). Each worker
+  string parsed once), the checks (relatedness over every pair, Mendelian, sex) and the
+  contamination estimate. Each worker
   process keeps its last 64 reports (`sample_integrity_service._KEPT_REPORTS`,
   `kept_computations`): one is served only while the family's small-variant data version and
   every other input, read again for each request, are those it was computed from (the family's

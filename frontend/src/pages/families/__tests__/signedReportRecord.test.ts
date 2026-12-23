@@ -220,6 +220,7 @@ const SNAPSHOT: ReportSnapshot = {
         pipeline_kinship: { kinship: 0.24, ibs0_rate: 0.0002, sites: 5000, degree: 'first-degree', note: null },
       },
     ],
+    contamination: [],
     mendelian_checks: [
       { child: 'P1', parents: ['F1'], informative_sites: 5000, mendel_errors: 50, mendel_rate: 0.01, status: 'warn', message: 'Elevated Mendelian-error rate.' },
     ],
@@ -345,6 +346,15 @@ describe('parseSignedReport', () => {
       { label: 'Mendelian consistency of P1', status: 'warn', message: 'Elevated Mendelian-error rate.' },
     ]);
     expect(record.sampleQc.notes).toEqual(['Genotypes from the trio callset.']);
+    expect(
+      parseSignedReport({
+        ...SNAPSHOT,
+        sample_qc: {
+          ...SNAPSHOT.sample_qc,
+          contamination: [{ sample_id: 'P1', estimate: 0.004, sites: 9000, message: 'About 0.4%.' }],
+        },
+      }).sampleQc.contamination,
+    ).toEqual([{ sampleId: 'P1', message: 'About 0.4%.' }]);
     expect(record.qcAcknowledgement).toEqual({ acknowledged: true, reason: 'Rate explained by low coverage.' });
     // Each analysis's QC, with the profiles its cut-offs came from, each sample's metrics as measured.
     expect(record.sequencingQc.unavailable).toBeNull();
@@ -901,6 +911,7 @@ describe('parseSignedReport', () => {
         ...SNAPSHOT.sample_qc,
         application: 'nipt',
         relatedness_checks: [],
+        contamination: [],
         mendelian_checks: [],
         paternity_check: {
           father: 'FATHER1',

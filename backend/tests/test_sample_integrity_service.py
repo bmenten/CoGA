@@ -16,6 +16,7 @@ from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from backend.app.services import sample_integrity_service
 from backend.app.services.analysis_scope import AnalysisScope
+from backend.app.services.contamination_estimate import SampleSiteDepths
 from backend.app.services.nipt_analysis import PaternalTransmissionEvidence
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.report_signout_service import _canonical_sample_qc
@@ -97,9 +98,13 @@ def _x_rows(n: int):
     return rows
 
 
+async def _no_common_sites(context, *, limit, source):
+    return []
+
+
 def _stub_reads(monkeypatch, *, context: FamilyMetadataContext, sources: list[str], sample, metadata: dict | None = None):
     """The QC's reads: the family's metadata context and record, its callsets, and the
-    genotype sample ``sample(scope, limit, source)`` of a callset."""
+    genotype sample ``sample(scope, limit, source)`` of a callset, which holds no read depths."""
 
     async def _fake_context(session, *, family_identifier, user, project_id=None, analysis=None):
         return context
@@ -117,6 +122,7 @@ def _stub_reads(monkeypatch, *, context: FamilyMetadataContext, sources: list[st
     monkeypatch.setattr(sample_integrity_service, "get_family_record", _fake_get_family)
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", _fake_sources)
     monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", _fake_sample)
+    monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _no_common_sites)
 
 
 def _patch(monkeypatch, *, swap_child: bool, metadata: dict | None = None):
@@ -286,6 +292,90 @@ def test_service_swapped_child_fails(monkeypatch) -> None:
     pc = [c for c in report.relatedness_checks if c.expected_relationship == "parent-child"]
     assert any(c.status == "fail" for c in pc)
     assert any(c.status == "fail" for c in report.mendelian_checks)
+
+
+def _report():
+    return asyncio.run(
+        sample_integrity_service.get_family_sample_integrity_qc(session=_Session(), family_id="FAM1", user=None)
+    )
+
+
+def test_service_shows_the_contamination_estimate_beside_the_verdict_and_never_in_it(monkeypatch) -> None:
+    # REQ-QC-011. A tenth of the mother's DNA someone else's: named, and the checks still pass.
+    _patch(monkeypatch, swap_child=False)
+    read = []
+
+    async def _depths(context, *, limit, source):
+        read.append((limit, source))
+        return [SampleSiteDepths("MOTHER", "1/1", 5, 95, 0.5)] * 600
+
+    monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _depths)
+    report = _report()
+
+    assert read == [(sample_integrity_service.QC_CONTAMINATION_SITES, "clair3")]
+    # The others have calls, but no site to estimate from: said, not left out.
+    assert [(row.sample_id, row.estimate, row.sites) for row in report.contamination] == [
+        ("CHILD", None, 0), ("FATHER", None, 0), ("MOTHER", pytest.approx(0.1), 600),
+    ]
+    assert (report.overall_status, report.notes) == ("pass", [])
+    frozen = _canonical_sample_qc(report).contamination
+    assert [(row.sample_id, row.estimate, row.message) for row in frozen] == [
+        (row.sample_id, row.estimate, row.message) for row in report.contamination
+    ]
+
+
+def test_a_contamination_estimate_that_could_not_be_read_leaves_the_checks_standing(monkeypatch, caplog) -> None:
+    caplog.set_level(logging.WARNING, logger=sample_integrity_service.logger.name)
+    _patch(monkeypatch, swap_child=False)
+    monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _unreadable_value)
+    report = _report()
+
+    assert (report.contamination, report.notes) == ([], ["Contamination could not be estimated."])
+    # No check reads the estimate: they all passed, and so does the report, whose note says what is missing.
+    assert {c.status for c in [*report.sex_checks, *report.relatedness_checks, *report.mendelian_checks]} == {"pass"}
+    assert report.overall_status == "pass"
+    assert _warnings(caplog) == ["Contamination could not be estimated for family fam-uuid: DatabaseError"]
+    assert _QUOTED_VALUE not in _frozen(report)
+    # Read again at the next request, and by the sign-out check.
+    assert report.notes[0] in sample_integrity_service.READ_FAILURE_NOTES
+
+
+def test_contamination_is_estimated_from_direct_calls_alone_and_never_of_a_plasma_or_an_unsequenced_member(
+    monkeypatch,
+) -> None:
+    async def _depths(context, *, limit, source):
+        return [SampleSiteDepths(sample, "1/1", 3, 27, 0.5) for sample in SAMPLES] * 600
+
+    monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _depths)
+    estimated = functools.partial(sample_integrity_service._contamination, _context(), SAMPLES)
+    assert [row.sample_id for row in asyncio.run(estimated("clair3"))] == SAMPLES
+
+    # Neither a NIPT's per-sample calls nor imputed genotypes are read for it.
+    monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _unreadable_value)
+    assert [asyncio.run(estimated(source)) for source in ("nipt", "nipt_p1a2b3c4d", "glimpse2")] == [[], [], []]
+
+    # The plasma is left out of the samples asked for: a mixture by its nature.
+    _patch(monkeypatch, swap_child=False)
+    monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _depths)
+    build = sample_integrity_service._build_pedigree_spec
+    monkeypatch.setattr(
+        sample_integrity_service,
+        "_build_pedigree_spec",
+        lambda context: replace(build(context), mixtures=frozenset({"MOTHER"})),
+    )
+    assert [row.sample_id for row in _report().contamination] == ["CHILD", "FATHER"]
+
+    # Nor a member without a call in the callset.
+    fetch = sample_integrity_service.fetch_genotype_site_sample
+
+    async def _father_not_sequenced(*args, **kwargs):
+        return [
+            (*site, [s for s in ids if s != "FATHER"], [gt for s, gt in zip(ids, gts) if s != "FATHER"])
+            for *site, ids, gts in await fetch(*args, **kwargs)
+        ]
+
+    monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", _father_not_sequenced)
+    assert [row.sample_id for row in _report().contamination] == ["CHILD"]
 
 
 def test_service_notes_a_failed_genotype_load_without_the_error_text(monkeypatch) -> None:

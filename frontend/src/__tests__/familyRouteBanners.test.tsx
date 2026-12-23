@@ -156,6 +156,7 @@ const PAGE_DATA: Record<string, PageData> = {
         notes: [],
         sex_checks: [],
         relatedness_checks: [],
+        contamination: [],
         mendelian_checks: [],
       },
     },

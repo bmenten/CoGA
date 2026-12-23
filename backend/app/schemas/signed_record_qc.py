@@ -84,6 +84,16 @@ class SnapshotNiptCategoryQc(SnapshotModel):
     message: str
 
 
+class SnapshotContaminationEstimate(SnapshotModel):
+    """A sample's estimated share of someone else's DNA, which no check judges
+    (``services/contamination_estimate.py``)."""
+
+    sample_id: str
+    estimate: Optional[Number]
+    sites: int
+    message: str
+
+
 class SnapshotSampleQc(SnapshotModel):
     overall_status: QcStatus
     application: Literal["wgs", "pgt", "nipt", "cnipt", "couple", "single", "unknown"]
@@ -96,6 +106,7 @@ class SnapshotSampleQc(SnapshotModel):
     paternity_check: Optional[SnapshotPaternityCheck]
     fetal_sex_check: Optional[SnapshotFetalSexCheck]
     category_qc_check: Optional[SnapshotNiptCategoryQc]
+    contamination: List[SnapshotContaminationEstimate]
     autosomal_sites: int
     notes: List[str]
 

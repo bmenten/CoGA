@@ -2,9 +2,11 @@ Open a family and press **Sample QC** to check that the samples are who the pedi
 tube, a wrong parent, a mislabelled sex or unexpected relatedness quietly invalidates everything
 downstream, so run it before you interpret.
 
-It does not measure contamination. Some results can be a sign of it, among other causes: a high
-Mendelian-error rate, or heterozygous calls on a man's X that leave his genetic sex indeterminate or
-female. A pass does not rule contamination out.
+It estimates the contamination of each sample whose own genotypes were called (not of imputed genotypes, a
+maternal plasma or a monogenic NIPT's calls) but does not judge it: no cut-off is set yet. Some results
+can be a sign of it, among other causes: a high Mendelian-error rate, or heterozygous calls on a man's X
+that leave his genetic sex indeterminate or female. Neither a pass nor a low estimate rules contamination
+out.
 
 The page first works out what kind of case it is and runs only the checks that fit:
 
@@ -39,7 +41,11 @@ of sites). A genotype with a quality (GQ) below 20 counts as a no-call.
   sample without X genotypes (for example in a PGT family) is sexed from its reads by the pipeline's
   ngs-bits; the reason says so. An embryo has sex `0` (unknown) in the family's PED: its genetic sex
   shows the sex its data indicate, with ✓ (*Embryo's sex not recorded*), and amber ! only when the
-  data tell no sex.
+  data tell no sex. *Contamination (estimate)* is the share of the sample's DNA estimated to be someone
+  else's. It counts read errors too, so compare it with samples of the same sequencing, depth and caller. A
+  low estimate does not rule contamination out: with much foreign DNA, or few reads a site, the sites that
+  show it do not count, and the DNA of a parent or child reads about half. *Not estimated* means that the
+  sample has fewer than 500 usable sites. The sample's status leaves it out.
 - **Relatedness vs pedigree** (**Parentage (embryos ↔ parents)** in a PGT family) — each pair's
   inferred relationship, kinship and IBS0. A pair that contradicts the pedigree, including parents who
   look related, is outlined: red for a fail, amber for a warning. A first-degree pair reads as

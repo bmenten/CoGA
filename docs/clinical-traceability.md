@@ -1096,6 +1096,8 @@ signed out from does not change what is frozen.
   its NIPT searches applied stay in `gene_panels`.
 - The paternity check is frozen with its four counts (the father's homozygous and het alleles seen
   and not seen), not the totals the Sample QC page is served.
+- Each sample's contamination estimate (`contamination`, REQ-QC-011), which no check judges, is frozen
+  with its number of sites and its sentence.
 - The Sample QC's summary (`application_summary`) is frozen as it read: it says paternity is read
   from the father's alleles in the plasma.
 - A NIPT variant whose review, or compound-het pair review, is tagged `report` is frozen in

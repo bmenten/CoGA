@@ -27,6 +27,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal, TypeVar
 
+from .contamination_estimate import ContaminationEstimate
 from .nipt_analysis import MIN_FETAL_SEX_SITES
 from .pedigree_relationships import SAME_INDIVIDUAL_RELATION, pedigree_relationships, sample_pairs
 from .pgt_haplotype_blocks import normalize_sex
@@ -275,6 +276,8 @@ class SampleIntegrityReport:
     paternity_check: PaternityCheck | None = None
     fetal_sex_check: FetalSexCheck | None = None
     category_qc_check: NiptCategoryQc | None = None
+    # Shown beside the checks and part of no status (``contamination_estimate``).
+    contamination: list[ContaminationEstimate] = field(default_factory=list)
     autosomal_sites: int = 0
     notes: list[str] = field(default_factory=list)
 
