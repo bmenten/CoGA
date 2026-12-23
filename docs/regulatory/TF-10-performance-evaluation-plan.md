@@ -251,6 +251,33 @@ pull request updates this list only when it adds clinical behaviour that no area
   - A gene panel of any size, the Mendeliome included, keeps the variants in its regions as
     well as those annotated with its genes. So the default view also lists a variant inside a
     Mendeliome gene whose annotation names another gene.
+  - A gene panel that names a gene by its Ensembl gene ID keeps the small variants annotated
+    with that ID or with the symbol the gene reference gives it, the SVs annotated with that
+    symbol, and both where they overlap the gene's positions in the family's assembly. The
+    positions are looked up by the ID, so another gene of the same symbol with an ID of its own
+    adds none. An ID no loaded assembly knows keeps only the variants annotated with it.
+  - One definition of the small-variant filters for every view of a family's list (the owner's
+    decision of 2026-11-06): the ranked list keeps the variants of the plain list, in another
+    order; the compound-het and recessive lists and the expanded carrier screen apply their own
+    rule to variants that all pass the same filters, so both variants of a pair pass. A ranked,
+    pairing or carrier search reads at most 5,000 candidate variants, and the page says when
+    more pass the filters. The phase-set filter reads the calls of the family's members alone.
+  - *Pass variants only* keeps a variant when every member's call that carries the ALT allele
+    passed its caller's filters (`PASS`, `.` or none): by the call's own FILTER in a callset of
+    one file per sample, so a parent's reference call (DeepVariant's `RefCall`) holds nothing
+    back while a parent's failed call with the ALT allele does; by the record's FILTER in a
+    multi-sample VCF (open: CLIN-92).
+  - The Variant Explorer: the filters it shares with the family page (location, type, gene, gene
+    panel, consequence, ClinVar, frequency, in-silico scores) follow the family page's rules, on
+    each family's own annotation (ClinVar in CoGA's one release), so a variant annotated
+    differently in two families counts only the family whose annotation passes. It counts the
+    patient families of the reader's projects and the members their family shows; two samples of
+    one person are one carrier. A filter on a genotype or a review chooses variants: the row
+    still counts every carrier whose family passes the other filters.
+  - The Variant Explorer's counts, its gene, transcript and cohort-frequency views and its CSV
+    export, read from a summary of the carriers kept as the families' variants are written:
+    equal to a count over the families' own calls once it is up to date, and until then the page
+    says for how many families it is not.
   - The review-classification filters, on the family page and in the Variant Explorer, keep a
     variant by the class its review shows: a bare class word in the text, else its class tag,
     else the text; the compound-het pair's review alike.
@@ -353,6 +380,29 @@ pull request updates this list only when it adds clinical behaviour that no area
     2 reads and 2%, to check on the laboratory's own trios: CLIN-88);
     SpliceAI in PP3, BP4 and BP7 on the cut-offs of ClinGen's splicing recommendations, and BP7
     for an intronic variant at or beyond +7 / −21 of the splice sites.
+  - The ACMG suggestions on missing or doubtful evidence (the owner's decisions of 2026-11-06):
+    without a SpliceAI score BP4 and BP7 offered for review, not applied; without a gnomAD
+    homozygote count BS2 left unmarked; PP5 and BP6 only ever offered for review; PVS1 applied
+    only in a gene of ClinGen's sufficient evidence for haploinsufficiency, and offered for
+    review there where LOFTEE flags the variant or it is predicted to escape nonsense-mediated
+    decay (open: CLIN-91). BA1 (5 % or more) and BS1 (1 % or more) read gnomAD's FAF95, or its
+    allele frequency where the annotation has no FAF95.
+  - The mtDNA page's frequency criteria: BA1 (0.5 % or more) and BS1 (0.02 % or more) on the
+    highest homoplasmic frequency of gnomAD-MT and HelixMTdb; PM2 applied only where the
+    homoplasmic and the heteroplasmic frequency are both below 0.002 %. Without them the
+    annotation's gnomAD frequency is read, and with none PM2 is offered for review.
+  - PM2 for a variant without a gnomAD allele frequency (the owner's decision of 2026-11-13):
+    applied, as absent from gnomAD, on chromosomes 1–22, X and Y where the header of the
+    callset's annotation declares the frequencies of gnomAD's genomes or joint set (VEP's cache
+    counts) and the annotation holds no gnomAD popmax or FAF95 of the variant. Where gnomAD was
+    not annotated, or its exomes alone, or on another contig, it is offered for review with the
+    reason. gnomAD's coverage at the position is not read (open: CLIN-93).
+  - The reading of a VCF's annotation: in a multi-allelic record each annotation tied to the ALT
+    allele it names, the small-variant card and the ACMG dialog naming the allele they read,
+    while a filter keeps the record when any of its alleles passes. A score, frequency or count
+    whose field lists several different values is read as none, except a score listed per
+    transcript with the transcripts' IDs. VEP's `MAX_AF` is shown and frozen apart from gnomAD's
+    popmax; the popmax filter reads it only where the annotation has no gnomAD popmax.
   - Criteria never applied together (PS2 and PM6, PVS1 and PP3, …): the dialog keeps one, the
     server refuses both; PM1 and PP3 together at most Strong.
   - The classes other reviews in CoGA give a small variant: the same alleles found across
@@ -394,9 +444,12 @@ pull request updates this list only when it adds clinical behaviour that no area
       beside an allele surely not inherited; a variant in its card's gene); an
       allele written as an MNV in one sample and as SNVs in the other.
     - **The artifacts and the report:** the audited artifact list and its import from the
-      pipeline's recurrent table, a father's allele protected from it; each allele's recurrence
-      in the assay's other cfDNA samples and the filter on it; a report that says when it is
-      incomplete.
+      pipeline's recurrent table, a father's allele protected from it; the list's auto-seed,
+      which takes an allele that is an unexplained low-level call (at least 5 alt reads and 1 % of
+      the reads, below 25 %) in at least three of the assay's cfDNA samples, an administrator's
+      setting, and never one CoGA's ClinVar release calls (likely) pathogenic; each allele's
+      recurrence in the assay's other cfDNA samples and the filter on it; a report that says when
+      it is incomplete.
   - PGT embryo calls that are uninformative without supporting data; that carry a warning when
     their phasing QC at the ROI falls below its provisional thresholds over the ROI and 1 Mb on
     each side (informative sites, Mendelian error rate, markers on each flank of the ROI on
@@ -430,7 +483,11 @@ pull request updates this list only when it adds clinical behaviour that no area
   - The Sample QC read from sites across every autosome, so sibling embryos read as siblings,
     and its sex check from chrX outside the pseudo-autosomal regions; each pair compared with
     the relationship the recorded parents give it, to the third degree, and a member linked by
-    `related_to=` as a relative of unknown degree.
+    `related_to=` as a relative of unknown degree. A genotype below GQ 20 is read as a no-call,
+    one without a GQ as called. A first-degree pair reads as parent and child where the share of
+    sites at which the two are opposite homozygotes (IBS0) is below an eighth of that of the
+    family's couples with a child, or below 0.8 % where no couple can serve as that measure, and as
+    siblings otherwise.
 - **Data integrity**
   - Package imports:
     - the long-read layout;
@@ -445,7 +502,25 @@ pull request updates this list only when it adds clinical behaviour that no area
     - the conventional NIPT's ccnv output (bins, segments, calls VCF, QC file), refused unless
       the files are one run's result; its plasma, under another sample ID than the monogenic
       NIPT's plasma of the same pregnancy, linked to it as the same individual;
+    - the short-read WGS layout: the small variants from the VEP-annotated joint GATK
+      HaplotypeCaller callset at the top of the folder (`<family>.GRCh38.annotated.vcf.gz`),
+      never from the unannotated callset beside it, stored as direct calls, not as imputed ones,
+      with VEP's highest population frequency read under the name this annotation gives it
+      (`MAX_AF_VEP_ALL_POPULATIONS`);
     - a package read where it lies, on a share or a bucket mounted as a folder; snapshot/restore.
+  - Imports from a watched folder: a package delivered with its package file is imported once a
+    superuser has approved it, its warnings acknowledged; only an administrator overwrites a
+    family CoGA holds. A file that is missing or of another size keeps the delivery waiting, and
+    one whose checksum differs keeps it from approval. The import reads the manifest CoGA makes
+    from the package and keeps it with the family's files. A package that changed after its
+    check is refused with nothing written; one that changes while it is imported is undone, a
+    new family removed and an existing one's data put back, though not a change of its pedigree,
+    which stays on the audit trail.
+  - A package folder that changes, or goes, after its import: every page of the family names
+    what changed, and the sign-out of that analysis, which looks at the folder itself, asks for
+    a reason the signed record keeps. An overwrite import ends it, an update does not (after a
+    refused delivery, open: TRACE-23). A superuser may confirm a gone folder as archived, with a
+    reason; the family page and the signed record then say so.
   - Coverage BEDs that declare whether they hold read depth or a log2 ratio: read as depth
     only when declared so; an undeclared one drawn without an axis.
   - Serialised per-family variant writes.
@@ -512,7 +587,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     family.
 - **Reference data** — the gene reference (HGNC register, GENCODE loci, per-source releases),
   dbNSFP 5.4, HPO releases, and T2T-CHM13v2.0 as an optional assembly outside the validated
-  scope.
+  scope. A new instance loads HPO's newest release (the one shipped with CoGA where it cannot be
+  had) and Monarch's; the annotation manifest names both, HPO's with the SHA-256 of its file, and a
+  later start leaves a loaded release as it is.
 - **Failures shown as failures** — viewers, tracks, reports, searches and exports show a
   failed or capped request as such, never as empty or complete data. A sample whose sequencing
   QC was not assessed (no limit configured, or no verdict served) reads *Not run* in the
