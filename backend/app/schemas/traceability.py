@@ -146,7 +146,7 @@ class ClinvarNewPathogenicItemOut(BaseModel):
     clinvar_coga: ClinvarCogaOut
     pathogenic_since: date
     # One heterozygous call in a gene curated for recessive disease only, without another variant
-    # of the gene listed or reported in the analysis.
+    # of the gene listed or reported in the analysis, and not one a couple shares.
     recessive_carrier: bool
 
 

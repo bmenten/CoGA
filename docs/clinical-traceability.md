@@ -1793,8 +1793,9 @@ filters its call failed, its ClinVar now and since which release it is pathogeni
 
 `recessive_carrier` marks an item whose carriers hold one heterozygous copy in genes curated for
 autosomal recessive disease only (GenCC, ClinGen), with no other item and no reviewed variant of
-the analysis in the gene; the page lists them apart. A second variant nobody reviewed is not
-looked for. The list is read only and follows the same procedure as the one above.
+the analysis in the gene; the page lists them apart. In an analysis without an affected member (a
+carrier screening) a variant two people carry is not marked, as a couple's child can inherit it from
+both. A second variant nobody reviewed is not looked for. The list is read only and follows the same procedure as the one above.
 
 ### In genes linked to a disease since
 

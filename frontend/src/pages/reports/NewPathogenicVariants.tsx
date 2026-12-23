@@ -96,7 +96,8 @@ const NewPathogenicVariants: React.FC<{ projectId: string }> = ({ projectId }) =
               <h4 className="report-subheading">Carriers of one recessive variant ({carriers.length})</h4>
               <p className="report-paragraph">
                 One heterozygous variant in a gene known for recessive disease only, without another variant of the gene
-                on this list or reviewed in the analysis. A second variant nobody reviewed is not looked for.
+                on this list or reviewed in the analysis. A variant both partners of a couple carry is not among them.
+                A second variant nobody reviewed is not looked for.
               </p>
               <VariantTable title="Carriers of one recessive variant" projectId={projectId} items={carriers} />
             </>
