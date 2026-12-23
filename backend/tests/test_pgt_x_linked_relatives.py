@@ -1,7 +1,8 @@
 """An X-linked recessive disorder's embryo calls where a relative may show that a homolog read as clear
 carries the disease (REQ-PGT-005, TF-06 H5; the owner's decisions of 2026-12-23): a man or a carrier of
-the father's family, and an affected daughter of one of the embryos' parents. From the phased genotypes to
-the calls, with only the stores stubbed (``_pgt_haplotype_pipeline``).
+the father's family, and a woman with the disease who has the mother's other X, or who may have it; and
+where a relative who is not a carrier shows that it does not. From the phased genotypes to the calls, with
+only the stores stubbed (``_pgt_haplotype_pipeline``).
 
 Each member is written by the X's they hold: the father's F0, the mother's M0 and M1. The affected SON
 has M1, and each embryo, a son and a daughter, one of hers.
@@ -51,11 +52,13 @@ def _indication(
     couple: Mapping[str, tuple[str, ...]] = X,
     same_person: Collection[tuple[str, str]] = (),
     near: Mapping[str, tuple[str, ...]] = {},
+    no_markers: Collection[str] = (),
     roi: tuple[int, int] = ROI,
 ) -> PgtIndicationOut:
     """The indication of the ``couple``, its son, its embryos and these ``relatives``, of whom the
     ``unread`` are not in the phased file. ``clear``: recorded as not a carrier; ``near``: the homologs a
-    member's genotypes show up to 250 kb from the ``roi``, in place of its own."""
+    member's genotypes show up to 250 kb from the ``roi``, in place of its own; ``no_markers``: who has no
+    genotype up to 1.05 Mb from it, though their blocks reach over it."""
     homologs = {**couple, **relatives}
     children = {name: COUPLE for name in homologs if name == "SON" or name in EMBRYOS}
     recorded = {child: both for child, both in {**children, **parents}.items() if child in homologs}
@@ -81,6 +84,12 @@ def _indication(
     genotypes = [
         shown if start - 250_000 <= own[0] <= end + 250_000 else own
         for own, shown in zip(phased_genotypes(read, **span), phased_genotypes({**read, **near}, **span))
+    ]
+    genotypes = [
+        (pos, names, [".|." if name in no_markers else gt for name, gt in zip(names, gts)])
+        if start - 1.05 * MB <= pos <= end + 1.05 * MB
+        else (pos, names, gts)
+        for pos, names, gts in genotypes
     ]
     return analysed_indication(
         monkeypatch,
@@ -225,11 +234,17 @@ def test_an_affected_daughter_with_the_son_s_x_of_the_mother_s_says_nothing_of_t
     assert _calls(indication) == EVERY_EMBRYO_CALLED
 
 
-def test_an_affected_daughter_s_x_clears_the_other_only_where_her_markers_bear_it_out(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "record",
+    [{"affected": ["DAUGHTER"]}, {"carriers": ["DAUGHTER"]}, {"affected": ["DAUGHTER"], "unaffected": ["MOTHER"]}],
+    ids=["affected", "a carrier", "affected, the mother unaffected"],
+)
+def test_a_daughter_s_x_clears_the_other_only_where_her_markers_bear_it_out(monkeypatch, record) -> None:
     # Her block names the son's X through a stretch at the ROI whose markers name the mother's other one.
     indication = _indication(
-        monkeypatch, {"DAUGHTER": ("F0", "M1")}, {"DAUGHTER": COUPLE}, affected=["SON", "DAUGHTER"],
-        unaffected=["FATHER"], near={"DAUGHTER": ("F0", "M0")},
+        monkeypatch, {"DAUGHTER": ("F0", "M1")}, {"DAUGHTER": COUPLE}, affected=["SON", *record.get("affected", [])],
+        carriers=record.get("carriers", []), unaffected=["FATHER", *record.get("unaffected", [])],
+        near={"DAUGHTER": ("F0", "M0")},
     )
     assert [(gated.sample, gated.markers_off_block) for gated in indication.gated_members] == [("DAUGHTER", ["maternal"])]
     assert _calls(indication) == [WITHHELD] * 4
@@ -252,6 +267,255 @@ def test_an_affected_daughter_with_the_mother_s_other_x_withholds_that_x_alone_w
         unaffected=["FATHER"], near={"DAUGHTER": ("F0", "M1")},
     )
     assert indication.gated_members == []
+    assert _calls(indication) == OTHER_X_WITHHELD
+
+
+# --- A carrier daughter of the couple's, beside the affected son ---------------------------------
+
+BOTH_SIDES_WITHHELD = [WITHHELD, AT_RISK, WITHHELD, WITHHELD]
+DAUGHTERS_WITHHELD = [UNAFFECTED, AT_RISK, WITHHELD, WITHHELD]
+
+
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        pytest.param({"unaffected": ["FATHER"]}, OTHER_X_WITHHELD, id="the father unaffected"),
+        pytest.param({"unaffected": ["FATHER", "MOTHER"]}, OTHER_X_WITHHELD, id="both parents unaffected"),
+        pytest.param({}, BOTH_SIDES_WITHHELD, id="nothing recorded of either parent"),
+        pytest.param({"unaffected": ["MOTHER"]}, DAUGHTERS_WITHHELD, id="the mother unaffected, nothing recorded of the father"),
+        pytest.param({"affected": ["FATHER"]}, [UNAFFECTED, AT_RISK, CARRIER, AT_RISK], id="the father affected"),
+        pytest.param({"carriers": ["FATHER"]}, [UNAFFECTED, AT_RISK, CARRIER, AT_RISK], id="the father a carrier"),
+        pytest.param({"unaffected": ["FATHER"], "unread": ["DAUGHTER"]}, EVERY_EMBRYO_CALLED, id="not read, the father unaffected"),
+        pytest.param({"unread": ["DAUGHTER"]}, EVERY_EMBRYO_CALLED, id="not read, nothing recorded of either parent"),
+    ],
+)
+def test_a_carrier_daughter_with_the_mother_s_other_x_has_the_disease_on_it_or_from_the_father(
+    monkeypatch, record, expected
+) -> None:
+    indication = _indication(
+        monkeypatch, {"DAUGHTER": ("F0", "M0")}, {"DAUGHTER": COUPLE},
+        **{
+            **record,
+            "affected": ["SON", *record.get("affected", [])],
+            "carriers": ["DAUGHTER", *record.get("carriers", [])],
+        },
+    )
+    assert _calls(indication) == expected
+
+
+@pytest.mark.parametrize(
+    ("father", "expected"),
+    [
+        ({"unaffected": ["FATHER"]}, OTHER_X_WITHHELD),
+        ({}, OTHER_X_WITHHELD),
+        ({"affected": ["FATHER"]}, [WITHHELD, AT_RISK, WITHHELD, AT_RISK]),
+    ],
+    ids=["the father unaffected", "nothing recorded of the father", "the father affected"],
+)
+def test_no_status_of_the_father_s_explains_a_son_recorded_as_a_carrier(monkeypatch, father, expected) -> None:
+    indication = _indication(
+        monkeypatch, {"BROTHER": ("M0",)}, {"BROTHER": COUPLE}, affected=["SON", *father.get("affected", [])],
+        unaffected=["MOTHER", *father.get("unaffected", [])], carriers=["BROTHER"],
+    )
+    assert _calls(indication) == expected
+
+
+# --- The mother's own mother and sister, with her other X alone ------------------------------------
+
+# Her parents: M0 is from the one and M1, the son's, from the other.
+M0_FROM_HER_MOTHER = {"GRANDFATHER": ("M1",), "GRANDMOTHER": ("M0", "N0")}
+M0_FROM_HER_FATHER = {"GRANDFATHER": ("M0",), "GRANDMOTHER": ("M1", "N0")}
+HER_PARENTS = {"MOTHER": ("GRANDFATHER", "GRANDMOTHER"), "SISTER": ("GRANDFATHER", "GRANDMOTHER")}
+
+
+def _with_the_disease(relative: str, status: str) -> dict[str, list[str]]:
+    """The son and this relative recorded with the disease: she as affected or as a carrier."""
+    return {"affected": ["SON", relative]} if status == "affected" else {"affected": ["SON"], "carriers": [relative]}
+
+
+@pytest.mark.parametrize("status", ["affected", "carrier"])
+@pytest.mark.parametrize(
+    ("unaffected", "expected"),
+    [
+        (["FATHER"], OTHER_X_WITHHELD),
+        ([], OTHER_X_WITHHELD),
+        (["FATHER", "MOTHER"], EVERY_EMBRYO_CALLED),
+        (["MOTHER"], EVERY_EMBRYO_CALLED),
+    ],
+    ids=["the father unaffected", "nothing recorded of either parent", "both parents unaffected", "the mother unaffected"],
+)
+def test_the_mother_s_mother_with_the_disease_and_her_other_x_alone_has_it_there_or_on_her_own(
+    monkeypatch, status, unaffected, expected
+) -> None:
+    indication = _indication(
+        monkeypatch, M0_FROM_HER_MOTHER, HER_PARENTS, unaffected=unaffected, **_with_the_disease("GRANDMOTHER", status)
+    )
+    assert _calls(indication) == expected
+
+
+@pytest.mark.parametrize("status", ["affected", "carrier"])
+@pytest.mark.parametrize(
+    ("grandparents", "sister", "options", "expected"),
+    [
+        pytest.param(M0_FROM_HER_FATHER, ("M0", "N0"), {}, OTHER_X_WITHHELD, id="with it alone"),
+        pytest.param(
+            M0_FROM_HER_FATHER, ("M0", "N0"), {"unread": ["GRANDFATHER"]}, OTHER_X_WITHHELD,
+            id="with it alone, which her father who was not read gave both",
+        ),
+        pytest.param(
+            M0_FROM_HER_FATHER, ("M0", "N0"), {"unread": ["GRANDMOTHER"]}, EVERY_EMBRYO_CALLED,
+            id="her mother not read, so her X from her may be the son's",
+        ),
+        pytest.param(
+            M0_FROM_HER_FATHER, ("M0", "N0"), {"unaffected": ["GRANDFATHER"]}, EVERY_EMBRYO_CALLED,
+            id="their father unaffected",
+        ),
+        pytest.param(
+            M0_FROM_HER_FATHER, ("M0", "N0"), {"unaffected": ["MOTHER"]}, EVERY_EMBRYO_CALLED, id="the mother unaffected"
+        ),
+        pytest.param(M0_FROM_HER_FATHER, ("M0", "M1"), {}, EVERY_EMBRYO_CALLED, id="with both X's of the mother's"),
+        pytest.param(M0_FROM_HER_FATHER, ("M0", "N0"), {"unread": ["SISTER"]}, EVERY_EMBRYO_CALLED, id="not read"),
+        pytest.param(M0_FROM_HER_MOTHER, ("M1", "M0"), {}, EVERY_EMBRYO_CALLED, id="the son's X from their father"),
+    ],
+)
+def test_the_mother_s_sister_with_the_disease_and_her_other_x_alone_has_it_there_or_on_her_own(
+    monkeypatch, status, grandparents, sister, options, expected
+) -> None:
+    indication = _indication(
+        monkeypatch, {**grandparents, "SISTER": sister}, HER_PARENTS, **_with_the_disease("SISTER", status),
+        unaffected=["FATHER", *options.get("unaffected", [])], unread=options.get("unread", []),
+    )
+    assert _calls(indication) == expected
+
+
+@pytest.mark.parametrize("status", ["affected", "carrier"])
+@pytest.mark.parametrize(
+    ("relatives", "parents"),
+    [
+        pytest.param(
+            {"GRANDMOTHER": ("M1", "N0"), "SISTER": ("M0", "N0")},
+            {"MOTHER": (None, "GRANDMOTHER"), "SISTER": (None, "GRANDMOTHER")}, id="their father not recorded",
+        ),
+        pytest.param(
+            {**M0_FROM_HER_FATHER, "SISTER": ("M0", "N0")}, {**HER_PARENTS, "SISTER": (None, "GRANDMOTHER")},
+            id="their father recorded for the mother alone",
+        ),
+        pytest.param(
+            {**M0_FROM_HER_FATHER, "OTHER_WOMAN": ("W0", "W1"), "SISTER": ("M0", "W0")},
+            {**HER_PARENTS, "SISTER": ("GRANDFATHER", "OTHER_WOMAN")}, id="her mother another woman",
+        ),
+    ],
+)
+def test_the_mother_s_sister_without_the_son_s_x_has_the_one_of_their_father_s(monkeypatch, status, relatives, parents) -> None:
+    # He was not read. Their mother has the son's X, so the mother's other one is his.
+    indication = _indication(
+        monkeypatch, relatives, parents, **_with_the_disease("SISTER", status), unaffected=["FATHER"],
+        unread=[name for name in relatives if name in ("GRANDFATHER", "OTHER_WOMAN")],
+    )
+    assert _calls(indication) == OTHER_X_WITHHELD
+
+
+# --- The father's affected daughter, beside the affected son --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("relatives", "options", "expected"),
+    [
+        pytest.param({}, {"unaffected": ["FATHER"]}, OTHER_X_WITHHELD, id="her mother not recorded"),
+        pytest.param({}, {"unaffected": ["FATHER"], "unread": ["DAUGHTER"]}, OTHER_X_WITHHELD, id="her mother not recorded, not read"),
+        pytest.param({}, {}, BOTH_SIDES_WITHHELD, id="her mother not recorded, nothing recorded of either parent"),
+        pytest.param({}, {"unaffected": ["FATHER", "MOTHER"]}, EVERY_EMBRYO_CALLED, id="the embryos' mother unaffected"),
+        pytest.param({}, {"unaffected": ["MOTHER"]}, DAUGHTERS_WITHHELD, id="the mother unaffected, nothing recorded of the father"),
+        pytest.param(
+            {"OTHER_WOMAN": ("W0", "W1")}, {"unaffected": ["FATHER"], "unread": ["OTHER_WOMAN"]}, EVERY_EMBRYO_CALLED,
+            id="her mother another woman",
+        ),
+        pytest.param({}, {"carriers": ["FATHER"]}, [UNAFFECTED, AT_RISK, CARRIER, AT_RISK], id="the father a carrier"),
+    ],
+)
+def test_the_father_s_affected_daughter_recorded_without_a_mother_may_be_ill_on_the_mother_s_other_x(
+    monkeypatch, relatives, options, expected
+) -> None:
+    indication = _indication(
+        monkeypatch, {"DAUGHTER": ("F0", "W0"), **relatives}, {"DAUGHTER": ("FATHER", "OTHER_WOMAN")},
+        affected=["SON", "DAUGHTER"], **options,
+    )
+    assert _calls(indication) == expected
+
+
+# --- A relative who is not a carrier and has the mother's other X -------------------------------------
+
+BROTHER = {"BROTHER": ("M0",)}
+
+
+@pytest.mark.parametrize(
+    ("relatives", "parents", "record"),
+    [
+        pytest.param({}, {}, {"affected": ["MOTHER"], "unaffected": ["FATHER"]}, id="an affected mother"),
+        pytest.param({"DAUGHTER": ("F0", "M0")}, {"DAUGHTER": COUPLE}, {"carriers": ["DAUGHTER"]}, id="a carrier daughter"),
+        pytest.param({"DAUGHTER": ("F0", "M0")}, {"DAUGHTER": COUPLE}, {"affected": ["DAUGHTER"]}, id="an affected daughter"),
+        pytest.param(M0_FROM_HER_MOTHER, HER_PARENTS, {"affected": ["GRANDMOTHER"]}, id="the mother's affected mother"),
+        pytest.param({"DAUGHTER": ("F0", "W0")}, {"DAUGHTER": ("FATHER", None)}, {"affected": ["DAUGHTER"]}, id="the father's daughter"),
+    ],
+)
+def test_a_son_of_the_couple_s_who_is_no_carrier_clears_the_mother_s_other_x(monkeypatch, relatives, parents, record) -> None:
+    def calls(**brother: list[str]) -> list[str | None]:
+        options = {
+            key: [*{"affected": ["SON"], "unaffected": ["FATHER"]}.get(key, []), *record.get(key, []), *brother.get(key, [])]
+            for key in ("affected", "unaffected", "carriers", "clear")
+        }
+        return _calls(_indication(monkeypatch, {**BROTHER, **relatives}, {"BROTHER": COUPLE, **parents}, **options))
+
+    assert calls(clear=["BROTHER"]) == EVERY_EMBRYO_CALLED
+    # He may still become ill.
+    assert calls(unaffected=["BROTHER"]) == OTHER_X_WITHHELD
+
+
+@pytest.mark.parametrize(
+    ("markers", "off_block", "without"),
+    [({"near": {"BROTHER": ("M1",)}}, ["maternal"], []), ({"no_markers": ["BROTHER"]}, [], ["maternal"])],
+    ids=["his markers name the son's X", "he has no marker"],
+)
+def test_a_son_s_x_clears_the_mother_s_other_only_where_his_markers_bear_it_out(
+    monkeypatch, markers, off_block, without
+) -> None:
+    options = {"unaffected": ["FATHER"], "clear": ["BROTHER"], **markers}
+    indication = _indication(
+        monkeypatch, {**BROTHER, "DAUGHTER": ("F0", "M0")}, {"BROTHER": COUPLE, "DAUGHTER": COUPLE},
+        affected=["SON", "DAUGHTER"], **options,
+    )
+    [gated] = indication.gated_members
+    assert (gated.sample, gated.markers_off_block, gated.sides_without_markers) == ("BROTHER", off_block, without)
+    assert _calls(indication) == [WITHHELD] * 4
+    # No call rests on him where nobody puts that X in doubt.
+    assert _indication(monkeypatch, BROTHER, {"BROTHER": COUPLE}, affected=["SON"], **options).gated_members == []
+
+
+@pytest.mark.parametrize(
+    ("markers", "expected"),
+    [
+        ({}, EVERY_EMBRYO_CALLED),
+        ({"near": {"BROTHER": ("M1",)}}, OTHER_X_WITHHELD),
+        ({"no_markers": ["BROTHER"]}, OTHER_X_WITHHELD),
+    ],
+    ids=["with it at the ROI", "his markers name the son's X", "he has no marker"],
+)
+def test_a_brother_of_the_mother_s_who_is_no_carrier_clears_her_other_x(monkeypatch, markers, expected) -> None:
+    # He is no child of the couple's and has no phasing QC: his markers tell which X of her mother's he has.
+    indication = _indication(
+        monkeypatch, {**M0_FROM_HER_MOTHER, "BROTHER": ("M0",), "DAUGHTER": ("F0", "M0")},
+        {**HER_PARENTS, "BROTHER": ("GRANDFATHER", "GRANDMOTHER"), "DAUGHTER": COUPLE},
+        affected=["SON", "DAUGHTER"], unaffected=["FATHER"], clear=["BROTHER"], **markers,
+    )
+    assert indication.gated_members == []
+    assert _calls(indication) == expected
+
+
+def test_an_embryo_recorded_as_no_carrier_clears_nothing_for_its_siblings(monkeypatch) -> None:
+    indication = _indication(
+        monkeypatch, {"DAUGHTER": ("F0", "M0")}, {"DAUGHTER": COUPLE}, affected=["SON", "DAUGHTER"],
+        unaffected=["FATHER"], clear=["EMB_SON_M0"],
+    )
     assert _calls(indication) == OTHER_X_WITHHELD
 
 

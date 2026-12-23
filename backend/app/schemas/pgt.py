@@ -209,10 +209,11 @@ class PgtEmbryoOut(BaseModel):
 
 
 class PgtGatedMemberOut(BaseModel):
-    """A member the indication's disease haplotype is read from, or an affected daughter whose X clears the
-    mother's other one, whose markers at the ROI fail a QC gate the embryos are held to, on a side the member
-    is read on (``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is
-    read from it may be wrong."""
+    """A member the indication's disease haplotype is read from, or whose X clears the mother's other one
+    (a relative who is not a carrier, or a child with the disease who shows the disease haplotype), whose
+    markers at the ROI fail a QC gate the embryos are held to, on a side the member is read on
+    (``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is read from
+    it may be wrong."""
 
     sample: str
     # The member's phasing QC at the ROI, counted as an embryo's.
@@ -294,8 +295,8 @@ class PgtIndicationOut(BaseModel):
     # uninformative.
     disease_haplotype_resolved: bool = False
     disease_haplotypes: List[PgtDiseaseHaplotypeOut] = Field(default_factory=list)
-    # The members the disease haplotype is read from, and an affected daughter whose X clears the
-    # mother's other one, whose markers at the ROI fail a QC gate: with any, none is resolved
+    # The members the disease haplotype is read from, and those whose X clears the mother's other
+    # one, whose markers at the ROI fail a QC gate: with any, none is resolved
     # (``disease_haplotype_resolved`` false, ``disease_haplotypes`` empty) and no embryo is called.
     gated_members: List[PgtGatedMemberOut] = Field(default_factory=list)
     phase_corrections: List[PgtPhaseCorrectionOut] = Field(default_factory=list)
