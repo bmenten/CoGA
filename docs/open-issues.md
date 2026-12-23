@@ -47,7 +47,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
-| CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: decide what an affected son or father of the mother's who was not sequenced says, and an affected sister of hers with both her X's; whether the Family builder may record an unticked member as not a carrier; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
+| CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -159,13 +159,11 @@ A call reads a homolog that is not the disease haplotype as clear, unless the st
 
 - **The father has an affected son by a woman recorded as a carrier, and his own status is not recorded.** She counts as one of his family, as no recorded relation tells otherwise, so the daughters not at risk are uninformative until his status is recorded.
 
-The owner decides whether these hold back the embryos with the mother's other X (the one that is not the affected son's), which are called now:
+These do not hold back the embryos with the mother's other X (the one that is not the affected son's): they are called (the owner's decision of 2026-12-23). The lab director weighs them with real families in the validation:
 
 - **A second affected son of the mother who was not sequenced.** He may have that X, as an affected daughter who was not sequenced may, and she holds the calls back.
 - **The mother's affected father who was not sequenced**, where her own mother is seen to have the affected son's X. The mother's other X is then his only one, and he is affected.
 - **An affected sister of the mother who has both of the mother's X's.** She may be ill on either, as an affected mother may, whose other X is held back.
-
-The owner decides too what the **Family builder** records of a member whose *Carrier* box is not ticked. It records *not a carrier*, and a family's first indication starts from that. A relative who was never tested then clears the mother's other X, unless the indication's status is changed to *unknown*. A package states each member's status itself.
 
 One kind of family is called without a rule:
 

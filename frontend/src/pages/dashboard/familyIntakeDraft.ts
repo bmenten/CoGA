@@ -63,6 +63,13 @@ export const createDraftCouple = (overrides: Partial<DraftCouple> = {}): DraftCo
   ...overrides,
 });
 
+/** The carrier status a member is recorded with: unknown where *Carrier* is not ticked, as the member may never
+ * have been tested, and *not a carrier* can clear an embryo's haplotype (`isKnownNonCarrier`). */
+export const carrierFieldsFor = ({ carrierStatus, carrierType }: DraftMember) =>
+  carrierStatus
+    ? { carrier_status: 'carrier' as const, carrier_type: carrierType }
+    : { carrier_status: 'unknown' as const, carrier_type: null };
+
 export const rolePreviewFor = (member: DraftMember, members: DraftMember[]): string => {
   const fatherIds = new Set(members.map((entry) => entry.fatherId).filter(Boolean));
   const motherIds = new Set(members.map((entry) => entry.motherId).filter(Boolean));
@@ -105,8 +112,7 @@ export const pedigreeMembersFor = (members: DraftMember[]) =>
     .filter((member) => member.sampleId.trim())
     .map((member) => ({
       sample_id: member.sampleId.trim(),
-      carrier_status: member.carrierStatus ? ('carrier' as const) : ('not_carrier' as const),
-      carrier_type: member.carrierStatus ? member.carrierType : null,
+      ...carrierFieldsFor(member),
     }));
 
 export const pedigreeRelationshipsFor = (couples: DraftCouple[]): PedigreeRelationship[] =>

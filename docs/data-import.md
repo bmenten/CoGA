@@ -10,7 +10,8 @@ project exists (**Admin → Projects & access**), then import its package (secti
 
 A family gets into CoGA in one of two ways:
 
-- **Family builder** (`/family-builder`): a pedigree typed in by hand, metadata only. Its
+- **Family builder** (`/family-builder`): a pedigree typed in by hand, metadata only. A member
+  not ticked as a carrier is recorded as carrier `unknown`, never `not_carrier`. Its
   request may mark the family as the monogenic NIPT of a pregnancy (`analyses:
   ["monogenic_nipt:ZW1"]`, the page asking the pregnancy ID; the family's child is then recorded
   as the pregnancy's `fetus`) and a sample as the mother's cfDNA (`assay: nipt_cfdna`), nothing else: the keys an import or an audited
