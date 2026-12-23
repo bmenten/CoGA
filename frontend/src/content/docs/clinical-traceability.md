@@ -696,7 +696,9 @@ carries a reported variant; for a PGT family the embryo results, naming the indi
 changed). That line is not printed: the version stays what was signed. Sign out
 again to issue a new version.
 
-**Download signed version N (JSON)** returns the frozen record itself.
+**Download signed version N (JSON)** returns the frozen record itself, under `snapshot`. The record
+names the format it is written in (`coga-signed-record/1`), whose JSON Schema CoGA publishes
+(`docs/schemas/coga-signed-record-1.schema.json`), so another program can read and check it.
 
 ### The live report
 

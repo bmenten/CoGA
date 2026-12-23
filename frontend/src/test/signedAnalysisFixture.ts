@@ -585,6 +585,7 @@ export const SIGNED_MITOCHONDRIAL: SnapshotMitochondrial = {
 
 export const SIGNED_ANALYSIS: Pick<
   ReportSnapshot,
+  | 'record_format'
   | 'record_statement'
   | 'members'
   | 'clinical_question'
@@ -598,6 +599,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'gene_coverage'
   | 'package_intake'
 > = {
+  record_format: 'coga-signed-record/1',
   record_statement: SIGNED_STATEMENT,
   members: SIGNED_MEMBERS,
   clinical_question: SIGNED_QUESTION,

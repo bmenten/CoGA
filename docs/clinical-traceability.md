@@ -1216,6 +1216,31 @@ Because each section is compared whole, these read as a change since signing:
 
 The signed version still shows what was signed; signing out again records the new result.
 
+### The record's format
+
+A signed record is read by other programs too: the EPD, an archive, an auditor's script. So each
+record names the format it is written in (`record_format`: `coga-signed-record/1`), and CoGA
+publishes the JSON Schema of that format (REQ-TRACE-029):
+[schemas/coga-signed-record-1.schema.json](schemas/coga-signed-record-1.schema.json).
+
+- The schema describes the snapshot: the value of `snapshot` in the file the *Download signed
+  version N (JSON)* button gives, and in the answer of `GET
+  /families/{family_id}/report/sign-outs/{version}`. The keys beside it are what CoGA knows about
+  the record (its report code, `content_hash`, whether it still verifies), not part of it.
+- It is made from the models the sign-out writes the record with (`signed_record_json_schema` in
+  `schemas/signed_record.py`), by `python scripts/generate-json-schemas.py`. A key it does not name
+  is in no record, and each key it names is in every record. `test_json_schemas.py` fails while the
+  file is out of date.
+- The number in the format changes when a record gets another shape than the schema of that number
+  describes, and the schema of the number before stays published. Until the release candidate the
+  format is `coga-signed-record/1`, whose schema follows the models.
+- Any JSON Schema validator (draft 2020-12) checks a record: take `snapshot` out of the downloaded
+  file (`jq .snapshot`) and run `check-jsonschema --schemafile coga-signed-record-1.schema.json` on
+  it. The schema checks the record's shape. Whether its content is the one signed is what the content
+  hash says.
+
+The signed view names the format beside the download. The sign-out check does not compare it.
+
 ### The gates
 
 Eight gates run first, in this order. Each refuses the sign-out with 409. Gate 3 is passed by a

@@ -229,6 +229,12 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           2
            (JSON)
         </button>
+        <span
+          class="table-subtle"
+        >
+           in the format 
+          coga-signed-record/1
+        </span>
       </p>
     </section>
     <section

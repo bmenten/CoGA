@@ -34,9 +34,10 @@ Reference: `docs/clinical-traceability.md` (*Adding a section to the signed reco
   - Single-application section: `Unavailable | <SectionModel> | None`
 - Wire the field from `RecordSections` in `build_report_snapshot` (`backend/app/services/report_signout_service.py`).
 - Update `backend/tests/_signed_record_fixture.py` so `backend/tests/test_signed_record_schema.py` validates and JSON-round-trips the new section.
-- Regenerate frontend API types:
+- Regenerate the frontend API types and the record's published JSON Schema (`docs/schemas/coga-signed-record-1.schema.json`):
   ```bash
   python scripts/generate-api-types.py
+  python scripts/generate-json-schemas.py
   ```
 
 ### 3. Frontend Parser (`frontend/src/pages/families/signedReportRecord.ts`)
@@ -67,6 +68,7 @@ Run sequentially (not in parallel):
 ```bash
 ruff check . && mypy
 python scripts/generate-api-types.py --check
+python scripts/generate-json-schemas.py --check
 python -m pytest backend/tests/test_signed_record_schema.py backend/tests/test_signed_record_sections.py -q
 (cd frontend && npm run tsc && npm run lint && npx vitest run src/pages/families/__tests__/signedReportRecord.test.ts)
 ./scripts/check-test-catalogue.sh && ./scripts/check-handleiding-sync.sh

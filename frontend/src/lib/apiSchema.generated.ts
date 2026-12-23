@@ -5155,6 +5155,7 @@ export interface ReportSignoutSummary {
  * PGT indications (``sign_out_report``).
  */
 export interface ReportSnapshot {
+  record_format: "coga-signed-record/1";
   record_statement: string;
   family_id: string;
   family_purpose: "patient" | "control" | "eqa" | "training";

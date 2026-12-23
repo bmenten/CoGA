@@ -545,6 +545,7 @@ _PGT = {
 }
 
 SNAPSHOT_BODY: dict[str, Any] = {
+    "record_format": "coga-signed-record/1",
     "record_statement": STATEMENT,
     "family_id": "FAM001",
     "family_purpose": "patient",

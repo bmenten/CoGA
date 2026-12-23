@@ -324,6 +324,6 @@ A whole package folder to deliver is the synthetic demo NIPT family,
 with the checksums of the folder's own files (`scripts/generate_nipt_demo.py` writes it).
 
 After a change to the format's model, write the schema again with
-`python scripts/generate-coga-package-schema.py`; the unit test
-[test_coga_package.py](../backend/tests/test_coga_package.py) fails while it is out of date, and
-reads every example.
+`python scripts/generate-json-schemas.py`; the unit test
+[test_json_schemas.py](../backend/tests/test_json_schemas.py) fails while it is out of date, and
+[test_coga_package.py](../backend/tests/test_coga_package.py) reads every example.

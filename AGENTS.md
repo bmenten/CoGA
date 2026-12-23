@@ -73,7 +73,9 @@
   traceability and sign-out, sample integrity) are the ones listed under `[tool.mypy]` in
   `pyproject.toml` and floored in `scripts/check-coverage-floor.py`.
 - After changing a Pydantic model the API serves, regenerate the frontend types with
-  `python scripts/generate-api-types.py`; CI runs it with `--check`.
+  `python scripts/generate-api-types.py`; CI runs it with `--check`. After changing the package
+  file's model or one of the signed record's, regenerate the published JSON Schemas too
+  (`python scripts/generate-json-schemas.py`; `test_json_schemas.py` checks them).
 
 ## Database Schema
 

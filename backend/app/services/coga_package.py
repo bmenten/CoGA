@@ -22,7 +22,7 @@ information goes under ``extra``, which CoGA keeps and never reads.
 - ``CogaPackage`` is the format; ``coga_package_json_schema`` is its JSON Schema, which a
   pipeline can check the file against before writing it
   (``docs/schemas/coga-package-1.schema.json``, written by
-  ``scripts/generate-coga-package-schema.py``).
+  ``scripts/generate-json-schemas.py``).
 - ``package_issues`` checks what the schema cannot say: the fields a complete file needs, and that
   every member, file and dataset named is the one meant.
 - ``check_package_files`` checks the folder against the file's ``files``: each listed file there,
@@ -776,11 +776,6 @@ def package_document_sha256(document: dict[str, Any]) -> str:
     package always has the same digest."""
     text = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def coga_package_json_schema_text() -> str:
-    """The JSON Schema as docs/schemas/coga-package-1.schema.json holds it."""
-    return json.dumps(coga_package_json_schema(), indent=2, ensure_ascii=False) + "\n"
 
 
 def literal_values(alias: Any) -> tuple[str, ...]:

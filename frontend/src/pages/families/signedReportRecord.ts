@@ -365,6 +365,8 @@ export interface SignedReferenceData {
 export interface SignedReport {
   /** What the record says it is. */
   statement: string;
+  /** The format it is written in, whose JSON Schema CoGA publishes: `coga-signed-record/1`. */
+  format: ReportSnapshot['record_format'];
   /** The signed version of its analysis it amends, and why; null for the analysis's first. */
   amendment: SnapshotAmendment | null;
   familyId: string;
@@ -438,6 +440,7 @@ export interface SignedReport {
 /** The signed version's frozen snapshot, read for the signed view. */
 export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   statement: snapshot.record_statement,
+  format: snapshot.record_format,
   amendment: snapshot.amendment,
   familyId: snapshot.family_id,
   purpose: snapshot.family_purpose,
@@ -533,6 +536,7 @@ export const describeModuleVersions = (
 /** What a sign-out adds to the report's content: what the record is and of what, the build, the
  * version, its signer and what the signer gave. */
 type SignOutField =
+  | 'record_format'
   | 'record_statement'
   | 'family_id'
   | 'analysis_type'
