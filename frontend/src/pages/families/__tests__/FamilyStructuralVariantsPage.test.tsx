@@ -53,6 +53,7 @@ vi.mock('../../../lib/api', () => ({
               },
             ],
             projects: [],
+            requests: [],
           },
         });
       }

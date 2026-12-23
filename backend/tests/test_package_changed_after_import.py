@@ -875,7 +875,8 @@ async def test_an_imports_record_keeps_its_mode_and_the_reference_delivery(
     delivery = {"id": "d2", "package_fingerprint": _B}
     bundle = SimpleNamespace(
         manifest=SimpleNamespace(
-            schema_version=1, metadata={}, analysis_type=None, analysis_key="unspecified", pregnancy=None, samples={}, datasets={}
+            schema_version=1, metadata={}, analysis_type=None, analysis_key="unspecified", pregnancy=None,
+            request_id=None, samples={}, datasets={}
         ),
         ped=SimpleNamespace(members=[], text=""),
         root=Path("/imports/WGS/FAM1"),

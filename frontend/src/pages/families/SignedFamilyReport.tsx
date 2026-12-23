@@ -463,7 +463,14 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
             <p className="report-paragraph">
               Signed version {version} records {plural(record.reportedVariants.length, 'reported small variant')} and{' '}
               {plural(record.reportedStructuralVariants.length, 'reported structural variant')} in family{' '}
-              <strong>{record.familyId}</strong>.
+              <strong>{record.familyId}</strong>
+              {record.requestId === null ? (
+                ', whose analysis had no request number.'
+              ) : (
+                <>
+                  , for request <strong>{record.requestId}</strong>.
+                </>
+              )}
             </p>
             {record.purpose === 'patient' ? null : (
               <p className="report-paragraph" role="note">

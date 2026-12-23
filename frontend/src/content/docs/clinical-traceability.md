@@ -212,6 +212,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   names the profiles they came from. The signed version lists every value (a PGT embryo's ADO, ADI
   and concordance included), not only those outside a cut-off;
 - whether the family's data imported completely, and if not, which datasets failed;
+- the laboratory's **request number** the analysis answers;
 - what the analysis looked at:
   - the **members** whose samples the analysis read: each one's role, sex, affected status and the
     tissue its DNA was taken from, and the other samples of the same person;
@@ -601,6 +602,7 @@ It shows what the record holds (section 4):
 
 - what the family is in CoGA for: a patient, a control, an EQA case or training. A record that is no
   patient's says so at the top;
+- the laboratory's request number the analysis answers, or that it had none;
 - the members whose samples the analysis read (*Members*), each with its role, sex, affected status
   and tissue, and the other samples of the same person;
 - each reported small variant, named by its variant ID, with its description as you reviewed it, its

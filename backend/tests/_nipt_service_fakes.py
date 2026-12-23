@@ -138,6 +138,7 @@ def nipt_family(
     an indication at ``roi`` when one is given."""
     return FamilyOut(
         purpose="patient",
+        requests=[],
         id="family-uuid",
         family_id=family_id,
         created_at=datetime.now(timezone.utc),

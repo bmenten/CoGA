@@ -344,6 +344,8 @@ export interface SignedReport {
    * several is signed out on its own; null for a family that held none.
    */
   analysisType: string | null;
+  /** The laboratory's request that analysis answers; null: CoGA held none when it was signed. */
+  requestId: string | null;
   assembly: string | null;
   modules: SnapshotModule[];
   drift: SnapshotDrift;
@@ -405,6 +407,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   familyId: snapshot.family_id,
   purpose: snapshot.family_purpose,
   analysisType: snapshot.analysis_type,
+  requestId: snapshot.request_id,
   assembly: snapshot.assembly,
   modules: snapshot.modules,
   drift: snapshot.drift,
@@ -494,6 +497,7 @@ export const describeModuleVersions = (
 // REPORT_CONTENT_SECTIONS), in words a reviewer reads.
 const REPORT_SECTION_LABELS: Record<string, string> = {
   family_purpose: 'purpose of the family',
+  request_id: 'request number',
   assembly: 'reference assembly',
   modules: 'annotation and pipeline versions',
   reported_variants: 'reported small variants',

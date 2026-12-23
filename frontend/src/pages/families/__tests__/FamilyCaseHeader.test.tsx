@@ -13,6 +13,7 @@ vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const family = {
   family_id: 'F1',
+  requests: [],
   pedigree: '',
   members: [{ sample_id: 'P1' }, { sample_id: 'M1' }, { sample_id: 'F1A' }],
   projects: ['p1'],
@@ -212,6 +213,99 @@ describe('FamilyCaseHeader', () => {
 
     await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: familyQueryKey('F1', 'clinical-audit') }));
     await waitFor(() => expect(status).toHaveValue(''));
+  });
+
+  describe('the request numbers', () => {
+    const changed = 'The request number of this analysis was changed after you opened it; your change was not saved.';
+    const holding = (record: object) =>
+      apiMock.get.mockImplementation((url: string) =>
+        Promise.resolve(url === '/families/F1' ? { data: { ...family, ...record } } : answer(url)),
+      );
+    const several = {
+      metadata: { analyses: ['long_read_wgs', 'short_read_wgs'] },
+      requests: [{ analysis: 'short_read_wgs', request_id: 'SR-1' }],
+    };
+    const enter = (field: HTMLElement, value: string) => {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.blur(field);
+    };
+
+    it('saves the number of a family of one analysis or none when the field is left', async () => {
+      renderHeader('repeat-expansions');
+      const field = await screen.findByRole('textbox', { name: 'Request' });
+      expect(field).toHaveValue('');
+      fireEvent.blur(field);
+      enter(field, '  ');
+      expect(apiMock.put).not.toHaveBeenCalled();
+
+      const saved = { ...family, requests: [{ analysis: null, request_id: 'REQ-1' }] };
+      holding(saved);
+      apiMock.put.mockResolvedValueOnce({ data: saved });
+      enter(field, ' REQ-1 ');
+      await waitFor(() =>
+        expect(apiMock.put).toHaveBeenCalledWith('/families/F1/request', {
+          analysis: null,
+          request_id: 'REQ-1',
+          replaces: null,
+        }),
+      );
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Request' })).toHaveValue('REQ-1'));
+
+      apiMock.put.mockResolvedValueOnce({ data: family });
+      holding({});
+      enter(screen.getByRole('textbox', { name: 'Request' }), '');
+      await waitFor(() =>
+        expect(apiMock.put).toHaveBeenLastCalledWith('/families/F1/request', {
+          analysis: null,
+          request_id: null,
+          replaces: 'REQ-1',
+        }),
+      );
+    });
+
+    it('gives each analysis of a family of several its own field', async () => {
+      holding(several);
+      renderHeader('repeat-expansions');
+      expect(await screen.findByRole('textbox', { name: 'Request, Short-read WGS' })).toHaveValue('SR-1');
+      const field = screen.getByRole('textbox', { name: 'Request, Long-read WGS' });
+      expect(field).toHaveValue('');
+      apiMock.put.mockResolvedValueOnce({ data: { ...family, ...several } });
+      field.focus();
+      fireEvent.change(field, { target: { value: 'LR-1' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      await waitFor(() =>
+        expect(apiMock.put).toHaveBeenCalledWith('/families/F1/request', {
+          analysis: 'long_read_wgs',
+          request_id: 'LR-1',
+          replaces: null,
+        }),
+      );
+    });
+
+    it('shows the number a colleague saved meanwhile, and why the save was refused', async () => {
+      holding(several);
+      renderHeader('repeat-expansions');
+      const field = await screen.findByRole('textbox', { name: 'Request, Short-read WGS' });
+      holding({ ...several, requests: [{ analysis: 'short_read_wgs', request_id: 'SR-2' }] });
+      apiMock.put.mockRejectedValueOnce({ response: { status: 409, data: { detail: changed } } });
+      enter(field, 'SR-3');
+      expect(await screen.findByRole('status')).toHaveTextContent(changed);
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Request, Short-read WGS' })).toHaveValue('SR-2'));
+    });
+
+    it('keeps what was typed when the number itself is refused, and a reader changes none', async () => {
+      const { unmount } = renderHeader('repeat-expansions');
+      const field = await screen.findByRole('textbox', { name: 'Request' });
+      apiMock.put.mockRejectedValueOnce({ response: { status: 422, data: { detail: 'Not a request number' } } });
+      enter(field, 'REQ 1');
+      expect(await screen.findByRole('status')).toHaveTextContent('Not a request number');
+      expect(field).toHaveValue('REQ 1');
+      unmount();
+
+      holding({ read_only: true });
+      renderHeader('repeat-expansions');
+      expect(await screen.findByRole('textbox', { name: 'Request' })).toBeDisabled();
+    });
   });
 
   it("drops a refused save's message when the page goes to another family", async () => {

@@ -164,7 +164,7 @@ describe('Dashboard', () => {
     renderDashboard();
     await screen.findByRole('button', { name: /project one/i });
 
-    const search = screen.getByRole('textbox', { name: /search projects, families, or samples/i });
+    const search = screen.getByRole('textbox', { name: /search projects, families, samples, or requests/i });
     fireEvent.change(search, { target: { value: 'S' } });
     fireEvent.change(search, { target: { value: ' S3 ' } });
 
@@ -190,7 +190,7 @@ describe('Dashboard', () => {
     renderDashboard();
     await screen.findByRole('button', { name: /project one/i });
 
-    fireEvent.change(screen.getByRole('textbox', { name: /search projects, families, or samples/i }), {
+    fireEvent.change(screen.getByRole('textbox', { name: /search projects, families, samples, or requests/i }), {
       target: { value: term },
     });
 
@@ -204,7 +204,7 @@ describe('Dashboard', () => {
     localStorage.setItem('role', 'viewer');
     renderDashboard();
     await screen.findByRole('button', { name: /project one/i });
-    const search = screen.getByRole('textbox', { name: /search projects, families, or samples/i });
+    const search = screen.getByRole('textbox', { name: /search projects, families, samples, or requests/i });
 
     fireEvent.change(search, { target: { value: 'NOTHING' } });
     expect(await screen.findByText('No families match the current search and filters.')).toBeInTheDocument();
@@ -347,8 +347,8 @@ describe('Dashboard', () => {
   });
 
   describe('worklists', () => {
-    const signed = { analysis: 'long_read_wgs', signed_version: 2, signed_at: '2026-11-12T09:00:00Z' };
-    const open = (analysis: string) => ({ analysis, signed_version: null, signed_at: null });
+    const signed = { analysis: 'long_read_wgs', request_id: 'REQ-1', signed_version: 2, signed_at: '2026-11-12T09:00:00Z' };
+    const open = (analysis: string) => ({ analysis, request_id: null, signed_version: null, signed_at: null });
     const names = async () => {
       const matches = await screen.findByRole('region', { name: 'Matching families' });
       await waitFor(() => expect(within(matches).queryByText('Loading families…')).not.toBeInTheDocument());
@@ -399,10 +399,10 @@ describe('Dashboard', () => {
       expect(await screen.findByText('No families match the current search and filters.')).toBeInTheDocument();
     });
 
-    it('shows each analysis with its latest signed version, and an import that did not complete', async () => {
+    it('shows each analysis with its request number and latest signed version, and an import that did not complete', async () => {
       renderDashboard('/dashboard?search=F');
       const first = (await screen.findByRole('link', { name: 'F1' })).closest('tr');
-      expect(first).toHaveTextContent(/Long-read WGS signed v2, .*2026/);
+      expect(first).toHaveTextContent(/Long-read WGS request REQ-1, signed v2, .*2026/);
       expect(first).toHaveTextContent('PGT not signed');
       expect(first).not.toHaveTextContent('Import incomplete');
       const second = screen.getByRole('link', { name: 'F2' }).closest('tr');
@@ -413,10 +413,15 @@ describe('Dashboard', () => {
       await waitFor(async () => expect(await names()).toEqual(['F2']));
     });
 
+    it('finds a family by the request number of one of its analyses', async () => {
+      renderDashboard('/dashboard?search=req-1');
+      await waitFor(async () => expect(await names()).toEqual(['F1']));
+    });
+
     it('holds the search and the filters in the address, and opens as an address says', async () => {
       renderDashboard('/dashboard?project_id=p1&search=s1&assigned_to=me');
       await waitFor(async () => expect(await names()).toEqual(['F1']));
-      const search = screen.getByRole('textbox', { name: /search projects, families, or samples/i });
+      const search = screen.getByRole('textbox', { name: /search projects, families, samples, or requests/i });
       expect(search).toHaveValue('s1');
 
       // A filter set before the typing has stopped searches the text typed so far at once.

@@ -25,10 +25,10 @@ const Dashboard: React.FC = () => {
             </p>
           </div>
           <label className="field-label family-catalog-search dashboard-catalog-search">
-            Search projects, families, or samples
+            Search projects, families, samples, or requests
             <input
               type="text"
-              placeholder="Search projects, families, or samples..."
+              placeholder="Search projects, families, samples, or requests..."
               value={catalogView.searchText}
               onChange={(event) => catalogView.setSearchText(event.target.value)}
             />

@@ -19,7 +19,11 @@ of them you can work on the case and move between analyses.
     analyses to look at again.
   - The family's own analysis stays the same, whatever its purpose. A family that is no patient's says
     so at the top of its pages and of its signed record.
-- Each save that changes one of the four is on the family's clinical audit trail, with who made it
+- **Request** is the laboratory's request number of the analysis. A family with several analyses has one
+  field per analysis, since each answers a request of its own. The import fills it in when the package
+  names it. To change it, type the number and press Enter or leave the field; empty the field to clear
+  it. The signed report states the number, and the dashboard finds the family by it.
+- Each save that changes one of them is on the family's clinical audit trail, with who made it
   and the value before and after. If a colleague changed one of them after you opened the page, your change
   is not saved: the page says so and shows the current values. Check them, then make your change
   again if it still applies.

@@ -15,6 +15,7 @@ vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const family = {
   family_id: 'F1',
+  requests: [],
   pedigree: '',
   members: [
     { sample_id: 'PROBAND', role: 'proband' },

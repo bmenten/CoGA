@@ -52,6 +52,7 @@ describe('FamilyParaphasePage', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
+            requests: [],
             members: [
               { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'male' },
               { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
@@ -533,7 +534,7 @@ describe('FamilyParaphasePage — the region card', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members, projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
       }
       if (url === '/families/F1/paraphase') {
         return Promise.resolve({
@@ -558,7 +559,7 @@ describe('FamilyParaphasePage — the region card', () => {
   it('keeps the calls and the caveat visible and how to read the region behind its toggle', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members, projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
       }
       if (url === '/families/F1/paraphase') {
         return Promise.resolve({ data: { samples: members, genes: [gene] } });
@@ -667,7 +668,7 @@ describe('FamilyParaphasePage — the region card', () => {
     };
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', members, projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
       }
       if (url === '/families/F1/paraphase') {
         return Promise.resolve({ data: { samples: members, genes: [rccx, exploratory] } });

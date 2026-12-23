@@ -163,7 +163,8 @@ family has its own chain; five system chains hold what belongs to no family.
 | `pedigree` | a change of the pedigree or its members |
 | `phenotype` | every change to a family's phenotypes |
 | `family_indications_set` | every change of a family's indications, with the indications before and after and what made it (`metadata.source`: `editor`, `import` or `ped_upload`); a write that leaves them as they were, such as an update import naming the same indications, records none |
-| `family_case_set` | every save that changes a family's status, assignee or reviewer, with the case before and after (the status by its key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all three as they were records none |
+| `family_case_set` | every save that changes a family's purpose, status, assignee or reviewer, with the case before and after (the purpose and the status by their key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all four as they were records none |
+| `request_number_set` | every change of an analysis's request number, by a package's import or on the family page, with the number before and after, and the analysis (`metadata.analysis`) |
 | `signout_submitted`, `signout_returned` | an analysis handed over for sign-out, with the concerns its submission showed, and sent back, with the reason (*Handing an analysis over for sign-out*) |
 | `family_deleted` | a family's deletion |
 | `annotation_manifest` | an admin's manifest replacement, with the old and the new manifest |
@@ -428,6 +429,28 @@ another purpose is refused (`package_purpose_conflict`).
   Explorer's summary is brought up to date by its worker and names the family as pending until then.
   The change is a `family_case_set` event with the purpose before and after.
 
+### The request an analysis answers
+
+The clinical report in the EPD refers 1:1 to one signed record, and the laboratory knows the
+analysis by its request number. CoGA keeps that number per analysis (`family_analysis_requests`),
+since a family's short-read and later long-read analysis, or the NIPT of each pregnancy, are each
+asked for on a request of their own.
+
+- **Where it comes from.** The package that brings the analysis names it (`request_id` of
+  [coga-package.md](coga-package.md)), and an analyst sets, corrects or clears it on any page of the
+  family, in the top card (`PUT /families/{family_id}/request`). A package that names another number
+  replaces it; one that names none leaves it.
+- **A number is one word** of at most 64 characters. CoGA does not check it against the laboratory
+  system, and two analyses may answer one request.
+- **It finds the family.** The dashboard's search reads the request numbers beside the family IDs,
+  the sample IDs and the project names, in the families the caller can see.
+- **Concurrent saves.** A save names the number it was made from (`replaces`) and is refused (409)
+  when the analysis has another by then; the page then shows the number as it is.
+- **On the trail and in the record.** Each change is a `request_number_set` event of its analysis, so
+  an analysis submitted for sign-out shows as changed by it. The signed record holds the number
+  (`request_id`, null when CoGA held none), its signed view states it, and another number afterwards
+  makes the sign-out check report a change.
+
 ## Evidence drift
 
 `GET /families/{family_id}/classification-drift` compares each classification's snapshot with the
@@ -546,6 +569,8 @@ check, read it.
 - **The analysis** (`analysis_type`): the analysis the record closes, by its key as the family's
   `analyses` name it (`short_read_wgs`, or a NIPT with its pregnancy: `monogenic_nipt:ZW1`,
   `conventional_nipt:ZW1`), or null for a family that holds none. The content hash covers it.
+- **The request it answers** (`request_id`): the laboratory's request number of that analysis, or null
+  when CoGA held none (*The request an analysis answers*).
 - **What the record is** (`record_statement`): *This record is the analytical sign-off in CoGA,
   which closes and freezes the analysis; the medical sign-off of the patient report happens in
   the EPD, which refers to this record by its report code.*

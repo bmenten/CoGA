@@ -111,6 +111,8 @@ def package_manifest(package: CogaPackage) -> dict[str, Any]:
         manifest["analysis_type"] = package.analysis_type
     if package.pregnancy_id is not None:
         manifest["pregnancy_id"] = package.pregnancy_id
+    if package.request_id is not None:
+        manifest["request_id"] = package.request_id
     if package.reference is not None:
         manifest["reference"] = package.reference
     if family.purpose is not None:

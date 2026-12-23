@@ -374,6 +374,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/routers/families_gene_coverage.py": 90.0,
     "backend/app/routers/families_submissions.py": 90.0,  # (92.0, measured locally)
     "backend/app/routers/signout_queue.py": 97.0,
+    "backend/app/services/analysis_request.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/annotation_manifest_service.py": 95.0,  # (98.8, 2026-11-03)
     "backend/app/services/clickhouse_family_annotations.py": 90.0,
     "backend/app/services/clickhouse_family_cfdna.py": 90.0,

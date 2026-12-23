@@ -48,6 +48,7 @@ def test_project_and_family_schemas_accept_uuid_identifiers() -> None:
     )
     family = FamilyOut(
         purpose="patient",
+        requests=[],
         id=family_id,
         family_id="FAM1",
         created_at=datetime.now(timezone.utc),

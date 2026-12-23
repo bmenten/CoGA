@@ -25,7 +25,7 @@ const TRIO = [
 /** Family F1 with `members`, the gene panels given, no saved searches or tags, and no variants. */
 const serveEmptySearch = (members: unknown[], panels: unknown[] = []) =>
   apiMock.get.mockImplementation((url: string) => {
-    if (url === '/families/F1') return Promise.resolve({ data: { members, projects: [] } });
+    if (url === '/families/F1') return Promise.resolve({ data: { members, projects: [], requests: [] } });
     if (url === '/panels') return Promise.resolve({ data: panels });
     if (url === '/families/F1/small-variant-filter-presets' || url === '/families/F1/small-variant-tags') {
       return Promise.resolve({ data: [] });
@@ -54,6 +54,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: [],
             projects: [],
+            requests: [],
           },
         });
       }
@@ -268,6 +269,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: [],
             projects: ['p1'],
+            requests: [],
           },
         });
       }
@@ -312,6 +314,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: TRIO,
             projects: [],
+            requests: [],
             metadata: {
               analyses: ['long_read_wgs', 'short_read_wgs'],
               package_imports: {
@@ -376,6 +379,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: TRIO,
             projects: [],
+            requests: [],
             metadata: {
               analyses: ['long_read_wgs', 'short_read_wgs'],
               package_imports: {
@@ -427,6 +431,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: TRIO,
             projects: [],
+            requests: [],
             metadata: {
               analyses: ['long_read_wgs', 'short_read_wgs'],
               package_imports: {
@@ -468,7 +473,7 @@ describe('FamilySmallVariantsPage', () => {
 
   it('mentions the members without calls quietly while no inheritance filter is applied', async () => {
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [] } });
+      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
       if (url === '/panels') return Promise.resolve({ data: [] });
       if (url === '/families/F1/small-variant-filter-presets' || url === '/families/F1/small-variant-tags') {
         return Promise.resolve({ data: [] });
@@ -498,7 +503,7 @@ describe('FamilySmallVariantsPage', () => {
     let projectRequests = 0;
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: ['p1'] } });
+        return Promise.resolve({ data: { members: [], projects: ['p1'], requests: [] } });
       }
       if (url === '/projects/summaries') {
         projectRequests += 1;
@@ -536,7 +541,7 @@ describe('FamilySmallVariantsPage', () => {
         familyRequests += 1;
         return familyRequests === 1
           ? Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }))
-          : Promise.resolve({ data: { members: [], projects: [] } });
+          : Promise.resolve({ data: { members: [], projects: [], requests: [] } });
       }
       if (url.startsWith('/families/F1/small-variants?')) {
         return Promise.resolve({ data: { variants: [], total: 7 } });
@@ -565,7 +570,7 @@ describe('FamilySmallVariantsPage', () => {
   it('keeps an applied panel visible when the panel list could not be loaded', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
       }
       if (url === '/panels') {
         return Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
@@ -593,7 +598,7 @@ describe('FamilySmallVariantsPage', () => {
     const serveFamily = () =>
       apiMock.get.mockImplementation((url: string) => {
         if (url === '/families/F1') {
-          return Promise.resolve({ data: { members: [], projects: [] } });
+          return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
         }
         if (url.startsWith('/families/F1/small-variants?')) {
           return Promise.resolve({ data: { variants: [], total: 3 } });
@@ -643,7 +648,7 @@ describe('FamilySmallVariantsPage', () => {
   it('formats bounded variant totals as 1000+', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
       }
       if (url === '/panels') {
         return Promise.resolve({ data: [] });
@@ -700,7 +705,7 @@ describe('FamilySmallVariantsPage', () => {
     const renderWithPage = (page: Record<string, unknown>) => {
       apiMock.get.mockImplementation((url: string) => {
         if (url === '/families/F1') {
-          return Promise.resolve({ data: { members: [], projects: [] } });
+          return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
         }
         if (
           url === '/panels' ||
@@ -801,7 +806,7 @@ describe('FamilySmallVariantsPage', () => {
   it('separates an exact total and makes the family title the only way back', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
       }
       if (url === '/panels' || url === '/families/F1/small-variant-filter-presets') {
         return Promise.resolve({ data: [] });
@@ -1152,6 +1157,7 @@ describe('FamilySmallVariantsPage', () => {
               { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
             ],
             projects: [],
+            requests: [],
           },
         });
       }
@@ -1587,7 +1593,7 @@ describe('FamilySmallVariantsPage', () => {
 
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
       }
       if (url === '/panels') {
         return Promise.resolve({ data: [] });
@@ -1709,6 +1715,7 @@ describe('FamilySmallVariantsPage', () => {
                 { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
               ],
               projects: [],
+              requests: [],
             },
           });
         }
@@ -1859,6 +1866,7 @@ describe('FamilySmallVariantsPage', () => {
                 { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
               ],
               projects: [],
+              requests: [],
             },
           });
         }

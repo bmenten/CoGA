@@ -458,6 +458,7 @@ async def test_a_coverage_bed_not_declared_as_depth_is_not_read_as_mtdna_depth(
 async def _nipt_coverage(monkeypatch: pytest.MonkeyPatch, store: _CoverageStore):
     family = FamilyOut(
         purpose="patient",
+        requests=[],
         id="family-uuid",
         family_id="NIPT_FAMILY",
         created_at=datetime.now(timezone.utc),

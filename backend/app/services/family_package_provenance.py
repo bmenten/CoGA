@@ -19,6 +19,7 @@ from .family_structure_audit import (
     read_structure_snapshot,
     record_structure_change,
 )
+from .analysis_request import take_package_request
 from .family_analysis_types import (
     FETUS_ROLE,
     SAMPLE_ASSAY_PANELS_KEY,
@@ -418,6 +419,14 @@ async def _register_package_provenance(
     )
     await _record_package_raw_files(
         session, bundle=bundle, family_uuid=family_uuid, family_identifier=family_identifier
+    )
+    await take_package_request(
+        session,
+        family_uuid=family_uuid,
+        family_identifier=family_identifier,
+        analysis=analysis,
+        request_id=bundle.manifest.request_id,
+        user=user,
     )
     await session.commit()
 

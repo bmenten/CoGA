@@ -1367,7 +1367,7 @@ SHA-256. The import reads the latest.
 | --- | --- |
 | The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's purpose, its region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
 | Those the pipeline used: a member's sex and parents, and the couples | changed, but while a dataset the pipeline computed with them (`pipeline_used_pedigree`) is in the import, the delivery needs attention (`package_pedigree_changed`) and is not approved: leave those datasets out, or put the value back |
-| Every other field: the format, status and run, the assembly, the family ID, every sample ID, the files, the QC, the request, the reference, the notes and `extra` | the pipeline's: refused (400) |
+| Every other field: the format, status and run, the assembly, the family ID, every sample ID, the files, the QC, the request (correct it on the family page after the import), the reference, the notes and `extra` | the pipeline's: refused (400) |
 
 **Members added and removed** (the owner's decision of 2026-11-11). A sample the package's files
 name and no member is (a column of the phased family VCF: `dataset_vcf_sample_unknown`, one issue

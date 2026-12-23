@@ -68,6 +68,7 @@ from .signed_record_sections import RECORD_SECTIONS
 # data that was signed.
 REPORT_CONTENT_SECTIONS = (
     "family_purpose",
+    "request_id",
     "assembly",
     "modules",
     "reported_variants",

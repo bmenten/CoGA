@@ -386,6 +386,20 @@ CREATE TABLE family_analysis_gene_panels (
 CREATE INDEX idx_family_analysis_gene_panels_panel ON family_analysis_gene_panels (panel_id);
 
 -- ---------------------------------------------------------------------------
+-- family_analysis_requests — the laboratory's request an analysis answers
+-- ---------------------------------------------------------------------------
+-- The request number of a family's analysis (`analysis`: the analysis key; '' for a family that
+-- holds none), as its package named it or an analyst set it. The clinical report in the EPD
+-- refers 1:1 to one analysis's signed record, which freezes the number. Who set it and every
+-- change are on the family's clinical audit trail (`request_number_set`).
+CREATE TABLE family_analysis_requests (
+    family_id   UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    analysis    TEXT NOT NULL,
+    request_id  TEXT NOT NULL CHECK (request_id ~ '^\S{1,64}$'),
+    PRIMARY KEY (family_id, analysis)
+);
+
+-- ---------------------------------------------------------------------------
 -- clinical_audit_events — immutable, hash-chained clinical action log
 -- ---------------------------------------------------------------------------
 -- Phase 2 of clinical-grade traceability (see docs/clinical-traceability.md):
@@ -889,6 +903,10 @@ CREATE TRIGGER family_analysis_gene_panels_record_change_insert AFTER INSERT ON 
 CREATE TRIGGER family_analysis_gene_panels_record_change_update_new AFTER UPDATE ON family_analysis_gene_panels REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_gene_panels_record_change_update_old AFTER UPDATE ON family_analysis_gene_panels REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_gene_panels_record_change_delete AFTER DELETE ON family_analysis_gene_panels REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_requests_record_change_insert AFTER INSERT ON family_analysis_requests REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_requests_record_change_update_new AFTER UPDATE ON family_analysis_requests REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_requests_record_change_update_old AFTER UPDATE ON family_analysis_requests REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_requests_record_change_delete AFTER DELETE ON family_analysis_requests REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_insert AFTER INSERT ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_update_new AFTER UPDATE ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_update_old AFTER UPDATE ON family_package_deliveries REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

@@ -17,6 +17,7 @@ import type {
 
 export const SUMMARY_FAMILY = {
   family_id: 'F1',
+  requests: [],
   pedigree: 'F1 S1 S2 S3 1 2\nF1 S2 0 0 1 1\nF1 S3 0 0 2 1',
   members: [
     { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' },

@@ -50,6 +50,7 @@ from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from ..schemas.families import RequestNumber
 from .family_analysis_types import (
     PREGNANCY_ANALYSIS_TYPES,
     PREGNANCY_ID_MAX_LENGTH,
@@ -322,7 +323,8 @@ class CogaPackage(_Strict):
     pipeline_used_pedigree: list[DatasetName] = Field(default_factory=list)
     files: list[PackageFile] | None = None
     qc: PackageQc | None = None
-    request_id: Text | None = None
+    # The laboratory's request the analysis answers: its number, without spaces.
+    request_id: RequestNumber | None = None
     # The reference genome the run used (its FASTA's name).
     reference: Text | None = None
     notes: str | None = None

@@ -77,6 +77,7 @@ from backend.app.services.sample_integrity_qc import (
 from backend.tests._query_results import MappingRows
 from backend.tests._signed_record_fixture import (
     a_patients_family,
+    the_labs_request,
     SIGNOUT_FIELDS,
     built,
     category_qc_check,
@@ -274,6 +275,7 @@ def _patch_common(
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "family_purpose", a_patients_family)
+    monkeypatch.setattr(rss, "analysis_request", the_labs_request)
     monkeypatch.setattr(sq, "family_submissions", _nothing_submitted)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
     monkeypatch.setattr(rss, "classification_drift", _drift)
@@ -967,6 +969,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
         monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
         monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
         monkeypatch.setattr(rss, "family_purpose", a_patients_family)
+        monkeypatch.setattr(rss, "analysis_request", the_labs_request)
         monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
         monkeypatch.setattr(rss, "classification_drift", _drift)
         monkeypatch.setattr(rss, "reported_variants", _reviews)

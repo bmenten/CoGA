@@ -6,7 +6,9 @@ package's members the family's pedigree. Through the watcher's round, the app ov
 in-process ``httpx.ASGITransport`` client, see test_e2e_api_contract.py) as the e2e
 administrator, and the import job as a worker runs it, for one family delivered four times:
 
-- delivered with one member (``_S1``) as a control, it is imported as a new control family;
+- delivered with one member (``_S1``) as a control, with the laboratory's request number, it is
+  imported as a new control family whose analysis has that number, which the deliveries after it,
+  naming none, leave;
 - delivered again as a patient's, the delivery needs attention (``package_purpose_conflict``) and
   approval is refused (400) with update and with overwrite: the family's purpose is changed in
   CoGA. The deliveries after it state none, and the family stays a control;
@@ -64,9 +66,9 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
     (folder / "manifest.yaml").unlink()
     roots = [base.resolve()]
 
-    def deliver(members: list[dict[str, Any]], **of_family: str) -> None:
+    def deliver(members: list[dict[str, Any]], *, of_package: dict[str, str] | None = None, **of_family: str) -> None:
         write_package(
-            folder, project=project, family_id=family, full=False, members=members,
+            folder, project=project, family_id=family, full=False, members=members, **(of_package or {}),
             datasets={"snv": {"family_vcf": "snv/family.vcf"}}, family={"family_id": family, **of_family},
         )
 
@@ -117,8 +119,18 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             purpose = (
                 await session.execute(text("SELECT purpose FROM families WHERE family_id = :f"), {"f": family})
             ).scalar_one()
+            requests = (
+                await session.execute(
+                    text(
+                        "SELECT r.analysis, r.request_id FROM family_analysis_requests r "
+                        "JOIN families f ON f.id = r.family_id WHERE f.family_id = :f"
+                    ),
+                    {"f": family},
+                )
+            ).all()
         return {
             "purpose": purpose,
+            "requests": dict(tuple(row) for row in requests),
             "members": {row["sample_id"]: (row["sex"], row["active"]) for row in members},
             "links": sorted((row["relationship_type"], row["a"], row["b"], row["role_a"]) for row in links),
             "version": dict(version) if version is not None else None,
@@ -147,7 +159,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             return await job_outcome(job_id)
 
         proband = {"sample_id": s1, "sex": "male", "role": "proband", "clinical_status": "affected"}
-        deliver([proband], purpose="control")
+        deliver([proband], of_package={"request_id": "REQ-1"}, purpose="control")
         await import_watcher.run_watch_round(sessionmaker, roots)
         out["new_job"] = await run_job(await approve())
         out["new"] = await pedigree()
@@ -202,6 +214,10 @@ def test_a_delivered_family_is_imported_with_the_packages_member(ran) -> None:
     assert ran["new_job"]["status"] == "completed", ran["new_job"]
     assert ran["new"]["members"] == {ran["s1"]: ("male", True)}
     assert ran["new"]["purpose"] == "control"
+
+
+def test_the_analysis_keeps_the_request_number_its_package_named(ran) -> None:
+    assert [ran[state]["requests"] for state in ("new", "updated", "overwritten")] == [{"long_read_wgs": "REQ-1"}] * 3
 
 
 def test_a_package_gives_a_family_no_other_purpose(ran) -> None:

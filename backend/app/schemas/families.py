@@ -3,9 +3,9 @@
 from datetime import datetime
 import hashlib
 import json
-from typing import Any, Dict, List, Literal, Optional, Sequence
+from typing import Annotated, Any, Dict, List, Literal, Optional, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
 from .auth import (
     UserRefOut,
@@ -20,6 +20,7 @@ from .hpo import (
 from .qc import (
     SampleSequencingQcEvaluationOut,
 )
+from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.sample_tissue import Tissue
 
 # A member's role in the pedigree, its sex and its affected status: the values the family_members and
@@ -249,6 +250,29 @@ class FamilyPackageSourceChangeOut(PackageSourceChangeOut):
     imported_fingerprint: Optional[str] = None
 
 
+# The longest request number: a laboratory's order number, not a text.
+RequestNumber = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64, pattern=r"^\S+$")]
+
+
+class AnalysisRequestOut(BaseModel):
+    """The laboratory's request one of the family's analyses answers."""
+
+    # The analysis's key; null for a family that holds none.
+    analysis: Optional[str]
+    request_id: str
+
+
+class AnalysisRequestUpdate(BaseModel):
+    """Set, correct or clear (null) the request number of one of the family's analyses.
+    ``replaces`` is the number the change was made from: a save made from another is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    analysis: Optional[str] = Field(max_length=ANALYSIS_KEY_MAX_LENGTH)
+    request_id: Optional[RequestNumber]
+    replaces: Optional[str] = Field(max_length=64)
+
+
 class FamilyOut(ApiDocumentModel):
     """Schema for families returned by the API."""
 
@@ -262,6 +286,8 @@ class FamilyOut(ApiDocumentModel):
     indications: List[FamilyIndicationOut] = Field(default_factory=list)
     projects: List[ApiId] = Field(default_factory=list)
     purpose: FamilyPurpose
+    # The laboratory's request of each analysis that has one, by the analysis's key.
+    requests: List[AnalysisRequestOut]
     status: Optional[FamilyStatusRef] = None
     assigned_to: Optional[UserRefOut] = None
     reviewed_by: Optional[UserRefOut] = None
@@ -314,6 +340,8 @@ class FamilyCatalogAnalysisOut(BaseModel):
 
     # The analysis's key (``family_analysis_types.analysis_key``).
     analysis: Optional[str] = None
+    # The laboratory's request it answers.
+    request_id: Optional[str]
     signed_version: Optional[int] = None
     signed_at: Optional[datetime] = None
 

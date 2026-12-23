@@ -23,9 +23,11 @@ from typing import Any
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageManifestBuildRequest
+from backend.app.schemas.families import AnalysisRequestUpdate
 from backend.app.services import annotation_manifest_service
 from backend.app.services import family_package_provenance as registration
 from backend.app.services import import_watcher_assess as watcher_assess
@@ -141,6 +143,21 @@ def test_the_familys_purpose_lands_in_the_manifest_only_when_the_package_states_
 
     assert package_manifest(stated)["purpose"] == "control"
     assert "purpose" not in package_manifest(_package(**_COMPLETE))
+
+
+def test_the_laboratorys_request_lands_in_the_manifest_only_when_the_package_names_one() -> None:
+    stated = _package(**_COMPLETE, request_id=" REQ-2026-0001 ")
+
+    assert package_manifest(stated)["request_id"] == "REQ-2026-0001"
+    assert "request_id" not in package_manifest(_package(**_COMPLETE))
+
+
+@pytest.mark.parametrize("request_id", ["", "REQ 1", "R" * 65], ids=["empty", "a-space", "too-long"])
+def test_a_request_number_is_one_word_of_at_most_64_characters(request_id: str) -> None:
+    with pytest.raises(ValidationError):
+        _package(**_COMPLETE, request_id=request_id)
+    with pytest.raises(ValidationError):
+        AnalysisRequestUpdate(analysis=None, request_id=request_id, replaces=None)
 
 
 def test_a_manifest_is_made_of_a_complete_package_only() -> None:

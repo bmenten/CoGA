@@ -204,6 +204,7 @@ def _family_payload() -> dict[str, Any]:
         "id": "11111111-1111-1111-1111-111111111111",
         "family_id": "FAM1",
         "purpose": "patient",
+        "requests": [],
         "created_at": datetime.now(timezone.utc),
         "members": [],
         "relationships": [],
