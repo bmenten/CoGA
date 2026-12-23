@@ -40,7 +40,7 @@ from .kept_computations import KeptComputations
 from .metadata_service import get_family_record
 from .access_control import CurrentUser
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, is_maternal_plasma, nipt_analysis_in_scope, resolve_nipt_trio
-from .pgt_embryo_calls import normalize_sex
+from .pgt_haplotype_blocks import normalize_sex
 from .pipeline_kinship import add_pipeline_kinship, stored_pipeline_kinship
 from .family_package_records import UNSPECIFIED_ANALYSIS
 from .pedigree_relationships import SAME_INDIVIDUAL_RELATION, pair_key, pedigree_relationships, sample_pairs

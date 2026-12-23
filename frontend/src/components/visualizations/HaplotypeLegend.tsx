@@ -1,5 +1,5 @@
 import React from 'react';
-import { normalizeHaplotypeInheritance } from '../../lib/haplotypeRisk';
+import { normalizeHaplotypeInheritance } from '../../lib/diseaseHaplotype';
 
 interface HaplotypeLegendProps {
   /** The models of the indications whose risk the tracks draw. */

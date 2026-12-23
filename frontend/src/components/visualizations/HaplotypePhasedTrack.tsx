@@ -13,13 +13,13 @@ import {
 import { usePhasedMarkers } from '../../lib/usePhasedMarkers';
 import { BLOCKS_OUTDATED_WARNING } from '../../lib/embryoSegregation';
 import { describePhaseCorrection, type HaplotypePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
+import type { DiseaseHaplotypeKind } from '../../lib/diseaseHaplotype';
 import {
   getRenderableHaplotypeLanes,
   normalizeSex,
-  type DiseaseHaplotypeKind,
   type HaplotypeLane,
   type HaplotypeMemberLike,
-} from '../../lib/haplotypeRisk';
+} from '../../lib/haplotypeBlocks';
 import {
   describeIndicationRisks,
   indicationRiskKindForLane,

@@ -371,3 +371,25 @@ def test_a_homolog_both_related_parents_carry_resolves_no_haplotype_on_one_side(
 
     assert not indication.disease_haplotype_resolved
     assert {embryo.call for embryo in indication.embryos} == {"uninformative"}
+
+
+def test_an_affected_child_whose_block_was_not_read_on_one_side_rules_out_no_homolog_there(monkeypatch) -> None:
+    # Two affected children with F0 and the disease homolog GF0 of the mother's. The second has no call where
+    # the mother is heterozygous around the region of interest: read alone they would share F0 only, and E1,
+    # with F1 and GF0, would read as unaffected.
+    family = {
+        "FATHER": ("F0", "F1"), "MOTHER": MOTHER, "COUSIN": ("F0", "GF0"), "COUSIN2": ("F0", "GF0"),
+        "E1": ("F1", "GF0"), "E2": ("F0", "GM0"),
+    }
+    links = tuple((parent, child) for child in ("COUSIN", "COUSIN2") for parent in ("FATHER", "MOTHER"))
+    genotypes = [
+        (pos, names, [".|." if name == "COUSIN2" and pos < 15_600_000 and calls[names.index("MOTHER")] in ("0|1", "1|0")
+                      else call for name, call in zip(names, calls)])
+        for pos, names, calls in phased_genotypes(family, start=9 * MB, end=30 * MB, step=4_000)
+    ]
+    monkeypatch.setattr(f"{__name__}.phased_genotypes", lambda *_args, **_kwargs: genotypes)
+
+    indication = _analysis(monkeypatch, family, affected=("COUSIN", "COUSIN2"), also=links)
+
+    assert indication.disease_haplotypes == []
+    assert {embryo.call for embryo in indication.embryos} == {"uninformative"}

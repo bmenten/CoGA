@@ -50,7 +50,7 @@ from .haplotype_segmentation import (
     reading_support,
     unread_ends,
 )
-from .pgt_embryo_calls import normalize_sex
+from .pgt_haplotype_blocks import normalize_sex
 from .same_individual import persons, same_individual_pairs
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
 
@@ -68,7 +68,7 @@ _NO_HAPLOTYPE = 2
 _UNREAD = "?"
 
 # A daughter's paternal side outside the PARs: her father's one X, the homolog his own blocks
-# show there (``pgt_embryo_calls.renderable_lanes`` reads a father's one X on ``hap1``).
+# show there (``pgt_haplotype_blocks.renderable_lanes`` reads a father's one X on ``hap1``).
 _FATHER_ONE_X = "0"
 # The end of the stretch of chrX after PAR2, which no position reaches.
 _LAST_POSITION = X_STRETCH_LAST_POSITION

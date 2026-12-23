@@ -2534,7 +2534,7 @@ export interface HaplotypeResponse {
 export interface HaplotypeSample {
   sample: string;
   parent_side: "paternal" | "maternal" | null;
-  may_be_father: boolean;
+  parents: string[];
   mothers_family: boolean;
   open_sides: ("paternal" | "maternal")[];
   parents_related: "any" | "autosomes" | null;
@@ -4279,10 +4279,10 @@ export interface PgtEmbryoQcVerdictOut {
 }
 
 /**
- * A member the indication's disease haplotype is read from (``pgt_embryo_calls.reference_members``)
- * whose markers at the ROI fail a QC gate the embryos are held to, on a side the haplotype
- * rests on: its block there may name the wrong homolog, so the disease haplotype read from it
- * may be the wrong one.
+ * A member the indication's disease haplotype is read from, or an affected daughter whose X clears the
+ * mother's other one, whose markers at the ROI fail a QC gate the embryos are held to, on a side the member
+ * is read on (``pgt_disease_haplotype.sides_read``): its block there may name the wrong homolog, so what is
+ * read from it may be wrong.
  */
 export interface PgtGatedMemberOut {
   sample: string;
@@ -4347,6 +4347,7 @@ export interface PgtMemberOut {
   person_id: string;
   role: string | null;
   parent_side: "paternal" | "maternal" | null;
+  parents: string[];
   open_sides: ("paternal" | "maternal")[];
   parents_related: "any" | "autosomes" | null;
   sex: string | null;

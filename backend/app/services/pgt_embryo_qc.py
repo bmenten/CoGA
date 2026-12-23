@@ -91,7 +91,7 @@ from ..schemas import (
     PgtQcFlank,
     PgtQcThresholdsOut,
 )
-from .pgt_embryo_calls import Homolog, Origin
+from .pgt_haplotype_blocks import Homolog, Origin
 
 # The Mendelian error rate in the window above which a call is warned. 2% is where CoGA's
 # genome-wide Sample QC starts to warn (``sample_integrity_qc.MENDEL_WARN_RATE``) and what the

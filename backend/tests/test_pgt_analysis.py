@@ -28,6 +28,7 @@ from backend.app.schemas import (
     PhasedSampleQc,
 )
 from backend.app.schemas.pgt import PgtIndicationOut
+from backend.app.schemas.tracks import HaplotypeSegment
 from backend.app.services import pgt_analysis, phased_marker_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._pgt_session_fakes import AnsweringSession, indication_answers
@@ -80,14 +81,14 @@ def _block(hap1: str, hap2: str, lineage: tuple[str, str] = ("paternal", "matern
 
 def _haplotypes(order: str = "as stored") -> HaplotypeResponse:
     samples = [
-        {"sample": "E_CLEAR", "parent_side": None, "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1")]},
-        {"sample": "E_RISK", "parent_side": None, "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [
+        {"sample": "E_CLEAR", "parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1")]},
+        {"sample": "E_RISK", "parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [
             _block("1", "1", end=30_550_000),
             _block("1", "0", start=30_550_000),
         ]},
-        {"sample": "FATHER", "parent_side": "paternal", "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1", ("paternal", "paternal"))]},
-        {"sample": "INDEX", "parent_side": None, "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("1", "0")]},
-        {"sample": "MOTHER", "parent_side": "maternal", "may_be_father": False, "mothers_family": True, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1", ("maternal", "maternal"))]},
+        {"sample": "FATHER", "parent_side": "paternal", "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1", ("paternal", "paternal"))]},
+        {"sample": "INDEX", "parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("1", "0")]},
+        {"sample": "MOTHER", "parent_side": "maternal", "parents": [], "mothers_family": True, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1", ("maternal", "maternal"))]},
     ]
     if order == "reversed":
         samples = [{**sample, "segments": list(reversed(sample["segments"]))} for sample in samples]
@@ -450,19 +451,23 @@ def test_a_reference_member_mixing_both_homologs_withholds_the_disease_haplotype
 
 
 @pytest.mark.parametrize(
-    "markers",
-    [_interleaved(paternal=False, maternal=True), [PhasedMarker(pos=30_510_000, hap1=1, hap2=None)]],
+    ("markers", "gate"),
+    [
+        (_interleaved(paternal=False, maternal=True), "mixed_homologs"),
+        ([PhasedMarker(pos=30_510_000, hap1=1, hap2=None)], "sides_without_markers"),
+    ],
     ids=["mixing her mother's homologs", "none of her mother's"],
 )
-def test_a_reference_member_s_markers_on_a_side_the_haplotype_does_not_rest_on_leave_it(monkeypatch, markers) -> None:
-    # The dominant haplotype is the father's: the index's markers of her mother do not bear on
-    # it. The father has no phasing QC of his own and is not judged.
+def test_a_reference_member_s_markers_on_the_side_of_no_disease_haplotype_withhold_it_too(monkeypatch, markers, gate) -> None:
+    # The dominant haplotype is the father's, but a homolog of the mother's read wrongly in the index
+    # may hide one of hers (the owner's decision of 2026-12-23).
     _patch_reads(monkeypatch, markers=_with_markers("INDEX", markers))
     at = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context())))
 
-    assert at.gated_members == []
-    assert [(h.origin, h.homolog) for h in at.disease_haplotypes] == [("paternal", "1")]
-    assert [embryo.call for embryo in at.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
+    # The father has no phasing QC of his own and is not judged.
+    assert [(gated.sample, getattr(gated, gate)) for gated in at.gated_members] == [("INDEX", ["maternal"])]
+    assert at.disease_haplotype_resolved is False
+    assert {embryo.call for embryo in at.embryos} == {"uninformative"}
 
 
 def test_a_reference_member_without_a_marker_on_the_side_it_is_read_on_withholds_the_disease_haplotype(
@@ -473,6 +478,29 @@ def test_a_reference_member_without_a_marker_on_the_side_it_is_read_on_withholds
 
     assert at.disease_haplotype_resolved is False
     assert [(gated.sample, gated.sides_without_markers) for gated in at.gated_members] == [("INDEX", ["paternal"])]
+    assert {embryo.call for embryo in at.embryos} == {"uninformative"}
+
+
+def test_an_affected_child_read_wrongly_on_one_side_hides_no_disease_haplotype_there(monkeypatch) -> None:
+    # Two affected children, their parents' statuses not recorded: both have the father's homolog 1, but
+    # the sibling's block near the ROI names his other one, so the two seem to share the mother's 0 alone.
+    # Read from that, an embryo with the disease haplotype and her other homolog would read unaffected.
+    members = [{**member, "clinical_status": "unknown"} if member["sample_id"] == "FATHER" else member for member in MEMBERS]
+    members.append({**MEMBERS[-1], "sample_id": "SIBLING", "role": "sibling"})
+    haplotypes = _haplotypes()
+    haplotypes.samples.append(
+        haplotypes.samples[3].model_copy(update={"sample": "SIBLING", "segments": [HaplotypeSegment(**_block("0", "0"))]})
+    )
+    off = [PhasedMarker(pos=30_260_000 + index * 10_000, hap1=1, hap2=0) for index in range(55)]
+    markers = _markers()
+    markers.samples.append(PhasedMarkerSample(sample="SIBLING", markers=off, qc=PhasedSampleQc(informative_sites=55)))
+    _patch_reads(monkeypatch, haplotypes=haplotypes, markers=markers)
+    at = _only(
+        asyncio.run(pgt_analysis.family_pgt_analysis(_session(members=members), _context(sample_rows=members)))
+    )
+
+    assert [(gated.sample, gated.markers_off_block) for gated in at.gated_members] == [("SIBLING", ["paternal"])]
+    assert at.disease_haplotypes == []
     assert {embryo.call for embryo in at.embryos} == {"uninformative"}
 
 
@@ -819,11 +847,11 @@ def _x_block(hap1: str, hap2: str, lineage: tuple[str, str]) -> dict[str, Any]:
 def _x_haplotypes() -> HaplotypeResponse:
     # The affected brother and the son carry their mother's homolog 1; the daughter her homolog 0.
     samples = [
-        {"sample": "FATHER", "parent_side": "paternal", "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "paternal"))]},
-        {"sample": "MOTHER", "parent_side": "maternal", "may_be_father": False, "mothers_family": True, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("maternal", "maternal"))]},
-        {"sample": "INDEX", "parent_side": None, "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
-        {"sample": "E_SON", "parent_side": None, "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
-        {"sample": "E_DAUGHTER", "parent_side": None, "may_be_father": False, "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "0", ("paternal", "maternal"))]},
+        {"sample": "FATHER", "parent_side": "paternal", "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "paternal"))]},
+        {"sample": "MOTHER", "parent_side": "maternal", "parents": [], "mothers_family": True, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("maternal", "maternal"))]},
+        {"sample": "INDEX", "parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
+        {"sample": "E_SON", "parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
+        {"sample": "E_DAUGHTER", "parent_side": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "0", ("paternal", "maternal"))]},
     ]
     return HaplotypeResponse.model_validate({"chr": "X", "start": 30_000_000, "end": 32_100_000, "samples": samples})
 
@@ -899,7 +927,7 @@ def test_sites_stand_for_the_father_s_markers_on_his_one_x_alone(monkeypatch, po
              "INDEX": ("1", "0", ("paternal", "maternal")), "E_DAUGHTER": ("1", "1", ("paternal", "maternal"))}
     haplotypes = {"chr": "X", "start": 0, "end": 32_100_000, "samples": [
         {"sample": name, "parent_side": {"FATHER": "paternal", "MOTHER": "maternal"}.get(name),
-         "may_be_father": False, "mothers_family": name == "MOTHER", "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [
+         "parents": [], "mothers_family": name == "MOTHER", "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [
             {**_x_block(*lane), "start": 0, "end": 32_100_000, "hemizygous_in_males": not without}]}
         for name, lane in lanes.items()
     ]}

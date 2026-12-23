@@ -1,21 +1,25 @@
 import {
-  diseaseHaplotypeKindForLane,
   inferDiseaseHaplotypes,
-  interpretSampleHaplotypeRisk,
-  normalizeHaplotypeChrom,
-  riskLocus,
-  withClearDonor,
+  ruleMembers,
   type ClearDonor,
   type DiseaseHaplotypeKind,
   type DiseaseHaplotypeModel,
+} from './diseaseHaplotype';
+import {
+  normalizeHaplotypeChrom,
   type HaplotypeLane,
   type HaplotypeMemberLike,
+  type HaplotypePlace,
   type HaplotypeRiskRegion,
-  type HaplotypeRiskState,
   type HaplotypeSampleLike,
   type HaplotypeSegmentLike,
+} from './haplotypeBlocks';
+import {
+  diseaseHaplotypeKindForLane,
+  interpretSampleHaplotypeRisk,
+  riskLocus,
+  type HaplotypeRiskState,
 } from './haplotypeRisk';
-import type { HaplotypeSample } from './apiSchema.generated';
 import { segregationStateLabel } from './embryoSegregation';
 import { formatChromosomeLabel } from './chromosomes';
 
@@ -54,12 +58,6 @@ export interface IndicationRisk {
   uncalledWarning: string | null;
 }
 
-/** A member's place in the pedigree of the embryos, as the haplotype response names it. */
-export type HaplotypePlace = Pick<
-  HaplotypeSample,
-  'parent_side' | 'may_be_father' | 'mothers_family' | 'open_sides' | 'parents_related'
->;
-
 /**
  * The member's risk at each indication whose ROI lies on a chromosome the track draws, each read
  * at its own ROI under its own model, with its own members' statuses. An indication without an
@@ -88,22 +86,25 @@ export const readIndicationRisks = ({
 }): IndicationRisk[] => {
   const drawn = new Set(chroms.map(normalizeHaplotypeChrom));
   const kinship = new Map<string, HaplotypePlace>(
-    samples.map(({ sample, parent_side, may_be_father, mothers_family, open_sides, parents_related }) => [
+    samples.map(({ sample, parent_side, parents, mothers_family, open_sides, parents_related }) => [
       sample,
-      { parent_side, may_be_father, mothers_family, open_sides, parents_related },
+      { parent_side, parents, mothers_family, open_sides, parents_related },
     ]),
   );
   return indications.flatMap((indication) => {
     const region = riskLocus(indication.region, indication.inheritanceModel);
     if (!region || !drawn.has(normalizeHaplotypeChrom(region.chr))) return [];
     const withheld = indication.diseaseHaplotypeWithheld;
-    const members = withClearDonor(
-      indication.members.map((listed) => ({ ...listed, ...kinship.get(listed.sample_id) })),
-      indication.clearDonor,
-    );
+    // A member whose place the response does not name, as one added since it was read, may be what leaves a
+    // side open: no disease haplotype is read without it.
+    const members = indication.members.flatMap((listed) => {
+      const place = kinship.get(listed.sample_id);
+      return place ? [{ ...listed, ...place }] : [];
+    });
+    const unplaced = members.length < indication.members.length;
     const model = inferDiseaseHaplotypes({
-      samples: blocksOutdated || withheld !== null ? [] : samples,
-      members,
+      samples: blocksOutdated || withheld !== null || unplaced ? [] : samples,
+      members: ruleMembers(members, indication.clearDonor),
       inheritanceModel: indication.inheritanceModel,
       region,
     });

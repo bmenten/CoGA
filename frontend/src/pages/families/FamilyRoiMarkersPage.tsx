@@ -17,7 +17,7 @@ import type {
 } from '../../lib/apiSchema.generated';
 import { apiPath } from '../../lib/apiPath';
 import { formatChromosomeLabel } from '../../lib/chromosomes';
-import { normalizeSex } from '../../lib/haplotypeRisk';
+import { normalizeSex } from '../../lib/haplotypeBlocks';
 import {
   NO_ALLELE,
   alleleBase,
