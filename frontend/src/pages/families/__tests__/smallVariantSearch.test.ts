@@ -18,6 +18,7 @@ import {
   ALL_GT_GROUPS,
   HET_GT_GROUP,
   buildSmallVariantQueryParams,
+  countActiveFilters,
   createEmptySmallFilters,
   hasLocationProblems,
   smallVariantLocationProblems,
@@ -136,6 +137,7 @@ describe('smallVariantSearch preset helpers', () => {
         min_cadd: '',
         min_revel: '',
         min_spliceai: '',
+        keep_spliceai: '',
         sift: '',
         polyphen: '',
         panel_id: '',
@@ -303,6 +305,17 @@ describe('smallVariantSearch preset helpers', () => {
     filters.max_callset_families = '0';
     expect(buildSmallVariantQueryParams(filters, samples, 1).get('max_callset_families')).toBe('0');
     expect(deserializePresetFilters(serializePresetFilters(filters)).max_callset_families).toBe('0');
+  });
+
+  it('serializes the splice rescue into the query string and counts it as no filter', () => {
+    const filters = createEmptySmallFilters();
+    const samples = { S1: defaultSampleFilter(), S2: defaultSampleFilter() };
+    expect(buildSmallVariantQueryParams(filters, samples, 1).has('keep_spliceai')).toBe(false);
+    filters.keep_spliceai = '0.2';
+    expect(buildSmallVariantQueryParams(filters, samples, 1).get('keep_spliceai')).toBe('0.2');
+    expect(deserializePresetFilters(serializePresetFilters(filters)).keep_spliceai).toBe('0.2');
+    // It lets a variant past other filters and leaves none out itself.
+    expect(countActiveFilters(filters, samples)).toBe(0);
   });
 
   // The ranking's order: sent for a prioritised search ranked by the variant score only, and
@@ -522,6 +535,31 @@ describe('preset frequency ceilings bound popmax', () => {
     act(() => result.current.applyPreset(preset));
     expect(result.current.draftFilters.max_callset_families).toBe('1');
     expect(result.current.draftFilters.clinvar_pathogenic_override).toBe('true');
+  });
+
+  // A splice-altering intronic or synonymous variant is no HIGH or MODERATE one: SpliceAI keeps
+  // it in the rare-disease searches (the owner's decision of 2026-12-22).
+  it.each([
+    ['phenotype_priority', '0.2'],
+    ['dominant_strict', '0.2'],
+    ['dominant_relaxed', '0.2'],
+    ['compound_het', '0.2'],
+    ['recessive_hom', '0.2'],
+    ['recessive_permissive', '0.2'],
+    ['any_affected', '0.2'],
+    ['expanded_carrier_screening', ''],
+    ['clinvar_review', ''],
+    ['nipt_de_novo', ''],
+    ['nipt_paternal', ''],
+    ['nipt_recessive', ''],
+  ] as const)('sets the splice rescue of %s to "%s"', async (preset, rescue) => {
+    const { result } = renderSearch();
+    await waitFor(() => expect(result.current.filters).toBeTruthy());
+
+    act(() => result.current.applyPreset(preset));
+    expect(result.current.draftFilters.keep_spliceai).toBe(rescue);
+    // Never SpliceAI as a minimum: it would leave out the ordinary missense variants.
+    expect(result.current.draftFilters.min_spliceai).toBe('');
   });
 
   // ClinVar review lists ClinVar's own calls; the NIPT de novo and paternal views read a plasma
@@ -840,6 +878,16 @@ describe('a NIPT search on the small-variant list', () => {
     expect(smallVariantAppliesFilterChip(passOnly!)).toBe(true);
     expect(describeUnappliedFilters('NIPT list', chips.filter((chip) => !niptAppliesFilterChip(chip)))).toBe(
       'The NIPT list does not apply this search’s pass-only filter.',
+    );
+  });
+
+  it('chips the splice rescue on the small-variant list, and names it as one the NIPT list does not apply', () => {
+    const chips = buildActiveFilterChips({ ...createEmptySmallFilters(), keep_spliceai: '0.2' }, members, {}, []);
+    const rescue = chips.find((chip) => chip.label === 'Splice rescue, SpliceAI from: 0.2');
+    expect(rescue).toBeDefined();
+    expect(smallVariantAppliesFilterChip(rescue!)).toBe(true);
+    expect(describeUnappliedFilters('NIPT list', chips.filter((chip) => !niptAppliesFilterChip(chip)))).toBe(
+      'The NIPT list does not apply this search’s splice-rescue filter.',
     );
   });
 

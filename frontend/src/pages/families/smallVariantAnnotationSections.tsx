@@ -246,8 +246,8 @@ export const AnnotationsFilterSection = ({ form }: { form: FilterSectionForm }) 
       <div className="variant-filter-dropdown-content">
         <p className="variant-filter-section-note">
           A variant is kept when one of its transcripts has any of the ticked consequences or VEP
-          impacts, or reaches the SpliceAI minimum set under In silico. The transcript filters and
-          the identifiers below must hold on that same transcript.
+          impacts, or reaches the SpliceAI minimum or the splice rescue set under In silico. The
+          transcript filters and the identifiers below must hold on that same transcript.
         </p>
         <div className="variant-annotation-layout">
           {CONSEQUENCE_GROUP_ROWS.map((row) => (
@@ -351,6 +351,7 @@ export const InSilicoFilterSection = ({ form }: { form: FilterSectionForm }) => 
     draftFilters,
     handleDraftFieldChange,
     handleSectionToggle,
+    offers,
     openSections,
     summarizeSection,
     toggleSingleValueCheckbox,
@@ -426,6 +427,24 @@ export const InSilicoFilterSection = ({ form }: { form: FilterSectionForm }) => 
           passes the consequence and impact filters under Annotations, whatever its consequence,
           so a splice-altering intronic or synonymous variant is not lost there.
         </p>
+        {offers('keep_spliceai') ? (
+          <>
+            <label className="variant-inline-field">
+              <span>Splice rescue: also keep SpliceAI ≥</span>
+              <input
+                name="keep_spliceai"
+                inputMode="decimal"
+                value={draftFilters.keep_spliceai}
+                onChange={handleDraftFieldChange}
+              />
+            </label>
+            <p className="table-subtle">
+              A variant SpliceAI scores this or more passes the impact, consequence and in silico
+              filters; the other variants are filtered as they are without it. A variant with no
+              SpliceAI score is not kept this way.
+            </p>
+          </>
+        ) : null}
       </div>
     </FilterSection>
   );

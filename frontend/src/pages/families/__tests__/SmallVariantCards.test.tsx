@@ -1041,6 +1041,15 @@ describe('SmallVariantCards', () => {
       />,
     );
 
+  it('says that the splice rescue alone kept a variant, and nothing of another', () => {
+    const { unmount } = renderOne({ ...keptOnItsSecondTranscript, filter_transcript: null, kept_by_spliceai: true });
+    expect(screen.getByText('Kept by SpliceAI')).toBeInTheDocument();
+    unmount();
+
+    renderOne({ ...keptOnItsSecondTranscript, filter_transcript: null, kept_by_spliceai: false });
+    expect(screen.queryByText('Kept by SpliceAI')).not.toBeInTheDocument();
+  });
+
   it('names the transcript the filters held on beside the transcript the card describes', async () => {
     renderOne(keptOnItsSecondTranscript);
 

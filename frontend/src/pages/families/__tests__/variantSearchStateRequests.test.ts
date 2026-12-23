@@ -200,6 +200,7 @@ const EVERY_SMALL_FILTER: SmallFilterState = {
   min_cadd: '20',
   min_revel: '0.5',
   min_spliceai: '0.2',
+  keep_spliceai: '0.3',
   sift: 'deleterious',
   polyphen: 'probably_damaging',
   panel_id: 'panel-1',

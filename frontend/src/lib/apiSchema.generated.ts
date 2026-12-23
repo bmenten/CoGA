@@ -3617,6 +3617,7 @@ export interface NiptVariantOut {
   annotation_extra: Record<string, unknown>;
   transcripts: SmallVariantTranscriptOut[];
   filter_transcript: SmallVariantFilterTranscriptOut | null;
+  kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
   copy_change: "gain" | "loss" | null;
@@ -6919,6 +6920,7 @@ export interface VariantOut {
   annotation_extra: Record<string, unknown>;
   transcripts: SmallVariantTranscriptOut[];
   filter_transcript: SmallVariantFilterTranscriptOut | null;
+  kept_by_spliceai: boolean;
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
   copy_change: "gain" | "loss" | null;

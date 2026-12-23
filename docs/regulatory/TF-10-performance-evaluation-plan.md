@@ -240,6 +240,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     multi-allelic calls included.
   - Frequency presets that also bound popmax; the ClinVar P/LP override of the frequency,
     consequence and in-silico filters.
+  - The splice rescue of the rare-disease presets (SpliceAI 0.2 or more passes the consequence and
+    in-silico filters): the variants it adds to the default view, and its cut-off, on known
+    splice-altering variants.
   - Unreadable filter values and location filters refused, not dropped.
   - Gene-panel regions per assembly.
   - A gene panel of any size, the Mendeliome included, keeps the variants in its regions as

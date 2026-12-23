@@ -35,9 +35,10 @@ import { prioritizationChipLabel } from './variantFilterFormUtils';
  * Filters of the shared form that the NIPT variant list does not apply: of the review
  * filters it takes the review tags and the excluded tags, as the small-variant list does,
  * but not the classification or the saved notes; nor the family-aware ones (phenotype
- * prioritization, expanded carrier screening, the SV second hit, the callers' FILTER) or a link's
- * raw locus. The form offers them no control. A saved search made on the small-variant list, or a
- * link, can still carry them: the NIPT page shows no chip for them (`niptAppliesFilterChip`).
+ * prioritization, expanded carrier screening, the SV second hit, the callers' FILTER, the splice
+ * rescue) or a link's raw locus. The form offers them no control. A saved search made on the
+ * small-variant list, or a link, can still carry them: the NIPT page shows no chip for them
+ * (`niptAppliesFilterChip`).
  */
 export const NIPT_UNSUPPORTED_FILTERS: ReadonlySet<keyof SmallFilterState> = new Set<
   keyof SmallFilterState
@@ -49,6 +50,7 @@ export const NIPT_UNSUPPORTED_FILTERS: ReadonlySet<keyof SmallFilterState> = new
   'require_sv_second_hit',
   'locus',
   'pass_only',
+  'keep_spliceai',
 ]);
 
 /**
@@ -111,6 +113,7 @@ const UNAPPLIED_FILTER_NAMES: Partial<Record<keyof SmallFilterState, string>> = 
   require_sv_second_hit: 'SV second-hit',
   locus: 'location',
   pass_only: 'pass-only',
+  keep_spliceai: 'splice-rescue',
   max_callset_families: 'callset-recurrence',
   category: 'maternal/fetal category',
   min_confidence: 'minimum-confidence',
@@ -182,6 +185,7 @@ const SMALL_FILTER_LABELS: Record<keyof SmallFilterState, string> = {
   min_cadd: 'Min CADD',
   min_revel: 'Min REVEL',
   min_spliceai: 'Min SpliceAI',
+  keep_spliceai: 'Splice rescue, SpliceAI from',
   sift: 'SIFT',
   polyphen: 'PolyPhen',
   panel_id: 'Gene panel',

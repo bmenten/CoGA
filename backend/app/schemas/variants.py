@@ -409,6 +409,9 @@ class VariantOut(ApiDocumentModel):
     # fields above, and everything that reads them (the ranking, the ACMG suggestions,
     # the report), stay on the primary transcript.
     filter_transcript: Optional[SmallVariantFilterTranscriptOut] = None
+    # Small variants: the search's splice rescue alone kept it (``keep_spliceai``): none of its
+    # transcripts meets the consequence and in-silico filters otherwise.
+    kept_by_spliceai: bool = False
     genotypes: List[GenotypeOut] = Field(default_factory=list)
     # Small variants: on chrX or chrY outside the pseudo-autosomal regions of the family's
     # assembly, where a male carries one copy. False elsewhere, and on an

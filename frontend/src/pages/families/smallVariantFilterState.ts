@@ -104,6 +104,7 @@ export const createEmptySmallFilters = (): SmallFilterState => ({
   min_cadd: '',
   min_revel: '',
   min_spliceai: '',
+  keep_spliceai: '',
   sift: '',
   polyphen: '',
   panel_id: '',
@@ -128,14 +129,19 @@ export const cloneSampleFilters = (filters: Record<string, SmallVariantSampleFil
 
 // The ranking's mode and order: how a search is ordered, not what it keeps.
 export const RANKING_MODE_KEYS: ReadonlySet<string> = new Set(['prioritize', 'rank_by']);
+// What changes how the filters read but narrows nothing by itself: no filter in the counts.
+const MODIFIER_KEYS: ReadonlySet<string> = new Set([
+  ...RANKING_MODE_KEYS,
+  'clinvar_pathogenic_override',
+  'keep_spliceai',
+]);
 export const countActiveFilters = (
   filters: SmallFilterState,
   sampleFilters: Record<string, SmallVariantSampleFilter>,
 ): number => {
   const topLevel = Object.entries(filters).reduce((sum, [key, value]) => {
     if (!value.trim()) return sum;
-    // Behaviour modifiers, not narrowing filters — don't inflate the count.
-    if (RANKING_MODE_KEYS.has(key) || key === 'clinvar_pathogenic_override') return sum;
+    if (MODIFIER_KEYS.has(key)) return sum;
     if (MULTI_VALUE_FILTER_KEYS.has(key as keyof SmallFilterState)) {
       return sum + parseCommaSeparatedValues(value).length;
     }
@@ -158,7 +164,7 @@ export const activeFilterKeys = (filters: SmallFilterState): string[] =>
   Object.entries(filters)
     .filter(
       ([key, value]) =>
-        value.trim() && !RANKING_MODE_KEYS.has(key) && key !== 'clinvar_pathogenic_override',
+        value.trim() && !MODIFIER_KEYS.has(key),
     )
     .map(([key]) => key);
 export const hasActiveSampleFilter = (filter: SmallVariantSampleFilter) => {
@@ -299,6 +305,7 @@ export const buildSmallVariantQueryParams = (
   if (currentFilters.min_cadd) params.set('min_cadd', currentFilters.min_cadd);
   if (currentFilters.min_revel) params.set('min_revel', currentFilters.min_revel);
   if (currentFilters.min_spliceai) params.set('min_spliceai', currentFilters.min_spliceai);
+  if (currentFilters.keep_spliceai) params.set('keep_spliceai', currentFilters.keep_spliceai);
   if (currentFilters.sift) params.set('sift', currentFilters.sift);
   if (currentFilters.polyphen) params.set('polyphen', currentFilters.polyphen);
   if (currentFilters.panel_id) params.set('panel_id', currentFilters.panel_id);

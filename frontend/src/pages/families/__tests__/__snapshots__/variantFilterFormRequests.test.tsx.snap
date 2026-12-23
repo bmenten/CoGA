@@ -446,9 +446,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Any affected",
     "navigated": [
-      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3",
+      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3",
     ],
-    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3",
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3",
     "step": "apply",
   },
 ]
@@ -496,9 +496,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Compound het",
     "navigated": [
-      "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+      "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
     ],
-    "request": "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
     "step": "apply",
   },
 ]
@@ -521,9 +521,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Dominant relaxed",
     "navigated": [
-      "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+      "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     ],
-    "request": "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     "step": "apply",
   },
 ]
@@ -546,9 +546,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Dominant strict",
     "navigated": [
-      "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.001&max_gnomad_popmax_af=0.001&max_callset_families=1&min_cadd=20&min_revel=0.5&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+      "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.001&max_gnomad_popmax_af=0.001&max_callset_families=1&min_cadd=20&min_revel=0.5&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     ],
-    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.001&max_gnomad_popmax_af=0.001&max_callset_families=1&min_cadd=20&min_revel=0.5&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.001&max_gnomad_popmax_af=0.001&max_callset_families=1&min_cadd=20&min_revel=0.5&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     "step": "apply",
   },
 ]
@@ -596,9 +596,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Phenotype priority (Exomiser-style)",
     "navigated": [
-      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
     ],
-    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
     "step": "apply",
   },
 ]
@@ -621,9 +621,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Recessive hom",
     "navigated": [
-      "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A20%3A8%3A0.75%3A5&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A",
+      "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A20%3A8%3A0.75%3A5&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A",
     ],
-    "request": "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A20%3A8%3A0.75%3A5&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A",
+    "request": "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A20%3A8%3A0.75%3A5&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A",
     "step": "apply",
   },
 ]
@@ -646,9 +646,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Recessive broad",
     "navigated": [
-      "page=1&page_size=100&inheritance=recessive&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+      "page=1&page_size=100&inheritance=recessive&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
     ],
-    "request": "page=1&page_size=100&inheritance=recessive&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&inheritance=recessive&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
     "step": "apply",
   },
 ]
@@ -761,27 +761,27 @@ exports[`the small-variant filter form: requests and URLs > opens on the default
   {
     "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefault",
     "navigated": [],
-    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&keep_spliceai=0.2&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
     "step": "open",
   },
   {
     "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefaultmodifiedReset to preset",
     "navigated": [],
-    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&keep_spliceai=0.2&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
     "step": "pass only",
   },
   {
     "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefault",
     "navigated": [],
-    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&keep_spliceai=0.2&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
     "step": "reset to preset",
   },
   {
     "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefault",
     "navigated": [
-      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&keep_spliceai=0.2&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
     ],
-    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&keep_spliceai=0.2&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
     "step": "apply",
   },
   {

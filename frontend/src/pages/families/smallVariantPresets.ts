@@ -2,6 +2,7 @@
 // stored, read back and placed on the family's people.
 
 import { personOfSamples } from '../../lib/acmg';
+import { SPLICEAI_PP3_SUPPORTING } from '../../lib/acmg/evaluate';
 import { joinFilterValues, parseCommaSeparatedValues } from '../../lib/sampleFilterState';
 import {
   buildDefaultSampleFilters,
@@ -31,6 +32,10 @@ export const CARRIER_SCREENING_PANEL_NAME = 'BeGECS v3';
 // What the presets add to their own cut-offs (`leaveOutCallsetRecurrent`).
 const CALLSET_RECURRENCE_NOTE =
   'A variant two other families carry in the same callset is left out; a ClinVar pathogenic or likely pathogenic variant passes that and the impact, frequency and score cut-offs.';
+// The splice rescue's minimum (`keepSpliceVariants`): the score from which the ACMG suggestions
+// read SpliceAI as evidence for a splice effect (the owner's decision of 2026-12-22).
+const SPLICE_RESCUE_SCORE = String(SPLICEAI_PP3_SUPPORTING);
+const SPLICE_RESCUE_NOTE = `A variant SpliceAI scores ${SPLICE_RESCUE_SCORE} or more passes the impact and score cut-offs.`;
 export const BUILT_IN_SMALL_PRESETS: Array<{
   value: SmallPreset;
   label: string;
@@ -40,17 +45,17 @@ export const BUILT_IN_SMALL_PRESETS: Array<{
     value: 'phenotype_priority',
     label: 'Phenotype priority (Exomiser-style)',
     description:
-      `Rank rare, impactful, segregating variants by how well each gene matches the affected individuals’ HPO phenotypes (Monarch), with the compound-het pairs among them grouped by gene. ${CALLSET_RECURRENCE_NOTE}`,
+      `Rank rare, impactful, segregating variants by how well each gene matches the affected individuals’ HPO phenotypes (Monarch), with the compound-het pairs among them grouped by gene. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'dominant_strict',
     label: 'Dominant strict',
-    description: `Rare, high-confidence heterozygous calls in affected individuals. ${CALLSET_RECURRENCE_NOTE}`,
+    description: `Rare, high-confidence heterozygous calls in affected individuals. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'dominant_relaxed',
     label: 'Dominant relaxed',
-    description: `Looser thresholds for exploratory de novo or dominant review. ${CALLSET_RECURRENCE_NOTE}`,
+    description: `Looser thresholds for exploratory de novo or dominant review. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'expanded_carrier_screening',
@@ -61,22 +66,22 @@ export const BUILT_IN_SMALL_PRESETS: Array<{
   {
     value: 'compound_het',
     label: 'Compound het',
-    description: `Automatically keep variants that form a qualifying compound-heterozygous pair. ${CALLSET_RECURRENCE_NOTE}`,
+    description: `Automatically keep variants that form a qualifying compound-heterozygous pair. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'recessive_hom',
     label: 'Recessive hom',
-    description: `Homozygous recessive candidates with supportive parental genotypes. ${CALLSET_RECURRENCE_NOTE}`,
+    description: `Homozygous recessive candidates with supportive parental genotypes. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'recessive_permissive',
     label: 'Recessive broad',
-    description: `Broader recessive sweep for inherited candidate review. ${CALLSET_RECURRENCE_NOTE}`,
+    description: `Broader recessive sweep for inherited candidate review. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'any_affected',
     label: 'Any affected',
-    description: `Rare-coding search across all affected family members, with the compound-het pairs among the results grouped by gene. ${CALLSET_RECURRENCE_NOTE}`,
+    description: `Rare-coding search across all affected family members, with the compound-het pairs among the results grouped by gene. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'clinvar_review',
@@ -291,6 +296,13 @@ export const buildPresetState = (
     filters.clinvar_pathogenic_override = 'true';
   };
 
+  // Every rare-disease preset: a splice-altering intronic, synonymous or splice-region variant is
+  // no HIGH or MODERATE one, so SpliceAI keeps it past those cut-offs. The carrier screens and
+  // the NIPT views read coding variants alone, and ClinVar review sets no impact.
+  const keepSpliceVariants = () => {
+    filters.keep_spliceai = SPLICE_RESCUE_SCORE;
+  };
+
   if (preset === 'dominant_strict') {
     setFrequencyCeiling('0.001');
     filters.impact = 'HIGH';
@@ -298,6 +310,7 @@ export const buildPresetState = (
     filters.min_cadd = '20';
     filters.min_revel = '0.5';
     leaveOutCallsetRecurrent();
+    keepSpliceVariants();
     setAffectedGenotypes(HET_GT_GROUP, { qual: '20', dp: '10', af: '0.2', ad_alt: '4' });
     setUnaffectedGenotypes(REF_GT_GROUP);
   } else if (preset === 'dominant_relaxed') {
@@ -306,6 +319,7 @@ export const buildPresetState = (
     filters.canonical_only = 'true';
     filters.min_cadd = '15';
     leaveOutCallsetRecurrent();
+    keepSpliceVariants();
     setAffectedGenotypes(HET_GT_GROUP, { qual: '15', dp: '8', af: '0.18', ad_alt: '3' });
     setUnaffectedGenotypes(REF_GT_GROUP);
   } else if (preset === 'nipt_de_novo') {
@@ -362,6 +376,7 @@ export const buildPresetState = (
     filters.max_gnomad_hemi_count = '10';
     filters.exclude_clinvar = 'Benign, Likely benign';
     leaveOutCallsetRecurrent();
+    keepSpliceVariants();
     // Standard proband QC: GQ/QUAL >= 20, DP >= 10, AF >= 0.2, AD alt >= 4.
     setAffectedGenotypes([...HOM_GT_GROUP, ...HET_GT_GROUP], {
       qual: '20',
@@ -375,6 +390,7 @@ export const buildPresetState = (
     filters.impact = 'HIGH, MODERATE';
     filters.canonical_only = 'true';
     leaveOutCallsetRecurrent();
+    keepSpliceVariants();
     setAffectedGenotypes(HET_GT_GROUP, { qual: '15', dp: '6', af: '0.18', ad_alt: '3' });
     setUnaffectedGenotypes([...REF_GT_GROUP, ...HET_GT_GROUP]);
   } else if (preset === 'recessive_hom') {
@@ -382,6 +398,7 @@ export const buildPresetState = (
     filters.impact = 'HIGH, MODERATE';
     filters.canonical_only = 'true';
     leaveOutCallsetRecurrent();
+    keepSpliceVariants();
     setAffectedGenotypes(HOM_GT_GROUP, { qual: '20', dp: '8', af: '0.75', ad_alt: '5' });
     setPeopleGenotypes((standIn) =>
       standIn.role === 'mother' || standIn.role === 'father'
@@ -394,6 +411,7 @@ export const buildPresetState = (
     filters.impact = 'HIGH, MODERATE';
     filters.canonical_only = 'true';
     leaveOutCallsetRecurrent();
+    keepSpliceVariants();
     setAffectedGenotypes([...HET_GT_GROUP, ...HOM_GT_GROUP], {
       qual: '15',
       dp: '6',
@@ -410,6 +428,7 @@ export const buildPresetState = (
     filters.canonical_only = 'true';
     filters.min_cadd = '15';
     leaveOutCallsetRecurrent();
+    keepSpliceVariants();
     setAffectedGenotypes([...HET_GT_GROUP, ...HOM_GT_GROUP], {
       qual: '15',
       dp: '6',

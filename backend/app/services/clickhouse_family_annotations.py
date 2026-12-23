@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from itertools import batched
 import logging
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
@@ -327,20 +327,48 @@ def _matched_annotation_hashes(
     return matches.get(identity, frozenset()) if identity is not None else frozenset()
 
 
+async def _splice_rescued_sets(
+    context: FamilyMetadataContext,
+    filters: SmallVariantQueryFilters | None,
+    records: Sequence[SmallVariantRecord],
+    matches: dict[_AnnotationSetIdentity, frozenset[int]] | None,
+) -> frozenset[_AnnotationSetIdentity]:
+    """The annotation sets only the splice rescue (``keep_spliceai``) keeps: the search's
+    annotation filters hold on one of their transcripts (``matches``), and on none without it."""
+    if filters is None or filters.keep_spliceai is None or matches is None:
+        return frozenset()
+    unaided = await _filter_transcript_matches(context, replace(filters, keep_spliceai=None), records)
+    return frozenset() if unaided is None else frozenset(matches.keys() - unaided.keys())
+
+
+async def _small_variant_writer(
+    context: FamilyMetadataContext,
+    filters: SmallVariantQueryFilters | None,
+    records: Sequence[SmallVariantRecord],
+) -> Callable[[SmallVariantRecord], VariantOut]:
+    """How a page's ``records`` are served: each names the transcript the search's annotation
+    filters held on when its primary one does not, and says when only the splice rescue kept it.
+    The SQL decides both, for the whole page at once."""
+    matches = await _filter_transcript_matches(context, filters, records)
+    rescued = await _splice_rescued_sets(context, filters, records, matches)
+
+    def variant_out(record: SmallVariantRecord) -> VariantOut:
+        variant = _small_variant_out(
+            record,
+            assembly_name=context.assembly_name,
+            filter_annotation_hashes=_matched_annotation_hashes(matches, record),
+        )
+        variant.kept_by_spliceai = _annotation_set_identity(record) in rescued
+        return variant
+
+    return variant_out
+
+
 async def _small_variant_outs(
     context: FamilyMetadataContext,
     filters: SmallVariantQueryFilters | None,
     records: Sequence[SmallVariantRecord],
 ) -> list[VariantOut]:
-    """``records`` as the API serves them, each naming the transcript the search's
-    annotation filters held on when its primary one does not, as the SQL decides
-    it: one query for the page."""
-    matches = await _filter_transcript_matches(context, filters, records)
-    return [
-        _small_variant_out(
-            record,
-            assembly_name=context.assembly_name,
-            filter_annotation_hashes=_matched_annotation_hashes(matches, record),
-        )
-        for record in records
-    ]
+    """``records`` as the API serves them (``_small_variant_writer``)."""
+    variant_out = await _small_variant_writer(context, filters, records)
+    return [variant_out(record) for record in records]
