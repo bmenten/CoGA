@@ -622,6 +622,7 @@ const SIGNED_SNAPSHOT = {
       compound_het: null
     }
   ],
+  amendment: null,
   acknowledged_drift: true,
   unreviewed_findings: [
     {
@@ -1709,6 +1710,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       compound_het: null
     }
   ],
+  amendment: null,
   acknowledged_drift: true,
   unreviewed_findings: [
     {

@@ -94,6 +94,9 @@ an ISO 15189-accredited laboratory.
   conventional NIPT's target that is not low risk and nobody assessed, a finding
   still tagged *Review* or sent for validation without an outcome, or a reported one whose
   validation did not confirm it.
+- Signing an analysis out again makes a new version, for which you give a category and a reason. Its
+  page lists what changed since the version before it: use the list to see what to revise in the EPD
+  report, and refer there to the new report code.
 - A family on an assembly outside the validated set, or with an import queued or running,
   cannot be signed out at all.
 

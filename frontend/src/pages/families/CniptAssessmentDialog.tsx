@@ -74,7 +74,7 @@ const CniptAssessmentDialog: React.FC<{
         ) : null}
         <div className="variant-review-modal-body">
           <section className="variant-review-modal-section">
-            <fieldset className="cnipt-assessment-options">
+            <fieldset className="choice-list">
               <legend className="variant-annotation-impact-title">Assessment</legend>
               {(Object.keys(CNIPT_ASSESSMENT_LABEL) as CniptAssessment[]).map((option) => (
                 <label key={option}>

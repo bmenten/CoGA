@@ -1,14 +1,14 @@
 """Annotation manifest, classification drift, clinical audit, report sign-out, integrity anchors, request and UI event logs."""
 
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from ..services.event_log_paging import EventWindow
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from .genes import InheritanceMode
-from .signed_record import ReportSnapshot
+from .signed_record import AmendmentCategory, ReportSnapshot, SnapshotAmendment
 from .signout_submissions import SignoutSubmissionOut
 from .variants import ClinvarCogaOut
 
@@ -294,6 +294,15 @@ class ClinicalAuditOut(BaseModel):
 _CONCERNS_FINGERPRINT = r"^[0-9a-f]{64}$"
 
 
+class ReportAmendment(BaseModel):
+    """Why an analysis with a signed version is signed out again: the version amended, as the
+    refusal named it (``signout_amendment``), a category and the reason."""
+
+    version: int = Field(ge=1)
+    category: AmendmentCategory
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
 class ReportSignoutRequest(BaseModel):
     """Sign out the current report.
 
@@ -304,9 +313,12 @@ class ReportSignoutRequest(BaseModel):
     ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
     concerns are no longer those is refused with them as they are now. A record that holds the
     PGT embryo calls is signed only once the signer confirmed its indications, by the fingerprint
-    of the refusal that listed them.
+    of the refusal that listed them. An analysis with a signed version is signed out again only
+    with an ``amendment``.
     """
 
+    # Why the analysis is signed out again; none for its first sign-out.
+    amendment: Optional[ReportAmendment] = None
     acknowledge_drift: bool = False
     drift_acknowledgement_reason: Optional[str] = None
     drift_concerns_fingerprint: Optional[str] = Field(default=None, pattern=_CONCERNS_FINGERPRINT)
@@ -360,6 +372,8 @@ class ReportSignoutSummary(BaseModel):
     # the content hash (services/report_code.py), so no column holds it. None only for a
     # record whose stored fields cannot make one.
     report_code: Optional[str] = None
+    # The version of the analysis this one amends, and why; None for the analysis's first.
+    amendment: Optional[SnapshotAmendment] = None
     # Frozen software identity that produced this sign-out, extracted from the JSONB
     # snapshot.
     software_version: Optional[str] = None

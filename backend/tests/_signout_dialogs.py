@@ -19,6 +19,7 @@ from typing import Any, Awaitable, Callable, Mapping
 import pytest
 from fastapi import HTTPException
 
+from backend.app.schemas.traceability import ReportAmendment
 from backend.app.services import report_signout_service as rss
 from backend.app.services.finding_review_pg import FindingReviews
 from backend.tests._signed_record_fixture import built
@@ -50,8 +51,21 @@ GATE_FIELDS: dict[str, tuple[str, str, str]] = {
 CONFIRMATION_GATE = "pgt_indications_confirmation"
 CONFIRMATION_FINGERPRINT = "indications_confirmation_fingerprint"
 CONFIRM = "confirm_indications"
+# Why an analysis with a signed version is signed again (signout_amendment.py): the category and the
+# reason the signer gives in their dialog, for the version it named. A test gives the two in
+# ``amendment``; the version is the refusal's.
+AMENDMENT_GATE = "amendment"
+AMENDMENT = "amendment"
+SIGNED_AGAIN = {"category": "correction", "reason": "Signed again by the test."}
+
+
+def amending(version: int, **overrides: Any) -> ReportAmendment:
+    """What the signer gives to amend ``version``, for a test that calls the service itself."""
+    return ReportAmendment.model_validate({"version": version, **SIGNED_AGAIN, **overrides})
+
+
 _ACKNOWLEDGEMENT_FIELDS = frozenset(
-    {*(field for fields in GATE_FIELDS.values() for field in fields), CONFIRM, CONFIRMATION_FINGERPRINT}
+    {*(field for fields in GATE_FIELDS.values() for field in fields), CONFIRM, CONFIRMATION_FINGERPRINT, AMENDMENT}
 )
 
 
@@ -67,8 +81,9 @@ def acknowledging(
     acknowledgements: Mapping[str, Any],
 ) -> dict[str, Any] | None:
     """What the dialogs send after a refusal: ``sent`` with the refused gate acknowledged as
-    ``acknowledgements`` acknowledges it, with the fingerprint the refusal carried; or, for the
-    PGT indications ``acknowledgements`` confirms, with the fingerprint of those listed.
+    ``acknowledgements`` acknowledges it, with the fingerprint the refusal carried; for the
+    PGT indications ``acknowledgements`` confirms, with the fingerprint of those listed; or, for the
+    signed version ``acknowledgements`` amends, with its number.
 
     None when the refusal is no gate ``acknowledgements`` acknowledges, and when that gate
     was acknowledged already: its concerns changed since, and the test sees that refusal.
@@ -79,6 +94,10 @@ def acknowledging(
         if not acknowledgements.get(CONFIRM) or CONFIRMATION_FINGERPRINT in sent:
             return None
         return {**sent, CONFIRMATION_FINGERPRINT: detail.get("concerns_fingerprint")}
+    if detail.get("gate") == AMENDMENT_GATE:
+        if AMENDMENT not in acknowledgements or AMENDMENT in sent:
+            return None
+        return {**sent, AMENDMENT: {"version": detail["amends"]["version"], **acknowledgements[AMENDMENT]}}
     fields = GATE_FIELDS.get(str(detail.get("gate")))
     if fields is None:
         return None
@@ -104,8 +123,9 @@ async def sign_out_report_through_the_dialogs(
     acknowledge."""
     sent = without_acknowledgements(kwargs)
     while True:
+        asked = {**sent, AMENDMENT: ReportAmendment.model_validate(sent[AMENDMENT])} if AMENDMENT in sent else sent
         try:
-            return await sign_out_report(session, **sent)
+            return await sign_out_report(session, **asked)
         except HTTPException as exc:
             following = acknowledging(sent, exc.status_code, exc.detail, kwargs)
             if following is None:
@@ -139,6 +159,9 @@ class NoEarlierSignout:
 
     def all(self) -> list[Any]:
         return []
+
+    def first(self) -> None:
+        return None
 
     def scalar_one(self) -> int:
         return 0

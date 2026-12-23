@@ -1515,6 +1515,31 @@ value: missing QC cut-offs as `sequencing_qc.unavailable`; a failed lookup of a 
 module version `unavailable`. The audit event lists these as `not_captured`, and the report page
 names them.
 
+### Signing an analysis out again
+
+A signed version is never changed: signing its analysis out again makes a new version that amends it
+(REQ-TRACE-028; `signout_amendment.py`; the owner's decision of 2026-12-22). The clinical report in
+the EPD may quote the version before by its report code, so the new version says why there is
+another.
+
+- **Asked last.** Once every gate lets the sign-out through, an analysis with a signed version gets
+  a 409 (`gate: "amendment"`) that names its latest one in `amends`: the version, its report code,
+  signer and time. Of a family of several analyses only the versions of the analysis signed out
+  count; the first sign-out of an analysis asks nothing.
+- **Category and reason.** The dialog (`AmendmentDialog.tsx`) sends `amendment` back: the `version`
+  it amends, a `category` and a `reason` of 1 to 2,000 characters, both required. The categories are
+  `correction` (the signed version holds an error), `reclassification` (a finding is classified
+  otherwise), `new_data` (data were added, or imported again), `changed_question` (the request, the
+  phenotype or an indication changed) and `other` (the reason says it).
+- **The version the dialog named.** When another version of the analysis was signed meanwhile, the
+  409 comes again with that version and `changed: true`, and nothing is written. The dialog keeps
+  what was typed and asks to confirm it. An amendment given for an analysis without a signed version
+  is a 422.
+- **Frozen.** The snapshot holds `amendment` (the version it amends with its report code, the
+  category and the reason; null for the analysis's first version), and so does the audit event of
+  the sign-out. It belongs to the sign-out, not to the report's content, so the sign-out check does
+  not compare it.
+
 ### Handing an analysis over for sign-out
 
 An analyst whose analysis is ready submits it for sign-out on its live report (or its NIPT report),
@@ -1796,6 +1821,29 @@ from the primary transcript, and in a sentence of its own a missense variant's g
 where PP2 read it (*From its gene's profile: gnomAD missense Z 3.52.*, *From the VCF's MISSENSE_Z,
 as its gene's profile held none: …*, or *Neither its gene's profile nor the VCF held a gnomAD
 missense Z.*). A group the snapshot did not freeze is left out.
+
+**What it amends.** A version that amends an earlier one says so under its report code, with that
+version, its report code, the category and the reason (*Amends signed version 1 (report code …) —
+Reclassification: …*), on screen and on paper.
+
+**What changed since an earlier version** (REQ-TRACE-028; `SignedVersionChanges.tsx`,
+`signedRecordComparison.ts`). A version with earlier ones of the same analysis lists what it holds
+otherwise than the one before it, or than any earlier one the reader picks. Both sides are read from
+the two frozen records alone; no live data enter it.
+
+- Each reported small variant and SV or CNV, and each repeat or Paraphase review, that one of the two
+  records holds alone (*Added*, *No longer in the record*, with its class), or that both hold
+  differently (*Changed*), with each changed part before and after: the class shown, the condition,
+  the criteria that score it with their points, the compound-het pair, the tags, the note, and who
+  classified it and when. A part whose words read the same, or that has none (the frozen evidence),
+  is still named as changed.
+- Every other section of the report's content that differs, named as the sign-out check names it; of
+  the PGT embryo results also the indications.
+- What a sign-out itself adds is not compared: its signer and time, its acknowledgements, the build
+  and the amendment.
+- When the stored earlier record fails its content hash, the list says it cannot be relied on.
+
+The list is no part of the signed record, so it is not printed.
 
 **What it cannot show, it says:**
 

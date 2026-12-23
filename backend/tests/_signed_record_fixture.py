@@ -1205,9 +1205,15 @@ SNAPSHOT_BODY: dict[str, Any] = {
 }
 
 SIGNOUT_FIELDS: dict[str, Any] = {
-    "version": 1,
+    "version": 2,
     "generated_at": "2026-11-21T09:00:00+00:00",
     "signed_out_by": "supervisor",
+    "amendment": {
+        "version": 1,
+        "report_code": "7KQM2X-1-4PHT",
+        "category": "reclassification",
+        "reason": "New evidence for the reported variant.",
+    },
     "acknowledged_drift": True,
     "drift_acknowledgement_reason": "Re-reviewed; the ClinVar change does not alter the class.",
     "acknowledged_qc": False,

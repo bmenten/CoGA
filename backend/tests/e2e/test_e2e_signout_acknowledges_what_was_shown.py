@@ -29,6 +29,7 @@ from typing import Any
 
 import pytest
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture
 
 pytestmark = pytest.mark.integration
@@ -138,6 +139,11 @@ async def _set_import_flag(family_uuid: str, flag: dict[str, Any] | None) -> Non
         await session.commit()
 
 
+def _gate(response: dict) -> str | None:
+    """The gate a sign-out was refused at; None for a sign-out."""
+    return ((response["json"] or {}).get("detail") or {}).get("gate")
+
+
 async def _collect(root: Path) -> dict:
     from httpx import ASGITransport, AsyncClient
 
@@ -176,7 +182,7 @@ async def _collect(root: Path) -> dict:
             await _set_import_flag(family_uuid, _flag(["snv"], {"snv": _JOB_1}, _JOB_1))
             r["after_drift"] = capture(await ac.post(sign_out, json=drift))
             acknowledged = dict(drift)
-            if ((r["after_drift"]["json"] or {}).get("detail") or {}).get("gate") == "sample_qc":
+            if _gate(r["after_drift"]) == "sample_qc":
                 acknowledged.update(_QC, qc_concerns_fingerprint=_fingerprint(r["after_drift"]))
                 r["import_shown"] = capture(await ac.post(sign_out, json=acknowledged))
             else:
@@ -198,25 +204,23 @@ async def _collect(root: Path) -> dict:
             written["after_import_refusal"] = await _written(family_uuid)
 
             # Every concern acknowledged as shown last: signed out, past the findings without a
-            # review, acknowledged as the dialog lists them.
+            # review, acknowledged as the dialog lists them, and amending the version an earlier
+            # module of the run may have signed.
             final = {
                 **acknowledged,
                 **_IMPORT,
                 "import_incomplete_concerns_fingerprint": _fingerprint(r["import_changed"]),
             }
             r["signout"] = capture(await ac.post(sign_out, json=final))
-            if ((r["signout"]["json"] or {}).get("detail") or {}).get("gate") == "unreviewed_findings":
+            if _gate(r["signout"]) == "unreviewed_findings":
                 r["unreviewed_shown"] = r["signout"]
-                r["signout"] = capture(
-                    await ac.post(
-                        sign_out,
-                        json={
-                            **final,
-                            **_UNREVIEWED,
-                            "unreviewed_findings_concerns_fingerprint": _fingerprint(r["unreviewed_shown"]),
-                        },
-                    )
+                final.update(
+                    _UNREVIEWED, unreviewed_findings_concerns_fingerprint=_fingerprint(r["unreviewed_shown"])
                 )
+                r["signout"] = capture(await ac.post(sign_out, json=final))
+            if _gate(r["signout"]) == "amendment":
+                final["amendment"] = {**SIGNED_AGAIN, "version": r["signout"]["json"]["detail"]["amends"]["version"]}
+                r["signout"] = capture(await ac.post(sign_out, json=final))
             written["after_signout"] = await _written(family_uuid)
             version = (r["signout"]["json"] or {}).get("version")
             r["detail"] = capture(await ac.get(f"{family}/report/sign-outs/{version}"))

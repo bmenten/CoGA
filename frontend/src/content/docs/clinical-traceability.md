@@ -585,6 +585,24 @@ case is signed out, the button on the live report reads **Amend sign-out** (of a
 analyses, **Amend sign-out of the …**, naming the analysis). A clinical report that rests on the amended
 analysis refers to the new version.
 
+Signing out again asks why, after the last warning: a category and a reason, both required. They are
+frozen in the new version, which states them under its report code with the version it amends.
+
+| Category | When |
+| --- | --- |
+| Correction | The signed version holds an error |
+| Reclassification | A finding is classified otherwise |
+| New data | Data were added, or imported again |
+| Changed question | The request, the phenotype or an indication changed |
+| Other | The reason says it |
+
+A version with earlier ones of the same analysis shows **What changed since signed version N**: each
+reported variant and each repeat or Paraphase review that was added, is no longer in the record or
+changed, with its class, condition, criteria, tags, note and classifier before and after, and the
+other sections that differ. It compares the two signed records themselves, never the family's current
+data. You can pick an earlier version to compare with. The list is not printed: it is no part of the
+signed record.
+
 Versions are numbered per family ID. A family deleted and made again under the same ID (for example by
 replacing it with **overwrite**) continues the numbering: after a deleted family's versions 1 and 2,
 its first signed version is version 3. So a family ID and a version, and so a report code, always name

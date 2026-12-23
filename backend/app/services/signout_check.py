@@ -28,7 +28,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
@@ -59,6 +58,7 @@ from .sample_integrity_service import READ_FAILURE_NOTES
 from .signed_record_findings import paraphase_catalogue_identity
 from .signed_record_nipt import is_nipt_family
 from .signed_record_sections import RECORD_SECTIONS
+from .signout_queries import latest_signout
 
 # The snapshot sections that make up the report's clinical content. The build identity
 # ("software") is left out on purpose: a newer build over identical content has not
@@ -354,23 +354,7 @@ async def compare_report_with_latest_signout(
     analysis = resolve_signout_analysis(
         await family_signout_analyses(session, context.family_uuid), analysis_type
     )
-    # The analysis's latest record (each analysis is signed out on its own, in one series of
-    # versions per family).
-    row = (
-        await session.execute(
-            text(
-                """
-                SELECT version, content_hash, snapshot
-                FROM report_signouts
-                WHERE family_id = CAST(:family_uuid AS uuid)
-                  AND snapshot ->> 'analysis_type' IS NOT DISTINCT FROM CAST(:analysis AS text)
-                ORDER BY version DESC
-                LIMIT 1
-                """
-            ),
-            {"family_uuid": context.family_uuid, "analysis": analysis},
-        )
-    ).mappings().first()
+    row = await latest_signout(session, context.family_uuid, analysis)
     if row is None:
         return {
             "family_id": context.family_id,

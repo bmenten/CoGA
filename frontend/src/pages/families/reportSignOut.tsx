@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import type {
+  ReportAmendment,
   ReportSignoutRequest,
   SnapshotClassificationDrift,
   SnapshotFindingDriftItem,
@@ -33,6 +34,7 @@ import {
 } from './signedReportRecord';
 import UnfinishedReviewList from './UnfinishedReviewList';
 import { describeSignedDrift, describeSignedStructuralDrift } from './signedDriftWording';
+import AmendmentDialog, { type AmendedVersion } from './AmendmentDialog';
 import IndicationsConfirmationDialog, { type ConfirmedIndication } from './IndicationsConfirmationDialog';
 
 /** What a page that signs a family out holds of the sign-out (`useReportSignOut`). */
@@ -134,6 +136,8 @@ type SignOutVars = {
   unreviewedFingerprint?: string;
   /** The PGT indications confirmed: the fingerprint of those the confirmation listed. */
   indicationsFingerprint?: string;
+  /** Why an analysis with a signed version is signed out again. */
+  amendment?: ReportAmendment;
 };
 
 type ShownConcerns = {
@@ -179,7 +183,16 @@ type IndicationsConfirmation = ShownConcerns & {
   indications: ConfirmedIndication[];
 };
 
-type ActiveSignOutGate = AcknowledgedGate | IndicationsConfirmation;
+/** The signed version the sign-out amends, whose reason the signer gives in `AmendmentDialog`. */
+interface AmendmentRequired {
+  kind: 'amendment';
+  vars: SignOutVars;
+  changed: boolean;
+  message: string;
+  amends: AmendedVersion;
+}
+
+type ActiveSignOutGate = AcknowledgedGate | IndicationsConfirmation | AmendmentRequired;
 
 interface GateDialogCopy {
   label: string;
@@ -288,6 +301,10 @@ const parseGateRefusal = (
         vars,
       },
     };
+  }
+  if (gate === 'amendment') {
+    const { message, changed, amends } = detail as Pick<AmendmentRequired, 'message' | 'changed' | 'amends'>;
+    return { active: { kind: 'amendment', message, changed, amends, vars } };
   }
   if (gate === 'import_in_progress' || gate === 'variant_writes_in_progress') {
     return {
@@ -627,6 +644,7 @@ export const useReportSignOut = (
         unreviewed_findings_acknowledgement_reason: vars.unreviewedReason,
         unreviewed_findings_concerns_fingerprint: vars.unreviewedFingerprint,
         indications_confirmation_fingerprint: vars.indicationsFingerprint,
+        amendment: vars.amendment,
         analysis_type: targetAnalysisType ?? undefined,
       };
       return (await api.post(apiPath`/families/${targetFamilyId}/report/sign-out`, body)).data;
@@ -713,32 +731,52 @@ export const useReportSignOut = (
     setGateReason('');
   };
 
+  const gateDialog = (gate: ActiveSignOutGate, signedFamilyId: string) => {
+    switch (gate.kind) {
+      case 'pgt_indications_confirmation':
+        return (
+          <IndicationsConfirmationDialog
+            indications={gate.indications}
+            message={gate.message}
+            changed={gate.changed}
+            canConfirm={Boolean(gate.fingerprint)}
+            isPending={signOut.isPending}
+            onClose={closeGate}
+            onConfirm={() => void attemptSignOut({ ...gate.vars, indicationsFingerprint: gate.fingerprint })}
+          />
+        );
+      case 'amendment':
+        return (
+          <AmendmentDialog
+            amends={gate.amends}
+            message={gate.message}
+            changed={gate.changed}
+            isPending={signOut.isPending}
+            onClose={closeGate}
+            onConfirm={(amendment) => void attemptSignOut({ ...gate.vars, amendment })}
+          />
+        );
+      default:
+        return (
+          <SignOutGateDialog
+            key={gate.kind}
+            gate={gate}
+            familyId={signedFamilyId}
+            analysis={recordAnalysis}
+            reason={gateReason}
+            isPending={signOut.isPending}
+            onReasonChange={setGateReason}
+            onClose={closeGate}
+            onSubmit={() => void submitGateAcknowledgement(gate)}
+          />
+        );
+    }
+  };
+
   return {
     signOut: handleSignOut,
     isPending: signOut.isPending,
     error: signOutError,
-    dialogs: !activeGate || !familyId ? null : activeGate.kind === 'pgt_indications_confirmation' ? (
-      <IndicationsConfirmationDialog
-        indications={activeGate.indications}
-        message={activeGate.message}
-        changed={activeGate.changed}
-        canConfirm={Boolean(activeGate.fingerprint)}
-        isPending={signOut.isPending}
-        onClose={closeGate}
-        onConfirm={() => void attemptSignOut({ ...activeGate.vars, indicationsFingerprint: activeGate.fingerprint })}
-      />
-    ) : (
-      <SignOutGateDialog
-        key={activeGate.kind}
-        gate={activeGate}
-        familyId={familyId}
-        analysis={recordAnalysis}
-        reason={gateReason}
-        isPending={signOut.isPending}
-        onReasonChange={setGateReason}
-        onClose={closeGate}
-        onSubmit={() => void submitGateAcknowledgement(activeGate)}
-      />
-    ),
+    dialogs: activeGate && familyId ? gateDialog(activeGate, familyId) : null,
   };
 };

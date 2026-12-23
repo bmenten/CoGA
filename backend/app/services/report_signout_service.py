@@ -36,7 +36,8 @@ such write can start while the snapshot is read (:func:`_refuse_while_family_is_
 
 A record that holds the PGT embryo calls is not signed out while one of the family's indications
 is incomplete, and is signed only once the signer confirmed them as exactly the request's
-(``signout_indications``).
+(``signout_indications``). An analysis signed out before is signed again only with the reason
+(``signout_amendment``).
 """
 
 from __future__ import annotations
@@ -64,6 +65,7 @@ from ..schemas.signed_record import (
     SnapshotStructuralDrift,
     SnapshotUnfinishedImport,
 )
+from ..schemas.traceability import ReportAmendment
 from .analysis_request import analysis_request
 from .analysis_scope import analysis_scope
 from .annotation_manifest_service import (
@@ -102,6 +104,7 @@ from .family_purpose import family_purpose
 from .report_code import report_code
 from .signed_record_findings import finding_kinds_held
 from .signed_record_sections import build_record_sections
+from .signout_amendment import confirm_amendment
 from .signout_indications import confirm_pgt_indications
 from .sample_integrity_service import get_family_sample_integrity_qc
 from .signout_gate_messages import (
@@ -659,6 +662,7 @@ async def sign_out_report(
     *,
     family_id: str,
     user: CurrentUser,
+    amendment: ReportAmendment | None = None,
     acknowledge_drift: bool = False,
     drift_acknowledgement_reason: str | None = None,
     drift_concerns_fingerprint: str | None = None,
@@ -690,7 +694,8 @@ async def sign_out_report(
 
     A record that holds the PGT embryo calls is first refused while an indication is incomplete,
     and signed only once the signer confirmed its indications as they are
-    (``indications_confirmation_fingerprint``, ``signout_indications``).
+    (``indications_confirmation_fingerprint``, ``signout_indications``). An analysis with a signed
+    version is signed again only with the ``amendment`` that says why (``signout_amendment``).
     """
     context = await build_family_metadata_context(
         session, family_identifier=family_id, user=user, project_id=project_id
@@ -729,6 +734,8 @@ async def sign_out_report(
         unreviewed_findings_concerns_fingerprint=unreviewed_findings_concerns_fingerprint,
     )
     gate_outcomes = evaluate_signout_gates(gate_ctx.gate_inputs)
+    # Last, once nothing else holds the sign-out: why an analysis signed out before is signed again.
+    amends = await confirm_amendment(session, context.family_uuid, body.analysis_type, amendment)
     drift_outcome = gate_outcomes[DRIFT_GATE]
     qc_outcome = gate_outcomes[QC_GATE]
     import_outcome = gate_outcomes[IMPORT_GATE]
@@ -764,6 +771,7 @@ async def sign_out_report(
             version=version,
             generated_at=moment.isoformat(),
             signed_out_by=actor,
+            amendment=amends,
             acknowledged_drift=drift_outcome.acknowledged,
             drift_acknowledgement_reason=drift_outcome.reason,
             acknowledged_qc=qc_outcome.acknowledged,
@@ -851,7 +859,8 @@ async def sign_out_report(
         actor_id=getattr(user, "id", None),
         action="sign_out",
         summary=(
-            f"Report{analysis_words} signed out (v{version}, report code {code}) — "
+            f"Report{analysis_words} signed out (v{version}, report code {code})"
+            f"{f', amending v{amends.version} ({amends.category})' if amends else ''} — "
             f"{len(body.reported_variants)} "
             f"reported variant(s), "
             f"{len(body.reported_structural_variants)} reported structural "
@@ -871,6 +880,8 @@ async def sign_out_report(
             "content_hash": content_hash,
             # The code the EPD report quotes for this record (report_code.py).
             "report_code": code,
+            # The version of the analysis it amends, and why (None: the analysis's first).
+            "amendment": snapshot["amendment"],
             "software_version": body.software.version,
             "git_sha": body.software.git_sha,
             "reported_count": len(body.reported_variants),
@@ -940,6 +951,7 @@ async def sign_out_report(
         "signed_out_at": now,
         "content_hash": content_hash,
         "report_code": code,
+        "amendment": snapshot["amendment"],
         # Surface the frozen identity at top level so the POST response matches the
         # GET list/detail contract (which extracts it from the JSONB snapshot).
         "software_version": body.software.version,

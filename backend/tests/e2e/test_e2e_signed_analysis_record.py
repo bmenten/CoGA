@@ -27,6 +27,7 @@ from uuid import uuid4
 
 import pytest
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture, ok_json
 
 pytestmark = pytest.mark.integration
@@ -47,6 +48,8 @@ SIGN_OUT_BODY = {
     # The abnormal repeat and Paraphase calls are not reviewed here (REQ-TRACE-016).
     "acknowledge_unreviewed_findings": True,
     "unreviewed_findings_acknowledgement_reason": "e2e: the repeat and Paraphase calls are not reviewed",
+    # A module run before this one may have signed FAM_TRIO out.
+    "amendment": SIGNED_AGAIN,
 }
 
 

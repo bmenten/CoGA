@@ -101,6 +101,18 @@ Signing out goes through **`POST /api/families/{id}/report/sign-out`**. The serv
 
 **Changes.** Every sign-out is a new version; a signed version is never changed. In the live report the button is then called *Amend sign-out*. A clinical report that relies on the amended analysis refers to the new version.
 
+**Reason for a new version** (REQ-TRACE-028; the owner's decision of 2026-12-22). Whoever signs an analysis with a signed version out again says why. Once every gate below lets the sign-out through, `409` follows (`gate = "amendment"`) with the version it amends (`amends`: the version, the report code, the signer and the time). The dialog asks for a category and a reason, both required:
+
+- **Correction** (`correction`): the signed version holds an error.
+- **Reclassification** (`reclassification`): a finding is classified otherwise.
+- **New data** (`new_data`): data were added, or imported again.
+- **Changed question** (`changed_question`): the request, the phenotype or an indication changed.
+- **Other** (`other`): the reason says it.
+
+The request carries the version the dialog named. If someone signed another version of the analysis meanwhile, nothing is written and the dialog comes back with that version. The amendment is frozen in the record and in the audit event. The first version of an analysis asks for nothing.
+
+**Where in the code:** `confirm_amendment` in `backend/app/services/signout_amendment.py`; `latest_signout` in `signout_queries.py`; the dialog in `frontend/src/pages/families/AmendmentDialog.tsx`.
+
 **Where in the code:** `backend/app/services/report_signout_service.py` (`sign_out_report`, `build_report_snapshot`); the role in `require_sign_out_authority` and `user_can_sign_out_metadata_projects` (`backend/app/services/access_control.py`).
 
 ### One sign-out per analysis
@@ -364,6 +376,7 @@ The table `signout_submissions` holds one row per submitted analysis; submitting
 | `finding_review_drift` | How many of those reviews were tested, and every review whose calls changed, are no longer there or cannot be compared; gate 1 counts them (REQ-TRACE-015) |
 | `unreviewed_findings` | The list of gate 4: every finding whose review was not finished, with the reasons, for a repeat or Paraphase every abnormal member and their status, and a section that could not be read (REQ-TRACE-016) |
 | `version`, `generated_at`, `signed_out_by` | The version, the time and the signer |
+| `amendment` | Which signed version of the analysis this one amends (`version`, `report_code`) and why (`category`, `reason`); `null` for the first version of an analysis |
 | `acknowledged_drift`, `acknowledged_qc`, `acknowledged_import_incomplete`, `acknowledged_package_source_change`, `acknowledged_unreviewed_findings` | Whether the signer acknowledged the findings of gates 1, 2, 3, 3b and 4. Only `true` if that gate would refuse without an acknowledgement |
 | `indications_confirmed` | Whether the signer confirmed the PGT indications (gate 0c); `false` for a record without the PGT embryo calls |
 | `drift_acknowledgement_reason`, `qc_acknowledgement_reason`, `import_incomplete_acknowledgement_reason`, `package_source_change_acknowledgement_reason`, `unreviewed_findings_acknowledgement_reason` | The reason for each acknowledgement; empty (`null`) without an acknowledgement |
@@ -457,6 +470,7 @@ Only the signed version is the signed report. The report page has two views:
 
 - **A signed version** (`?version=N`). A signed-out case opens on the latest one (for a family with several analyses, the latest of the analyses the family report signs out). `SignedFamilyReport.tsx` draws it solely from the frozen snapshot that `GET /families/{id}/report/sign-outs/{version}` returns; `signedReportRecord.ts` reads it section by section. The page shows:
     - the version, the signer, the time, the **report code**, the sentence that says what the record is, the content hash and whether it still matches (`verified`), and the build that signed out;
+    - for a version that amends an earlier one: which one, with its report code, the category and the reason;
     - the analysis the record closes, in the title (*Clinical report — signed version 2 of the conventional NIPT of pregnancy ZW1*) and, if the family's versions close more than one analysis, next to each version in the list of versions; the *latest* and the check are that analysis's;
     - per reported variant the description as the analyst saw it, the class, the accepted criteria, the frozen evidence (including the gnomAD datasets the callset was annotated with), the tags and the note; for a variant that reports its compound-het pair, that pair review too, under *Compound-het pair*. The class is the one the record froze as shown (`class_shown`), with the ACMG score next to it if that gives a different class (see *The class each reported variant shows*);
     - the SVs with their description and ClinGen CNV criteria, the class as the SV page shows it and the CNV score next to it if that gives a different class, never as the class;
@@ -480,6 +494,7 @@ Only the signed version is the signed report. The report page has two views:
 In addition:
 
 - The signed version says what the snapshot does not contain, for the report and per variant: the population frequencies and in-silico predictions, the segregation, the gene and phenotype context, the audit trail and the pipeline settings. It never fills these in with current data. A section that could not be read at sign-out appears as *Not captured*, with the reason, never as empty.
+- A signed version with earlier versions of the same analysis shows, on screen, *What changed since signed version N* (`SignedVersionChanges.tsx`, `signedRecordComparison.ts`; REQ-TRACE-028): every reported variant and every repeat or Paraphase review that was added, is no longer in the record or changed, with every changed part before and after, and the other sections that differ. The page compares only the two frozen records, never the current data. The reader chooses which earlier version to compare with. If the earlier record does not match its content hash, the list says so. The list is no part of the record and is not printed.
 - The print button prints the signed version. At the top of the printout there is a notice for a record that no longer matches its content hash, for a version that a later one has superseded, and for a version that is not established to be the latest.
 - A check (`GET /families/{id}/report/sign-out-check`) builds the snapshot of an analysis as it would be frozen now, and compares it section by section, each section as a whole, with that analysis's latest signed version. That way the live report says whether it still matches, which parts changed, or that the check could not run. On the latest signed version the same check says, on screen only, whether the family's data have changed since.
 - Each server process keeps the snapshot the check built, as long as nothing it reads has changed: each input has a version that moves on every change, and the check reads them all again before what they cover. A change, also one made during the build, makes the check build it again. The check reads the package folders itself at every view. The sign-out and the record it freezes are always built in full (`signout_check.py`).

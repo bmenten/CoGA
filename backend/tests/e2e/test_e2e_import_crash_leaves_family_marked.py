@@ -48,6 +48,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, GATE_ACK, capture, ensure_postgres_schema, gate_refusal
 from backend.tests.e2e._import_jobs import (
     job_row,
@@ -245,7 +246,9 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
             await run_job(overwrite_job)
             run["overwrite_job"] = await job(overwrite_job)
             run["family_after_overwrite"] = await family(fam_snv)
-            run["signout_after_overwrite"] = await sign_out(fam_snv, DRIFT_AND_QC_ACKNOWLEDGED)
+            run["signout_after_overwrite"] = await sign_out(
+                fam_snv, {**DRIFT_AND_QC_ACKNOWLEDGED, "amendment": SIGNED_AGAIN}
+            )
             out["mid_dataset"] = run
 
             # 2. Stopped between its datasets: SNV finished, coverage not begun.

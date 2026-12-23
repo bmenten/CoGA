@@ -150,8 +150,11 @@ A PGT embryo call whose phasing QC does not meet its thresholds (*⚠ phasing QC
 does not stop sign-out: the call stands, you decide on it, and the signed version records the warning.
 
 Every reason you give is frozen into the signed version and written to the audit trail. Signing out
-again (**Amend sign-out**) creates a new version; earlier versions are never overwritten. A clinical
-report that rests on the amended analysis refers to the new version. After sign-out the page shows the
+again (**Amend sign-out**) creates a new version; earlier versions are never overwritten. It asks for a
+category (*Correction*, *Reclassification*, *New data*, *Changed question* or *Other*) and a reason,
+which the new version states with the version it amends. A clinical
+report that rests on the amended analysis refers to the new version. The new version also lists **What
+changed since signed version N**, on screen only: use it to see what to revise in the EPD report. After sign-out the page shows the
 signed version and its report code: quote that code in the EPD report. A mistyped code is refused as a
 typo, never taken for another record's. **Report codes** in the main menu finds the signed version a
 code names.

@@ -307,6 +307,7 @@ const SNAPSHOT: ReportSnapshot = {
   version: 2,
   generated_at: '2026-06-25T10:00:00+00:00',
   signed_out_by: 'lab-signer',
+  amendment: null,
   acknowledged_drift: true,
   drift_acknowledgement_reason: 'Reviewed at the case meeting.',
   acknowledged_qc: true,

@@ -43,6 +43,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
+from backend.tests._signout_dialogs import SIGNED_AGAIN
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
 from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_outcome, one_sample_package
 from backend.tests.e2e.test_e2e_import_watcher import write_package
@@ -51,6 +52,7 @@ pytestmark = pytest.mark.integration
 
 # Every other acknowledgement a sign-out can give, so only the package folder's gate is seen.
 _OTHER_GATES = {
+    "amendment": SIGNED_AGAIN,
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e validation",
     "acknowledge_qc": True,
