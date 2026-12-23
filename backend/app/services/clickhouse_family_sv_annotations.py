@@ -19,6 +19,7 @@ from .sv_cohort_recurrence import structural_recurrence_counts, uncounted_carrie
 from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
+from .sv_parent_evidence import with_parent_depths
 from .sv_gene_index_service import (
     get_sv_second_hits,
     is_index_current,
@@ -134,11 +135,13 @@ async def _structural_page_variants(
     track_mode: bool = False,
 ) -> list[VariantOut]:
     """A page's SVs as served, in the order of ``records``, which are read without their
-    annotation (``_fetch_structural_variant_rows``): each with its annotation, its review, how
-    CoGA's other reviews classify it (``earlier_sv_classifications``), its cytoband, where it lies against the genes (``sv_gene_location``) with those genes ranked for
-    reading (``sv_gene_ranking``), the known CNV regions its loss or gain matches
-    (``sv_known_cnv_regions``), whether the search kept it as one however common it is
-    (``rarity``), and how many other families in CoGA carry it
+    annotation (``_fetch_structural_variant_rows``) and with their parents' calls
+    (``with_parent_calls``): each with the parents' depth where they have none
+    (``with_parent_depths``), its annotation, its review, how CoGA's other reviews classify it
+    (``earlier_sv_classifications``), its cytoband, where it lies against the genes
+    (``sv_gene_location``) with those genes ranked for reading (``sv_gene_ranking``), the known CNV
+    regions its loss or gain matches (``sv_known_cnv_regions``), whether the search kept it as one
+    however common it is (``rarity``), and how many other families in CoGA carry it
     (``sv_cohort_recurrence``). A track shows none of these, so its rows read none of them:
     Postgres round trips over thousands of variant ids, and a ClickHouse join."""
     if track_mode:
@@ -181,8 +184,10 @@ async def _structural_page_variants(
         return reviews, cytobands, gene_locations, references, known_regions, earlier
 
     # The recurrence and the annotations are read from ClickHouse while Postgres answers the rest;
-    # the samples the recurrence leaves out are read first, the session serving one query at once.
+    # the samples the recurrence leaves out and the parents' depth are read first, the session serving
+    # one query at once.
     uncounted = await uncounted_carriers(session)
+    records = await with_parent_depths(session, context, records, pedigree)
     (
         (review_map, cytoband_map, gene_locations, references, known_regions, earlier_map),
         recurrence_map,

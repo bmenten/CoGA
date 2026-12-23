@@ -28,6 +28,7 @@ FAMILY_VARIANT_MODULES = (
     "clickhouse_family_small_prioritized",
     "clickhouse_family_small_pages",
     "clickhouse_family_sv_search",
+    "sv_parent_evidence",
 )
 
 

@@ -55,6 +55,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: models only, every line a field)
     "backend/app/schemas/variant_explorer.py": 97.0,
     "backend/app/schemas/variant_summary.py": 97.0,
+    "backend/app/schemas/sv_parents.py": 97.0,
     "backend/app/services/access_control.py": 97.0,
     "backend/app/services/acmg_points.py": 97.0,  # (100.0)
     # (100.0 measured locally: which review of a variant a reading for one of a family's
@@ -354,6 +355,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the known CNV regions an SV's loss or gain matches, and how much of each it covers)
     "backend/app/services/sv_known_cnv_regions.py": 97.0,
     # (100.0 measured locally: the SV ranking's score, by what an SV does to the genes it lies in)
+    # (100.0 measured locally: a parent's call of a child's SV by the same caller, and their depth over
+    # a CNV none of them has a call of, never as a verdict)
+    "backend/app/services/sv_parent_evidence.py": 97.0,
     "backend/app/services/sv_prioritization.py": 97.0,
     # (100.0 measured locally: which findings a sign-out lists as not finished, and why)
     "backend/app/services/unfinished_reviews.py": 97.0,

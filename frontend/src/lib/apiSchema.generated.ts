@@ -3961,6 +3961,7 @@ export interface NiptVariantOut {
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;
   sv_recurrence: SvRecurrenceOut | null;
+  sv_parents: SvParentOut[];
   nipt: NiptClassificationOut;
 }
 
@@ -7102,6 +7103,7 @@ export interface SnapshotStructuralEvidence {
   gene_count: number;
   pli: number | null;
   inheritance: string | null;
+  parents: SvParentOut[];
   annotation_hash: string;
 }
 
@@ -7344,6 +7346,31 @@ export interface SvGeneOverlapOut {
   disease: "dominant" | "any" | "none";
   pli: number | null;
   acmg_secondary_finding: GeneAcmgSecondaryFindingOut;
+}
+
+/** A parent's own call of the same SV by the same caller. */
+export interface SvParentCallOut {
+  variant_id: string;
+  start: number;
+  end: number;
+  overlap_percent: number | null;
+}
+
+/**
+ * How deep the parent was read over a CNV (``sv_parent_evidence``): the median of their
+ * caller's bins there, without a verdict.
+ */
+export interface SvParentDepthOut {
+  log2: number | null;
+  bins: number;
+}
+
+/** What one parent's sample shows of an SV a child of theirs carries. */
+export interface SvParentOut {
+  role: "father" | "mother";
+  sample: string;
+  call: SvParentCallOut | null;
+  depth: SvParentDepthOut | null;
 }
 
 /**
@@ -7670,6 +7697,7 @@ export interface VariantOut {
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;
   sv_recurrence: SvRecurrenceOut | null;
+  sv_parents: SvParentOut[];
 }
 
 export interface VariantPage {

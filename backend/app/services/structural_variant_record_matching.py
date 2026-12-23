@@ -15,7 +15,7 @@ from .family_variant_filters import (
     parse_structural_sample_filter,
     structural_variant_length_filters_match,
 )
-from .structural_variant_inheritance import structural_inheritance_by_child
+from .structural_variant_inheritance import inheritance_filter_keeps
 from .clickhouse_variant_records import (
     Region,
     PanelFilterConstraints,
@@ -273,7 +273,7 @@ def _structural_record_matches(
     (``panel``), each prepared once per search and each kept by the panel rule, keep
     ``record``. The inheritance filter
     reads the SV's inheritance through the family's ``pedigree``
-    (``structural_inheritance_by_child``)."""
+    (``inheritance_filter_keeps``)."""
     # As the SQL reads the filter (its aliases), so chrM is chrM by any of its names: MT and M
     # keep the same SVs.
     if filters.chromosome and not _chromosome_filter_matches(record.chr, filters.chromosome):
@@ -317,9 +317,7 @@ def _structural_record_matches(
         selected = set(selected_samples)
         if not any(call.sample in selected for call in record.calls):
             return False
-    if filters.inheritance and filters.inheritance not in structural_inheritance_by_child(
-        record, pedigree
-    ).values():
+    if filters.inheritance and not inheritance_filter_keeps(record, pedigree, filters.inheritance):
         return False
     return _structural_record_matches_sample_filters(record, filters)
 

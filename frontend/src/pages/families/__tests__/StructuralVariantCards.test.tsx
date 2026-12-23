@@ -13,6 +13,7 @@ import api from '../../../lib/api';
 import type { KnownCnvRegionOut, VariantPriorityOut } from '../../../lib/apiSchema.generated';
 import { formatDate } from '../../../lib/format';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { svParentCall, svParentDepth, svParentOf } from '../../../test/svParents';
 import { BUILT_IN_REVIEW_TAGS } from '../../../test/tagDefinitions';
 import { genotype, review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 import reviewClassCases from './fixtures/review-class-cases.json';
@@ -800,5 +801,61 @@ describe('StructuralVariantCards gene location', () => {
     // There the card is headed by the gene its annotation names.
     const annotated = renderOne({ gene: 'ANNOTATED', gene_location: null });
     expect(within(annotated.heading).getByRole('link', { name: 'ANNOTATED' })).toBeInTheDocument();
+  });
+});
+
+// What the parents' own calls show of an SV (VariantOut.sv_parents): a call gives the chip its reason,
+// and without one the card says what is not known, so that an empty place never reads as de novo.
+describe('StructuralVariantCards parents', () => {
+  const NONE = 'No matching call in the parents. This does not show it is de novo.';
+  const called = (fields: Partial<StructuralVariant> = {}): StructuralVariant => ({
+    ...variant,
+    source: 'wisecondorx',
+    genotypes: [genotype({ sample: 'PROBAND', gt: './1' })],
+    sv_parents: [svParentOf('mother', { call: svParentCall({ start: 100, end: 400 }) }), svParentOf('father')],
+    annotation_extra: { inheritance: 'maternal' },
+    ...fields,
+  });
+
+  it("names the parent's own call on the inheritance", () => {
+    renderCards({ members: [PROBAND], variants: [called()] });
+    expect(screen.getByText('maternal', { selector: '.variant-card-chip' })).toHaveAttribute(
+      'title',
+      'The mother has the same SV in her own WisecondorX calls: chr2:100-400 (91 % overlap). No matching call in the father.',
+    );
+    expect(screen.queryByText('Parents')).not.toBeInTheDocument();
+  });
+
+  it('says what a missing call leaves open, with the depth as a number and no chip', () => {
+    const { container } = renderCards({
+      members: [PROBAND],
+      variants: [
+        called({
+          sv_parents: [
+            svParentOf('mother', { depth: svParentDepth(0.02, 58) }),
+            svParentOf('father', { depth: svParentDepth(null, 0) }),
+          ],
+          annotation_extra: {},
+        }),
+      ],
+    });
+    expect(
+      screen.getByText(`${NONE} Depth in the parents (log2): mother +0.02 (58 bins), father not measured.`),
+    ).toBeInTheDocument();
+    expect(within(theCard(container)).queryByText(/^De novo$/i)).not.toBeInTheDocument();
+  });
+
+  it("says that an embryo's inheritance does not show where its aneuploidy arose", () => {
+    const embryo = { sample_id: 'PROBAND', role: 'embryo', sex: 'female', affected: false } as never;
+    renderCards({ members: [embryo], variants: [called()] });
+    expect(screen.getByText('maternal', { selector: '.variant-card-chip' })).toHaveAttribute(
+      'title',
+      expect.stringMatching(/not where an aneuploidy of the embryo arose\.$/),
+    );
+  });
+
+  it("says nothing of the parents of an SV whose parents' own calls are not read", () => {
+    renderCards({ members: [PROBAND], variants: [called({ source: 'needlr', sv_parents: [], annotation_extra: {} })] });
+    expect(screen.queryByText('Parents')).not.toBeInTheDocument();
   });
 });

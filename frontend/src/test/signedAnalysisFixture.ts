@@ -973,6 +973,7 @@ export const structuralEvidence = (evidence: Partial<SnapshotStructuralEvidence>
   gene_count: 0,
   pli: null,
   inheritance: null,
+  parents: [],
   annotation_hash: 'h',
   ...evidence,
 });

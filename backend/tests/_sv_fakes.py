@@ -3,7 +3,7 @@
 * **The SV search** (``clickhouse_family_variants``: the SV list, ranked or not, its CSV export,
   the genome track). ``stored_sv_row`` is a record as ClickHouse returns it to the candidate
   read (``_fetch_structural_variant_rows``), ``serve_stored_sv_rows`` a ClickHouse holding some
-  records and no other family's, ``stub_sv_postgres_lookups`` a Postgres without reviews, cytobands or phenotypes, and
+  records and no other family's, ``stub_sv_postgres_lookups`` a Postgres without reviews, cytobands, phenotypes or coverage tracks, and
   ``forbid_sv_native_page`` keeps the callset's native page from answering a search whose
   filters its SQL does not apply. ``kept_by_record_filter`` runs the record filter
   (``_structural_record_matches``) alone; ``annotation_columns_keep`` is what the SQL of the
@@ -236,9 +236,9 @@ def count_embryos_of(monkeypatch: pytest.MonkeyPatch, embryos: Sequence[str] = (
 
 
 def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch, *, embryos: Sequence[str] = ()) -> None:
-    """Postgres holds no SV reviews, this family's or another's, cytobands, transcripts or
-    phenotypes for the SV search, and of the samples the recurrence leaves out, ``embryos``
-    alone (``count_embryos_of``)."""
+    """Postgres holds no SV reviews, this family's or another's, cytobands, transcripts,
+    phenotypes or coverage tracks for the SV search, and of the samples the recurrence leaves
+    out, ``embryos`` alone (``count_embryos_of``)."""
 
     async def no_review_ids(*_args: Any, **_kwargs: Any) -> set[str]:
         return set()
@@ -254,6 +254,7 @@ def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch, *, embryos: Sequen
     patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", no_phenotypes)
+    patch_family_variant_name(monkeypatch, "interval_track_normalizations_by_sample", nothing)
     count_embryos_of(monkeypatch, embryos)
     place_svs_in_genes(monkeypatch, {})
 

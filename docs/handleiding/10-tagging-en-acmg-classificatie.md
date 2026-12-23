@@ -276,7 +276,7 @@ Elke wijziging van een review, van een small variant, een SV of een CNV, schrijf
 
 **Het bewijssnapshot van een CNV.** Een SV heeft in ClickHouse geen hash van de annotatieset. Bij het opslaan van een CNV-classificatie bevriest CoGA daarom in `cnv_evidence_snapshot` (op `structural_variant_reviews`):
 
-- de waarden die de CNV-evaluator leest: het type, de overlappende genen en hun aantal, de pLI en de overerving uit de calls van de ouders;
+- de waarden die de CNV-evaluator leest: het type, de overlappende genen en hun aantal, de pLI en de overerving uit de calls van de ouders, met wat elke ouder toont (zijn eigen call of zijn diepte, hoofdstuk 8);
 - de gebeurtenis zelf: de caller, het chromosoom, het begin, het einde, de lengte en de breukpuntpartner;
 - een hash van de volledige annotatie van de SV, en het tijdstip;
 - de versies waar het bewijs vandaan komt: die van de SV-callset in het annotatiemanifest van de analyse waarvan de call is, de referentie-assembly en de genloci.
@@ -289,7 +289,7 @@ De evaluator leest geen klinische CNV's, dosagescores of DGV; die criteria scoor
 - Roepen dan meerdere callers de SV op, dan is niet te zeggen op welke rij de classificatie gemaakt werd. De server weigert dan (`422`) in plaats van het bewijs van een andere caller te bevriezen. (`409` betekent op deze route al dat iemand anders de review intussen opsloeg.)
 - Een caller die de SV niet oproept, geeft `404`.
 
-Het snapshot noemt de caller waarvan het komt (`evidence.source`) en bevat diens genen, pLI en overerving; de driftcontrole vergelijkt het met de rij van die caller.
+Het snapshot noemt de caller waarvan het komt (`evidence.source`) en bevat diens genen, pLI, overerving en wat de ouders tonen; de driftcontrole vergelijkt het met de rij van die caller.
 
 **Waar in de code:** `build_evidence_snapshot` in `backend/app/services/small_variant_review_acmg.py`; `build_structural_evidence_snapshot` en `fetch_structural_variant_records` in `backend/app/services/structural_variant_evidence.py`, de bevroren rij in `_classified_row` (`structural_variant_review_pg.py`); het auditspoor in `backend/app/services/clinical_audit_service.py` (`record_review_changes` voor small variants, `record_structural_review_changes` voor SV's en CNV's, `record_compound_het_pair_changes` voor een paar).
 
@@ -325,7 +325,7 @@ Bij een small variant zegt `drifted` ook wat verschoof (`changed`):
 
 Bij een SV of CNV vergelijkt de controle het snapshot met de rij van de caller waarvan het bevroren werd (`evidence.source`), het bewijs als geheel, op zijn hash. De oproep van een andere caller is ander bewijs, geen wijziging van dit bewijs.
 
-- `drifted` zegt ook wat verschoof (`changed`): de genen, de pLI, de overerving, het type, de positie of de overige annotatie, met de waarde ervoor en erna.
+- `drifted` zegt ook wat verschoof (`changed`): de genen, de pLI, de overerving, wat de ouders tonen, het type, de positie of de overige annotatie, met de waarde ervoor en erna.
 - `variant_missing` betekent dat de oproep van die caller niet meer in de data zit, ook als een andere caller de SV nog oproept. De driftbanner en de ondertekende versie noemen die caller (*its needlr call is no longer present*).
 - Bevroren bewijs dat geen caller noemt, telt als `unknown`.
 

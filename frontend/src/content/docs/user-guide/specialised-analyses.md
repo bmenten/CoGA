@@ -34,9 +34,26 @@ list, and a ranked list stays in its ranking's order.
 parent carries the SV with an ALT call; a parent's `./.` with no read supporting the SV is NeedlR's
 *not found*. *Maternal* or *Paternal* when that parent carries it, *Inherited (both parents)* when both
 do, and *De novo* when neither does and the child is heterozygous, or a son with one copy of chrX
-or chrY there. A homozygous call that both parents lack is not de novo. Only NeedlR's SVs have an
-inheritance: another caller's no-call does not mean *not found*. The filter, the ranking, the report
-and the CNV classification's de novo suggestion (5A) read the same value.
+or chrY there. A homozygous call that both parents lack is not de novo. A son has his chrX from his
+mother and his chrY from his father: an SV there that only his other parent carries has no
+inheritance, and is not de novo. The filter, the ranking, the report and the CNV classification's
+de novo suggestion (5A) read the same value.
+
+HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file call each sample apart. For their
+SVs CoGA looks for the parent's own call: the same type, by the same caller, overlapping the child's by
+at least 80 % (an insertion or breakend at most 1 kb away, an insertion also of a similar length). A
+parent with such a call carries the SV, and pointing at *Maternal*, *Paternal* or *Inherited* names the
+call and its place: check that it is the same event. It also names a parent without a matching call. A
+parent without one may still carry the SV, as the caller can miss it, so CoGA never calls these SVs de
+novo. When neither parent has a call, the card says *No matching call in the parents. This does not show
+it is de novo.*, and for a loss or gain on chromosomes 1 to 22 it gives each parent's depth over it: the
+median log2 ratio of the same caller's bins. That number is yours to judge. *Not measured* means that
+the parent has no such bins over at least half of the CNV, never that the parent's depth is normal. For
+an embryo no depth is given, and *Maternal* means that the mother carries the same CNV, not that an
+aneuploidy arose in her.
+
+The filter's *No call in a parent (de novo or not known)* lists the SVs of a child that no parent is
+seen to have passed on, whatever their caller; *De novo* lists NeedlR's only.
 
 The inheritance reads people, not samples, as the small-variant inheritance models do. Samples linked
 as the same individual (a patient's blood and a muscle biopsy, say) are one person, so an SV called

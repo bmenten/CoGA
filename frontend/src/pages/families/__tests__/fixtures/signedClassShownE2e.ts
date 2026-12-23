@@ -1064,6 +1064,7 @@ const SIGNED_SNAPSHOT = {
           sv_type: "DEL",
           gene_count: 1,
           inheritance: null,
+          parents: [],
           gene_symbols: [
             "BRCA2"
           ],
@@ -2154,6 +2155,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
           sv_type: "DEL",
           gene_count: 1,
           inheritance: null,
+          parents: [],
           gene_symbols: [
             "BRCA2"
           ],

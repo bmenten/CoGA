@@ -86,7 +86,21 @@ _STRUCTURAL_EVIDENCE = {
     "gene_symbols": ["CFTR"],
     "gene_count": 1,
     "pli": 0.02,
-    "inheritance": "AR",
+    "inheritance": "maternal",
+    "parents": [
+        {
+            "role": "mother",
+            "sample": "MOTHER",
+            "call": {
+                "variant_id": "sniffles2:7-117480100-117520000-DEL",
+                "start": 117480100,
+                "end": 117520000,
+                "overlap_percent": 99,
+            },
+            "depth": None,
+        },
+        {"role": "father", "sample": "FATHER1", "call": None, "depth": None},
+    ],
     "annotation_hash": "b" * 64,
 }
 

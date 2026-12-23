@@ -172,7 +172,7 @@ CoGA kan niet weten of een indicatie van de aanvraag ontbreekt, of een status vo
 Drift betekent dat het bewijs achter een classificatie veranderde sinds ze gemaakt werd. De controle vergelijkt met de huidige data en noemt telkens wat verschoof (hoofdstuk 10):
 
 - elke ACMG-classificatie van een small variant in de familie met bevroren bewijs (gerapporteerd of niet): de bevroren hash van de annotatieset, de ClinVar-classificatie per ALT in CoGA's release, de consequentie en LoF-oproep, de frequenties en in-silicoscores en, bij een missense-variant, de missense-Z van het gen en zijn bron (het genprofiel of de VCF);
-- elke CNV-classificatie van een SV of CNV: het bevroren bewijs (de genen, de pLI, de overerving, het type en de positie), tegenover de rij van dezelfde caller zoals die nu in de data staat.
+- elke CNV-classificatie van een SV of CNV: het bevroren bewijs (de genen, de pLI, de overerving, wat de ouders tonen, het type en de positie), tegenover de rij van dezelfde caller zoals die nu in de data staat.
 
 Een ontbrekende hash of onleesbaar bewijs telt als `unknown`; een gerapporteerde classificatie zonder bevroren bewijs, van een small variant of een SV, als `no_snapshot`. Beide tellen als drift.
 

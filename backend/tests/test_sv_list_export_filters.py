@@ -616,6 +616,9 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     async def nothing(*_args: Any, **_kwargs: Any) -> dict:
         return {}
 
+    async def no_rows(*_args: Any, **_kwargs: Any) -> list:
+        return []
+
     async def recurrent_keys(_session: Any, _context: Any, filters: StructuralVariantQueryFilters) -> frozenset[int]:
         # The SVs more other families carry than the search allows, read once per search.
         most = filters.max_other_families
@@ -633,6 +636,8 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
         return [], {}
 
     patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", fetch_rows)
+    # No parent has a call of an SV under another ID.
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", no_rows)
     patch_family_variant_name(monkeypatch, "_fetch_structural_variant_summary", summary)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", review_ids)
     patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", gene_filter)
@@ -704,6 +709,26 @@ def test_the_list_and_the_csv_say_which_sv_was_kept_as_a_known_cnv(search, route
     rows = list(csv.DictReader(io.StringIO(routes.get(_EXPORT, params=query).text)))
     assert [(row["Start"], row["Known CNV regions"]) for row in rows if row["Kept as known CNV"] == "yes"] == [
         ("30000", "REGION (66%)")
+    ]
+
+
+def test_the_csv_says_what_the_parents_show_of_an_sv(search, routes: TestClient) -> None:
+    rows = csv.DictReader(io.StringIO(routes.get(_EXPORT, params=[("chr", "1")]).text))
+    shown = {row["Start"]: (row["Inheritance"], row["Parents"]) for row in rows}
+
+    assert shown["10000"] == (
+        "maternal",
+        "mother MOTHER: 1:10000-15000 (100% overlap); father FATHER: no matching call",
+    )
+    # NeedlR states the parents' calls with the SV; no child carries the father's own.
+    assert shown["1000"] == ("maternal", "")
+    assert shown["150000"] == ("", "")
+    listed = routes.get(_LIST, params=[("chr", "2")]).json()["variants"]
+    [insertion] = csv.DictReader(io.StringIO(routes.get(_EXPORT, params=[("chr", "2")]).text))
+    assert insertion["Parents"] == "No matching call in the parents. This does not show it is de novo."
+    assert [(parent["role"], parent["call"], parent["depth"]) for parent in listed[0]["sv_parents"]] == [
+        ("mother", None, None),
+        ("father", None, None),
     ]
 
 

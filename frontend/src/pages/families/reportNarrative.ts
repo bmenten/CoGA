@@ -8,6 +8,7 @@ import { formatCnvPoints } from '../../lib/cnvAcmg/format';
 import { formatLocus, formatPredictionScore } from './smallVariantResultUtils';
 import type { FamilyMember, SmallVariant } from './smallVariantTypes';
 import { normalizeReviewClassification } from './smallVariantTags';
+import { svParentsText, svWithParents } from './structuralVariantParents';
 import type { StructuralVariant } from './structuralVariantSearch';
 import { memberLabel } from '../../lib/familyMembers';
 import { joinWithAnd } from '../../lib/format';
@@ -340,11 +341,13 @@ const STRUCTURAL_INHERITANCE_PHRASES: Partial<Record<string, string>> = {
   inherited: 'carried by both parents',
 };
 
+/** The SV's inheritance in a sentence; without one, what the parents show of it, where their own
+ * calls are read (`svParentsText`). */
 export const buildStructuralSegregationSentence = (variant: StructuralVariant): string | null => {
   const phrases = (variant.annotation_extra?.inheritance ?? '')
     .split(',')
     .map((value) => STRUCTURAL_INHERITANCE_PHRASES[value.trim()])
     .filter((phrase): phrase is string => Boolean(phrase));
-  if (!phrases.length) return null;
+  if (!phrases.length) return svParentsText(svWithParents(variant));
   return `The parents' calls show it as ${joinWithAnd(phrases)}.`;
 };

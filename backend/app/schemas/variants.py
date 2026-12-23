@@ -19,6 +19,7 @@ from .reviews import (
     SmallVariantCompoundHetReviewOut,
     SmallVariantReviewOut,
 )
+from .sv_parents import SvParentOut
 
 
 class ClinvarCogaOut(BaseModel):
@@ -458,6 +459,10 @@ class VariantOut(ApiDocumentModel):
     # Structural variants only: how many other families in CoGA carry the SV, served with the
     # family's SV list and its export, not its genome track. None for a small variant.
     sv_recurrence: Optional[SvRecurrenceOut] = None
+    # Structural variants of a caller whose own calls in the parents are read, the mother first
+    # (`structural_variant_inheritance.structural_parents`). Empty for any other SV, one no child
+    # with a parent in the family carries, a small variant, and on a track.
+    sv_parents: List[SvParentOut] = Field(default_factory=list)
 
 
 class CompoundHetPairOut(BaseModel):

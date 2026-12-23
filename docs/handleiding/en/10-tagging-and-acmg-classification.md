@@ -276,7 +276,7 @@ Every change to a review, of a small variant, an SV or a CNV, writes a before-an
 
 **The evidence snapshot of a CNV.** An SV has no annotation-set hash in ClickHouse. When a CNV classification is saved, CoGA therefore freezes in `cnv_evidence_snapshot` (on `structural_variant_reviews`):
 
-- the values the CNV evaluator reads: the type, the overlapping genes and their number, the pLI and the inheritance from the parents' calls;
+- the values the CNV evaluator reads: the type, the overlapping genes and their number, the pLI and the inheritance from the parents' calls, with what each parent shows (their own call or their depth, chapter 8);
 - the event itself: the caller, the chromosome, the start, the end, the length and the breakpoint partner;
 - a hash of the SV's full annotation, and the time;
 - the versions the evidence comes from: that of the SV callset in the annotation manifest of the analysis whose call it is, the reference assembly and the gene loci.
@@ -289,7 +289,7 @@ The evaluator does not read clinical CNVs, dosage scores or DGV; the analyst sco
 - If several callers then call the SV, it cannot be told on which row the classification was made. The server then refuses (`422`) instead of freezing another caller's evidence. (On this route `409` already means that someone else saved the review in the meantime.)
 - A caller that does not call the SV gives `404`.
 
-The snapshot names the caller it comes from (`evidence.source`) and holds that caller's genes, pLI and inheritance; the drift check compares it with that caller's row.
+The snapshot names the caller it comes from (`evidence.source`) and holds that caller's genes, pLI, inheritance and what the parents show; the drift check compares it with that caller's row.
 
 **Where in the code:** `build_evidence_snapshot` in `backend/app/services/small_variant_review_acmg.py`; `build_structural_evidence_snapshot` and `fetch_structural_variant_records` in `backend/app/services/structural_variant_evidence.py`, the frozen row in `_classified_row` (`structural_variant_review_pg.py`); the audit trail in `backend/app/services/clinical_audit_service.py` (`record_review_changes` for small variants, `record_structural_review_changes` for SVs and CNVs, `record_compound_het_pair_changes` for a pair).
 
@@ -325,7 +325,7 @@ For a small variant, `drifted` also says what shifted (`changed`):
 
 For an SV or CNV, the check compares the snapshot with the row of the caller from which it was frozen (`evidence.source`): the evidence as a whole, by its hash. Another caller's call is different evidence, not a change to this evidence.
 
-- `drifted` also says what shifted (`changed`): the genes, the pLI, the inheritance, the type, the position or the remaining annotation, with the value before and after.
+- `drifted` also says what shifted (`changed`): the genes, the pLI, the inheritance, what the parents show, the type, the position or the remaining annotation, with the value before and after.
 - `variant_missing` means that that caller's call is no longer in the data, even if another caller still calls the SV. The drift banner and the signed version name that caller (*its needlr call is no longer present*).
 - Frozen evidence that names no caller counts as `unknown`.
 

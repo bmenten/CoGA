@@ -128,6 +128,13 @@ A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its s
   its inheritance, read from the parents' calls (`services/structural_variant_inheritance.py`), so
   the snapshot is read with the SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
   analyst scores those criteria by hand;
+- what each parent shows of the SV (`parents`), for the callers that call each sample apart
+  (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre, a manual file): the parent's sample and role;
+  their own call of the same SV by that caller, with its ID and place and how much it overlaps;
+  where no parent has one, their depth over a loss or gain on chromosomes 1 to 22 as the median log2
+  ratio of that caller's bins and their number, or not measured
+  (`services/sv_parent_evidence.py`). A missing call shows nothing, so these SVs are never de novo.
+  Empty for NeedlR, whose rows hold the parents' calls;
 - the event (caller, chromosome, start, end, length, breakend partner), a hash of its whole
   annotation record, and the time;
 - the versions the evidence comes from: those the manifest records for the SV callset
@@ -148,8 +155,8 @@ classification dialog sends the row's caller):
   be told, so it gets 422 rather than a snapshot of another caller's row;
 - a save naming a caller that does not call the SV gets 404.
 
-The snapshot names its caller (`evidence.source`) and holds that caller's genes, pLI and
-inheritance; the drift check compares it with that caller's row.
+The snapshot names its caller (`evidence.source`) and holds that caller's genes, pLI, inheritance
+and what the parents show; the drift check compares it with that caller's row.
 
 ### Clinical audit trail
 
@@ -494,8 +501,9 @@ variant's current annotation, read as a classification saved now would freeze it
 hash, with the SV as the SV page reads it now, in the row of the caller the snapshot names
 (`evidence.source`); another caller's call of the SV is other evidence, not a change to this one.
 
-- `drifted` names what moved in `changed` (`gene_symbols`, `pli`, `inheritance`, `sv_type`,
-  `locus`, or `annotations` for any other annotation), with the evidence from → to.
+- `drifted` names what moved in `changed` (`gene_symbols`, `pli`, `inheritance`, `parents`,
+  `sv_type`, `locus`, or `annotations` for any other annotation), with the evidence from → to. A
+  parent's calls or depth that a later import adds, moves or removes are a change under `parents`.
 - `variant_missing`: that caller's call is no longer in the data, even while another caller still
   calls the SV. The drift banner and the signed version name that caller (*its needlr call is no
   longer present*).

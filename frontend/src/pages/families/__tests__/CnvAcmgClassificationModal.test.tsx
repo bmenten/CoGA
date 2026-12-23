@@ -14,6 +14,7 @@ import type { StructuralVariant, StructuralVariantReviewSavePayload } from '../s
 import { MemoryRouter } from 'react-router';
 import { earlierClassification, earlierClassifications } from '../../../test/earlierClassifications';
 import { renderWithQueries } from '../../../test/renderWithQueries';
+import { svParentDepth, svParentOf } from '../../../test/svParents';
 import { review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 
 // The gene's conditions, which the dialog offers: none unless a test gives them.
@@ -335,6 +336,33 @@ describe('CnvAcmgClassificationModal', () => {
       expect(criterionBox(code)).not.toBeChecked();
       expect(within(criterionRow(code)).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
       expect(within(criterionRow(code)).getByPlaceholderText('Note')).toHaveValue('');
+    });
+  });
+
+  it('shows what the parents show beside section 5, and ticks nothing on it', () => {
+    renderWithQueries(
+      <CnvAcmgClassificationModal
+        variant={{
+          ...variant,
+          source: 'hificnv',
+          sv_parents: [
+            svParentOf('mother', { depth: svParentDepth(-0.6, 40) }),
+            svParentOf('father', { depth: svParentDepth(0.01, 40) }),
+          ],
+        }}
+        onClose={vi.fn()}
+        onSave={noop}
+      />,
+    );
+    expect(
+      screen.getByText(
+        'No matching call in the parents. This does not show it is de novo. ' +
+          'Depth in the parents (log2): mother −0.60 (40 bins), father +0.01 (40 bins).',
+      ),
+    ).toHaveClass('cnv-section-hint');
+    ['5A', '5B', '5C', '5D', '5E', '5F', '5G', '5H'].forEach((code) => {
+      expect(criterionBox(code)).not.toBeChecked();
+      expect(within(criterionRow(code)).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
     });
   });
 

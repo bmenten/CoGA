@@ -518,6 +518,9 @@ not saved. If you tick one, add what you found to its note:
 | 5A (0) | The SV is de novo by the parents' calls. Its points are those of the row of 4A to 4D that fits the phenotype, confirmed or assumed. |
 
 An inherited SV pre-selects nothing in section 5: its row depends on the carrier parent's phenotype.
+For an SV of a caller that calls each sample apart (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre or
+a manual file), the section shows the parent's own call, or that no parent has one and how deep each
+was read over it. A missing call does not show that the SV is de novo, so 5A is not marked.
 The pre-selected criteria start accepted. Untick any that do not fit.
 
 Each kind has its own pre-selection. Switching from loss to gain pre-selects the gain's own section-3

@@ -259,9 +259,13 @@ pull request updates this list only when it adds clinical behaviour that no area
   - Compound-heterozygote pairing with read-backed phasing and informative relatives; the SV
     second-hit index.
   - An SV's inheritance in a child (de novo, maternal, paternal, both parents) read from the
-    parents' NeedlR calls, a no-call with no supporting read as not found, never from NeedlR's
-    own label: the SV inheritance filter, ranking, report sentence and the CNV classification's
-    de novo suggestion read it.
+    parents' calls: the SV inheritance filter, ranking, report sentence and the CNV classification's
+    de novo suggestion read it. NeedlR's calls, a no-call with no supporting read as not found, never
+    NeedlR's own label. A parent's own HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre or manual
+    call of the same SV: maternal, paternal or inherited, never de novo. Measure how often a call of
+    an unrelated parent matches, per caller, and whether 80 % reciprocal overlap fits this use
+    (CLIN-89); without a call, what the parents' depth over the CNV, shown without a verdict, says
+    on CNVs of known inheritance. A son's SV on X and Y from the parent he has that chromosome from.
   - Expanded carrier screening keeps the genes in which both partners carry a variant and, on
     chrX outside the pseudo-autosomal regions, either partner's variant on its own (never a
     mitochondrial variant). Its preset reads rare high- or moderate-impact variants with the

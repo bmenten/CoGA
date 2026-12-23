@@ -239,7 +239,7 @@ def test_the_drift_of_an_analysis_checks_the_classifications_it_reads(monkeypatc
         seen.setdefault("left_out_sources", set()).add(frozenset(left_out_sources))
         return _record("NOW")
 
-    async def _structural(context, reviews):
+    async def _structural(session, context, reviews):
         seen["structural_scope"] = context.scope
         return {"checked": 0, "drifted_count": 0, "drifted": []}
 
@@ -574,7 +574,7 @@ def test_evaluate_classification_drift_names_the_moved_value(monkeypatch) -> Non
     async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
         return current_by_variant[variant_id]
 
-    async def _structural(context, reviews):
+    async def _structural(session, context, reviews):
         return {"checked": 0, "drifted_count": 0, "drifted": []}
 
     monkeypatch.setattr(cds, "build_family_metadata_context", _context)
@@ -963,7 +963,7 @@ def test_evaluate_classification_drift_reads_the_genes_missense_z_in_one_query(m
     async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
         return current_by_variant[variant_id]
 
-    async def _structural(context, reviews):
+    async def _structural(session, context, reviews):
         return {"checked": 0, "drifted_count": 0, "drifted": []}
 
     monkeypatch.setattr(cds, "build_family_metadata_context", _context)
@@ -1023,7 +1023,7 @@ def test_a_snapshot_that_is_not_a_json_object_reads_as_unknown_not_skipped(monke
     async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
         return current_by_variant[variant_id]
 
-    async def _structural(context, reviews):
+    async def _structural(session, context, reviews):
         return {"checked": 0, "drifted_count": 0, "drifted": []}
 
     monkeypatch.setattr(cds, "build_family_metadata_context", _context)

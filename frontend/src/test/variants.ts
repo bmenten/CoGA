@@ -100,6 +100,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   internal_cohort: null,
   priority: null,
   sv_second_hit: null,
+  sv_parents: [],
   sv_recurrence: null,
   earlier_classifications: null,
 };

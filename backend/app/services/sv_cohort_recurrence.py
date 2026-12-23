@@ -21,10 +21,12 @@ Every caller counts, whatever its technology, and every patient family on the as
 project, the user's or not, a family stored under two projects once: only the counts are
 shown, never which families (the owner's decisions of 2026-12-01). By the same rule a family's SV
 finds the reviews of it in the families the reader may open, which are named
-(``earlier_sv_classifications``, ``reviewed_structural_variants``). A family carries the SV when
-a sample of theirs has an alt call of it; the family searched counts nothing, and neither does
-an embryo (``uncounted_carrier``, the owner's decision of 2026-12-21): an embryo's aneuploidy or
-large CNV says nothing about an SV being common, and PGT families' embryos would otherwise hide
+(``earlier_sv_classifications``, ``reviewed_structural_variants``), an SV the family had before an
+import the call that replaced it (``same_structural_variants_now``), and a child's SV its parents'
+own calls of it (``parents_structural_variant_calls``). A family carries the SV when a sample of
+theirs has an alt call of it; the family searched counts nothing, and neither does an embryo
+(``uncounted_carrier``, the owner's decision of 2026-12-21): an embryo's aneuploidy or large CNV
+says nothing about an SV being common, and PGT families' embryos would otherwise hide
 a proband's matching call from a list that leaves out SVs many families carry. Nor does any sample
 of a control, an EQA or a training family (``family_purpose``).
 
@@ -55,7 +57,8 @@ from .sv_gene_index_service import SAME_SV_MAX_DISTANCE
 # Two spans are one SV when their overlap is at least 4/5 of the longer span.
 RECIPROCAL_OVERLAP = (4, 5)
 # The kinds a breakpoint places; every other kind is matched on its span.
-_POINT_KINDS = ("BND", "INS")
+INSERTION_KIND = "INS"
+_POINT_KINDS = ("BND", INSERTION_KIND)
 # The widths a span's bin can take: the powers of two up to the longest span a UInt32 holds.
 _SPAN_WIDTHS = [1 << power for power in range(32)]
 # The columns of ``SV/cohort_sites``, in the order ``cohort_site_rows`` selects them.
@@ -73,6 +76,16 @@ COHORT_SITE_COLUMNS = (
     "mate_pos",
     "carriers",
 )
+
+
+def other_sv_length(one: int | None, other: int | None) -> bool:
+    """Whether two lengths, without their signs, are of another event: one is not known, or the
+    shorter is less than 80 % of the longer, as two spans that are the same SV overlap
+    (``RECIPROCAL_OVERLAP``). Two runs of a caller state an insertion's length a few bases apart."""
+    if one is None or other is None:
+        return one != other
+    numerator, denominator = RECIPROCAL_OVERLAP
+    return min(one, other) * denominator < max(one, other) * numerator
 
 
 def uncounted_carrier(family_guid: str, sample: str) -> str:
@@ -236,36 +249,37 @@ def _matches(
 ) -> str:
     """The pairs of an SV of the family that ``family_rows`` keeps (clauses on the entries rows
     ``e``, binding ``family_guid``) and another call of it, among the ``cohort_sites`` rows the
-    clause ``others`` keeps, alias ``p``: the family's SV (``key``, ``variant_id``), the other's
-    ``family``, ``other_key`` and place, and the samples of theirs that carry it and count
-    (``carriers``, none that ``uncounted`` names). A query reads only the columns it names. A
-    family none of whose carriers count does not carry it. The family's rows are read from
-    ``tables`` (``entries`` and ``details``), the stored ones unless the caller names others."""
+    clause ``others`` keeps, alias ``p``: the family's SV (``key``, ``variant_id``, ``source``), the
+    other's ``family``, ``other_key``, ``other_source`` and place, and the samples of theirs that
+    carry it and count (``carriers``, none that ``uncounted`` names). A query reads only the columns
+    it names. A family none of whose carriers count does not carry it. The family's rows are read
+    from ``tables`` (``entries`` and ``details``), the stored ones unless the caller names others."""
     _bind_rule(params)
     params["sv_recurrence_uncounted"] = sorted(uncounted)
     sites = _structural_table_name(assembly_name, "cohort_sites")
     targets = f"""
-        SELECT key, variant_id, sv_chrom, sv_kind, sv_first, sv_last, mate_chrom, mate_pos,
+        SELECT key, variant_id, source, sv_chrom, sv_kind, sv_first, sv_last, mate_chrom, mate_pos,
                bin_key.1 AS sv_width, bin_key.2 AS sv_bin
         FROM (
-            SELECT e.key AS key, e.variantId AS variant_id, {_sv_columns("e")}, {_MATE}, {_WIDTH} AS own_width
+            SELECT e.key AS key, e.variantId AS variant_id, e.source AS source, {_sv_columns("e")}, {_MATE},
+                   {_WIDTH} AS own_width
             {_family_svs(tables or _stored_tables(assembly_name), family_rows)}
             LIMIT 1 BY e.key
         )
         ARRAY JOIN {_BIN_KEYS} AS bin_key
     """
     others = f"""
-        SELECT chrom, kind, width, bin, first_pos, last_pos, family_guid, key, mate_chrom, mate_pos,
-               {_COUNTED} AS counted
+        SELECT chrom, kind, width, bin, first_pos, last_pos, family_guid, source, key, mate_chrom,
+               mate_pos, {_COUNTED} AS counted
         FROM {sites}
         WHERE (chrom, kind, width, bin) IN (SELECT sv_chrom, sv_kind, sv_width, sv_bin FROM ({targets}))
           AND {others}
     """
     return f"""
         (
-            SELECT t.key AS key, t.variant_id AS variant_id, o.family_guid AS family, o.key AS other_key,
-                   o.kind AS kind, o.chrom AS chrom, o.first_pos AS first_pos, o.last_pos AS last_pos,
-                   o.counted AS carriers
+            SELECT t.key AS key, t.variant_id AS variant_id, t.source AS source,
+                   o.family_guid AS family, o.key AS other_key, o.source AS other_source, o.kind AS kind,
+                   o.chrom AS chrom, o.first_pos AS first_pos, o.last_pos AS last_pos, o.counted AS carriers
             FROM ({others}) AS o
             INNER JOIN ({targets}) AS t
               ON o.chrom = t.sv_chrom AND o.kind = t.sv_kind AND o.width = t.sv_width AND o.bin = t.sv_bin
@@ -370,4 +384,27 @@ def same_structural_variants_now(
             WHERE family_guid = %(family_guid)s
         ) AS now ON now.key = p.other_key
         WHERE now.variantId != p.variant_id
+    """
+
+
+def parents_structural_variant_calls(assembly_name: str, family_rows: Sequence[str], *, params: dict[str, Any]) -> str:
+    """A query of ``(key, variant_id, first, last, length, carriers)``: for each SV of the family
+    that ``family_rows`` keeps (clauses on the entries rows ``e``, binding ``family_guid``), each
+    call of another ID that the same caller made of it in the family, with its place, its stated
+    length without its sign, and the family's samples that carry it, embryos among them: a parent
+    whose caller placed the breakpoints a little differently is in a row of their own. No two analyses
+    of a family share a caller's source (``analysis_scope``), so each call is of the SV's analysis."""
+    matches = _matches(
+        assembly_name, family_rows, others="family_guid = %(family_guid)s", uncounted=(), params=params
+    )
+    return f"""
+        SELECT p.key, own.variantId, p.first_pos, p.last_pos, own.length, p.carriers
+        FROM {matches}
+        INNER JOIN (
+            SELECT key, any(variantId) AS variantId, any(abs(svLen)) AS length
+            FROM {_structural_table_name(assembly_name, "variants/details")}
+            WHERE family_guid = %(family_guid)s
+            GROUP BY key
+        ) AS own ON own.key = p.other_key
+        WHERE p.source = p.other_source AND p.other_key != p.key
     """

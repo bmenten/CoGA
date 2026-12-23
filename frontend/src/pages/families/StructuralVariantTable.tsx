@@ -26,6 +26,7 @@ import {
   type StructuralVariantGenotype,
 } from './structuralVariantSearch';
 import { SV_IGV_FLANK_BP, buildStructuralVariantNavigation } from './structuralVariantNavigation';
+import { svParentsText, svWithParents } from './structuralVariantParents';
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import VariantScoreCell from './VariantScoreCell';
 import { KEPT_KNOWN_CNV_HINT, SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
@@ -219,8 +220,14 @@ export default function StructuralVariantTable({
                   <td className="whitespace-nowrap">{variant.annotation_extra?.cytoband || '—'}</td>
                 )}
                 {visible.inheritance && (
-                  <td className="table-wrap-cell">
-                    {variant.annotation_extra?.inheritance || <span className="table-empty">—</span>}
+                  <td className="table-wrap-cell" title={svParentsText(svWithParents(variant)) ?? undefined}>
+                    {variant.annotation_extra?.inheritance || (
+                      <span className="table-empty">
+                        {variant.sv_parents.length && !variant.sv_parents.some((parent) => parent.call)
+                          ? 'no call in a parent'
+                          : '—'}
+                      </span>
+                    )}
                   </td>
                 )}
                 {visible.control_af && (

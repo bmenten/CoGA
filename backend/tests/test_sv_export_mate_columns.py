@@ -69,6 +69,7 @@ _COLUMNS = [
     "Cytoband",
     "ISCN",
     "Inheritance",
+    "Parents",
     "Control AF",
     "Population AF",
     "pLI",

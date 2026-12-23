@@ -19,6 +19,7 @@ import {
   SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION,
   SIGNED_STATEMENT,
 } from '../../../test/signedAnalysisFixture';
+import { svParentDepth, svParentOf } from '../../../test/svParents';
 import CLASS_SHOWN_E2E from './fixtures/signedClassShownE2e';
 import type {
   ClinvarCogaOut,
@@ -3310,6 +3311,7 @@ describe('FamilyReportPage', () => {
         gene_count: 0,
         pli: null,
         inheritance: null,
+        parents: [],
         annotation_hash: 'h',
       };
       mockSignedCase({
@@ -5908,7 +5910,7 @@ describe('FamilyReportPage', () => {
                       evidence_hash: 'h1',
                       versions: { clingen: '2026-06' },
                       evidence: {
-                        source: 'needlr',
+                        source: 'hificnv',
                         sv_type: 'DEL',
                         chrom: '2',
                         start: 1000,
@@ -5919,7 +5921,11 @@ describe('FamilyReportPage', () => {
                         gene_symbols: ['GENE_DEL'],
                         gene_count: 1,
                         pli: 0.99,
-                        inheritance: 'de_novo',
+                        inheritance: null,
+                        parents: [
+                          svParentOf('mother', { depth: svParentDepth(null, 0) }),
+                          svParentOf('father', { depth: svParentDepth(0.01, 58) }),
+                        ],
                         annotation_hash: 'ah1',
                       },
                     },
@@ -6014,7 +6020,10 @@ describe('FamilyReportPage', () => {
 
       const sv = (await screen.findByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' })).closest('article')!;
       expect(sv).toHaveTextContent('clingen 2026-06');
-      expect(sv).toHaveTextContent('DEL 2:1,000-50,000; 49,000 bp; caller needlr; 1 gene (GENE_DEL); pLI 0.99; inheritance de_novo');
+      expect(sv).toHaveTextContent('DEL 2:1,000-50,000; 49,000 bp; caller hificnv; 1 gene (GENE_DEL); pLI 0.99.');
+      expect(sv).toHaveTextContent(
+        'No matching call in the parents. This does not show it is de novo. Depth in the parents (log2): mother not measured, father +0.01 (58 bins).',
+      );
 
       const otherReviews = screen.getByRole('region', { name: 'Other reviewed repeat and Paraphase findings' });
       expect(otherReviews).toHaveTextContent('CYP21A2 (Paraphase region) — Benign · tags: reviewed · note: Not clinically significant. (analyst1, 2026-06-24 11:30 UTC)');

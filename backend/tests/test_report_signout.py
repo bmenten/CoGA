@@ -3639,6 +3639,7 @@ _SV_EVIDENCE = {
         "gene_count": 2,
         "pli": 0.99,
         "inheritance": "de_novo",
+        "parents": [],
         "annotation_hash": "a" * 64,
     },
     "evidence_hash": "e" * 64,

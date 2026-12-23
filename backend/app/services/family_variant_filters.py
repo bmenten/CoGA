@@ -8,9 +8,9 @@ import re
 from typing import TYPE_CHECKING, List
 
 from .genotypes import HET, HOM_ALT, HOM_REF, GenotypeClass, classify_genotype
-from .structural_variant_inheritance import StructuralInheritance
 
 if TYPE_CHECKING:
+    from .structural_variant_inheritance import StructuralInheritanceFilter
     from .variant_list_sort import ListSort, SmallVariantSortColumn, StructuralVariantSortColumn
 
 
@@ -81,8 +81,9 @@ class StructuralVariantQueryFilters:
     panel_id: str | None = None
     # Only the SVs over an exon of a protein-coding gene (``sv_gene_location.kept_over_exons``).
     exonic_only: bool = False
-    # The SV's inheritance in a child, read from the parents' calls (structural_variant_inheritance).
-    inheritance: StructuralInheritance | None = None
+    # The SV's inheritance in a child, or that no parent is shown to have passed it on, read from the
+    # parents' calls (``structural_variant_inheritance.inheritance_filter_keeps``).
+    inheritance: StructuralInheritanceFilter | None = None
     phenotype: str | None = None
     hpo: str | None = None
     moi: str | None = None

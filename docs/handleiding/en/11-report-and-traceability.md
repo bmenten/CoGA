@@ -172,7 +172,7 @@ CoGA cannot know whether an indication of the request is missing, or whether a s
 Drift means that the evidence behind a classification changed since it was made. The check compares with the current data and names, each time, what shifted (chapter 10):
 
 - every ACMG classification of a small variant in the family with frozen evidence (reported or not): the frozen hash of the annotation set, the ClinVar classification per ALT in CoGA's release, the consequence and LoF call, the frequencies and in-silico scores and, for a missense variant, the gene's missense Z and its source (the gene profile or the VCF);
-- every CNV classification of an SV or CNV: the frozen evidence (the genes, the pLI, the inheritance, the type and the position), against the row of the same caller as it now stands in the data.
+- every CNV classification of an SV or CNV: the frozen evidence (the genes, the pLI, the inheritance, what the parents show, the type and the position), against the row of the same caller as it now stands in the data.
 
 A missing hash or unreadable evidence counts as `unknown`; a reported classification without frozen evidence, of a small variant or an SV, as `no_snapshot`. Both count as drift.
 

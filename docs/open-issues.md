@@ -50,6 +50,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
 | CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
+| CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -74,8 +75,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
   CLIN-17, CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
 
@@ -175,6 +176,18 @@ What the pedigree does not record, no rule reads:
 
 - A carrier daughter of the couple recorded with the father alone: the X from her mother is grey, and an embryo with the mother's other X can be called clear although she has the disease on it. Record both parents.
 - Related parents who are not recorded as related, and a full sibling of the embryos linked as **Related to** a parent instead of as their child. The Sample QC compares the genotypes with the pedigree and flags most of these. Two parents with one identical homolog at the ROI are a sign of their own: whether it tells related parents from unrelated ones needs real data.
+
+### CLIN-89 · An SV's inheritance from a parent's own call
+
+HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file call each sample apart. CoGA shows a child's SV as maternal, paternal or inherited when a parent has a call of the same type by the same caller with at least 80 % reciprocal overlap (an insertion or breakend: 1 kb apart, an insertion of a similar length), and never as de novo (REQ-DIAG-001).
+
+- **The risk.** Another CNV or an artefact in a parent that matches a child's de novo CNV makes it read as inherited. Segmental duplications, centromere edges and common CNVs are where to look.
+- **False matches.** Measure, per caller, how often a child's call matches a call of a parent of another family. The matches of true parents beyond that share are the inherited ones. A parent's call counts whatever its FILTER says: count apart the matches with a call its caller flagged.
+- **The 80 % rule for this use.** It was set for counting other families (*In CoGA*). Compare what 50 %, 70 % and 80 % give on trios whose inheritance is known: a lower cut finds more inherited CNVs whose breakpoints a caller placed elsewhere, and more false matches. A pair of insertions is held to 80 % of the longer length.
+- **The parents' depth.** CoGA shows the median log2 ratio of the caller's bins without a verdict, and *not measured* where they cover less than half of the CNV. Check on known inherited and de novo CNVs, by size, what a reader makes of the number, and whether half is the right cut.
+- **The second-hit badge.** It finds a relative's own call of an SV by a wider rule (the same type, of any caller, overlapping it at all or at most 1 kb away, [snv-sv-compound-het.md](snv-sv-compound-het.md)), so a small variant's badge can read an SV as *in trans* by a parent whose call the SV list does not match. Decide whether both read one rule.
+- **The files.** A parent without a VCF or bins of the same caller always reads as *No matching call* and *not measured*. Check with the pipeline that each application's packages hold them: HiFiCNV's VCF and depth, WisecondorX's and QDNAseq's bins and segments, for the parents as for the child.
+- Done when: QA and the lab director record the false-match rate and the overlap that holds, and TF-10 §8 names both.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 
