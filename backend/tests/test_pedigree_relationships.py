@@ -268,8 +268,8 @@ def test_what_holds_between_two_people_holds_for_every_pair_of_their_samples() -
     assert expected[("MOTHER", "MOTHER2")] == "same-individual"
 
 
-def test_two_samples_of_one_child_that_each_record_a_parent_without_a_role_keep_both_parents() -> None:
-    parents = {"CHILD": {"parent": "PARENT1"}, "CHILD2": {"parent": "PARENT2"}}
+def test_two_samples_of_one_child_that_each_record_one_parent_keep_both_parents() -> None:
+    parents = {"CHILD": {"father": "PARENT1"}, "CHILD2": {"mother": "PARENT2"}}
     pedigree = pedigree_relationships(parents, [], [("CHILD", "CHILD2")])
 
     for child in ("CHILD", "CHILD2"):

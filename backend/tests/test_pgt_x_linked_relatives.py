@@ -56,15 +56,13 @@ def _indication(
     near: Mapping[str, tuple[str, ...]] = {},
     no_markers: Collection[str] = (),
     unsexed: Collection[str] = (),
-    linked_as_parent: Collection[str] = (),
     roi: tuple[int, int] = ROI,
 ) -> PgtIndicationOut:
     """The indication of the ``couple``, its son, its embryos and these ``relatives``, of whom the
     ``unread`` are not in the phased file. ``clear``: recorded as not a carrier; ``near``: the homologs a
     member's genotypes show up to 250 kb from the ``roi``, in place of its own; ``no_markers``: who has no
     genotype up to 1.05 Mb from it, though their blocks reach over it; ``unsexed``: whose sex is not recorded,
-    and whose role is a relative's, as of a member added in the Members table; ``linked_as_parent``: whose
-    links to their children say neither father nor mother."""
+    and whose role is a relative's, as of a member added in the Members table."""
     homologs = {**couple, **relatives}
     children = {name: COUPLE for name in homologs if name == "SON" or name in EMBRYOS}
     recorded = {child: both for child, both in {**children, **parents}.items() if child in homologs}
@@ -73,7 +71,7 @@ def _indication(
         [
             {
                 "relationship_type": "parent_child", "sample_id_a": parent, "sample_id_b": child,
-                "role_a": "parent" if parent in linked_as_parent else role,
+                "role_a": role,
             }
             for child, both in recorded.items()
             for parent, role in zip(both, ("father", "mother"))
@@ -447,11 +445,7 @@ def test_the_mother_s_sister_with_the_disease_and_her_other_x_alone_has_it_there
     assert _calls(indication) == expected
 
 
-@pytest.mark.parametrize(
-    ("unsexed", "linked_as_parent"),
-    [((), ()), (NO_PARENT, ()), (NO_PARENT, ("OTHER_WOMAN",))],
-    ids=["", "no parent's sex recorded", "nor what her other mother is"],
-)
+@pytest.mark.parametrize("unsexed", [(), NO_PARENT], ids=["", "no parent's sex recorded"])
 @pytest.mark.parametrize("status", ["affected", "carrier"])
 @pytest.mark.parametrize(
     ("relatives", "parents"),
@@ -471,30 +465,24 @@ def test_the_mother_s_sister_with_the_disease_and_her_other_x_alone_has_it_there
     ],
 )
 def test_the_mother_s_sister_without_the_son_s_x_has_the_one_of_their_father_s(
-    monkeypatch, status, relatives, parents, unsexed, linked_as_parent
+    monkeypatch, status, relatives, parents, unsexed
 ) -> None:
     # He was not read. Their mother has the son's X, so the mother's other one is his.
     indication = _indication(
         monkeypatch, relatives, parents, **_with_the_disease("SISTER", status), unaffected=["FATHER"],
         unread=[name for name in relatives if name in ("GRANDFATHER", "OTHER_WOMAN")], unsexed=unsexed,
-        linked_as_parent=linked_as_parent,
     )
     assert _calls(indication) == OTHER_X_WITHHELD
 
 
 @pytest.mark.parametrize("unaffected", ["EX", "GRANDFATHER"], ids=["her own father unaffected", "the mother's father unaffected"])
-@pytest.mark.parametrize(
-    ("unsexed", "linked_as_parent"),
-    [((), ()), (NO_PARENT, ()), (NO_PARENT, ("EX",))],
-    ids=["", "no parent's sex recorded", "nor what her other parent is"],
-)
+@pytest.mark.parametrize("unsexed", [(), NO_PARENT], ids=["", "no parent's sex recorded"])
 def test_another_man_s_status_does_not_clear_the_x_the_mother_s_half_sister_has_from_their_mother(
-    monkeypatch, unaffected, unsexed, linked_as_parent
+    monkeypatch, unaffected, unsexed
 ) -> None:
     indication = _indication(
         monkeypatch, {**M0_FROM_HER_MOTHER, "EX": ("E0",), "SISTER": ("E0", "M0")}, {**HER_PARENTS, "SISTER": ("EX", "GRANDMOTHER")},
         affected=["SON"], carriers=["SISTER"], unaffected=["FATHER", unaffected], unread=["EX"], unsexed=unsexed,
-        linked_as_parent=linked_as_parent,
     )
     assert _calls(indication) == OTHER_X_WITHHELD
 
@@ -556,81 +544,6 @@ def test_the_sisters_father_does_not_clear_the_x_that_is_their_mother_s(monkeypa
         monkeypatch, {**M0_FROM_HER_MOTHER, **relatives, "SISTER": sister, "COUSIN": ("F1", sister[0])},
         {**HER_PARENTS, **parents, "SISTER": her_parents},
         affected=["SON"], carriers=["SISTER"], unaffected=["FATHER", "GRANDFATHER"], unread=unread,
-    )
-    assert _calls(indication) == OTHER_X_WITHHELD
-
-
-def test_a_sister_s_own_father_does_not_clear_an_x_that_may_be_the_mother_s_mother_s(monkeypatch) -> None:
-    # Nothing tells which of the mother's parents is her father: the one with the son's X may be.
-    relatives, parents = JOINED_BY_A_COUSIN
-    indication = _indication(
-        monkeypatch, {**M0_FROM_HER_MOTHER, **relatives, "EX": ("E0",), "SISTER": ("E0", "M0"), "COUSIN": ("F1", "E0")},
-        {**HER_PARENTS, **parents, "SISTER": ("EX", "GRANDMOTHER")},
-        affected=["SON"], carriers=["SISTER"], unaffected=["FATHER", "EX"], unread=["EX"],
-        unsexed=["GRANDFATHER", "GRANDMOTHER"], linked_as_parent=["EX", "GRANDFATHER", "GRANDMOTHER"],
-    )
-    assert _calls(indication) == OTHER_X_WITHHELD
-
-
-@pytest.mark.parametrize(
-    "parents",
-    [
-        {"MOTHER": ("GRANDMOTHER", None), "SISTER": ("GRANDFATHER", "GRANDMOTHER")},
-        {"SISTER": ("GRANDFATHER", "GRANDMOTHER"), "MOTHER": ("GRANDMOTHER", None)},
-        {"MOTHER": (None, "GRANDMOTHER"), "SISTER": ("GRANDMOTHER", None)},
-    ],
-    ids=["the mother's father and the sister's mother", "the same, the sister's links first", "the other way round"],
-)
-@pytest.mark.parametrize("status", ["affected", "carrier"])
-def test_one_linked_as_a_father_and_as_a_mother_is_taken_for_neither(monkeypatch, parents, status) -> None:
-    # Their sex is not recorded and they have the son's X: the sister's X may be the mother's other one.
-    indication = _indication(
-        monkeypatch, {**M0_FROM_HER_FATHER, "SISTER": ("M0", "N0")}, parents, **_with_the_disease("SISTER", status),
-        unaffected=["FATHER"], unread=["GRANDFATHER"], unsexed=["GRANDMOTHER"],
-    )
-    assert _calls(indication) == OTHER_X_WITHHELD
-
-
-@pytest.mark.parametrize("status", ["affected", "carrier"])
-def test_a_half_sister_s_mother_linked_as_a_father_too_may_still_be_another_woman(monkeypatch, status) -> None:
-    # Their father was not read. His one X is the mother's other one, and each daughter of his has it.
-    indication = _indication(
-        monkeypatch, {**M0_FROM_HER_FATHER, "OTHER_WOMAN": ("W0", "W1"), "SISTER": ("M0", "W0"), "NIECE": ("W1", "N1")},
-        {**HER_PARENTS, "SISTER": ("GRANDFATHER", "OTHER_WOMAN"), "NIECE": ("OTHER_WOMAN", None)},
-        **_with_the_disease("SISTER", status), unaffected=["FATHER"],
-        unread=["GRANDFATHER", "OTHER_WOMAN", "NIECE"], unsexed=["OTHER_WOMAN"],
-    )
-    assert _calls(indication) == OTHER_X_WITHHELD
-
-
-def test_no_father_clears_an_x_beside_a_parent_linked_as_a_father_and_as_a_mother(monkeypatch) -> None:
-    # The mother's father is unaffected and was not read; her other parent is seen to have the X.
-    relatives, parents = JOINED_BY_A_COUSIN
-    indication = _indication(
-        monkeypatch, {**M0_FROM_HER_MOTHER, **relatives, "SISTER": ("E0", "M0"), "COUSIN": ("F1", "E0"), "NIECE": ("N0", "W0")},
-        {**HER_PARENTS, **parents, "SISTER": (None, "GRANDMOTHER"), "NIECE": ("GRANDMOTHER", None)},
-        affected=["SON"], carriers=["SISTER"], unaffected=["FATHER", "GRANDFATHER"],
-        unread=["GRANDFATHER", "NIECE"], unsexed=["GRANDMOTHER"],
-    )
-    assert _calls(indication) == OTHER_X_WITHHELD
-
-
-def test_a_woman_linked_as_a_parent_beside_the_sisters_mother_is_not_their_father(monkeypatch) -> None:
-    indication = _indication(
-        monkeypatch, {"GRANDMOTHER": ("M1", "N0"), "OTHER_WOMAN": ("W0", "W1"), "SISTER": ("M0", "N0")},
-        {"MOTHER": ("OTHER_WOMAN", "GRANDMOTHER"), "SISTER": ("OTHER_WOMAN", "GRANDMOTHER")},
-        affected=["SON"], carriers=["SISTER"], unaffected=["FATHER", "OTHER_WOMAN"], unread=["OTHER_WOMAN"],
-        linked_as_parent=["OTHER_WOMAN"],
-    )
-    assert _calls(indication) == OTHER_X_WITHHELD
-
-
-def test_a_man_linked_as_a_parent_beside_a_father_is_no_woman(monkeypatch) -> None:
-    indication = _indication(
-        monkeypatch, {**M0_FROM_HER_MOTHER, "BROTHER": ("M0",), "HUSBAND": ("H0",), "NIECE": ("H0", "M0")},
-        {**HER_PARENTS, "BROTHER": HER_PARENTS["MOTHER"], "NIECE": ("HUSBAND", "BROTHER")},
-        affected=["SON"], carriers=["BROTHER"], unaffected=["FATHER", "MOTHER"], unread=["HUSBAND", "NIECE"],
-        linked_as_parent=["BROTHER"],
     )
     assert _calls(indication) == OTHER_X_WITHHELD
 

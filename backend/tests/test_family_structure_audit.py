@@ -121,7 +121,7 @@ def test_the_audited_pedigree_holds_each_member_with_its_parents_and_the_active_
             "role_b": "relative",
             "metadata": {"relation": "cousin"},
         },
-        _parent("X1", "R1", "parent"),
+        _parent("X1", "R1", "mother"),
     ]
     members += [_member("R1", "relative", "female"), _member("X1", "relative", "und", active=False)]
 
@@ -139,10 +139,8 @@ def test_the_audited_pedigree_holds_each_member_with_its_parents_and_the_active_
         "active": True,
         "father": "F1",
         "mother": "M1",
-        "parents": [],
     }
-    # A parent recorded without a sex-specific role is an other parent.
-    assert (state["members"]["R1"]["father"], state["members"]["R1"]["parents"]) == (None, ["X1"])
+    assert (state["members"]["R1"]["father"], state["members"]["R1"]["mother"]) == (None, "X1")
     assert state["members"]["X1"]["active"] is False
     assert state["couples"] == [{"partners": ["F1", "M1"], "metadata": {}}]
     assert state["relatives"] == [{"member": "R1", "related_to": "M1", "metadata": {"relation": "cousin"}}]
@@ -302,21 +300,21 @@ def test_stored_link_metadata_and_links_to_no_member_are_read_as_the_pedigree_ho
         "metadata": {},
     }
     relationships[2] = {**relationships[2], "metadata": {"context": "consanguineous"}}
-    relationships += [_parent("F1", "GONE", "father"), _parent("X1", "R1", "parent"), relative_of_the_father]
+    relationships += [_parent("F1", "GONE", "father"), _parent("X1", "R1", "mother"), relative_of_the_father]
     before = audit.pedigree_state(members, relationships)
     assert before["couples"] == [{"partners": ["F1", "M1"], "metadata": {"context": "consanguineous"}}]
     assert sorted(before["members"]) == ["F1", "M1", "P1", "R1"]
 
     changed = [dict(link) for link in relationships]
     changed[2]["metadata"] = ["not an object"]
-    changed += [_parent("X2", "R1", "parent"), {**relative_of_the_father, "sample_id_a": "M1"}]
+    changed += [_parent("X2", "R1", "father"), {**relative_of_the_father, "sample_id_a": "M1"}]
     after = audit.pedigree_state(members, changed)
 
     assert after["couples"] == [{"partners": ["F1", "M1"], "metadata": {}}]
-    # Each change named once: the other parents listed, the couple, and the relative added
+    # Each change named once: the parent added, the couple, and the relative added
     # beside the one through the father, which did not change.
     assert audit.diff_pedigree(before, after)[0] == [
-        "R1: other parents X1 → X1, X2",
+        "R1: father none → X2",
         "couple F1 + M1 changed",
         "relative R1 (through M1) added",
     ]

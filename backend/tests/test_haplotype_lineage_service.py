@@ -205,50 +205,23 @@ def test_the_embryos_parents_are_each_sample_of_theirs_and_no_grandparent():
 
 
 def test_a_parent_is_the_father_or_the_mother_a_link_names_whatever_their_own_role():
-    members = [_member(name, "relative") for name in ("GF", "GF2", "GM", "KIN", "EX", "AUNT")] + [_member("M", "mother")]
+    members = [_member(name, "relative") for name in ("GF", "GF2", "GM", "EX", "AUNT")] + [_member("M", "mother")]
     rels = [
-        _parent_child("GF", "M", "father"), _parent_child("GM", "M", "mother"), _parent_child("KIN", "GM", "parent"),
-        _parent_child("EX", "AUNT", "parent"), _parent_child("GM", "AUNT", "mother"),
+        _parent_child("GF", "M", "father"), _parent_child("GM", "M", "mother"),
+        _parent_child("EX", "AUNT", "father"), _parent_child("GM", "AUNT", "mother"),
         {"relationship_type": "same_individual", "sample_id_a": "GF2", "sample_id_b": "GF"},
     ]
     roles = {name: place["parent_role"] for name, place in member_places(build_pedigree(members, rels)).items()}
-    # A link that says "parent" alone tells which of the two beside another parent's that does.
-    assert roles == {
-        "GF": "father", "GF2": "father", "GM": "mother", "EX": "father", "KIN": None, "AUNT": None, "M": None,
-    }
+    assert roles == {"GF": "father", "GF2": "father", "GM": "mother", "EX": "father", "AUNT": None, "M": None}
 
 
-def test_no_parent_is_told_as_the_father_or_the_mother_against_the_record():
-    # MUM2, a woman beside a mother, is no father, and GM, a woman too, is the mother her other link names her.
-    # Of three without a recorded sex the links differ, whichever comes first: BOTH is a father and a mother, TWO is
-    # beside a mother and beside a father, and THREE is a father, and beside another.
-    names = ("MUM", "DAD", "BOTH", "TWO", "THREE", *(f"CHILD{n}" for n in range(8)))
-    members = [*(_member(name, "relative") for name in names)]
-    members += [{**_member(name, "relative"), "sex": "female"} for name in ("MUM2", "GM")]
-    links = [
-        ("MUM2", "CHILD0", "parent"), ("MUM", "CHILD0", "mother"), ("GM", "CHILD1", "parent"), ("MUM", "CHILD1", "mother"),
-        ("GM", "CHILD2", "mother"), ("BOTH", "CHILD2", "father"), ("BOTH", "CHILD3", "mother"),
-        ("TWO", "CHILD4", "parent"), ("MUM", "CHILD4", "mother"), ("TWO", "CHILD5", "parent"), ("DAD", "CHILD5", "father"),
-        ("THREE", "CHILD6", "father"), ("THREE", "CHILD7", "parent"), ("DAD", "CHILD7", "father"),
-    ]
-    for ordered in (links, links[::-1]):
-        pedigree = build_pedigree(members, [_parent_child(*link) for link in ordered])
-        roles = {name: place["parent_role"] for name, place in member_places(pedigree).items() if place["parent_role"]}
-        assert roles == {"MUM": "mother", "DAD": "father", "GM": "mother"}
-
-
-@pytest.mark.parametrize(
-    "links",
-    [
-        pytest.param([("M", "E1", "mother"), ("X", "E1", "parent")], id="a link that names no father"),
-        pytest.param([("M", "E1", "mother"), ("X", "E1", "father"), ("M", "E2", "mother"), ("Y", "E2", "father")], id="two men"),
-    ],
-)
-def test_whoever_else_the_embryos_are_recorded_under_is_their_other_parent(links):
+def test_two_men_the_embryos_are_recorded_under_are_each_their_father():
     members = [_member("M", "mother"), _member("X", "father"), _member("Y", "father"), _member("E1", "embryo"), _member("E2", "embryo")]
-    others = {parent: "paternal" for parent, _child, role in links if role != "mother"}
-    rels = [_parent_child(*link) for link in links]
-    assert _parent_sides(members, rels) == {"M": "maternal", **others}
+    rels = [
+        _parent_child("M", "E1", "mother"), _parent_child("X", "E1", "father"),
+        _parent_child("M", "E2", "mother"), _parent_child("Y", "E2", "father"),
+    ]
+    assert _parent_sides(members, rels) == {"M": "maternal", "X": "paternal", "Y": "paternal"}
     # Their children may have a homolog of his.
     assert _mothers_family(members, rels) == {"M"}
 

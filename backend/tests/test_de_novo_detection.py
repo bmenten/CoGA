@@ -219,14 +219,6 @@ def test_t2t_reads_a_son_s_x_by_its_own_pars() -> None:
     assert not _is_de_novo(in_par1, assembly="T2T-CHM13v2.0")
 
 
-def test_without_the_transmitting_parent_named_a_sons_x_is_not_assessed() -> None:
-    # Two parents linked without a father or mother role: who passes him his X is not known,
-    # so de novo is not assessed, even with both parents reference.
-    both_ref = _record("chrX", X_NON_PAR, _call("SON", "1"), _call("MOTHER", "0/0"), _call("FATHER", "0"))
-    generic = {"SON": {"MOTHER": "parent", "FATHER": "parent"}}
-    assert not _is_de_novo(both_ref, parents=generic)
-
-
 def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:
     # The modes a variant fits come from the SQL the inheritance filter applies (its
     # segregation flags): the hemizygous son's call reads as one copy there, on chrX outside

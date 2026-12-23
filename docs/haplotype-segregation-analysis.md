@@ -464,9 +464,7 @@ both.
     His status settles nothing where the blocks show that the mother's other X is not his: he shows the disease
     haplotype himself, or their mother shows that X and not the disease haplotype. Which parent is the father
     and which the mother is told by the parent-child link, whatever role and sex the member is recorded with
-    (`haplotype_pedigree.Pedigree.parent_role`); a link that says `parent` alone names one without a recorded
-    sex as the other of the two than the child's other parent is, and links that differ tell neither: no
-    father's status then clears that X;
+    (`haplotype_pedigree.Pedigree.parent_role`);
   - a son of the mother's recorded as a carrier who shows her other X as having the disease on it, whatever is
     recorded of his father or of her being unaffected: where a man has one X, it is hers. Nor does her being
     unaffected settle it for any other man recorded as a carrier who has it, such as her brother. A carrier
@@ -512,9 +510,8 @@ both.
   which the tracks read it, and the PGT analysis on each member of an indication
   (`PgtMemberOut.parent_side`). Both name each member's recorded `parents`, and `HaplotypeSample.mothers_family`
   serves the tracks the mother's family (all from `haplotype_pedigree.member_places`, as the `open_sides` and
-  `parents_related` both name). Where the embryos name one parent by role, the other
-  parent they are recorded under, whose link says neither father nor mother, or two people, has the other
-  side: the blocks read them as a donor's, but the recorded statuses count.
+  `parents_related` both name). Where the embryos name one of the two and two people as the other, each of those
+  has that other side: the blocks read them as a donor's, but the recorded statuses count.
   `test_pgt_parent_status.py` and `test_pgt_x_linked_relatives.py` go from the genotypes to the calls; the
   parity cases hold each rule.
 - **A donor without the disease** — a donor is no member and has no status, so an X-linked recessive

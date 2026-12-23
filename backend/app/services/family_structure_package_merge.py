@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
@@ -55,12 +54,11 @@ def _link_payload(
         kind = link.get("relationship_type")
         metadata = dict_or_empty(link.get("metadata"))
         if kind == "parent_child":
-            role = link.get("role_a")
             parent_child.append(
                 FamilyStructureParentChildUpdate(
                     parent=str(link["sample_id_a"]),
                     child=str(link["sample_id_b"]),
-                    parent_role=role if role in ("father", "mother") else "parent",
+                    parent_role=link["role_a"],
                     metadata=metadata,
                 )
             )
@@ -155,18 +153,15 @@ def build_merged_package_pedigree_update(
     current = [link for link in current_relationships if not ends(link) & removed_keys]
     known = {_link_identity(link) for link in current}
     parent_roles_taken = {
-        (_sample_key(str(link["sample_id_b"])), link.get("role_a"))
+        (_sample_key(str(link["sample_id_b"])), link["role_a"])
         for link in current
-        if link.get("relationship_type") == "parent_child" and link.get("role_a") in ("father", "mother")
+        if link.get("relationship_type") == "parent_child"
     }
     parent_pairs = {
         (_sample_key(str(link["sample_id_a"])), _sample_key(str(link["sample_id_b"])))
         for link in current
         if link.get("relationship_type") == "parent_child"
     }
-    parent_counts: dict[str, int] = defaultdict(int)
-    for _parent_key, child_key in parent_pairs:
-        parent_counts[child_key] += 1
     new_links: list[Mapping[str, Any]] = []
     for link in relationships:
         identity = _link_identity(link)
@@ -175,15 +170,11 @@ def build_merged_package_pedigree_update(
         if link.get("relationship_type") == "parent_child":
             parent_key = _sample_key(str(link["sample_id_a"]))
             child_key = _sample_key(str(link["sample_id_b"]))
-            if (parent_key, child_key) in parent_pairs or parent_counts[child_key] >= 2:
+            parent_of = (child_key, link["role_a"])
+            if (parent_key, child_key) in parent_pairs or parent_of in parent_roles_taken:
                 continue
-            if link.get("role_a") in ("father", "mother"):
-                parent_of = (child_key, link.get("role_a"))
-                if parent_of in parent_roles_taken:
-                    continue
-                parent_roles_taken.add(parent_of)
+            parent_roles_taken.add(parent_of)
             parent_pairs.add((parent_key, child_key))
-            parent_counts[child_key] += 1
         known.add(identity)
         new_links.append(link)
     if not added and not removed and not updates and not new_links:

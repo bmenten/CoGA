@@ -792,8 +792,7 @@ def _mendelian_check(
     parents: dict[str, str],
     autosomal: dict[str, list[Genotype | None]],
 ) -> MendelianCheck | None:
-    # Robust to the pedigree's parent-side keys ("father"/"mother"/"parent"):
-    # use whichever stated parents actually have genotypes.
+    # The recorded parents who have genotypes.
     parent_ids = [pid for pid in dict.fromkeys(parents.values()) if pid in autosomal]
     if not parent_ids:
         return None

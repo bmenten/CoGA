@@ -346,7 +346,7 @@ def _validate_relationship_graph(
             if edge_key in parent_edges:
                 raise HTTPException(status_code=400, detail=f"Duplicate parent-child relationship for {sample_a} and {sample_b}")
             parent_edges.add(edge_key)
-            parent_role = str(relationship.get("role_a") or "parent")
+            parent_role = str(relationship["role_a"])
             _validate_parent_role(
                 parent=sample_a,
                 child=sample_b,
@@ -399,21 +399,32 @@ def _validate_relationship_graph(
         related_pairs=known_pairs | relative_edges,
     )
 
+    person = person_of(same_individual_edges)
+    _refuse_conflicting_parents(parents_by_child, target_members=target_members, person=person)
+    _refuse_parent_cycles(children_by_parent, target_members=target_members, person=person)
+
+
+def _refuse_conflicting_parents(
+    parents_by_child: Mapping[str, Sequence[Mapping[str, Any]]],
+    *,
+    target_members: Mapping[str, Mapping[str, Any]],
+    person: Mapping[str, str],
+) -> None:
+    """Refuse a child with two recorded fathers or mothers, and a person (``person``:
+    ``same_individual.person_of``) recorded as a father by one parent-child link and as a mother by
+    another, whether their sex is recorded or not: what reads the pedigree holds one parent per role,
+    and tells a parent's sex by it. Raises 400."""
+    held: dict[str, dict[str, str]] = defaultdict(dict)
     for child_key, parents in parents_by_child.items():
-        if len(parents) > 2:
-            child = target_members[child_key]["sample_id"]
-            raise HTTPException(status_code=400, detail=f"{child} cannot have more than two parents")
-        father_count = sum(1 for parent in parents if parent["role"] == "father")
-        mother_count = sum(1 for parent in parents if parent["role"] == "mother")
-        if father_count > 1 or mother_count > 1:
+        if len({parent["role"] for parent in parents}) < len(parents):
             child = target_members[child_key]["sample_id"]
             raise HTTPException(status_code=400, detail=f"{child} has duplicate father or mother relationships")
-
-    _refuse_parent_cycles(
-        children_by_parent,
-        target_members=target_members,
-        person=person_of(same_individual_edges),
-    )
+        for parent in parents:
+            key = str(parent["key"])
+            held[person.get(key, key)][parent["role"]] = str(target_members[key]["sample_id"])
+    for samples in (sorted(set(roles.values())) for roles in held.values() if len(roles) > 1):
+        who = f"{samples[0]} is" if len(samples) == 1 else f"{_named_samples(samples)} are one person,"
+        raise HTTPException(status_code=400, detail=f"{who} recorded as a father and as a mother")
 
 
 def _refuse_parent_cycles(
@@ -476,7 +487,7 @@ def _refuse_same_individual_conflicts(
     - a child whose two recorded parents are samples of one person;
     - another known sex, clinical status or carrier status (``same_individual.PERSON_FIELDS``);
     - a known sex that contradicts the father or mother role one of the samples holds for a child;
-    - another recorded father or mother, a person recorded as both, or more than two parents.
+    - another recorded father or mother.
 
     A parent is read as the person it is: the two mothers recorded for two samples of one child
     may be two samples of one mother. Raises 400."""
@@ -536,27 +547,16 @@ def _refuse_same_individual_conflicts(
                         ),
                     )
         recorded = [
-            (of(str(parent["key"])), str(parent.get("role") or "parent"))
+            (of(str(parent["key"])), str(parent["role"]))
             for key in group
             for parent in parents_by_child.get(key, ())
         ]
-        by_role = {role: {parent for parent, held in recorded if held == role} for role in ("father", "mother")}
-        for role, parents_in_role in by_role.items():
-            if len(parents_in_role) > 1:
+        for role in ("father", "mother"):
+            if len({parent for parent, held in recorded if held == role}) > 1:
                 raise HTTPException(
                     status_code=400,
                     detail=f"{named} are linked as the same individual but another {role} is recorded for each",
                 )
-        if by_role["father"] & by_role["mother"]:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{named} are linked as the same individual but one person is recorded as their father and their mother",
-            )
-        if len({parent for parent, _role in recorded}) > 2:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{named} are linked as the same individual but more than two parents are recorded for them",
-            )
 
 
 def refuse_new_family_conflicts(
@@ -565,8 +565,9 @@ def refuse_new_family_conflicts(
     """The links of a new family (``members`` and ``relationships`` as ``ped_service._create_family``
     stores them), checked as an edit checks them: no member their own parent, its
     same-individual links (``_refuse_same_individual_conflicts``), and its parent-child links,
-    read per person, for a cycle (``_refuse_parent_cycles``). The sample IDs are read as they
-    are stored: two that differ in case are two members. Raises 400."""
+    for two fathers or mothers of one child and for a father who is a mother too
+    (``_refuse_conflicting_parents``), and for a cycle (``_refuse_parent_cycles``). The sample IDs
+    are read as they are stored: two that differ in case are two members. Raises 400."""
     target_members = {str(member["sample_id"]): {**member, "active": True} for member in members}
     edges: set[tuple[str, str]] = set()
     related_pairs: set[tuple[str, ...]] = set()
@@ -585,13 +586,15 @@ def refuse_new_family_conflicts(
             continue
         related_pairs.add(pair)
         if parent_and_child:
-            parents_by_child[key_b].append({"key": key_a, "role": link.get("role_a") or "parent"})
+            parents_by_child[key_b].append({"key": key_a, "role": link["role_a"]})
             children_by_parent[key_a].append(key_b)
     if edges:
         _refuse_same_individual_conflicts(
             edges, target_members=target_members, parents_by_child=parents_by_child, related_pairs=related_pairs
         )
-    _refuse_parent_cycles(children_by_parent, target_members=target_members, person=person_of(edges))
+    person = person_of(edges)
+    _refuse_conflicting_parents(parents_by_child, target_members=target_members, person=person)
+    _refuse_parent_cycles(children_by_parent, target_members=target_members, person=person)
 
 
 def _pedigree_text_from_target(
@@ -601,35 +604,10 @@ def _pedigree_text_from_target(
     relationships: list[dict[str, Any]],
 ) -> str:
     parents_by_child: dict[str, dict[str, str | None]] = defaultdict(lambda: {"father": None, "mother": None})
-    generic_parents: dict[str, list[str]] = defaultdict(list)
     for relationship in relationships:
-        if relationship.get("relationship_type") != "parent_child":
-            continue
-        parent = str(relationship["sample_id_a"])
-        child = str(relationship["sample_id_b"])
-        parent_key = _sample_key(parent)
-        child_key = _sample_key(child)
-        role = str(relationship.get("role_a") or "parent")
-        parent_sex = str(target_members[parent_key].get("sex") or "und")
-        if role == "father" or (role == "parent" and parent_sex == "male"):
-            if parents_by_child[child_key]["father"] is None:
-                parents_by_child[child_key]["father"] = parent
-            else:
-                generic_parents[child_key].append(parent)
-        elif role == "mother" or (role == "parent" and parent_sex == "female"):
-            if parents_by_child[child_key]["mother"] is None:
-                parents_by_child[child_key]["mother"] = parent
-            else:
-                generic_parents[child_key].append(parent)
-        else:
-            generic_parents[child_key].append(parent)
-
-    for child_key, other_parents in generic_parents.items():
-        for parent in other_parents:
-            if parents_by_child[child_key]["father"] is None:
-                parents_by_child[child_key]["father"] = parent
-            elif parents_by_child[child_key]["mother"] is None:
-                parents_by_child[child_key]["mother"] = parent
+        if relationship.get("relationship_type") == "parent_child":
+            child_key = _sample_key(str(relationship["sample_id_b"]))
+            parents_by_child[child_key][relationship["role_a"]] = str(relationship["sample_id_a"])
 
     lines: list[str] = []
     active_members = [
@@ -684,7 +662,7 @@ def _relationship_key(relationship: dict[str, Any]) -> tuple[Any, ...]:
         "parent_child",
         _sample_key(str(relationship.get("sample_id_a"))),
         _sample_key(str(relationship.get("sample_id_b"))),
-        relationship.get("role_a") or "parent",
+        relationship["role_a"],
         metadata_key,
     )
 

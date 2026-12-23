@@ -28,7 +28,7 @@ export interface ParentChildDraft {
   id: string;
   parent: string;
   child: string;
-  parent_role: 'father' | 'mother' | 'parent';
+  parent_role: 'father' | 'mother';
 }
 
 export interface CoupleDraft {

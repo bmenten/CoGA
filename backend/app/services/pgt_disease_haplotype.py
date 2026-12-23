@@ -567,10 +567,8 @@ def _has_their_fathers_x(
     without the disease. None where this tells nothing: of a man, of one with no parent in common with the
     mother or with another father, where the mother's other X is not her father's, as he shows the disease
     haplotype himself or her mother that X alone, and where her mother does not show that haplotype. Where the
-    father of one of the two is not recorded, he may be the other's. A parent of either whose sex nothing tells
-    may be the father, and may be the mother: no status then clears it, and one of the sister's alone may be
-    another woman. A sister whose own sex nothing tells may be a brother, whom no status of their father's
-    clears."""
+    father of one of the two is not recorded, he may be the other's. A sister whose sex nothing tells may be a
+    brother, whom no status of their father's clears."""
     hers, own = _parents_of(_embryos_parent(members, "maternal"), members), _parents_of([sister], members)
     her_fathers, own_fathers = ([one for one in parents if _told_sex(one) == "male"] for parents in (hers, own))
 
@@ -589,15 +587,13 @@ def _has_their_fathers_x(
     ):
         return None
     shows_it = any(homolog in shown(one) for one in hers)
-    parents_told = all(_told_sex(one) != "unknown" for one in [*hers, *own])
-    if parents_told and (
-        _known_clear(her_fathers, unaffected_is_clear=True)
-        or (shows_it and _known_clear(own_fathers, unaffected_is_clear=True))
+    if _known_clear(her_fathers, unaffected_is_clear=True) or (
+        shows_it and _known_clear(own_fathers, unaffected_is_clear=True)
     ):
         return False if _told_sex(sister) == "female" else None
     if not shows_it:
         return None
-    another_mother = any(_told_sex(one) != "male" and one not in hers for one in own)
+    another_mother = any(_told_sex(one) == "female" and one not in hers for one in own)
     has_neither = any(has_lane_of("untransmitted", one, segments, region) for one in _samples_of(sister, members))
     return another_mother or has_neither or None
 

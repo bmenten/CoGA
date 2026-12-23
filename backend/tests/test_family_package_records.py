@@ -420,14 +420,13 @@ def test_a_family_holding_another_analysis_keeps_its_members_values_and_links(
     )
 
 
-def test_a_package_link_the_family_holds_under_another_parent_role_is_one_link(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The family records FATHER1 as the fetus's parent (a structure edit), the package as its
-    # father: one parent and child, the family's link, never two links of one pair, which the
-    # structure update refuses as a duplicate.
+def test_a_package_link_the_family_holds_under_the_other_parent_role_is_one_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The family records FATHER1 as the fetus's father, the package as its mother: one parent and
+    # child, the family's link, never two links of one pair, which the structure update refuses as
+    # a duplicate.
     family = _PedigreeFamily(monkeypatch)
-    family.links[0] = {**family.links[0], "role_a": "parent"}
     package_links = [
-        {"relationship_type": "parent_child", "sample_id_a": "FATHER1", "sample_id_b": "FETUS1", "role_a": "father", "source": "package"},
+        {"relationship_type": "parent_child", "sample_id_a": "FATHER1", "sample_id_b": "FETUS1", "role_a": "mother", "source": "package"},
         {"relationship_type": "parent_child", "sample_id_a": "CFDNA1", "sample_id_b": "SIB1", "role_a": "mother"},
     ]
 
@@ -438,7 +437,7 @@ def test_a_package_link_the_family_holds_under_another_parent_role_is_one_link(m
     assert sorted((link.parent, link.child, link.parent_role) for link in taken.relationships.parent_child) == [
         ("CFDNA1", "FETUS1", "mother"),
         ("CFDNA1", "SIB1", "mother"),
-        ("FATHER1", "FETUS1", "parent"),
+        ("FATHER1", "FETUS1", "father"),
     ]
     members = {structure._sample_key(sample): dict(row) for sample, row in family.held.items()}
     members["sib1"] = {"sample_id": "SIB1", "sex": "female", "active": True}

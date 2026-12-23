@@ -119,7 +119,7 @@ def _without_same_individual_links(relationships: list[dict[str, Any]]) -> dict[
             {
                 "parent": link["sample_id_a"],
                 "child": link["sample_id_b"],
-                "parent_role": link["role_a"] if link["role_a"] in ("father", "mother") else "parent",
+                "parent_role": link["role_a"],
             }
             for link in relationships
             if link["relationship_type"] == "parent_child"

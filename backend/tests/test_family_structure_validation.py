@@ -1,5 +1,6 @@
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend.app.schemas import FamilyStructureUpdate
 from backend.app.services.family_structure_service import (
@@ -380,7 +381,7 @@ def test_an_overwrite_naming_the_familys_links_again_takes_each_once() -> None:
         ),
         (
             # PLASMA1 is the fetus's mother, and PLASMA2, the same person, the fetus's child.
-            [*_FETUS_PARENTS, _same("PLASMA1", "PLASMA2"), _parent_child("FETUS", "PLASMA2", "parent")],
+            [*_FETUS_PARENTS, _same("PLASMA1", "PLASMA2"), _parent_child("FETUS", "PLASMA2", "mother")],
             "Parent-child relationships contain a cycle",
         ),
         (
@@ -393,16 +394,6 @@ def test_an_overwrite_naming_the_familys_links_again_takes_each_once() -> None:
             "FETUS's parents PLASMA3 and GRANDFATHER3 are linked as the same individual",
         ),
         (
-            # A parent role on one sample, another person's on the other: three parents.
-            [
-                _parent_child("GRANDFATHER1", "PLASMA1", "father"),
-                _parent_child("PLASMA3", "PLASMA1", "parent"),
-                _parent_child("GRANDFATHER3", "PLASMA2", "parent"),
-                _same("PLASMA1", "PLASMA2"),
-            ],
-            "more than two parents are recorded for them",
-        ),
-        (
             # One person recorded as the father of one sample and the mother of the other.
             [
                 _parent_child("PLASMA3", "PLASMA1", "father"),
@@ -410,7 +401,7 @@ def test_an_overwrite_naming_the_familys_links_again_takes_each_once() -> None:
                 _same("PLASMA3", "GRANDFATHER3"),
                 _same("PLASMA1", "PLASMA2"),
             ],
-            "one person is recorded as their father and their mother",
+            "GRANDFATHER3 and PLASMA3 are one person, recorded as a father and as a mother",
         ),
     ],
 )
@@ -499,24 +490,37 @@ def test_a_parent_role_the_persons_sex_agrees_with_is_accepted() -> None:
     _validate_relationship_graph(
         [_same("PARENT1", "PARENT2"), _parent_child("PARENT1", "PROBAND", "mother")], target_members=members
     )
-    _validate_relationship_graph(
-        [_same("PARENT1", "PARENT2"), _parent_child("PARENT1", "PROBAND", "parent")], target_members=members
-    )
 
 
-def test_pedigree_text_keeps_both_same_sex_generic_parents() -> None:
-    from backend.app.services.family_structure_service import _pedigree_text_from_target
+@pytest.mark.parametrize(
+    ("links", "detail"),
+    [
+        (
+            [_parent_child("PARENT1", "PROBAND", "father"), _parent_child("PARENT1", "PARENT2", "mother")],
+            "PARENT1 is recorded as a father and as a mother",
+        ),
+        (
+            [_parent_child("PARENT1", "PROBAND", "father"), _parent_child("PARENT2", "PROBAND", "father")],
+            "PROBAND has duplicate father or mother relationships",
+        ),
+    ],
+    ids=["a father and a mother, of two children", "a child with two fathers"],
+)
+def test_parents_that_contradict_each_other_are_refused(links: list[dict[str, object]], detail: str) -> None:
+    # Whose sexes are not recorded: in an edit, and in a package that makes the family (whose PED may name
+    # another father than its package file).
+    members = _one_parent_sampled_twice("und")
+    package_members = [{**member, "clinical_status": "unknown", "carrier_status": "unknown"} for member in members.values()]
+    with pytest.raises(HTTPException) as exc:
+        _validate_relationship_graph(links, target_members=members)
+    assert (exc.value.status_code, exc.value.detail) == (400, detail)
+    with pytest.raises(HTTPException) as exc:
+        refuse_new_family_conflicts(package_members, links)
+    assert (exc.value.status_code, exc.value.detail) == (400, detail)
 
-    members = {
-        "proband": {"sample_id": "PROBAND", "sex": "female", "clinical_status": "affected", "active": True},
-        "m1": {"sample_id": "M1", "sex": "female", "clinical_status": "unaffected", "active": True},
-        "m2": {"sample_id": "M2", "sex": "female", "clinical_status": "unaffected", "active": True},
-    }
-    relationships = [
-        {"relationship_type": "parent_child", "sample_id_a": "M1", "sample_id_b": "PROBAND", "role_a": "parent", "role_b": "child"},
-        {"relationship_type": "parent_child", "sample_id_a": "M2", "sample_id_b": "PROBAND", "role_a": "parent", "role_b": "child"},
-    ]
-    ped = _pedigree_text_from_target(family_id="FAM1", target_members=members, relationships=relationships)
-    proband_line = next(line for line in ped.splitlines() if " PROBAND " in line)
-    parts = proband_line.split()
-    assert {parts[2], parts[3]} == {"M1", "M2"}
+
+@pytest.mark.parametrize("role", [{}, {"parent_role": "parent"}])
+def test_a_parent_child_link_names_the_parent_as_father_or_mother(role: dict[str, str]) -> None:
+    link = {"parent": "PARENT1", "child": "PROBAND", **role}
+    with pytest.raises(ValidationError, match="parent_role"):
+        FamilyStructureUpdate.model_validate({"relationships": {"parent_child": [link]}})

@@ -568,10 +568,8 @@ const isHerParentOrSibling = (member: PlacedMember, members: PlacedMember[]): bo
  * mother. No, where their father is recorded as without the disease. Null where this tells nothing: of a man,
  * of one with no parent in common with the mother or with another father, where the mother's other X is not her
  * father's, as he shows the disease haplotype himself or her mother that X alone, and where her mother does not
- * show that haplotype. Where the father of one of the two is not recorded, he may be the other's. A parent of
- * either whose sex nothing tells may be the father, and may be the mother: no status then clears it, and one of
- * the sister's alone may be another woman. A sister whose own sex nothing tells may be a brother, whom no
- * status of their father's clears. */
+ * show that haplotype. Where the father of one of the two is not recorded, he may be the other's. A sister
+ * whose sex nothing tells may be a brother, whom no status of their father's clears. */
 const hasTheirFathersX = (
   homolog: string,
   sister: PlacedMember,
@@ -599,12 +597,11 @@ const hasTheirFathersX = (
     return null;
   }
   const sheShowsIt = hers.some(showsIt);
-  const parentsTold = [...hers, ...own].every((one) => toldSex(one) !== 'unknown');
-  if (parentsTold && (isKnownClear(herFathers, true) || (sheShowsIt && isKnownClear(ownFathers, true)))) {
+  if (isKnownClear(herFathers, true) || (sheShowsIt && isKnownClear(ownFathers, true))) {
     return toldSex(sister) === 'female' ? false : null;
   }
   if (!sheShowsIt) return null;
-  const anotherMother = own.some((one) => toldSex(one) !== 'male' && !hers.includes(one));
+  const anotherMother = own.some((one) => toldSex(one) === 'female' && !hers.includes(one));
   const hasNeither = samplesOf(sister, members).some((one) => hasLaneOf('untransmitted', one, segmentsBySample, region));
   return anotherMother || hasNeither || null;
 };
