@@ -39,6 +39,7 @@ def _existing(updated_at=T1, updated_by="alice") -> dict:
         "note": "first reviewer's note",
         "note_updated_by": updated_by,
         "note_updated_at": updated_at,
+        "classified_for": None,
         "updated_by": updated_by,
         "updated_at": updated_at,
     }
@@ -289,6 +290,7 @@ def _review_row(variant_id: str, **fields) -> dict:
         "acmg_point_total": None,
         "acmg_class": None,
         "acmg_evidence_snapshot": None,
+        "classified_for": None,
         "compound_het_group_id": None,
         "compound_het_partner_variant_ids": [],
         "compound_het_gene": None,

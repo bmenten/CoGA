@@ -44,6 +44,8 @@ from .review_pg_utils import (
     ReviewFilter,
     ReviewReading,
     review_class_label,
+    saved_classified_for,
+    stored_classified_for,
     summarize_reviews,
 )
 from .small_variant_review_acmg import (
@@ -129,6 +131,7 @@ def _serialize_review(document: dict[str, Any]) -> SmallVariantReviewOut:
         compound_het=_serialize_compound_het(document),
         acmg=acmg,
         acmg_unreadable=acmg is None and _has_stored_record(document.get("acmg")),
+        classified_for=stored_classified_for(document),
     )
 
 
@@ -514,6 +517,8 @@ async def upsert_small_variant_review(
         )
     else:
         normalized_tags = with_acmg_tier_tag(normalized_tags, normalized_acmg)
+    class_shown = review_class_label(normalized_classification, normalized_tags)
+    classified_for = saved_classified_for(payload, existing, class_shown)
 
     if compound_het_requested and compound_het_payload is not None:
         normalized_compound_het_classification = _stored_classification(compound_het_payload.classification)
@@ -699,7 +704,7 @@ async def upsert_small_variant_review(
         context=context,
         variant_id=variant_id,
         before=review_class_label((existing or {}).get("classification"), (existing or {}).get("tags")),
-        shown=review_class_label(normalized_classification, normalized_tags),
+        shown=class_shown,
         reason=payload.class_difference_reason,
     )
 
@@ -752,6 +757,7 @@ async def upsert_small_variant_review(
             "acmg_class": None,
             "acmg": None,
             "classification": None,
+            "classified_for": None,
             "tags": [],
             "note": None,
         }
@@ -773,6 +779,7 @@ async def upsert_small_variant_review(
                 "acmg_point_total": None,
                 "acmg_class": None,
                 "acmg_evidence_snapshot": None,
+                "classified_for": None,
                 "updated_by": user.username,
                 "updated_at": now,
             }
@@ -803,6 +810,7 @@ async def upsert_small_variant_review(
         "acmg_point_total": acmg_point_total,
         "acmg_class": acmg_class,
         "acmg_evidence_snapshot": acmg_evidence_snapshot,
+        "classified_for": classified_for,
         "updated_by": user.username,
         "updated_at": now,
     }
@@ -815,6 +823,7 @@ async def upsert_small_variant_review(
         "acmg_class": acmg_class,
         "acmg": normalized_acmg,
         "classification": normalized_classification,
+        "classified_for": classified_for,
         "tags": normalized_tags,
         "note": normalized_note,
     }

@@ -30,16 +30,16 @@ from .classification_drift_service import SMALL_VARIANT_DRIFT_COLUMNS, STRUCTURA
 from .clinical_audit_service import compound_het_pair_state
 from .family_metadata_context import FamilyMetadataContext
 from .finding_review_pg import FindingReviewRows, record_finding_review_rows
-from .review_pg_utils import review_class_label
+from .review_pg_utils import review_class_label, stored_classified_for
 from .signed_record_variants import REPORT_TAG
 
 # What the record freezes of a review, beside what its drift check reads.
 _SMALL_VARIANT_COLUMNS = (
-    f"{SMALL_VARIANT_DRIFT_COLUMNS}, classification, acmg, tags, note, "
+    f"{SMALL_VARIANT_DRIFT_COLUMNS}, classification, acmg, classified_for, tags, note, "
     "compound_het_group_id, compound_het_partner_variant_ids, compound_het_gene, "
     "compound_het_classification, compound_het_tags, compound_het_note, compound_het_phase_status"
 )
-_STRUCTURAL_COLUMNS = f"{STRUCTURAL_DRIFT_COLUMNS}, cnv_point_total, cnv_acmg, tags, note"
+_STRUCTURAL_COLUMNS = f"{STRUCTURAL_DRIFT_COLUMNS}, cnv_point_total, cnv_acmg, classified_for, tags, note"
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +127,7 @@ def reported_variants(reviews: Sequence[Mapping[str, Any]]) -> list[SnapshotRepo
                     else None
                 ),
                 class_shown=review_class_label(row["classification"], tags),
+                classified_for=stored_classified_for(row),
             )
         )
     return reported
@@ -164,6 +165,7 @@ def reported_structural_variants(
                     SnapshotStructuralEvidenceSnapshot.model_validate(evidence) if evidence is not None else None
                 ),
                 class_shown=review_class_label(row["classification"], tags),
+                classified_for=stored_classified_for(row),
             )
         )
     return reported

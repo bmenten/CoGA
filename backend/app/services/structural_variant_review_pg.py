@@ -47,6 +47,8 @@ from .review_pg_utils import (
     ReviewFilter,
     ReviewReading,
     review_class_label,
+    saved_classified_for,
+    stored_classified_for,
     summarize_reviews,
 )
 from .small_variant_review_tags import list_small_variant_tag_definitions
@@ -97,6 +99,7 @@ def _normalize_cnv_acmg_payload(
                 "accepted": bool(criterion.accepted),
                 "evidence": (criterion.evidence or "").strip() or None,
                 "auto_suggested": bool(criterion.auto_suggested),
+                "pmids": list(dict.fromkeys(criterion.pmids)),
             }
         )
     accepted = [
@@ -141,6 +144,7 @@ def _serialize_review(document: dict[str, Any]) -> SmallVariantReviewOut:
         updated_at=document.get("updated_at"),
         cnv_acmg=cnv_acmg,
         acmg_unreadable=cnv_acmg is None and _has_stored_record(document.get("cnv_acmg")),
+        classified_for=stored_classified_for(document),
     )
 
 
@@ -205,6 +209,7 @@ _REVIEW_COLUMNS = """
                 cnv_point_total,
                 cnv_class,
                 cnv_evidence_snapshot,
+                classified_for,
                 updated_by,
                 updated_at
 """
@@ -449,6 +454,8 @@ async def upsert_structural_variant_review(
         cnv_blob = existing.get("cnv_acmg") or None
         cnv_point_total = existing.get("cnv_point_total")
         cnv_class = existing.get("cnv_class")
+    class_shown = review_class_label(normalized_classification, normalized_tags)
+    classified_for = saved_classified_for(payload, existing, class_shown)
     # Taken under the lock, after the reads: a review this save writes is never stamped
     # earlier than the version it replaces (the review read, and the row written).
     now = _save_time(existing, reviews.own)
@@ -458,7 +465,7 @@ async def upsert_structural_variant_review(
         context=context,
         variant_id=normalized_variant_id,
         before=review_class_label((existing or {}).get("classification"), (existing or {}).get("tags")),
-        shown=review_class_label(normalized_classification, normalized_tags),
+        shown=class_shown,
         reason=payload.class_difference_reason,
     )
 
@@ -504,6 +511,7 @@ async def upsert_structural_variant_review(
                     "cnv_point_total": None,
                     "cnv_class": None,
                     "cnv_evidence_snapshot": None,
+                    "classified_for": None,
                     "updated_by": user.username,
                     "updated_at": now,
                 },
@@ -543,6 +551,7 @@ async def upsert_structural_variant_review(
             "cnv_point_total": cnv_point_total,
             "cnv_class": cnv_class,
             "cnv_evidence_snapshot": cnv_evidence_snapshot,
+            "classified_for": classified_for,
             "updated_by": user.username,
             "updated_at": now,
         },
@@ -550,6 +559,7 @@ async def upsert_structural_variant_review(
     await _audit(
         {
             "classification": normalized_classification,
+            "classified_for": classified_for,
             "tags": normalized_tags,
             "note": normalized_note,
             "cnv_acmg": cnv_blob,
@@ -606,6 +616,7 @@ async def _write_own_review(
         "cnv_point_total": values["cnv_point_total"],
         "cnv_class": values["cnv_class"],
         "cnv_evidence_snapshot_json": _json_payload_or_none(values["cnv_evidence_snapshot"]),
+        "classified_for_json": _json_payload_or_none(values["classified_for"]),
         "updated_by": values["updated_by"],
         "updated_at": values["updated_at"],
     }
@@ -625,6 +636,7 @@ async def _write_own_review(
                     cnv_point_total = :cnv_point_total,
                     cnv_class = :cnv_class,
                     cnv_evidence_snapshot = CAST(:cnv_evidence_snapshot_json AS jsonb),
+                    classified_for = CAST(:classified_for_json AS jsonb),
                     updated_by = :updated_by,
                     updated_at = :updated_at
                 WHERE id = CAST(:review_id AS uuid)
@@ -650,6 +662,7 @@ async def _write_own_review(
                 cnv_point_total,
                 cnv_class,
                 cnv_evidence_snapshot,
+                classified_for,
                 updated_by,
                 created_at,
                 updated_at
@@ -668,6 +681,7 @@ async def _write_own_review(
                 :cnv_point_total,
                 :cnv_class,
                 CAST(:cnv_evidence_snapshot_json AS jsonb),
+                CAST(:classified_for_json AS jsonb),
                 :updated_by,
                 :updated_at,
                 :updated_at

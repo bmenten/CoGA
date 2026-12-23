@@ -314,6 +314,7 @@ def test_the_small_variant_review_request_takes_no_cnv_classification() -> None:
         "expected_updated_at",
         "classification",
         "class_difference_reason",
+        "classified_for",
         "tags",
         "note",
         "compound_het",

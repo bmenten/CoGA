@@ -9,11 +9,13 @@ import type { AcmgCriterionCode, AcmgSelection, AcmgStrength } from './types';
  */
 const REUSABLE_CRITERIA: readonly AcmgCriterionCode[] = ['PS1', 'PS3', 'PS4', 'PM1', 'PM5', 'BS3', 'BP1', 'BP3'];
 
-/** A criterion another review of the variant applied: that review, the strength and the evidence. */
+/** A criterion another review of the variant applied: that review, the strength, the evidence and what it rests on. */
 export type EarlierCriterion = {
   review: EarlierClassificationOut;
   strength: AcmgStrength;
   evidence?: string;
+  note?: string;
+  pmids?: string[];
 };
 export type EarlierCriteria = Partial<Record<AcmgCriterionCode, EarlierCriterion>>;
 
@@ -27,7 +29,13 @@ export const earlierCriteriaOf = (reviews: EarlierClassificationOut[]): EarlierC
       const strength = criterion.strength as AcmgStrength;
       if (found[code] || !REUSABLE_CRITERIA.includes(code)) continue;
       if (!ACMG_CRITERIA_BY_CODE[code].allowedStrengths.includes(strength)) continue;
-      found[code] = { review, strength, evidence: criterion.evidence ?? undefined };
+      found[code] = {
+        review,
+        strength,
+        evidence: criterion.evidence ?? undefined,
+        note: criterion.note ?? undefined,
+        pmids: criterion.pmids,
+      };
     }
   }
   return found;
@@ -54,6 +62,8 @@ export const offerEarlierCriteria = (
       accepted: false,
       strength: use.strength,
       evidence: use.evidence ?? current?.evidence,
+      note: use.note,
+      pmids: use.pmids,
       autoSuggested: current?.autoSuggested ?? false,
     });
   }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { formatDate } from '../../lib/format';
+import { describeClassifiedFor } from './classifiedFor';
 import ReviewTagChip from './ReviewTagChip';
 import type {
   SmallVariantReview,
@@ -8,7 +9,8 @@ import type {
 } from './smallVariantTypes';
 
 /** What the block reads of a review; a repeat or Paraphase review (FindingReview) has it too. */
-type AnnotatedReview = Pick<SmallVariantReview, 'tag_metadata' | 'note' | 'note_updated_by' | 'note_updated_at'>;
+type AnnotatedReview = Pick<SmallVariantReview, 'tag_metadata' | 'note' | 'note_updated_by' | 'note_updated_at'> &
+  Partial<Pick<SmallVariantReview, 'classified_for'>>;
 
 interface TagSave {
   by: string | null;
@@ -44,7 +46,8 @@ export const ReviewAuthorship = ({ by, at }: { by: string | null | undefined; at
 
 /**
  * What the analysts wrote on a finding, at the top of its card under the heading: its review
- * tags, with who added them and on which day, and its note with who wrote it and on which day.
+ * tags, with who added them and on which day, the condition its class is for, and its note with
+ * who wrote it and on which day.
  * `leading` opens the tag row with what the card adds to the tags (a compound-het pair, a
  * repeat or Paraphase classification). Nothing to show, no block.
  */
@@ -62,7 +65,7 @@ const ReviewAnnotations = ({
   leading?: ReactNode;
 }) => {
   const saves = review ? tagSaves(tagKeys, review.tag_metadata) : [];
-  if (!leading && !saves.length && !review?.note) return null;
+  if (!leading && !saves.length && !review?.note && !review?.classified_for) return null;
   return (
     <div className="variant-card-review">
       {leading || saves.length ? (
@@ -83,6 +86,9 @@ const ReviewAnnotations = ({
             </span>
           ))}
         </div>
+      ) : null}
+      {review?.classified_for ? (
+        <p className="variant-card-review-note">Classified for {describeClassifiedFor(review.classified_for)}</p>
       ) : null}
       {review?.note ? (
         <p className="variant-card-review-note">

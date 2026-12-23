@@ -64,6 +64,8 @@ UUID_BODY_FIELDS = {
 }
 TEXT_BODY_FIELDS = {
     "client_id",
+    # The condition a class is given for: a MONDO or OMIM number (schemas/reviews.py).
+    "condition_id",
     "event_id",
     "family_id",
     "father_id",

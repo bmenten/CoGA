@@ -14,12 +14,9 @@ import {
   type FamilyImportIncomplete,
   type FamilyImportUnfinished,
 } from '../../components/ImportIncompleteBanner';
-import { ACMG_CRITERIA_BY_CODE, STRENGTH_LABELS, type AcmgCriterionDef, type AcmgStrength } from '../../lib/acmg';
-import { cnvCriterionMap } from '../../lib/cnvAcmg';
 import type { QcStatus } from '../../lib/apiTypes';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import type {
-  AcmgClassificationPayload,
   PgtAnalysisOut,
   ReportSignoutCheckOut,
   ReportSnapshot,
@@ -27,7 +24,6 @@ import type {
   SnapshotClinicalCnvRelease,
   SnapshotClinvarRelease,
   SnapshotCnipt,
-  SnapshotCompoundHetPair,
   SnapshotCoverageTrack,
   SnapshotCoverageTracks,
   SnapshotDrift,
@@ -51,12 +47,9 @@ import type {
   SnapshotRepeatExpansions,
   SnapshotRepeatLocus,
   SnapshotRepeatReview,
-  SnapshotReportedStructuralVariant,
-  SnapshotReportedVariant,
   SnapshotSampleQc,
   SnapshotSequencingQc,
   SnapshotStructuralDrift,
-  SnapshotStructuralEvidenceSnapshot,
   SnapshotUnreviewedFinding,
   SnapshotVariantDescriptions,
   Unavailable,
@@ -65,20 +58,15 @@ import { coverageSourceLabel } from '../../lib/coverageSources';
 import { formatCount, formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { isRecord } from '../../lib/isRecord';
 import { formatCorrectedCounts } from '../../lib/repeatStatus';
-import { scoreBesideClass } from './reportNarrative';
-import {
-  asText,
-  CONSEQUENCE_FIELDS,
-  evidenceValues,
-  FREQUENCY_FIELDS,
-  GENE_CONSTRAINT_FIELDS,
-  IN_SILICO_FIELDS,
-  missenseZSource,
-  type SignedEvidence,
-} from './signedSmallVariantEvidence';
+import { asText } from './signedSmallVariantEvidence';
 import { sourceBase } from '../../lib/pregnancySources';
 import { relatednessMessage } from './signedQcWording';
-import { formatCompoundHetPhaseStatus } from './smallVariantResultUtils';
+import {
+  signedSmallVariant,
+  signedStructuralVariant,
+  type SignedSmallVariant,
+  type SignedStructuralVariant,
+} from './signedReportedVariants';
 
 // --- The sections of the record ---------------------------------------------------------
 
@@ -233,161 +221,13 @@ const findingReviews = (snapshot: ReportSnapshot): SignedFindingReviews => ({
   unreviewed: snapshot.unreviewed_findings,
 });
 
-// --- The reported variants and their reviews ---------------------------------------------
+// --- The checks at sign-out ------------------------------------------------------------
 
 /** An override of a sign-out gate, as frozen. */
 export interface SignedAcknowledgement {
   acknowledged: boolean;
   reason: string | null;
 }
-
-export interface SignedAcmgCriterion {
-  code: string;
-  name: string;
-  description: string;
-  direction: 'pathogenic' | 'benign';
-  strengthLabel: string;
-  evidence: string | null;
-}
-
-export interface SignedSmallVariant {
-  variantId: string;
-  /**
-   * The class its review showed, frozen at sign-out (`class_shown`) by the family page's
-   * rule; null: *Not classified*.
-   */
-  classification: string | null;
-  /**
-   * Its ACMG classification when that is another class than the class shown: shown beside it as
-   * the ACMG score. Null otherwise.
-   */
-  score: string | null;
-  pointTotal: number | null;
-  /** The accepted criteria, the ones the classification rests on, named from the catalogue. */
-  criteria: SignedAcmgCriterion[];
-  tags: string[];
-  note: string | null;
-  /** Null when no evidence was frozen (the variant was not saved through ACMG classify). */
-  evidence: SignedEvidence | null;
-  /**
-   * The compound-het pair review that put the variant in the report, as frozen with it: the
-   * pair's report tag reports both its variants, whatever their own reviews hold
-   * (`signout_reviews.reported_variants`). Null when its own review's report tag does.
-   */
-  compoundHet: SnapshotCompoundHetPair | null;
-}
-
-export interface SignedCnvCriterion {
-  code: string;
-  name: string;
-  points: number | null;
-  evidence: string | null;
-}
-
-export interface SignedStructuralVariant {
-  variantId: string;
-  /**
-   * The class its review showed, frozen at sign-out (`class_shown`) as the SV page shows
-   * it; null: *Not classified*.
-   */
-  classification: string | null;
-  /**
-   * The CNV scoring's class when that is another class than the class shown: shown beside it as
-   * the CNV score, never as the class. Null otherwise.
-   */
-  score: string | null;
-  pointTotal: number | null;
-  criteria: SignedCnvCriterion[];
-  tags: string[];
-  note: string | null;
-  /** Frozen structural-variant evidence at CNV classification, or null when not saved via CNV classify. */
-  evidenceSnapshot: SnapshotStructuralEvidenceSnapshot | null;
-}
-
-const acmgCriteria = (acmg: AcmgClassificationPayload | null): SignedAcmgCriterion[] =>
-  (acmg?.criteria ?? [])
-    .filter((criterion) => criterion.accepted)
-    .map((criterion) => {
-      const def = (ACMG_CRITERIA_BY_CODE as Partial<Record<string, AcmgCriterionDef>>)[criterion.code];
-      return {
-        code: criterion.code,
-        name: def?.name ?? criterion.code,
-        description: def?.description ?? '',
-        direction: def?.direction ?? 'pathogenic',
-        strengthLabel: STRENGTH_LABELS[criterion.strength as AcmgStrength] || criterion.strength,
-        evidence: criterion.evidence ?? null,
-      };
-    });
-
-const smallVariant = (entry: SnapshotReportedVariant): SignedSmallVariant => {
-  const evidence = entry.evidence_snapshot;
-  return {
-    variantId: entry.variant_id,
-    // The class its review showed, frozen at sign-out by the family page's rule, with
-    // the ACMG classification beside it as the score when that is another class.
-    classification: entry.class_shown,
-    score: scoreBesideClass(entry.class_shown, entry.acmg?.classification),
-    pointTotal: entry.acmg?.point_total ?? null,
-    criteria: acmgCriteria(entry.acmg),
-    tags: entry.tags,
-    note: entry.note,
-    evidence: evidence
-      ? {
-          clinvarCoga: evidence.clinvar_coga,
-          annotationVersion: evidence.annotation_version,
-          capturedAt: evidence.captured_at,
-          transcriptId: evidence.transcript_id,
-          consequence: evidenceValues(evidence.consequence, CONSEQUENCE_FIELDS),
-          frequencies: evidenceValues(evidence.frequencies, FREQUENCY_FIELDS),
-          inSilico: evidenceValues(evidence.in_silico, IN_SILICO_FIELDS),
-          geneConstraint: evidence.gene_constraint ? evidenceValues(evidence.gene_constraint, GENE_CONSTRAINT_FIELDS) : null,
-          geneConstraintSource: missenseZSource(evidence.gene_constraint),
-        }
-      : null,
-    compoundHet: entry.compound_het,
-  };
-};
-
-const structuralVariant = (entry: SnapshotReportedStructuralVariant): SignedStructuralVariant => {
-  const definitions = cnvCriterionMap(entry.cnv_acmg?.kind === 'gain' ? 'gain' : 'loss');
-  return {
-    variantId: entry.variant_id,
-    // The class its review showed, frozen at sign-out as the SV page shows it, with the
-    // CNV scoring beside it as the score, never as the class.
-    classification: entry.class_shown,
-    score: scoreBesideClass(entry.class_shown, entry.cnv_acmg?.classification),
-    pointTotal: entry.cnv_point_total,
-    criteria: (entry.cnv_acmg?.criteria ?? [])
-      .filter((criterion) => criterion.accepted)
-      .map((criterion) => ({
-        code: criterion.code,
-        name: definitions[criterion.code]?.name ?? criterion.code,
-        points: criterion.points ?? null,
-        evidence: criterion.evidence ?? null,
-      })),
-    tags: entry.tags,
-    note: entry.note,
-    evidenceSnapshot: entry.evidence_snapshot,
-  };
-};
-
-/**
- * The compound-het pair review that put a small variant in the report, as the record froze it:
- * "Reported through its compound-het pair review: paired with 1-3001-A-G in GENE_RECESS (phase
- * unknown); the pair is tagged report." Its note is shown apart.
- */
-export const describeCompoundHetPair = (pair: SnapshotCompoundHetPair): string => {
-  const partners = pair.partner_variant_ids.length ? joinWithAnd(pair.partner_variant_ids) : 'no recorded partner';
-  const phase = formatCompoundHetPhaseStatus(pair.phase_status);
-  const tags = pair.tags.length ? `tagged ${joinWithAnd(pair.tags)}` : 'not tagged';
-  return `Reported through its compound-het pair review: paired with ${partners}${
-    pair.gene ? ` in ${pair.gene}` : ''
-  } (${phase.charAt(0).toLowerCase()}${phase.slice(1)}); the pair is ${tags}${
-    pair.classification ? ` and classified ${pair.classification}` : ''
-  }.`;
-};
-
-// --- The checks at sign-out ------------------------------------------------------------
 
 export interface SignedQcCheck {
   label: string;
@@ -585,8 +425,8 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
     acknowledged: snapshot.acknowledged_package_source_change,
     reason: snapshot.package_source_change_acknowledgement_reason,
   },
-  reportedVariants: snapshot.reported_variants.map(smallVariant),
-  reportedStructuralVariants: snapshot.reported_structural_variants.map(structuralVariant),
+  reportedVariants: snapshot.reported_variants.map(signedSmallVariant),
+  reportedStructuralVariants: snapshot.reported_structural_variants.map(signedStructuralVariant),
   variantDescriptions: recordSection(snapshot.variant_descriptions),
   genePanels: recordSection(snapshot.gene_panels),
   referenceData: {

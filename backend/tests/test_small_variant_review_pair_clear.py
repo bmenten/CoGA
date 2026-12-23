@@ -47,6 +47,7 @@ _COLUMNS = (
     "acmg_point_total",
     "acmg_class",
     "acmg_evidence_snapshot",
+    "classified_for",
     "updated_by",
     "updated_at",
 )
@@ -68,6 +69,7 @@ def _row(variant_id: str, **fields: Any) -> dict[str, Any]:
         "acmg_point_total": None,
         "acmg_class": None,
         "acmg_evidence_snapshot": None,
+        "classified_for": None,
         "updated_by": "analyst-b",
         "updated_at": None,
     }

@@ -1487,6 +1487,8 @@ describe('FamilySmallVariantsPage', () => {
           strength: 'strong',
           accepted: true,
           evidence: 'RNA assay shows exon skipping',
+          note: 'Aberrant transcript in blood.',
+          pmids: ['12345678'],
           auto_suggested: false,
         },
         { code: 'PM2', strength: 'supporting', accepted: true, evidence: null, auto_suggested: true },
@@ -1553,6 +1555,8 @@ describe('FamilySmallVariantsPage', () => {
         strength: 'strong',
         accepted: true,
         evidence: 'RNA assay shows exon skipping',
+        note: 'Aberrant transcript in blood.',
+        pmids: ['12345678'],
         auto_suggested: false,
       });
       expect(criteria).toContainEqual(

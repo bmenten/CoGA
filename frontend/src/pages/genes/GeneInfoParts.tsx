@@ -1,5 +1,4 @@
 import React from 'react';
-import { compactStrings } from './geneInfoFormat';
 import { DetailRow, GeneAcmgSecondaryFinding, GeneClingenDosageAssertion, GeneSourceStatus, NamedStringGroup } from './geneInfoTypes';
 
 export const DetailList: React.FC<{ rows: DetailRow[] }> = ({ rows }) => (
@@ -12,27 +11,6 @@ export const DetailList: React.FC<{ rows: DetailRow[] }> = ({ rows }) => (
     ))}
   </dl>
 );
-
-export const PubmedLinks: React.FC<{ pmids?: string[] }> = ({ pmids }) => {
-  const visiblePmids = compactStrings(pmids, 4);
-  if (!visiblePmids.length) return null;
-
-  return (
-    <span className="gene-compact-inline-links">
-      {visiblePmids.map((pmid) => (
-        <a
-          key={pmid}
-          href={`https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(pmid)}/`}
-          target="_blank"
-          rel="noreferrer"
-          className="gene-compact-link"
-        >
-          PMID {pmid}
-        </a>
-      ))}
-    </span>
-  );
-};
 
 // Links taken from reference files: only a web address becomes one.
 export const webUrl = (value?: string | null) => {

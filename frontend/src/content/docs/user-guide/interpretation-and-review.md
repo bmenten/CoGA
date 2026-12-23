@@ -100,8 +100,13 @@ the family genotypes, and scores them on the ClinGen points scale.
   change on a RefSeq transcript (`NM_…:c.…`): the variant's own, or the one MANE pairs with its
   Ensembl transcript; else for every record at the variant's position on GRCh38 or GRCh37. ClinVar
   knows no Ensembl transcript.
-- **Save classification** stores the class as the variant's classification and review tag, with every
-  criterion and your note; the server recomputes the class. It also freezes the evidence the dialog
+- **What the checked criteria rest on** takes a short note and the PubMed IDs of the publications for
+  each checked criterion. Both are optional.
+- **Classified for** names the condition the class is given for, and its inheritance. The list offers the
+  conditions known for the gene and those of the earlier reviews; you can also type one. **Tags & notes**
+  and **ACMG (CNV)** ask it too. The report warns where a class 4 or 5 names no condition.
+- **Save classification** stores the class as the variant's classification and review tag, with its
+  condition, every criterion and your note; the server recomputes the class. It also freezes the evidence the dialog
   read — each ALT's ClinVar in CoGA's release, the consequence and LoF call, the population
   frequencies, the in-silico scores and, for a missense variant, the gene's missense Z — so the report
   can later tell whether it changed, and what.

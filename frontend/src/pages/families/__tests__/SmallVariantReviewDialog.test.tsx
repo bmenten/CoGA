@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import SmallVariantReviewDialog from '../SmallVariantReviewDialog';
 import { FamilyReadOnlyContext } from '../../../lib/familyAccess';
@@ -12,7 +12,11 @@ import {
   REVIEW_CLASSIFICATION_OPTIONS,
 } from '../smallVariantTags';
 import { review as reviewOf, smallVariant } from '../../../test/variants';
+import { renderWithQueries } from '../../../test/renderWithQueries';
 import reviewClassCases from './fixtures/review-class-cases.json';
+
+// The gene's conditions, which the dialog offers: none unless a test gives them.
+vi.mock('../../../lib/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
 
 // The review dialog is the tag and note editor for small and structural variants. It
 // shows a classification as one of the ACMG class boxes; a stored label it cannot show
@@ -27,7 +31,7 @@ const saveWith = async (
   const onSave = vi.fn(async (payload: SmallVariantReviewSavePayload) => {
     saved = payload;
   });
-  render(
+  renderWithQueries(
     <SmallVariantReviewDialog
       members={[]}
       variant={smallVariant({
@@ -117,7 +121,7 @@ describe('SmallVariantReviewDialog opens on the class the review shows', () => {
     );
 
   it.each(reviewClassCases.cases)('ticks the class shown: $why', ({ classification, tags, shown }) => {
-    render(
+    renderWithQueries(
       <SmallVariantReviewDialog
         members={[]}
         variant={smallVariant({
@@ -144,7 +148,12 @@ describe('SmallVariantReviewDialog opens on the class the review shows', () => {
       { classification: 'VUS', tags: ['acmg_class_4', 'report'], note: 'first' },
       () => fireEvent.change(screen.getByRole('textbox'), { target: { value: 'second' } }),
     );
-    expect(payload).toEqual({ classification: 'VUS', tags: ['acmg_class_4', 'report'], note: 'second' });
+    expect(payload).toEqual({
+      classification: 'VUS',
+      classified_for: null,
+      tags: ['acmg_class_4', 'report'],
+      note: 'second',
+    });
   });
 
   it('adds no text to a review classified by its class tag alone when the class is left alone', async () => {
@@ -203,7 +212,7 @@ const renderWithTags = (reviewTags: string[], tagDefinitions = TAG_DEFINITIONS) 
   const onSave = vi.fn(async (payload: SmallVariantReviewSavePayload) => {
     void payload;
   });
-  render(
+  renderWithQueries(
     <SmallVariantReviewDialog
       members={[]}
       variant={smallVariant({
@@ -275,7 +284,7 @@ describe('SmallVariantReviewDialog deleted tags', () => {
 describe('SmallVariantReviewDialog for a reader', () => {
   const renderDialog = (readOnly: boolean) => {
     const onSave = vi.fn(async () => undefined);
-    render(
+    renderWithQueries(
       <FamilyReadOnlyContext.Provider value={readOnly}>
         <SmallVariantReviewDialog
           members={[]}

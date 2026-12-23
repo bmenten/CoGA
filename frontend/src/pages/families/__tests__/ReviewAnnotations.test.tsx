@@ -14,6 +14,16 @@ describe('ReviewAnnotations', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('names the condition the class is for, a review without tags or note too', () => {
+    render(
+      <ReviewAnnotations
+        review={review({ variant_id: 'V1', classified_for: { condition: 'Synthetic disorder 1', inheritance: 'XLR' } })}
+        tagKeys={[]}
+      />,
+    );
+    expect(screen.getByText('Classified for Synthetic disorder 1, X-linked recessive')).toBeInTheDocument();
+  });
+
   it('opens the tag row with what the card adds, a review without tags or note too', () => {
     render(<ReviewAnnotations review={null} tagKeys={[]} leading={<span>Comp-het pair</span>} />);
     expect(screen.getByText('Comp-het pair').closest('.variant-card-tag-row')).toBeInTheDocument();

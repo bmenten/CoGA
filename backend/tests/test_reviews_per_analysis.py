@@ -199,6 +199,7 @@ _COLUMNS = (
     "acmg_point_total",
     "acmg_class",
     "acmg_evidence_snapshot",
+    "classified_for",
     "updated_by",
     "updated_at",
 )
@@ -221,6 +222,7 @@ def _review(variant_id: str, analysis: str, **fields: Any) -> dict[str, Any]:
         "acmg_point_total": None,
         "acmg_class": None,
         "acmg_evidence_snapshot": None,
+        "classified_for": None,
         "updated_by": "analyst-b",
         "updated_at": T0,
         "created_at": T0,
@@ -542,6 +544,7 @@ class _SvStore:
                 "cnv_point_total": None,
                 "cnv_class": None,
                 "cnv_evidence_snapshot": None,
+                "classified_for": None,
                 "updated_by": params["updated_by"],
                 "updated_at": params["updated_at"],
             }
@@ -591,6 +594,7 @@ def _sv_row(analysis: str, **fields: Any) -> dict[str, Any]:
         "cnv_point_total": None,
         "cnv_class": None,
         "cnv_evidence_snapshot": None,
+        "classified_for": None,
         "updated_by": "analyst-b",
         "updated_at": T0,
         **fields,

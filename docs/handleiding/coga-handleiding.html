@@ -3761,6 +3761,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Een andere klasse.</strong> Wijkt de nieuwe klasse af van een andere review, dan vraagt de dialoog een korte reden. Die komt met de wijziging in het klinische auditspoor. Zonder reden opslaan kan ook: de klasse is de keuze van de analist.</li>
 </ul>
 <p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/earlier_classifications.py</code> en <code>earlier_sv_classifications.py</code>; <code>EarlierClassifications.tsx</code> en <code>ClassDifferenceReason.tsx</code> in <code>frontend/src/pages/families/</code>; <code>frontend/src/lib/acmg/earlierCriteria.ts</code>.</p>
+<h3>De aandoening en de bronnen van een klasse</h3>
+<p>Een klasse geldt voor een aandoening: dezelfde variant kan pathogeen zijn voor de ene en een VUS voor de andere. <em>Classified for</em>, in de ACMG- en de CNV-dialoog en in de reviewdialoog, legt die vast met de overerving.</p>
+<ul>
+<li><strong>De aandoening.</strong> De lijst biedt de aandoeningen van het gen in Monarch en OMIM (<code>/genes/disease-links</code>) en die van eerdere reviews aan; kiezen vult het MONDO- of OMIM-nummer in. Een eigen naam mag ook, dan zonder nummer. Ze staat in <code>classified_for</code> op <code>small_variant_reviews</code> en <code>structural_variant_reviews</code>. Een opslag die het veld niet stuurt, behoudt het; een review zonder klasse heeft er geen.</li>
+<li><strong>De bronnen per criterium.</strong> Elk aangevinkt ACMG-criterium krijgt een notitie (<code>note</code>) en PubMed-nummers (<code>pmids</code>); een CNV-criterium heeft de nummers naast zijn bewijstekst. De server weigert een waarde die geen PubMed-nummer is.</li>
+<li><strong>In het rapport.</strong> Beide staan in het live rapport en in het bevroren record, en elke wijziging in het klinische auditspoor. Bij een klasse 4 of 5 zonder aandoening staat een waarschuwing. Er wordt niets voor geweigerd: de velden zijn facultatief en veranderen geen punt en geen klasse.</li>
+</ul>
+<p class="waar"><strong>Waar in de code:</strong> <code>saved_classified_for</code> in <code>backend/app/services/review_pg_utils.py</code>; <code>ClassifiedForFields.tsx</code>, <code>CriterionSources.tsx</code> en <code>ReportClassification.tsx</code> in <code>frontend/src/pages/families/</code>.</p>
 <h3>Mitochondriale varianten</h3>
 <p>Een variant uit de mtDNA-analyse gaat naar een <strong>aparte evaluator</strong> volgens de ClinGen-specificaties voor mtDNA (McCormick 2020). mtDNA erft via de moeder en is haploïd. Daarom: geen de-novoregels, strengere frequentiedrempels, PVS1 alleen in eiwitcoderende loci, geen in-silicovoorspellers, en segregatie via de moederlijn en de heteroplasmie. Met gnomAD-MT of HelixMTdb in de annotatie lezen BA1 en BS1 de hoogste homoplasmische populatiefrequentie; PM2 wordt alleen toegepast als ook de heteroplasmische onder 0,002% ligt, anders <em>consider</em>. Waar twee mtDNA-genen overlappen (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4), toont de kaart de consequentie per gen. De moederlijn begint bij de moeder die de stamboom aan de proband koppelt; PP1 vraagt dat zij de variant draagt. De puntenschaal en de klassen zijn gelijk.</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>frontend/src/lib/acmg/evaluateMito.ts</code>.</p>
@@ -4263,11 +4271,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>reported_variants</code></td>
-<td>Elke gerapporteerde small variant met klasse, criteria, tags, notitie en bevroren bewijs. Gerapporteerd is een variant waarvan de eigen review of die van haar compound-heterozygoot paar de tag <code>report</code> draagt: de regel van de reviewtagfilter, waarmee ook het live rapport en <em>Show reported</em> in de kop van de NIPT-pagina ze tonen. Rapporteert een variant haar paar, dan staat ook die paarreview erbij (<code>compound_het</code>: de partner, het gen, de classificatie, de tags en de notitie van het paar, en de fase)</td>
+<td>Elke gerapporteerde small variant met klasse, de aandoening waarvoor ze geldt (<code>classified_for</code>, hoofdstuk 10), criteria met hun notities en publicaties, tags, notitie en bevroren bewijs. Gerapporteerd is een variant waarvan de eigen review of die van haar compound-heterozygoot paar de tag <code>report</code> draagt: de regel van de reviewtagfilter, waarmee ook het live rapport en <em>Show reported</em> in de kop van de NIPT-pagina ze tonen. Rapporteert een variant haar paar, dan staat ook die paarreview erbij (<code>compound_het</code>: de partner, het gen, de classificatie, de tags en de notitie van het paar, en de fase)</td>
 </tr>
 <tr>
 <td><code>reported_structural_variants</code></td>
-<td>Elke gerapporteerde SV of CNV met classificatie, CNV-criteria, tags, notitie en bevroren bewijs</td>
+<td>Elke gerapporteerde SV of CNV met classificatie en aandoening, CNV-criteria, tags, notitie en bevroren bewijs</td>
 </tr>
 <tr>
 <td><code>class_shown</code> (in elke variant van de twee secties hierboven)</td>
@@ -9071,6 +9079,14 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Another class.</strong> If the new class differs from another review, the dialog asks for a short reason. It goes into the clinical audit trail with the change. Saving without a reason is possible too: the class is the analyst's choice.</li>
 </ul>
 <p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/earlier_classifications.py</code> and <code>earlier_sv_classifications.py</code>; <code>EarlierClassifications.tsx</code> and <code>ClassDifferenceReason.tsx</code> in <code>frontend/src/pages/families/</code>; <code>frontend/src/lib/acmg/earlierCriteria.ts</code>.</p>
+<h3>The condition and the sources of a class</h3>
+<p>A class holds for a condition: the same variant can be pathogenic for one and a VUS for another. <em>Classified for</em>, in the ACMG and CNV dialogs and in the review dialog, records it with the inheritance.</p>
+<ul>
+<li><strong>The condition.</strong> The list offers the gene's conditions in Monarch and OMIM (<code>/genes/disease-links</code>) and those of earlier reviews; picking one fills in the MONDO or OMIM number. Your own name is allowed too, then without a number. It is in <code>classified_for</code> on <code>small_variant_reviews</code> and <code>structural_variant_reviews</code>. A save that does not send the field keeps it; a review without a class has none.</li>
+<li><strong>The sources per criterion.</strong> Each ticked ACMG criterion takes a note (<code>note</code>) and PubMed IDs (<code>pmids</code>); a CNV criterion has the IDs next to its evidence text. The server refuses a value that is not a PubMed ID.</li>
+<li><strong>In the report.</strong> Both are in the live report and in the frozen record, and every change in the clinical audit trail. A class 4 or 5 without a condition shows a warning. Nothing is refused for it: the fields are optional and change no point and no class.</li>
+</ul>
+<p class="waar"><strong>Where in the code:</strong> <code>saved_classified_for</code> in <code>backend/app/services/review_pg_utils.py</code>; <code>ClassifiedForFields.tsx</code>, <code>CriterionSources.tsx</code> and <code>ReportClassification.tsx</code> in <code>frontend/src/pages/families/</code>.</p>
 <h3>Mitochondrial variants</h3>
 <p>A variant from the mtDNA analysis goes to a <strong>separate evaluator</strong> following the ClinGen specifications for mtDNA (McCormick 2020). mtDNA is inherited through the mother and is haploid. Hence: no de novo rules, stricter frequency thresholds, PVS1 only in protein-coding loci, no in-silico predictors, and segregation through the maternal line and the heteroplasmy. With gnomAD-MT or HelixMTdb in the annotation, BA1 and BS1 read the highest homoplasmic population frequency; PM2 is applied only if the heteroplasmic one is also below 0.002%, otherwise <em>consider</em>. Where two mtDNA genes overlap (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4), the card shows the consequence per gene. The maternal line starts at the mother the pedigree links to the proband; PP1 requires that she carries the variant. The points scale and the classes are the same.</p>
 <p class="waar"><strong>Where in the code:</strong> <code>frontend/src/lib/acmg/evaluateMito.ts</code>.</p>
@@ -9573,11 +9589,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>reported_variants</code></td>
-<td>Every reported small variant with class, criteria, tags, note and frozen evidence. A variant is reported when its own review or that of its compound heterozygous pair carries the tag <code>report</code>: the rule of the review-tag filter, by which the live report and <em>Show reported</em> in the header of the NIPT page also show them. If a variant reports its pair, that pair review is included too (<code>compound_het</code>: the partner, the gene, the classification, the tags and the note of the pair, and the phase)</td>
+<td>Every reported small variant with class, the condition it holds for (<code>classified_for</code>, chapter 10), criteria with their notes and publications, tags, note and frozen evidence. A variant is reported when its own review or that of its compound heterozygous pair carries the tag <code>report</code>: the rule of the review-tag filter, by which the live report and <em>Show reported</em> in the header of the NIPT page also show them. If a variant reports its pair, that pair review is included too (<code>compound_het</code>: the partner, the gene, the classification, the tags and the note of the pair, and the phase)</td>
 </tr>
 <tr>
 <td><code>reported_structural_variants</code></td>
-<td>Every reported SV or CNV with classification, CNV criteria, tags, note and frozen evidence</td>
+<td>Every reported SV or CNV with classification and condition, CNV criteria, tags, note and frozen evidence</td>
 </tr>
 <tr>
 <td><code>class_shown</code> (in each variant of the two sections above)</td>

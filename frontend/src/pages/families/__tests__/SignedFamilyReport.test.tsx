@@ -209,10 +209,18 @@ const SNAPSHOT: ReportSnapshot = {
       variant_id: '17-43000000-A-G',
       classification: 'Likely pathogenic - class 4',
       class_shown: 'Likely pathogenic - class 4',
+      classified_for: { condition: 'Synthetic disorder 1', condition_id: 'MONDO:0000001', inheritance: 'AD' },
       acmg_class: 'acmg_class_4',
       acmg: {
         criteria: [
-          { code: 'PS3', strength: 'strong', accepted: true, evidence: 'Functional assay.' },
+          {
+            code: 'PS3',
+            strength: 'strong',
+            accepted: true,
+            evidence: 'Functional assay.',
+            note: 'Reduced current.',
+            pmids: ['12345678'],
+          },
           { code: 'BP4', strength: 'supporting', accepted: false, evidence: null },
         ],
         point_total: 6,
@@ -237,6 +245,7 @@ const SNAPSHOT: ReportSnapshot = {
       variant_id: '2-200-C-T',
       classification: null,
       class_shown: 'VUS - class 3',
+      classified_for: null,
       acmg_class: null,
       acmg: null,
       tags: ['acmg_class_3', 'report'],
@@ -250,12 +259,13 @@ const SNAPSHOT: ReportSnapshot = {
       variant_id: '2-1000-50000-DEL---',
       classification: null,
       class_shown: null,
+      classified_for: null,
       cnv_class: 'cnv_class_5',
       cnv_point_total: 1,
       cnv_acmg: {
         kind: 'loss',
         criteria: [
-          { code: '2A', points: 1, accepted: true, evidence: 'Covers the HI region.' },
+          { code: '2A', points: 1, accepted: true, evidence: 'Covers the HI region.', pmids: ['23456789'] },
           { code: '3A', points: 0, accepted: false },
         ],
         point_total: 1,

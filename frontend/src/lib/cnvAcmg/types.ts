@@ -51,6 +51,8 @@ export interface CnvSelection {
   points: number;
   accepted: boolean;
   evidence?: string;
+  /** The PubMed numbers the analyst rests it on. */
+  pmids: string[];
   autoSuggested: boolean;
 }
 

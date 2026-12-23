@@ -181,7 +181,9 @@ other change.
 
 **`classification`.** For a small variant: the ACMG class, the accepted criteria, the point total,
 the VUS tier, every stored criterion (its strength, whether accepted, its evidence text, whether an
-automatic suggestion), and the review's classification text as stored (the label the review dialog
+automatic suggestion, the analyst's note and the PubMed IDs it rests on), the condition the class is
+given for (`classified_for`: its name, its MONDO or OMIM number and the inheritance, each of the last
+two null when not stated), and the review's classification text as stored (the label the review dialog
 writes with the class tag, or a text sent through the API alone). A change of that text is
 recorded like a change of the ACMG record, and the summary names it after the class
 (*Classification text VUS - class 3 → Likely pathogenic - class 4*). A quick tag toggle
@@ -198,7 +200,8 @@ families: a reader of this family's trail need not be a reader of theirs. The sa
 for it.
 
 For an SV or CNV: the reviewer's classification and the CNV (ClinGen) scoring (class, kind, point
-total, the accepted criteria with their points, every stored criterion in the same detail). SV and
+total, the accepted criteria with their points, every stored criterion in the same detail, its
+evidence text being the analyst's note), and the condition the class is given for. SV and
 CNV events carry `metadata.modality = "sv"`, so an SV id is never read as a small variant's.
 
 Every `classification`, `tags`, `note` and `compound_het_pair` event of a small variant, SV or CNV
@@ -329,7 +332,7 @@ says so, on screen and atop every printed page, and **Show older events** reads 
 
 ### Reviews per analysis
 
-A review (classification, tags, note, compound-het pair, ACMG record, CNV scoring) is the review
+A review (classification with its condition, tags, note, compound-het pair, ACMG record, CNV scoring) is the review
 of one of the family's analyses (the owner's decision of 2026-11-20;
 `services/analysis_reviews.py`). A family may hold several analyses on the same DNA, short-read and
 then long-read WGS, each signed out on its own, and the report in the EPD refers 1:1 to one
@@ -564,6 +567,10 @@ check, read it.
     sign-out from the review as stored, never taken from the request. The ACMG record and the CNV
     scoring are frozen beside it, so a class the analyst chose over the ACMG score keeps that score
     in the record.
+  - `classified_for` is the condition the class is given for, as stored with the review: its name, its
+    MONDO or OMIM number and the inheritance; null when the analyst named none. The live report and
+    the signed version say so beside a class 4 or 5 without one; the sign-out is not refused for it.
+    Each criterion is frozen with the analyst's note and the PubMed IDs it rests on.
 - **Repeat and Paraphase reviews** (`repeat_expansion_reviews`, `paraphase_reviews`;
   REQ-TRACE-017): those in the family's assembly that carry a classification or the Report tag,
   each with its key, classification and label, tags, whether reported, note, who saved it last and

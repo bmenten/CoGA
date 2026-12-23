@@ -3,6 +3,7 @@
 // the wording can be unit-tested in isolation.
 
 import { ACMG_CRITERIA_BY_CODE, STRENGTH_LABELS, type AcmgStrength } from '../../lib/acmg';
+import type { AcmgClassificationPayload } from '../../lib/apiSchema.generated';
 import { formatCnvPoints } from '../../lib/cnvAcmg/format';
 import { formatLocus, formatPredictionScore } from './smallVariantResultUtils';
 import type { FamilyMember, SmallVariant } from './smallVariantTypes';
@@ -187,12 +188,15 @@ export type ReportCriterion = {
   description: string;
   direction: 'pathogenic' | 'benign';
   strengthLabel: string;
-  evidence?: string | null;
+  evidence: string | null;
+  /** What the analyst wrote for it, and the PubMed numbers it rests on. */
+  note: string | null;
+  pmids: string[];
 };
 
-export const collectReportCriteria = (variant: SmallVariant): ReportCriterion[] => {
-  const criteria = variant.review?.acmg?.criteria ?? [];
-  return criteria
+/** The accepted criteria of an ACMG classification, the ones it rests on, named from the catalogue. */
+export const collectReportCriteria = (acmg: AcmgClassificationPayload | null | undefined): ReportCriterion[] =>
+  (acmg?.criteria ?? [])
     .filter((criterion) => criterion.accepted)
     .map((criterion) => {
       const def = ACMG_CRITERIA_BY_CODE[criterion.code as keyof typeof ACMG_CRITERIA_BY_CODE];
@@ -203,10 +207,11 @@ export const collectReportCriteria = (variant: SmallVariant): ReportCriterion[] 
         description: def?.description ?? '',
         direction: def?.direction ?? 'pathogenic',
         strengthLabel,
-        evidence: criterion.evidence,
+        evidence: criterion.evidence ?? null,
+        note: criterion.note ?? null,
+        pmids: criterion.pmids ?? [],
       } satisfies ReportCriterion;
     });
-};
 
 /**
  * A reported variant's class as the report shows it, live and signed (the owner's decision of

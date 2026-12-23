@@ -212,6 +212,7 @@ export const review = (
   updated_by: null,
   updated_at: null,
   compound_het: null,
+  classified_for: null,
   acmg: null,
   cnv_acmg: null,
   acmg_unreadable: false,

@@ -20,7 +20,12 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 
 from ..core.coga_logging import scrub_log
-from ..schemas import CnvAcmgClassificationPayload, SmallVariantReviewSummaryOut
+from ..schemas import (
+    ClassifiedFor,
+    ClassifiedVariantReviewUpdate,
+    CnvAcmgClassificationPayload,
+    SmallVariantReviewSummaryOut,
+)
 from . import acmg_points
 
 logger = logging.getLogger(__name__)
@@ -369,6 +374,24 @@ def _read_stored_classification(
 def _deserialize_cnv_acmg(value: Any) -> CnvAcmgClassificationPayload | None:
     """The stored CNV classification, or None (see ``_read_stored_classification``)."""
     return _read_stored_classification(value, CnvAcmgClassificationPayload, "CNV classification")
+
+
+def stored_classified_for(review: Mapping[str, Any]) -> ClassifiedFor | None:
+    """The condition a stored review's class is for (its ``classified_for`` column)."""
+    held = review["classified_for"]
+    return ClassifiedFor.model_validate(held) if held is not None else None
+
+
+def saved_classified_for(
+    payload: ClassifiedVariantReviewUpdate, existing: Mapping[str, Any] | None, class_shown: str | None
+) -> dict[str, Any] | None:
+    """The ``classified_for`` a save stores: the condition it sends, or the stored one when it sends
+    none; no condition for a review that shows no class (``class_shown``)."""
+    if class_shown is None:
+        return None
+    if "classified_for" not in payload.model_fields_set:
+        return existing["classified_for"] if existing is not None else None
+    return payload.classified_for.model_dump() if payload.classified_for is not None else None
 
 
 def _merge_tag_metadata(

@@ -216,6 +216,16 @@ A review belongs to one family, in one of its analyses. Two families can therefo
 
 **Where in the code:** `backend/app/services/earlier_classifications.py` and `earlier_sv_classifications.py`; `EarlierClassifications.tsx` and `ClassDifferenceReason.tsx` in `frontend/src/pages/families/`; `frontend/src/lib/acmg/earlierCriteria.ts`.
 
+### The condition and the sources of a class
+
+A class holds for a condition: the same variant can be pathogenic for one and a VUS for another. *Classified for*, in the ACMG and CNV dialogs and in the review dialog, records it with the inheritance.
+
+- **The condition.** The list offers the gene's conditions in Monarch and OMIM (`/genes/disease-links`) and those of earlier reviews; picking one fills in the MONDO or OMIM number. Your own name is allowed too, then without a number. It is in `classified_for` on `small_variant_reviews` and `structural_variant_reviews`. A save that does not send the field keeps it; a review without a class has none.
+- **The sources per criterion.** Each ticked ACMG criterion takes a note (`note`) and PubMed IDs (`pmids`); a CNV criterion has the IDs next to its evidence text. The server refuses a value that is not a PubMed ID.
+- **In the report.** Both are in the live report and in the frozen record, and every change in the clinical audit trail. A class 4 or 5 without a condition shows a warning. Nothing is refused for it: the fields are optional and change no point and no class.
+
+**Where in the code:** `saved_classified_for` in `backend/app/services/review_pg_utils.py`; `ClassifiedForFields.tsx`, `CriterionSources.tsx` and `ReportClassification.tsx` in `frontend/src/pages/families/`.
+
 ### Mitochondrial variants
 
 A variant from the mtDNA analysis goes to a **separate evaluator** following the ClinGen specifications for mtDNA (McCormick 2020). mtDNA is inherited through the mother and is haploid. Hence: no de novo rules, stricter frequency thresholds, PVS1 only in protein-coding loci, no in-silico predictors, and segregation through the maternal line and the heteroplasmy. With gnomAD-MT or HelixMTdb in the annotation, BA1 and BS1 read the highest homoplasmic population frequency; PM2 is applied only if the heteroplasmic one is also below 0.002%, otherwise *consider*. Where two mtDNA genes overlap (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4), the card shows the consequence per gene. The maternal line starts at the mother the pedigree links to the proband; PP1 requires that she carries the variant. The points scale and the classes are the same.

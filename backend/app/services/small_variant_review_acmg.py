@@ -140,6 +140,8 @@ def _normalize_acmg_payload(
                 "accepted": bool(criterion.accepted),
                 "evidence": (criterion.evidence or "").strip() or None,
                 "auto_suggested": bool(criterion.auto_suggested),
+                "note": (criterion.note or "").strip() or None,
+                "pmids": list(dict.fromkeys(criterion.pmids)),
             }
         )
 

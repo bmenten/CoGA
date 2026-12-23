@@ -9,10 +9,10 @@ import { formatDateTime } from '../../lib/format';
 import type { GeneSearchResultOut } from '../../lib/apiSchema.generated';
 import { raw, routePath } from '../../lib/routePath';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
+import PubmedLinks from '../../components/PubmedLinks';
 import {
   CompactStringGroup,
   DetailList,
-  PubmedLinks,
   curationDay,
   isClingenFileDosage,
   labelled,
@@ -20,6 +20,7 @@ import {
 } from './GeneInfoParts';
 import {
   classifyTranscript,
+  compactStrings,
   formatMetricNumber,
   formatMonarchPredicate,
   formatReadableKey,
@@ -27,6 +28,9 @@ import {
 } from './geneInfoFormat';
 import { GeneProfile, SOURCE_LABELS } from './geneInfoTypes';
 import { useGeneProfileView } from './useGeneProfileView';
+
+// The publications a curation's line links to; its source lists them all.
+const SHOWN_PMIDS = 4;
 
 const GeneInfoPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -527,7 +531,7 @@ const GeneInfoPage: React.FC = () => {
                                 {meta ? (
                                   <span className="gene-compact-list-meta">{meta}</span>
                                 ) : null}
-                                <PubmedLinks pmids={entry.pmids} />
+                                <PubmedLinks pmids={compactStrings(entry.pmids, SHOWN_PMIDS)} />
                               </li>
                             );
                           })}
@@ -623,7 +627,7 @@ const GeneInfoPage: React.FC = () => {
                           <li key={`${entry.disease || index}-${entry.haploinsufficiency || 'hi'}`}>
                             <span>{entry.disease || 'ClinGen haploinsufficiency'}</span>
                             {meta ? <span className="gene-compact-list-meta">{meta}</span> : null}
-                            <PubmedLinks pmids={entry.pmids} />
+                            <PubmedLinks pmids={compactStrings(entry.pmids, SHOWN_PMIDS)} />
                           </li>
                         );
                       })}

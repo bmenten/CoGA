@@ -4,15 +4,21 @@ import type {
   SnapshotVariantDescriptions,
 } from '../../lib/apiSchema.generated';
 import { formatCnvPoints } from '../../lib/cnvAcmg/format';
-import { ClassificationMotivationSentence, ReportClassificationChip } from './ReportClassification';
+import { CriterionSources } from './CriterionSources';
+import {
+  ClassificationMotivationSentence,
+  ReportClassificationChip,
+  ReportCriteriaList,
+  ReportedCondition,
+} from './ReportClassification';
 import { formatUtcMinute } from '../../lib/format';
 import type { ReportedClass } from './reportNarrative';
 import {
   describeCompoundHetPair,
-  type SignedRecordSection,
   type SignedSmallVariant,
   type SignedStructuralVariant,
-} from './signedReportRecord';
+} from './signedReportedVariants';
+import type { SignedRecordSection } from './signedReportRecord';
 import { describeClinvarCoga, describeFrozenEvidenceValues } from './signedSmallVariantEvidence';
 import {
   describeGenotype,
@@ -24,6 +30,7 @@ import {
   type SignedGenotype,
 } from './signedVariantDescriptions';
 
+const NO_CONDITION = 'The signed record names no condition for this class.';
 const NOT_IN_RECORD_PER_VARIANT = 'Not in the signed record: the segregation, gene and phenotype.';
 
 const GenotypeList: React.FC<{ genotypes: SignedGenotype[] }> = ({ genotypes }) =>
@@ -130,6 +137,7 @@ export const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardCo
       <h2 className="section-title">{variant.variantId}</h2>
       <ReportClassificationChip value={smallVariantClass(variant)} scoring="acmg" />
     </div>
+    <ReportedCondition shown={variant.classification} classifiedFor={variant.classifiedFor} missing={NO_CONDITION} />
     <VariantDescription
       variantId={variant.variantId}
       kind="small"
@@ -145,21 +153,7 @@ export const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardCo
             scoring="acmg"
             codes={variant.criteria.map((criterion) => criterion.code)}
           />
-          <ul className="report-criteria-list">
-            {variant.criteria.map((criterion) => (
-              <li
-                key={criterion.code}
-                className={`report-criterion report-criterion--${criterion.direction}`}
-              >
-                <span className="report-criterion-code">{criterion.code}</span>
-                <span className="report-criterion-strength">{criterion.strengthLabel}</span>
-                <span className="report-criterion-text">
-                  <strong>{criterion.name}.</strong> {criterion.description}
-                  {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ReportCriteriaList criteria={variant.criteria} />
         </>
       ) : (
         <p className="report-paragraph">
@@ -246,6 +240,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
       <h2 className="section-title">Structural variant {variant.variantId}</h2>
       <ReportClassificationChip value={structuralVariantClass(variant)} scoring="cnv" />
     </div>
+    <ReportedCondition shown={variant.classification} classifiedFor={variant.classifiedFor} missing={NO_CONDITION} />
     <VariantDescription variantId={variant.variantId} kind="structural" descriptions={descriptions} version={version} />
     <div className="report-section">
       <h3 className="report-subheading">Classification motivation</h3>
@@ -266,6 +261,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
                 <span className="report-criterion-text">
                   <strong>{criterion.name}.</strong>
                   {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
+                  <CriterionSources pmids={criterion.pmids} />
                 </span>
               </li>
             ))}

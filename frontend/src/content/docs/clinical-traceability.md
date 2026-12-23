@@ -130,8 +130,9 @@ and what changed (before → after). It lists:
 - classifying, tagging or annotating a small variant, structural variant or CNV, a repeat locus or a
   Paraphase region;
 - a change to the criteria behind a class, even when the class stays the same: a criterion accepted or
-  rejected, its strength (for a CNV, its points) or its evidence changed, a suggestion that appeared or
-  went;
+  rejected, its strength (for a CNV, its points), its evidence, its note or its publications changed, a
+  suggestion that appeared or went;
+- a change of the condition or the inheritance a class is given for;
 - clearing a review;
 - a compound-heterozygous pair review: listed under the variant whose review holds it, naming its
   partner, each time the pair is recorded, changed or broken up;
@@ -193,12 +194,12 @@ every page.
 SHA-256 content hash), the version the clinical report in the EPD refers to. It holds:
 
 - the provenance footer (the versions);
-- the reported small variants, each with its classification, ACMG criteria, tags, note and frozen
-  evidence. A variant is reported when its own review or its compound-het pair review is tagged
+- the reported small variants, each with its classification, the condition the class is given for, its
+  ACMG criteria with their notes and publications, its tags, note and frozen evidence. A variant is reported when its own review or its compound-het pair review is tagged
   **Report**, as the live report and the NIPT page's *Show reported* list it. A variant its pair
   reports is frozen with that pair review;
-- the reported structural variants and CNVs, with their classification, CNV criteria, tags, note and
-  frozen evidence;
+- the reported structural variants and CNVs, with their classification and its condition, CNV criteria,
+  tags, note and frozen evidence;
 - the reviews of repeat loci and Paraphase regions that carry a classification or the **Report** tag,
   each with the calls it froze, and every repeat locus or Paraphase region with an abnormal call and
   no review;

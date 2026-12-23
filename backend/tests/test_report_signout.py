@@ -5365,6 +5365,7 @@ def _review_row(variant_id: str, *, tags=(), pair_tags=None, partner: str | None
         "tags": list(tags),
         "note": None,
         "acmg_evidence_snapshot": None,
+        "classified_for": None,
         "compound_het_group_id": None,
         "compound_het_partner_variant_ids": [],
         "compound_het_gene": None,
@@ -5445,6 +5446,7 @@ def test_the_reported_svs_are_the_analysis_s_own_reviews_and_the_shared_ones() -
             "tags": tags,
             "note": None,
             "cnv_evidence_snapshot": None,
+            "classified_for": None,
         }
 
     rows = [
@@ -5487,6 +5489,7 @@ def test_a_variant_reported_through_its_pair_is_frozen_with_the_pair_review() ->
         "evidence_snapshot": None,
         "compound_het": None,
         "class_shown": None,
+        "classified_for": None,
     }
     assert by_id["1-200-A-G"]["compound_het"] is None
     assert by_id["1-3001-A-G"]["tags"] == []
@@ -5526,6 +5529,7 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
                     "phase_status": None,
                 },
                 "class_shown": None,
+                "classified_for": None,
             }
         ])
 
@@ -5556,7 +5560,7 @@ _REPORTED_STRUCTURAL_VARIANTS = rss.reported_structural_variants
 
 # An ACMG classification of class 4 (PVS1 alone scores 8 points).
 _ACMG_CLASS_4 = {
-    "criteria": [{"code": "PVS1", "strength": "very_strong", "accepted": True, "evidence": None, "auto_suggested": False}],
+    "criteria": [{"code": "PVS1", "strength": "very_strong", "accepted": True, "evidence": None, "auto_suggested": False, "note": None, "pmids": []}],
     "point_total": 8,
     "classification": "Likely pathogenic - class 4",
     "vus_tier": None,
@@ -5643,6 +5647,7 @@ def _sv_review_row(
         "tags": list(tags or []),
         "note": note,
         "cnv_evidence_snapshot": evidence_snapshot,
+        "classified_for": None,
     }
 
 

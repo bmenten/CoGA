@@ -1,6 +1,11 @@
 import React from 'react';
 
-import { ClassificationMotivationSentence, ReportClassificationChip } from './ReportClassification';
+import {
+  ClassificationMotivationSentence,
+  ReportClassificationChip,
+  ReportCriteriaList,
+  ReportedCondition,
+} from './ReportClassification';
 import {
   buildSegregationSentence,
   buildStructuralSegregationSentence,
@@ -27,6 +32,9 @@ import {
   type GeneProfileResponse,
 } from './liveReportGeneContext';
 
+const NAME_THE_CONDITION =
+  'This class names no condition: name it in the variant’s classification before the analysis is signed.';
+
 /** What the live report reads of each gene and of the family's phenotype, for its variant cards. */
 interface GeneContext {
   geneProfiles: Map<string, GeneProfileResponse>;
@@ -43,7 +51,7 @@ export const ReportedSmallVariants: React.FC<
   <>
         {variants.map((variant) => {
           const profile = variant.gene ? geneProfiles.get(variant.gene) : undefined;
-          const criteria = collectReportCriteria(variant);
+          const criteria = collectReportCriteria(variant.review?.acmg);
           // The class the review shows, as the family page shows it, and the ACMG score beside
           // it when that is another class.
           const classification = reportedSmallVariantClass(variant);
@@ -71,6 +79,11 @@ export const ReportedSmallVariants: React.FC<
                 </h2>
                 <ReportClassificationChip value={classification} scoring="acmg" />
               </div>
+              <ReportedCondition
+                shown={classification.shown}
+                classifiedFor={variant.review?.classified_for ?? null}
+                missing={NAME_THE_CONDITION}
+              />
 
               <div className="report-section">
                 <h3 className="report-subheading">Variant description</h3>
@@ -92,21 +105,7 @@ export const ReportedSmallVariants: React.FC<
                       scoring="acmg"
                       codes={criteria.map((criterion) => criterion.code)}
                     />
-                    <ul className="report-criteria-list">
-                      {criteria.map((criterion) => (
-                        <li
-                          key={criterion.code}
-                          className={`report-criterion report-criterion--${criterion.direction}`}
-                        >
-                          <span className="report-criterion-code">{criterion.code}</span>
-                          <span className="report-criterion-strength">{criterion.strengthLabel}</span>
-                          <span className="report-criterion-text">
-                            <strong>{criterion.name}.</strong> {criterion.description}
-                            {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                    <ReportCriteriaList criteria={criteria} />
                     <p className="report-paragraph report-evidence-summary">
                       Supporting evidence: the variant {describeGnomadFrequency(variant)};{' '}
                       {clinvarSentence ? `${clinvarSentence.toLowerCase()} ` : 'no ClinVar assertion is available. '}
@@ -238,6 +237,11 @@ export const ReportedStructuralVariants: React.FC<GeneContext & { variants: Stru
                 </h2>
                 <ReportClassificationChip value={classification} scoring="cnv" />
               </div>
+              <ReportedCondition
+                shown={classification.shown}
+                classifiedFor={variant.review?.classified_for ?? null}
+                missing={NAME_THE_CONDITION}
+              />
 
               <div className="report-section">
                 <h3 className="report-subheading">Variant description</h3>

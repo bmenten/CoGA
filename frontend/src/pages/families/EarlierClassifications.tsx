@@ -10,6 +10,8 @@ import { formatCnvPoints } from '../../lib/cnvAcmg';
 import { analysisLabel } from '../../lib/familyAnalyses';
 import { formatDate } from '../../lib/format';
 import { raw, routePath } from '../../lib/routePath';
+import { describeClassifiedFor } from './classifiedFor';
+import { CriterionSources } from './CriterionSources';
 import { getReviewClassificationTone } from './smallVariantResultUtils';
 
 const ClassChip = ({ classification, count = 1 }: { classification: string; count?: number }) => (
@@ -59,7 +61,22 @@ const EarlierReview = ({ review }: { review: EarlierClassificationOut }) => (
         {formatDate(review.classified_at)} · {signedWords(review)}
       </span>
     </span>
+    {review.classified_for ? <span>For {describeClassifiedFor(review.classified_for)}</span> : null}
     {criteriaWords(review) ? <span className="earlier-classes-criteria">{criteriaWords(review)}</span> : null}
+    {review.criteria
+      .filter(({ note, pmids }) => note || pmids?.length)
+      .map(({ code, note, pmids }) => (
+        <span key={code} className="earlier-classes-criteria">
+          {code}:<CriterionSources note={note} pmids={pmids} />
+        </span>
+      ))}
+    {review.cnv_criteria
+      .filter(({ pmids }) => pmids?.length)
+      .map(({ code, pmids }) => (
+        <span key={code} className="earlier-classes-criteria">
+          {code}:<CriterionSources pmids={pmids} />
+        </span>
+      ))}
     {review.note ? <span className="variant-card-review-note">{review.note}</span> : null}
   </li>
 );

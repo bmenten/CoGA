@@ -763,6 +763,13 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
            · 6 pts
         </span>
       </div>
+      <p
+        class="report-paragraph"
+      >
+        Classified for 
+        Synthetic disorder 1 (MONDO:0000001), autosomal dominant
+        .
+      </p>
       <div
         class="report-section"
       >
@@ -842,6 +849,21 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
                
               Well-established functional studies show a deleterious effect.
                Evidence: Functional assay.
+               Reduced current.
+               
+              <span
+                class="gene-compact-inline-links"
+              >
+                <a
+                  class="gene-compact-link"
+                  href="https://pubmed.ncbi.nlm.nih.gov/12345678/"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  PMID 
+                  12345678
+                </a>
+              </span>
             </span>
           </li>
         </ul>
@@ -1068,6 +1090,20 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
                 .
               </strong>
                Evidence: Covers the HI region.
+               
+              <span
+                class="gene-compact-inline-links"
+              >
+                <a
+                  class="gene-compact-link"
+                  href="https://pubmed.ncbi.nlm.nih.gov/23456789/"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  PMID 
+                  23456789
+                </a>
+              </span>
             </span>
           </li>
         </ul>

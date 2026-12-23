@@ -199,6 +199,8 @@ from .imports import (
     RawImportFileVerifyOut,
 )
 from .reviews import (
+    ClassifiedFor,
+    ClassifiedVariantReviewUpdate,
     EarlierClassCountOut,
     EarlierClassificationOut,
     EarlierClassificationsOut,
@@ -671,6 +673,8 @@ __all__ = [
     "AcmgClassificationPayload",
     "CnvAcmgCriterion",
     "CnvAcmgClassificationPayload",
+    "ClassifiedFor",
+    "ClassifiedVariantReviewUpdate",
     "EarlierClassCountOut",
     "EarlierClassificationOut",
     "EarlierClassificationsOut",

@@ -30,6 +30,7 @@ interface SavedCnvCriterion {
   points: number;
   accepted: boolean;
   evidence?: string | null;
+  pmids: string[];
   auto_suggested?: boolean;
 }
 
@@ -56,6 +57,7 @@ export const buildInitialCnvSelections = (
         points: savedSelection.points,
         accepted: savedSelection.accepted,
         evidence: savedSelection.evidence ?? undefined,
+        pmids: savedSelection.pmids,
         autoSuggested: savedSelection.auto_suggested ?? false,
       };
     }
@@ -66,6 +68,7 @@ export const buildInitialCnvSelections = (
         points: suggestion.points,
         accepted: suggestion.asks === null,
         evidence: suggestion.evidence,
+        pmids: [],
         autoSuggested: true,
       };
     }
@@ -74,6 +77,7 @@ export const buildInitialCnvSelections = (
       points: def.defaultPoints,
       accepted: false,
       evidence: undefined,
+      pmids: [],
       autoSuggested: false,
     };
   });

@@ -26,6 +26,8 @@ import AcmgCriteriaGrid from './AcmgCriteriaGrid';
 import AcmgEvidencePanel from './AcmgEvidencePanel';
 import AcmgScaleBar from './AcmgScaleBar';
 import ClassDifferenceReason from './ClassDifferenceReason';
+import ClassifiedForFields from './ClassifiedForFields';
+import { AcmgCriterionSourceFields } from './CriterionSources';
 import EarlierClassifications from './EarlierClassifications';
 import {
   buildLiteraturePubmedHref,
@@ -56,6 +58,7 @@ import { apiPath } from '../../lib/apiPath';
 import { ANALYSIS_PARAM, pregnancyOf } from '../../lib/familyAnalyses';
 import type { ApiFamilyRelationship, ApiSampleIntegrityQc } from '../../lib/apiTypes';
 import type {
+  ClassifiedFor,
   FamilyGenePhenotypeScoreOut,
   GeneProfileOut,
   HpoAnnotationOut,
@@ -180,6 +183,8 @@ function savedSelections(payload: AcmgReviewPayload | null | undefined): AcmgSel
       accepted: c.accepted,
       strength: c.strength as AcmgStrength,
       evidence: c.evidence ?? undefined,
+      note: c.note ?? undefined,
+      pmids: c.pmids,
       autoSuggested: c.auto_suggested,
     }));
 }
@@ -206,6 +211,7 @@ export default function AcmgClassificationModal({
   const [selections, setSelections] = useState<Record<string, AcmgSelection>>({});
   const [note, setNote] = useState('');
   const [differenceReason, setDifferenceReason] = useState('');
+  const [classifiedFor, setClassifiedFor] = useState<ClassifiedFor | null>(null);
   // Manually-managed review tags (collaboration / custom / secondary finding).
   // The computed acmg_class_* tag is derived from the criteria and excluded here.
   const [reviewTags, setReviewTags] = useState<string[]>([]);
@@ -433,6 +439,7 @@ export default function AcmgClassificationModal({
     const initial = offerEarlierCriteria(buildInitialSelections(suggestions, saved), usedBefore, saved);
     setSelections(Object.fromEntries(initial.map((s) => [s.code, s])));
     setNote(variant.review?.note ?? '');
+    setClassifiedFor(variant.review?.classified_for ?? null);
     const autoKeys = ACMG_AUTO_MANAGED_TAG_KEYS as readonly string[];
     setReviewTags((variant.review?.tags ?? []).filter((tag) => !autoKeys.includes(tag)));
   }, [variant, geneContext, familyContext, probandHpo, rankedPhenotypeScore, genePhenotypeScore, usedBefore]);
@@ -480,6 +487,9 @@ export default function AcmgClassificationModal({
         strength: s.strength,
         accepted: s.accepted,
         evidence: s.evidence ?? null,
+        // What a criterion rests on is kept with the criteria the analyst applied alone.
+        note: (s.accepted && s.note?.trim()) || null,
+        pmids: s.accepted ? (s.pmids ?? []) : [],
         auto_suggested: s.autoSuggested,
       }));
 
@@ -504,6 +514,7 @@ export default function AcmgClassificationModal({
     const payload: SmallVariantReviewSavePayload = {
       classification: nextClass || undefined,
       class_difference_reason: differenceReason.trim() || undefined,
+      classified_for: classifiedFor,
       tags,
       note: note.trim() || undefined,
       acmg,
@@ -645,6 +656,17 @@ export default function AcmgClassificationModal({
           />
 
           <AcmgCriteriaGrid selections={selections} usedBefore={usedBefore} onToggle={upsert} />
+          <AcmgCriterionSourceFields key={variant.id} selections={selections} onChange={upsert} />
+          <ClassifiedForFields
+            gene={variant.gene}
+            earlier={variant.earlier_classifications}
+            nextClass={nextClass}
+            value={classifiedFor}
+            onChange={(value) => {
+              markEdited();
+              setClassifiedFor(value);
+            }}
+          />
 
           {editableTagDefinitions.length ? (
             <div className="acmg-modal-tags">

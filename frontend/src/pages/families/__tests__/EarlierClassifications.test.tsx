@@ -8,7 +8,11 @@ import { earlierClassification, earlierClassifications } from '../../../test/ear
 import { review, smallVariant } from '../../../test/variants';
 import EarlierClassifications from '../EarlierClassifications';
 import SmallVariantReviewDialog from '../SmallVariantReviewDialog';
+import { renderWithQueries } from '../../../test/renderWithQueries';
 import type { SmallVariantReviewSavePayload } from '../smallVariantTypes';
+
+// The gene's conditions, which the dialog offers: none unless a test gives them.
+vi.mock('../../../lib/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
 
 const LP = 'Likely pathogenic - class 4';
 const VUS = 'VUS - class 3';
@@ -28,8 +32,9 @@ describe('EarlierClassifications', () => {
           family_id: 'FAM 2',
           analysis: 'long_read_wgs',
           point_total: 7,
+          classified_for: { condition: 'Synthetic disorder 1', condition_id: 'MONDO:0000001', inheritance: 'AR' },
           criteria: [
-            { code: 'PS3', strength: 'strong', accepted: true, evidence: null, auto_suggested: false },
+            { code: 'PS3', strength: 'strong', accepted: true, note: 'Reduced current.', pmids: ['12345678'] },
             { code: 'PM1', strength: 'moderate', accepted: true, evidence: null, auto_suggested: false },
           ],
           note: 'Functional assay.',
@@ -47,6 +52,9 @@ describe('EarlierClassifications', () => {
     expect(first).toHaveTextContent('7 points');
     expect(first).toHaveTextContent('PS3 Strong, PM1 Moderate');
     expect(first).toHaveTextContent('Functional assay.');
+    expect(first).toHaveTextContent('For Synthetic disorder 1 (MONDO:0000001), autosomal recessive');
+    expect(first).toHaveTextContent('PS3: Reduced current. PMID 12345678');
+    expect(first).not.toHaveTextContent('PM1:');
     expect(first).toHaveTextContent('long-read WGS');
     expect(first).toHaveTextContent(`${formatDate('2026-11-05T09:00:00Z')} · not signed`);
     expect(within(first).getByRole('link', { name: 'FAM 2' })).toHaveAttribute(
@@ -86,7 +94,7 @@ describe('EarlierClassifications', () => {
 describe('the reason for a class that differs', () => {
   const open = (held: string | null = null) => {
     const onSave = vi.fn<(payload: SmallVariantReviewSavePayload) => Promise<void>>(async () => undefined);
-    render(
+    renderWithQueries(
       <MemoryRouter>
         <SmallVariantReviewDialog
           members={[]}

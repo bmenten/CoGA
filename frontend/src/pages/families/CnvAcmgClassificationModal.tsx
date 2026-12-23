@@ -18,8 +18,10 @@ import {
   type CnvVariantInput,
 } from '../../lib/cnvAcmg';
 import ClassDifferenceReason from './ClassDifferenceReason';
+import ClassifiedForFields from './ClassifiedForFields';
 import CnvPointsInput from './CnvPointsInput';
 import CnvScaleBar from './CnvScaleBar';
+import { PmidsInput } from './CriterionSources';
 import EarlierClassifications from './EarlierClassifications';
 import { ACMG_CLASSIFICATION_TAG_KEYS, normalizeReviewClassification } from './smallVariantTags';
 import { svReportedAsGene } from './svGeneLocation';
@@ -102,6 +104,7 @@ export default function CnvAcmgClassificationModal({
 
   // Why the class differs from one another review in CoGA gives the SV.
   const [differenceReason, setDifferenceReason] = useState('');
+  const [classifiedFor, setClassifiedFor] = useState(variant.review?.classified_for ?? null);
   const shownClass = normalizeReviewClassification(variant.review?.classification, variant.review?.tags);
 
   const updateSelection = (code: string, patch: Partial<CnvSelection>) => {
@@ -164,6 +167,7 @@ export default function CnvAcmgClassificationModal({
           points: selection.points,
           accepted: selection.accepted,
           evidence: selection.evidence ?? undefined,
+          pmids: selection.pmids,
           auto_suggested: selection.autoSuggested,
         })),
         point_total: classification.pointTotal,
@@ -173,6 +177,7 @@ export default function CnvAcmgClassificationModal({
       // evidence, the one the criteria above were suggested from.
       source: variant.source ?? null,
       class_difference_reason: differenceReason.trim() || undefined,
+      classified_for: classifiedFor,
     };
     await onSave(payload);
   };
@@ -247,6 +252,13 @@ export default function CnvAcmgClassificationModal({
             reason={differenceReason}
             onChange={setDifferenceReason}
           />
+          <ClassifiedForFields
+            gene={variant.gene}
+            earlier={variant.earlier_classifications}
+            nextClass={classification.classLabel}
+            value={classifiedFor}
+            onChange={setClassifiedFor}
+          />
 
           <div className="cnv-sections-grid">
           {sections.map(([section, defs]) => (
@@ -313,6 +325,14 @@ export default function CnvAcmgClassificationModal({
                           updateSelection(def.code, { evidence: event.target.value })
                         }
                       />
+                      {selection.accepted ? (
+                        <PmidsInput
+                          key={`${kind}-pmids`}
+                          code={def.code}
+                          pmids={selection.pmids}
+                          onChange={(pmids) => updateSelection(def.code, { pmids })}
+                        />
+                      ) : null}
                       {asks ? <p className="cnv-section-hint">{asks}</p> : null}
                     </div>
                   );
