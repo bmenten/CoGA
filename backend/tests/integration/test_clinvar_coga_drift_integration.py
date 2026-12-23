@@ -291,7 +291,10 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
                     async with sm() as s:
                         waiting = (
                             await s.execute(
-                                text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+                                text(
+                                    "SELECT count(*) FROM pg_locks JOIN pg_database ON pg_database.oid = database"
+                                    " WHERE datname = current_database() AND locktype = 'advisory' AND NOT granted"
+                                )
                             )
                         ).scalar_one()
                     if waiting or load.done():

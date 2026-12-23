@@ -279,9 +279,15 @@ async def _version_rows(family: str) -> list[tuple[int, int]]:
 
 
 async def _invariants_hold(family: str) -> None:
+    from backend.app.core.config import settings
+
     ((negative,),) = await _rows(f"SELECT count() FROM {_table('entries')} WHERE sign != 1 AND family_guid = %(family)s", {"family": family})
     assert negative == 0
-    ((running,),) = await _rows("SELECT count() FROM system.mutations WHERE NOT is_done AND table LIKE '%SNV_INDEL%'")
+    ((running,),) = await _rows(
+        "SELECT count() FROM system.mutations"
+        " WHERE database = %(database)s AND NOT is_done AND table LIKE '%%SNV_INDEL%%'",
+        {"database": settings.clickhouse_database},
+    )
     assert running == 0
 
 

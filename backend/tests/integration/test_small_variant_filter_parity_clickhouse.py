@@ -52,8 +52,9 @@ Synthetic data only. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the
 from __future__ import annotations
 
 import asyncio
+import os
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -329,8 +330,9 @@ ALL = frozenset(_VARIANTS) - {IMPUTED}
 # module writes and drops: the only ClinVar a filter reads. It holds the MNV pathogenic (its
 # annotation: benign), the paternal deletion likely pathogenic (its annotation names none) and
 # the de novo missense benign (its annotation: uncertain), and the other annotated alleles as
-# their annotation does.
-_COGA_RELEASE = date(2026, 11, 22)
+# their annotation does. Two other files store the same variants through this file's fixture, so
+# each parallel worker writes and drops a release of its own.
+_COGA_RELEASE = date(2026, 11, 22) + timedelta(days=int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:]))
 _COGA_ALLELES = {
     MATERNAL_MNV: "Pathogenic",
     PATERNAL_DELETION: "Likely_pathogenic",

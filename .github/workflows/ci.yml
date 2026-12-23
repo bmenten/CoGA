@@ -53,11 +53,11 @@ jobs:
         # (backend/tests). --cov-fail-under is the global floor, GLOBAL_FLOOR in
         # scripts/check-coverage-floor.py, which the next step checks again on the unrounded
         # total (pytest-cov rounds it to whole percent first). The data file is kept for the
-        # combined report in the `coverage` job (#526).
+        # combined report in the `coverage` job (#526). One worker per processor of the runner.
         env:
           COVERAGE_FILE: coverage-unit.data
         run: >
-          python -m pytest -q
+          python -m pytest -q -n 4
           --cov=backend/app
           --cov-report=term-missing:skip-covered
           --cov-report=json:coverage.json
@@ -77,7 +77,8 @@ jobs:
     name: smoke (real startup against Postgres + ClickHouse)
     runs-on: ubuntu-latest
     # The datastores every integration job runs against; e2e and e2e-playwright reuse
-    # this block, so an image digest is bumped in one place.
+    # this block, so an image digest is bumped in one place. Their data live in memory
+    # (--tmpfs): they go with the job, and the runner's disk is what the suites waited for.
     services: &datastores
       postgres:
         image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
@@ -90,6 +91,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U coga -d coga"
           --health-interval 5s --health-timeout 5s --health-retries 20
+          --tmpfs /var/lib/postgresql/data
       clickhouse:
         image: clickhouse/clickhouse-server:26.8@sha256:d426d2f612e1e189c90f9a3f8dcd85a03c6851273833817a296bb327e63aa7a7
         env:
@@ -105,6 +107,7 @@ jobs:
         options: >-
           --health-cmd "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"
           --health-interval 5s --health-timeout 5s --health-retries 20
+          --tmpfs /var/lib/clickhouse
     # How the app reaches those datastores, the same in every integration job (e2e and
     # e2e-playwright reuse this block). What differs between the jobs, SECRET_KEY,
     # RUN_INTEGRATION and GCS_ENDPOINT_URL, is set on the steps that start the app.
@@ -145,13 +148,15 @@ jobs:
         # and asserts the app serves — catches startup crash-loops the unit suite
         # cannot (e.g. a schema file that fails to apply).
         # Coverage is recorded (not gated here) for the combined report (#526).
+        # Four workers, each with a Postgres and a ClickHouse database of its own
+        # (conftest.py), each test file whole on one of them.
         env:
           SECRET_KEY: ci-smoke-not-a-real-secret
           RUN_INTEGRATION: "1"
           # GCS storage backend integration test runs against fake-gcs-server (started above).
           GCS_ENDPOINT_URL: "http://localhost:4443"
           COVERAGE_FILE: coverage-smoke.data
-        run: python -m pytest backend/tests/integration -q --cov=backend/app --cov-report=
+        run: python -m pytest backend/tests/integration -q -n 4 --dist loadfile --cov=backend/app --cov-report=
       - name: Upload coverage data
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -177,13 +182,13 @@ jobs:
         # Imports a golden-trio package + the demo bundles through the real
         # pipeline and asserts every stage (ingestion -> ClickHouse/Postgres ->
         # query/API -> review/audit/sign-out) against documented expected results.
-        # Runs in its own job like `smoke`; coverage is recorded for the combined
-        # report (#526).
+        # Runs in its own job like `smoke`, with four workers as there; coverage is
+        # recorded for the combined report (#526).
         env:
           SECRET_KEY: ci-e2e-not-a-real-secret
           RUN_INTEGRATION: "1"
           COVERAGE_FILE: coverage-e2e.data
-        run: python -m pytest backend/tests/e2e -q --cov=backend/app --cov-report=
+        run: python -m pytest backend/tests/e2e -q -n 4 --dist loadfile --cov=backend/app --cov-report=
       - name: Upload coverage data
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
