@@ -52,6 +52,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
 | CLIN-91 | P2 | Apply PVS1 where dbNSFP gives ClinGen's score as a number: the ACMG dialog reads only its words, and offers PVS1 for review | developer | validation |
+| CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
@@ -78,8 +79,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
   CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
 
@@ -190,6 +191,17 @@ HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file call each sam
 - **The parents' depth.** CoGA shows the median log2 ratio of the caller's bins without a verdict, and *not measured* where they cover less than half of the CNV. Check on known inherited and de novo CNVs, by size, what a reader makes of the number, and whether half is the right cut.
 - **The files.** A parent without a VCF or bins of the same caller always reads as *No matching call* and *not measured*. Check with the pipeline that each application's packages hold them: HiFiCNV's VCF and depth, WisecondorX's and QDNAseq's bins and segments, for the parents as for the child.
 - Done when: QA and the lab director record the false-match rate and the overlap that holds, and TF-10 §8 names both.
+
+### CLIN-90 · The parent a repeat allele fits
+
+CoGA says which parent each repeat allele of a child fits, by its length (REQ-DIAG-016). An allele fits within one repeat unit of the locus's motif (`TOLERANCE_UNITS` in `repeat_parental_alleles.py`), at every locus and at every length. That limit is provisional.
+
+- **True trios.** Count, on the laboratory's own trios, how far a child's allele lies from the parent's it came from, per motif length and per allele length, and at how many loci the alleles do not fit. A long allele may be measured less precisely than one unit, a motif of five or more bases more so.
+- **Exchanged samples.** Count at how many loci the alleles still fit when a parent is exchanged for an unrelated person, for a trio and for one parent. The page gives the number without a verdict: decide whether it needs one, and from which number.
+- **Allele that was not read.** Check at which loci a call shows one length because TRGT missed a long allele, and whether *not told* is said there.
+- **Changed length.** Check on known families that an expansion passed on at another length is read as changed from the parent who has it (FMR1, DMPK, FXN, RFC1).
+- **Regions.** A parent whose file reads a locus over another region than the child's is not compared there. Check that the files of one family use one TRGT catalogue.
+- Done when: QA and the lab director record the tolerance, one or one per kind of locus, and TF-10 §8 names it.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 

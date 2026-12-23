@@ -28,56 +28,18 @@ import pytest
 from backend.app.schemas import FamilyRepeatExpansionTableOut
 from backend.app.services import repeat_expansion_pg
 from backend.app.services.finding_review_pg import finding_drift, repeat_locus_evidence
-from backend.app.services.repeat_expansion_catalog import BUILTIN_REPEAT_LOCI
 from backend.app.services.signed_record_findings import repeat_expansion_calls
 from backend.tests._query_results import FragmentSession
-from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, RowsSession, family_context, shipped_strchive_loci
+from backend.tests._repeat_fakes import (
+    SIGNED_CATALOGUE_ROWS,
+    Allele,
+    RowsSession,
+    family_context,
+    shipped_strchive_loci,
+    stored_repeat_call,
+)
 
 MEMBER = "00000000-0000-4000-8000-000000000001"
-
-_STRCHIVE = {locus["locus_id"]: locus for locus in shipped_strchive_loci()}
-_LOCI = _STRCHIVE | {locus["locus_id"]: {**locus, "metadata": {}} for locus in BUILTIN_REPEAT_LOCI}
-# A position in each locus's chromosome, outside the pseudo-autosomal regions.
-_POSITION = 60_000_000
-
-# An allele: its count, and its length in bases, the count of the locus's motif unless given.
-Allele = int | None | tuple[int | None, int | None]
-
-
-def _row(locus_id: str, alleles: list[Allele], *, count_offset: int = 0) -> dict[str, Any]:
-    """A stored call at a catalogue locus, as the family table's query returns it."""
-    locus = _LOCI[locus_id]
-    ranges = locus["metadata"]
-    motif = locus["motif"]
-
-    def allele(value: Allele) -> dict[str, Any]:
-        count, bases = value if isinstance(value, tuple) else (value, None if value is None else value * len(motif))
-        return {"repeat_count": count, "bp_length": bases, "status": "unknown"}
-
-    return {
-        "sample_uuid": MEMBER,
-        "locus_id": locus_id,
-        "gene": locus["gene"],
-        "display_name": locus["display_name"],
-        "disease": locus["disease"],
-        "inheritance": locus["inheritance"],
-        "chr": "chrX" if "X" in (locus["inheritance"] or "") else "chr9",
-        "start": _POSITION,
-        "end": _POSITION + 60,
-        "motif": motif,
-        "warning_min": locus["warning_min"],
-        "pathogenic_min": locus["pathogenic_min"],
-        "benign_min": ranges.get("benign_min"),
-        "benign_max": ranges.get("benign_max"),
-        "pathogenic_max": ranges.get("pathogenic_max"),
-        "premutation_min": None,
-        "count_offset": count_offset,
-        "status": "unknown",
-        "genotype": "1/2",
-        "allele_count": len(alleles),
-        "alleles": [allele(value) for value in alleles],
-        "locus_not_resolved": None,
-    }
 
 
 def _table(row: dict[str, Any], *, sex: str, assembly_name: str = "GRCh38") -> FamilyRepeatExpansionTableOut:
@@ -90,7 +52,7 @@ def _table(row: dict[str, Any], *, sex: str, assembly_name: str = "GRCh38") -> F
 
 def _reading(locus_id: str, alleles: list[Allele], *, sex: str = "female", **options: Any) -> str | None:
     """The reading of a member's call, the same on the family table and the genome track."""
-    row = _row(locus_id, alleles)
+    row = stored_repeat_call(locus_id, alleles, sample_uuid=MEMBER)
     [locus] = _table(row, sex=sex, **options).loci
     context = family_context((MEMBER, "MEMBER", "proband", True, sex))
     context.assembly_name = options.get("assembly_name", "GRCh38")
@@ -182,8 +144,8 @@ def test_every_shipped_recessive_and_x_linked_locus_is_read_as_such() -> None:
     """Each STRchive locus with a cut-off, a woman's largest benign allele beside the smallest
     pathogenic one: the loci read as recessive and as X-linked are STRchive's."""
     readings = {
-        locus_id: _reading(locus_id, [locus["metadata"]["benign_max"] or 0, locus["pathogenic_min"]])
-        for locus_id, locus in _STRCHIVE.items()
+        locus["locus_id"]: _reading(locus["locus_id"], [locus["metadata"]["benign_max"] or 0, locus["pathogenic_min"]])
+        for locus in shipped_strchive_loci()
         if locus["pathogenic_min"] is not None
     }
     # RFC1's largest benign count, 11, is the first of its grey zone: not normal.
@@ -215,8 +177,8 @@ def test_every_shipped_recessive_and_x_linked_locus_is_read_as_such() -> None:
 
 def test_the_reading_follows_qas_count_correction() -> None:
     # TRGT's 55 is the grey zone's last count; corrected by +1 it is the first pathogenic one.
-    [as_counted] = _table(_row("FRDA_FXN", [9, 55]), sex="female").loci
-    [corrected] = _table(_row("FRDA_FXN", [9, 55], count_offset=1), sex="female").loci
+    [as_counted] = _table(stored_repeat_call("FRDA_FXN", [9, 55], sample_uuid=MEMBER), sex="female").loci
+    [corrected] = _table(stored_repeat_call("FRDA_FXN", [9, 55], sample_uuid=MEMBER, count_offset=1), sex="female").loci
 
     assert (as_counted.calls["MEMBER"].status, as_counted.calls["MEMBER"].inheritance_reading) == ("intermediate", None)
     assert (corrected.calls["MEMBER"].status, corrected.calls["MEMBER"].inheritance_reading) == ("pathogenic", "one_of_two")
@@ -228,7 +190,7 @@ def _evidence(alleles: list[Allele]) -> dict[str, Any]:
         repeat_expansion_calls(
             FragmentSession({"FROM repeat_loci": SIGNED_CATALOGUE_ROWS}),  # type: ignore[arg-type]
             family_context((MEMBER, "MEMBER", "proband", True, "female")),
-            _table(_row("FRDA_FXN", alleles), sex="female"),
+            _table(stored_repeat_call("FRDA_FXN", alleles, sample_uuid=MEMBER), sex="female"),
         )
     )
     evidence = repeat_locus_evidence(section, "FRDA_FXN")

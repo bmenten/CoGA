@@ -157,6 +157,7 @@ describe('a repeat locus marked Report', () => {
         call: '9 / 800',
         status: 'pathogenic',
         inheritanceReading: sample === 'MOTHER' ? 'one_of_two' : 'unresolved',
+        parentRemarks: [],
       })),
     } satisfies SignedFindingReview)!;
 

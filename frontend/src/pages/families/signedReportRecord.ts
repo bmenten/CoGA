@@ -57,6 +57,7 @@ import type {
   SnapshotVariantDescriptions,
   Unavailable,
 } from '../../lib/apiSchema.generated';
+import { repeatParentRemarks, type RepeatParentRemark } from '../../lib/repeatParents';
 import { formatCorrectedCounts } from '../../lib/repeatStatus';
 import { describeAlleleReading } from './signedParaphaseWording';
 import { relatednessMessage } from './signedQcWording';
@@ -107,6 +108,8 @@ export interface SignedFindingCall {
   status: string | null;
   /** What a repeat call's pathogenic alleles say at the locus's inheritance; null for a Paraphase call. */
   inheritanceReading: ApiRepeatInheritanceReading | null;
+  /** What is said of a repeat call's alleles and the parents; none for a Paraphase call. */
+  parentRemarks: RepeatParentRemark[];
 }
 
 /**
@@ -146,6 +149,7 @@ const repeatCalls = (locus: SnapshotRepeatLocus): SignedFindingCall[] =>
     ),
     status: call.status,
     inheritanceReading: call.inheritance_reading,
+    parentRemarks: repeatParentRemarks(call),
   }));
 
 const paraphaseCalls = (region: SnapshotParaphaseEvidenceGene): SignedFindingCall[] =>
@@ -160,6 +164,7 @@ const paraphaseCalls = (region: SnapshotParaphaseEvidenceGene): SignedFindingCal
       call: parts.length ? parts.join(' · ') : null,
       status: sample.status,
       inheritanceReading: null,
+      parentRemarks: [],
     };
   });
 

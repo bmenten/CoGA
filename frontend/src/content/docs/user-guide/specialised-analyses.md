@@ -237,6 +237,36 @@ gives. The status does not change:
 A locus's card and its chip are amber only when every pathogenic call at the locus is one of two
 alleles. The genome tracks colour a call the same way and say the reading in the tooltip.
 
+**Which parent an allele is from.** When a parent of the child is in the analysis, CoGA compares the
+lengths of their alleles. A child has one allele from each parent, so one must fit the mother and the
+other the father. Under the child's call stands what there is to say, and nothing where all alleles are
+normal and fit:
+
+- *82: from the mother (82 in her)*: an allele from the grey zone on, and the parent's allele it fits.
+  Lengths fit within one repeat unit, a limit that is provisional until QA confirms it.
+- *300: changed from the mother’s 82*: the lengths differ, but both alleles are in the grey zone or
+  above. An expanded allele can change length when it is passed on. *27: changed from the mother’s 26*:
+  one repeat apart, but only one of the two is above the normal range.
+- *40: in neither parent*, or *No allele fits the father*: this is not shown to be a new change. A long
+  allele of a parent that was not read is the first thing to think of; a new change, a sample mix-up or
+  a wrong pedigree are the others. Check the reads in the child and in both parents.
+- *40: parent not told; the mother shows one length (9)*: CoGA cannot tell. A parent who shows one
+  length has two equal alleles, or a second one that was not read. *Allele of the father not told; one
+  length was read here* says the same of a child who shows one length that only one parent has.
+- *300: not in the mother; the father is not compared*: the father is not in the analysis, has no call
+  there, or his file reads the locus over another region. It does not say that he has the allele, nor
+  that he lacks it.
+
+A son has his chrX from his mother, so at a locus on chrX he is compared with her alone. A child without
+a recorded sex, and a male with two different alleles, are not compared there. Two samples of a parent
+are read as one person.
+
+The page header gives, for each child, at how many loci the alleles fit: *Alleles fit the parents 76 of
+78 loci*, with *(mother only)* or *(father only)* when the other parent was compared at no locus. Hover
+over or focus it for the loci that do not fit. It is a check on the repeat file, not a
+verdict: many misfits point to a mix-up of that file, but short, common alleles often fit unrelated
+people by chance. None of this changes a status, a filter or the sign-out.
+
 The cutoffs are STRchive's thresholds for the locus, as STRchive states them. **STRchive**, beside
 IGV, Chromosome view and OMIM on a locus's card, opens the locus's page on STRchive: its disease,
 ranges, motifs and references.
@@ -262,9 +292,11 @@ the catalogue that gave a member no answer, and the filters never hide it. The p
 Any call counts as an answer, however few reads it rests on: check **Reads** under **Allele evidence**.
 The list does not follow the gene panels, and signing out freezes it but asks nothing about it.
 
-**Allele evidence**, under each locus's card, shows what each count rests on, one row per allele, as
-TRGT gives it:
+**Allele evidence**, under each locus's card, shows what each count rests on, one row per allele. All but
+the parent is as TRGT gives it:
 
+- **Parent**: the parent a child's allele fits: *mother*, *father*, *neither*, *not compared*, *either*
+  when it fits both or one of them is not compared, or *not told* when that parent shows one length.
 - **Length**: the allele's length in bases, with the range of lengths TRGT gives it.
 - **Reads**: the reads that span the whole allele. A long allele that few reads span is measured less
   surely.

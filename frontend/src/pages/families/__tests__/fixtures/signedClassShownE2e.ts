@@ -401,6 +401,7 @@ const SIGNED_SNAPSHOT = {
             sample: "FATHER",
             status: "normal",
             inheritance_reading: null,
+            parental_fit: null,
             alleles: [
               {
                 status: "normal",
@@ -412,7 +413,8 @@ const SIGNED_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               },
               {
                 status: "normal",
@@ -424,7 +426,8 @@ const SIGNED_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               }
             ],
             genotype: "0/0"
@@ -434,6 +437,7 @@ const SIGNED_SNAPSHOT = {
             sample: "MOTHER",
             status: "normal",
             inheritance_reading: null,
+            parental_fit: null,
             alleles: [
               {
                 status: "normal",
@@ -445,7 +449,8 @@ const SIGNED_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               },
               {
                 status: "normal",
@@ -457,7 +462,8 @@ const SIGNED_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               }
             ],
             genotype: "0/0"
@@ -467,6 +473,7 @@ const SIGNED_SNAPSHOT = {
             sample: "PROBAND",
             status: "pathogenic",
             inheritance_reading: null,
+            parental_fit: null,
             alleles: [
               {
                 status: "normal",
@@ -478,7 +485,8 @@ const SIGNED_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               },
               {
                 status: "pathogenic",
@@ -490,7 +498,8 @@ const SIGNED_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 40,
                 count_unit_warning: null,
-                interruption_label: "CAG 40 + CAA 2"
+                interruption_label: "CAG 40 + CAA 2",
+                parents: null
               }
             ],
             genotype: "0/1"
@@ -1499,6 +1508,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             sample: "FATHER",
             status: "normal",
             inheritance_reading: null,
+            parental_fit: null,
             alleles: [
               {
                 status: "normal",
@@ -1510,7 +1520,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               },
               {
                 status: "normal",
@@ -1522,7 +1533,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               }
             ],
             genotype: "0/0"
@@ -1532,6 +1544,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             sample: "MOTHER",
             status: "normal",
             inheritance_reading: null,
+            parental_fit: null,
             alleles: [
               {
                 status: "normal",
@@ -1543,7 +1556,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               },
               {
                 status: "normal",
@@ -1555,7 +1569,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               }
             ],
             genotype: "0/0"
@@ -1565,6 +1580,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             sample: "PROBAND",
             status: "pathogenic",
             inheritance_reading: null,
+            parental_fit: null,
             alleles: [
               {
                 status: "normal",
@@ -1576,7 +1592,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 18,
                 count_unit_warning: null,
-                interruption_label: null
+                interruption_label: null,
+                parents: null
               },
               {
                 status: "pathogenic",
@@ -1588,7 +1605,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
                 support_reads: null,
                 trgt_repeat_count: 40,
                 count_unit_warning: null,
-                interruption_label: "CAG 40 + CAA 2"
+                interruption_label: "CAG 40 + CAA 2",
+                parents: null
               }
             ],
             genotype: "0/1"

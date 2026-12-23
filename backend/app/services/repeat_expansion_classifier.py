@@ -441,6 +441,12 @@ def _review_reason(alleles: list[dict[str, Any]], status: str) -> RepeatReviewRe
     return "male_x_alleles"
 
 
+def pathogenic_length(pathogenic_min: int | None, motif: str | None) -> int | None:
+    """The pathogenic cut-off of a locus in bases: an allele of that length is as long as a
+    pathogenic one, whatever motif it is made of."""
+    return pathogenic_min * len(motif) if pathogenic_min is not None and motif else None
+
+
 def repeat_inheritance_reading(
     alleles: list[dict[str, Any]],
     *,
@@ -534,7 +540,6 @@ def _classified_call(
     status = _call_status(alleles, note=note)
     if status == "unknown":
         status = row.get("status", "unknown")
-    motif = row.get("motif")
     return ClassifiedCall(
         alleles=alleles,
         # A status classify_repeat_count gives, or the one stored with the call; the response
@@ -548,7 +553,7 @@ def _classified_call(
             single_x=_is_male_hemizygous_locus(
                 sex=sex, assembly_name=assembly_name, chrom=chrom, position=position
             ),
-            expanded_bp=pathogenic_min * len(motif) if pathogenic_min is not None and motif else None,
+            expanded_bp=pathogenic_length(pathogenic_min, row.get("motif")),
         ),
         note=note,
     )

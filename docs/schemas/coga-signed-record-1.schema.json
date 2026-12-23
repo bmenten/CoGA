@@ -2275,6 +2275,59 @@
       "title": "PgtWindowOut",
       "type": "object"
     },
+    "RepeatAlleleParentOut": {
+      "description": "A parent a child's allele may be from, and the parent's allele that says so: none of a parent\nwho could not be compared.",
+      "properties": {
+        "role": {
+          "enum": [
+            "father",
+            "mother"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "match": {
+          "enum": [
+            "fits",
+            "changed",
+            "one_length",
+            "not_compared"
+          ],
+          "title": "Match",
+          "type": "string"
+        },
+        "repeat_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat Count"
+        },
+        "bp_length": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bp Length"
+        }
+      },
+      "required": [
+        "role",
+        "match",
+        "repeat_count",
+        "bp_length"
+      ],
+      "title": "RepeatAlleleParentOut",
+      "type": "object"
+    },
     "RepeatCountBoundaryOut": {
       "description": "The nearest count on one side of a call's count that reads another status.",
       "properties": {
@@ -2327,6 +2380,37 @@
         "margin"
       ],
       "title": "RepeatCountUnitWarningOut",
+      "type": "object"
+    },
+    "RepeatParentalFitOut": {
+      "description": "Whether a child's two alleles can be one of each parent's, by their lengths\n(repeat_parental_alleles). ``not_told``: they do not fit, but a call shows a single length, so\nan allele may not have been read.",
+      "properties": {
+        "compared_with": {
+          "items": {
+            "enum": [
+              "father",
+              "mother"
+            ],
+            "type": "string"
+          },
+          "title": "Compared With",
+          "type": "array"
+        },
+        "result": {
+          "enum": [
+            "fits",
+            "does_not_fit",
+            "not_told"
+          ],
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "compared_with",
+        "result"
+      ],
+      "title": "RepeatParentalFitOut",
       "type": "object"
     },
     "SnapshotAmendment": {
@@ -9242,6 +9326,20 @@
               "type": "null"
             }
           ]
+        },
+        "parents": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RepeatAlleleParentOut"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parents"
         }
       },
       "required": [
@@ -9254,7 +9352,8 @@
         "methylation",
         "interruption_label",
         "status",
-        "count_unit_warning"
+        "count_unit_warning",
+        "parents"
       ],
       "title": "SnapshotRepeatAllele",
       "type": "object"
@@ -9308,6 +9407,16 @@
           ],
           "title": "Inheritance Reading"
         },
+        "parental_fit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepeatParentalFitOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "note": {
           "anyOf": [
             {
@@ -9332,6 +9441,7 @@
         "genotype",
         "status",
         "inheritance_reading",
+        "parental_fit",
         "note",
         "alleles"
       ],

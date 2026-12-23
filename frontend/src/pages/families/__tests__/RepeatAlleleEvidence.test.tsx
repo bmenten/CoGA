@@ -38,7 +38,7 @@ const cells = (table: HTMLElement) =>
   within(table)
     .getAllByRole('row')
     .slice(1)
-    .map((line) => within(line).getAllByRole('cell').slice(0, 5).map((cell) => cell.textContent));
+    .map((line) => within(line).getAllByRole('cell').slice(0, 6).map((cell) => cell.textContent));
 
 describe('RepeatAlleleEvidence', () => {
   it('shows what each count rests on, and a dash for what TRGT does not give', () => {
@@ -59,13 +59,36 @@ describe('RepeatAlleleEvidence', () => {
       }),
     );
     expect(cells(table)).toEqual([
-      ['17 (TRGT 18)', '54 bp', '—', '—', '—'],
-      ['1000', '3,000 bp (2900–3150)', '4', '98 %', '0 %'],
+      ['17 (TRGT 18)', '—', '54 bp', '—', '—', '—'],
+      ['1000', '—', '3,000 bp (2900–3150)', '4', '98 %', '0 %'],
     ]);
     // A member without a call at the locus has no row.
     expect(within(table).getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual(['PROBAND']);
     expect(screen.getByText(/none of these values changes the status/)).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Motif colours' })).not.toBeInTheDocument();
+  });
+
+  it('gives each allele of a child the parent it fits', () => {
+    const locus = row({
+      PROBAND: [
+        allele({ repeat_count: 15, bp_length: 45, parents: [{ role: 'father', match: 'fits', repeat_count: 15, bp_length: 45 }] }),
+        allele({ repeat_count: 40, bp_length: 120, parents: [] }),
+      ],
+      MOTHER: [allele({ repeat_count: 17, bp_length: 51, parents: null })],
+    });
+    locus.calls.PROBAND.parental_fit = { compared_with: ['mother', 'father'], result: 'does_not_fit' };
+
+    const table = openEvidence(locus);
+    expect(within(table).getAllByRole('columnheader').map((heading) => heading.textContent).slice(0, 3)).toEqual([
+      'Sample',
+      'Repeats',
+      'Parent',
+    ]);
+    expect(cells(table).map(([count, parent]) => [count, parent])).toEqual([
+      ['15', 'father'],
+      ['40', 'neither'],
+      ['17', '—'],
+    ]);
   });
 
   it('draws where each motif lies, a motif in the same colour in every allele', () => {

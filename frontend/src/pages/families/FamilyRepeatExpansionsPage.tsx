@@ -35,10 +35,12 @@ import {
   repeatLocusCall,
   repeatStatusLabel,
 } from '../../lib/repeatStatus';
+import { repeatParentRemarks } from '../../lib/repeatParents';
 import { raw, routePath } from '../../lib/routePath';
 import { SV_IGV_FLANK_BP, familyIgvHref } from './structuralVariantNavigation';
 import type { FindingReview } from './findingReview';
 import RepeatAlleleEvidence from './RepeatAlleleEvidence';
+import { RepeatParentRemarks, RepeatParentalFitFact } from './RepeatParents';
 import UnansweredLoci, { unansweredCount } from './UnansweredLoci';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
@@ -211,6 +213,8 @@ const REPEAT_READING_GUIDE =
   'focus it for the boundary. Aberrant only keeps such a locus too. ' +
   'Allele evidence, under a card, shows what each count rests on: the allele’s length, the reads that span ' +
   'it, its purity and methylation, and where each motif lies. None of them changes the status. ' +
+  'Under a child’s call stands which parent an expanded allele is from, and what does not fit the parents, by ' +
+  'the length of the alleles; hover over or focus it for what it leaves open. ' +
   'The loci of the catalogue without an answer stand above the cards, whatever the filters show. Any call ' +
   'counts as an answer there, however few reads it rests on.';
 
@@ -299,7 +303,8 @@ const RepeatLocusCard: React.FC<{
                 return { member, tone: 'na' as const, call: 'No data' };
               }
               const warnings = countUnitWarnings(call);
-              const details = [...formatAlleleMotifLabels(call.alleles), ...(call.note ? [call.note] : [])];
+              const remarks = repeatParentRemarks(call);
+              const details = [...formatAlleleMotifLabels(call.alleles), ...(call.note ? [call.note] : [])].join(' · ');
               return {
                 member,
                 tone: repeatCallTone(call),
@@ -327,7 +332,14 @@ const RepeatLocusCard: React.FC<{
                         ) : null,
                       }
                     : null,
-                detail: details.length ? details.join(' · ') : undefined,
+                detail: remarks.length ? (
+                  <>
+                    <RepeatParentRemarks remarks={remarks} />
+                    {details ? ` · ${details}` : null}
+                  </>
+                ) : (
+                  details || undefined
+                ),
               };
             })}
           />
@@ -542,6 +554,10 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
               <span className="stat-label">Calls near a boundary</span>
               <strong className="family-workspace-stat-value">{nearBoundaryCalls}</strong>
             </div>
+            <RepeatParentalFitFact
+              loci={repeatTable.loci}
+              samples={orderedMembers.map((member) => member.sample_id)}
+            />
             {repeatTable.unanswered ? (
               <div className="family-workspace-stat">
                 <span className="stat-label">Loci without an answer</span>

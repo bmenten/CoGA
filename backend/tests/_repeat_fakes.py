@@ -6,7 +6,8 @@ built-in loci and the shipped STRchive file) into a recording session and reads 
 ``locus_id``); ``import_lookup`` builds the import's TRID lookup from them. ``RowsSession``
 answers every query, the family table's and the genome track's among them, with the rows given.
 ``trgt_insert_params`` builds the row the import stores for one TRGT record of one sample.
-``shipped_strchive_loci`` reads the shipped STRchive release's loci as a start does.
+``shipped_strchive_loci`` reads the shipped STRchive release's loci as a start does, and
+``stored_repeat_call`` builds a member's stored call at one of them, or at a built-in locus.
 ``SIGNED_CATALOGUE_ROWS`` and ``htt_family_table`` are the catalogue rows and the family table
 the signed record's repeat section reads. All samples and values are synthetic.
 
@@ -16,6 +17,7 @@ Import as ``from backend.tests._repeat_fakes import ...``.
 from __future__ import annotations
 
 import json
+from functools import cache
 from typing import Any
 
 import pytest
@@ -23,6 +25,7 @@ import pytest
 from backend.app.schemas import FamilyRepeatExpansionTableOut, RepeatExpansionRowOut, RepeatExpansionSampleCallOut
 from backend.app.services import repeat_expansion_pg
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
+from backend.app.services.repeat_expansion_catalog import BUILTIN_REPEAT_LOCI
 
 
 class Result:
@@ -94,6 +97,59 @@ def shipped_strchive_loci() -> list[dict[str, Any]]:
     normalized."""
     payload = repeat_expansion_pg.read_shipped_strchive_release(repeat_expansion_pg.REPO_STRCHIVE_LOCI_PATH)
     return repeat_expansion_pg._strchive_repeat_loci_from_payload(json.loads(payload))
+
+
+# An allele of a call: its count, and its length in bases, the count of the locus's motif unless given.
+Allele = int | None | tuple[int | None, int | None]
+
+
+@cache
+def _catalogue_loci() -> dict[str, dict[str, Any]]:
+    """The shipped STRchive loci and the built-in ones, by locus ID."""
+    builtin = {locus["locus_id"]: {**locus, "metadata": {}} for locus in BUILTIN_REPEAT_LOCI}
+    return {locus["locus_id"]: locus for locus in shipped_strchive_loci()} | builtin
+
+
+def stored_repeat_call(
+    locus_id: str, alleles: list[Allele], *, sample_uuid: str, count_offset: int = 0
+) -> dict[str, Any]:
+    """A member's stored call at a catalogue locus, as the family table's query returns it. An
+    X-linked locus is on chrX, outside the pseudo-autosomal regions, any other on chr9, over a region
+    as long as STRchive's (60 bases at a built-in locus)."""
+    locus = _catalogue_loci()[locus_id]
+    ranges = locus["metadata"]
+    motif = locus["motif"]
+    start = 60_000_000
+
+    def allele(value: Allele) -> dict[str, Any]:
+        count, bases = value if isinstance(value, tuple) else (value, None if value is None else value * len(motif))
+        return {"repeat_count": count, "bp_length": bases, "status": "unknown"}
+
+    return {
+        "sample_uuid": sample_uuid,
+        "locus_id": locus_id,
+        "gene": locus["gene"],
+        "display_name": locus["display_name"],
+        "disease": locus["disease"],
+        "inheritance": locus["inheritance"],
+        "chr": "chrX" if "X" in (locus["inheritance"] or "") else "chr9",
+        "start": start,
+        "end": start + (ranges["stop_hg38"] - ranges["start_hg38"] if ranges else 60),
+        "motif": motif,
+        "warning_min": locus["warning_min"],
+        "pathogenic_min": locus["pathogenic_min"],
+        "benign_min": ranges.get("benign_min"),
+        "benign_max": ranges.get("benign_max"),
+        "pathogenic_max": ranges.get("pathogenic_max"),
+        "premutation_min": None,
+        "strchive_id": ranges.get("strchive_id"),
+        "count_offset": count_offset,
+        "status": "unknown",
+        "genotype": "1/2",
+        "allele_count": len(alleles),
+        "alleles": [allele(value) for value in alleles],
+        "locus_not_resolved": None,
+    }
 
 
 async def seed_a_start(monkeypatch: pytest.MonkeyPatch) -> RecordingSession:
