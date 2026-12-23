@@ -221,6 +221,7 @@ small-variant/SV (REQ-DIAG-001/003), classification (REQ-CLASS-*) and Sample QC 
 | REQ-MITO-001 | Interpret the complete mtDNA and the nuclear mito-gene panel from a single adaptive-sampling run together in one family workspace. | C | H1 |
 | REQ-MITO-002 | Quantify mtDNA heteroplasmy and apply maternal-transmission logic, and show each sample's haplogroup. The maternal line reads the proband as a person: a variant in any of the proband's samples linked as the same individual (blood, muscle, liver) is the proband's, with or without a mother in the pedigree. Show each sample's tissue and its heteroplasmy with the 95% interval at its depth, and name a variant whose level differs between a person's tissues or rises from mother to child. | C | H13 |
 | REQ-MITO-003 | Require **Sample QC** review (relatedness, sex, Mendelian consistency) for data integrity and sample-swap detection before sign-out, and show each sample's mtDNA haplogroup so the analyst can check maternal-lineage consistency. | C | H4 |
+| REQ-MITO-004 | Freeze the mtDNA analysis in the signed record of every family: each sample's tissue, haplogroup, chrM depth and contamination with its QC verdict and the limits it was given by; the heteroplasmy of each reported mtDNA variant in every sample with its 95% interval, its maternal transmission and whether it differs between tissues or rises from mother to child; and the chrM structural variants with each sample's heteroplasmy; or that the family holds no mtDNA data. | C | H13, H9 |
 
 ### 3.11 Conventional NIPT (REQ-CNIPT)
 

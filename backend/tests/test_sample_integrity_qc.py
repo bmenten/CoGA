@@ -9,7 +9,7 @@ import pytest
 from backend.app.main import app
 from backend.app.routers import families_reports
 from backend.app.services import report_signout_service
-from backend.app.schemas.signed_record import SnapshotSampleQc
+from backend.app.schemas.signed_record_qc import SnapshotSampleQc
 from backend.tests._signed_record_fixture import built, json_of, relatedness_check, sample_qc
 from backend.tests._simulated_genotypes import N_SITES, child as _child, founder as _founder
 from backend.app.services.access_control import CurrentUser

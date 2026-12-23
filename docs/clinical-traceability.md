@@ -536,7 +536,8 @@ A sign-out of one analysis of a family that holds several freezes that analysis'
 item below (*One sign-out per analysis*).
 
 The snapshot has one definition, `backend/app/schemas/signed_record.py` (with
-`signed_record_findings.py` and `signed_record_nipt.py`): the Pydantic models of every key and
+`signed_record_base.py`, `signed_record_qc.py`, `signed_record_findings.py`,
+`signed_record_mito.py` and `signed_record_nipt.py`): the Pydantic models of every key and
 section below. Each writer constructs its section's model, `build_report_snapshot` composes
 `ReportSnapshotBody` from them, and the sign-out hashes and stores the model's JSON; a value
 another module produced (a review's stored evidence, the annotation manifest, the drift check's
@@ -763,6 +764,26 @@ with. A locus corrected since reads as a change.
 **`paraphase`** (`services/signed_record_findings.py`). Every Paraphase result of the family's
 samples, with its status as CoGA reads it at sign-out, its copy numbers, the region's status rule
 and copy-number norm, and the catalogue of regions (how many, and a digest of their rules).
+
+**`mitochondrial`** (REQ-MITO-004; the owner's decision of 2026-12-22;
+`services/signed_record_mito.py`). The mtDNA analysis, from the function the mtDNA page is served
+from (`mitochondrial_analysis.family_mtdna_analysis`):
+
+- `samples`: of each member the analysis read, its tissue and haplogroup, the chrM depth its QC
+  judged with the lowest depth and where it comes from (`depth_source`), the share of chrM read
+  (`breadth`), its contamination, and the QC verdict with its notes;
+- `limits`: the warning and fail limits of `mtdna.mean_depth` and `mtdna.contamination` the verdicts
+  were given by, each with the profile it came from; a metric without a limit is left out;
+- `heteroplasmy_threshold` and `homoplasmy_threshold`, the levels a call's class changes at;
+- `small_variant_count`, and of each reported chrM small variant (`reported_variants`) its level in
+  every sample that has a call of it, with the 95% interval, the reads and the class; its maternal
+  transmission; and whether it differs between tissues or rises from mother to child. Its
+  classification is in `reported_variants` of the record, as any small variant's is;
+- `structural_variants`: chrM's structural variants, reported or not, with each sample's
+  heteroplasmy and read support.
+
+A family without mtDNA data holds the section without a sample, so mtDNA loaded after the sign-out
+reads as a change. It is not a gate: a failed mtDNA QC does not hold the sign-out.
 
 **`pgt_analysis`** (REQ-PGT-005; the owner's decisions of 2026-10-14 and 2026-12-17). The PGT
 analysis at each of the family's indications, the object the family page reads its embryo calls from
@@ -1087,6 +1108,7 @@ A sign-out of analysis X freezes and checks:
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
 | `gene_coverage` | the depths per gene X's own import recorded, and those of a package that named no analysis, against the limits of X's profile |
 | `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 8) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
+| `mitochondrial` | the chrM calls, the depth and the chrM structural variants of X's sources, of X's members, judged by the limits of X's profile |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
 | `sample_qc` | the QC of X's own application (the conventional NIPT runs no check), of X's members (not a member only another analysis's package lists), on genotypes from a callset of X's own: of several of one kind, the one with calls for the most of them |
 | `sequencing_qc` | the sequencing QC X's own import recorded, and that of a package that named no analysis, each judged against its analysis's cut-offs |
@@ -1839,8 +1861,8 @@ analyses may hold reads the sign-out's scope (`SignoutScope`, which `build_recor
 given) for what a sign-out of one analysis freezes of it (*One sign-out per analysis*).
 
 1. **Its builder** in `backend/app/services/signed_record_sections.py`, or in a module of its own
-   beside it (as `signed_record_variants.py`, `signed_record_findings.py`, `signed_record_nipt.py`
-   and `signed_record_cnipt.py`): an async function that reads what the analysis showed the
+   beside it (as `signed_record_variants.py`, `signed_record_findings.py`, `signed_record_mito.py`,
+   `signed_record_nipt.py` and `signed_record_cnipt.py`): an async function that reads what the analysis showed the
    analyst and constructs its model (step 2), deterministic (lists sorted, no clock, no random
    order: the sign-out check compares it right after sign-out, through the JSONB round trip).
    Give it a `RecordSection` (its key, the words that name it, the fixed sentence frozen when it
@@ -1851,7 +1873,8 @@ given) for what a sign-out of one analysis freezes of it (*One sign-out per anal
    (`REPORT_CONTENT_SECTIONS` holds every key of `RECORD_SECTIONS`), and named in `not_captured`
    when it could not be read.
 2. **Its model** in `backend/app/schemas/signed_record.py` (the repeat and Paraphase models in
-   `signed_record_findings.py`, the NIPT ones in `signed_record_nipt.py`): a strict model of what
+   `signed_record_findings.py`, the QC ones in `signed_record_qc.py`, the mitochondrial ones in
+   `signed_record_mito.py`, the NIPT ones in `signed_record_nipt.py`): a strict model of what
    the builder constructs, and its field of `ReportSnapshotBody`
    (`Union[Unavailable, <its model>]`, with `None` for one application's section), which
    `build_report_snapshot` passes from `RecordSections`. Without it the sign-out refuses the
@@ -1933,7 +1956,7 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 - `coverage_tracks` names each coverage track of the members as their records list it, not the
   chromosomes a depth check read: the mtDNA coverage reads a track only where it has rows on chrM,
   the NIPT coverage check its targets' chromosomes, and a sample with two read-depth tracks is read
-  from its coverage BED. The mtDNA coverage and its verdict are not frozen.
+  from its coverage BED. For the mtDNA, `mitochondrial` names the source of the depth it judged.
 - An analysis's sequencing QC is judged with each warning and error cut-off on its own: each comes
   from the analysis's own profile, else from the profile the family names, else from the default
   profile ([database.md](database.md), *Sequencing-QC limits*). So a cut-off QA set on the family's

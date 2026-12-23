@@ -9,30 +9,26 @@ conventional NIPT, the cNIPT page's own model with the inputs it was computed fr
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional, Union
+from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 
 from .cnipt import CniptSampleResultOut
+from .signed_record_base import Number, SnapshotModel
 
-Number = Union[int, float]
 NiptVerdict = Literal["pass", "warn", "fail"]
-
-
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 # --- NIPT ----------------------------------------------------------------------------------
 
 
-class SnapshotNiptSamples(_Strict):
+class SnapshotNiptSamples(SnapshotModel):
     father: str
     maternal_plasma: str
     fetuses: List[str]
 
 
-class SnapshotNiptFetalFraction(_Strict):
+class SnapshotNiptFetalFraction(SnapshotModel):
     ff: Optional[Number]
     ff_computed: Optional[Number]
     ff_median: Optional[Number]
@@ -47,14 +43,14 @@ class SnapshotNiptFetalFraction(_Strict):
     message: str
 
 
-class SnapshotNiptDeNovoWindow(_Strict):
+class SnapshotNiptDeNovoWindow(SnapshotModel):
     strict_min: Optional[Number]
     strict_max: Optional[Number]
     loose_min: Optional[Number]
     loose_max: Optional[Number]
 
 
-class SnapshotNiptExpectedFetalReads(_Strict):
+class SnapshotNiptExpectedFetalReads(SnapshotModel):
     status: NiptVerdict
     message: str
     expected_reads: Optional[Number]
@@ -66,7 +62,7 @@ class SnapshotNiptExpectedFetalReads(_Strict):
     provisional: bool
 
 
-class SnapshotNiptPaternity(_Strict):
+class SnapshotNiptPaternity(SnapshotModel):
     status: NiptVerdict
     message: str
     hom_alt_transmitted: int
@@ -77,7 +73,7 @@ class SnapshotNiptPaternity(_Strict):
     het_rate: Optional[Number]
 
 
-class SnapshotNiptFetalSex(_Strict):
+class SnapshotNiptFetalSex(SnapshotModel):
     call: str
     status: NiptVerdict
     message: str
@@ -90,7 +86,7 @@ class SnapshotNiptFetalSex(_Strict):
     chry_fetal_fraction: Optional[Number]
 
 
-class SnapshotNiptPlasmaSample(_Strict):
+class SnapshotNiptPlasmaSample(SnapshotModel):
     status: Literal["pass", "warn", "fail", "unknown"]
     message: str
     profile: Optional[str]
@@ -99,14 +95,14 @@ class SnapshotNiptPlasmaSample(_Strict):
     y_targets: Optional[int]
 
 
-class SnapshotNiptChecks(_Strict):
+class SnapshotNiptChecks(SnapshotModel):
     expected_fetal_reads: SnapshotNiptExpectedFetalReads
     paternity: SnapshotNiptPaternity
     fetal_sex: SnapshotNiptFetalSex
     plasma_sample: SnapshotNiptPlasmaSample
 
 
-class SnapshotNiptTargetGene(_Strict):
+class SnapshotNiptTargetGene(SnapshotModel):
     gene: str
     targets: int
     weak_targets: int
@@ -115,7 +111,7 @@ class SnapshotNiptTargetGene(_Strict):
     below_fetal_read_depth: Optional[int]
 
 
-class SnapshotNiptTargetCoverageTotals(_Strict):
+class SnapshotNiptTargetCoverageTotals(SnapshotModel):
     """The totals of a coverage QC over capture targets, which the two coverage sections share
     (``signed_record_nipt._coverage_totals``)."""
 
@@ -147,7 +143,7 @@ class SnapshotNiptPanelTargetCoverage(SnapshotNiptTargetCoverageTotals):
     genes_below_fetal_read_depth: List[SnapshotNiptTargetGene]
 
 
-class SnapshotNiptDiagnosticPanel(_Strict):
+class SnapshotNiptDiagnosticPanel(SnapshotModel):
     """The diagnostic gene panel's identity and the digest of its gene list."""
 
     panel_id: str
@@ -163,7 +159,7 @@ class SnapshotNiptDiagnosticPanel(_Strict):
     genes_digest: str
 
 
-class SnapshotNiptDiagnosticCriteria(_Strict):
+class SnapshotNiptDiagnosticCriteria(SnapshotModel):
     rare_max_af_dominant: Number
     rare_max_af_recessive: Number
     effect_impacts: List[str]
@@ -174,7 +170,7 @@ class SnapshotNiptDiagnosticCriteria(_Strict):
     reference: str
 
 
-class SnapshotNiptDiagnosticCandidate(_Strict):
+class SnapshotNiptDiagnosticCandidate(SnapshotModel):
     variant_id: str
     genes: List[str]
     category: Optional[int]
@@ -194,14 +190,14 @@ class SnapshotNiptDiagnosticCandidate(_Strict):
     flags: List[str]
 
 
-class SnapshotNiptRecessiveAllele(_Strict):
+class SnapshotNiptRecessiveAllele(SnapshotModel):
     variant_id: str
     inherited_probability: Optional[Number]
     category: Optional[int]
     note: Optional[str]
 
 
-class SnapshotNiptRecessiveGene(_Strict):
+class SnapshotNiptRecessiveGene(SnapshotModel):
     gene: str
     risk: Optional[Number]
     risk_uses_prior: bool
@@ -215,7 +211,7 @@ class SnapshotNiptRecessiveGene(_Strict):
     paternal: List[SnapshotNiptRecessiveAllele]
 
 
-class SnapshotNiptDiagnosticCandidates(_Strict):
+class SnapshotNiptDiagnosticCandidates(SnapshotModel):
     """The locked diagnostic candidates (REQ-NIPT-020)."""
 
     criteria: SnapshotNiptDiagnosticCriteria
@@ -228,14 +224,14 @@ class SnapshotNiptDiagnosticCandidates(_Strict):
     recessive_variants: List[SnapshotNiptDiagnosticCandidate]
 
 
-class SnapshotNiptCoverageRegion(_Strict):
+class SnapshotNiptCoverageRegion(SnapshotModel):
     label: Optional[str]
     chrom: str
     start: int
     end: int
 
 
-class SnapshotNiptCoverageNotes(_Strict):
+class SnapshotNiptCoverageNotes(SnapshotModel):
     """The coverage check's notes over the plasma's coverage tracks, without a per-target
     table."""
 
@@ -245,19 +241,19 @@ class SnapshotNiptCoverageNotes(_Strict):
     notes: List[str]
 
 
-class SnapshotNiptPlasmaReads(_Strict):
+class SnapshotNiptPlasmaReads(SnapshotModel):
     alt_reads: Optional[int]
     depth: Optional[int]
     depth_estimated: bool
 
 
-class SnapshotNiptFatherReads(_Strict):
+class SnapshotNiptFatherReads(SnapshotModel):
     state: Optional[str]
     vaf: Optional[Number]
     depth: Optional[int]
 
 
-class SnapshotNiptDeNovoTriage(_Strict):
+class SnapshotNiptDeNovoTriage(SnapshotModel):
     window: str
     score: int
     label: str
@@ -265,7 +261,7 @@ class SnapshotNiptDeNovoTriage(_Strict):
     other_cfdna_carriers: int
 
 
-class SnapshotNiptRecurrence(_Strict):
+class SnapshotNiptRecurrence(SnapshotModel):
     carriers: int
     maternal: int
     paternal_low_vaf: int
@@ -274,7 +270,7 @@ class SnapshotNiptRecurrence(_Strict):
     protection: Optional[str]
 
 
-class SnapshotNiptVariant(_Strict):
+class SnapshotNiptVariant(SnapshotModel):
     """A reported variant as the NIPT variant list classifies it."""
 
     variant_id: str
@@ -305,24 +301,24 @@ class SnapshotNiptVariant(_Strict):
     recurrence: SnapshotNiptRecurrence
 
 
-class SnapshotNiptNotClassified(_Strict):
+class SnapshotNiptNotClassified(SnapshotModel):
     variant_id: str
     reason: str
 
 
-class SnapshotNiptTargetTable(_Strict):
+class SnapshotNiptTargetTable(SnapshotModel):
     sample: str
     file: Optional[str]
     targets: Optional[int]
     loaded_at: Optional[str]
 
 
-class SnapshotNiptArtifactKept(_Strict):
+class SnapshotNiptArtifactKept(SnapshotModel):
     variant_id: str
     reason: str
 
 
-class SnapshotNiptArtifactList(_Strict):
+class SnapshotNiptArtifactList(SnapshotModel):
     assay_key: str
     entries: int
     digest: str
@@ -330,18 +326,18 @@ class SnapshotNiptArtifactList(_Strict):
     kept: List[SnapshotNiptArtifactKept]
 
 
-class SnapshotNiptInputs(_Strict):
+class SnapshotNiptInputs(SnapshotModel):
     target_tables: List[SnapshotNiptTargetTable]
     artifact_list: SnapshotNiptArtifactList
 
 
-class SnapshotNiptFetalFractionRules(_Strict):
+class SnapshotNiptFetalFractionRules(SnapshotModel):
     hard_floor: Number
     min_sites: int
     max_ci_halfwidth: Number
 
 
-class SnapshotNiptModel(_Strict):
+class SnapshotNiptModel(SnapshotModel):
     """The model the analysis ran with: its validation, its constants and its quality filter."""
 
     reference: str
@@ -353,7 +349,7 @@ class SnapshotNiptModel(_Strict):
     fetal_fraction: SnapshotNiptFetalFractionRules
 
 
-class SnapshotNipt(_Strict):
+class SnapshotNipt(SnapshotModel):
     samples: SnapshotNiptSamples
     analysis: str
     multiple_pregnancy_note: Optional[str]
@@ -378,13 +374,13 @@ class SnapshotNipt(_Strict):
 # --- Conventional NIPT ----------------------------------------------------------------------
 
 
-class SnapshotCniptSegmentFile(_Strict):
+class SnapshotCniptSegmentFile(SnapshotModel):
     file: str
     rows: Optional[int]
     loaded_at: Optional[str]
 
 
-class SnapshotCniptInputs(_Strict):
+class SnapshotCniptInputs(SnapshotModel):
     qc_digest: str
     segments: int
     segments_digest: str
@@ -400,7 +396,7 @@ class SnapshotCniptSample(CniptSampleResultOut):
     inputs: SnapshotCniptInputs
 
 
-class SnapshotCnipt(_Strict):
+class SnapshotCnipt(SnapshotModel):
     analysis: str
     fetuses: List[str]
     multiple_pregnancy_note: Optional[str]

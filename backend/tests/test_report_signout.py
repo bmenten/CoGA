@@ -35,9 +35,9 @@ from backend.app.schemas.signed_record import (
     SnapshotPackageSourceChange,
     SnapshotReportedStructuralVariant,
     SnapshotReportedVariant,
-    SnapshotSampleQc,
     SnapshotUnfinishedImport,
 )
+from backend.app.schemas.signed_record_qc import SnapshotSampleQc
 from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_jobs
 from backend.app.services import family_package_flags, family_package_marks

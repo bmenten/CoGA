@@ -11,24 +11,20 @@ on.
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional, Union
+from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import JsonValue
 
+from .signed_record_base import Number, SnapshotModel
 from .tracks import RepeatCountUnitWarningOut, RepeatStatus
 
-Number = Union[int, float]
 FindingKind = Literal["repeat", "paraphase"]
-
-
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 # --- Repeat expansions ---------------------------------------------------------------------
 
 
-class SnapshotRepeatCatalogue(_Strict):
+class SnapshotRepeatCatalogue(SnapshotModel):
     """The TRGT catalogue the calls were classified against, by its content."""
 
     loci: int
@@ -36,7 +32,7 @@ class SnapshotRepeatCatalogue(_Strict):
     digest: str
 
 
-class SnapshotRepeatThresholds(_Strict):
+class SnapshotRepeatThresholds(SnapshotModel):
     intermediate_min: Optional[int]
     premutation_min: Optional[int]
     pathogenic_min: Optional[int]
@@ -45,7 +41,7 @@ class SnapshotRepeatThresholds(_Strict):
     pathogenic_max: Optional[int]
 
 
-class SnapshotCountUnits(_Strict):
+class SnapshotCountUnits(SnapshotModel):
     """QA's record of a locus's counting units: its count correction, the reason, by whom and
     when (CLIN-57)."""
 
@@ -55,7 +51,7 @@ class SnapshotCountUnits(_Strict):
     updated_at: Optional[str]
 
 
-class SnapshotRepeatAllele(_Strict):
+class SnapshotRepeatAllele(SnapshotModel):
     repeat_count: Optional[int]
     trgt_repeat_count: Optional[int]
     bp_length: Optional[int]
@@ -68,7 +64,7 @@ class SnapshotRepeatAllele(_Strict):
     count_unit_warning: Optional[RepeatCountUnitWarningOut]
 
 
-class SnapshotRepeatCall(_Strict):
+class SnapshotRepeatCall(SnapshotModel):
     sample: str
     genotype: Optional[str]
     status: RepeatStatus
@@ -76,7 +72,7 @@ class SnapshotRepeatCall(_Strict):
     alleles: List[SnapshotRepeatAllele]
 
 
-class SnapshotRepeatLocus(_Strict):
+class SnapshotRepeatLocus(SnapshotModel):
     locus_id: str
     gene: Optional[str]
     disease: Optional[str]
@@ -91,7 +87,7 @@ class SnapshotRepeatLocus(_Strict):
     calls: List[SnapshotRepeatCall]
 
 
-class SnapshotRepeatExpansions(_Strict):
+class SnapshotRepeatExpansions(SnapshotModel):
     catalogue: SnapshotRepeatCatalogue
     count_unit_margin: int
     loci: List[SnapshotRepeatLocus]
@@ -100,27 +96,27 @@ class SnapshotRepeatExpansions(_Strict):
 # --- Paraphase ----------------------------------------------------------------------------
 
 
-class SnapshotParaphaseCatalogue(_Strict):
+class SnapshotParaphaseCatalogue(SnapshotModel):
     """The catalogue of medically relevant Paraphase regions the statuses were read with."""
 
     regions: int
     digest: str
 
 
-class SnapshotParaphaseCopyNumber(_Strict):
+class SnapshotParaphaseCopyNumber(SnapshotModel):
     key: str
     label: str
     value: Optional[Number]
 
 
-class SnapshotParaphaseAlleleReading(_Strict):
+class SnapshotParaphaseAlleleReading(SnapshotModel):
     """What a region's allele rule read of a call, as Paraphase gave it."""
 
     alleles: JsonValue
     phasing_success: JsonValue
 
 
-class SnapshotParaphaseEvidenceSample(_Strict):
+class SnapshotParaphaseEvidenceSample(SnapshotModel):
     """A member's Paraphase result at a region, as a review's evidence froze it: without the
     time it was loaded."""
 
@@ -142,7 +138,7 @@ class SnapshotParaphaseSample(SnapshotParaphaseEvidenceSample):
     loaded_at: Optional[str]
 
 
-class _SnapshotParaphaseGeneBase(_Strict):
+class _SnapshotParaphaseGeneBase(SnapshotModel):
     gene: str
     region_id: Optional[str]
     region: Optional[str]
@@ -163,7 +159,7 @@ class SnapshotParaphaseGene(_SnapshotParaphaseGeneBase):
     samples: List[SnapshotParaphaseSample]
 
 
-class SnapshotParaphase(_Strict):
+class SnapshotParaphase(SnapshotModel):
     catalogue: SnapshotParaphaseCatalogue
     genes: List[SnapshotParaphaseGene]
 
@@ -174,24 +170,24 @@ class SnapshotParaphase(_Strict):
 FindingDriftStatus = Literal["unchanged", "changed", "no_snapshot", "not_found", "unverifiable"]
 
 
-class SnapshotFindingDrift(_Strict):
+class SnapshotFindingDrift(SnapshotModel):
     """Whether the calls a review froze are the calls now (``finding_review_pg.finding_drift``)."""
 
     status: FindingDriftStatus
     changes: List[str]
 
 
-class SnapshotRepeatReviewEvidence(_Strict):
+class SnapshotRepeatReviewEvidence(SnapshotModel):
     captured_at: str
     evidence: SnapshotRepeatLocus
 
 
-class SnapshotParaphaseReviewEvidence(_Strict):
+class SnapshotParaphaseReviewEvidence(SnapshotModel):
     captured_at: str
     evidence: SnapshotParaphaseEvidenceGene
 
 
-class SnapshotFindingReview(_Strict):
+class SnapshotFindingReview(SnapshotModel):
     """What a review of a repeat locus and of a Paraphase region records alike
     (``finding_review_pg._recorded_review``); each kind adds the calls it froze."""
 
@@ -214,7 +210,7 @@ class SnapshotParaphaseReview(SnapshotFindingReview):
     evidence_snapshot: Optional[SnapshotParaphaseReviewEvidence]
 
 
-class SnapshotFindingDriftItem(_Strict):
+class SnapshotFindingDriftItem(SnapshotModel):
     kind: FindingKind
     key: str
     classification: Optional[str]
@@ -223,20 +219,20 @@ class SnapshotFindingDriftItem(_Strict):
     changes: List[str]
 
 
-class SnapshotFindingReviewDrift(_Strict):
+class SnapshotFindingReviewDrift(SnapshotModel):
     checked: int
     drifted_count: int
     drifted: List[SnapshotFindingDriftItem]
 
 
-class SnapshotUnreviewedSample(_Strict):
+class SnapshotUnreviewedSample(SnapshotModel):
     sample: Optional[str]
     status: Optional[str]
     # A repeat call within the count-unit margin of a classification boundary.
     near_boundary: bool
 
 
-class SnapshotUnreviewedFinding(_Strict):
+class SnapshotUnreviewedFinding(SnapshotModel):
     """A repeat locus or Paraphase region with an abnormal call and no review (gate 7), or a
     section whose calls could not be read (``status`` ``unreadable``, no key)."""
 

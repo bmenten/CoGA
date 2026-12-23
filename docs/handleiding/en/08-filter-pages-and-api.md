@@ -305,7 +305,7 @@ The filter `exonic_only` (*Over exons only*, under *Locations*) leaves out the S
 - **what mutserve annotates besides the frequencies:** MutPred with the selection score made from it, the number of nuclear copies of mtDNA (NUMT) that carry the change, and whether it lies in a homopolymer. This is information: no ACMG criterion reads it;
 - **the mitochondrial structural variants** (under *Mitochondrial structural variants*), if there are any: large deletions and duplications on chrM from each sample's chrM SV file (source `mito_sv`), with the heteroplasmy per family member.
 
-Classifying uses the same ACMG dialog as small variants, with its own mtDNA evaluator (chapter 10).
+Classifying uses the same ACMG dialog as small variants, with its own mtDNA evaluator (chapter 10). The sign-out freezes the analysis as this page shows it (`mitochondrial`, chapter 11).
 
 Per sample the page shows coverage and a QC status; the limits come from the family's QC profile (*Admin → Sequencing QC thresholds*, chapter 15). Without a set limit, a metric does not count: the status is then *Not run* (`skip`), not *Pass*. The coverage comes from one coverage track per sample with read depth (`coverage_read_depth.py`): the sample's coverage BED if it is declared as read depth (`content: read_depth`, chapter 6), otherwise HiFiCNV's depth if the import stored it as read (`normalization: none`, chapter 9).
 

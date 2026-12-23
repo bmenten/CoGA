@@ -11,8 +11,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
-from ..schemas.signed_record import (
-    ReportSnapshot,
+from ..schemas.signed_record import ReportSnapshot
+from ..schemas.signed_record_qc import (
     SnapshotQcProfile,
     SnapshotQcThreshold,
     SnapshotSequencingQc,

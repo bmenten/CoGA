@@ -46,8 +46,11 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/chromosome_depth.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
+    "backend/app/schemas/signed_record_base.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
+    "backend/app/schemas/signed_record_mito.py": 97.0,
     "backend/app/schemas/signed_record_nipt.py": 97.0,
+    "backend/app/schemas/signed_record_qc.py": 97.0,
     "backend/app/schemas/signout_submissions.py": 97.0,
     "backend/app/services/access_control.py": 97.0,
     "backend/app/services/acmg_points.py": 97.0,  # (100.0)
@@ -266,6 +269,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: what the signed analysis record freezes of the repeat calls and
     # the Paraphase results)
     "backend/app/services/signed_record_findings.py": 97.0,
+    # (the mitochondrial section of the signed analysis record)
+    "backend/app/services/signed_record_mito.py": 95.0,
     # (100.0 measured locally: the NIPT section of the signed analysis
     # record)
     "backend/app/services/signed_record_nipt.py": 97.0,

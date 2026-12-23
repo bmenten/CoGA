@@ -43,7 +43,7 @@ from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
 from backend.tests._signed_record_fixture import (
     built,
     cnipt_section,
-    freeze_no_gene_coverage,
+    freeze_no_gene_coverage_or_mtdna,
     json_of,
     nipt_section,
     quiet_body,
@@ -51,9 +51,10 @@ from backend.tests._signed_record_fixture import (
 
 
 @pytest.fixture(autouse=True)
-def _no_gene_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The gene coverage's own reads are in e2e/test_e2e_gene_coverage.py."""
-    freeze_no_gene_coverage(monkeypatch)
+def _no_gene_coverage_or_mtdna(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The gene coverage's own reads are in e2e/test_e2e_gene_coverage.py, the mitochondrial
+    section's in test_signed_record_mito.py."""
+    freeze_no_gene_coverage_or_mtdna(monkeypatch)
 
 
 def _context() -> types.SimpleNamespace:
@@ -173,7 +174,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     assert sections["repeat_expansions"]["loci"][0]["locus_id"] == "HD_HTT"
     assert sections["gene_panels"] == {"applied": []}
     # One per section and per part of the reference data (gene reference, clinical CNVs, ClinVar).
-    assert session.savepoints == 12
+    assert session.savepoints == 13
     # The reference data names no gene when no variant could be described.
     assert sections["reference_data"]["gene_reference"]["genes"] == []
 
@@ -266,7 +267,7 @@ def test_a_nipt_family_holds_its_nipt_results_read_for_its_reported_variants(mon
     assert sections["nipt"] == nipt_section()
     assert asked == [{"family": "FAM1", "reported": ["1-1001-A-G"]}]
     # In a savepoint of its own, as every section: twelve for a family without one, thirteen here.
-    assert session.savepoints == 13
+    assert session.savepoints == 14
     # Whether it is a NIPT family is read from its metadata, bound, never spliced in.
     [(sql, params)] = [
         (sql, params) for sql, params in session.executed if "FROM families" in sql and "package_import" not in sql
@@ -409,7 +410,7 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
     assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
     assert sections["nipt"] is None and sections["cnipt"] is None
     # In a savepoint of its own, like every section.
-    assert session.savepoints == 13
+    assert session.savepoints == 14
 
 
 def test_a_family_without_an_embryo_holds_no_pgt_section(monkeypatch) -> None:

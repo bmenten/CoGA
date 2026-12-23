@@ -21,15 +21,16 @@ a section that could not be read is the fixed sentence frozen in its place
 own model (``schemas/pgt.py``); the ACMG and CNV scorings and a ClinVar value are the review's
 own models, frozen as the review saved them.
 
-The repeat and Paraphase sections are in ``signed_record_findings``, the NIPT and conventional
-NIPT sections in ``signed_record_nipt``.
+The QC is in ``signed_record_qc``, the repeat and Paraphase sections in ``signed_record_findings``,
+the mitochondrial section in ``signed_record_mito``, the NIPT and conventional NIPT sections in
+``signed_record_nipt``; what all of them are built on in ``signed_record_base``.
 """
 
 from __future__ import annotations
 
 from typing import Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import JsonValue
 
 from ..services.sample_tissue import Tissue
 from .families import (
@@ -45,6 +46,7 @@ from .families import (
 )
 from .pgt import PgtAnalysisOut
 from .reviews import AcmgClassificationPayload, ClassifiedFor, CnvAcmgClassificationPayload
+from .signed_record_base import Number, SnapshotModel, Unavailable
 from .signed_record_findings import (
     SnapshotFindingReviewDrift,
     SnapshotParaphase,
@@ -53,27 +55,10 @@ from .signed_record_findings import (
     SnapshotRepeatReview,
     SnapshotUnreviewedFinding,
 )
+from .signed_record_mito import SnapshotMitochondrial
 from .signed_record_nipt import SnapshotCnipt, SnapshotNipt
+from .signed_record_qc import SnapshotSampleQc, SnapshotSequencingQc
 from .variants import ClinvarCogaOut, SvGeneLocationKind
-
-# A number as the record froze it: an integer or a float, each kept as it is.
-Number = Union[int, float]
-QcStatus = Literal["pass", "warn", "fail", "skip"]
-QcVerdict = Literal["pass", "warn", "fail"]
-
-
-class SnapshotModel(BaseModel):
-    """A part of the snapshot: a key the model does not name is refused."""
-
-    model_config = ConfigDict(extra="forbid")
-
-
-class Unavailable(SnapshotModel):
-    """A section, or a part of one, that could not be read when the record was made: the
-    fixed sentence frozen in its place (``signed_record_sections._guarded``)."""
-
-    unavailable: str
-
 
 # --- Provenance ------------------------------------------------------------------------
 
@@ -157,146 +142,6 @@ class SnapshotStructuralDrift(SnapshotModel):
     checked: int
     drifted_count: int
     drifted: List[SnapshotStructuralClassificationDrift]
-
-
-# --- Sample-integrity QC (``sample_integrity_qc.SampleIntegrityReport``) ---------------------
-
-
-class SnapshotSexCheck(SnapshotModel):
-    sample_id: str
-    recorded_sex: str
-    inferred_sex: str
-    x_het_rate: Optional[Number]
-    x_sites: int
-    status: QcStatus
-    message: str
-
-
-class SnapshotPipelineKinship(SnapshotModel):
-    """The PGT pipeline's own estimate of the pair, which no check judges
-    (``services/pipeline_kinship.py``)."""
-
-    kinship: Number
-    ibs0_rate: Optional[Number]
-    sites: Optional[int]
-    degree: str
-    note: Optional[str]
-
-
-class SnapshotRelatednessCheck(SnapshotModel):
-    sample_a: str
-    sample_b: str
-    expected_relationship: str
-    inferred_relationship: str
-    kinship: Number
-    ibs0_rate: Number
-    informative_sites: int
-    status: QcStatus
-    message: str
-    pipeline_kinship: Optional[SnapshotPipelineKinship]
-
-
-class SnapshotMendelianCheck(SnapshotModel):
-    child: str
-    parents: List[str]
-    informative_sites: int
-    mendel_errors: int
-    mendel_rate: Number
-    status: QcStatus
-    message: str
-
-
-class SnapshotPaternityCheck(SnapshotModel):
-    father: str
-    hom_alt_transmitted: int
-    hom_alt_not_transmitted: int
-    het_transmitted: int
-    het_not_transmitted: int
-    status: QcVerdict
-    message: str
-
-
-class SnapshotFetalSexCheck(SnapshotModel):
-    inferred_sex: str
-    x_transmitted: int
-    x_not_transmitted: int
-    informative_sites: int
-    status: QcStatus
-    message: str
-
-
-class SnapshotNiptCategoryQc(SnapshotModel):
-    denovo: int
-    paternal_absent: int
-    maternal_informative: int
-    maternal_inherited: int
-    maternal_inherited_rate: Number
-    status: QcStatus
-    message: str
-
-
-class SnapshotSampleQc(SnapshotModel):
-    overall_status: QcStatus
-    application: Literal["wgs", "pgt", "nipt", "cnipt", "couple", "single", "unknown"]
-    application_label: str
-    application_summary: str
-    genotype_source: Optional[str]
-    sex_checks: List[SnapshotSexCheck]
-    relatedness_checks: List[SnapshotRelatednessCheck]
-    mendelian_checks: List[SnapshotMendelianCheck]
-    paternity_check: Optional[SnapshotPaternityCheck]
-    fetal_sex_check: Optional[SnapshotFetalSexCheck]
-    category_qc_check: Optional[SnapshotNiptCategoryQc]
-    autosomal_sites: int
-    notes: List[str]
-
-
-# --- Sequencing QC and the cut-offs it was judged against ----------------------------------
-
-
-class SnapshotQcProfile(SnapshotModel):
-    key: str
-    label: str
-
-
-class SnapshotQcThreshold(SnapshotModel):
-    warn_value: Optional[Number]
-    error_value: Optional[Number]
-    warn_profile_key: Optional[str]
-    error_profile_key: Optional[str]
-
-
-class SnapshotQcMetric(SnapshotModel):
-    metric_key: str
-    label: str
-    unit: str
-    direction: str
-    value: Number
-    warn_value: Optional[Number]
-    error_value: Optional[Number]
-    verdict: QcStatus
-    warn_profile_key: Optional[str]
-    error_profile_key: Optional[str]
-
-
-class SnapshotSequencingQcSample(SnapshotModel):
-    verdict: QcStatus
-    metrics: List[SnapshotQcMetric]
-    breached: List[str]
-
-
-class SnapshotSequencingQcAnalysis(SnapshotModel):
-    profiles: List[SnapshotQcProfile]
-    thresholds: Dict[str, SnapshotQcThreshold]
-    samples: Dict[str, SnapshotSequencingQcSample]
-
-
-class SnapshotSequencingQc(SnapshotModel):
-    """Per analysis that recorded the family's QC; ``unavailable`` names why the cut-offs
-    could not be resolved, with no analysis frozen."""
-
-    analyses: Dict[str, SnapshotSequencingQcAnalysis]
-    unavailable: Optional[str]
 
 
 # --- Import state ------------------------------------------------------------------------
@@ -823,6 +668,7 @@ class ReportSnapshotBody(SnapshotModel):
     reference_data: SnapshotReferenceData
     repeat_expansions: Union[Unavailable, SnapshotRepeatExpansions]
     paraphase: Union[Unavailable, SnapshotParaphase]
+    mitochondrial: Union[Unavailable, SnapshotMitochondrial]
     coverage_tracks: Union[Unavailable, SnapshotCoverageTracks]
     gene_coverage: Union[Unavailable, SnapshotGeneCoverage]
     package_intake: Union[Unavailable, SnapshotPackageIntake]

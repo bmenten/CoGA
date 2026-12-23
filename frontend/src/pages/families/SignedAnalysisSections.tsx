@@ -43,6 +43,7 @@ import {
   describeRepeatThresholds,
 } from './signedRepeatWording';
 import GeneCoverageSection from './SignedGeneCoverageSection';
+import SignedMitoSection from './SignedMitoSection';
 import { PgtAnalysisSection } from './SignedPgtSection';
 import { callsOfTheRecord } from './SignedNiptSections';
 import { acknowledgementLine, describeSignedUnfinished } from './SignedFamilyReport';
@@ -326,6 +327,8 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
         </>
       )}
     </RecordSectionBlock>
+
+    <SignedMitoSection section={record.mitochondrial} version={version} />
 
     <CoverageTracksSection record={record} version={version} />
 
