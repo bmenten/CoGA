@@ -347,6 +347,9 @@ const SIGNED_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -356,6 +359,9 @@ const SIGNED_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -373,6 +379,9 @@ const SIGNED_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -382,6 +391,9 @@ const SIGNED_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -399,6 +411,9 @@ const SIGNED_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -408,6 +423,9 @@ const SIGNED_SNAPSHOT = {
               {
                 status: "pathogenic",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 40,
                 support_reads: null,
                 trgt_repeat_count: 40,
@@ -1374,6 +1392,9 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -1383,6 +1404,9 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -1400,6 +1424,9 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -1409,6 +1436,9 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -1426,6 +1456,9 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
               {
                 status: "normal",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 18,
                 support_reads: null,
                 trgt_repeat_count: 18,
@@ -1435,6 +1468,9 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
               {
                 status: "pathogenic",
                 bp_length: null,
+                length_range: null,
+                methylation: null,
+                purity: null,
                 repeat_count: 40,
                 support_reads: null,
                 trgt_repeat_count: 40,

@@ -207,6 +207,21 @@ ranges, motifs and references.
 genome tracks classify every call again, against the catalogue as it is now, and the tracks colour
 each call by the status the repeat page gives it.
 
+**Allele evidence**, under each locus's card, shows what each count rests on, one row per allele, as
+TRGT gives it:
+
+- **Length**: the allele's length in bases, with the range of lengths TRGT gives it.
+- **Reads**: the reads that span the whole allele. A long allele that few reads span is measured less
+  surely.
+- **Purity**: how much of the allele matches the locus's motifs.
+- **Methylation**: the allele's mean CpG methylation; a dash when the reads carry none.
+- **Motifs**: where each motif lies, from the allele's start to its end, so an interruption shows at
+  its place. Hover over a stretch for its motif and its bases. Every bar fills the column, whatever
+  the allele's length.
+
+None of these values changes the status, and CoGA flags none of them: the laboratory has set no
+cut-off for them. Signing out freezes them with the call, except where each motif lies.
+
 **Near a boundary.** TRGT counts the motif across the region its own catalogue gives a locus, which need
 not be the clinical repeat number the locus's ranges count:
 

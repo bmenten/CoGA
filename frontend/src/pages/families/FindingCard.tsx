@@ -190,16 +190,17 @@ export const FindingLinks: React.FC<{
 );
 
 /**
- * A variant list card's "More annotations & detail" (the small-variant and SV cards), its
- * sections shown only while it is open: the list builds a card's detail for an open card alone.
+ * A card's further detail below its footer, built only while it is open: "More annotations &
+ * detail" on the small-variant and SV cards, "Allele evidence" on a repeat's.
  */
 export const FindingMore: React.FC<{
+  title?: string;
   open: boolean;
   onToggle: (open: boolean) => void;
   children: React.ReactNode;
-}> = ({ open, onToggle, children }) => (
+}> = ({ title = 'More annotations & detail', open, onToggle, children }) => (
   <details className="variant-card-more" open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
-    <summary>More annotations &amp; detail</summary>
+    <summary>{title}</summary>
     {open ? <div className="variant-card-more-grid">{children}</div> : null}
   </details>
 );

@@ -492,7 +492,7 @@ def _build_trgt_insert_params(
         locus_document = _fallback_locus_document(trid, motifs)
 
     allele_bp_lengths = parse_int_list(sample_values.get("AL"))
-    allele_confidence = (
+    allele_length_ranges = (
         []
         if sample_values.get("ALLR") in (None, "", ".")
         else [None if item in ("", ".") else item for item in sample_values.get("ALLR", "").split(",")]
@@ -501,7 +501,7 @@ def _build_trgt_insert_params(
     allele_purity = parse_float_list(sample_values.get("AP"))
     allele_methylation = parse_float_list(sample_values.get("AM"))
     motif_copy_counts = parse_mc_field(sample_values.get("MC"))
-    motif_spans = parse_ms_field(sample_values.get("MS"))
+    motif_spans = parse_ms_field(sample_values.get("MS"), motifs)
     catalog_motif = _as_text(locus_document.get("motif"))
     # The motifs whose counts make the repeat's count: the catalogue's motif in each rotation
     # the call lists, else the row's own index.
@@ -522,7 +522,7 @@ def _build_trgt_insert_params(
     alleles: list[dict[str, Any]] = []
     allele_total = max(
         len(allele_bp_lengths),
-        len(allele_confidence),
+        len(allele_length_ranges),
         len(allele_support),
         len(allele_purity),
         len(allele_methylation),
@@ -582,12 +582,12 @@ def _build_trgt_insert_params(
             {
                 "repeat_count": repeat_count,
                 "bp_length": allele_bp_lengths[index] if index < len(allele_bp_lengths) else None,
-                "confidence_interval": allele_confidence[index] if index < len(allele_confidence) else None,
+                "length_range": allele_length_ranges[index] if index < len(allele_length_ranges) else None,
                 "support_reads": allele_support[index] if index < len(allele_support) else None,
                 "purity": allele_purity[index] if index < len(allele_purity) else None,
                 "methylation": allele_methylation[index] if index < len(allele_methylation) else None,
                 "motif_counts": motif_counts,
-                "motif_spans": motif_spans[index] if index < len(motif_spans) else None,
+                "motif_spans": motif_spans[index] if index < len(motif_spans) else [],
                 "interrupted": interrupted,
                 "interruption_label": interruption_label,
                 "status": status,

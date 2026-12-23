@@ -36,6 +36,7 @@ import {
 import { raw, routePath } from '../../lib/routePath';
 import { SV_IGV_FLANK_BP, familyIgvHref } from './structuralVariantNavigation';
 import type { FindingReview } from './findingReview';
+import RepeatAlleleEvidence from './RepeatAlleleEvidence';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
@@ -201,7 +202,9 @@ const REPEAT_READING_GUIDE =
   'the count the status is read from, and TRGT’s own count follows in brackets. ' +
   `${COUNT_UNIT_MARK} marks a count a few repeats from a boundary: TRGT’s count need not be the clinical ` +
   'repeat number the cut-offs count, and a small difference could change the status. Hover over or ' +
-  'focus it for the boundary. Aberrant only keeps such a locus too.';
+  'focus it for the boundary. Aberrant only keeps such a locus too. ' +
+  'Allele evidence, under a card, shows what each count rests on: the allele’s length, the reads that span ' +
+  'it, its purity and methylation, and where each motif lies. None of them changes the status.';
 
 // Each status's tone on the card (FamilyGenotypeGrid): the call, its status chip and the
 // locus chip. A review call has a tone of its own, never another status's.
@@ -364,6 +367,7 @@ const RepeatLocusCard: React.FC<{
         ) : null}
       </FindingLinks>
     }
+    more={<RepeatAlleleEvidence row={row} members={members} />}
   />
 );
 

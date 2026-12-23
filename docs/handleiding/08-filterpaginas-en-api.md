@@ -381,6 +381,8 @@ De calls staan in `repeat_expansions`; de versie van TRGT uit de VCF-header komt
 
 Uploaden los van een pakket kan alleen een beheerder. Een TRGT-bestand per sample leest de kolom van dat sample (`<sample>_sort`), waar die ook staat; een enkele kolom zonder samplenaam (`Sample0`) hoort bij dat sample. Noemt de kolom een ander sample, van deze of een andere familie, dan wordt het bestand geweigerd voordat er iets geschreven is.
 
+**Waarop een telling rust.** Onder de kaart van een locus toont *Allele evidence* per allel wat TRGT erover geeft (`RepeatAlleleEvidence.tsx`): de lengte in basen met haar spreiding (`bp_length`, `length_range`), de reads die het allel overspannen (`support_reads`), de zuiverheid, de gemiddelde methylatie, en een balk met de plaats van elk motief (`motif_spans`). Dat is informatie: geen van die waarden verandert de status, en CoGA markeert er geen, want het labo heeft er geen grenswaarde voor vastgelegd. Een `MS`-waarde die een motief noemt dat de call niet heeft, weigert het bestand.
+
 **Een telling dicht bij een grens.** TRGT telt het motief over het gebied dat zijn eigen catalogus een locus geeft. Dat hoeft niet de klinische repeattelling te zijn waarop de bereiken van de catalogus steunen. Nagekeken in de publieke TRGT-output van HG002 en in de long-readbestanden van het labo:
 
 - *FMR1*: TRGT telt alleen de CGG-kopieën en laat de AGG-onderbrekingen weg. Een allel van ongeveer 31 tripletten leest zo 29, 1 tot 3 onder de klinische telling: een premutatie van 55 kan 53 lezen, in de grijze zone.
@@ -403,7 +405,7 @@ Noch de cut-offs, noch de telling van TRGT tegenover de klinische repeattelling 
 - Elke opslag vermeldt de correctie, zodat een client die ze niet noemt ze niet ongewild behoudt of wist (422). Een correctie buiten −20 tot 20 weigeren zowel de API als een `CHECK` op de tabel.
 - Elke wijziging is een gebeurtenis in de klinische audittrail, op een eigen keten `system:repeat-loci`, met de correctie en de reden ervoor en erna (hoofdstuk 11).
 - Een correctie verandert de status en laat de markering staan.
-- Bij het ondertekenen bevriest het record per allel de gecorrigeerde telling, die van TRGT en de markering (`count_unit_warning`: de telling, per kant de dichtstbijzijnde telling binnen de marge met een andere status, en de marge). Het bevriest ook per locus het register van QA zoals de familietabel het las (de correctie, de reden, wie en wanneer; hoofdstuk 11). Wordt na het ondertekenen een correctie vastgelegd of gewijzigd, dan noemt de controle de repeat-expansies gewijzigd.
+- Bij het ondertekenen bevriest het record per allel de gecorrigeerde telling, die van TRGT, waarop ze rust en de markering (`count_unit_warning`: de telling, per kant de dichtstbijzijnde telling binnen de marge met een andere status, en de marge). Het bevriest ook per locus het register van QA zoals de familietabel het las (de correctie, de reden, wie en wanneer; hoofdstuk 11). Wordt na het ondertekenen een correctie vastgelegd of gewijzigd, dan noemt de controle de repeat-expansies gewijzigd.
 
 **Waar in de code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_catalog.py` en `repeat_count_units.py`; de pagina's `FamilyRepeatExpansionsPage.tsx` en `AdminRepeatLociPage.tsx`.
 

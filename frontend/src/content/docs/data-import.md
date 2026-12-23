@@ -1050,7 +1050,7 @@ A repeat-expansion (TRGT) upload reads the whole file before it replaces anythin
 for every locus of its catalogue, so a file without a record for the sample (a header alone, or a file
 cut short in a copy) is refused (*No valid TRGT records found*), and the sample's stored calls stay as
 they were. A file with a value that cannot be read as a number where TRGT writes one (a position, a
-motif count, an allele length, a purity) is refused too: the answer names the line, and nothing is
+motif count, an allele length, a purity, a motif span) is refused too: the answer names the line, and nothing is
 replaced.
 
 A Sniffles or Spectre record without an END ends where the VCF standard (4.4) puts it: a deletion,

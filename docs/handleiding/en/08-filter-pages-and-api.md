@@ -381,6 +381,8 @@ The calls are in `repeat_expansions`; the TRGT version from the VCF header goes 
 
 Only an administrator can upload separately from a package. A per-sample TRGT file reads that sample's column (`<sample>_sort`), wherever it is; a single column without a sample name (`Sample0`) belongs to that sample. If the column names another sample, of this family or another, the file is refused before anything is written.
 
+**What a count rests on.** Under a locus's card, *Allele evidence* shows per allele what TRGT gives about it (`RepeatAlleleEvidence.tsx`): the length in bases with its range (`bp_length`, `length_range`), the reads that span the allele (`support_reads`), the purity, the mean methylation, and a bar with the place of each motif (`motif_spans`). This is information: none of these values changes the status, and CoGA flags none of them, because the laboratory has set no cut-off for them. An `MS` value that names a motif the call does not have refuses the file.
+
 **A count close to a boundary.** TRGT counts the motif across the region that its own catalogue gives a locus. That need not be the clinical repeat count on which the catalogue's ranges are based. Checked in the public TRGT output of HG002 and in the laboratory's long-read files:
 
 - *FMR1*: TRGT counts only the CGG copies and leaves out the AGG interruptions. An allele of about 31 triplets thus reads 29, 1 to 3 below the clinical count: a premutation of 55 can read 53, in the grey zone.
@@ -403,7 +405,7 @@ Neither the cut-offs nor TRGT's count relative to the clinical repeat count are 
 - Every save states the correction, so that a client that does not name it does not unintentionally keep or clear it (422). A correction outside −20 to 20 is refused both by the API and by a `CHECK` on the table.
 - Every change is an event in the clinical audit trail, on its own chain `system:repeat-loci`, with the correction and the reason before and after (chapter 11).
 - A correction changes the status and leaves the mark as it is.
-- At sign-out, the record freezes per allele the corrected count, TRGT's count and the mark (`count_unit_warning`: the count, the nearest count within the margin with a different status on each side, and the margin). It also freezes per locus QA's register as the family table read it (the correction, the reason, who and when; chapter 11). If a correction is recorded or changed after sign-out, the check reports the repeat expansions as changed.
+- At sign-out, the record freezes per allele the corrected count, TRGT's count, what it rests on and the mark (`count_unit_warning`: the count, the nearest count within the margin with a different status on each side, and the margin). It also freezes per locus QA's register as the family table read it (the correction, the reason, who and when; chapter 11). If a correction is recorded or changed after sign-out, the check reports the repeat expansions as changed.
 
 **Where in the code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_catalog.py` and `repeat_count_units.py`; the pages `FamilyRepeatExpansionsPage.tsx` and `AdminRepeatLociPage.tsx`.
 

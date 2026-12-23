@@ -2093,8 +2093,8 @@ describe('FamilyReportPage', () => {
       );
       const items = within(repeats).getAllByRole('listitem');
       expect(items.map((item) => item.textContent)).toEqual([
-        'HTT (HD_HTT), Huntington disease: Pathogenic (grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC).',
-        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
+        'HTT (HD_HTT), Huntington disease: Pathogenic (grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC). Alleles: PROBAND 18: 54 bp; 40: 120 bp (117–126), 12 reads, purity 98 %.',
+        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record). Alleles: MOTHER 30: 90 bp (87–96), 20 reads, purity 98 %; 53: 159 bp (156–165), 18 reads, purity 98 %.',
       ]);
       // It prints: nothing of it is kept off the printout, and nothing is called not captured.
       expect(repeats.closest('.no-print')).toBeNull();
@@ -2116,8 +2116,8 @@ describe('FamilyReportPage', () => {
       );
       const items = within(repeats).getAllByRole('listitem');
       expect(items.map((item) => item.textContent)).toEqual([
-        'HTT (HD_HTT), Huntington disease: Pathogenic (grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18 (TRGT 19), 40 (TRGT 41) repeats — Pathogenic. Count correction: TRGT’s count −1 — Report 7 (qa-lead, 2026-10-15 09:00 UTC).',
-        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
+        'HTT (HD_HTT), Huntington disease: Pathogenic (grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18 (TRGT 19), 40 (TRGT 41) repeats — Pathogenic. Count correction: TRGT’s count −1 — Report 7 (qa-lead, 2026-10-15 09:00 UTC). Alleles: PROBAND 18: 54 bp; 40: 120 bp (117–126), 12 reads, purity 98 %.',
+        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record). Alleles: MOTHER 30: 90 bp (87–96), 20 reads, purity 98 %; 53: 159 bp (156–165), 18 reads, purity 98 %.',
       ]);
       expect(repeats).not.toHaveTextContent('Not captured');
     });

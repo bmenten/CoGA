@@ -16,6 +16,7 @@ import pytest
 
 from backend.app.services.family_metadata_context import SampleMetadataContext
 from backend.app.services import repeat_expansion_pg
+from backend.app.services.repeat_expansion_classifier import parse_ms_field
 from backend.tests._repeat_fakes import Result, RowsSession, family_context, named_loci, trgt_insert_params
 
 
@@ -128,7 +129,11 @@ async def test_ingest_trgt_text_stores_triplet_interruption_details() -> None:
         {"motif": "CAG", "count": 40},
         {"motif": "CAA", "count": 2},
     ]
-    assert alleles[1]["motif_spans"] == "0(0-120)_1(120-126)"
+    assert alleles[0]["motif_spans"] == [{"motif": "CAG", "start": 0, "end": 54}]
+    assert alleles[1]["motif_spans"] == [
+        {"motif": "CAG", "start": 0, "end": 120},
+        {"motif": "CAA", "start": 120, "end": 126},
+    ]
     assert alleles[1]["interruption_label"] == "CAG 40 + CAA 2"
 
 
@@ -656,18 +661,38 @@ def test_rfc1_mc_dot_placeholder_keeps_pathogenic_motif_index_aligned() -> None:
     assert len(alleles) == 2
     assert alleles[0]["repeat_count"] is None
     assert alleles[0]["bp_length"] is None
-    assert alleles[0]["confidence_interval"] is None
+    assert alleles[0]["length_range"] is None
     assert alleles[0]["support_reads"] is None
     assert alleles[0]["motif_counts"] == [{"motif": "AAAAG", "count": 11}]
     assert alleles[0]["status"] == "unknown"
 
     assert alleles[1]["repeat_count"] == 400
     assert alleles[1]["bp_length"] == 2000
-    assert alleles[1]["confidence_interval"] == "1900-2100"
+    assert alleles[1]["length_range"] == "1900-2100"
     assert alleles[1]["support_reads"] == 18
     assert alleles[1]["motif_counts"] == [{"motif": "AAGGG", "count": 400}]
     assert alleles[1]["status"] == "pathogenic"
     assert params["status"] == "pathogenic"
+
+
+def test_the_motif_spans_name_their_motif_and_keep_their_allele() -> None:
+    motifs = ["CAG", "CAA"]
+    assert parse_ms_field("0(0-54)_1(54-57)_0(57-60),.,1(0-3)", motifs) == [
+        [
+            {"motif": "CAG", "start": 0, "end": 54},
+            {"motif": "CAA", "start": 54, "end": 57},
+            {"motif": "CAG", "start": 57, "end": 60},
+        ],
+        [],
+        [{"motif": "CAA", "start": 0, "end": 3}],
+    ]
+    assert parse_ms_field(".", motifs) == parse_ms_field(None, motifs) == []
+
+
+@pytest.mark.parametrize("value", ["2(0-54)", "0(0-54", "0:0-54", "0(0-54)_", "-1(0-54)"])
+def test_a_motif_span_that_is_none_is_refused(value: str) -> None:
+    with pytest.raises(ValueError, match="no motif span"):
+        parse_ms_field(value, ["CAG", "CAA"])
 
 
 def test_single_motif_trgt_dot_in_al_and_sd_does_not_shift_second_allele() -> None:

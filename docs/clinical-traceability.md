@@ -667,6 +667,10 @@ STRchive's file states no release.
   repeat page serves it (`count_unit_warning`, `services/repeat_count_units.py`: the count, the
   nearest count within the margin on each side that reads another status, and the margin; null
   when there is none). The allele's own status is the one on its side of the boundary.
+- Per allele also what the count rests on, as TRGT gives it: its length in bases (`bp_length`) with
+  the range of lengths (`length_range`), the reads that span it (`support_reads`), its purity and
+  its mean methylation (`purity`, `methylation`, each from 0 to 1), and its interruption label; each
+  null where TRGT gives none. None of them changes the status.
 - Per locus: QA's record of TRGT's counting units there, as `repeat_locus_count_units` held it
   (`count_units`: the correction `count_offset`, the `reason`, who (`updated_by`) and when
   (`updated_at`); for a locus without a record `count_offset: 0` and the rest null), with the
@@ -1623,7 +1627,8 @@ rewritten as *Likely benign*).
 within 3 repeats of 55 (Premutation)*); a count QA's correction changed shows TRGT's own in brackets
 (*18 (TRGT 19)*); each locus shows its count correction (*TRGT’s count −1*, or none), with the
 reason, by whom and when. Where a record holds a correction, one sentence says what the bracketed
-count is.
+count is. After the calls, *Alleles* gives what each count rests on (*PROBAND 40: 120 bp (117–126),
+12 reads, purity 98 %, methylation 42 %*).
 
 **Evidence.** Under *Evidence drift at sign-out* a signed version lists the SV/CNV classifications
 whose evidence had moved at sign-out with the small variants', and says when its record holds no

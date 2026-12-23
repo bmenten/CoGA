@@ -208,8 +208,8 @@ was signed:
   multiple-pregnancy note when it has two or more fetuses;
 - the gene panels applied;
 - the repeat expansions (each count near a boundary marked beside its call, *⚠ Near a boundary*; a
-  corrected count with TRGT's own in brackets, *18 (TRGT 19)*; and each locus's correction as QA had
-  recorded it) and Paraphase results;
+  corrected count with TRGT's own in brackets, *18 (TRGT 19)*; each locus's correction as QA had
+  recorded it; and what each count rests on, *Alleles*) and Paraphase results;
 - the coverage tracks (*Coverage tracks*: what each held, and from which file);
 - the reference-data releases and the checks at sign-out.
 

@@ -15,6 +15,7 @@ import {
   describeCountUnitWarning,
   repeatStatusLabel,
 } from '../../lib/repeatStatus';
+import { describeAlleleEvidence } from '../../lib/repeatAlleleEvidence';
 import { formatUtcMinute } from '../../lib/format';
 
 /** A locus's thresholds as the record froze them: "grey zone from 27, pathogenic from 36". */
@@ -97,6 +98,21 @@ export const describeRepeatLocusCalls = (locus: SnapshotRepeatLocus): string => 
   const calls = locus.calls.map(describeRepeatCall).join('; ');
   const units = `Count correction: ${describeCountUnits(locus.count_units)}.`;
   return calls ? `${calls}. ${units}` : units;
+};
+
+/**
+ * What each allele's count at a locus rested on: "PROBAND 18: 54 bp; 40: 120 bp (117–126), 12
+ * reads, purity 98 %.". Null when TRGT gave none of it for any allele.
+ */
+export const describeRepeatLocusEvidence = (locus: SnapshotRepeatLocus): string | null => {
+  const calls = locus.calls.flatMap((call) => {
+    const alleles = call.alleles.flatMap((allele) => {
+      const evidence = describeAlleleEvidence(allele);
+      return evidence ? [`${allele.repeat_count ?? '?'}: ${evidence}`] : [];
+    });
+    return alleles.length ? [`${call.sample} ${alleles.join('; ')}`] : [];
+  });
+  return calls.length ? `${calls.join('. ')}.` : null;
 };
 
 /** Why a count was marked near a boundary, said once for the section. */
