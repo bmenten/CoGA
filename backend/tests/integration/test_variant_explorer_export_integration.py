@@ -100,8 +100,8 @@ async def _seed(session_factory) -> tuple[str, str, str]:
         for variant_id, tags in _TAGS.items():
             await session.execute(
                 text(
-                    "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, tags, updated_by) "
-                    "VALUES (CAST(:f AS uuid), '', :v, CAST(:t AS jsonb), 'reviewer')"
+                    "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, tags, updated_by) "
+                    "VALUES (CAST(:f AS uuid), '', :v, :v, CAST(:t AS jsonb), 'reviewer')"
                 ),
                 {"f": family, "v": variant_id, "t": json.dumps(tags)},
             )
@@ -223,8 +223,8 @@ def test_explorer_finds_and_shows_a_classification_whatever_the_case_of_its_labe
                 )
                 await session.execute(
                     text(
-                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, classification, "
-                        "compound_het_classification, updated_by) VALUES (CAST(:f AS uuid), '', :v, :c, :p, 'reviewer')"
+                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, classification, "
+                        "compound_het_classification, updated_by) VALUES (CAST(:f AS uuid), '', :v, :v, :c, :p, 'reviewer')"
                     ),
                     {"f": family, "v": variant_id, "c": classification, "p": pair},
                 )
@@ -299,8 +299,8 @@ def test_explorer_shows_the_class_a_review_holds_by_its_tag_and_filters_as_the_f
                 )
                 await session.execute(
                     text(
-                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, classification, tags, "
-                        "compound_het_tags, updated_by, updated_at) VALUES (CAST(:f AS uuid), '', :v, :c, "
+                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, classification, tags, "
+                        "compound_het_tags, updated_by, updated_at) VALUES (CAST(:f AS uuid), '', :v, :v, :c, "
                         "CAST(:t AS jsonb), CAST(:pt AS jsonb), 'reviewer', :u)"
                     ),
                     {
@@ -440,9 +440,9 @@ def test_the_classification_filters_keep_a_variant_by_the_class_its_review_shows
                 )
                 await session.execute(
                     text(
-                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, classification, tags, "
+                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, classification, tags, "
                         "compound_het_classification, compound_het_tags, updated_by) VALUES (CAST(:f AS uuid), '', "
-                        ":v, :c, CAST(:t AS jsonb), :pc, CAST(:pt AS jsonb), 'reviewer')"
+                        ":v, :v, :c, CAST(:t AS jsonb), :pc, CAST(:pt AS jsonb), 'reviewer')"
                     ),
                     {
                         "f": family,

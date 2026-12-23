@@ -17,6 +17,8 @@ import {
   normalizeTagKeys,
   sortTagDefinitions,
 } from './smallVariantTags';
+import ClassDifferenceReason from './ClassDifferenceReason';
+import EarlierClassifications from './EarlierClassifications';
 import { formatLocus, SEGREGATION_MODE_LABELS } from './smallVariantResultUtils';
 import ReadOnlyNote from '../../components/ReadOnlyNote';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
@@ -47,7 +49,8 @@ type ReviewableVariant = Pick<
   | 'gene_missense_z'
   | 'review'
   | 'priority'
->;
+> &
+  Partial<Pick<SmallVariant, 'earlier_classifications'>>;
 
 type SmallVariantReviewDialogProps = {
   familyId?: string;
@@ -160,6 +163,7 @@ export default function SmallVariantReviewDialog({
   const [shownClassificationTagKey, setShownClassificationTagKey] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [differenceReason, setDifferenceReason] = useState('');
 
   useEffect(() => {
     // The class the review shows on the page, by the one rule: a class word in its
@@ -237,6 +241,7 @@ export default function SmallVariantReviewDialog({
             getClassificationLabelFromTagKey(classificationTagKey) || null,
         tags: combinedTags,
         note: note.trim() || undefined,
+        class_difference_reason: differenceReason.trim() || undefined,
       };
       await onSave(payload);
     } catch {
@@ -282,6 +287,8 @@ export default function SmallVariantReviewDialog({
               {errorMessage}
             </div>
           ) : null}
+
+          <EarlierClassifications earlier={variant.earlier_classifications} open />
 
           {variant.priority ? (
             <PriorityBreakdown priority={variant.priority} variant={variant} />
@@ -353,6 +360,13 @@ export default function SmallVariantReviewDialog({
               onChange={(event) => setNote(event.target.value)}
               rows={3}
               placeholder="Note or rationale"
+            />
+            <ClassDifferenceReason
+              earlier={variant.earlier_classifications}
+              shownClass={getClassificationLabelFromTagKey(shownClassificationTagKey)}
+              nextClass={getClassificationLabelFromTagKey(classificationTagKey)}
+              reason={differenceReason}
+              onChange={setDifferenceReason}
             />
           </section>
         </div>

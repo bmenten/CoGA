@@ -187,6 +187,14 @@ recorded like a change of the ACMG record, and the summary names it after the cl
 (*Review*, *Exclude*, *Report*) sends the text back as stored, so it writes a `tags` event and no
 `classification` event; the review dialog changes the text only when another class is chosen.
 
+A save that gives a small variant another class than one of CoGA's other reviews of the same alleles
+(`services/earlier_classifications.py`: of the families the reviewer's projects hold, and of this
+family's other analyses) says so on the event that records the class: the summary ends with
+*differs from an earlier class in CoGA* and the reason the reviewer gave, or that none was given.
+`metadata.class_difference` holds the reason and the IDs of the reviews that differ, not their
+families: a reader of this family's trail need not be a reader of theirs. The save is never refused
+for it.
+
 For an SV or CNV: the reviewer's classification and the CNV (ClinGen) scoring (class, kind, point
 total, the accepted criteria with their points, every stored criterion in the same detail). SV and
 CNV events carry `metadata.modality = "sv"`, so an SV id is never read as a small variant's.

@@ -442,6 +442,7 @@ def _clear(monkeypatch, existing: dict, payload: SmallVariantReviewUpdate):
         assembly_name="GRCh38",
         assembly_id="assembly-uuid",
         project_ids=[],
+        user_project_ids=frozenset(),
         affected_sample_names=[],
         people=one_sample_people([]),
         scope=_WHOLE,

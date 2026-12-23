@@ -57,8 +57,8 @@ def test_every_review_table_refuses_a_note_without_its_author() -> None:
                         await s.execute(
                             text(
                                 "INSERT INTO small_variant_reviews "
-                                "(family_id, analysis, variant_id, note, note_updated_by, note_updated_at, updated_by) "
-                                "VALUES (CAST(:f AS uuid), '', '1-100-A-G', :note, :by, "
+                                "(family_id, analysis, variant_id, alleles, note, note_updated_by, note_updated_at, updated_by) "
+                                "VALUES (CAST(:f AS uuid), '', '1-100-A-G', '1-100-A-G', :note, :by, "
                                 "CAST(:at AS timestamptz), 'analyst')"
                             ),
                             {"f": family_uuid, "note": note, "by": author, "at": at},

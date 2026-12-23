@@ -87,9 +87,9 @@ def test_the_latest_version_of_each_analysis_is_read_with_the_paths_the_list_use
             for variant_id in ("1-1-A-G", "1-2-A-G", "1-3-A-G", "1-5-A-G"):
                 await s.execute(
                     text(
-                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, classification, "
+                        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, classification, "
                         "acmg_evidence_snapshot, updated_by) "
-                        "VALUES (CAST(:f AS uuid), '', :v, 'VUS', CAST(:e AS jsonb), 'reviewer')"
+                        "VALUES (CAST(:f AS uuid), '', :v, :v, 'VUS', CAST(:e AS jsonb), 'reviewer')"
                     ),
                     {"f": family, "v": variant_id, "e": json.dumps(small_evidence())},
                 )

@@ -33,6 +33,7 @@ import {
 import FilterTranscriptNote from './FilterTranscriptNote';
 import TranscriptPopup, { getVariantTranscripts } from './SmallVariantTranscripts';
 import FindingCard, { FindingLinks, FindingMore, type FindingFold } from './FindingCard';
+import EarlierClassifications from './EarlierClassifications';
 import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
 import CardCollapseToggle from './CardCollapseToggle';
@@ -433,6 +434,9 @@ function SmallVariantCardView({
               ) : null
             }
           />
+
+          {/* The classes CoGA's other reviews give the variant. */}
+          <EarlierClassifications earlier={variant.earlier_classifications} />
 
           {/* Which diseases the gene is linked to, at a glance; every link is under
               "More annotations & detail". Then the gene's curated modes of inheritance

@@ -100,6 +100,14 @@ def _stub_small_variant_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_other_review_classifies_a_variant(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def none(_session, *, context, variant_ids):
+        return {}
+
+    patch_family_variant_name(monkeypatch, "earlier_small_variant_classifications", none)
+
+
 def _inheritance_filter_records(
     records,
     *,

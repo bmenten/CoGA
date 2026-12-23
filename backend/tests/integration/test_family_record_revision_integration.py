@@ -110,7 +110,7 @@ _TABLES: dict[str, _Writes] = {
         "DELETE FROM sample_interval_track_sources WHERE family_id = :fam",
     ),
     "small_variant_reviews": _Writes(
-        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) VALUES (:fam, 'wgs', '1-1-A-T', 'u')",
+        "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) VALUES (:fam, 'wgs', '1-1-A-T', '1-1-A-T', 'u')",
         "UPDATE small_variant_reviews SET tags = '[\"Candidate\"]' WHERE family_id = :fam",
         "DELETE FROM small_variant_reviews WHERE family_id = :fam",
     ),
@@ -335,8 +335,8 @@ def test_one_statement_over_two_families_moves_each_once() -> None:
         before = await _revisions(a, b)
         await _as_app(
             text(
-                "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) "
-                "SELECT f, 'wgs', v, 'u' FROM unnest(CAST(:families AS uuid[])) AS f, "
+                "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) "
+                "SELECT f, 'wgs', v, v, 'u' FROM unnest(CAST(:families AS uuid[])) AS f, "
                 "unnest(ARRAY['1-1-A-T', '1-2-A-T', '1-3-A-T']) AS v"
             ),
             {"families": [a["fam"], b["fam"]]},
@@ -355,7 +355,7 @@ def test_two_writers_of_one_family_do_not_wait_for_each_other_and_both_count() -
         a = families["A"]
         (before,) = await _revisions(a)
         insert = _sql(
-            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) VALUES (:fam, 'wgs', :v, 'u')"
+            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, updated_by) VALUES (:fam, 'wgs', :v, :v, 'u')"
         )
         sessionmaker = get_postgres_sessionmaker()
         async with sessionmaker() as first, sessionmaker() as second:

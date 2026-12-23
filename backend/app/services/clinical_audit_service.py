@@ -596,6 +596,38 @@ async def verify_clinical_audit_chain(
 REVIEW_ANALYSIS_KEY = "analysis"
 
 
+@dataclass(frozen=True, slots=True)
+class ClassDifference:
+    """A save's new class differs from the one other reviews in CoGA give the variant
+    (``earlier_classifications.small_variant_class_difference``): those reviews, by their row's ID, and the
+    reason the reviewer gave, None for a save that gave none."""
+
+    review_ids: tuple[str, ...]
+    reason: str | None
+
+
+def _with_class_difference(
+    events: list[dict[str, Any]], difference: ClassDifference | None
+) -> list[dict[str, Any]]:
+    """``events`` with the difference on the one that records the class, the first: its summary
+    says the reason, and its metadata names the reviews by ID alone, as the trail's readers need
+    not be readers of the other families."""
+    if difference is None or not events:
+        return events
+    said = f"reason: {difference.reason}" if difference.reason else "no reason given"
+    first, *rest = events
+    return [
+        {
+            **first,
+            "summary": f"{first['summary']}; differs from an earlier class in CoGA, {said}",
+            "metadata": {
+                "class_difference": {"review_ids": list(difference.review_ids), "reason": difference.reason}
+            },
+        },
+        *rest,
+    ]
+
+
 async def record_review_changes(
     session: AsyncSession,
     *,
@@ -606,13 +638,14 @@ async def record_review_changes(
     existing: dict[str, Any] | None,
     new_state: dict[str, Any],
     analysis: str,
+    class_difference: ClassDifference | None = None,
 ) -> None:
     """Record the clinical audit events for a small-variant review save, each naming the
     family's analysis whose review it is (``metadata.analysis``; '' for a family that holds
-    none: analysis_reviews.py)."""
+    none: analysis_reviews.py), the class's event with ``class_difference``."""
     await _record_review_events(
         session,
-        diff_review_changes(existing, new_state),
+        _with_class_difference(diff_review_changes(existing, new_state), class_difference),
         family_uuid=family_uuid,
         family_identifier=family_identifier,
         variant_id=variant_id,
@@ -658,7 +691,7 @@ async def _record_review_events(
     family_identifier: str | None,
     variant_id: str,
     user: CurrentUser,
-    metadata: dict[str, Any] | None = None,
+    metadata: dict[str, Any],
 ) -> None:
     for event in events:
         await record_clinical_event(
@@ -672,7 +705,7 @@ async def _record_review_events(
             summary=event["summary"],
             before=event["before"],
             after=event["after"],
-            metadata=dict(metadata) if metadata else None,
+            metadata={**metadata, **event.get("metadata", {})},
         )
 
 

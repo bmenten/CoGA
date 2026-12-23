@@ -95,6 +95,53 @@ class SmallVariantReviewOut(BaseModel):
     acmg_unreadable: bool = False
 
 
+class EarlierClassCountOut(BaseModel):
+    """How many of CoGA's other reviews of a variant give it one class."""
+
+    classification: str
+    reviews: int
+
+
+class SignedClassificationOut(BaseModel):
+    """The class the latest signed version of a review's analysis froze of the variant."""
+
+    version: int
+    signed_out_at: datetime
+    classification: Optional[str] = None
+
+
+class EarlierClassificationOut(BaseModel):
+    """Another review in CoGA that classifies the variant: another family's, or this family's
+    review in another of its analyses."""
+
+    family_id: str
+    # A project of the reader's that holds the family, for the link to it.
+    project_id: str
+    # The family's analysis the review was made in, by its key; None for one made in none.
+    analysis: Optional[str] = None
+    # The class the review shows (``review_class_label``).
+    classification: str
+    # When the review was given that class.
+    classified_at: datetime
+    # The points of its ACMG (or, of an SV, its ClinGen CNV) classification, when it has one.
+    point_total: Optional[float] = None
+    # A small variant's accepted ACMG criteria, and the review's note.
+    criteria: List[AcmgCriterionSelection] = Field(default_factory=list)
+    note: Optional[str] = None
+    # None when no signed version of the analysis reports the variant.
+    signed: Optional[SignedClassificationOut] = None
+
+
+class EarlierClassificationsOut(BaseModel):
+    """What CoGA's other reviews make of a variant, of the families the reader may open
+    (``earlier_classifications``)."""
+
+    # Every class they give it, the most severe first.
+    classes: List[EarlierClassCountOut] = Field(default_factory=list)
+    # The newest reviews, of each class at least one.
+    reviews: List[EarlierClassificationOut] = Field(default_factory=list)
+
+
 class _VariantReviewUpdate(BaseModel):
     # Optimistic concurrency: the review's ``updated_at`` as the client loaded it,
     # or null when it loaded no review. On a mismatch the save is refused with 409 and
@@ -104,6 +151,9 @@ class _VariantReviewUpdate(BaseModel):
     classification: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
     note: Optional[str] = None
+    # Why the class differs from one another review in CoGA gives the variant: kept in the
+    # clinical audit trail with the change of class. No class is refused for want of it.
+    class_difference_reason: Optional[str] = Field(default=None, max_length=1000)
 
 
 class SmallVariantReviewUpdate(_VariantReviewUpdate):

@@ -51,6 +51,7 @@ from .family_package_common import MITO_SOURCE, MITO_SV_SOURCE
 from .family_package_records import analyses_writing
 from .qc_threshold_service import evaluate_metric, resolve_analysis_qc_thresholds
 from .same_individual import links_per_person, same_individual_pairs
+from .earlier_classifications import earlier_small_variant_classifications
 from .small_variant_review_pg import get_small_variant_review_map
 from .stored_values import dict_or_empty, int_or_none as _int
 
@@ -1139,7 +1140,8 @@ async def _attach_reviews(
     context: FamilyMetadataContext,
     variants: Sequence[MitoDNAVariantOut],
 ) -> None:
-    """Attach the shared small-variant review (ACMG/tags/notes) to MT variants.
+    """Attach the shared small-variant review (ACMG/tags/notes) to MT variants, and what CoGA's
+    other reviews make of each.
 
     MT variants live in the small-variant store, so their reviews are keyed by
     the same ``variant_id`` and read through the same Postgres review map.
@@ -1147,16 +1149,14 @@ async def _attach_reviews(
 
     if not variants:
         return
+    variant_ids = [variant.variant_id for variant in variants]
     review_map = await get_small_variant_review_map(
-        session,
-        family_uuid=context.family_uuid,
-        variant_ids=[variant.variant_id for variant in variants],
-        scope=context.scope,
+        session, family_uuid=context.family_uuid, variant_ids=variant_ids, scope=context.scope
     )
-    if not review_map:
-        return
+    earlier_map = await earlier_small_variant_classifications(session, context=context, variant_ids=variant_ids)
     for variant in variants:
         variant.review = review_map.get(variant.variant_id)
+        variant.earlier_classifications = earlier_map.get(variant.variant_id)
 
 
 def _mtdna_analysis(family_metadata: dict[str, Any]) -> str | None:

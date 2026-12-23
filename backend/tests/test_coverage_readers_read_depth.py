@@ -238,7 +238,7 @@ async def _mito_response(
     async def no_structural_variants(_context):
         return []
 
-    async def no_reviews(_session, *, family_uuid, variant_ids, scope):
+    async def no_reviews(_session, **_kwargs):
         return {}
 
     async def thresholds(_session, *, family_uuid, analysis):
@@ -252,6 +252,7 @@ async def _mito_response(
     monkeypatch.setattr(mitochondrial_analysis, "_fetch_mt_records", fake_records)
     monkeypatch.setattr(mitochondrial_analysis, "_fetch_mt_structural_variants", no_structural_variants)
     monkeypatch.setattr(mitochondrial_analysis, "get_small_variant_review_map", no_reviews)
+    monkeypatch.setattr(mitochondrial_analysis, "earlier_small_variant_classifications", no_reviews)
     monkeypatch.setattr(mitochondrial_analysis, "resolve_analysis_qc_thresholds", thresholds)
 
     async def no_clinvar_release(_session, _assembly_name):

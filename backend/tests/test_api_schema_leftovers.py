@@ -310,9 +310,15 @@ def test_the_small_variant_review_request_takes_no_cnv_classification() -> None:
     assert small_body == "SmallVariantReviewUpdate"
     assert "cnv_acmg" not in _properties(small_body)
     # What it takes is what the save reads; any other field is refused, not left out.
-    assert {"expected_updated_at", "classification", "tags", "note", "compound_het", "acmg"} == set(
-        _properties(small_body)
-    )
+    assert {
+        "expected_updated_at",
+        "classification",
+        "class_difference_reason",
+        "tags",
+        "note",
+        "compound_het",
+        "acmg",
+    } == set(_properties(small_body))
     assert _schemas()[small_body].get("additionalProperties") is False
     assert SmallVariantReviewUpdate.model_config.get("extra") == "forbid"
 

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import rows_matched
 from .analysis_reviews import ScopedReview, effective_reviews, keeps_own_review, scope_review_clause, scoped_review
 from .analysis_scope import AnalysisScope
+from .clickhouse_variant_ids import record_alleles
 from .review_pg_utils import _json_payload, _json_payload_or_none, _normalize_tags
 from .small_variant_review_acmg import _json_or_none
 
@@ -211,6 +212,7 @@ def _review_row_params(fields: dict[str, Any]) -> dict[str, Any]:
     return {
         **fields,
         "variant_key": _postgres_bigint_or_none(fields.get("variant_key")),
+        "alleles": record_alleles(fields["variant_id"]),
         "tags_json": _json_payload(fields.get("tags", [])),
         "tag_metadata_json": _json_payload(fields.get("tag_metadata", {})),
         "compound_het_partner_variant_ids_json": _json_payload(
@@ -246,6 +248,7 @@ async def _update_review_row(
             SET
                 variant_key = :variant_key,
                 variant_id = :variant_id,
+                alleles = :alleles,
                 classification = :classification,
                 tags = CAST(:tags_json AS jsonb),
                 tag_metadata = CAST(:tag_metadata_json AS jsonb),
@@ -296,6 +299,7 @@ async def _insert_review_row(
                 analysis,
                 variant_key,
                 variant_id,
+                alleles,
                 classification,
                 tags,
                 tag_metadata,
@@ -326,6 +330,7 @@ async def _insert_review_row(
                 :analysis,
                 :variant_key,
                 :variant_id,
+                :alleles,
                 :classification,
                 CAST(:tags_json AS jsonb),
                 CAST(:tag_metadata_json AS jsonb),

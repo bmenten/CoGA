@@ -987,6 +987,37 @@ export interface DgvVariantOut {
   source: string | null;
 }
 
+/** How many of CoGA's other reviews of a variant give it one class. */
+export interface EarlierClassCountOut {
+  classification: string;
+  reviews: number;
+}
+
+/**
+ * Another review in CoGA that classifies the variant: another family's, or this family's
+ * review in another of its analyses.
+ */
+export interface EarlierClassificationOut {
+  family_id: string;
+  project_id: string;
+  analysis: string | null;
+  classification: string;
+  classified_at: string;
+  point_total: number | null;
+  criteria: AcmgCriterionSelection[];
+  note: string | null;
+  signed: SignedClassificationOut | null;
+}
+
+/**
+ * What CoGA's other reviews make of a variant, of the families the reader may open
+ * (``earlier_classifications``).
+ */
+export interface EarlierClassificationsOut {
+  classes: EarlierClassCountOut[];
+  reviews: EarlierClassificationOut[];
+}
+
 /**
  * The kept variants with a number of carriers in one class (``carrier_min`` to
  * ``carrier_max`` samples, no maximum for the last) and a gnomAD frequency in one class.
@@ -2840,6 +2871,7 @@ export interface MitoDNAVariantOut {
   calls: Record<string, MitoDNAVariantSampleCallOut>;
   maternal_transmission: "maternal_shared" | "maternal_not_observed" | "mother_not_assessed" | "no_proband" | "maternal_only" | "father_only" | "family_private" | "no_alt_calls" | "unknown";
   review: SmallVariantReviewOut | null;
+  earlier_classifications: EarlierClassificationsOut | null;
 }
 
 export interface MitoDNAVariantSampleCallOut {
@@ -3626,6 +3658,7 @@ export interface NiptVariantOut {
   known_cnv_regions: KnownCnvRegionOut[] | null;
   kept_as_known_cnv: boolean;
   review: SmallVariantReviewOut | null;
+  earlier_classifications: EarlierClassificationsOut | null;
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;
@@ -3851,6 +3884,7 @@ export interface ParaphaseReviewUpdate {
   classification?: "affected" | "carrier" | "risk_allele" | "normal" | "uncertain" | null;
   tags?: string[];
   note?: string | null;
+  class_difference_reason?: string | null;
 }
 
 export interface ParaphaseSampleResultOut {
@@ -4546,6 +4580,7 @@ export interface RepeatExpansionReviewUpdate {
   classification?: "pathogenic_expansion" | "reduced_penetrance" | "premutation" | "intermediate" | "normal" | "uncertain" | null;
   tags?: string[];
   note?: string | null;
+  class_difference_reason?: string | null;
 }
 
 export interface RepeatExpansionRowOut {
@@ -5057,6 +5092,13 @@ export interface SignalTrackManifestEntryOut {
   max: number | null;
 }
 
+/** The class the latest signed version of a review's analysis froze of the variant. */
+export interface SignedClassificationOut {
+  version: number;
+  signed_out_at: string;
+  classification: string | null;
+}
+
 /**
  * Generic signup acknowledgement.
  *
@@ -5210,6 +5252,7 @@ export interface SmallVariantReviewUpdate {
   classification?: string | null;
   tags?: string[];
   note?: string | null;
+  class_difference_reason?: string | null;
   compound_het?: SmallVariantCompoundHetReviewUpdate | null;
   acmg?: AcmgClassificationPayload | null;
 }
@@ -6542,6 +6585,7 @@ export interface StructuralVariantReviewUpdate {
   classification?: string | null;
   tags?: string[];
   note?: string | null;
+  class_difference_reason?: string | null;
   cnv_acmg?: CnvAcmgClassificationPayload | null;
   source?: string | null;
 }
@@ -6930,6 +6974,7 @@ export interface VariantOut {
   known_cnv_regions: KnownCnvRegionOut[] | null;
   kept_as_known_cnv: boolean;
   review: SmallVariantReviewOut | null;
+  earlier_classifications: EarlierClassificationsOut | null;
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;

@@ -162,6 +162,8 @@ export type SmallVariantReviewSavePayload = {
   classification?: string | null;
   tags: string[];
   note?: string;
+  // Why the class differs from one another review in CoGA gives the variant (ClassDifferenceReason).
+  class_difference_reason?: string;
   acmg?: AcmgReviewPayload;
 };
 // A small-variant preset is its owner's, reusable in every family they can open.

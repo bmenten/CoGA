@@ -585,6 +585,10 @@ CREATE TABLE small_variant_reviews (
     analysis text NOT NULL,
     variant_key bigint,
     variant_id text,
+    -- The variant's alleles in their minimal form (clickhouse_variant_ids.record_alleles):
+    -- the same for a variant however a VCF writes it, which its ID is not. Another family's
+    -- review of the variant is found by it (earlier_classifications.py).
+    alleles text NOT NULL,
     classification text,
     tags jsonb DEFAULT '[]'::jsonb NOT NULL,
     tag_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -624,6 +628,7 @@ CREATE UNIQUE INDEX idx_small_variant_reviews_family_variant_key ON small_varian
 -- (variant_explorer_service._review_display_map): the unique index above leads with family_id,
 -- so without this one that read scans the table.
 CREATE INDEX idx_small_variant_reviews_variant_id ON small_variant_reviews USING btree (variant_id) WHERE (variant_id IS NOT NULL);
+CREATE INDEX idx_small_variant_reviews_alleles ON small_variant_reviews USING btree (alleles);
 
 -- ---------------------------------------------------------------------------
 -- small_variant_filter_presets

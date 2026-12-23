@@ -118,10 +118,14 @@ class _AsyncpgSession(_RecordingSession):
             )
         return await super().execute(statement, params)
 
-    def lookup(self, table: str) -> dict:
-        """The parameters of the one statement that read ``table``."""
-        [params] = [params for statement, params in self.calls if f"FROM {table}" in str(statement)]
-        return params
+    def lookup(self, table: str, parameter: str) -> list:
+        """What the one statement that read ``table`` by ``parameter`` was sent as it."""
+        [values] = [
+            params[parameter]
+            for statement, params in self.calls
+            if f"FROM {table}" in str(statement) and parameter in params
+        ]
+        return values
 
 
 # --- each lookup binds its ids as one parameter -----------------------------------------
@@ -353,12 +357,13 @@ def test_a_small_variant_export_past_its_cap_is_cut_at_the_cap_and_says_so(monke
     assert export.truncated_reason == "row-limit"
     assert export.limit == 50_000
     assert [row.id for row in export.rows] == [record.variant_id for record in records[:50_000]]
-    # Every row read was looked up in one statement each: its review, its gene's
-    # constraint, the SVs on its gene.
+    # Every row read was looked up in one statement each: its review, CoGA's other reviews of
+    # it, its gene's constraint, the SVs on its gene.
     every_id = [record.variant_id for record in records[:_EXPORT_READ]]
-    assert session.lookup("small_variant_reviews")["variant_ids"] == every_id
-    assert len(session.lookup("gene_info")["gene_symbols"]) == _EXPORT_READ
-    assert len(session.lookup("family_sv_gene_index")["genes"]) == _EXPORT_READ
+    assert session.lookup("small_variant_reviews", "variant_ids") == every_id
+    assert session.lookup("small_variant_reviews", "alleles") == every_id
+    assert len(session.lookup("gene_info", "gene_symbols")) == _EXPORT_READ
+    assert len(session.lookup("family_sv_gene_index", "genes")) == _EXPORT_READ
 
 
 def test_a_structural_variant_export_past_its_cap_is_cut_at_the_cap_and_says_so(monkeypatch) -> None:
@@ -379,6 +384,6 @@ def test_a_structural_variant_export_past_its_cap_is_cut_at_the_cap_and_says_so(
     assert export.truncated_reason == "row-limit"
     assert export.limit == 50_000
     assert [row.id for row in export.rows] == [record.variant_id for record in records[:50_000]]
-    assert session.lookup("structural_variant_reviews")["variant_ids"] == [
+    assert session.lookup("structural_variant_reviews", "variant_ids") == [
         record.variant_id for record in records[:_EXPORT_READ]
     ]

@@ -26,6 +26,7 @@ from .clinical_audit_service import (
     record_compound_het_pair_changes,
     record_review_changes,
 )
+from .earlier_classifications import small_variant_class_difference
 from .analysis_reviews import ScopedReview, effective_reviews_with_content, scope_review_clause
 from .analysis_scope import AnalysisScope
 from .family_metadata_context import FamilyMetadataContext
@@ -42,6 +43,7 @@ from .review_pg_utils import (
     _stored_classification,
     ReviewFilter,
     ReviewReading,
+    review_class_label,
     summarize_reviews,
 )
 from .small_variant_review_acmg import (
@@ -691,10 +693,20 @@ async def upsert_small_variant_review(
             )
         compound_het_data = _compound_het_clear_payload()
 
+    class_difference = await small_variant_class_difference(
+        session,
+        context=context,
+        variant_id=variant_id,
+        before=review_class_label((existing or {}).get("classification"), (existing or {}).get("tags")),
+        shown=review_class_label(normalized_classification, normalized_tags),
+        reason=payload.class_difference_reason,
+    )
+
     async def _audit(new_state: dict[str, Any]) -> None:
         # The before -> after of this save in the immutable clinical audit trail,
         # in the save's transaction: the variant's own review, then the pair reviews, each
-        # naming the analysis whose review it is.
+        # naming the analysis whose review it is. A new class that differs from the one CoGA's
+        # other reviews of the variant show is recorded with the reviewer's reason.
         await record_review_changes(
             session,
             family_uuid=context.family_uuid,
@@ -704,6 +716,7 @@ async def upsert_small_variant_review(
             existing=existing,
             new_state=new_state,
             analysis=scope.review_analysis,
+            class_difference=class_difference,
         )
         await record_compound_het_pair_changes(
             session,

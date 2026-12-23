@@ -28,6 +28,7 @@ import {
   reviewClassChips,
   sortReviewTagKeys,
 } from './smallVariantResultUtils';
+import EarlierClassifications from './EarlierClassifications';
 import ReviewAnnotations from './ReviewAnnotations';
 import { useUnfoldedExcludedCards } from './ExcludedCardBar';
 import SmallVariantReviewDialog from './SmallVariantReviewDialog';
@@ -655,18 +656,21 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
                     : null,
                 }}
                 subhead={
-                  <ReviewAnnotations
-                    review={variant.review}
-                    tagKeys={visibleReviewTags}
-                    tagMap={tagMap}
-                    leading={
-                      reviewClass.chipLabel ? (
-                        <span className={`variant-card-chip variant-card-chip--${reviewClass.tone}`}>
-                          {reviewClass.chipLabel}
-                        </span>
-                      ) : null
-                    }
-                  />
+                  <>
+                    <ReviewAnnotations
+                      review={variant.review}
+                      tagKeys={visibleReviewTags}
+                      tagMap={tagMap}
+                      leading={
+                        reviewClass.chipLabel ? (
+                          <span className={`variant-card-chip variant-card-chip--${reviewClass.tone}`}>
+                            {reviewClass.chipLabel}
+                          </span>
+                        ) : null
+                      }
+                    />
+                    <EarlierClassifications earlier={variant.earlier_classifications} />
+                  </>
                 }
                 heading={
                   <GeneDiseaseHeading

@@ -31,8 +31,8 @@ _TAGGED_MEANWHILE = "1-200-A-G"
 
 _SAVE_REVIEW = text(
     """
-    INSERT INTO small_variant_reviews (family_id, analysis, variant_id, classification, tags, updated_by)
-    VALUES (CAST(:family AS uuid), '', :variant, :classification, '["report"]'::jsonb, 'analyst')
+    INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, classification, tags, updated_by)
+    VALUES (CAST(:family AS uuid), '', :variant, :variant, :classification, '["report"]'::jsonb, 'analyst')
     ON CONFLICT (family_id, analysis, variant_id) WHERE variant_id IS NOT NULL
     DO UPDATE SET classification = EXCLUDED.classification, updated_at = now()
     """

@@ -96,6 +96,7 @@ files = [
     "backend/app/services/segment_calls.py",
     "backend/app/services/coverage_content.py",
     "backend/app/services/coverage_read_depth.py",
+    "backend/app/services/earlier_classifications.py",
     "backend/app/services/event_pipeline.py",
     "backend/app/services/family_analysis_types.py",
     "backend/app/services/family_identifiers.py",

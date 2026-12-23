@@ -3711,6 +3711,16 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>Elk criterium telt dus één keer, op een sterkte die de dialoog ervoor aanbiedt. Anders zou een twee keer gestuurde PVS1 +16 tellen (pathogeen), en BS1 op <em>very strong</em> −8. Daarna berekent de backend klasse, totaal en VUS-niveau opnieuw. Een opgeslagen classificatie hangt dus nooit af van de browser. Alleen het opslaan wordt gecontroleerd: een eerder bewaarde classificatie wordt gelezen zoals ze geschreven werd. Frontend en backend gebruiken dezelfde drempels, en beide kanten worden tegen die drempels getest. De klasse staat ook als tag op de review (<code>acmg_class_N</code>, en voor een VUS <code>acmg_vus_&lt;level&gt;</code>), zodat kaarten en samenvattingen ze tonen. Die tags en de klassetekst zet de backend zelf, uit zijn eigen berekening, wat de browser ook stuurt: een opgeslagen ACMG-classificatie zet ze voor de klasse van haar aanvaarde criteria, en zonder aanvaard criterium heeft de review geen klasse. Het VUS-niveau is altijd dat van de opgeslagen classificatie: een andere opslag van de review behoudt het, en de reviewdialoog biedt de VUS-niveaus niet als tag aan.</p>
 <p><strong>Toegelaten sterktes.</strong> De pathogene criteria laten <em>very strong</em> tot <em>supporting</em> toe, behalve PM2 (<em>moderate</em> of <em>supporting</em>). BA1 is alleen <em>stand-alone</em>, en <em>stand-alone</em> is alleen voor BA1. BS1 tot BS4 en BP4 laten <em>strong</em> tot <em>supporting</em> toe, de andere BP-criteria <em>moderate</em> of <em>supporting</em>. De lijst staat twee keer: als <code>allowedStrengths</code> in <code>frontend/src/lib/acmg/criteria.ts</code> (de keuzes in de dialoog) en als <code>ALLOWED_STRENGTHS</code> in <code>acmg_points.py</code> (de controle op de server). <code>backend/tests/test_acmg_frontend_parity.py</code> leest <code>criteria.ts</code> en faalt als de twee verschillen.</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>frontend/src/lib/acmg/score.ts</code> en <code>backend/app/services/acmg_points.py</code>; de controle en de herberekening in <code>backend/app/services/small_variant_review_acmg.py</code>.</p>
+<h3>Eerdere classificaties in CoGA</h3>
+<p>Een review is van één familie, in één van haar analyses. Twee families kunnen dus twee klassen van dezelfde variant bevatten. Daarom toont CoGA bij elke small variant, ook op mtDNA, hoe de andere reviews hem classificeren: op de kaart, in de reviewdialoog en in de ACMG-dialoog.</p>
+<ul>
+<li><strong>Welke reviews.</strong> Die van andere families, en die van deze familie in haar andere analyses, op dezelfde assembly. Alleen families in de projecten van de lezer tellen mee; over andere zegt CoGA niets, ook niet dat ze bestaan.</li>
+<li><strong>Dezelfde variant.</strong> CoGA vergelijkt de allelen in hun minimale vorm (<code>alleles</code> op <code>small_variant_reviews</code>), zodat ook een variant die een andere VCF anders schrijft, gevonden wordt.</li>
+<li><strong>Wat er staat.</strong> Het aantal reviews per klasse en, van de nieuwste, de familie, de datum, de punten, de aanvaarde criteria, de notitie en of de laatste getekende versie van die analyse dezelfde klasse bevat.</li>
+<li><strong>Criteria hergebruiken.</strong> De dialoog biedt de criteria aan die over de variant zelf gaan en die een analist met de hand beoordeelde (PS1, PS3, PS4, PM1, PM5, BS3, BP1, BP3), met <strong>↺</strong>, de sterkte en het bewijs van toen, maar <strong>niet aangevinkt</strong>: de analist bevestigt ze. Criteria die op de familie steunen (de novo, segregatie, in trans, fenotype) worden nooit aangeboden; criteria uit de data van de variant worden opnieuw berekend.</li>
+<li><strong>Een andere klasse.</strong> Wijkt de nieuwe klasse af van een andere review, dan vraagt de dialoog een korte reden. Die komt met de wijziging in het klinische auditspoor. Zonder reden opslaan kan ook: de klasse is de keuze van de analist.</li>
+</ul>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/earlier_classifications.py</code>; <code>EarlierClassifications.tsx</code> en <code>ClassDifferenceReason.tsx</code> in <code>frontend/src/pages/families/</code>; <code>frontend/src/lib/acmg/earlierCriteria.ts</code>.</p>
 <h3>Mitochondriale varianten</h3>
 <p>Een variant uit de mtDNA-analyse gaat naar een <strong>aparte evaluator</strong> volgens de ClinGen-specificaties voor mtDNA (McCormick 2020). mtDNA erft via de moeder en is haploïd. Daarom: geen de-novoregels, strengere frequentiedrempels, PVS1 alleen in eiwitcoderende loci, geen in-silicovoorspellers, en segregatie via de moederlijn en de heteroplasmie. Met gnomAD-MT of HelixMTdb in de annotatie lezen BA1 en BS1 de hoogste homoplasmische populatiefrequentie; PM2 wordt alleen toegepast als ook de heteroplasmische onder 0,002% ligt, anders <em>consider</em>. Waar twee mtDNA-genen overlappen (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4), toont de kaart de consequentie per gen. De moederlijn begint bij de moeder die de stamboom aan de proband koppelt; PP1 vraagt dat zij de variant draagt. De puntenschaal en de klassen zijn gelijk.</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>frontend/src/lib/acmg/evaluateMito.ts</code>.</p>
@@ -3861,6 +3871,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/classification_drift_service.py</code></td>
 <td>Drift</td>
+</tr>
+<tr>
+<td><code>backend/app/services/earlier_classifications.py</code></td>
+<td>Hoe andere reviews de variant classificeren</td>
 </tr>
 <tr>
 <td><code>backend/app/services/clinical_audit_service.py</code></td>
@@ -8922,6 +8936,16 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>Each criterion therefore counts once, at a strength the dialog offers for it. Otherwise a PVS1 sent twice would count +16 (pathogenic), and BS1 at <em>very strong</em> −8. The backend then recalculates class, total and VUS level. A stored classification therefore never depends on the browser. Only the save is checked: a classification saved earlier is read as it was written. Frontend and backend use the same thresholds, and both sides are tested against those thresholds. The class is also on the review as a tag (<code>acmg_class_N</code>, and for a VUS <code>acmg_vus_&lt;level&gt;</code>), so that cards and summaries show it. The backend sets those tags and the class text itself, from its own calculation, whatever the browser sends: a saved ACMG classification sets them for the class of its accepted criteria, and without an accepted criterion the review has no class. The VUS level is always that of the stored classification: any other save of the review keeps it, and the review dialog does not offer the VUS levels as tags.</p>
 <p><strong>Allowed strengths.</strong> The pathogenic criteria allow <em>very strong</em> to <em>supporting</em>, except PM2 (<em>moderate</em> or <em>supporting</em>). BA1 is <em>stand-alone</em> only, and <em>stand-alone</em> is only for BA1. BS1 to BS4 and BP4 allow <em>strong</em> to <em>supporting</em>, the other BP criteria <em>moderate</em> or <em>supporting</em>. The list exists twice: as <code>allowedStrengths</code> in <code>frontend/src/lib/acmg/criteria.ts</code> (the choices in the dialog) and as <code>ALLOWED_STRENGTHS</code> in <code>acmg_points.py</code> (the check on the server). <code>backend/tests/test_acmg_frontend_parity.py</code> reads <code>criteria.ts</code> and fails if the two differ.</p>
 <p class="waar"><strong>Where in the code:</strong> <code>frontend/src/lib/acmg/score.ts</code> and <code>backend/app/services/acmg_points.py</code>; the check and the recalculation in <code>backend/app/services/small_variant_review_acmg.py</code>.</p>
+<h3>Earlier classifications in CoGA</h3>
+<p>A review belongs to one family, in one of its analyses. Two families can therefore hold two classes of the same variant. That is why CoGA shows on every small variant, on mtDNA too, how the other reviews classify it: on the card, in the review dialog and in the ACMG dialog.</p>
+<ul>
+<li><strong>Which reviews.</strong> Those of other families, and those of this family in its other analyses, on the same assembly. Only families in the reader's projects count; of others CoGA says nothing, not even that they exist.</li>
+<li><strong>The same variant.</strong> CoGA compares the alleles in their minimal form (<code>alleles</code> on <code>small_variant_reviews</code>), so that a variant another VCF writes differently is found too.</li>
+<li><strong>What is shown.</strong> The number of reviews per class and, of the newest, the family, the date, the points, the accepted criteria, the note and whether the latest signed version of that analysis holds the same class.</li>
+<li><strong>Reusing criteria.</strong> The dialog offers the criteria that are about the variant itself and that an analyst judged by hand (PS1, PS3, PS4, PM1, PM5, BS3, BP1, BP3), with <strong>↺</strong>, the strength and the evidence of then, but <strong>not ticked</strong>: the analyst confirms them. Criteria that rest on the family (de novo, segregation, in trans, phenotype) are never offered; criteria from the variant's data are calculated anew.</li>
+<li><strong>Another class.</strong> If the new class differs from another review, the dialog asks for a short reason. It goes into the clinical audit trail with the change. Saving without a reason is possible too: the class is the analyst's choice.</li>
+</ul>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/earlier_classifications.py</code>; <code>EarlierClassifications.tsx</code> and <code>ClassDifferenceReason.tsx</code> in <code>frontend/src/pages/families/</code>; <code>frontend/src/lib/acmg/earlierCriteria.ts</code>.</p>
 <h3>Mitochondrial variants</h3>
 <p>A variant from the mtDNA analysis goes to a <strong>separate evaluator</strong> following the ClinGen specifications for mtDNA (McCormick 2020). mtDNA is inherited through the mother and is haploid. Hence: no de novo rules, stricter frequency thresholds, PVS1 only in protein-coding loci, no in-silico predictors, and segregation through the maternal line and the heteroplasmy. With gnomAD-MT or HelixMTdb in the annotation, BA1 and BS1 read the highest homoplasmic population frequency; PM2 is applied only if the heteroplasmic one is also below 0.002%, otherwise <em>consider</em>. Where two mtDNA genes overlap (MT-ATP8/MT-ATP6, MT-ND4L/MT-ND4), the card shows the consequence per gene. The maternal line starts at the mother the pedigree links to the proband; PP1 requires that she carries the variant. The points scale and the classes are the same.</p>
 <p class="waar"><strong>Where in the code:</strong> <code>frontend/src/lib/acmg/evaluateMito.ts</code>.</p>
@@ -9072,6 +9096,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/classification_drift_service.py</code></td>
 <td>Drift</td>
+</tr>
+<tr>
+<td><code>backend/app/services/earlier_classifications.py</code></td>
+<td>How other reviews classify the variant</td>
 </tr>
 <tr>
 <td><code>backend/app/services/clinical_audit_service.py</code></td>

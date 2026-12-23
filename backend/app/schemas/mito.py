@@ -5,6 +5,7 @@ from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 from .reviews import (
+    EarlierClassificationsOut,
     SmallVariantReviewOut,
 )
 from .variants import ClinvarCogaOut
@@ -134,6 +135,8 @@ class MitoDNAVariantOut(BaseModel):
     # MT variants share the small-variant review store, so the same ACMG
     # classification / tags / notes payload is attached here.
     review: Optional[SmallVariantReviewOut] = None
+    # What CoGA's other reviews make of the variant, as VariantOut's.
+    earlier_classifications: Optional[EarlierClassificationsOut] = None
 
 
 class MitoDNAStructuralVariantCallOut(BaseModel):

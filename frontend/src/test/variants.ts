@@ -101,6 +101,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   priority: null,
   sv_second_hit: null,
   sv_recurrence: null,
+  earlier_classifications: null,
 };
 
 type Locus = Pick<VariantOut, 'id' | 'chr' | 'start' | 'end' | 'type'>;
