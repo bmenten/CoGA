@@ -1574,7 +1574,7 @@ its review in a new tab (`UnfinishedReviewList.tsx`).
 
 Each 409 of gates 4 to 8 carries `concerns_fingerprint`: a SHA-256 over the canonical JSON (sorted
 keys) of the gate and its concerns as the 409 lists them, each list sorted (`concerns_fingerprint`
-in `report_signout_service.py`). It holds no time and nothing that changes while the concerns do
+in `signout_gates.py`). It holds no time and nothing that changes while the concerns do
 not, so the same concerns give the same fingerprint. The dialog sends it back with the
 acknowledgement.
 
@@ -1843,8 +1843,11 @@ one never signed out opens on the live report. Both views download the frozen re
 nothing else (`frontend/src/pages/families/signedReportRecord.ts` reads it, a reported variant's
 frozen evidence through `signedSmallVariantEvidence.ts`, which also words it;
 `signedVariantDescriptions.ts` words the reported variants' descriptions, `signedDriftWording.ts`
-what moved in their evidence, `signedQcWording.ts` the QC, `signedRepeatWording.ts` the repeat
-calls, `signedNiptWording.ts` a NIPT family's NIPT results and `signedPgtWording.ts` the PGT embryo
+what moved in their evidence, `signedQcWording.ts` the QC, `signedReferenceWording.ts` the
+versions, panels, catalogues and reference releases, `signedCoverageWording.ts` the coverage
+tracks, `signedRepeatWording.ts` the repeat calls, `signedParaphaseWording.ts` the Paraphase calls,
+`signedFindingWording.ts` the findings of either whose review is not finished,
+`signedNiptWording.ts` a NIPT family's NIPT results and `signedPgtWording.ts` the PGT embryo
 results). It shows:
 
 - the version, signer, time, **report code**, content hash, `verified` and the frozen build, and the
@@ -2058,9 +2061,9 @@ given) for what a sign-out of one analysis freezes of it (*One sign-out per anal
    `SignedReport` read through the generated type (`frontend/src/lib/apiSchema.generated.ts`,
    from the model) with `recordSection`, which gives the unavailable and recorded states (an
    application's section is `absent` from another family's record, where it is null); and its
-   label in `REPORT_SECTION_LABELS`, which names the check's changed sections. The view renders
-   the generated type as it is; a `Signed*` type is added only where the record is read into
-   words, a label or an order.
+   label in `REPORT_SECTION_LABELS` (`reportContentSections.ts`), which names the check's changed
+   sections. The view renders the generated type as it is; a `Signed*` type is added only where
+   the record is read into words, a label or an order.
 4. **Its rendering** in `SignedFamilyReport.tsx`, or in a component of its own that view renders
    (`SignedMembersSection.tsx`), through `RecordSectionBlock` (`SignedRecordSectionBlock.tsx`),
    which says what a record could not capture.

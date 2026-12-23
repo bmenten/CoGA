@@ -35,6 +35,7 @@ from backend.app.services import nipt_service
 from backend.app.services import report_signout_service as rss
 from backend.app.services import sample_integrity_service
 from backend.app.services import signed_record_nipt as srn
+from backend.app.services import signout_import_state
 from backend.app.services import signed_record_sections as srs
 from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, SmallVariantCall, SmallVariantRecord
@@ -1374,8 +1375,8 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rss, "reported_variants", reported)
     monkeypatch.setattr(rss, "reported_structural_variants", nothing_reported)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", sequencing_qc)
-    monkeypatch.setattr(rss, "_import_incomplete_state", complete)
-    monkeypatch.setattr(rss, "_import_unfinished_state", unfinished)
+    monkeypatch.setattr(rss, "import_incomplete_state", complete)
+    monkeypatch.setattr(rss, "import_unfinished_state", unfinished)
 
     async def holds_monogenic_nipt(_session, _family_uuid):
         return {"analyses": ["monogenic_nipt"]}
@@ -1384,7 +1385,7 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     async def as_imported(_session, _family_uuid):
         return []
 
-    monkeypatch.setattr(rss, "_package_source_changes_state", as_imported)
+    monkeypatch.setattr(signout_import_state, "package_source_changes_state", as_imported)
     # Every other section as a family with nothing to freeze holds it.
     empty = built(RecordSections, record_sections())
     for name, key in (

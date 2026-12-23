@@ -5,7 +5,7 @@ import { analysisQuery, analysisTypeOf } from '../../lib/familyAnalyses';
 import { raw, routePath } from '../../lib/routePath';
 import { taggedVariantsPath } from './familyDetailHelpers';
 import { MONOGENIC_NIPT_ANALYSIS_TYPE } from './niptClassification';
-import { describeUnreviewedFinding } from './signedReportRecord';
+import { describeUnreviewedFinding } from './signedFindingWording';
 
 /** The tag by which a variant list finds a variant whose review is not finished for the reason. */
 const TAG_OF_REASON: Partial<Record<SnapshotUnreviewedFinding['reasons'][number], string>> = {

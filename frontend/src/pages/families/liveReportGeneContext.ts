@@ -30,6 +30,16 @@ export type GeneProfileResponse = GeneProfileOut & {
 
 export type FamilyHpoAnnotation = Pick<HpoAnnotationOut, 'sample_id' | 'hpo_id' | 'label' | 'status'>;
 
+/** What the live report reads of each gene and of the family's phenotype, for its variant cards. */
+export interface ReportGeneContext {
+  geneProfiles: Map<string, GeneProfileResponse>;
+  /** The genes whose profile could not be loaded: said as such, not as "no curated description". */
+  failedGeneProfiles: Set<string>;
+  /** The labels of the family's present HPO terms, by their id. */
+  presentHpoTerms: Map<string, string>;
+  hpoFailed: boolean;
+}
+
 export const STRUCTURAL_TYPE_HEADINGS: Record<string, string> = {
   DEL: 'Deletion',
   DUP: 'Duplication',

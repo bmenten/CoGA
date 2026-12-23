@@ -4,9 +4,13 @@
 // The snapshot is `ReportSnapshot` (backend/app/schemas/signed_record.py): the sign-out
 // validates it before it freezes and hashes the record, and the detail endpoint serves it as
 // stored, so it is read here through the generated type. What this adds is the signed view's
-// reading of it: a section's state, the words of a classification, a check's label, a sorted
-// list. Nothing here reads live data. A section a record does not hold is `null`, never an
-// empty value, so the page says it is not in the record instead of showing "none".
+// reading of it: a section's state, a check's label, a sorted list. Nothing here reads live data.
+// A section a record does not hold is `null`, never an empty value, so the page says it is not in
+// the record instead of showing "none".
+//
+// The signed view's words for what the record holds are in modules of their own: the
+// `signed…Wording.ts` beside this one, `signedReportedVariants.ts`, `signedVariantDescriptions.ts`
+// and `signedSmallVariantEvidence.ts`.
 
 import {
   importIncompleteMarks,
@@ -16,18 +20,14 @@ import {
 } from '../../components/ImportIncompleteBanner';
 import type { QcStatus } from '../../lib/apiTypes';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
-import { cniptTargetLabel } from './cniptResult';
 import type {
   PgtAnalysisOut,
-  ReportSignoutCheckOut,
   ReportSnapshot,
   SnapshotAmendment,
-  SnapshotAppliedGenePanel,
   SnapshotClinicalCnvRelease,
   SnapshotClinicalQuestion,
   SnapshotClinvarRelease,
   SnapshotCnipt,
-  SnapshotCoverageTrack,
   SnapshotCoverageTracks,
   SnapshotDrift,
   SnapshotFindingDrift,
@@ -42,12 +42,9 @@ import type {
   SnapshotPackageIntake,
   SnapshotPackageSourceChange,
   SnapshotParaphase,
-  SnapshotParaphaseAlleleReading,
-  SnapshotParaphaseCatalogue,
   SnapshotParaphaseEvidenceGene,
   SnapshotParaphaseReview,
   SnapshotQcMetric,
-  SnapshotRepeatCatalogue,
   SnapshotRepeatExpansions,
   SnapshotRepeatLocus,
   SnapshotRepeatReview,
@@ -58,12 +55,8 @@ import type {
   SnapshotVariantDescriptions,
   Unavailable,
 } from '../../lib/apiSchema.generated';
-import { coverageSourceLabel } from '../../lib/coverageSources';
-import { formatCount, formatUtcMinute, joinWithAnd } from '../../lib/format';
-import { isRecord } from '../../lib/isRecord';
 import { formatCorrectedCounts } from '../../lib/repeatStatus';
-import { asText } from './signedSmallVariantEvidence';
-import { sourceBase } from '../../lib/pregnancySources';
+import { describeAlleleReading } from './signedParaphaseWording';
 import { relatednessMessage } from './signedQcWording';
 import {
   signedSmallVariant,
@@ -103,58 +96,6 @@ const loadedOrNone = <S extends object>(part: Unavailable | S | null): SignedRec
   part === null ? { state: 'recorded', value: null } : recordSection(part);
 
 // --- Reviews of repeat loci and Paraphase regions (finding_review_pg) -------------------
-
-export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
-  small_variant: 'small variant',
-  structural_variant: 'structural variant',
-  repeat: 'repeat locus',
-  paraphase: 'Paraphase region',
-  nipt_candidate: 'NIPT diagnostic candidate',
-  cnipt_target: 'conventional NIPT target',
-};
-
-/** Why the review of a finding is not finished (`unfinished_reviews.py`), in the words of its line. */
-const UNFINISHED_WORDS: Record<SnapshotUnreviewedFinding['reasons'][number], string> = {
-  no_review: 'not reviewed',
-  unreadable: 'the calls could not be read',
-  result_changed: 'its assessment was made of an earlier result',
-  to_review: 'still tagged Review',
-  awaiting_validation: 'sent for validation, without an outcome',
-  validation_not_confirmed: 'on the report, although its validation did not confirm it',
-};
-
-export const FINDING_DRIFT_WORDS: Record<string, string> = {
-  changed: 'its calls changed since the review',
-  not_found: 'the family holds no call there any more',
-  no_snapshot: 'the review froze no calls',
-  unverifiable: 'the calls could not be read',
-};
-
-/** What a finding is known by: a repeat locus or a Paraphase region by its gene, a conventional
- * NIPT's target by its label, a variant by its ID beside the gene. */
-const unreviewedName = ({ kind, gene }: SnapshotUnreviewedFinding, key: string): string => {
-  if (kind === 'cnipt_target') return cniptTargetLabel(key);
-  if (kind === 'repeat' || kind === 'paraphase') return gene || key;
-  return [gene, key].filter(Boolean).join(' ');
-};
-
-/**
- * A finding whose review was not finished, in words: "HTT (repeat locus): PROBAND pathogenic; not
- * reviewed"; a kind whose calls could not be read (no key) says so.
- */
-export const describeUnreviewedFinding = (finding: SnapshotUnreviewedFinding): string => {
-  const noun = FINDING_NOUN[finding.kind];
-  if (finding.key === null) return `The ${noun} calls could not be read`;
-  const calls = finding.samples
-    .map(
-      (sample) =>
-        `${sample.sample ?? 'a sample'} ${(sample.status ?? 'status not recorded').replace(/_/g, ' ')}${
-          sample.near_boundary ? ' (near a boundary)' : ''
-        }`,
-    )
-    .join(', ');
-  return `${unreviewedName(finding, finding.key)} (${noun}): ${[calls, ...finding.reasons.map((reason) => UNFINISHED_WORDS[reason])].filter(Boolean).join('; ')}`;
-};
 
 /** A member's call at a reviewed finding as the review froze it, with CoGA's status. */
 export interface SignedFindingCall {
@@ -353,10 +294,6 @@ const sequencingQc = (qc: SnapshotSequencingQc): SignedSequencingQc => ({
 export const ANALYTICAL_SIGN_OFF_STATEMENT =
   'This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to this record by its report code.';
 
-/** The same, on the live report, where the case is signed out. */
-export const LIVE_REPORT_SIGN_OFF_STATEMENT =
-  'Signing out is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to the signed record by its report code.';
-
 export interface SignedReferenceData {
   geneReference: SignedRecordSection<SnapshotGeneReference>;
   /** `recorded` with null: no knowledgebase was loaded. */
@@ -502,395 +439,3 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
  * record holds no NIPT section, and the signed view says nothing of one.
  */
 export const isNiptRecord = (record: SignedReport): boolean => record.nipt.state !== 'absent';
-
-// --- Wording shared by the live and the signed report ----------------------
-
-/** `2026-06-25 10:00 UTC` from an ISO timestamp, as the report writes times. */
-
-/**
- * One module and its version, as the report footer lists it. A database cited at
- * different releases by different pipelines lists each: "GENCODE 49 (snv),
- * 45 (sv)".
- */
-export const describeModuleVersion = (module: {
-  key?: string | null;
-  label?: string | null;
-  version?: string | null;
-  detail?: string | null;
-  by_modality?: Record<string, string> | null;
-}): string => {
-  const label = module.label || module.key || 'module';
-  if (module.by_modality && new Set(Object.values(module.by_modality)).size > 1) {
-    return `${label} ${Object.entries(module.by_modality)
-      .map(([modality, version]) => `${version} (${modality})`)
-      .join(', ')}`;
-  }
-  return `${label} ${module.version}${module.detail ? ` (${module.detail})` : ''}`;
-};
-
-/** The modules that carry a version, joined as the footer lists them; null when none do. */
-export const describeModuleVersions = (
-  modules: Parameters<typeof describeModuleVersion>[0][],
-): string | null => {
-  const versioned = modules.filter((module) => module.version);
-  return versioned.length ? versioned.map(describeModuleVersion).join(' · ') : null;
-};
-
-/** What a sign-out adds to the report's content: what the record is and of what, the build, the
- * version, its signer and what the signer gave. */
-type SignOutField =
-  | 'record_format'
-  | 'record_statement'
-  | 'family_id'
-  | 'analysis_type'
-  | 'software'
-  | 'version'
-  | 'generated_at'
-  | 'signed_out_by'
-  | 'amendment'
-  | 'indications_confirmed'
-  | `acknowledged_${string}`
-  | `${string}_acknowledgement_reason`;
-
-/** A section of the report's content, which the sign-out check compares (`signout_check.py`,
- * REPORT_CONTENT_SECTIONS). */
-export type ReportContentSection = Exclude<keyof ReportSnapshot, SignOutField>;
-
-// The sections of the report's content, in words a reviewer reads.
-const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
-  family_purpose: 'purpose of the family',
-  request_id: 'request number',
-  assembly: 'reference assembly',
-  modules: 'annotation and pipeline versions',
-  reported_variants: 'reported small variants',
-  reported_structural_variants: 'reported structural variants',
-  drift: 'evidence drift',
-  structural_drift: 'structural-variant evidence drift',
-  sample_qc: 'sample-integrity QC',
-  sequencing_qc: 'sequencing QC cut-offs',
-  import_incomplete: 'import completeness',
-  import_unfinished: 'unfinished imports',
-  package_source_changes: 'package folders after their import',
-  members: 'members the analysis read',
-  clinical_question: 'phenotype and indications',
-  variant_descriptions: 'variant descriptions',
-  gene_panels: 'gene panels applied',
-  reference_data: 'reference-data releases',
-  repeat_expansions: 'repeat expansions',
-  paraphase: 'Paraphase results',
-  mitochondrial: 'mitochondrial DNA',
-  coverage_tracks: 'coverage tracks',
-  gene_coverage: 'gene coverage',
-  package_intake: 'delivered package and its corrections',
-  pgt_analysis: 'PGT embryo results',
-  nipt: 'NIPT results',
-  cnipt: 'conventional NIPT results',
-  repeat_expansion_reviews: 'repeat locus reviews',
-  paraphase_reviews: 'Paraphase region reviews',
-  finding_review_drift: 'repeat and Paraphase review drift',
-  unreviewed_findings: 'findings whose review is not finished',
-};
-
-export const REPORT_CONTENT_SECTIONS = Object.keys(REPORT_SECTION_LABELS) as ReportContentSection[];
-
-/** The sections the sign-out check names as changed: "reported small variants and …", with the
- * indications whose PGT embryo results changed: "PGT embryo results (at indication 2)". */
-export const describeReportSections = (
-  check: Pick<ReportSignoutCheckOut, 'changed_sections' | 'changed_indications'> | undefined,
-): string =>
-  joinWithAnd(
-    (check?.changed_sections ?? []).map((section) => {
-      const label = REPORT_SECTION_LABELS[section as ReportContentSection] ?? section;
-      const indications = section === 'pgt_analysis' ? (check?.changed_indications ?? []) : [];
-      return indications.length
-        ? `${label} (at indication${indications.length === 1 ? '' : 's'} ${joinWithAnd(indications.map(String))})`
-        : label;
-    }),
-  );
-
-// --- Wording of what the analysis looked at --------------------------------------------
-// (The reported variants' descriptions are worded in `signedVariantDescriptions.ts`, their frozen
-// evidence in `signedSmallVariantEvidence.ts` and what moved in it in `signedDriftWording.ts`; the
-// QC in `signedQcWording.ts`, the repeat calls in `signedRepeatWording.ts`, a NIPT family's NIPT
-// results in `signedNiptWording.ts` and the PGT embryo results in `signedPgtWording.ts`.)
-
-/** A panel version the analysis applied, and the release it was read from. */
-export const describeGenePanel = (panel: SnapshotAppliedGenePanel): string => {
-  const head = `${panel.name ?? panel.panel_id}, version ${panel.version}, ${panel.gene_count} gene${
-    panel.gene_count === 1 ? '' : 's'
-  }`;
-  let source = '';
-  if (panel.source === 'panelapp') {
-    source = `; PanelApp panel ${panel.external_id ?? '?'}, version ${panel.external_version ?? 'not stated'}${
-      panel.confidence_levels?.length ? ` (confidence levels ${panel.confidence_levels.join(', ')})` : ''
-    }${panel.source_updated_at ? `, imported ${formatUtcMinute(panel.source_updated_at)}` : ''}`;
-  } else if (panel.external_version) {
-    source = `; ${panel.source ?? 'source'} release ${panel.external_version}`;
-  }
-  const first = panel.first_applied_at
-    ? `; first applied ${formatUtcMinute(panel.first_applied_at)}${panel.first_applied_by ? ` by ${panel.first_applied_by}` : ''}`
-    : '';
-  return `${head}${source}${first}`;
-};
-
-const catalogueWords = (count: number, noun: string, sources: string[], digest: string): string =>
-  `${count} ${noun}${sources.length ? ` (${sources.join(', ')})` : ''}, digest ${digest.slice(0, 12)}`;
-
-/** The TRGT catalogue as the record names it: "82 loci (STRchive, CoGA built-in), digest 1a2b3c4d…". */
-export const describeRepeatCatalogue = (catalogue: SnapshotRepeatCatalogue): string =>
-  catalogueWords(catalogue.loci, 'loci', catalogue.sources, catalogue.digest);
-
-/** The Paraphase catalogue as the record names it: "14 regions, digest 0123456789ab". */
-export const describeParaphaseCatalogue = (catalogue: SnapshotParaphaseCatalogue): string =>
-  catalogueWords(catalogue.regions, 'regions', [], catalogue.digest);
-
-const PARAPHASE_STATUS_WORDS: Record<string, string> = {
-  pathogenic: 'Pathogenic',
-  carrier: 'Carrier',
-  normal: 'Normal',
-  review: 'Review',
-  no_call: 'No-call',
-  none: 'No change',
-};
-
-export const paraphaseStatusWords = (status: string | null): string =>
-  status ? (PARAPHASE_STATUS_WORDS[status] ?? status) : 'Not assessed';
-
-// A Paraphase region's status rule, allele rule and allele readings are frozen as the
-// catalogue defines them, open JSON in the contract: their words read them by key.
-const stringList = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-
-const RULE_OPERATORS: Record<string, string> = { eq: '=', lte: '≤', gte: '≥', lt: '<', gt: '>' };
-
-/** A Paraphase status rule as words: "status by smn1_cn: pathogenic = 0, carrier = 1, normal ≥ 2"; null without one. */
-export const describeStatusRule = (rule: Record<string, unknown> | null): string | null => {
-  if (!rule || !asText(rule.field)) return null;
-  const parts = ['pathogenic', 'carrier', 'normal']
-    .filter((status) => isRecord(rule[status]))
-    .map(
-      (status) =>
-        `${status} ${Object.entries(rule[status] as Record<string, unknown>)
-          .map(([operator, bound]) => `${RULE_OPERATORS[operator] ?? operator} ${String(bound)}`)
-          .join(' and ')}`,
-    );
-  return `status by ${String(rule.field)}: ${parts.join(', ')}`;
-};
-
-/**
- * A Paraphase allele rule as words: "review unless phasing_success and 2 labels in
- * annotated_alleles, each one of WT, …, duplication_WT_plus_…"; null without one.
- */
-export const describeAlleleRule = (rule: Record<string, unknown> | null): string | null => {
-  if (!rule || !asText(rule.field)) return null;
-  const normal = [...stringList(rule.normal), ...stringList(rule.normal_prefixes).map((prefix) => `${prefix}…`)].join(', ');
-  const count = typeof rule.alleles === 'number' ? rule.alleles : null;
-  const phasing = asText(rule.phasing_field);
-  const labels =
-    count === null
-      ? `every label in ${String(rule.field)} one of ${normal}`
-      : `${count} labels in ${String(rule.field)}, each one of ${normal}`;
-  return `review unless ${phasing ? `${phasing} and ` : ''}${labels}`;
-};
-
-/**
- * What an allele rule read of a call, in words: "alleles WT / Q319X", and ", phasing failed"
- * or ", phasing not given" where Paraphase did not join the copies or did not say. A label can
- * hold commas of its own (deletion_P31L,G111Vfs), so the labels are joined by a slash.
- */
-export const describeAlleleReading = (reading: SnapshotParaphaseAlleleReading): string => {
-  const alleles = stringList(reading.alleles);
-  const phasing =
-    reading.phasing_success === false
-      ? ', phasing failed'
-      : typeof reading.phasing_success !== 'boolean'
-        ? ', phasing not given'
-        : '';
-  return `alleles ${alleles.length ? alleles.join(' / ') : 'not given'}${phasing}`;
-};
-
-const GENE_REFERENCE_SOURCES: Record<string, string> = {
-  hgnc_complete_set: 'HGNC',
-  dbnsfp_gene: 'dbNSFP',
-  clingen_gene_validity: 'ClinGen validity',
-  clingen_dosage: 'ClinGen dosage',
-  gencc: 'GenCC',
-  clinvar_gene_condition: 'ClinVar gene-condition',
-  ncbi: 'NCBI Gene',
-};
-
-export const geneReferenceSourceLabel = (source: string): string =>
-  GENE_REFERENCE_SOURCES[source] ?? source;
-
-/** Each gene-reference source and the releases that answered: "HGNC 2026-09-01 · dbNSFP 5.4". */
-export const describeGeneReferenceReleases = (reference: SnapshotGeneReference): string | null => {
-  const releases = new Map<string, Set<string>>();
-  reference.sources.forEach((source) => {
-    if (!source.release) return;
-    const label = geneReferenceSourceLabel(source.source);
-    releases.set(label, (releases.get(label) ?? new Set()).add(source.release));
-  });
-  return releases.size
-    ? Array.from(releases.entries())
-        .map(([label, values]) => `${label} ${joinWithAnd(Array.from(values))}`)
-        .join(' · ')
-    : null;
-};
-
-/** The clinical CNV knowledgebase as signed: "loaded 2026-10-01 09:00 UTC (release not stated)". */
-export const describeCnvKnowledgebase = (knowledgebase: SnapshotClinicalCnvRelease | null): string =>
-  knowledgebase
-    ? `${knowledgebase.source ?? 'source not named'}${
-        knowledgebase.loaded_at ? `, loaded ${formatUtcMinute(knowledgebase.loaded_at)}` : ''
-      } (release ${knowledgebase.release ?? 'not stated'}${
-        knowledgebase.release_date ? `, ${knowledgebase.release_date}` : ''
-      })`
-    : 'none loaded';
-
-/** The ClinVar release CoGA loaded, as the record names it. */
-export const describeClinvarRelease = (release: SnapshotClinvarRelease | null): string =>
-  release
-    ? `${release.source_version ?? release.release}${
-        release.loaded_at ? `, loaded ${formatUtcMinute(release.loaded_at)}` : ''
-      }${release.records !== null ? `, ${release.records.toLocaleString()} alleles` : ''}`
-    : 'none loaded for this assembly';
-
-// --- Wording of the coverage tracks ---------------------------------------------------
-
-const COVERAGE_CONTENT_WORDS: Record<SnapshotCoverageTrack['content'], string> = {
-  read_depth: 'read depth',
-  log2_ratio: 'log2 ratio',
-  unknown: 'unknown',
-};
-
-/** How the signed record names a caller's coverage track: "coverage BED", "WisecondorX", … */
-export const coverageTrackCaller = (source: string): string =>
-  sourceBase(source) === 'web' ? 'coverage BED' : coverageSourceLabel(source);
-
-/** Where a track's files came from, each once: "upload", "package", "upload and package". */
-const coverageTrackOrigins = (track: SnapshotCoverageTrack): string =>
-  joinWithAnd([...new Set(track.files.map((file) => file.loaded_from ?? 'origin not recorded'))]) ||
-  'origin not recorded';
-
-/** One coverage track on a line, as the footer lists them: "S1 WisecondorX (package) — log2 ratio". */
-export const describeCoverageTrack = (track: SnapshotCoverageTrack): string =>
-  `${track.sample} ${coverageTrackCaller(track.source)} (${coverageTrackOrigins(track)}) — ${
-    COVERAGE_CONTENT_WORDS[track.content]
-  }`;
-
-/** Every coverage track on one line, as the footer lists them; "none" without one. */
-export const describeCoverageTracks = (tracks: SnapshotCoverageTrack[]): string =>
-  tracks.length ? tracks.map(describeCoverageTrack).join('; ') : 'none';
-
-/** What a track held, and whether the depth checks read it as depth. */
-export const describeCoverageContent = (track: SnapshotCoverageTrack): string => {
-  if (track.content === 'read_depth') return 'read depth';
-  if (track.content === 'log2_ratio') return 'log2 ratio, not read as depth';
-  return sourceBase(track.source) === 'web'
-    ? 'unknown: it declares neither read depth nor a log2 ratio, so it is not read as depth'
-    : 'unknown: what it holds is not recorded, so it is not read as depth';
-};
-
-const FILE_ORIGIN_WORDS: Record<string, string> = {
-  upload: 'a single-file upload',
-  package: 'a package import',
-};
-
-/** The files a track was loaded from: "S1.bed, from a package import, 1,200 rows, loaded 2026-10-20 08:00 UTC". */
-export const describeCoverageFiles = (track: SnapshotCoverageTrack): string =>
-  track.files
-    .map((file) =>
-      [
-        file.file ?? 'file not named',
-        file.loaded_from ? `from ${FILE_ORIGIN_WORDS[file.loaded_from] ?? file.loaded_from}` : 'origin not recorded',
-        file.rows !== null ? `${formatCount(file.rows)} row${file.rows === 1 ? '' : 's'}` : null,
-        file.loaded_at ? `loaded ${formatUtcMinute(file.loaded_at)}` : null,
-      ]
-        .filter((part): part is string => Boolean(part))
-        .join(', '),
-    )
-    .join('; ') || 'no file recorded';
-
-// --- A live report beside the latest signed version -------------------------------
-
-/**
- * How a live report (the family report's, or the NIPT report's) relates to the family's
- * latest signed version. It is never the signed report, whatever the state: only the signed
- * version, rendered from its record, is.
- */
-export type LiveReportSignedState =
-  | 'loading'
-  | 'none'
-  | 'checking'
-  | 'matches'
-  | 'changed'
-  | 'unverified'
-  | 'unknown';
-
-export const liveReportSignedState = ({
-  signoutsFailed,
-  signoutsPending,
-  latestVersion,
-  checkFailed,
-  check,
-}: {
-  signoutsFailed: boolean;
-  signoutsPending: boolean;
-  latestVersion: number | null;
-  checkFailed: boolean;
-  check: { version?: number | null; matches?: boolean | null } | undefined;
-}): LiveReportSignedState =>
-  // A sign-out record that could not be loaded leaves it unknown whether the case is
-  // signed: the page is then neither a draft nor the signed report. Still loading,
-  // it is not known either: not yet a draft.
-  signoutsFailed
-    ? 'unknown'
-    : signoutsPending
-      ? 'loading'
-      : latestVersion === null
-        ? 'none'
-        : checkFailed
-          ? 'unverified'
-          : !check
-            ? 'checking'
-            : check.version !== latestVersion || typeof check.matches !== 'boolean'
-              ? 'unverified'
-              : check.matches
-                ? 'matches'
-                : 'changed';
-
-/**
- * The notice that heads every printout of a live report: even content that matches the
- * latest signed version is drawn from current data, which the signed record does not all hold.
- */
-export const liveReportSignedNotice = (state: LiveReportSignedState, latestVersion: number | null): string =>
-  state === 'unknown'
-    ? 'The sign-out record could not be loaded — do not use as the signed report.'
-    : state === 'loading'
-      ? 'The sign-out record is still loading — do not use as the signed report.'
-      : state === 'none'
-        ? 'Draft — this report has not been signed.'
-        : state === 'changed'
-          ? `Not the signed report — the content differs from signed version ${latestVersion}.`
-          : state === 'matches'
-            ? `Not the signed report — this is the live report. Print signed version ${latestVersion} from its record.`
-            : `Not verified against signed version ${latestVersion} — do not use as the signed report.`;
-
-// --- The report page's views ------------------------------------------------
-
-/** A `?version=` value that names a signed version (a positive whole number), else null. */
-export const parseSignedVersionParam = (value: string | null): number | null =>
-  value !== null && /^[1-9][0-9]*$/.test(value.trim()) ? Number(value.trim()) : null;
-
-/**
- * The report page's search string for a view, keeping the other parameters (the project):
- * a signed version (`?version=N`) or the live report (`?view=live`).
- */
-export const reportViewSearch = (search: string, view: { version: number } | 'live'): string => {
-  const params = new URLSearchParams(search);
-  params.delete('version');
-  params.delete('view');
-  if (view === 'live') params.set('view', 'live');
-  else params.set('version', String(view.version));
-  return `?${params.toString()}`;
-};

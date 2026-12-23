@@ -1,22 +1,22 @@
 import React from 'react';
 
-import type {
-  ApiClassificationDrift,
-  ApiClassificationDriftItem,
-  ApiStructuralClassificationDriftItem,
-} from '../../lib/apiTypes';
+import type { ApiClassificationDrift } from '../../lib/apiTypes';
 import { describeClassificationDrift, describeStructuralDrift } from './liveReportGeneContext';
+import { splitNotedDrift } from './signedDriftWording';
 
 /** The evidence-drift banners of the live report: a classification whose evidence moved since it was made. */
 const ReportDrift: React.FC<{
   failed: boolean;
   drift: ApiClassificationDrift | undefined;
-  count: number;
-  small: ApiClassificationDriftItem[];
-  noted: ApiClassificationDriftItem[];
-  structural: ApiStructuralClassificationDriftItem[];
-}> = ({ failed, drift, count, small, noted, structural }) => (
-  <>
+}> = ({ failed, drift }) => {
+  // The small variants' drift and the structural variants' / CNVs' drift, in one banner; a
+  // ClinVar review status or stars that moved on the same classification apart, as the
+  // sign-out does not count it.
+  const { counted: small, noted } = splitNotedDrift(drift?.drifted ?? []);
+  const structural = drift?.structural?.drifted ?? [];
+  const count = (drift?.drifted_count ?? 0) + (drift?.structural?.drifted_count ?? 0);
+  return (
+    <>
       {failed ? (
         <section className="surface-card report-drift" role="alert">
           <p className="report-drift-title">⚠ Evidence drift could not be checked</p>
@@ -72,7 +72,8 @@ const ReportDrift: React.FC<{
           </ul>
         </section>
       ) : null}
-  </>
-);
+    </>
+  );
+};
 
 export default ReportDrift;

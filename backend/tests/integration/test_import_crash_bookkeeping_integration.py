@@ -68,7 +68,7 @@ async def _metadata(session, family_uuid: str) -> dict:
 
 def test_the_unfinished_import_entries_are_written_and_removed_as_documented() -> None:
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_import_state
     from backend.app.services.family_package_qc import record_family_pipeline_metadata
     from backend.app.services.family_package_registration import (
         _clear_family_import_incomplete,
@@ -137,7 +137,7 @@ def test_the_unfinished_import_entries_are_written_and_removed_as_documented() -
 
         # The sign-out reads them, sorted and normalized.
         async with sm() as s:
-            state = json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+            state = json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
         assert state[first.key] == {
             "job_id": first.job_id,
             "at": first.at,
@@ -192,7 +192,7 @@ def test_the_unfinished_import_entries_are_written_and_removed_as_documented() -
             )
             await s.commit()
             with pytest.raises(ImportMarkShapeError):
-                json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+                json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
             assert await _clear_family_import_incomplete(s, context, analysis_type="unspecified") is None
             metadata = await _metadata(s, family_uuid)
             assert metadata["import_unfinished"] == "garbage" and metadata["import_incomplete"]
@@ -235,7 +235,7 @@ def test_the_unfinished_import_entries_are_written_and_removed_as_documented() -
                 s, context, analysis_type="unspecified", rewritten={"snv": scopes["snv"], "haplotypes": scopes["haplotypes"]}
             )
             metadata = await _metadata(s, family_uuid)
-            state = json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+            state = json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
         assert left is not None and left.unfinished == {}
         assert "import_unfinished" not in metadata and state == {}
         assert metadata["qc_profile"] == "short_read_wgs"
@@ -300,7 +300,7 @@ def test_a_restore_that_did_not_finish_marks_the_family_until_it_is_imported_aga
     # whichever import wrote them: one that fails part-way keeps the import's entry, naming
     # every dataset of the family, until each has been imported again with overwrite.
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_import_state
     from backend.app.services.family_package_registration import (
         _clear_family_import_incomplete,
         _flag_family_import_incomplete,
@@ -373,8 +373,8 @@ def test_a_restore_that_did_not_finish_marks_the_family_until_it_is_imported_aga
                 scopes=own.scopes,
             )
             metadata = await _metadata(s, family_uuid)
-            flag = json_of(await rss._import_incomplete_state(s, family_uuid, WHOLE_FAMILY))
-            unfinished = json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+            flag = json_of(await signout_import_state.import_incomplete_state(s, family_uuid, WHOLE_FAMILY))
+            unfinished = json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
         assert listed == ["coverage", "snv", "sv_needlr"]
         assert metadata["import_incomplete"]["failed_datasets"] == ["coverage", "snv"]
         assert metadata["import_incomplete"]["imported_datasets"] == []
@@ -396,7 +396,7 @@ def test_a_restore_that_did_not_finish_marks_the_family_until_it_is_imported_aga
             again = {"snv": scopes["snv"], "coverage": scopes["coverage"]}
             left = await _clear_family_import_incomplete(s, context, analysis_type="unspecified", rewritten=again, imported=again)
             metadata = await _metadata(s, family_uuid)
-            unfinished = json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+            unfinished = json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
         assert left is not None and set(left.unfinished) == {own.key}
         assert "import_incomplete" not in metadata
         assert unfinished[own.key]["datasets"] == ["sv_needlr"]
@@ -416,7 +416,7 @@ def test_a_restore_that_did_not_finish_marks_the_family_until_it_is_imported_aga
             sv = {"sv_needlr": scopes["sv_needlr"]}
             left = await _clear_family_import_incomplete(s, context, analysis_type="unspecified", rewritten=sv, imported=sv)
             metadata = await _metadata(s, family_uuid)
-            unfinished = json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+            unfinished = json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
         assert left is not None and left.unfinished == {}
         assert "import_unfinished" not in metadata and unfinished == {}
         assert metadata["imported_scopes"] == {
@@ -537,7 +537,7 @@ def test_an_upload_records_what_it_brought_and_brings_it_again_with_overwrite() 
     # data Postgres alone holds (the repeat calls) is not named: the restore puts Postgres
     # back whole or not at all.
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_import_state
     from backend.app.services.family_package_registration import (
         _clear_family_import_incomplete,
         _flag_family_restore_failed,
@@ -660,7 +660,7 @@ def test_an_upload_records_what_it_brought_and_brings_it_again_with_overwrite() 
         async with sm() as s:
             again = {"snv": snv, "coverage": {"source": None, "samples": ["S1"]}}
             await _clear_family_import_incomplete(s, context, analysis_type="unspecified", rewritten=again, imported=again)
-            unfinished = json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+            unfinished = json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
         assert unfinished[own.key]["datasets"] == ["bed_wisecondorx", "sv_sniffles"]
 
         # An upload without overwrite strikes nothing off; one with overwrite strikes off what
@@ -670,7 +670,7 @@ def test_an_upload_records_what_it_brought_and_brings_it_again_with_overwrite() 
                 s, family_uuid=family_uuid, dataset=sv_dataset, scope=sv_scope, overwrite=False
             )
             await s.commit()
-            assert (json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY)))[own.key]["datasets"] == [
+            assert (json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY)))[own.key]["datasets"] == [
                 "bed_wisecondorx",
                 "sv_sniffles",
             ]
@@ -678,7 +678,7 @@ def test_an_upload_records_what_it_brought_and_brings_it_again_with_overwrite() 
                 s, family_uuid=family_uuid, dataset=sv_dataset, scope=sv_scope, overwrite=True
             )
             await s.commit()
-            assert (json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY)))[own.key]["datasets"] == [
+            assert (json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY)))[own.key]["datasets"] == [
                 "bed_wisecondorx"
             ]
             await record_family_upload(
@@ -686,7 +686,7 @@ def test_an_upload_records_what_it_brought_and_brings_it_again_with_overwrite() 
             )
             await s.commit()
             metadata = await _metadata(s, family_uuid)
-            unfinished = json_of(await rss._import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
+            unfinished = json_of(await signout_import_state.import_unfinished_state(s, family_uuid, WHOLE_FAMILY))
         assert "import_unfinished" not in metadata and unfinished == {}
         assert "import_incomplete" not in metadata
         assert metadata["qc_profile"] == "short_read_wgs"

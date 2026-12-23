@@ -1,21 +1,22 @@
 import React from 'react';
 
-import type { ClinicalAuditTrail } from './clinicalAuditTrail';
+import { auditTrailShownNotice, type ClinicalAuditTrail } from './clinicalAuditTrail';
 
 /** The live report's clinical audit trail, as the page reads it a page at a time. */
 const ReportAuditTrail: React.FC<{
   readOnly: boolean;
   failed: boolean;
   trail: ClinicalAuditTrail;
-  shownNotice: string | null;
   query: {
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
     isFetchNextPageError: boolean;
     fetchNextPage: () => Promise<unknown>;
   };
-}> = ({ readOnly, failed, trail, shownNotice, query }) => (
-  <>
+}> = ({ readOnly, failed, trail, query }) => {
+  const shownNotice = auditTrailShownNotice(trail);
+  return (
+    <>
       {readOnly ? (
         // Said on screen and in print, so a reader's printout is not read as a report whose
         // trail holds no events.
@@ -76,7 +77,8 @@ const ReportAuditTrail: React.FC<{
           ) : null}
         </section>
       ) : null}
-  </>
-);
+    </>
+  );
+};
 
 export default ReportAuditTrail;

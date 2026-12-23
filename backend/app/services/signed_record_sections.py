@@ -77,11 +77,11 @@ Adding a section (as the PGT and NIPT results were added):
    it could not be read. A section of one application (``pgt_analysis``, ``nipt``, ``cnipt``) is
    added only for a family of it: the check compares it where the record or the family's current
    data holds it, and skips it where neither does;
-3. read it in ``frontend/src/pages/families/signedReportRecord.ts`` (``parseRecordSection``
+3. read it in ``frontend/src/pages/families/signedReportRecord.ts`` (``recordSection``
    gives the unavailable / recorded states, and absent for another application's section)
    and render it in
    ``SignedFamilyReport.tsx`` (``RecordSectionBlock``), with its label in
-   ``REPORT_SECTION_LABELS``: a key the view does not render is missing from the signed
+   ``REPORT_SECTION_LABELS`` (``reportContentSections.ts``): a key the view does not render is missing from the signed
    view without a trace;
 4. document it in ``docs/clinical-traceability.md`` (*Sign-out*).
 """

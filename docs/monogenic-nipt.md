@@ -413,7 +413,7 @@ Both take FF from `filter_sites_and_estimate_ff` over all family records.
   which `get_family_nipt_record` uses). `review_tag=report` with no other filter is the page's
   **Show reported**: what a sign-out freezes. The sign-out selects the reported variants by
   the same rule, a variant's own report tag or its compound-het pair's
-  (`report_signout_service._reported_reviews`). So a pair tagged `report` is listed,
+  (`signout_reviews.reported_variants`). So a pair tagged `report` is listed,
   counted, frozen and in the record's recessive fetal status alike.
 
 Endpoints (`routers/families_nipt.py`, under `/api`):

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { SnapshotGeneCoverage } from '../../../lib/apiSchema.generated';
 import { SIGNED_GENE_COVERAGE } from '../../../test/signedAnalysisFixture';
 import GeneCoverageSection from '../SignedGeneCoverageSection';
-import { describeReportSections } from '../signedReportRecord';
+import { describeReportSections } from '../reportContentSections';
 
 // The signed record's gene coverage (gene_coverage.gene_coverage_record): which genes each member
 // was not read deep enough in, and against which depths; and why there is none to show.

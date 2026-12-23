@@ -19,14 +19,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas.reviews import AcmgClassificationPayload, CnvAcmgClassificationPayload
 from ..schemas.signed_record import (
+    SnapshotClassificationDrift,
     SnapshotCompoundHetPair,
+    SnapshotDrift,
     SnapshotReportedStructuralVariant,
     SnapshotReportedVariant,
     SnapshotSmallVariantEvidence,
+    SnapshotStructuralClassificationDrift,
+    SnapshotStructuralDrift,
     SnapshotStructuralEvidenceSnapshot,
 )
 from .analysis_reviews import read_scoped_reviews
-from .classification_drift_service import SMALL_VARIANT_DRIFT_COLUMNS, STRUCTURAL_DRIFT_COLUMNS
+from .classification_drift_service import NOTED, SMALL_VARIANT_DRIFT_COLUMNS, STRUCTURAL_DRIFT_COLUMNS
 from .clinical_audit_service import compound_het_pair_state
 from .family_metadata_context import FamilyMetadataContext
 from .finding_review_pg import FindingReviewRows, record_finding_review_rows
@@ -178,3 +182,74 @@ def reported_structural_variants(
             )
         )
     return reported
+
+
+def frozen_drift(drift: Mapping[str, Any], reported: Sequence[SnapshotReportedVariant]) -> SnapshotDrift:
+    """The small variants' evidence drift (``classification_drift``) as the record freezes it, with
+    each reported classification that holds no frozen evidence.
+
+    Such a classification cannot be drift-verified (the drift check reads only reviews that hold a
+    snapshot), so it would clear the sign-out's drift gate unchallenged: it is listed as
+    ``no_snapshot``, which the gate counts. Sorted by the unique, stable variant id, so the
+    record's content hash is reproducible for identical content: canonical JSON sorts keys, never
+    a list's elements. The live drift endpoint keeps its own order, the most recent first."""
+    unsnapshotted = [
+        SnapshotClassificationDrift(
+            variant_id=entry.variant_id,
+            acmg_class=entry.acmg_class,
+            classified_by=entry.classified_by,
+            classified_at=entry.classified_at,
+            status="no_snapshot",
+            annotation_version_from=None,
+            annotation_version_to=None,
+            clinvar_coga_from=None,
+            clinvar_coga_to=None,
+            changed=[],
+            evidence_from=None,
+            evidence_to=None,
+        )
+        for entry in reported
+        if entry.evidence_snapshot is None
+    ]
+    drifted = sorted(
+        [*(SnapshotClassificationDrift.model_validate(entry) for entry in drift["drifted"]), *unsnapshotted],
+        key=lambda item: item.variant_id,
+    )
+    return SnapshotDrift(
+        checked=drift["checked"] + len(unsnapshotted),
+        # A ``noted`` entry is frozen with the others and not counted.
+        drifted_count=sum(1 for entry in drifted if entry.status != NOTED),
+        drifted=drifted,
+    )
+
+
+def frozen_structural_drift(
+    drift: Mapping[str, Any], reported: Sequence[SnapshotReportedStructuralVariant]
+) -> SnapshotStructuralDrift:
+    """The same for the structural variants and CNVs: their classification's frozen evidence
+    against the SV as it is now, and a reported one whose evidence was never frozen (no CNV scoring
+    saved) as ``no_snapshot``."""
+    unsnapshotted = [
+        SnapshotStructuralClassificationDrift(
+            variant_id=entry.variant_id,
+            classification=entry.classification,
+            cnv_class=entry.cnv_class,
+            classified_by=entry.classified_by,
+            classified_at=entry.classified_at,
+            status="no_snapshot",
+            changed=[],
+            evidence_from=None,
+            evidence_to=None,
+        )
+        for entry in reported
+        if entry.evidence_snapshot is None
+    ]
+    drifted = sorted(
+        [*(SnapshotStructuralClassificationDrift.model_validate(entry) for entry in drift["drifted"]), *unsnapshotted],
+        key=lambda item: item.variant_id,
+    )
+    return SnapshotStructuralDrift(
+        checked=drift["checked"] + len(unsnapshotted),
+        drifted_count=len(drifted),
+        drifted=drifted,
+    )

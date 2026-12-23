@@ -16,24 +16,27 @@ import { analysisLabel } from '../../lib/familyAnalyses';
 import { failedDatasetWords, failuresByJob } from '../../components/ImportIncompleteBanner';
 import {
   coverageTrackCaller,
-  describeAlleleRule,
-  describeCnvKnowledgebase,
   describeCoverageContent,
   describeCoverageFiles,
-  describeAlleleReading,
   describeCoverageTracks,
+} from './signedCoverageWording';
+import { describeUnreviewedFinding } from './signedFindingWording';
+import {
+  describeAlleleRule,
+  describeAlleleReading,
+  describeStatusRule,
+  paraphaseStatusWords,
+} from './signedParaphaseWording';
+import {
+  describeCnvKnowledgebase,
   describeGenePanel,
   describeGeneReferenceReleases,
   describeParaphaseCatalogue,
   describeRepeatCatalogue,
   describeClinvarRelease,
-  describeStatusRule,
   geneReferenceSourceLabel,
-  isNiptRecord,
-  describeUnreviewedFinding,
-  paraphaseStatusWords,
-  type SignedReport,
-} from './signedReportRecord';
+} from './signedReferenceWording';
+import { isNiptRecord, type SignedReport } from './signedReportRecord';
 import { describeSignedQcMetric, qcStatusLabel } from './signedQcWording';
 import {
   describeCountCorrections,

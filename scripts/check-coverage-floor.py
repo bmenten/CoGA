@@ -52,6 +52,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/signed_record_nipt.py": 97.0,
     "backend/app/schemas/signed_record_qc.py": 97.0,
     "backend/app/schemas/signout_submissions.py": 97.0,
+    # (100.0 measured locally: models only, every line a field)
+    "backend/app/schemas/variant_explorer.py": 97.0,
+    "backend/app/schemas/variant_summary.py": 97.0,
     "backend/app/services/access_control.py": 97.0,
     "backend/app/services/acmg_points.py": 97.0,  # (100.0)
     # (100.0 measured locally: which review of a variant a reading for one of a family's
@@ -257,7 +260,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/repeat_expansion_seeding.py": 94.0,
     # (100.0 measured locally: the report code the EPD report quotes)
     "backend/app/services/report_code.py": 97.0,
-    "backend/app/services/report_signout_service.py": 96.0,  # (99.9, 2026-11-03)
+    "backend/app/services/report_signout_service.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/review_pg_utils.py": 97.0,  # (100.0, 2026-11-03)
     # (100.0 measured locally: the gene look-up of a region of interest, which the family
     # page and the package import share)
@@ -288,6 +291,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/signed_record_variants.py": 97.0,
     # (100.0 measured locally: why an analysis with a signed version is signed out again)
     "backend/app/services/signout_amendment.py": 97.0,
+    # (100.0 measured locally: the clinical-audit event of a sign-out)
+    "backend/app/services/signout_audit_event.py": 97.0,
     # (100.0 measured locally: what a sign-out of one of a family's analyses freezes and
     # checks)
     "backend/app/services/signout_scope.py": 97.0,
@@ -297,10 +302,14 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: declarative sign-out blocking gates shared by sign-out and its check)
     "backend/app/services/signout_gate_messages.py": 96.0,
     "backend/app/services/signout_gates.py": 97.0,
+    # (100.0 measured locally: what the family's imports left incomplete or unfinished, its package
+    # folders' changes, and the refusal of a family being written)
+    "backend/app/services/signout_import_state.py": 97.0,
     # (100.0 measured locally: the PGT indications a sign-out refuses or has the signer confirm)
     "backend/app/services/signout_indications.py": 97.0,
     "backend/app/services/signout_queries.py": 97.0,
-    # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate)
+    # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate, and
+    # their evidence drift as frozen)
     "backend/app/services/signout_reviews.py": 97.0,
     # (100.0 measured locally: handing an analysis over for sign-out, and sending it back)
     "backend/app/services/signout_submission_mail.py": 97.0,

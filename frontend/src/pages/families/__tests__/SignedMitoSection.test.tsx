@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { SnapshotMitochondrial } from '../../../lib/apiSchema.generated';
 import { SIGNED_MITOCHONDRIAL } from '../../../test/signedAnalysisFixture';
 import SignedMitoSection from '../SignedMitoSection';
-import { describeReportSections } from '../signedReportRecord';
+import { describeReportSections } from '../reportContentSections';
 
 // The signed record's mitochondrial section (signed_record_mito.mitochondrial_results): what was
 // read of each sample's mtDNA and its QC, each reported variant's level per sample, and chrM's

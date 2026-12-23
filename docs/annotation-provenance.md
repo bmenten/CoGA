@@ -207,7 +207,7 @@ VEP's `assembly`), per input where they differ (`GRCh38_no_alt.fa (package), hg3
   bottom of the small-variant and structural-variant pages: that input's versions, the shared
   reference modules and the source (for example "from VCF headers"). Of a family that holds
   several analyses it shows a line per analysis, named (*Annotation versions — short-read WGS*).
-- **Report.** `FamilyReportPage.tsx` shows the full list ("Modules & versions"), a line per
+- **Report.** `LiveReportFooter.tsx` shows the full list ("Modules & versions"), a line per
   analysis when the family holds several, with the per-input values where they differ (for
   example `GENCODE 49 (snv), 45 (sv)`); a sign-out of an analysis freezes its list. Each
   analysis's pipeline settings show its own tool versions.

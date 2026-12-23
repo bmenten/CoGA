@@ -28,10 +28,7 @@ import {
   PackageSourceChangePaths,
   type PackageSourceChange,
 } from '../../components/PackageSourceChangedBanner';
-import {
-  FINDING_DRIFT_WORDS,
-  FINDING_NOUN,
-} from './signedReportRecord';
+import { FINDING_DRIFT_WORDS, FINDING_NOUN } from './signedFindingWording';
 import UnfinishedReviewList from './UnfinishedReviewList';
 import { describeSignedDrift, describeSignedStructuralDrift } from './signedDriftWording';
 import AmendmentDialog, { type AmendedVersion } from './AmendmentDialog';
