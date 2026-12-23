@@ -23,6 +23,7 @@ from pydantic import ValidationError
 
 from backend.app.schemas import ReportSignoutRequest
 from backend.app.services import report_signout_service as rss
+from backend.app.services import signout_import_state
 from backend.app.services.hash_chain import canonical_json
 from backend.app.services.sample_integrity_qc import SampleIntegrityReport, SexCheck
 from backend.app.schemas.signed_record import SnapshotPackageSourceChange
@@ -86,7 +87,7 @@ _JOB_2 = "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
 
 def _flag(failed: list[str], *, at: str = "2026-10-27T10:14:00+00:00") -> dict:
-    """An import_incomplete flag as _import_incomplete_state reads it."""
+    """An import_incomplete flag as import_incomplete_state reads it."""
     return {
         "at": at,
         "failed_datasets": failed,
@@ -189,11 +190,11 @@ def family(monkeypatch) -> _Family:
     monkeypatch.setattr(rss, "reported_variants", _nothing_reported)
     monkeypatch.setattr(rss, "reported_structural_variants", _nothing_reported)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
-    monkeypatch.setattr(rss, "_import_incomplete_state", _import_incomplete)
-    monkeypatch.setattr(rss, "_import_unfinished_state", _import_unfinished)
-    monkeypatch.setattr(rss, "_package_source_changes_state", _package_source_change)
-    monkeypatch.setattr(rss, "active_import_job", _no_import_job)
-    monkeypatch.setattr(rss, "try_share_family_variant_writes", _writes_shared)
+    monkeypatch.setattr(rss, "import_incomplete_state", _import_incomplete)
+    monkeypatch.setattr(rss, "import_unfinished_state", _import_unfinished)
+    monkeypatch.setattr(signout_import_state, "package_source_changes_state", _package_source_change)
+    monkeypatch.setattr(signout_import_state, "active_import_job", _no_import_job)
+    monkeypatch.setattr(signout_import_state, "try_share_family_variant_writes", _writes_shared)
     monkeypatch.setattr(rss, "build_record_sections", _sections)
     monkeypatch.setattr(rss, "_report_code_taken", _code_free)
 

@@ -16,7 +16,7 @@ Enkele begrippen:
 
 Er zijn twee rapportpagina's:
 
-- **`FamilyReportPage.tsx`** — het familierapport. Het live rapport toont de varianten met de reviewtag **`report`** (small en structurele varianten), met per gerapporteerd gen het genprofiel en de HPO-termen van de familie. Repeatloci en Paraphase-regio's met **`report`** staan in de sectie *Reported repeat expansions and Paraphase findings* (`ReportedFindings.tsx`, uit de tabellen van de repeat- en Paraphase-pagina). Het rapport vraagt per soort tot 10.000 gerapporteerde varianten, het maximum van de API. Is een lijst onvolledig (meer gerapporteerde varianten dan die pagina, of een begrensde zoekopdracht), dan zegt het dat op het scherm en op de afdruk (`reportedListCompleteness.ts`). Het ondertekende snapshot leest de gerapporteerde reviews rechtstreeks uit Postgres en kent die grens niet. De zinnen van het rapport bouwt `reportNarrative.ts`, apart getest. Een ondertekende versie tekent `SignedFamilyReport.tsx` uit het bevroren snapshot (zie verder).
+- **`FamilyReportPage.tsx`** — het familierapport: de laatste ondertekende versie, of het live rapport (`LiveFamilyReport.tsx`). Het live rapport toont de varianten met de reviewtag **`report`** (small en structurele varianten), met per gerapporteerd gen het genprofiel en de HPO-termen van de familie. Repeatloci en Paraphase-regio's met **`report`** staan in de sectie *Reported repeat expansions and Paraphase findings* (`ReportedFindings.tsx`, uit de tabellen van de repeat- en Paraphase-pagina). Het rapport vraagt per soort tot 10.000 gerapporteerde varianten, het maximum van de API. Is een lijst onvolledig (meer gerapporteerde varianten dan die pagina, of een begrensde zoekopdracht), dan zegt het dat op het scherm en op de afdruk (`reportedListCompleteness.ts`). Het ondertekende snapshot leest de gerapporteerde reviews rechtstreeks uit Postgres en kent die grens niet. De zinnen van het rapport bouwt `reportNarrative.ts`, apart getest. Een ondertekende versie tekent `SignedFamilyReport.tsx` uit het bevroren snapshot (zie verder).
 - **`FamilyNiptReportPage.tsx`** — het rapport voor de monogene NIPT van één zwangerschap: de foetale fractie, de kwaliteitscontroles (foetaal geslacht, vaderschap, het plasmasample), de dekking, de kandidaatvarianten en bij een meerling de noot daarover (hoofdstuk 8).
 
 **De familie wordt ondertekend, een PGT-familie met haar embryo-indeling en een NIPT-familie met haar NIPT-resultaten** (beslissingen van de eigenaar van 2026-10-14). Bij een PGT-familie bevriest de ondertekening van het familierapport de embryo-indeling (`pgt_analysis`): hetzelfde object dat de backend uit de opgeslagen haplotypeblokken afleidt en de familiepagina toont (hoofdstuk 8; zie *De embryo-indeling* verder).
@@ -45,7 +45,7 @@ Wat elke variantsectie bevat, beschrijft `docs/report-template.md`. Exporteren g
 - *Import incomplete* zolang een import of een losse upload de familie deels geladen achterliet of niet afrondde (poort 3);
 - *Package folder changed after import* (of *Package folder gone*), één per analyse, zolang de pakketmap waaruit de data van die analyse geïmporteerd werden, sinds de import wijzigde of weg is (poort 3b); *Source files archived* als een superuser die verdwenen map bevestigde als bewust gearchiveerd.
 
-Het NIPT-rapport is een live rapport dat zonder poort afgedrukt wordt; bij onvolledige data zegt de afdruk dat zelf. Net als het live familierapport zegt het dat het niet de ondertekende versie is: op het scherm naast de laatste ondertekende versie, en bovenaan elke afdruk (*Draft …*, *Not the signed report …*, *Not verified …*; `liveReportSignedState` en `liveReportSignedNotice` in `signedReportRecord.ts`, voor beide pagina's).
+Het NIPT-rapport is een live rapport dat zonder poort afgedrukt wordt; bij onvolledige data zegt de afdruk dat zelf. Net als het live familierapport zegt het dat het niet de ondertekende versie is: op het scherm naast de laatste ondertekende versie, en bovenaan elke afdruk (*Draft …*, *Not the signed report …*, *Not verified …*; `liveReportSignedState` en `liveReportSignedNotice` in `liveReportSignedState.ts`, voor beide pagina's).
 
 **Beide pagina's eindigen met een voettekst:** wanneer het rapport gemaakt werd en met welke build (*Software: CoGA x.y.z (commit)*, uit `GET /api/version`). Een build die geen release is, krijgt `dev` bij haar versie, bv. *CoGA 0.1.0-dev (commit)*. Daarna volgt het label: in-house IVD volgens IVDR Artikel 5(5), niet CE-gemarkeerd, alleen voor intern gebruik bij CMGG, en de fabrikant.
 
@@ -76,7 +76,7 @@ De versies en de driftstatus worden bij het ondertekenen bevroren. De lijst van 
 
 Het rapport toont het spoor onder *Clinical audit trail*. Toont het maar een deel, dan zegt het dat bij het spoor (*Showing the 200 most recent of 450 events …*) en bovenaan elke afgedrukte pagina (*Incomplete — the audit trail lists …*). **Show older events** leest de volgende pagina.
 
-**Waar in de code:** `list_clinical_audit` in `backend/app/services/clinical_audit_service.py`; de pagina's van het spoor in `frontend/src/pages/families/clinicalAuditTrail.ts` en `FamilyReportPage.tsx`.
+**Waar in de code:** `list_clinical_audit` in `backend/app/services/clinical_audit_service.py`; de pagina's van het spoor in `frontend/src/pages/families/clinicalAuditTrail.ts` en `useClinicalAuditTrail.ts`.
 
 ## Ondertekenen
 
@@ -154,7 +154,7 @@ Na het snapshot kijkt de ondertekening de importjobs opnieuw na. Een import die 
 
 De rapportpagina toont beide weigeringen als *Not signed out.*, zonder dialoog.
 
-**Waar in de code:** `_refuse_while_family_is_written` en `_refuse_if_import_started` in `report_signout_service.py`; `try_share_family_variant_writes` in `family_variant_write_lock.py`.
+**Waar in de code:** `refuse_while_family_is_written` en `refuse_if_import_started` in `signout_import_state.py`; `try_share_family_variant_writes` in `family_variant_write_lock.py`.
 
 ### Poort 0c — de PGT-indicaties zijn volledig en bevestigd
 
@@ -261,7 +261,7 @@ Zo verdwijnen ze weer:
 
 De poort blijft dan dicht tot de hele familie opnieuw geïmporteerd is met `overwrite` (niet alleen wat mislukte), en wat een losse upload binnenbracht opnieuw geüpload is met `overwrite`; beide doet een beheerder (hoofdstuk 2). Elke import die met `overwrite` slaagt, en elke upload met `overwrite`, haalt uit het item wat hij opnieuw binnenbracht, voor dezelfde samples en bron. Een `update` haalt er niets uit (hoofdstuk 6).
 
-**Waar in de code:** `sign_out_report`, `_import_incomplete_state` en `_import_unfinished_state` in `report_signout_service.py`, die met `frozen_import_flag` en `frozen_unfinished_entries` de merktekens van de ondertekende analyse houden (`holds_mark` in `signout_scope.py`); in `family_package_registration.py` de vlag in `_flag_family_import_incomplete`, in `family_package_flags.py` het item in `ImportMark` (na een mislukt terugzetten in `whole_family_entry`), in `family_package_marks.py` wat een losse upload bijhoudt in `record_family_upload` en zijn merkteken in `FamilyWriteMark`; de melding in `frontend/src/components/ImportIncompleteBanner.tsx`, die `FamilyPageBanners.tsx` op elke familiepagina toont: in `FamilyPageHeader.tsx`, of in de eigen kop van de NIPT-pagina's, de viewers en de ROI-markerpagina. `frontend/src/__tests__/familyRouteBanners.test.tsx` loopt elke familieroute af en eist de waarschuwingen van poort 0, 3 en 3b.
+**Waar in de code:** `sign_out_report` in `report_signout_service.py`; `import_incomplete_state` en `import_unfinished_state` in `signout_import_state.py`, die met `frozen_import_flag` en `frozen_unfinished_entries` de merktekens van de ondertekende analyse houden (`holds_mark` in `signout_scope.py`); in `family_package_registration.py` de vlag in `_flag_family_import_incomplete`, in `family_package_flags.py` het item in `ImportMark` (na een mislukt terugzetten in `whole_family_entry`), in `family_package_marks.py` wat een losse upload bijhoudt in `record_family_upload` en zijn merkteken in `FamilyWriteMark`; de melding in `frontend/src/components/ImportIncompleteBanner.tsx`, die `FamilyPageBanners.tsx` op elke familiepagina toont: in `FamilyPageHeader.tsx`, of in de eigen kop van de NIPT-pagina's, de viewers en de ROI-markerpagina. `frontend/src/__tests__/familyRouteBanners.test.tsx` loopt elke familieroute af en eist de waarschuwingen van poort 0, 3 en 3b.
 
 ### Poort 3b — een pakketmap die na de import wijzigde
 
@@ -274,7 +274,7 @@ Een familie heeft één pakketrecord per analyse waarvoor ze ingeladen werd (de 
 - **Wanneer ze verdwijnt:** als de map weer is zoals de referentie geïmporteerd werd, als een levering van dezelfde analyse met overwrite geïmporteerd wordt, of als de nieuwe levering van de map met een reden geweigerd wordt.
 - **Een gearchiveerde map:** een verdwenen map die een superuser bevestigde als bewust gearchiveerd (`archived`) houdt de ondertekening niet tegen. Het snapshot bevriest ze, met wie, wanneer en waarom, en de familiepagina zegt dat de bronbestanden gearchiveerd zijn. Vindt een controle die map anders terug, dan waarschuwt de poort opnieuw.
 
-**Waar in de code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) en `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py` en `package_folder_sign_out.py`; de melding in `frontend/src/components/PackageSourceChangedBanner.tsx`, die `FamilyPageBanners.tsx` op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.
+**Waar in de code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) in `report_signout_service.py`; `package_source_changes_state` in `signout_import_state.py`; `package_changed_after_import.py` en `package_folder_sign_out.py`; de melding in `frontend/src/components/PackageSourceChangedBanner.tsx`, die `FamilyPageBanners.tsx` op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.
 
 ### Poort 4 — geen onafgewerkte reviews
 
@@ -408,7 +408,7 @@ De elf van `members` tot `package_intake` leest `signed_record_sections.py`, elk
 - De ondertekende weergave toont de notities onder *Coverage tracks not read as depth*, met waarvoor de controle liep (*The coverage check ran without a gene or panel, over the family’s region of interest …*).
 - De controle vergelijkt de sectie helemaal, de notities (ook als `null`) inbegrepen. Een spoor dat sindsdien geladen, verklaard of verwijderd werd, of een gewijzigde ROI, die de notities of de regio veranderen, telt als een wijziging.
 
-**Een sectie toevoegen** vraagt vier stukken: een builder in `signed_record_sections.py` (deterministisch, JSON-veilig, in `RECORD_SECTIONS` en `build_record_sections`); het lezen in `signedReportRecord.ts` (`recordSection`, via het gegenereerde type) met een label in `REPORT_SECTION_LABELS`; het tonen in `SignedFamilyReport.tsx` (een component in `SignedAnalysisSections.tsx`, met `RecordSectionBlock` uit `SignedRecordSectionBlock.tsx`); en de beschrijving in `docs/clinical-traceability.md`. Zonder het tweede en derde stuk ontbreekt de sectie zonder spoor in de ondertekende weergave.
+**Een sectie toevoegen** vraagt vier stukken: een builder in `signed_record_sections.py` (deterministisch, JSON-veilig, in `RECORD_SECTIONS` en `build_record_sections`); het lezen in `signedReportRecord.ts` (`recordSection`, via het gegenereerde type) met een label in `REPORT_SECTION_LABELS` (`reportContentSections.ts`); het tonen in `SignedFamilyReport.tsx` (een component in `SignedAnalysisSections.tsx`, met `RecordSectionBlock` uit `SignedRecordSectionBlock.tsx`); en de beschrijving in `docs/clinical-traceability.md`. Zonder het tweede en derde stuk ontbreekt de sectie zonder spoor in de ondertekende weergave.
 
 Bij het ondertekenen komen er de versie, het tijdstip, de ondertekenaar en de erkenningen met hun redenen bij. Zo is het snapshot aan **drie versie-assen** gebonden:
 
@@ -600,6 +600,8 @@ Deze keten is de technische invulling van de eis tot traceerbaarheid onder de IV
 | --- | --- |
 | `backend/app/routers/families_reports.py` | Manifest, drift, klinische audit, sample-QC, ondertekenen |
 | `backend/app/services/report_signout_service.py` | Ondertekenen, snapshot, poorten, hashes en keten |
+| `backend/app/services/signout_import_state.py` | Wat het ondertekenen van de imports en de pakketmappen van een familie leest (poort 0b, 3 en 3b) |
+| `backend/app/services/signout_audit_event.py` | De regel van een ondertekening in het klinische auditspoor |
 | `backend/app/services/signout_submissions.py` · `signout_submission_pg.py` · `signout_submission_mail.py` | Een analyse ter ondertekening indienen en terugsturen, de wachtrij en haar mails |
 | `backend/app/services/signout_check.py` | De controle tegen de laatste ondertekende versie, per proces bijgehouden onder de versies van wat ze leest |
 | `backend/app/services/signed_record_sections.py` · `signed_record_variants.py` · `signed_record_findings.py` · `signed_record_mito.py` · `signed_record_nipt.py` · `signed_record_cnipt.py` | De secties van het record (leden, beschrijvingen, panels, referentiedata, repeats, Paraphase, mtDNA, dekking, intake, PGT, NIPT, conventionele NIPT) |
@@ -617,8 +619,8 @@ Deze keten is de technische invulling van de eis tot traceerbaarheid onder de IV
 | `backend/app/services/annotation_manifest_service.py` | Het annotatie- en referentiemanifest |
 | `backend/app/services/clickhouse_integrity_monitor.py` | Bewaking van de variantopslag |
 | `backend/db/schema/postgres/04_traceability.sql` · `05_grants.sql` | De tabellen, triggers en rechten |
-| `frontend/src/pages/families/FamilyReportPage.tsx` · `FamilyNiptReportPage.tsx` | De rapportpagina's |
+| `frontend/src/pages/families/FamilyReportPage.tsx` · `LiveFamilyReport.tsx` · `FamilyNiptReportPage.tsx` | De rapportpagina's |
 | `frontend/src/pages/families/reportSignOut.tsx` | De ondertekenknop en de poortdialogen |
-| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedSmallVariantEvidence.ts` · `signedVariantDescriptions.ts` · `signedDriftWording.ts` · `signedQcWording.ts` · `signedRepeatWording.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | Een ondertekende versie, getekend uit haar bevroren snapshot |
+| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedSmallVariantEvidence.ts` · `signedVariantDescriptions.ts` · `signedDriftWording.ts` · `signedQcWording.ts` · `signedReferenceWording.ts` · `signedCoverageWording.ts` · `signedRepeatWording.ts` · `signedParaphaseWording.ts` · `signedFindingWording.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | Een ondertekende versie, getekend uit haar bevroren snapshot |
 | `frontend/src/pages/families/ReportClassification.tsx` · `reportNarrative.ts` | De klasse van een gerapporteerde variant met de score ernaast, live en ondertekend |
 | `frontend/src/lib/appVersion.ts` · `frontend/src/lib/deviceLabel.ts` | De draaiende build en het label in de voetteksten |

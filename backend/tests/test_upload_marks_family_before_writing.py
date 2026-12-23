@@ -40,7 +40,7 @@ from backend.app.services import (
     bed_service,
     family_package_jobs,
     family_package_registration,
-    report_signout_service,
+    signout_import_state,
     variant_upload_service,
 )
 from backend.app.services import family_package_marks
@@ -474,7 +474,7 @@ _DELETION_KEY = "deletion-9f8e7d6c5b4a39281706f5e4d3c2b1a0"
 
 
 def _frozen(at: str, datasets: list[str]) -> dict[str, Any]:
-    """An entry as the sign-out freezes it (``_import_unfinished_state``)."""
+    """An entry as the sign-out freezes it (``import_unfinished_state``)."""
     return {
         "job_id": None,
         "at": at,
@@ -543,7 +543,7 @@ async def test_the_sign_out_freezes_an_uploads_mark_as_an_unfinished_entry() -> 
         async def execute(self, *_args, **_kwargs):
             return SimpleNamespace(scalar_one_or_none=lambda: {mark.key: mark.entry()})
 
-    state = json_of(await report_signout_service._import_unfinished_state(_Session(), "family-uuid", WHOLE_FAMILY))  # type: ignore[arg-type]
+    state = json_of(await signout_import_state.import_unfinished_state(_Session(), "family-uuid", WHOLE_FAMILY))  # type: ignore[arg-type]
 
     # The snapshot's shape, its key kept: what wrote the entry is read from it again.
     assert state == {

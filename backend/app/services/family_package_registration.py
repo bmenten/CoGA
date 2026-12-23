@@ -443,7 +443,7 @@ async def _flag_family_import_incomplete(
     the entry stays and still marks the family. What it imported is added to the family's
     ``imported_scopes`` in the same transaction.
 
-    Read back by report sign-out (``report_signout_service._import_incomplete_state``),
+    Read back by report sign-out (``signout_import_state.import_incomplete_state``),
     which refuses a flagged family -- a sign-out of one of its analyses, for that analysis's
     failures and those of no analysis -- unless the signer acknowledges it with a reason, and
     by the family pages, which warn while it is set. Keep the payload's keys in step.

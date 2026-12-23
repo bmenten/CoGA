@@ -47,6 +47,7 @@ from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services import (
     report_signout_service as rss,
     signout_gate_messages as sgm,
+    signout_import_state,
     signout_queries as sq,
 )
 from backend.app.services import signout_check as check
@@ -131,7 +132,7 @@ _RECORD_SECTIONS = record_sections()
 
 # The real readers, kept before the fixture below stands a stub in for them.
 _REPORT_CODE_TAKEN = rss._report_code_taken
-_REAL_PACKAGE_SOURCE_STATE = rss._package_source_changes_state
+_REAL_PACKAGE_SOURCE_STATE = signout_import_state.package_source_changes_state
 
 
 @pytest.fixture(autouse=True)
@@ -149,7 +150,7 @@ def _record_sections(monkeypatch):
     monkeypatch.setattr(rss, "_family_metadata", _holds_no_analysis)
     # The package folder the family's data came from is as it was imported (a test of the gate
     # stubs its own change; the reader itself is tested against a database in e2e).
-    monkeypatch.setattr(rss, "_package_source_changes_state", _source_as_imported)
+    monkeypatch.setattr(signout_import_state, "package_source_changes_state", _source_as_imported)
 
 
 async def _holds_no_analysis(_session, _family_uuid):
@@ -288,11 +289,11 @@ def _patch_common(
     monkeypatch.setattr(rss, "reported_structural_variants", _no_structural_reviews)
     monkeypatch.setattr(rss, "record_clinical_event", _audit)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
-    monkeypatch.setattr(rss, "_import_incomplete_state", _import_state, raising=False)
-    monkeypatch.setattr(rss, "_import_unfinished_state", _unfinished_state, raising=False)
+    monkeypatch.setattr(rss, "import_incomplete_state", _import_state)
+    monkeypatch.setattr(rss, "import_unfinished_state", _unfinished_state)
     # No import of the family is queued or running, and no writer holds its variants.
-    monkeypatch.setattr(rss, "active_import_job", _no_import_job, raising=False)
-    monkeypatch.setattr(rss, "try_share_family_variant_writes", _variant_writes_shared, raising=False)
+    monkeypatch.setattr(signout_import_state, "active_import_job", _no_import_job)
+    monkeypatch.setattr(signout_import_state, "try_share_family_variant_writes", _variant_writes_shared)
 
 
 async def _nothing_submitted(session, family_uuid):
@@ -464,7 +465,7 @@ def test_sign_out_is_refused_while_an_import_of_the_family_is_queued_or_running(
     async def _must_not_build(*args, **kwargs):
         raise AssertionError("the snapshot of a family being imported must not be read")
 
-    monkeypatch.setattr(rss, "active_import_job", _job, raising=False)
+    monkeypatch.setattr(signout_import_state, "active_import_job", _job)
     monkeypatch.setattr(rss, "build_report_snapshot", _must_not_build)
     session = _Session()
     with pytest.raises(HTTPException) as excinfo:
@@ -491,7 +492,7 @@ def test_sign_out_is_refused_while_a_writer_holds_the_familys_variants(monkeypat
     async def _must_not_build(*args, **kwargs):
         raise AssertionError("the snapshot of a family being written must not be read")
 
-    monkeypatch.setattr(rss, "try_share_family_variant_writes", _held_by_a_writer, raising=False)
+    monkeypatch.setattr(signout_import_state, "try_share_family_variant_writes", _held_by_a_writer)
     monkeypatch.setattr(rss, "build_report_snapshot", _must_not_build)
     session = _Session()
     with pytest.raises(HTTPException) as excinfo:
@@ -518,7 +519,7 @@ def test_sign_out_is_refused_when_an_import_starts_while_the_snapshot_is_read(mo
     async def _audit(*args, **kwargs):
         audited.append(kwargs)
 
-    monkeypatch.setattr(rss, "active_import_job", _job, raising=False)
+    monkeypatch.setattr(signout_import_state, "active_import_job", _job)
     monkeypatch.setattr(rss, "record_clinical_event", _audit)
     session = _Session()
     with pytest.raises(HTTPException) as excinfo:
@@ -568,8 +569,8 @@ def test_sign_out_keeps_writers_out_from_before_its_snapshot_until_it_commits(mo
         async def commit(self) -> None:
             order.append("commit")
 
-    monkeypatch.setattr(rss, "active_import_job", _job, raising=False)
-    monkeypatch.setattr(rss, "try_share_family_variant_writes", _share, raising=False)
+    monkeypatch.setattr(signout_import_state, "active_import_job", _job)
+    monkeypatch.setattr(signout_import_state, "try_share_family_variant_writes", _share)
     monkeypatch.setattr(rss, "build_report_snapshot", _build)
     out = asyncio.run(rss.sign_out_report(_OrderedSession(), family_id="FAM1", user=_user()))
 
@@ -727,8 +728,8 @@ def _sign_out_two_families(monkeypatch) -> _SignoutTable:
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
-    monkeypatch.setattr(rss, "_import_incomplete_state", _complete_import, raising=False)
-    monkeypatch.setattr(rss, "_import_unfinished_state", _no_unfinished_import, raising=False)
+    monkeypatch.setattr(rss, "import_incomplete_state", _complete_import)
+    monkeypatch.setattr(rss, "import_unfinished_state", _no_unfinished_import)
     table = _SignoutTable()
     for family_uuid in ("u1", "u2"):
         family["uuid"] = family_uuid
@@ -2250,7 +2251,7 @@ def test_signout_check_flags_a_review_changed_after_signout(monkeypatch) -> None
 # ---------------------------------------------------------------------------
 
 # The import_incomplete flag as sign-out reads and freezes it
-# (_import_incomplete_state): what family_package_registration._flag_family_import_incomplete
+# (import_incomplete_state): what family_package_registration._flag_family_import_incomplete
 # records, without each failure's scope.
 _IMPORT_JOB_ID = "3f6c1a2e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"
 _INCOMPLETE = {
@@ -2490,7 +2491,7 @@ def _patch_source_change(monkeypatch, change) -> None:
         changes = change if isinstance(change, list) else ([] if change is None else [change])
         return built(list[SnapshotPackageSourceChange], [package_source_change(**entry) for entry in changes])
 
-    monkeypatch.setattr(rss, "_package_source_changes_state", _change)
+    monkeypatch.setattr(signout_import_state, "package_source_changes_state", _change)
 
 
 def _without_when(change):
@@ -2708,8 +2709,8 @@ def test_the_sign_out_reads_the_watchers_finding_and_checks_the_folder_itself(mo
             calls.append(f"own {family_uuid}")
             return own
 
-        monkeypatch.setattr(rss, "family_package_source_changes", _watcher)
-        monkeypatch.setattr(rss, "check_family_package_folders", _own)
+        monkeypatch.setattr(signout_import_state, "family_package_source_changes", _watcher)
+        monkeypatch.setattr(signout_import_state, "check_family_package_folders", _own)
         return json_of(asyncio.run(_REAL_PACKAGE_SOURCE_STATE(None, "u1")))
 
     def one(watcher, own):
@@ -2749,7 +2750,7 @@ class _ScalarSession:
 
 def test_the_import_flag_is_read_from_the_family_metadata() -> None:
     session = _ScalarSession(dict(_INCOMPLETE_FLAG))
-    assert json_of(asyncio.run(rss._import_incomplete_state(session, "u1", WHOLE_FAMILY))) == _INCOMPLETE
+    assert json_of(asyncio.run(signout_import_state.import_incomplete_state(session, "u1", WHOLE_FAMILY))) == _INCOMPLETE
     sql, params = session.executed[0]
     assert "import_incomplete" in sql and "families" in sql
     assert params == {"family_uuid": "u1"}  # bound, never interpolated
@@ -2757,7 +2758,7 @@ def test_the_import_flag_is_read_from_the_family_metadata() -> None:
 
 def test_the_import_flag_reader_is_deterministic_and_reads_only_the_written_shape() -> None:
     def read(value):
-        return json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(value), "u1", WHOLE_FAMILY)))
+        return json_of(asyncio.run(signout_import_state.import_incomplete_state(_ScalarSession(value), "u1", WHOLE_FAMILY)))
 
     # No flag: a complete import.
     assert read(None) is None
@@ -2811,7 +2812,7 @@ def test_the_import_flag_reader_is_deterministic_and_reads_only_the_written_shap
 def test_a_flag_of_failures_outside_any_import_job_still_gates(monkeypatch) -> None:
     # Single-file uploads that failed run in no import job: the flag reads and
     # gates the same, with no job to point to.
-    state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
+    state = json_of(asyncio.run(signout_import_state.import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
     assert state == _UPLOADS_INCOMPLETE
     assert "import job" not in _gate_message(state)
 
@@ -2841,7 +2842,7 @@ def test_a_flag_of_failures_outside_any_import_job_still_gates(monkeypatch) -> N
 # families.metadata.import_unfinished, which gates sign-out the same way.
 # ---------------------------------------------------------------------------
 
-# As sign-out reads and freezes it (_import_unfinished_state): an import stopped inside
+# As sign-out reads and freezes it (import_unfinished_state): an import stopped inside
 # haplotypes.
 _STOPPED_JOB_ID = "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 _UNFINISHED = {
@@ -2974,10 +2975,10 @@ def test_the_unfinished_imports_are_bound_into_the_content_hash(monkeypatch) -> 
 
 def test_the_unfinished_import_reader_is_deterministic_and_reads_only_the_written_shape() -> None:
     def read(value):
-        return json_of(asyncio.run(rss._import_unfinished_state(_ScalarSession(value), "u1", WHOLE_FAMILY)))
+        return json_of(asyncio.run(signout_import_state.import_unfinished_state(_ScalarSession(value), "u1", WHOLE_FAMILY)))
 
     session = _ScalarSession(copy.deepcopy(_UNFINISHED_ENTRIES))
-    assert json_of(asyncio.run(rss._import_unfinished_state(session, "u1", WHOLE_FAMILY))) == _UNFINISHED_FROZEN
+    assert json_of(asyncio.run(signout_import_state.import_unfinished_state(session, "u1", WHOLE_FAMILY))) == _UNFINISHED_FROZEN
     sql, params = session.executed[0]
     assert "import_unfinished" in sql and "families" in sql
     assert params == {"family_uuid": "u1"}  # bound, never interpolated
@@ -3036,7 +3037,7 @@ def test_a_failure_no_import_job_records_is_never_named_under_another_failures_j
             "sv": [_failure({"source": None, "samples": None}, None, None)],
         },
     }
-    state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(flag), "u1", WHOLE_FAMILY)))
+    state = json_of(asyncio.run(signout_import_state.import_incomplete_state(_ScalarSession(flag), "u1", WHOLE_FAMILY)))
     assert state["failed_jobs"] == {"snv": _IMPORT_JOB_ID, "sv": None}
     message = _gate_message(state)
     assert (
@@ -3052,7 +3053,7 @@ def test_a_failure_no_import_job_records_is_never_named_under_another_failures_j
         f"job-earlier; snv in import job {_IMPORT_JOB_ID}."
     ) in _gate_message(state)
     # A flag that names no job for any dataset (each failed outside one) says nothing of jobs.
-    uploads = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
+    uploads = json_of(asyncio.run(signout_import_state.import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
     assert "import job" not in _gate_message(uploads)
 
 
@@ -3080,7 +3081,7 @@ def test_a_restore_that_did_not_finish_is_frozen_and_named_as_one() -> None:
         "whole_family": [{"dataset": "sv_sniffles", "scope": {"source": None, "samples": ["S1"]}}],
     }
     stored = {"job-r": restore, "upload-1": upload_mark, _STOPPED_JOB_ID: _UNFINISHED_ENTRIES[_STOPPED_JOB_ID]}
-    state = json_of(asyncio.run(rss._import_unfinished_state(_ScalarSession(stored), "u1", WHOLE_FAMILY)))
+    state = json_of(asyncio.run(signout_import_state.import_unfinished_state(_ScalarSession(stored), "u1", WHOLE_FAMILY)))
 
     assert state["job-r"] == {
         "job_id": "job-r",
@@ -3136,7 +3137,7 @@ def test_the_gate_message_of_what_recorded_no_dataset_still_says_the_data_may_be
         "failed_analysis_types": {},
         "failed_scopes": {},
     }
-    state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(no_dataset), "u1", WHOLE_FAMILY)))
+    state = json_of(asyncio.run(signout_import_state.import_incomplete_state(_ScalarSession(no_dataset), "u1", WHOLE_FAMILY)))
     assert _gate_message(state) == (
         "This family's data is incomplete: a package import (2026-10-02T09:12:00+00:00) did not "
         "complete, and which datasets it left out was not recorded. The report may lack data from "
@@ -3165,7 +3166,7 @@ def test_signout_check_flags_an_import_that_stopped_after_signout(monkeypatch) -
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _patch_check(monkeypatch, reviews=[_REVIEW])
     monkeypatch.setattr(
-        rss, "_import_unfinished_state", lambda _session, _uuid, _scope: asyncio.sleep(0, result=dict(_UNFINISHED_FROZEN))
+        rss, "import_unfinished_state", lambda _session, _uuid, _scope: asyncio.sleep(0, result=dict(_UNFINISHED_FROZEN))
     )
     out = asyncio.run(
         check.compare_report_with_latest_signout(
@@ -3353,7 +3354,7 @@ def _patch_import_state(monkeypatch, flag) -> None:
     async def _import_state(session, family_uuid, scope):
         return flag
 
-    monkeypatch.setattr(rss, "_import_incomplete_state", _import_state, raising=False)
+    monkeypatch.setattr(rss, "import_incomplete_state", _import_state)
 
 
 def test_signout_check_flags_an_import_completed_after_signout(monkeypatch) -> None:
@@ -5172,13 +5173,13 @@ def _stored_marks(monkeypatch, flag: Any, entries: Any) -> None:
     """The family's stored import marks, read and scoped as the sign-out reads them."""
 
     async def _flag(session, family_uuid, scope):
-        return json_of(rss.frozen_import_flag(copy.deepcopy(flag), scope))
+        return json_of(sgm.frozen_import_flag(copy.deepcopy(flag), scope))
 
     async def _entries(session, family_uuid, scope):
-        return json_of(rss.frozen_unfinished_entries(copy.deepcopy(entries), scope))
+        return json_of(sgm.frozen_unfinished_entries(copy.deepcopy(entries), scope))
 
-    monkeypatch.setattr(rss, "_import_incomplete_state", _flag)
-    monkeypatch.setattr(rss, "_import_unfinished_state", _entries)
+    monkeypatch.setattr(rss, "import_incomplete_state", _flag)
+    monkeypatch.setattr(rss, "import_unfinished_state", _entries)
 
 
 def _monogenic_nipt_reviews(monkeypatch, seen: dict, reviews: list[dict]) -> None:
@@ -5237,7 +5238,7 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
     monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "build_record_sections", _sections)
-    monkeypatch.setattr(rss, "_package_source_changes_state", _changes)
+    monkeypatch.setattr(signout_import_state, "package_source_changes_state", _changes)
     _monogenic_nipt_reviews(monkeypatch, seen, [_REVIEW])
 
 
@@ -5382,7 +5383,7 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
         scopes={"snv": {"source": "nipt", "samples": None}},
         imported_scopes={},
     )
-    before = json_of(rss.frozen_import_flag(first, scope))
+    before = json_of(sgm.frozen_import_flag(first, scope))
     # The conventional NIPT's import fails later, for a dataset of the same type and scope.
     later = family_package_flags.merged_import_failure(
         first,
@@ -5395,14 +5396,14 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
         imported_scopes={},
     )
     assert later["job_id"] == "job-2" and later["at"] == "2026-11-19T09:00:00+00:00"
-    assert json_of(rss.frozen_import_flag(later, scope)) == before
+    assert json_of(sgm.frozen_import_flag(later, scope)) == before
     # Its failure struck again by its own import: the flag's time and job stay the later
     # import's, the monogenic NIPT's record stays as it was.
     struck = family_package_flags.failures_left_after(
         later, {"qc": {"source": None, "samples": ["PLASMA"]}}, analysis_type="conventional_nipt"
     ).flag
     assert struck is not None and struck["at"] == "2026-11-19T09:00:00+00:00"
-    assert json_of(rss.frozen_import_flag(struck, scope)) == before
+    assert json_of(sgm.frozen_import_flag(struck, scope)) == before
     # An upload's failure (of no analysis) is every analysis's.
     upload = family_package_flags.merged_import_failure(
         later,
@@ -5414,7 +5415,7 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
         scopes={"sv_sniffles": {"source": None, "samples": ["PLASMA"]}},
         imported_scopes={},
     )
-    frozen = json_of(rss.frozen_import_flag(upload, scope))
+    frozen = json_of(sgm.frozen_import_flag(upload, scope))
     assert frozen is not None
     assert frozen["failed_datasets"] == ["snv", "sv_sniffles"]
     assert frozen["failed_jobs"] == {"snv": "job-1", "sv_sniffles": None}

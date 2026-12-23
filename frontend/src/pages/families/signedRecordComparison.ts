@@ -17,11 +17,10 @@ import { describeClassifiedFor } from './classifiedFor';
 import { describeCompoundHetPair, signedSmallVariant, signedStructuralVariant } from './signedReportedVariants';
 import {
   describeReportSections,
-  FINDING_DRIFT_WORDS,
-  FINDING_NOUN,
   REPORT_CONTENT_SECTIONS,
   type ReportContentSection,
-} from './signedReportRecord';
+} from './reportContentSections';
+import { FINDING_DRIFT_WORDS, FINDING_NOUN } from './signedFindingWording';
 import { describeSmallVariantDescription, describeStructuralVariantDescription } from './signedVariantDescriptions';
 
 /** A part of a finding's review the two versions hold otherwise, in the words of each: the same

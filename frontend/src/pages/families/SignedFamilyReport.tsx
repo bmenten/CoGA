@@ -28,14 +28,13 @@ import {
   useSignedVersion,
   useSignedVersionDownload,
 } from './reportSignoutQueries';
+import { describeReportSections } from './reportContentSections';
+import { reportViewSearch } from './reportViews';
+import { FINDING_DRIFT_WORDS, FINDING_NOUN } from './signedFindingWording';
+import { describeModuleVersions } from './signedReferenceWording';
 import {
   ANALYTICAL_SIGN_OFF_STATEMENT,
-  describeModuleVersions,
-  describeReportSections,
-  FINDING_DRIFT_WORDS,
-  FINDING_NOUN,
   parseSignedReport,
-  reportViewSearch,
   type SignedAcknowledgement,
 } from './signedReportRecord';
 import {

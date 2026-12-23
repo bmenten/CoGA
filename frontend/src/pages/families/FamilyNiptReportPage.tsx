@@ -50,7 +50,8 @@ import {
 import MultiplePregnancyNote from './MultiplePregnancyNote';
 import SignoutHandover from './SignoutHandover';
 import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
-import { describeReportSections, LIVE_REPORT_SIGN_OFF_STATEMENT } from './signedReportRecord';
+import { LIVE_REPORT_SIGN_OFF_STATEMENT } from './liveReportSignedState';
+import { describeReportSections } from './reportContentSections';
 import { raw, routePath } from '../../lib/routePath';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import {

@@ -45,7 +45,7 @@ Reference: `docs/clinical-traceability.md` (*Adding a section to the signed reco
 - Add the field to `SignedReport` and parse it inside `parseSignedReport` using:
   - `recordSection(snapshot.<key>)` for universal sections (`SignedRecordSection<T>`), or
   - `applicationSection(snapshot.<key>)` for single-application sections (`SignedApplicationSection<T>` with `'absent'` state when `null`).
-- Add the section's human-readable label to `REPORT_SECTION_LABELS` so `describeReportSections` names it when `sign-out-check` reports changes.
+- Add the section's human-readable label to `REPORT_SECTION_LABELS` (`frontend/src/pages/families/reportContentSections.ts`) so `describeReportSections` names it when `sign-out-check` reports changes.
 
 ### 4. Frontend Rendering (`frontend/src/pages/families/SignedFamilyReport.tsx`)
 - Render the section in `SignedFamilyReport.tsx` (or a dedicated subcomponent such as `SignedMembersSection.tsx` to keep files under 1,000 lines) wrapped in `RecordSectionBlock` (`frontend/src/pages/families/SignedRecordSectionBlock.tsx`) so unavailable sections clearly display the frozen reason.

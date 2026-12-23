@@ -5,7 +5,7 @@ import { useQueries } from '@tanstack/react-query';
 import type { ReportSignoutCheckOut, ReportSignoutListOut } from '../../lib/apiSchema.generated';
 import { analysisName } from '../../lib/familyAnalyses';
 import { latestSignoutOf, reportSignoutCheckQuery } from './reportSignoutQueries';
-import { describeReportSections } from './signedReportRecord';
+import { describeReportSections } from './reportContentSections';
 import { formatUtcMinute } from '../../lib/format';
 
 /** Whether the family's data still match an analysis's latest signed version, in words. */

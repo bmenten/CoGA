@@ -2,7 +2,7 @@ import { soleAnalysis } from '../../lib/familyAnalyses';
 import type { useFamilyRecord } from '../../lib/useFamilyRecord';
 import { signOutRefusal, useReportSignOut } from './reportSignOut';
 import { latestSignoutOf, useReportSignoutCheck, useReportSignouts } from './reportSignoutQueries';
-import { liveReportSignedNotice, liveReportSignedState } from './signedReportRecord';
+import { liveReportSignedNotice, liveReportSignedState } from './liveReportSignedState';
 
 /**
  * What the family's live report and its live NIPT report share of the sign-out: the family's

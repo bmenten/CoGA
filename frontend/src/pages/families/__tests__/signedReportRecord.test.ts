@@ -1,31 +1,35 @@
 import { describe, expect, it } from 'vitest';
 
+import { liveReportSignedNotice, liveReportSignedState } from '../liveReportSignedState';
+import { describeReportSections } from '../reportContentSections';
+import { parseSignedVersionParam, reportViewSearch } from '../reportViews';
 import {
-  ANALYTICAL_SIGN_OFF_STATEMENT,
   coverageTrackCaller,
-  describeAlleleReading,
-  describeAlleleRule,
-  describeClinvarRelease,
-  describeCnvKnowledgebase,
   describeCoverageContent,
   describeCoverageFiles,
   describeCoverageTrack,
   describeCoverageTracks,
+} from '../signedCoverageWording';
+import { describeUnreviewedFinding } from '../signedFindingWording';
+import {
+  describeAlleleReading,
+  describeAlleleRule,
+  describeStatusRule,
+  paraphaseStatusWords,
+} from '../signedParaphaseWording';
+import {
+  describeClinvarRelease,
+  describeCnvKnowledgebase,
   describeGenePanel,
   describeGeneReferenceReleases,
   describeModuleVersions,
   describeParaphaseCatalogue,
   describeRepeatCatalogue,
-  describeReportSections,
-  describeStatusRule,
-  describeUnreviewedFinding,
+} from '../signedReferenceWording';
+import {
+  ANALYTICAL_SIGN_OFF_STATEMENT,
   isNiptRecord,
-  liveReportSignedNotice,
-  liveReportSignedState,
-  paraphaseStatusWords,
   parseSignedReport,
-  parseSignedVersionParam,
-  reportViewSearch,
   type SignedReport,
 } from '../signedReportRecord';
 import { describeCompoundHetPair } from '../signedReportedVariants';

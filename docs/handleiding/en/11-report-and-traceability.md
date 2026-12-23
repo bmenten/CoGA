@@ -16,7 +16,7 @@ A few terms:
 
 There are two report pages:
 
-- **`FamilyReportPage.tsx`** — the family report. The live report shows the variants with the review tag **`report`** (small and structural variants), with for each reported gene the gene profile and the family's HPO terms. Repeat loci and Paraphase regions with **`report`** are in the section *Reported repeat expansions and Paraphase findings* (`ReportedFindings.tsx`, from the tables of the repeat and Paraphase page). The report requests up to 10,000 reported variants per kind, the API's maximum. If a list is incomplete (more reported variants than that page holds, or a capped search), it says so on screen and on the printout (`reportedListCompleteness.ts`). The signed snapshot reads the reported reviews directly from Postgres and has no such limit. The report's sentences are built by `reportNarrative.ts`, tested separately. `SignedFamilyReport.tsx` renders a signed version from the frozen snapshot (see below).
+- **`FamilyReportPage.tsx`** — the family report: the latest signed version, or the live report (`LiveFamilyReport.tsx`). The live report shows the variants with the review tag **`report`** (small and structural variants), with for each reported gene the gene profile and the family's HPO terms. Repeat loci and Paraphase regions with **`report`** are in the section *Reported repeat expansions and Paraphase findings* (`ReportedFindings.tsx`, from the tables of the repeat and Paraphase page). The report requests up to 10,000 reported variants per kind, the API's maximum. If a list is incomplete (more reported variants than that page holds, or a capped search), it says so on screen and on the printout (`reportedListCompleteness.ts`). The signed snapshot reads the reported reviews directly from Postgres and has no such limit. The report's sentences are built by `reportNarrative.ts`, tested separately. `SignedFamilyReport.tsx` renders a signed version from the frozen snapshot (see below).
 - **`FamilyNiptReportPage.tsx`** — the report for the monogenic NIPT of one pregnancy: the fetal fraction, the quality checks (fetal sex, paternity, the plasma sample), the coverage, the candidate variants and, for a multiple pregnancy, the note about it (chapter 8).
 
 **The family is signed out, a PGT family with its embryo calls and a NIPT family with its NIPT results** (the owner's decisions of 2026-10-14). For a PGT family, signing out the family report freezes the embryo calls (`pgt_analysis`): the same object that the backend derives from the stored haplotype blocks and the family page shows (chapter 8; see *The embryo calls* below).
@@ -45,7 +45,7 @@ What each variant section contains is described in `docs/report-template.md`. Ex
 - *Import incomplete* as long as an import or a single-file upload left the family partly loaded or did not finish (gate 3);
 - *Package folder changed after import* (or *Package folder gone*), one per analysis, as long as the package folder that analysis's data were imported from has changed since the import or is gone (gate 3b); *Source files archived* if a superuser confirmed that missing folder as deliberately archived.
 
-The NIPT report is a live report that is printed without a gate; with incomplete data the printout says so itself. Like the live family report, it says that it is not the signed version: on screen next to the latest signed version, and at the top of every printout (*Draft …*, *Not the signed report …*, *Not verified …*; `liveReportSignedState` and `liveReportSignedNotice` in `signedReportRecord.ts`, for both pages).
+The NIPT report is a live report that is printed without a gate; with incomplete data the printout says so itself. Like the live family report, it says that it is not the signed version: on screen next to the latest signed version, and at the top of every printout (*Draft …*, *Not the signed report …*, *Not verified …*; `liveReportSignedState` and `liveReportSignedNotice` in `liveReportSignedState.ts`, for both pages).
 
 **Both pages end with a footer:** when the report was made and with which build (*Software: CoGA x.y.z (commit)*, from `GET /api/version`). A build that is not a release gets `dev` added to its version, e.g. *CoGA 0.1.0-dev (commit)*. Then follows the label: in-house IVD under IVDR Article 5(5), not CE-marked, for internal use at CMGG only, and the manufacturer.
 
@@ -76,7 +76,7 @@ The versions and the drift status are frozen at sign-out. The list of changed re
 
 The report shows the trail under *Clinical audit trail*. If it shows only part of it, it says so at the trail (*Showing the 200 most recent of 450 events …*) and at the top of every printed page (*Incomplete — the audit trail lists …*). **Show older events** reads the next page.
 
-**Where in the code:** `list_clinical_audit` in `backend/app/services/clinical_audit_service.py`; the trail's pages in `frontend/src/pages/families/clinicalAuditTrail.ts` and `FamilyReportPage.tsx`.
+**Where in the code:** `list_clinical_audit` in `backend/app/services/clinical_audit_service.py`; the trail's pages in `frontend/src/pages/families/clinicalAuditTrail.ts` and `useClinicalAuditTrail.ts`.
 
 ## Signing out
 
@@ -154,7 +154,7 @@ After the snapshot, the sign-out checks the import jobs again. An import that wa
 
 The report page shows both refusals as *Not signed out.*, without a dialog.
 
-**Where in the code:** `_refuse_while_family_is_written` and `_refuse_if_import_started` in `report_signout_service.py`; `try_share_family_variant_writes` in `family_variant_write_lock.py`.
+**Where in the code:** `refuse_while_family_is_written` and `refuse_if_import_started` in `signout_import_state.py`; `try_share_family_variant_writes` in `family_variant_write_lock.py`.
 
 ### Gate 0c — the PGT indications are complete and confirmed
 
@@ -261,7 +261,7 @@ This is how they disappear again:
 
 The gate then stays closed until the whole family has been re-imported with `overwrite` (not only what failed), and what a single-file upload brought in has been uploaded again with `overwrite`; an administrator does both (chapter 2). Every import that succeeds with `overwrite`, and every upload with `overwrite`, removes from the entry what it brought in again, for the same samples and source. An `update` removes nothing from it (chapter 6).
 
-**Where in the code:** `sign_out_report`, `_import_incomplete_state` and `_import_unfinished_state` in `report_signout_service.py`, which keep the markers of the analysis signed out with `frozen_import_flag` and `frozen_unfinished_entries` (`holds_mark` in `signout_scope.py`); in `family_package_registration.py` the flag in `_flag_family_import_incomplete`, in `family_package_flags.py` the entry in `ImportMark` (after a failed restore in `whole_family_entry`), in `family_package_marks.py` what a single-file upload tracks in `record_family_upload` and its mark in `FamilyWriteMark`; the message in `frontend/src/components/ImportIncompleteBanner.tsx`, which `FamilyPageBanners.tsx` shows on every family page: in `FamilyPageHeader.tsx`, or in the own header of the NIPT pages, the viewers and the ROI marker page. `frontend/src/__tests__/familyRouteBanners.test.tsx` goes through every family route and requires the warnings of gates 0, 3 and 3b.
+**Where in the code:** `sign_out_report` in `report_signout_service.py`; `import_incomplete_state` and `import_unfinished_state` in `signout_import_state.py`, which keep the markers of the analysis signed out with `frozen_import_flag` and `frozen_unfinished_entries` (`holds_mark` in `signout_scope.py`); in `family_package_registration.py` the flag in `_flag_family_import_incomplete`, in `family_package_flags.py` the entry in `ImportMark` (after a failed restore in `whole_family_entry`), in `family_package_marks.py` what a single-file upload tracks in `record_family_upload` and its mark in `FamilyWriteMark`; the message in `frontend/src/components/ImportIncompleteBanner.tsx`, which `FamilyPageBanners.tsx` shows on every family page: in `FamilyPageHeader.tsx`, or in the own header of the NIPT pages, the viewers and the ROI marker page. `frontend/src/__tests__/familyRouteBanners.test.tsx` goes through every family route and requires the warnings of gates 0, 3 and 3b.
 
 ### Gate 3b — a package folder that changed after the import
 
@@ -274,7 +274,7 @@ A family has one package record per analysis it was loaded for (the monogenic an
 - **When it disappears:** when the folder is again as the reference was imported, when a delivery of the same analysis is imported with overwrite, or when the folder's new delivery is refused with a reason.
 - **An archived folder:** a missing folder that a superuser confirmed as deliberately archived (`archived`) does not hold up the sign-out. The snapshot freezes it, with who, when and why, and the family page says that the source files are archived. If a check finds that folder again in a different state, the gate warns again.
 
-**Where in the code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) and `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py` and `package_folder_sign_out.py`; the message in `frontend/src/components/PackageSourceChangedBanner.tsx`, which `FamilyPageBanners.tsx` shows on every family page, one per changed folder, naming the analysis.
+**Where in the code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) in `report_signout_service.py`; `package_source_changes_state` in `signout_import_state.py`; `package_changed_after_import.py` and `package_folder_sign_out.py`; the message in `frontend/src/components/PackageSourceChangedBanner.tsx`, which `FamilyPageBanners.tsx` shows on every family page, one per changed folder, naming the analysis.
 
 ### Gate 4 — no unfinished reviews
 
@@ -408,7 +408,7 @@ The eleven from `members` to `package_intake` are read by `signed_record_section
 - The signed view shows the notes under *Coverage tracks not read as depth*, with what the check ran for (*The coverage check ran without a gene or panel, over the family’s region of interest …*).
 - The check compares the whole section, the notes (also when `null`) included. A track that has been loaded, declared or deleted since, or a changed ROI, which change the notes or the region, counts as a change.
 
-**Adding a section** takes four pieces: a builder in `signed_record_sections.py` (deterministic, JSON-safe, in `RECORD_SECTIONS` and `build_record_sections`); the reading in `signedReportRecord.ts` (`recordSection`, through the generated type) with a label in `REPORT_SECTION_LABELS`; the display in `SignedFamilyReport.tsx` (a component in `SignedAnalysisSections.tsx`, with `RecordSectionBlock` from `SignedRecordSectionBlock.tsx`); and the description in `docs/clinical-traceability.md`. Without the second and the third piece, the section is missing from the signed view without a trace.
+**Adding a section** takes four pieces: a builder in `signed_record_sections.py` (deterministic, JSON-safe, in `RECORD_SECTIONS` and `build_record_sections`); the reading in `signedReportRecord.ts` (`recordSection`, through the generated type) with a label in `REPORT_SECTION_LABELS` (`reportContentSections.ts`); the display in `SignedFamilyReport.tsx` (a component in `SignedAnalysisSections.tsx`, with `RecordSectionBlock` from `SignedRecordSectionBlock.tsx`); and the description in `docs/clinical-traceability.md`. Without the second and the third piece, the section is missing from the signed view without a trace.
 
 At sign-out the version, the time, the signer and the acknowledgements with their reasons are added. That binds the snapshot to **three version axes**:
 
@@ -600,6 +600,8 @@ This chain is the technical implementation of the traceability requirement under
 | --- | --- |
 | `backend/app/routers/families_reports.py` | Manifest, drift, clinical audit, sample QC, signing out |
 | `backend/app/services/report_signout_service.py` | Signing out, snapshot, gates, hashes and chain |
+| `backend/app/services/signout_import_state.py` | What a sign-out reads of a family's imports and package folders (gates 0b, 3 and 3b) |
+| `backend/app/services/signout_audit_event.py` | A sign-out's entry in the clinical audit trail |
 | `backend/app/services/signout_submissions.py` · `signout_submission_pg.py` · `signout_submission_mail.py` | Submitting an analysis for sign-out and sending it back, the queue and its mails |
 | `backend/app/services/signout_check.py` | The check against the latest signed version, kept per process under the versions of what it reads |
 | `backend/app/services/signed_record_sections.py` · `signed_record_variants.py` · `signed_record_findings.py` · `signed_record_mito.py` · `signed_record_nipt.py` · `signed_record_cnipt.py` | The sections of the record (members, descriptions, panels, reference data, repeats, Paraphase, mtDNA, coverage, intake, PGT, NIPT, conventional NIPT) |
@@ -617,8 +619,8 @@ This chain is the technical implementation of the traceability requirement under
 | `backend/app/services/annotation_manifest_service.py` | The annotation and reference manifest |
 | `backend/app/services/clickhouse_integrity_monitor.py` | Monitoring of the variant store |
 | `backend/db/schema/postgres/04_traceability.sql` · `05_grants.sql` | The tables, triggers and privileges |
-| `frontend/src/pages/families/FamilyReportPage.tsx` · `FamilyNiptReportPage.tsx` | The report pages |
+| `frontend/src/pages/families/FamilyReportPage.tsx` · `LiveFamilyReport.tsx` · `FamilyNiptReportPage.tsx` | The report pages |
 | `frontend/src/pages/families/reportSignOut.tsx` | The sign-out button and the gate dialogs |
-| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedSmallVariantEvidence.ts` · `signedVariantDescriptions.ts` · `signedDriftWording.ts` · `signedQcWording.ts` · `signedRepeatWording.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | A signed version, drawn from its frozen snapshot |
+| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedSmallVariantEvidence.ts` · `signedVariantDescriptions.ts` · `signedDriftWording.ts` · `signedQcWording.ts` · `signedReferenceWording.ts` · `signedCoverageWording.ts` · `signedRepeatWording.ts` · `signedParaphaseWording.ts` · `signedFindingWording.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | A signed version, drawn from its frozen snapshot |
 | `frontend/src/pages/families/ReportClassification.tsx` · `reportNarrative.ts` | The class of a reported variant with the score next to it, live and signed |
 | `frontend/src/lib/appVersion.ts` · `frontend/src/lib/deviceLabel.ts` | The running build and the label in the footers |

@@ -50,7 +50,6 @@ from .report_signout_service import (
     build_report_snapshot,
     family_signout_analyses,
     family_signout_scope,
-    package_source_changes_of,
     resolve_signout_analysis,
     snapshot_gaps,
 )
@@ -58,6 +57,7 @@ from .sample_integrity_service import READ_FAILURE_NOTES
 from .signed_record_findings import paraphase_catalogue_identity
 from .signed_record_nipt import is_nipt_family
 from .signed_record_sections import RECORD_SECTIONS
+from .signout_import_state import package_source_changes_of
 from .signout_queries import latest_signout
 
 # The snapshot sections that make up the report's clinical content. The build identity

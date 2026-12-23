@@ -30,24 +30,15 @@ import {
   modesOfInheritance,
   omimDiseaseTitles,
   structuralTypeHeading,
-  type GeneProfileResponse,
+  type ReportGeneContext,
 } from './liveReportGeneContext';
 
 const NAME_THE_CONDITION =
   'This class names no condition: name it in the variant’s classification before the analysis is signed.';
 
-/** What the live report reads of each gene and of the family's phenotype, for its variant cards. */
-interface GeneContext {
-  geneProfiles: Map<string, GeneProfileResponse>;
-  /** The genes whose profile could not be loaded: said as such, not as "no curated description". */
-  failedGeneProfiles: Set<string>;
-  presentHpoTerms: Map<string, string>;
-  hpoFailed: boolean;
-}
-
 /** The small variants marked Report, each described with its criteria, gene and phenotype. */
 export const ReportedSmallVariants: React.FC<
-  GeneContext & { variants: SmallVariant[]; members: FamilyMember[] }
+  ReportGeneContext & { variants: SmallVariant[]; members: FamilyMember[] }
 > = ({ variants, members, geneProfiles, failedGeneProfiles, presentHpoTerms, hpoFailed }) => (
   <>
         {variants.map((variant) => {
@@ -207,7 +198,7 @@ export const ReportedSmallVariants: React.FC<
 );
 
 /** The structural variants marked Report, described as the small variants are. */
-export const ReportedStructuralVariants: React.FC<GeneContext & { variants: StructuralVariant[] }> = ({
+export const ReportedStructuralVariants: React.FC<ReportGeneContext & { variants: StructuralVariant[] }> = ({
   variants,
   geneProfiles,
   failedGeneProfiles,
