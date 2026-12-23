@@ -158,6 +158,7 @@ export interface AcmgFamilyMemberCall {
   affected: boolean;
   gt?: string; // VCF genotype string, e.g. '0/1', '1/1', '0/0', './.'
   dp?: number | null; // read depth of the call, when the caller reports it
+  ad?: number[] | null; // reads per allele, the reference's first, when the caller reports them
   sex?: string; // 'male' | 'female' | …, from the pedigree
 }
 

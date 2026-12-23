@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { altReadsAdvice, formatAltReads, hemizygousChromosome, parentAltReads, type ParentAltReads } from '../../lib/acmg';
+import type { ApiFamilyRelationship } from '../../lib/apiTypes';
+import { normalizeChrom } from '../../lib/chromosomes';
 import { genotypeZygosity } from '../../lib/genotypes';
 import FamilyGenotypeGrid, {
   type GenotypeColumn,
@@ -9,6 +12,7 @@ import FamilyGenotypeGrid, {
 import { niptGenotypeEntries, type NiptTrio } from './niptGenotypes';
 import type { FamilyMember, SmallVariant } from './smallVariantTypes';
 import { useHoverPopover } from './useHoverPopover';
+import { variantFamilyCalls } from './variantFamilyCalls';
 
 const GENOTYPE_COLUMNS: GenotypeColumn[] = [
   {
@@ -80,8 +84,38 @@ const ownGenotypeRow = (variant: SmallVariant, member: FamilyMember): GenotypeRo
   };
 };
 
-/** A member's AF, with the reads behind it (DP and AD) in a popover on hover or focus. */
-function AlleleFraction({ af, dp, ad }: { af: ReactNode; dp: ReactNode; ad: ReactNode }) {
+/**
+ * The parents called reference with reads of a variant the proband or an affected child carries
+ * (parentAltReads), whose AF the card marks. The proband counts whatever their recorded status, as in
+ * the ACMG dialog. None on mtDNA, whose low fractions are heteroplasmy.
+ */
+const markedParents = (
+  variant: SmallVariant,
+  members: FamilyMember[],
+  relationships?: ApiFamilyRelationship[],
+): ParentAltReads[] => {
+  if (normalizeChrom(variant.chr) === 'MT') return [];
+  const family = variantFamilyCalls(variant, members, relationships);
+  return family.members
+    .filter((member) => member.affected || member.role === 'proband')
+    .flatMap((child) => parentAltReads(child.sampleId, family, hemizygousChromosome(variant)));
+};
+
+/**
+ * A member's AF, with the reads behind it (DP and AD) in a popover on hover or focus. Marked, with
+ * what the reads can be, for a parent called reference who has reads of the child's ALT.
+ */
+function AlleleFraction({
+  af,
+  dp,
+  ad,
+  parentReads,
+}: {
+  af: ReactNode;
+  dp: ReactNode;
+  ad: ReactNode;
+  parentReads?: ParentAltReads;
+}) {
   const { anchorProps, popover } = useHoverPopover(
     <div className="variant-card-section">
       <p className="variant-card-section-title">Reads</p>
@@ -95,11 +129,16 @@ function AlleleFraction({ af, dp, ad }: { af: ReactNode; dp: ReactNode; ad: Reac
           <dd>{ad}</dd>
         </div>
       </dl>
+      {parentReads ? (
+        <p className="table-subtle">
+          {formatAltReads(parentReads)} in a parent called reference. {altReadsAdvice([parentReads])}
+        </p>
+      ) : null}
     </div>,
   );
   return (
     <>
-      <span className="variant-card-af" {...anchorProps}>
+      <span className={`variant-card-af${parentReads ? ' variant-card-af--warn' : ''}`} {...anchorProps}>
         {af}
       </span>
       {popover}
@@ -108,29 +147,40 @@ function AlleleFraction({ af, dp, ad }: { af: ReactNode; dp: ReactNode; ad: Reac
 }
 
 // The grid shows a row's QUAL, GQ and AF; its DP and AD are read on hover of its AF.
-const withReadsOnFraction = (entry: GenotypeGridEntry): GenotypeGridEntry =>
+const withReadsOnFraction = (entry: GenotypeGridEntry, marked: ParentAltReads[]): GenotypeGridEntry =>
   'group' in entry || !entry.values
     ? entry
     : {
         ...entry,
         values: {
           ...entry.values,
-          af: <AlleleFraction af={entry.values.af} dp={entry.values.dp} ad={entry.values.ad} />,
+          af: (
+            <AlleleFraction
+              af={entry.values.af}
+              dp={entry.values.dp}
+              ad={entry.values.ad}
+              parentReads={marked.find((parent) => parent.sampleId === entry.member.sample_id)}
+            />
+          ),
         },
       };
 
 /**
  * A small variant's call per family member, as in seqr a column of the card: GT, QUAL, GQ and AF,
- * the reads behind the AF on hover. A NIPT variant (the NIPT list) shows the plasma's and the father's
- * reads as the analysis read them, and no row for the fetus, which has no sample.
+ * the reads behind the AF on hover. The AF of a parent called reference is marked where they have
+ * reads of a variant the proband or an affected child carries. A NIPT variant (the NIPT list) shows the
+ * plasma's and the father's reads as the analysis read them, without that mark, and no row for the
+ * fetus, which has no sample.
  */
 export default function SmallVariantGenotypes({
   variant,
   members,
+  relationships,
   niptTrio,
 }: {
   variant: SmallVariant;
   members: FamilyMember[];
+  relationships?: ApiFamilyRelationship[];
   niptTrio: NiptTrio | null;
 }) {
   const nipt = niptTrio ? variant.nipt : null;
@@ -138,11 +188,12 @@ export default function SmallVariantGenotypes({
     niptTrio && nipt
       ? niptGenotypeEntries(nipt, members, niptTrio, (member) => ownGenotypeRow(variant, member))
       : members.map((member) => ownGenotypeRow(variant, member));
+  const marked = nipt ? [] : markedParents(variant, members, relationships);
   return (
     <FamilyGenotypeGrid
       callLabel={nipt ? 'Call' : 'GT'}
       columns={GENOTYPE_COLUMNS}
-      entries={entries.map(withReadsOnFraction)}
+      entries={entries.map((entry) => withReadsOnFraction(entry, marked))}
     />
   );
 }

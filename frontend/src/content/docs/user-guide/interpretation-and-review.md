@@ -82,6 +82,9 @@ the family genotypes, and scores them on the ClinGen points scale.
 - A de novo variant is **PS2** where the Sample QC confirms the proband's parents, and **PM6** where it
   does not. Its strength follows ClinGen's de novo points: how specific the proband's phenotype is for
   the gene, from the gene–phenotype match score.
+- A parent called reference can still have reads of the variant. From 2 such reads that are also at least
+  2% of the parent's reads, PS2 or PM6 is ● (consider): look at the reads in IGV before you apply it. No
+  such reads in a parent can also mean that they were not counted.
 - A variant without a gnomAD frequency is **PM2** (absent from gnomAD) only on chromosomes 1–22, X
   and Y of a callset annotated with gnomAD's genomes or its joint set. Elsewhere PM2 is offered as
   ● (consider): check gnomAD before you apply it.
@@ -91,8 +94,8 @@ the family genotypes, and scores them on the ClinGen points scale.
   transcript, the population frequencies (gnomAD AF and FAF95, homozygotes, the in-house cohort), the
   in silico scores (REVEL, CADD, AlphaMissense, SpliceAI, with the variant card's coloured dots), the
   gene's inheritance and constraint, ClinVar, the proband's HPO terms and the gene–phenotype match,
-  each member's genotype and what the Sample QC says of the proband's parents. Each card names the
-  criteria it informs.
+  each member's genotype with the reads of the ALT and the depth (*ALT/DP*), and what the Sample QC says
+  of the proband's parents. Each card names the criteria it informs.
   A value the annotation does not hold shows as —. Fold the cards away to see only the criteria.
 - The header links to gnomAD, ClinVar, DECIPHER and a PubMed search on the gene and the patient's HPO
   terms. ClinVar, here and on the variant card, opens the record of the allele in the ClinVar release

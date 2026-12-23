@@ -175,7 +175,7 @@ member with the proband role, otherwise the first affected member.
 | **PP5** | Consider (Supporting) | ClinVar lists this variant as pathogenic or likely pathogenic, in the ClinVar release CoGA loads; a variant that release does not hold has no ClinVar, so neither PP5 nor BP6 is offered. Never applied: ClinGen's SVI advises against counting another lab's assertion. The evidence gives ClinVar's review status, its stars and the conditions. BP6 is then marked argues against. |
 | **BP6** | Consider (Supporting) | ClinVar lists this variant as benign or likely benign, as for PP5. PP5 is then marked argues against. |
 | **PP4** | Applied (Supporting or Moderate) | See *Phenotype (PP4)* below. |
-| **PS2 / PM6** | Applied or Consider, strength from the phenotype | Present in the proband and absent in both parents: PS2 where the Sample QC confirms the parents, PM6 where it does not. See *De novo (PS2, PM6)* below. |
+| **PS2 / PM6** | Applied or Consider, strength from the phenotype | Called in the proband and reference in both parents: PS2 where the Sample QC confirms the parents, PM6 where it does not. See *De novo (PS2, PM6)* below. |
 | **PP1** | Consider (Supporting) | Carried by 2 or more affected family members. |
 | **BS4** | Consider (Strong) | An affected family member is genotyped and does not carry the variant. |
 
@@ -325,6 +325,8 @@ father or mother role too. The rules for the calls are those of the de novo inhe
   without a reported depth counts as enough.
 - Both parents reference, but a parent has fewer than 8 reads → Consider. At that depth a parent can
   carry the variant without it being called: check the parents' reads.
+- Both parents reference, but a parent has reads of the variant → Consider. See *Reads of the variant in
+  a parent* below.
 - Both parents reference, but the proband is homozygous → Consider. A de novo event changes one copy,
   so something else explains the second: a deletion of the other allele, uniparental disomy or a
   genotyping error.
@@ -333,9 +335,27 @@ father or mother role too. The rules for the calls are those of the de novo inhe
 - The pedigree does not link the proband to both parents → PS2 and PM6 not applicable (cannot be
   assessed).
 - For a son on chrX or chrY outside the pseudo-autosomal regions, only the parent who passes on that
-  chromosome counts: the mother for the X, the father for the Y. The variant must be absent in that
-  parent, with 8 reads or more, and not called in the other. The son's own call can be `1`, `1/1` or
+  chromosome counts: the mother for the X, the father for the Y. That parent must be called reference,
+  with 8 reads or more, and the variant not called in the other. The son's own call can be `1`, `1/1` or
   `0/1`.
+
+**Reads of the variant in a parent.** A parent called reference can still have a few reads of the
+variant. CoGA warns from 2 alternate reads that are also at least 2% of the parent's reads. Alternate
+reads are the reads of the ALT the proband carries. Both limits are provisional until they are checked on
+the laboratory's own trios.
+
+- PS2 or PM6 is then offered as Consider. The evidence gives the count, for example *3 alternate reads of
+  40 (7.5%)*. The variant card marks the parent's AF.
+- Such reads can be a missed call (the parent carries the variant, and the child inherited it),
+  mosaicism in the parent, contamination or a read error. Look at them in IGV and at the contamination
+  estimate in the Sample QC, and confirm with a deeper test of the parent. For a father on his son's X,
+  or a mother on her son's Y, they do not explain the son's variant: that parent does not pass the
+  chromosome on.
+- A parent without a warning is not shown to be clean. A count of 0, or —, can also mean that the reads
+  were not counted. Blood does not show mosaicism that is in the germline alone.
+
+The warning changes no filter, ranking or de novo label. The **Family** card of the dialog shows them for
+each member as *ALT/DP*: the reads of the ALT and the depth.
 
 **Confirmed or assumed.** The [Sample QC](/docs/reference/sample-qc) checks each proband–parent pair
 the pedigree records with KING kinship and IBS0. Where it passes for both parents (for a son's X or Y,

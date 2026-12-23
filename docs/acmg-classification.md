@@ -146,7 +146,7 @@ Some pre-evaluation rules repeat a backend rule. Change both sides together:
   (`mitochondrial_analysis.py`). So is a list of classifications that disagree; those two read a list
   by its words, so one that names pathogenic counts as pathogenic there. The track's salient set
   (`_small_salient_condition` in `small_variant_annotation_filters.py`) reads a list as `clinvarClass` does.
-- **De novo (PM6 / PS2).** `evaluateFamily` in `evaluate.ts` follows the de novo filter in
+- **De novo (PM6 / PS2).** `evaluateFamily` in `segregation.ts` follows the de novo filter in
   `small_variant_inheritance_pairs.py` and `small_variant_inheritance_conditions.py`:
   - the parents come from the pedigree links (`pedigree.ts` reads them as `_parent_child_links`
     does), never from the flat `father` / `mother` role, which a grandparent also holds;
@@ -154,6 +154,17 @@ Some pre-evaluation rules repeat a backend rule. Change both sides together:
   - the proband must be heterozygous, except on a son's hemizygous X or Y.
 
   The dialog offers a candidate the filter drops for depth or zygosity as Consider.
+
+  It also offers as Consider a candidate with a parent who is called reference and still has reads
+  of the ALT the proband carries (`parentAltReads` in `segregation.ts`): at least
+  `PARENT_ALT_MIN_READS` (2) reads that are also at least `PARENT_ALT_MIN_SHARE` (2%) of the parent's
+  reads. Both limits are provisional (CLIN-88). The rule reads the AD of every sample of the linked
+  parents, by the record's allele numbers, over the DP or the sum of the AD, whichever is more. The
+  variant card marks the AF of the same parents, for the proband and each affected child, and not on
+  mtDNA or the NIPT list. The rule changes no filter, ranking or de novo label, so the backend has no
+  counterpart.
+  A parent below the limits is not shown to be clean: an AD the file does not give is stored as 0
+  beside the depths of the other alleles.
 
   Whether the observation is PS2 or PM6 reads the Sample QC (`GET /families/{id}/qc/sample-integrity`,
   `sample_integrity_qc.py`): `parentageFromSampleQc` in `pedigree.ts` takes a proband–parent pair

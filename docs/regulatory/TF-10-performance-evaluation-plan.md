@@ -338,7 +338,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     review, never applied, at a gnomAD missense Z of 3.09 or more (the gene profile's or, when
     it holds none, the VCF's own); a de novo variant as PS2 where the Sample QC confirms the
     parents and PM6 where it does not, at the strength of ClinGen's de novo points, the phenotype
-    tier read from the gene–phenotype match score (its cut-offs to calibrate on solved trios);
+    tier read from the gene–phenotype match score (its cut-offs to calibrate on solved trios),
+    and offered for review where a parent called reference has reads of the variant (the limits,
+    2 reads and 2%, to check on the laboratory's own trios: CLIN-88);
     SpliceAI in PP3, BP4 and BP7 on the cut-offs of ClinGen's splicing recommendations, and BP7
     for an intronic variant at or beyond +7 / −21 of the splice sites.
   - Criteria never applied together (PS2 and PM6, PVS1 and PP3, …): the dialog keeps one, the

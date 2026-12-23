@@ -14,8 +14,6 @@ import {
   fitCappedCriteria,
   offerEarlierCriteria,
   parentageFromSampleQc,
-  parentLinksFromRelationships,
-  personOfSamples,
   type AcmgCriterionCode,
   type AcmgGeneContext,
   type AcmgSelection,
@@ -53,6 +51,7 @@ import {
   sortTagDefinitions,
   tagDefinitionLabel,
 } from './smallVariantTags';
+import { variantFamilyCalls } from './variantFamilyCalls';
 import type { AcmgFamilyContext } from '../../lib/acmg';
 import { apiPath } from '../../lib/apiPath';
 import { ANALYSIS_PARAM, pregnancyOf } from '../../lib/familyAnalyses';
@@ -90,7 +89,7 @@ export type AcmgModalVariant = AcmgVariantInput &
     | 'priority'
     | 'mito'
   > & {
-    genotypes: Pick<SmallVariantGenotype, 'sample' | 'gt' | 'dp'>[];
+    genotypes: Pick<SmallVariantGenotype, 'sample' | 'gt' | 'dp' | 'ad'>[];
     // A multi-allelic record's: the ALT the annotation the criteria read is of.
     alt_allele?: SmallVariant['alt_allele'];
   } & Partial<
@@ -336,11 +335,13 @@ export default function AcmgClassificationModal({
     return proband?.sample_id;
   }, [members]);
 
-  // Trio / segregation context: each member's genotype call for this variant, and who is
-  // whose parent (the member roles cannot say: a grandparent is a 'father' or 'mother' too).
-  const parentLinks = useMemo(() => parentLinksFromRelationships(relationships), [relationships]);
-  // Two samples of one person resolve to one person across de novo, parentage, cosegregation, and HPO.
-  const personOf = useMemo(() => personOfSamples(relationships), [relationships]);
+  // Trio / segregation context. Two samples of one person resolve to one person across de novo,
+  // parentage, cosegregation, and HPO.
+  const familyCalls = useMemo(
+    () => variantFamilyCalls(variant, members, relationships),
+    [variant, members, relationships],
+  );
+  const { personOf } = familyCalls;
 
   const probandHpo = useMemo(() => {
     const probandPerson = probandSampleId ? (personOf[probandSampleId] ?? probandSampleId) : undefined;
@@ -361,24 +362,8 @@ export default function AcmgClassificationModal({
     [sampleQc, probandSampleId, personOf],
   );
   const familyContext = useMemo<AcmgFamilyContext>(
-    () => ({
-      members: members.map((member) => {
-        const call = variant.genotypes.find((g) => g.sample === member.sample_id);
-        return {
-          sampleId: member.sample_id,
-          role: member.role,
-          affected: Boolean(member.affected) || member.clinical_status === 'affected',
-          gt: call?.gt,
-          dp: call?.dp,
-          sex: member.sex,
-        };
-      }),
-      parentLinks,
-      parentage,
-      parentageUnavailable: sampleQcFailed,
-      personOf,
-    }),
-    [members, variant, parentLinks, parentage, sampleQcFailed, personOf],
+    () => ({ ...familyCalls, parentage, parentageUnavailable: sampleQcFailed }),
+    [familyCalls, parentage, sampleQcFailed],
   );
 
   // External resource links (reuse the variant-card builder) + a smart PubMed search.

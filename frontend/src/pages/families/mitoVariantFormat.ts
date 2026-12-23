@@ -80,6 +80,8 @@ export const toSmallVariantForAcmg = (
       sample: call.sample,
       gt: call.genotype,
       dp: call.depth ?? null,
+      // An mtDNA call shows its heteroplasmy, not its reads per allele.
+      ad: null,
     })),
     mito: {
       category: (variant.annotation.category ?? null) as AcmgMitoContext['category'],

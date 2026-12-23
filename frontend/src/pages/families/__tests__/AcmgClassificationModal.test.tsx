@@ -305,9 +305,9 @@ describe('AcmgClassificationModal', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Inherited from a parent — not de novo.');
   });
 
-  // A de novo variant is PS2 where the Sample QC confirms both parents, at the strength the
-  // phenotype gives it; PS2 and PM6 are never checked together.
-  it('proposes PS2 from the Sample QC and swaps it with PM6 when PM6 is checked', async () => {
+  // A de novo missense variant in a trio whose Sample QC confirms both parents, with a phenotype
+  // highly specific for the gene; the mother's reads per allele are the test's.
+  const renderDeNovoTrio = (motherReads: number[]) => {
     const deNovoVariant: SmallVariant = smallVariant({
       id: 'chr4-400-C-T',
       chr: 'chr4',
@@ -322,7 +322,7 @@ describe('AcmgClassificationModal', () => {
       genotypes: [
         genotype({ sample: 'P', gt: '0/1', dp: 30 }),
         genotype({ sample: 'F', gt: '0/0', dp: 30 }),
-        genotype({ sample: 'M', gt: '0/0', dp: 30 }),
+        genotype({ sample: 'M', gt: '0/0', dp: 30, ad: motherReads }),
       ],
     });
     const pass = (parent: string) => ({
@@ -374,6 +374,13 @@ describe('AcmgClassificationModal', () => {
         />
       </QueryClientProvider>,
     );
+    return onSave;
+  };
+
+  // A de novo variant is PS2 where the Sample QC confirms both parents, at the strength the
+  // phenotype gives it; PS2 and PM6 are never checked together.
+  it('proposes PS2 from the Sample QC and swaps it with PM6 when PM6 is checked', async () => {
+    const onSave = renderDeNovoTrio([30, 0]);
     const user = userEvent.setup();
 
     const ps2 = await screen.findByRole('checkbox', { name: /PS2/ });
@@ -409,6 +416,38 @@ describe('AcmgClassificationModal', () => {
     const accepted = (payload.acmg?.criteria ?? []).filter((c) => c.accepted).map((c) => c.code);
     expect(accepted).toContain('PS2');
     expect(accepted).not.toContain('PM6');
+  });
+
+  // The parents' reads of the proband's ALT: a caveat on the criterion, never a genotype.
+  it('offers PS2 unchecked when a parent called reference has ALT reads, and says what none can mean', async () => {
+    renderDeNovoTrio([27, 3]);
+
+    const ps2 = await screen.findByRole('checkbox', { name: /PS2/ });
+    const row = ps2.closest('.acmg-criterion') as HTMLElement;
+    // Once the Sample QC and the phenotype score are in, which without the reads check it.
+    expect(await screen.findByText('confirmed — Confirmed parent-child (F).')).toBeInTheDocument();
+    expect(await screen.findByText(/0\.72 · highly specific for the gene/)).toBeInTheDocument();
+    await userEvent.hover(row);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'but the mother has 3 alternate reads of 30 (10%). Such reads can be a missed call, mosaicism, contamination or a read error',
+    );
+    expect(ps2).not.toBeChecked();
+    expect(screen.getByLabelText('PS2 strength')).toHaveValue('strong');
+
+    const family = within(screen.getByRole('region', { name: 'Family' }));
+    expect(
+      family.getAllByRole('row').map((line) => Array.from(line.children, (cell) => cell.textContent).slice(3)),
+    ).toEqual([
+      ['GT', 'ALT/DP'],
+      ['0/1', '—/30'],
+      ['0/0', '—/30'],
+      ['0/0', '3/30'],
+    ]);
+    expect(
+      family.getByText(
+        'No ALT reads in a parent can also mean that they were not counted. Blood does not show mosaicism that is in the germline alone.',
+      ),
+    ).toBeInTheDocument();
   });
 
   // PM1 and PP3 together count at most Strong: setting one lowers or unchecks the other.
@@ -649,7 +688,10 @@ describe('AcmgClassificationModal', () => {
       clinvar: 'Likely_pathogenic',
       clinvar_stars: 2,
       clinvar_conditions: ['Disorder X'],
-      genotypes: [genotype({ sample: 'PROBAND', gt: '0/1', dp: 41 }), genotype({ sample: 'MOTHER', gt: '0/0', dp: 35 })],
+      genotypes: [
+        genotype({ sample: 'PROBAND', gt: '0/1', dp: 41, ad: [20, 21] }),
+        genotype({ sample: 'MOTHER', gt: '0/0', dp: 35, ad: null }),
+      ],
     });
     render(
       <QueryClientProvider client={createTestQueryClient()}>
@@ -699,8 +741,10 @@ describe('AcmgClassificationModal', () => {
     expect(
       family.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent)),
     ).toEqual([
-      ['PROBAND', 'proband', 'affected', '0/1', '41'],
-      ['MOTHER', 'mother', 'unaffected', '0/0', '35'],
+      ['PROBAND', 'proband', 'affected', '0/1', '21/41'],
+      ['MOTHER', 'mother', 'unaffected', '0/0', '—/35'],
     ]);
+    // Without a pedigree link to a parent nothing is read as de novo: no note on the parents' reads.
+    expect(family.queryByText(/No ALT reads in a parent/)).not.toBeInTheDocument();
   });
 });
