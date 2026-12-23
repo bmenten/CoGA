@@ -29,8 +29,9 @@ function isKnownRole(role: string | null): role is KnownUserRole {
 
 export type SignInMethod = 'microsoft' | 'cas' | 'password';
 
+/** The session's token; null without a session, which an expired one (`expireSession`) is too. */
 export function getAuthToken(): string | null {
-  return storage.getItem(AUTH_STORAGE_KEYS.token);
+  return storage.getItem(AUTH_STORAGE_KEYS.token) || null;
 }
 
 export function getStoredUsername(): string | null {
@@ -76,10 +77,11 @@ export function persistSession(
   role: string,
   signIn: SignInMethod = 'password',
 ): void {
-  storage.setItem(AUTH_STORAGE_KEYS.token, token);
   storage.setItem(AUTH_STORAGE_KEYS.username, username);
   storage.setItem(AUTH_STORAGE_KEYS.role, role);
   storage.setItem(AUTH_STORAGE_KEYS.signIn, signIn);
+  // Last: the other tabs are told of each key in turn, and must know whose token it is.
+  storage.setItem(AUTH_STORAGE_KEYS.token, token);
 }
 
 /** Keep a renewed access token for the session that holds one; no session, no token. */
@@ -89,35 +91,69 @@ export function updateSessionToken(token: string): void {
   }
 }
 
+/** The event this tab gets when a logout ends its session (`clearSession`). */
+export const SESSION_CLEARED = 'coga:session-cleared';
+
+/** End the session for good: a logout here, or one in another tab, which `Layout` follows. */
 export function clearSession(): void {
   storage.removeItem(AUTH_STORAGE_KEYS.token);
   storage.removeItem(AUTH_STORAGE_KEYS.username);
   storage.removeItem(AUTH_STORAGE_KEYS.role);
   storage.removeItem(AUTH_STORAGE_KEYS.signIn);
+  window.dispatchEvent(new Event(SESSION_CLEARED));
 }
 
 /**
- * Call `onEnded` when another tab of this browser ends the session the tabs share: its logout, or
- * the 401 that ended it there, removes the token (or the storage is cleared), and a sign-in there
- * of another account replaces the user name, the account's address. A renewal of the token writes
- * no user name, and a sign-in of the same account writes the one there is: the session goes on.
- * The browser tells a tab of the changes the other tabs make to its storage, each key with its old
- * and new value. Returns the function that stops it.
+ * End a session the API refused (401): its token is emptied, not removed, and its account stays,
+ * so every tab that shares the session can tell an expiry, after which the same account may sign
+ * in again and go on, from a logout, and from a sign-in of another account.
  */
-export function onSessionEndedElsewhere(onEnded: () => void): () => void {
-  const listener = (event: StorageEvent): void => {
-    const ended = (event.key === AUTH_STORAGE_KEYS.token || event.key === null) && event.newValue === null;
+export function expireSession(): void {
+  storage.setItem(AUTH_STORAGE_KEYS.token, '');
+}
+
+/** Listen to the changes the other tabs of this browser make to its storage: the browser tells a
+ * tab of each key, with its old and new value. Returns the function that stops it. */
+const onStorageChangedElsewhere = (listener: (event: StorageEvent) => void): (() => void) => {
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
+};
+
+/**
+ * Call `onEnded` when another tab of this browser ends the session the tabs share, saying how:
+ * `expired` when the API refused it there (`expireSession`); `ended` when a logout there removes
+ * the token (or the storage is cleared), or a sign-in there of another account replaces the user
+ * name, the account's address. A renewal of the token writes no user name, and a sign-in of the
+ * same account writes the one there is: the session goes on. Returns the function that stops it.
+ */
+export function onSessionEndedElsewhere(onEnded: (how: 'expired' | 'ended') => void): () => void {
+  return onStorageChangedElsewhere((event) => {
+    const tokenChanged = event.key === AUTH_STORAGE_KEYS.token || event.key === null;
     const otherAccount =
       event.key === AUTH_STORAGE_KEYS.username &&
       event.oldValue !== null &&
       event.newValue !== null &&
       event.newValue !== event.oldValue;
-    if (ended || otherAccount) {
-      onEnded();
+    if (tokenChanged && event.newValue === '') {
+      onEnded('expired');
+    } else if ((tokenChanged && event.newValue === null) || otherAccount) {
+      onEnded('ended');
     }
-  };
-  window.addEventListener('storage', listener);
-  return () => window.removeEventListener('storage', listener);
+  });
+}
+
+/** Call `onSignedIn` when a sign-in in another tab of this browser follows the session's expiry,
+ * which empties the token (`expireSession`); not one that follows a logout, which removes it.
+ * Returns the function that stops it. */
+export function onSignedInAgainElsewhere(onSignedIn: () => void): () => void {
+  return onStorageChangedElsewhere((event) => {
+    if (event.key === AUTH_STORAGE_KEYS.token && event.oldValue === '' && event.newValue) onSignedIn();
+  });
+}
+
+/** Whether `pathname` is a page for a user without a session: a sign-in page or the sign-up. */
+export function isSignedOutPage(pathname: string): boolean {
+  return /^\/(login|signup)(\/|$)/.test(pathname);
 }
 
 /**

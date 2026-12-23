@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
+import { hasUnsavedWork } from './unsavedWork';
 
 export const APP_QUERY_STALE_TIME_MS = 30_000;
 export const APP_QUERY_GC_TIME_MS = 10 * 60 * 1000;
@@ -24,6 +25,9 @@ export const createAppQueryClient = () =>
         staleTime: APP_QUERY_STALE_TIME_MS,
         gcTime: APP_QUERY_GC_TIME_MS,
         refetchOnWindowFocus: false,
+        // A laptop that wakes is online before its network answers: a failed read would replace
+        // the page, and the dialog open on it.
+        refetchOnReconnect: () => !hasUnsavedWork(),
         retry: shouldRetryQuery,
       },
       mutations: {

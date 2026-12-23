@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { accessToken } from '../../test/accessToken';
 import { clearSession, getAuthToken, persistSession, updateSessionToken } from '../../lib/auth';
 import IgvViewer from '../IgvViewer';
 
@@ -416,8 +417,9 @@ describe('IgvViewer', () => {
   // client does: a token read once, when the browser is built, would run out in a session
   // longer than the token's life (about an hour for Microsoft's), and the tracks with it.
   describe('the token IGV sends with its requests', () => {
-    const held = ['held', 'session'].join('-');
-    const renewed = ['renewed', 'session'].join('-');
+    const now = Date.parse('2026-12-23T09:00:00Z');
+    const held = accessToken('analyst-object-id', now);
+    const renewed = accessToken('analyst-object-id', now + 60 * 60 * 1000);
 
     type BuiltTrack = { url: string; oauthToken?: () => Promise<string>; headers?: unknown };
 

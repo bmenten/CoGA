@@ -16,6 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { accessToken } from '../../test/accessToken';
 import { getAuthToken, persistSession } from '../auth';
 
 const { postMock, freshMicrosoftAccessTokenMock } = vi.hoisted(() => ({
@@ -36,18 +37,6 @@ const HOUR = 60 * MINUTE;
 const NOW = Date.parse('2026-10-27T09:00:00Z');
 const ACCOUNT = '6f1c2d3e-0000-4000-8000-00000000c0a1';
 const OTHER_ACCOUNT = '6f1c2d3e-0000-4000-8000-00000000c0a2';
-
-const encoded = (part: object): string =>
-  btoa(JSON.stringify(part)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-// An access token as Microsoft issues one for CoGA's API: the account's object ID, and when it
-// expires. Made up at run time; nothing checks its signature here.
-const accessToken = (account: string, expiresAt: number): string =>
-  [
-    encoded({ alg: 'RS256', typ: 'JWT' }),
-    encoded({ oid: account, exp: Math.floor(expiresAt / 1000) }),
-    ['made', 'up'].join('-'),
-  ].join('.');
 
 const load = async () => {
   vi.resetModules();

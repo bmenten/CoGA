@@ -271,6 +271,7 @@ the maternal plasma. The claims are trisomies 21, 18 and 13 and the sex-chromoso
 | REQ-UI-007 | The pedigree renders affected/carrier status and a per-sample QC ring. | B | H4 |
 | REQ-UI-008 | The app and every report (family and NIPT) identify the running build (version and commit) and carry the in-house-IVD label and the manufacturer ([TF-15 §1](TF-15-instructions-for-use.md)); a build that cannot be loaded is said as such, and marks a report printout incomplete. Problem reports go to the configured CMGGMC route, never a public tracker; without the route, a production build shows no problem-report link ([TF-15 §7](TF-15-instructions-for-use.md)). | B | H9, H10 |
 | REQ-UI-009 | The family list shows each analysis of a family with its latest signed version, and is filtered by purpose, status, assignee (or none), reviewer, analysis type, sign-out and incomplete import, over the families of the user's projects only; the page's address holds the filters. | B | H9 |
+| REQ-UI-010 | Ask before a page with unsaved work (changed input in a dialog that asks before it discards it, an edit of the family members or an indication, a new family, changes listed for a gene panel) is closed, reloaded, left for another page or logged out from. When its session expires, keep that page, say so, and let the user save after signing in again in another tab with the same account, or leave without saving; end it at once at a logout or a sign-in of another account. | B | H3, H9, H11 |
 
 ### 4.3 Reporting (REQ-RPT)
 

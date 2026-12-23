@@ -1156,6 +1156,19 @@ describe('mtDNA variant review', () => {
     expect(within(dialog).getByText('Segregates')).toBeInTheDocument();
   });
 
+  it('keeps a typed note when its save fails', async () => {
+    renderWith([mitoVariant('m.3243A>G', null)]);
+    apiMock.put.mockRejectedValue({ response: { status: 401, data: { detail: 'Could not validate credentials' } } });
+    const card = await screen.findByRole('article', { name: /m\.3243A>G/ });
+    fireEvent.click(within(card).getByRole('button', { name: 'Tags & notes' }));
+    const dialog = await screen.findByRole('dialog', { name: 'MT-TL1' });
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'half a note' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /save/i }));
+
+    expect(await within(dialog).findByText('Could not validate credentials')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toHaveValue('half a note');
+  });
+
   it('folds an excluded variant to its heading, unfolds it on request and undoes the exclusion', async () => {
     renderWith([mitoVariant('m.3243A>G', { tags: ['excluded'], updated_at: '2026-10-01T10:00:00Z' })]);
     const card = await screen.findByRole('article', { name: /m\.3243A>G/ });

@@ -5,6 +5,7 @@ import { beforeEach, describe, it, vi, type Mock } from 'vitest';
 
 import FamilyDetailPage from '../FamilyDetailPage';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { asksBeforeUnload } from '../../../test/leavingPage';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import api from '../../../lib/api';
 import { indicationsAt } from '../../../test/familyIndication';
@@ -1772,12 +1773,14 @@ describe('FamilyDetailPage', () => {
     await renderMembersEditor();
     expect(screen.getByText('No changes yet')).toBeInTheDocument();
     fireEvent.change(await screen.findByLabelText('Affected status for S1'), { target: { value: 'unaffected' } });
+    expect(asksBeforeUnload()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
 
     expect(confirm).toHaveBeenCalledWith('Discard the changes to the family members?');
     expect(screen.queryByLabelText('Affected status for S1')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit members' })).toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
+    expect(asksBeforeUnload()).toBe(false);
     confirm.mockRestore();
   });
 

@@ -6,13 +6,16 @@ import ErrorBoundary from './ErrorBoundary';
 import HeaderMenu from './HeaderMenu';
 import ModalDialog from './ModalDialog';
 import PageState from './PageState';
+import SessionEndedDialog from './SessionEndedDialog';
 import { formatBuild, useAppVersion } from '../lib/appVersion';
-import { endServerSession } from '../lib/api';
+import { endExpiredSession, endServerSession } from '../lib/api';
 import {
   clearSession,
   getAuthToken,
   getSessionSignIn,
   getStoredUsername,
+  isAuthenticated,
+  isSignedOutPage,
   onSessionEndedElsewhere,
 } from '../lib/auth';
 import { forgetMicrosoftAccount } from '../lib/microsoftSignIn';
@@ -21,17 +24,15 @@ import { githubRepositoryUrl } from '../lib/githubLinks';
 import { currentProblemReportLink } from '../lib/problemReport';
 import { useUiTelemetry } from '../lib/useUiTelemetry';
 import { flushUiEventsNow } from '../lib/telemetry';
+import { confirmLeavingPage } from '../lib/unsavedWork';
 
 // React's own lazy, not lazyPage: settings open in a dialog over a page, which a reload would lose.
 const SettingsPage = lazy(() => import('../pages/settings/SettingsPage'));
 
-// The pages for a user without a session: the sign-in pages and the sign-up.
-const SIGNED_OUT_PAGE = /^\/(login|signup)(\/|$)/;
-
 const Layout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const username = getStoredUsername();
+  const username = isAuthenticated() ? getStoredUsername() : null;
   const [showSettings, setShowSettings] = useState(false);
   const queryClient = useQueryClient();
   // The device label (TF-15 §1): the running build, and where to report a problem.
@@ -41,6 +42,7 @@ const Layout: React.FC = () => {
   useUiTelemetry();
 
   const handleLogout = () => {
+    if (!confirmLeavingPage()) return;
     // The logout click and anything still queued go out under this session first,
     // then nothing of this user's may stay behind for the next person at this tab:
     // the query cache holds their family data for up to ten minutes.
@@ -66,11 +68,16 @@ const Layout: React.FC = () => {
   // replaces the session without a logout: this tab would otherwise go on showing the first
   // account's pages while its requests go out as the other. That account's session ends with it,
   // in every tab: no tab goes on as an account it does not show, and the account signs in again.
-  // A sign-in page has no session to end.
+  // A sign-in page has no session to end. A session the API refused there has expired here too,
+  // as if this tab's own request had been refused.
   useEffect(
     () =>
-      onSessionEndedElsewhere(() => {
-        if (SIGNED_OUT_PAGE.test(location.pathname)) return;
+      onSessionEndedElsewhere((how) => {
+        if (isSignedOutPage(location.pathname)) return;
+        if (how === 'expired') {
+          endExpiredSession();
+          return;
+        }
         // The queued events are kept for the account they were made under, never sent under
         // another: the token is gone, or another account's.
         void flushUiEventsNow();
@@ -235,6 +242,7 @@ const Layout: React.FC = () => {
             </ErrorBoundary>
         </ModalDialog>
       )}
+      {isSignedOutPage(location.pathname) ? null : <SessionEndedDialog />}
     </div>
   );
 };

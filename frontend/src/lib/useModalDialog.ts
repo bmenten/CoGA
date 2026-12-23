@@ -7,6 +7,8 @@ import {
   type RefObject,
 } from 'react';
 
+import { useUnsavedWork } from './unsavedWork';
+
 /**
  * Keyboard, focus and close behaviour for a modal dialog.
  *
@@ -14,7 +16,8 @@ import {
  *
  * - closes on Escape and on a backdrop click that both starts and ends on the backdrop
  *   (dragging a text selection out of a field does not close it);
- * - asks before closing when the user has changed any field since it opened;
+ * - asks before closing when the user has changed any field since it opened, and before the
+ *   page is left then (`unsavedWork`);
  * - moves focus into the dialog, keeps Tab inside it, and gives focus back on close.
  *
  * "Changed" means a change or input event from a form control inside the dialog, so
@@ -80,11 +83,16 @@ export function useModalDialog({
     isDirtyRef.current = isDirty;
   });
 
+  const losesInput = useCallback(
+    () => confirmDiscard && (isDirtyRef.current ? isDirtyRef.current() : dirtyRef.current),
+    [confirmDiscard],
+  );
+  useUnsavedWork(losesInput);
+
   const requestClose = useCallback(() => {
-    const dirty = isDirtyRef.current ? isDirtyRef.current() : dirtyRef.current;
-    if (confirmDiscard && dirty && !window.confirm(discardMessage)) return;
+    if (losesInput() && !window.confirm(discardMessage)) return;
     onCloseRef.current();
-  }, [confirmDiscard, discardMessage]);
+  }, [losesInput, discardMessage]);
 
   const requestCloseRef = useRef(requestClose);
   useLayoutEffect(() => {

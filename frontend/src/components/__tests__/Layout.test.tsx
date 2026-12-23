@@ -6,11 +6,13 @@
 // manufacturer, and a problem report that goes to the CMGG route, not to GitHub.
 
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Layout from '../Layout';
+import { SESSION_ENDED_UNDER_WORK } from '../../lib/api';
+import { useUnsavedWork } from '../../lib/unsavedWork';
 import { createTestQueryClient } from '../../test/createTestQueryClient';
 import { inAnotherTab } from '../../test/otherTab';
 
@@ -22,7 +24,13 @@ vi.mock('../../lib/telemetry', async (importOriginal) => ({
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 const serverLogout = vi.hoisted(() => ({ endServerSession: vi.fn(() => Promise.resolve()) }));
-vi.mock('../../lib/api', () => ({ default: apiMock, endServerSession: serverLogout.endServerSession }));
+const expiry = vi.hoisted(() => ({ endExpiredSession: vi.fn() }));
+vi.mock('../../lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/api')>()),
+  default: apiMock,
+  endServerSession: serverLogout.endServerSession,
+  endExpiredSession: expiry.endExpiredSession,
+}));
 
 const microsoftSignIn = vi.hoisted(() => ({ forgetMicrosoftAccount: vi.fn() }));
 vi.mock('../../lib/microsoftSignIn', () => microsoftSignIn);
@@ -46,14 +54,23 @@ const LoginPageProbe = () => (
   </>
 );
 
+const UnsavedForm = () => {
+  useUnsavedWork(() => true);
+  return <p>A half-written form</p>;
+};
+
 // As in the app, the sign-in page is shown in the layout too.
-const renderLayout = (queryClient = createTestQueryClient(), page = '/dashboard') =>
+const renderLayout = (
+  queryClient = createTestQueryClient(),
+  page = '/dashboard',
+  dashboard = <p>Dashboard</p>,
+) =>
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[page]}>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/dashboard" element={<p>Dashboard</p>} />
+            <Route path="/dashboard" element={dashboard} />
             <Route path="/login" element={<LoginPageProbe />} />
           </Route>
         </Routes>
@@ -84,6 +101,23 @@ describe('Layout logout', () => {
     );
     // A password session has no Microsoft account to forget.
     expect(microsoftSignIn.forgetMicrosoftAccount).not.toHaveBeenCalled();
+  });
+
+  it('asks before it leaves unsaved work, and keeps the session while the user stays', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    localStorage.setItem('token', 'token-1');
+    localStorage.setItem('username', 'alice@example.org');
+    renderLayout(createTestQueryClient(), '/dashboard', <UnsavedForm />);
+
+    fireEvent.click(screen.getByRole('button', { name: /logout/i }));
+    expect(localStorage.getItem('token')).toBe('token-1');
+    expect(screen.getByText('A half-written form')).toBeInTheDocument();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: /logout/i }));
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(screen.getByText('Login page')).toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it('forgets the Microsoft account in the tab too after a Microsoft sign-in', () => {
@@ -179,6 +213,31 @@ describe('Layout: the session ended or replaced in another tab', () => {
     expect(queryClient.getQueryData(['family', 'F1'])).toEqual({ family_id: 'F1' });
     expect(microsoftSignIn.forgetMicrosoftAccount).not.toHaveBeenCalled();
     expect(localStorage.getItem('token')).toBe(next);
+  });
+
+  it('a session the API refused there expires in this tab too, as at its own refused request', async () => {
+    const queryClient = renderSignedIn();
+    const tabB = await anotherTab();
+
+    inAnotherTab(() => tabB.expireSession());
+
+    expect(expiry.endExpiredSession).toHaveBeenCalledTimes(1);
+    // Not a logout: the way to sign in returns to this page (endExpiredSession).
+    expect(queryClient.getQueryData(['family', 'F1'])).toEqual({ family_id: 'F1' });
+    expect(screen.queryByText('Login page')).not.toBeInTheDocument();
+  });
+
+  it('a sign-in there of another account takes the session dialog with it', async () => {
+    renderSignedIn();
+    act(() => void window.dispatchEvent(new Event(SESSION_ENDED_UNDER_WORK)));
+    expect(screen.getByRole('dialog', { name: 'Your session has ended' })).toBeInTheDocument();
+    const tabB = await anotherTab();
+    tabB.expireSession();
+
+    inAnotherTab(() => tabB.persistSession(next, 'colleague@example.org', 'viewer', 'microsoft'));
+
+    expect(screen.getByText('Login page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('a renewal of the token there keeps this tab signed in', async () => {

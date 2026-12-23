@@ -141,6 +141,18 @@ describe('NiptCandidateReviews', () => {
     expect(assessments(section)[0]).toBe('Assessment: not assessed yet');
   });
 
+  it('keeps what the review dialog holds when its save fails', async () => {
+    apiMock.put.mockRejectedValue({ response: { status: 401, data: { detail: 'Could not validate credentials' } } });
+    const section = await renderCandidates(candidates(review({ note: 'Seen in IGV.' })));
+    fireEvent.click(within(section).getAllByRole('button', { name: 'Open the review' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'An artefact.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /save/i }));
+
+    expect(await within(dialog).findByText('Could not validate credentials')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toHaveValue('An artefact.');
+  });
+
   it('shows a reader the assessment, without a way to change it', async () => {
     const section = await renderCandidates(candidates(review({ tags: ['review'] })), true);
     await waitFor(() => expect(assessments(section)[0]).toBe('Assessment: Review'));

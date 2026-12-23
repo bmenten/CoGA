@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { hasSuperuserRights, isAdmin, isAuthenticated, signInPath } from '../lib/auth';
+import { hasUnsavedWork } from '../lib/unsavedWork';
 
 type RequireAdminProps = {
   /**
@@ -13,7 +14,8 @@ type RequireAdminProps = {
 
 const RequireAdmin: React.FC<RequireAdminProps> = ({ superuser = false }) => {
   const location = useLocation();
-  if (!isAuthenticated()) {
+  // As RequireAuth: unsaved work keeps the page of an expired session.
+  if (!isAuthenticated() && !hasUnsavedWork()) {
     return <Navigate to={signInPath(`${location.pathname}${location.search}${location.hash}`)} replace />;
   }
 

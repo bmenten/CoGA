@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useModalDialog } from '../../lib/useModalDialog';
 import type { ClassifiedFor } from '../../lib/apiSchema.generated';
 import type {
@@ -59,6 +59,7 @@ type SmallVariantReviewDialogProps = {
   familyId?: string;
   members: { sample_id: string }[];
   projectId?: string;
+  /** The variant as it was opened: the save is made against its review, whatever the list reads since. */
   variant: ReviewableVariant;
   tags: SmallVariantTagDefinition[];
   onClose: () => void;
@@ -160,29 +161,18 @@ export default function SmallVariantReviewDialog({
 }: SmallVariantReviewDialogProps) {
   // A reader in the family's projects sees the review but cannot change it.
   const readOnly = useFamilyReadOnly();
-  const [classificationTagKey, setClassificationTagKey] = useState('');
-  // The class shown when the dialog opened, to tell a classification left alone from one
-  // the user changed.
-  const [shownClassificationTagKey, setShownClassificationTagKey] = useState('');
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [note, setNote] = useState('');
+  // The class the review shows on the page, by the one rule: a class word in its text before its
+  // class tag ("VUS" beside the tag of class 4 shows class 3, and opens so).
+  const shownClassificationTagKey = getReviewClassTagKey(variant.review?.classification, variant.review?.tags);
+  // The form opens with the review and is the user's from then on: a save that fails keeps it.
+  const [classificationTagKey, setClassificationTagKey] = useState(shownClassificationTagKey);
+  // The class tags are the class boxes, not tag options: the save keeps or replaces them all.
+  const [selectedTags, setSelectedTags] = useState<string[]>(() =>
+    normalizeTagKeys((variant.review?.tags || []).filter((tag) => !isClassTag(tag))),
+  );
+  const [note, setNote] = useState(variant.review?.note || '');
   const [differenceReason, setDifferenceReason] = useState('');
-  const [classifiedFor, setClassifiedFor] = useState<ClassifiedFor | null>(null);
-
-  useEffect(() => {
-    // The class the review shows on the page, by the one rule: a class word in its
-    // text before its class tag ("VUS" beside the tag of class 4 shows class 3, and opens so).
-    const variantClassificationTagKey = getReviewClassTagKey(
-      variant.review?.classification,
-      variant.review?.tags,
-    );
-    setClassificationTagKey(variantClassificationTagKey);
-    setShownClassificationTagKey(variantClassificationTagKey);
-    // The class tags are the class boxes, not tag options: the save keeps or replaces them all.
-    setSelectedTags(normalizeTagKeys((variant.review?.tags || []).filter((tag) => !isClassTag(tag))));
-    setNote(variant.review?.note || '');
-    setClassifiedFor(variant.review?.classified_for ?? null);
-  }, [variant]);
+  const [classifiedFor, setClassifiedFor] = useState<ClassifiedFor | null>(variant.review?.classified_for ?? null);
 
   const classificationOptions = ACMG_CLASSIFICATION_TAGS.map((option) => ({
     value: option.key,

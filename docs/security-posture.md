@@ -434,7 +434,10 @@ three things bound the damage an XSS, or a token copied from the browser, could 
   (`ACCESS_TOKEN_EXPIRE_MINUTES`). MSAL renews Microsoft's token silently with its refresh
   token (kept in the tab's `sessionStorage`, gone when the tab closes) before each request,
   the API client's and the IGV viewer's alike (IGV asks for the session's token at each of its
-  requests);
+  requests). MSAL answers for the account its own tab signed in with, so its token replaces the
+  session's only when it is of the same account and issued later (`renewsToken` in
+  `lib/accessToken.ts`): no tab puts an earlier user's token, or one a logout ended, in the
+  session of a later sign-in;
 - the logout, which ends every session of the account on the server: `POST /api/auth/logout`
   records when the account signed out (`users.sessions_ended_at`), and every request refuses a
   token issued to the account before then, CoGA's own and Microsoft's, on every device
@@ -858,6 +861,20 @@ What the application relies on there:
     clear that account's session, so no tab goes on as an account it does not show; the
     account signs in again. A token renewal, and a sign-in of the same account, keep the user
     name, and the session goes on.
+  - A session the API refuses (401) has expired, in every tab (`expireSession`, `endExpiredSession`):
+    each tab opens the sign-in page, which returns to its page. The token is emptied, while the
+    account's name, role and way of signing in stay in `localStorage` until the next sign-in or a
+    logout: by them a tab tells a new sign-in of the same account from one of another, which ends
+    the page as above. A refusal of a token that has been replaced since ends nothing. A sign-in page
+    opened without a session forgets the Microsoft account an ended one left in its tab.
+  - A page that holds unsaved work (`lib/unsavedWork.ts`) stays open when its session expires, with
+    the family's data on it, and asks the user to sign in again in a new tab and save, or to leave
+    without saving (`SessionEndedDialog`). It reads and saves nothing more until then: every
+    request without a session is refused, and a refused read waits for the sign-in, because a
+    failed one would take the place of the page and its unsaved work. That read is sent again for the
+    same account only: a logout, or a sign-in of another account, ends the wait (`sessionGoesOn` in
+    `lib/api.ts`). Any page stays on screen until its first refused request; this one stays until the
+    user decides. A logout, or a sign-in of another account, ends it at once, in every tab.
   - Login starts with an empty cache. The Microsoft sign-in always asks which account
     continues, so a shared workstation never silently signs the next person in as the previous
     one. The page CoGA asked for travels to Microsoft only as a random key (the path, with any

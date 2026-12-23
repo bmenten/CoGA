@@ -8,6 +8,7 @@ import FamilyIndicationCard, { NEW_INDICATION_NOTE } from '../FamilyIndicationCa
 import type { ApiFamilyIndication, ApiFamilyRecord } from '../../../lib/apiTypes';
 import { MAX_INDICATIONS } from '../../../lib/familyIndication';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { asksBeforeUnload } from '../../../test/leavingPage';
 import { familyMember } from '../../../test/familyMember';
 import { indicationsAt } from '../../../test/familyIndication';
 
@@ -117,7 +118,9 @@ describe('FamilyIndicationCard with several indications', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit indication 2' }));
     expect(screen.getByRole('heading', { name: 'Edit indication 2' })).toBeInTheDocument();
+    expect(asksBeforeUnload()).toBe(false);
     fireEvent.change(screen.getByLabelText('Inheritance model'), { target: { value: 'XLR' } });
+    expect(asksBeforeUnload()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
@@ -125,6 +128,7 @@ describe('FamilyIndicationCard with several indications', () => {
       expect.objectContaining({ position: 1, label: 'GENE1', inheritance_model: 'AR' }),
       expect.objectContaining({ position: 2, label: '', inheritance_model: 'XLR' }),
     ]);
+    expect(asksBeforeUnload()).toBe(false);
   });
 
   // The owner's decision of 2026-12-22: an embryo's donor is no member, so the indication states her

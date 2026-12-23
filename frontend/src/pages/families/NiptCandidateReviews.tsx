@@ -86,7 +86,7 @@ const NiptCandidateReviews: React.FC<{
   scope: string;
 }> = ({ familyId, projectId, analysis, members, readOnly, data, scope }) => {
   const { data: tags = [] } = useFamilyReviewTags(familyId, projectId, true);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [open, setOpen] = useState<SmallVariant | null>(null);
   const mutation = useVariantReviewMutation<SmallVariant, NiptDiagnosticCandidates, SmallVariantReviewSavePayload>({
     queryKey: ['family', familyId, 'nipt', 'diagnostic-candidates'],
     summaryKey: ['family', familyId, 'small-variant-review-summary', analysis],
@@ -97,9 +97,6 @@ const NiptCandidateReviews: React.FC<{
     readsReviews: () => false,
   });
   const failure = mutation.isError ? getErrorMessage(mutation.error, 'Unable to save the variant review') : null;
-  const open = [...data.de_novo, ...data.paternal, ...data.maternal, ...data.recessive_variants].find(
-    (candidate) => candidate.variant.id === openId,
-  )?.variant;
 
   return (
     <FamilyReadOnlyContext.Provider value={readOnly}>
@@ -131,7 +128,7 @@ const NiptCandidateReviews: React.FC<{
                   className="variant-quick-toggle"
                   onClick={() => {
                     mutation.reset();
-                    setOpenId(variant.id);
+                    setOpen(variant);
                   }}
                 >
                   {said ? 'Open the review' : 'Assess'}
@@ -150,10 +147,10 @@ const NiptCandidateReviews: React.FC<{
           tags={tags}
           errorMessage={failure}
           isPending={mutation.isPending}
-          onClose={() => setOpenId(null)}
+          onClose={() => setOpen(null)}
           onSave={async (payload) => {
             await mutation.mutateAsync({ variant: open, payload });
-            setOpenId(null);
+            setOpen(null);
           }}
         />
       ) : null}

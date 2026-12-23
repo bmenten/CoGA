@@ -117,6 +117,37 @@ describe('the sign-out of an analysis with a signed version', () => {
     });
   });
 
+  it('keeps the reason when the sign-out fails, says so, and signs out with it at the next try', async () => {
+    apiMock.post
+      .mockRejectedValueOnce(amendmentRefusal(1, false))
+      .mockRejectedValueOnce({ response: { status: 401, data: { detail: 'Could not validate credentials' } } })
+      .mockResolvedValueOnce({ data: { version: 2 } });
+    const onSigned = vi.fn();
+    renderSignOut(onSigned);
+
+    giveReason(await screen.findByRole('dialog'), /^Other/, 'Asked by the clinician.');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out the new version' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not signed out.');
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveValue('Asked by the clinician.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out the new version' }));
+    await waitFor(() => expect(onSigned).toHaveBeenCalledWith(2));
+  });
+
+  it('keeps a gate’s reason when the sign-out fails', async () => {
+    apiMock.post
+      .mockRejectedValueOnce(refusal({ gate: 'sample_qc', message: 'QC.', concerns_fingerprint: 'c'.repeat(64) }))
+      .mockRejectedValueOnce({ response: { status: 500, data: { detail: 'The record could not be stored.' } } });
+    renderSignOut();
+
+    const qc = await screen.findByRole('dialog', { name: /QC acknowledgement required/ });
+    fireEvent.change(within(qc).getByRole('textbox'), { target: { value: 'Explained.' } });
+    fireEvent.click(within(qc).getByRole('button', { name: 'Sign out anyway' }));
+
+    expect(await within(qc).findByRole('alert')).toHaveTextContent('The record could not be stored.');
+    expect(within(qc).getByRole('textbox')).toHaveValue('Explained.');
+  });
+
   it('says that another version was signed meanwhile, keeps the reason and amends that version', async () => {
     apiMock.post
       .mockRejectedValueOnce(amendmentRefusal(1, false))

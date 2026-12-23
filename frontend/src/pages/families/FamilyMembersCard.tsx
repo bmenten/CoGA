@@ -52,6 +52,7 @@ import {
   TissueSelect,
 } from './FamilyMemberFields';
 import { tissueLabel } from '../../lib/sampleTissue';
+import { useUnsavedWork } from '../../lib/unsavedWork';
 import { familyQueryKey } from '../../lib/useFamilyRecord';
 
 type Status = { tone: 'success' | 'error'; message: string } | null;
@@ -115,6 +116,7 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
   const changed = draft ? draftChanged(draft, saved) : false;
   const changedCount = draft ? changedMemberCount(draft, saved) : 0;
   const problems = draft ? draftProblems(draft) : [];
+  useUnsavedWork(() => changed);
   const activeCount = activeMembers(view).length;
   const apiMemberByKey = useMemo(
     () =>

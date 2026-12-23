@@ -35,7 +35,7 @@ Voorbeeld: een analist opent de small variants van een familie.
 4. **De router controleert de toegang.** Elk beschermd endpoint vraagt de *dependency* `get_current_user` (een functie die FastAPI vóór het endpoint uitvoert). Die controleert het token en laadt de gebruiker vers uit Postgres. De toegang is **projectgebonden** (project-scoped RBAC, *Role-Based Access Control*); [hoofdstuk 2](02-beveiliging-rollen-rechten.md) legt uit hoe.
 5. **Een service doet het eigenlijke werk.** Routers blijven dun; de klinische logica zit in `backend/app/services/`, voor familievarianten bv. in `clickhouse_family_variants.py`.
 6. **De service bevraagt de juiste databank.** Metadata komt uit Postgres (via SQLAlchemy, asynchroon), varianten uit ClickHouse (via een directe client). Alle waarden gaan als parameter mee, nooit als tekst in de query (hoofdstuk 7).
-7. **Het antwoord gaat terug.** FastAPI zet het resultaat om naar JSON, de middleware voegt de security-headers toe en de browser toont het. Krijgt de client een `401` (niet aangemeld), dan wist hij de sessie en keert hij terug naar `/login`.
+7. **Het antwoord gaat terug.** FastAPI zet het resultaat om naar JSON, de middleware voegt de security-headers toe en de browser toont het. Krijgt de client een `401` (niet aangemeld), dan is de sessie voorbij: hij maakt het token leeg en opent `/login`, tenzij de pagina niet-bewaard werk bevat, want die blijft dan open (hoofdstuk 5).
 
 **Waar in de code:** `frontend/src/lib/api.ts` (API-client en interceptors), `frontend/vite.config.mts` (ontwikkelproxy), `backend/app/main.py` (app, middleware en routers), `backend/app/dependencies.py` (`get_current_user`). Dezelfde weg staat in het Engels in `docs/application-scheme.md`, sectie *Runtime flow*.
 
@@ -73,9 +73,11 @@ De repository bevat twee applicatiemappen (`backend/`, `frontend/`), de document
 
 De routering gebruikt `react-router`. Alleen de aanmeldpagina's (`/login` en `/login/emergency`) en `/signup` zijn publiek. Alle andere schermen zitten achter de bewaker `RequireAuth`. De beheerschermen (o.a. `/admin/...`, met de projecten onder `/admin/access/projects`) zitten daarbovenop achter `RequireAdmin`; het beheerdashboard `/admin` en de werkruimtes van een superuser (o.a. `/package-import`) achter `<RequireAdmin superuser />`, die ook een superuser doorlaat. Die bewakers zijn gebruiksgemak, geen beveiliging (hoofdstuk 2).
 
+Een pagina kan werk bevatten dat nog niet bewaard is: een dialoog met gewijzigde velden, een bewerking van de familieleden of een indicatie, een nieuwe familie, of wijzigingen die voor een genpanel klaarstaan. Elk van die formulieren meldt dat (`useUnsavedWork` in `lib/unsavedWork.ts`; elke dialoog die iets vraagt voor hij invoer weggooit, doet het via `useModalDialog`). De browser vraagt dan bevestiging voor de pagina sluit of herlaadt, en CoGA voor een andere pagina opent (`UnsavedWorkGuard`, en daarom is de router een datarouter). Een pagina die alleen haar eigen querystring verandert, vraagt niets.
+
 Er is geen navigatiebalk. De hoofdonderdelen (*Projects*, *Variant explorer*, *Gene explorer*, *CNV explorer*, *Panels*, *Report codes*, voor een superuser of beheerder *Admin*, en *User guide*) staan in een menu achter een pijltje rechts in de kopbalk. Onder de kopbalk volgt een kruimelpad de route. Op een familie staat het project waarin de werkruimte werkt tussen *Families* en de familie; het leidt naar het dashboard met dat project opengeklapt. Het kruimelpad geeft ook het browsertabblad zijn naam, eerst de familie en dan de pagina (*PROBAND · Small variants · CoGA*), zodat twee families naast elkaar te onderscheiden zijn; een aanmeldpagina heet alleen *CoGA*.
 
-**Waar in de code:** de routeboom in `frontend/src/index.tsx`; het menu in `frontend/src/components/HeaderMenu.tsx` en het kruimelpad in `Breadcrumbs.tsx`.
+**Waar in de code:** de routeboom in `frontend/src/index.tsx`; het menu in `frontend/src/components/HeaderMenu.tsx` en het kruimelpad in `Breadcrumbs.tsx`; de vraag voor onbewaard werk verlaten wordt in `frontend/src/components/UnsavedWorkGuard.tsx`.
 
 ## Configuratie
 

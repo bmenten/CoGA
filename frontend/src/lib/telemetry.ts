@@ -7,6 +7,7 @@
 // reach the backend. Identifier masking (paths -> :id, query strings -> keys)
 // happens server-side; the client only sends element labels and structure.
 import api, { apiBaseUrl, sessionAccessToken } from './api';
+import { tokenAccount, tokenExpiresAt } from './accessToken';
 import { getAuthToken, getSessionSignIn } from './auth';
 import { storage } from './storage';
 
@@ -151,39 +152,6 @@ const isTransientFailure = (error: unknown): boolean => {
 // account that is no longer active. The API client then ends the session.
 const isRefusedSession = (error: unknown): boolean =>
   (error as { response?: { status?: number } })?.response?.status === 401;
-
-type TokenClaims = { exp?: unknown; oid?: unknown; sub?: unknown };
-
-// A bearer token's claims, read without checking it (the API checks it); null for a token that
-// is no JWT.
-const tokenClaims = (token: string): TokenClaims | null => {
-  const payload = token.split('.')[1];
-  if (!payload) return null;
-  try {
-    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
-    const claims: unknown = JSON.parse(
-      new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0))),
-    );
-    return claims !== null && typeof claims === 'object' ? (claims as TokenClaims) : null;
-  } catch {
-    return null;
-  }
-};
-
-// When the token expires, in milliseconds; null when it does not say.
-const tokenExpiresAt = (token: string): number | null => {
-  const exp = tokenClaims(token)?.exp;
-  return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
-};
-
-// The account a token signs in: a Microsoft token's object ID, which stays when the account's
-// address changes, else its subject; null when it names none.
-const tokenAccount = (token: string): string | null => {
-  const claims = tokenClaims(token);
-  const account = claims?.oid ?? claims?.sub;
-  return typeof account === 'string' && account ? account : null;
-};
 
 // Whether the API would refuse the token for its age by the time a flush reaches it.
 const hasExpired = (token: string): boolean => {

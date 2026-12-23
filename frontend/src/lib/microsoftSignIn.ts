@@ -122,7 +122,11 @@ export interface CompletedMicrosoftSignIn {
 export const completeMicrosoftSignIn = (config: MicrosoftSignIn): Promise<CompletedMicrosoftSignIn | null> => {
   redirectRequest ??= microsoftClient(config).then(async (client) => {
     const result = await client.handleRedirectPromise({ navigateToLoginRequestUrl: false });
-    if (!result) return null;
+    if (!result) {
+      // The tab came here without a session, of an expired one above all: it keeps no account.
+      await client.clearCache().catch(() => undefined);
+      return null;
+    }
     if (result.account) client.setActiveAccount(result.account);
     return { accessToken: result.accessToken, nextPath: recallNextPath(result.state) };
   });
