@@ -1,16 +1,17 @@
 // The conventional NIPT page: the plasma's automatic result per target, read first for
 // chromosomes 21, 18 and 13, the sex chromosomes and segmental CNVs; the plasma's fetal fractions,
 // fetal sex and resolution; each finding with a link to the chromosome view; and the bounds the
-// rule applied, marked provisional until QA sets them. All values are synthetic.
-import { screen, within } from '@testing-library/react';
+// rule applied, marked provisional until QA sets them. An analyst assesses each target beside its
+// automatic result. All values are synthetic.
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import FamilyCniptPage from '../FamilyCniptPage';
 import { boundValue } from '../cniptResult';
 import { renderFamilyRoute } from '../../../test/familyRoute';
-import type { CniptSampleResultOut } from '../../../lib/apiSchema.generated';
+import type { CniptAssessmentOut, CniptSampleResultOut } from '../../../lib/apiSchema.generated';
 
-const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
+const apiMock = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
@@ -25,6 +26,7 @@ const lowRisk = (target: string) => ({
   verdict: 'low_risk' as const,
   reasons: [],
   claimed: ['21', '18', '13'].includes(target),
+  assessment: null,
 });
 
 const sample = (overrides: Partial<CniptSampleResultOut> = {}): CniptSampleResultOut => ({
@@ -42,13 +44,13 @@ const sample = (overrides: Partial<CniptSampleResultOut> = {}): CniptSampleResul
   targets: [
     ...Array.from({ length: 22 }, (_, index) => String(index + 1)).map((target) =>
       target === '21'
-        ? { target, verdict: 'high_risk' as const, reasons: ['|z| 9.0 ≥ 3, concordant with the fetal fraction, origin FETAL_CONSTITUTIONAL'], claimed: true }
+        ? { target, verdict: 'high_risk' as const, reasons: ['|z| 9.0 ≥ 3, concordant with the fetal fraction, origin FETAL_CONSTITUTIONAL'], claimed: true, assessment: null }
         : target === '7'
-          ? { target, verdict: 'inconclusive' as const, reasons: ['|z| 2.7 is in the grey zone (2.5 to 3)'], claimed: false }
+          ? { target, verdict: 'inconclusive' as const, reasons: ['|z| 2.7 is in the grey zone (2.5 to 3)'], claimed: false, assessment: null }
           : lowRisk(target),
     ),
-    { target: 'sex_chromosomes', verdict: 'low_risk', reasons: ['ccnv calls XX (confidence 99.9%)'], claimed: true },
-    { target: 'segmental', verdict: 'low_risk', reasons: ['Segmental CNVs are assessed from 3 Mb.'], claimed: false },
+    { target: 'sex_chromosomes', verdict: 'low_risk', reasons: ['ccnv calls XX (confidence 99.9%)'], claimed: true, assessment: null },
+    { target: 'segmental', verdict: 'low_risk', reasons: ['Segmental CNVs are assessed from 3 Mb.'], claimed: false, assessment: null },
   ],
   findings: [
     {
@@ -80,7 +82,31 @@ const sample = (overrides: Partial<CniptSampleResultOut> = {}): CniptSampleResul
   ...overrides,
 });
 
-const serve = (result: CniptSampleResultOut) =>
+/** The result with chromosome 21 assessed. */
+const assessed = (assessment: Partial<CniptAssessmentOut> = {}): CniptSampleResultOut => {
+  const result = sample();
+  return {
+    ...result,
+    targets: result.targets.map((target) =>
+      target.target === '21'
+        ? {
+            ...target,
+            assessment: {
+              assessment: 'agreed',
+              note: null,
+              assessed_verdict: 'high_risk',
+              current: true,
+              updated_by: 'analyst',
+              updated_at: '2026-11-20T09:00:00Z',
+              ...assessment,
+            },
+          }
+        : target,
+    ),
+  };
+};
+
+const serve = (result: CniptSampleResultOut, family: { read_only?: boolean } = {}) =>
   apiMock.get.mockImplementation((url: string) => {
     if (url === '/families/F1') {
       return Promise.resolve({
@@ -90,6 +116,7 @@ const serve = (result: CniptSampleResultOut) =>
           members: [{ sample_id: 'CFDNA1', role: 'mother', affected: false, sex: 'female' }],
           projects: [],
           metadata: { analyses: ['conventional_nipt'] },
+          ...family,
         },
       });
     }
@@ -133,7 +160,7 @@ describe('FamilyCniptPage', () => {
     expect(within(rows[5]).getByText('Inconclusive')).toBeInTheDocument();
     // The other autosomes, folded.
     expect(
-      within(result).getByText(/Every other autosome \(18 low risk, 1 listed above; outside the validated claim\)/),
+      within(result).getByText('Every other autosome (18, each low risk; outside the validated claim)'),
     ).toBeInTheDocument();
   });
 
@@ -172,7 +199,7 @@ describe('FamilyCniptPage', () => {
       sample({
         status: 'no_result',
         no_result_reasons: ['the fetal fraction (3.0%) is below 4.0%'],
-        targets: [{ target: '21', verdict: 'no_result', reasons: ['the fetal fraction (3.0%) is below 4.0%'], claimed: true }],
+        targets: [{ target: '21', verdict: 'no_result', reasons: ['the fetal fraction (3.0%) is below 4.0%'], claimed: true, assessment: null }],
         findings: [],
       }),
     );
@@ -183,6 +210,96 @@ describe('FamilyCniptPage', () => {
     expect(within(status).getByText('No result')).toBeInTheDocument();
     expect(within(status).getByText('the fetal fraction (3.0%) is below 4.0%')).toBeInTheDocument();
     expect(screen.getByText('No segment reaches the grey zone, and ccnv called none.')).toBeInTheDocument();
+  });
+
+  /** The row of chromosome 21 in the result's table. */
+  const chromosome21 = async () =>
+    (await screen.findByRole('rowheader', { name: 'Chromosome 21 (T21)' })).closest('tr') as HTMLElement;
+
+  it('saves an analyst’s assessment beside the result, with the reason when it does not agree', async () => {
+    serve(sample());
+    apiMock.put.mockResolvedValue({
+      data: { family_id: 'F1', samples: [assessed({ assessment: 'technical_artifact', note: 'One noisy bin.' })] },
+    });
+    renderPage();
+
+    const row = await chromosome21();
+    expect(within(row).getByText('none')).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Assess' }));
+    const dialog = screen.getByRole('dialog', { name: 'Chromosome 21 (T21) · CFDNA1' });
+    const save = within(dialog).getByRole('button', { name: 'Save assessment' });
+    expect(save).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Agreed with the result/ }));
+    expect(save).toBeEnabled();
+    // One that does not agree says why.
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Technical artefact/ }));
+    expect(save).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Note' }), { target: { value: ' One noisy bin. ' } });
+    fireEvent.click(save);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(apiMock.put).toHaveBeenCalledWith(
+      '/families/F1/cnipt/assessment',
+      {
+        sample_id: 'CFDNA1',
+        target: '21',
+        assessment: 'technical_artifact',
+        note: 'One noisy bin.',
+        expected_updated_at: null,
+      },
+      { params: {} },
+    );
+    expect(await chromosome21()).toHaveTextContent(
+      'Technical artefact: One noisy bin. (analyst, 2026-11-20 09:00 UTC) Change',
+    );
+  });
+
+  it('says that an assessment was made of an earlier result, and removes it', async () => {
+    serve(assessed({ current: false, assessed_verdict: 'inconclusive' }));
+    apiMock.put.mockResolvedValue({ data: { family_id: 'F1', samples: [sample()] } });
+    renderPage();
+
+    const row = await chromosome21();
+    expect(row).toHaveTextContent('made of an earlier result: inconclusive');
+    fireEvent.click(within(row).getByRole('button', { name: 'Change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the assessment' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(apiMock.put).toHaveBeenLastCalledWith(
+      '/families/F1/cnipt/assessment',
+      expect.objectContaining({ assessment: null, note: null, expected_updated_at: '2026-11-20T09:00:00Z' }),
+      { params: {} },
+    );
+    expect(within(await chromosome21()).getByText('none')).toBeInTheDocument();
+  });
+
+  it('shows the assessment someone else saved meanwhile, beside the refusal', async () => {
+    serve(sample());
+    renderPage();
+    fireEvent.click(within(await chromosome21()).getByRole('button', { name: 'Assess' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Agreed with the result/ }));
+    serve(assessed({ assessment: 'repeat_needed', note: 'Low yield.', updated_by: 'colleague' }));
+    apiMock.put.mockRejectedValue({
+      response: {
+        status: 409,
+        data: { detail: { code: 'review_conflict', message: 'This review was changed by colleague after you opened it.' } },
+      },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save assessment' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('changed by colleague');
+    await waitFor(() => expect(within(dialog).getByRole('radio', { name: /Repeat or new sample needed/ })).toBeChecked());
+    expect(within(dialog).getByRole('textbox', { name: 'Note' })).toHaveValue('Low yield.');
+  });
+
+  it('shows a reader the assessments without the control', async () => {
+    serve(assessed(), { read_only: true });
+    renderPage();
+
+    const row = await chromosome21();
+    expect(row).toHaveTextContent('Agreed with the result (analyst, 2026-11-20 09:00 UTC)');
+    expect(screen.queryByRole('button', { name: /Assess|Change/ })).not.toBeInTheDocument();
   });
 });
 

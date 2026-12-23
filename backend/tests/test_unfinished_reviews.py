@@ -1,6 +1,7 @@
 """The findings a sign-out lists because their review is not finished (REQ-TRACE-016): an
-abnormal repeat or Paraphase call and a locked NIPT candidate nobody reviewed, a review still
-tagged Review or sent for validation, and a reported finding whose validation failed."""
+abnormal repeat or Paraphase call and a locked NIPT candidate nobody reviewed, a conventional
+NIPT's target nobody assessed, a review still tagged Review or sent for validation, and a reported
+finding whose validation failed."""
 
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from backend.tests._finding_calls import (
     repeat_section,
     sections_with,
 )
-from backend.tests._signed_record_fixture import json_of, nipt_section
+from backend.tests._signed_record_fixture import cnipt_section, json_of, nipt_section
 
 _HTT = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])
 
@@ -256,3 +257,54 @@ def test_the_message_counts_the_findings_by_reason() -> None:
         "1 sent for validation without an outcome, 1 on the report although the validation did not confirm it. "
         "Finish them, or acknowledge with a reason to sign out anyway."
     )
+
+
+def _plasma(status: str = "result", **targets: tuple[str, bool | None]) -> dict[str, Any]:
+    """A maternal plasma's result: each target's verdict, and whether its assessment was made of
+    that result (None: no assessment)."""
+    (sample,) = cnipt_section()["samples"]
+    assessment = sample["targets"][0]["assessment"]
+    return {
+        **sample,
+        "status": status,
+        "targets": [
+            {
+                "target": name.removeprefix("chr"),
+                "verdict": verdict,
+                "reasons": [],
+                "claimed": True,
+                "assessment": None if current is None else {**assessment, "current": current},
+            }
+            for name, (verdict, current) in targets.items()
+        ],
+    }
+
+
+def test_each_conventional_nipt_target_that_is_not_low_risk_asks_for_an_assessment() -> None:
+    plasma = _plasma(
+        chr21=("high_risk", None),
+        chr18=("high_risk", True),
+        chr13=("inconclusive", False),
+        chr2=("no_result", None),
+        chr1=("low_risk", None),
+        # Below the limit of detection: there is no result to assess.
+        segmental=("not_assessed", None),
+    )
+    listed = _listed(sections_with(cnipt=cnipt_section(samples=[plasma])))
+    assert _reasons(listed) == {
+        ("cnipt_target", "13"): ["result_changed"],
+        ("cnipt_target", "2"): ["no_review"],
+        ("cnipt_target", "21"): ["no_review"],
+    }
+    assert listed[-1]["samples"] == [{"sample": "PLASMA2", "status": "high_risk", "near_boundary": False}]
+    assert unfinished_reviews_message(
+        unfinished_reviews(
+            SignoutReviews(small=[], structural=[], findings={}),
+            sections_with(cnipt=cnipt_section(samples=[plasma])),
+        )
+    ).startswith("The review of 3 finding(s) is not finished: 2 without a review, 1 assessed on another result.")
+
+
+def test_a_plasma_without_any_result_is_a_quality_concern_and_no_list_of_targets() -> None:
+    plasma = _plasma(status="no_result", chr21=("no_result", None), chr18=("no_result", None))
+    assert _listed(sections_with(cnipt=cnipt_section(samples=[plasma]))) == []

@@ -1465,13 +1465,26 @@ describe('FamilyReportPage', () => {
           read_metrics: {},
           warnings: ['ccnv warns of a low fetal fraction'],
           targets: [
-            { target: '1', verdict: 'low_risk', reasons: [], claimed: false },
-            { target: '8', verdict: 'inconclusive', reasons: ['its origin is MATERNAL_MOSAIC'], claimed: false },
-            { target: '13', verdict: 'low_risk', reasons: [], claimed: true },
-            { target: '18', verdict: 'low_risk', reasons: [], claimed: true },
-            { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true },
-            { target: 'sex_chromosomes', verdict: 'low_risk', reasons: [], claimed: true },
-            { target: 'segmental', verdict: 'low_risk', reasons: [], claimed: false },
+            { target: '1', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
+            {
+              target: '8',
+              verdict: 'inconclusive',
+              reasons: ['its origin is MATERNAL_MOSAIC'],
+              claimed: false,
+              assessment: {
+                assessment: 'agreed',
+                note: null,
+                assessed_verdict: 'inconclusive',
+                current: true,
+                updated_by: 'analyst',
+                updated_at: '2026-11-20T13:00:00Z',
+              },
+            },
+            { target: '13', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
+            { target: '18', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
+            { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true, assessment: null },
+            { target: 'sex_chromosomes', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
+            { target: 'segmental', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
           ],
           findings: [],
           bounds: [
@@ -1505,12 +1518,13 @@ describe('FamilyReportPage', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Chromosome 21 (T21): High risk — |z| 9.0 at or above 3',
+      'Chromosome 21 (T21): High risk — |z| 9.0 at or above 3Assessment: none',
       'Chromosome 18 (T18): Low risk',
       'Chromosome 13 (T13): Low risk',
       'Sex chromosomes: Low risk',
       'Segmental CNVs (outside the validated claim): Low risk',
-      'Chromosome 8 (outside the validated claim): Inconclusive — its origin is MATERNAL_MOSAIC',
+      'Chromosome 8 (outside the validated claim): Inconclusive — its origin is MATERNAL_MOSAIC' +
+        'Assessment: Agreed with the result (analyst, 2026-11-20 13:00 UTC)',
       'The other autosome (outside the validated claim): Low risk',
     ]);
     expect(block).toHaveTextContent('Maternal plasma CFDNA1 · fetal fraction 10.0% · fetal sex F');
@@ -2678,13 +2692,13 @@ describe('FamilyReportPage', () => {
           read_metrics: {},
           warnings: ['ccnv warns of a low fetal fraction'],
           targets: [
-            { target: '1', verdict: 'low_risk', reasons: [], claimed: false },
-            { target: '2', verdict: 'low_risk', reasons: [], claimed: false },
-            { target: '13', verdict: 'low_risk', reasons: [], claimed: true },
-            { target: '18', verdict: 'low_risk', reasons: [], claimed: true },
-            { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true },
-            { target: 'sex_chromosomes', verdict: 'low_risk', reasons: [], claimed: true },
-            { target: 'segmental', verdict: 'low_risk', reasons: [], claimed: false },
+            { target: '1', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
+            { target: '2', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
+            { target: '13', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
+            { target: '18', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
+            { target: '21', verdict: 'high_risk', reasons: ['|z| 9.0 at or above 3'], claimed: true, assessment: null },
+            { target: 'sex_chromosomes', verdict: 'low_risk', reasons: [], claimed: true, assessment: null },
+            { target: 'segmental', verdict: 'low_risk', reasons: [], claimed: false, assessment: null },
           ],
           findings: [
             {
@@ -2720,7 +2734,7 @@ describe('FamilyReportPage', () => {
           .getAllByRole('listitem')
           .map((item) => item.textContent),
       ).toEqual([
-        'Chromosome 21 (T21): High risk — |z| 9.0 at or above 3',
+        'Chromosome 21 (T21): High risk — |z| 9.0 at or above 3Assessment: none',
         'Chromosome 18 (T18): Low risk',
         'Chromosome 13 (T13): Low risk',
         'Sex chromosomes: Low risk',

@@ -134,7 +134,9 @@ stops for eight things:
      call reading *Pathogenic*, *Premutation*, *Review* or *Not assessed*, a count *Near a boundary*, or
      a Paraphase call reading *Pathogenic*, *Carrier* or *Review*;
    - a NIPT diagnostic candidate nobody assessed (of the mother's alleles, only those ClinVar calls
-     pathogenic).
+     pathogenic);
+   - a conventional NIPT's target that is high risk, inconclusive or without a result, not assessed
+     yet or assessed on an earlier result.
 
    A grey-zone repeat call alone does not stop sign-out, nor does a **Review** or **Send for
    validation** tag on a finding you excluded.

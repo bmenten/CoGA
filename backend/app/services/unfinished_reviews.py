@@ -6,10 +6,16 @@ A finding is listed for one or more of these reasons:
 * ``no_review``: a repeat locus or Paraphase region with an abnormal call, or a locked
   diagnostic candidate of a monogenic NIPT, that nobody reviewed: no classification, tag or
   note. Of the mother's own alleles, listed as candidates whatever the probability that the
-  fetus inherited them, only those ClinVar calls pathogenic count here;
+  fetus inherited them, only those ClinVar calls pathogenic count here. Also a conventional NIPT's
+  target that is not low risk and that nobody assessed: high risk, inconclusive, or without a
+  result in a plasma that has one (a plasma without any result gates the sign-out as a quality
+  concern: ``signed_record_cnipt.cnipt_signout_concerns``). Segmental CNVs below the limit of
+  detection (``not_assessed``) hold no result to assess;
 * ``unreadable``: the repeat or Paraphase calls could not be read, so what they hold is not
   known (NIPT results that could not be read gate the sign-out as a quality concern:
   ``signed_record_nipt.nipt_signout_concerns``);
+* ``result_changed``: a conventional NIPT's target whose assessment was made of another result
+  than it has now;
 * ``to_review``: its review still holds the tag *Review*;
 * ``awaiting_validation``: its review holds *Send for validation* and no outcome of it;
 * ``validation_not_confirmed``: it is on the report, and its validation did not confirm it.
@@ -35,7 +41,7 @@ from ..schemas.signed_record_findings import (
     UnfinishedKind,
     UnfinishedReason,
 )
-from ..schemas.signed_record_nipt import SnapshotNipt
+from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .finding_review_pg import has_review_content
 from .signed_record_findings import PARAPHASE_FINDINGS, REPEAT_FINDINGS
 from .signed_record_sections import RecordSections
@@ -48,6 +54,9 @@ from .small_variant_review_repository import _review_document_has_any_content
 ABNORMAL_REPEAT_STATUSES = frozenset({"pathogenic", "premutation", "review", "not_assessed"})
 ABNORMAL_PARAPHASE_STATUSES = frozenset({"pathogenic", "carrier", "review"})
 
+# The verdicts of a conventional NIPT's target that ask for an analyst's assessment.
+ASSESSED_CNIPT_VERDICTS = frozenset({"high_risk", "inconclusive", "no_result"})
+
 # The outcomes that close *Send for validation*.
 _VALIDATION_OUTCOMES = frozenset({"validated", "validation_not_confirmed"})
 
@@ -55,6 +64,7 @@ _VALIDATION_OUTCOMES = frozenset({"validated", "validation_not_confirmed"})
 _REASON_WORDS: dict[UnfinishedReason, str] = {
     "no_review": "without a review",
     "unreadable": "whose calls could not be read",
+    "result_changed": "assessed on another result",
     "to_review": "still tagged Review",
     "awaiting_validation": "sent for validation without an outcome",
     "validation_not_confirmed": "on the report although the validation did not confirm it",
@@ -142,6 +152,25 @@ def _unassessed_candidates(section: SnapshotNipt, reviewed: set[str]) -> Iterato
             yield _finding("nipt_candidate", variant_id, ["no_review"], gene=", ".join(candidate.genes) or None)
 
 
+def _unassessed_targets(section: SnapshotCnipt) -> Iterator[SnapshotUnreviewedFinding]:
+    """The targets of a conventional NIPT whose result asks for an assessment they do not hold, or
+    hold of another result."""
+    for sample in section.samples:
+        if sample.status == "no_result":
+            continue
+        for target in sample.targets:
+            if target.verdict not in ASSESSED_CNIPT_VERDICTS or (target.assessment and target.assessment.current):
+                continue
+            yield _finding(
+                "cnipt_target",
+                target.target,
+                ["result_changed" if target.assessment else "no_review"],
+                samples=[
+                    SnapshotUnreviewedSample(sample=sample.sample_id, status=target.verdict, near_boundary=False)
+                ],
+            )
+
+
 def _tags(row: Mapping[str, Any]) -> Iterable[str]:
     return row["tags"] or []
 
@@ -174,6 +203,8 @@ def _all_unfinished(reviews: SignoutReviews, sections: RecordSections) -> Iterat
     if isinstance(sections.nipt, SnapshotNipt):
         reviewed = {row["variant_id"] for row in reviews.small if _review_document_has_any_content(row)}
         yield from _unassessed_candidates(sections.nipt, reviewed)
+    if isinstance(sections.cnipt, SnapshotCnipt):
+        yield from _unassessed_targets(sections.cnipt)
 
 
 def unfinished_reviews(reviews: SignoutReviews, sections: RecordSections) -> list[SnapshotUnreviewedFinding]:

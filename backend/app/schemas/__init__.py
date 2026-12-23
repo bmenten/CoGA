@@ -4,7 +4,10 @@ Import from ``backend.app.schemas``; the submodules are an implementation detail
 """
 
 from .cnipt import (
+    CniptAssessmentOut,
+    CniptAssessmentUpdate,
     CniptSampleResultOut,
+    CniptTargetOut,
     FamilyCniptOut,
 )
 from .admin import (
@@ -490,7 +493,10 @@ from .tracks import (
 )
 
 __all__ = [
+    "CniptAssessmentOut",
+    "CniptAssessmentUpdate",
     "CniptSampleResultOut",
+    "CniptTargetOut",
     "FamilyCniptOut",
     "SampleInventoryOut",
     "FamilyInventoryDetailOut",

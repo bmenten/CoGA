@@ -424,7 +424,22 @@ _CNIPT_SAMPLE = {
     },
     "read_metrics": {"reads": 21000000.0, "duplicates": 0.08},
     "warnings": [],
-    "targets": [{"target": "T21", "verdict": "low_risk", "reasons": [], "claimed": True}],
+    "targets": [
+        {
+            "target": "21",
+            "verdict": "inconclusive",
+            "reasons": ["the implied fetal fraction is discordant"],
+            "claimed": True,
+            "assessment": {
+                "assessment": "maternal_or_mosaic",
+                "note": "The mother carries the gain.",
+                "assessed_verdict": "inconclusive",
+                "current": True,
+                "updated_by": "analyst",
+                "updated_at": "2026-11-20T13:00:00Z",
+            },
+        }
+    ],
     "findings": [],
     "bounds": [{"key": "ff_min", "label": "Fetal fraction", "unit": "%", "warn_value": 4.0, "error_value": 2.0, "provisional": True}],
     "rule": {"threshold_profile": "default", "whole_chromosome_share": 0.8, "maternal_or_mosaic_origins": ["maternal"]},

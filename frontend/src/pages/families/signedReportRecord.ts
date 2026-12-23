@@ -16,6 +16,7 @@ import {
 } from '../../components/ImportIncompleteBanner';
 import type { QcStatus } from '../../lib/apiTypes';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
+import { cniptTargetLabel } from './cniptResult';
 import type {
   PgtAnalysisOut,
   ReportSignoutCheckOut,
@@ -108,12 +109,14 @@ export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
   repeat: 'repeat locus',
   paraphase: 'Paraphase region',
   nipt_candidate: 'NIPT diagnostic candidate',
+  cnipt_target: 'conventional NIPT target',
 };
 
 /** Why the review of a finding is not finished (`unfinished_reviews.py`), in the words of its line. */
 const UNFINISHED_WORDS: Record<SnapshotUnreviewedFinding['reasons'][number], string> = {
   no_review: 'not reviewed',
   unreadable: 'the calls could not be read',
+  result_changed: 'its assessment was made of an earlier result',
   to_review: 'still tagged Review',
   awaiting_validation: 'sent for validation, without an outcome',
   validation_not_confirmed: 'on the report, although its validation did not confirm it',
@@ -124,6 +127,14 @@ export const FINDING_DRIFT_WORDS: Record<string, string> = {
   not_found: 'the family holds no call there any more',
   no_snapshot: 'the review froze no calls',
   unverifiable: 'the calls could not be read',
+};
+
+/** What a finding is known by: a repeat locus or a Paraphase region by its gene, a conventional
+ * NIPT's target by its label, a variant by its ID beside the gene. */
+const unreviewedName = ({ kind, gene }: SnapshotUnreviewedFinding, key: string): string => {
+  if (kind === 'cnipt_target') return cniptTargetLabel(key);
+  if (kind === 'repeat' || kind === 'paraphase') return gene || key;
+  return [gene, key].filter(Boolean).join(' ');
 };
 
 /**
@@ -141,10 +152,7 @@ export const describeUnreviewedFinding = (finding: SnapshotUnreviewedFinding): s
         }`,
     )
     .join(', ');
-  // A repeat locus or a Paraphase region is known by its gene; a variant by its ID, beside the gene.
-  const variant = finding.kind !== 'repeat' && finding.kind !== 'paraphase';
-  const name = variant ? [finding.gene, finding.key].filter(Boolean).join(' ') : finding.gene || finding.key;
-  return `${name} (${noun}): ${[calls, ...finding.reasons.map((reason) => UNFINISHED_WORDS[reason])].filter(Boolean).join('; ')}`;
+  return `${unreviewedName(finding, finding.key)} (${noun}): ${[calls, ...finding.reasons.map((reason) => UNFINISHED_WORDS[reason])].filter(Boolean).join('; ')}`;
 };
 
 /** A member's call at a reviewed finding as the review froze it, with CoGA's status. */

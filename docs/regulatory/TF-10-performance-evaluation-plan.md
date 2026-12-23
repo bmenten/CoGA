@@ -412,7 +412,8 @@ pull request updates this list only when it adds clinical behaviour that no area
     sex chromosomes from ccnv's sex-chromosome call; QA's bounds in the profile
     `nipt_conventional`, a provisional bound named on the result; the warnings of a low fetal
     fraction, ccnv's own and a twin pregnancy; each target marked whether the intended purpose
-    claims it, the others shown *outside the validated claim*; the ccnv tracks drawn with the
+    claims it, the others shown *outside the validated claim*; the analyst's assessment beside the
+    result, asked for at sign-out of each target that is not low risk; the ccnv tracks drawn with the
     lines where a fetal trisomy and monosomy lie at the fetal fraction.
   - The Sample QC read from sites across every autosome, so sibling embryos read as siblings,
     and its sex check from chrX outside the pseudo-autosomal regions; each pair compared with

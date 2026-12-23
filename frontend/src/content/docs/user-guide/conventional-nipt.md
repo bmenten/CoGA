@@ -35,6 +35,11 @@ analysis cannot tell which (not so for a monozygotic twin).
   autosome is under *Every other autosome*. The segmental CNVs and every autosome other than 21, 18
   and 13 are marked **outside the validated claim**, here, on the report page and in the signed
   version: screen them as findings outside the claim.
+- **Assessment**, in the same table, is what you make of a target's result. Click **Assess** and choose
+  *Agreed with the result*, *Maternal or mosaic signal*, *Technical artefact* or *Repeat or new sample
+  needed*; each but the first needs a note. It never changes the automatic result. Assess every target
+  that is high risk, inconclusive or without a result: the sign-out asks for these. An assessment
+  made of an earlier result says so, and is asked for again.
 - **Maternal plasma** gives the fetal fraction the result uses (ccnv's effective one) and every other
   estimate, the fetal sex and the sex-chromosome call, the resolution (from which size segmental CNVs are
   assessed at this fetal fraction), and ccnv's warnings.
@@ -52,8 +57,9 @@ mark where a fetal trisomy and monosomy lie at the fetal fraction.
 ### Signing out
 
 Sign the family out from its **Report** page, which shows the result above the reported findings. The
-signed version keeps the result as the cNIPT page showed it, with the bounds and the files it was read
-from. A plasma without a result, a result on provisional bounds, or a result that could not be read
+signed version keeps the result and your assessments as the cNIPT page showed them, with the bounds and
+the files it was read from. A target without the assessment it needs asks for an acknowledgement with a
+reason (*Unfinished reviews*). A plasma without a result, a result on provisional bounds, or a result that could not be read
 at sign-out asks for an acknowledgement with a reason. When the family also holds another analysis (the monogenic NIPT of the pregnancy, or another
 pregnancy's NIPT), each is signed out on its own: the **Report** page signs out the conventional NIPT
 (of several pregnancies, the one you pick under *Analysis to sign out*; the button names it, **Sign out

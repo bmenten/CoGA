@@ -13,15 +13,14 @@ import {
   CNIPT_VERDICT_CHIP,
   CNIPT_VERDICT_LABEL,
   cniptTargetLabel,
+  describeCniptAssessment,
   orderCniptTargets,
   OUTSIDE_CLAIM,
   percent,
 } from './cniptResult';
 
 const PlasmaSummary: React.FC<{ sample: CniptSampleResultOut }> = ({ sample }) => {
-  const { headline, others } = orderCniptTargets(sample.targets);
-  const flagged = others.filter((target) => target.verdict !== 'low_risk');
-  const lowRisk = others.length - flagged.length;
+  const { listed, lowRisk } = orderCniptTargets(sample.targets);
   const provisional = sample.bounds.filter((bound) => bound.provisional);
   return (
     <div className="report-section">
@@ -42,17 +41,21 @@ const PlasmaSummary: React.FC<{ sample: CniptSampleResultOut }> = ({ sample }) =
         </ul>
       ) : null}
       <ul className="report-signed-list" aria-label={`Result of ${sample.sample_id}`}>
-        {[...headline, ...flagged].map((target) => (
-          <li key={target.target}>
-            {cniptTargetLabel(target.target)}
-            {target.claimed ? '' : ` (${OUTSIDE_CLAIM})`}:{' '}
-            <span className={CNIPT_VERDICT_CHIP[target.verdict]}>{CNIPT_VERDICT_LABEL[target.verdict]}</span>
-            {target.reasons.length ? ` — ${target.reasons.join('; ')}` : ''}
-          </li>
-        ))}
-        {lowRisk ? (
+        {listed.map((target) => {
+          const assessment = describeCniptAssessment(sample, target);
+          return (
+            <li key={target.target}>
+              {cniptTargetLabel(target.target)}
+              {target.claimed ? '' : ` (${OUTSIDE_CLAIM})`}:{' '}
+              <span className={CNIPT_VERDICT_CHIP[target.verdict]}>{CNIPT_VERDICT_LABEL[target.verdict]}</span>
+              {target.reasons.length ? ` — ${target.reasons.join('; ')}` : ''}
+              {assessment ? <div>Assessment: {assessment}</div> : null}
+            </li>
+          );
+        })}
+        {lowRisk.length ? (
           <li>
-            {lowRisk === 1 ? 'The other autosome' : `The ${lowRisk} other autosomes`} ({OUTSIDE_CLAIM}):{' '}
+            {lowRisk.length === 1 ? 'The other autosome' : `The ${lowRisk.length} other autosomes`} ({OUTSIDE_CLAIM}):{' '}
             <span className={CNIPT_VERDICT_CHIP.low_risk}>{CNIPT_VERDICT_LABEL.low_risk}</span>
           </li>
         ) : null}

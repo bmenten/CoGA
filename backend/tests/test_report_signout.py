@@ -4455,7 +4455,13 @@ def _cnipt_section(*, status: str = "result", provisional: bool = False) -> dict
         "status": status,
         "no_result_reasons": ["the fetal fraction (3.1%) is below 4.0%"] if status == "no_result" else [],
         "targets": [
-            {"target": "21", "verdict": "no_result" if status == "no_result" else "low_risk", "reasons": [], "claimed": True}
+            {
+                "target": "21",
+                "verdict": "no_result" if status == "no_result" else "low_risk",
+                "reasons": [],
+                "claimed": True,
+                "assessment": None,
+            }
         ],
         "findings": [],
         "bounds": [

@@ -105,6 +105,19 @@ def _install(monkeypatch: pytest.MonkeyPatch, *, configured: dict, segments: lis
     async def thresholds(_session: Any, _profile_key: str) -> dict:
         return configured
 
+    async def assessments(_session: Any, _family_uuid: str) -> dict[tuple[str, str], dict[str, Any]]:
+        return {
+            ("uuid-1", "21"): {
+                "assessment": "technical_artifact",
+                "note": "One noisy bin.",
+                "assessed_verdict": "inconclusive",
+                "assessed_reasons": [],
+                "updated_by": "analyst",
+                "updated_at": _LOADED,
+            }
+        }
+
+    monkeypatch.setattr(cnipt_service, "cnipt_assessment_rows", assessments)
     monkeypatch.setattr(cnipt_service, "fetch_interval_track_rows", rows)
     monkeypatch.setattr(cnipt_service, "resolve_profile_thresholds", thresholds)
 
@@ -130,7 +143,17 @@ async def test_the_section_freezes_the_page_result_with_its_inputs(monkeypatch: 
     inputs = sample.pop("inputs")
     assert sample == page
     assert (sample["sample_id"], sample["status"], sample["qc_file"]) == ("CFDNA1", "result", "CFDNA1_qc.json")
-    assert {target["target"]: target["verdict"] for target in sample["targets"]}["21"] == "high_risk"
+    targets = {target["target"]: target for target in sample["targets"]}
+    assert (targets["21"]["verdict"], targets["1"]["assessment"]) == ("high_risk", None)
+    # The analyst's assessment is frozen with its target, and that it was made of another result.
+    assert targets["21"]["assessment"] == {
+        "assessment": "technical_artifact",
+        "note": "One noisy bin.",
+        "assessed_verdict": "inconclusive",
+        "current": False,
+        "updated_by": "analyst",
+        "updated_at": "2026-11-19T09:30:00Z",
+    }
     assert inputs == {
         "qc_digest": canonical_hash(stored["ccnv"]["qc"]),
         "segments": 2,

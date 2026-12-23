@@ -1,17 +1,21 @@
 """The conventional NIPT's result for a family (``cnipt_service``), with its datastores faked:
 each maternal plasma's stored ccnv QC and segments judged by the rule with the profile's bounds,
-each bound labelled from the QC-threshold catalogue; a family without ccnv output answers 404.
+each bound labelled from the QC-threshold catalogue; a family without ccnv output answers 404. An
+analyst's assessment stands beside its target, and says when it was made of another result.
 All values are synthetic (``_ccnv_output.py``)."""
 
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 import pytest
 
+from backend.app.schemas import CniptAssessmentUpdate
 from backend.app.services import cnipt_service
 from backend.app.services.analysis_scope import AnalysisNotNamed
 from backend.app.services.family_package_records import suffixed_source
@@ -40,6 +44,7 @@ def _install(
     configured: dict,
     family_metadata: dict[str, Any] = _ONE_PREGNANCY,
     more_rows: list[dict[str, Any]] = (),  # type: ignore[assignment]
+    assessments: dict[tuple[str, str], dict[str, Any]] | None = None,
 ) -> list[dict]:
     asked: list[dict] = []
 
@@ -67,6 +72,11 @@ def _install(
         assert profile_key == "nipt_conventional"
         return configured
 
+    async def assessed(_session: Any, family_uuid: str) -> dict[tuple[str, str], dict[str, Any]]:
+        assert family_uuid == "family-uuid"
+        return assessments or {}
+
+    monkeypatch.setattr(cnipt_service, "cnipt_assessment_rows", assessed)
     monkeypatch.setattr(cnipt_service, "build_family_metadata_context", context)
     monkeypatch.setattr(cnipt_service, "fetch_interval_track_rows", rows)
     monkeypatch.setattr(cnipt_service, "resolve_profile_thresholds", thresholds)
@@ -154,3 +164,95 @@ async def test_each_pregnancy_reads_its_own_plasma_and_a_twin_pregnancy_says_so(
     first = await cnipt_service.get_family_cnipt_result(None, family_id="CNIPT1", user=None, analysis=CNIPT)  # type: ignore[arg-type]
     assert [sample.sample_id for sample in first.samples] == ["CFDNA1"]
     assert first.multiple_pregnancy_note is None
+
+
+_SAVED_AT = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
+
+
+def _assessment(**fields: Any) -> dict[str, Any]:
+    """A stored assessment of chromosome 21, made of the result ``_install`` gives it."""
+    return {
+        "assessment": "agreed",
+        "note": None,
+        "assessed_verdict": "high_risk",
+        "assessed_reasons": [],
+        "updated_by": "analyst",
+        "updated_at": _SAVED_AT,
+        **fields,
+    }
+
+
+@pytest.mark.asyncio
+async def test_an_assessment_stands_beside_its_target_and_says_when_the_result_became_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stored = {"ccnv": {"qc": qc_payload("CFDNA1"), "qc_file": "CFDNA1_qc.json"}}
+
+    async def chromosome_21(assessments: dict[tuple[str, str], dict[str, Any]]) -> Any:
+        _install(monkeypatch, sample_metadata=stored, configured={}, assessments=assessments)
+        result = await cnipt_service.get_family_cnipt_result(None, family_id="CNIPT1", user=None)  # type: ignore[arg-type]
+        targets = {target.target: target for target in result.samples[0].targets}
+        assert targets["1"].assessment is None
+        return targets["21"]
+
+    # Another sample's assessment of the same target is not this plasma's.
+    target = await chromosome_21({("uuid-2", "21"): _assessment()})
+    assert (target.verdict, target.assessment) == ("high_risk", None)
+
+    made = await chromosome_21({("uuid-1", "21"): _assessment(assessed_reasons=target.reasons)})
+    assert made.assessment.model_dump() == {
+        "assessment": "agreed",
+        "note": None,
+        "assessed_verdict": "high_risk",
+        "current": True,
+        "updated_by": "analyst",
+        "updated_at": _SAVED_AT,
+    }
+    # Made of another verdict, or of the same one for other reasons.
+    for earlier in ({"assessed_verdict": "inconclusive", "assessed_reasons": target.reasons}, {"assessed_reasons": ["z 3.1"]}):
+        stale = await chromosome_21({("uuid-1", "21"): _assessment(**earlier)})
+        assert stale.verdict == "high_risk" and stale.assessment.current is False
+
+
+@pytest.mark.parametrize(
+    ("payload", "refused"),
+    [
+        ({"assessment": "agreed"}, False),
+        ({"assessment": "technical_artifact", "note": "One noisy bin."}, False),
+        ({"assessment": None}, False),
+        # An assessment that does not agree with the result says why.
+        ({"assessment": "technical_artifact"}, True),
+        ({"assessment": "maternal_or_mosaic", "note": "  "}, True),
+        ({"assessment": None, "note": "Why?"}, True),
+        ({"assessment": "false_positive", "note": "x"}, True),
+    ],
+)
+def test_which_assessments_are_accepted(payload: dict[str, Any], refused: bool) -> None:
+    body = {"sample_id": "CFDNA1", "target": "21", "expected_updated_at": None, **payload}
+    if refused:
+        with pytest.raises(ValidationError):
+            CniptAssessmentUpdate.model_validate(body)
+    else:
+        assert CniptAssessmentUpdate.model_validate(body).assessment == payload["assessment"]
+
+
+def test_an_assessment_names_the_version_it_was_made_against() -> None:
+    with pytest.raises(ValidationError):
+        CniptAssessmentUpdate.model_validate({"sample_id": "CFDNA1", "target": "21", "assessment": "agreed"})
+
+
+@pytest.mark.asyncio
+async def test_only_a_plasma_and_target_of_the_analysis_can_be_assessed(monkeypatch: pytest.MonkeyPatch) -> None:
+    stored = {"ccnv": {"qc": qc_payload("CFDNA1"), "qc_file": "CFDNA1_qc.json"}}
+    _install(monkeypatch, sample_metadata=stored, configured={})
+    for sample_id, target in (("FETUS1", "21"), ("CFDNA1", "23")):
+        with pytest.raises(HTTPException) as unknown:
+            await cnipt_service.assess_cnipt_target(
+                None,  # type: ignore[arg-type]
+                family_id="CNIPT1",
+                payload=CniptAssessmentUpdate(
+                    sample_id=sample_id, target=target, assessment="agreed", expected_updated_at=None
+                ),
+                user=None,  # type: ignore[arg-type]
+            )
+        assert unknown.value.status_code == 404

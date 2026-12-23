@@ -510,9 +510,11 @@ Conventional NIPT screens a pregnancy for aneuploidies and copy-number changes t
 
 **The bounds.** QA sets them in the profile *Conventional NIPT* of the QC thresholds (chapter 15), each change with a reason. As long as QA has not set a bound, the rule applies a provisional value (`PROVISIONAL_BOUNDS`), and the result marks it as provisional.
 
+**The assessment.** Beside the automatic result the analyst says per target what they make of it (`PUT /api/families/{family_id}/cnipt/assessment`, table `cnipt_target_assessments`): *Agreed with the result*, *Maternal or mosaic signal*, *Technical artefact* or *Repeat or new sample needed*; each but the first needs a note. The result itself never changes. The assessment keeps the result it rests on; if that is another one now, the page says so, and the sign-out asks for it again. The sign-out expects an assessment of each target with a high risk, an inconclusive result or no result (chapter 11, gate 4). Every change goes into the clinical audit trail, and a save on an outdated version is refused (`409`).
+
 The clinical explanation is in the app (*Docs → Conventional NIPT (cell-free DNA)*, `frontend/src/content/docs/conventional-nipt.md`), the design in `docs/conventional-nipt.md`.
 
-**Where in the code:** `backend/app/services/cnipt_result.py` (the rule), `cnipt_service.py` (link with the data), `ccnv_output.py` (ccnv's output), `routers/families_cnipt.py`; the page `FamilyCniptPage.tsx` with `cniptResult.ts`.
+**Where in the code:** `backend/app/services/cnipt_result.py` (the rule), `cnipt_service.py` (link with the data), `cnipt_assessment_pg.py` (the assessments), `ccnv_output.py` (ccnv's output), `routers/families_cnipt.py`; the page `FamilyCniptPage.tsx` with `cniptResult.ts` and `useCniptAssessments.tsx`.
 
 ### PGT: haplotype segregation
 

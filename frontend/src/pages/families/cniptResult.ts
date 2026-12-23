@@ -3,8 +3,9 @@
  * backend `cnipt_result.py`): its labels, tones and the order its targets are read in.
  */
 
-import type { CniptTargetOut } from '../../lib/apiSchema.generated';
+import type { CniptAssessmentOut, CniptSampleResultOut, CniptTargetOut } from '../../lib/apiSchema.generated';
 import { holdsAnalysis } from '../../lib/familyAnalyses';
+import { formatUtcMinute } from '../../lib/format';
 
 /** The analysis type of a conventional NIPT, among a family's analysis types (`familyAnalysisTypes`). */
 export const CONVENTIONAL_NIPT_ANALYSIS_TYPE = 'conventional_nipt';
@@ -36,6 +37,36 @@ export const CNIPT_VERDICT_CHIP: Record<CniptVerdict, string> = {
   not_assessed: 'table-chip table-chip--neutral',
 };
 
+export type CniptAssessment = CniptAssessmentOut['assessment'];
+
+/** What an analyst can say of a target's automatic result, in the order the dialog offers it. */
+export const CNIPT_ASSESSMENT_LABEL: Record<CniptAssessment, string> = {
+  agreed: 'Agreed with the result',
+  maternal_or_mosaic: 'Maternal or mosaic signal',
+  technical_artifact: 'Technical artefact',
+  repeat_needed: 'Repeat or new sample needed',
+};
+
+/** The verdicts the sign-out asks an assessment of (backend `unfinished_reviews.ASSESSED_CNIPT_VERDICTS`). */
+const ASSESSED_VERDICTS: readonly CniptVerdict[] = ['high_risk', 'inconclusive', 'no_result'];
+
+/**
+ * The analyst's assessment of a target in one line, with its note, its author and whether the
+ * target's result has become another one since; "none" for a target that asks for one, null for
+ * any other. A plasma without any result asks for none: it holds the sign-out as a whole.
+ */
+export const describeCniptAssessment = (
+  sample: Pick<CniptSampleResultOut, 'status'>,
+  { verdict, assessment }: CniptTargetOut,
+): string | null => {
+  if (!assessment) return sample.status === 'result' && ASSESSED_VERDICTS.includes(verdict) ? 'none' : null;
+  const made = [
+    `${assessment.updated_by}, ${formatUtcMinute(assessment.updated_at)}`,
+    assessment.current ? null : `made of an earlier result: ${CNIPT_VERDICT_LABEL[assessment.assessed_verdict].toLowerCase()}`,
+  ].filter(Boolean);
+  return `${CNIPT_ASSESSMENT_LABEL[assessment.assessment]}${assessment.note ? `: ${assessment.note}` : ''} (${made.join('; ')})`;
+};
+
 /** The targets a result reads first: chromosomes 21, 18 and 13, the sex chromosomes, segmental CNVs. */
 export const HEADLINE_TARGETS = ['21', '18', '13', 'sex_chromosomes', 'segmental'] as const;
 
@@ -57,17 +88,25 @@ export const CNIPT_CLAIM_NOTE =
 /** What a target outside the claim adds to its label. */
 export const OUTSIDE_CLAIM = 'outside the validated claim';
 
-/** The headline targets in their order, then every other autosome in its own. */
+/**
+ * The targets a result lists one by one (the headline targets in their order, then every other
+ * autosome that is not low risk or that an analyst assessed), and the other autosomes, each low
+ * risk, that it only counts.
+ */
 export const orderCniptTargets = (
   targets: readonly CniptTargetOut[],
-): { headline: CniptTargetOut[]; others: CniptTargetOut[] } => {
+): { listed: CniptTargetOut[]; lowRisk: CniptTargetOut[] } => {
   const byTarget = new Map(targets.map((target) => [target.target, target]));
   const headline = HEADLINE_TARGETS.map((key) => byTarget.get(key)).filter(
     (target): target is CniptTargetOut => target !== undefined,
   );
   const shown = new Set<string>(HEADLINE_TARGETS);
   const others = targets.filter((target) => !shown.has(target.target));
-  return { headline, others };
+  const isLowRisk = (target: CniptTargetOut) => target.verdict === 'low_risk' && !target.assessment;
+  return {
+    listed: [...headline, ...others.filter((target) => !isLowRisk(target))],
+    lowRisk: others.filter(isLowRisk),
+  };
 };
 
 /** A fraction (0–1) as a percentage. */

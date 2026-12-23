@@ -682,6 +682,10 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
             : 
             High risk
              — |z| 9.0 at or above 3
+            <div>
+              Assessment: 
+              Maternal or mosaic signal: The mother carries the gain. (analyst, 2026-11-20 13:00 UTC; made of an earlier result: inconclusive)
+            </div>
           </li>
           <li>
             Chromosome 1
