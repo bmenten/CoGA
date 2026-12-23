@@ -53,10 +53,10 @@ const withPlaces = (
   members: readonly TestMember[],
 ): (HaplotypeSampleLike & HaplotypePlace)[] =>
   samples.map((sample) => {
-    const { parent_side, parents, mothers_family, open_sides, parents_related } = placed(
+    const { parent_side, parent_role, parents, mothers_family, open_sides, parents_related } = placed(
       members.find(({ sample_id }) => sample_id === sample.sample) ?? { sample_id: sample.sample },
     );
-    return { ...sample, parent_side, parents, mothers_family, open_sides, parents_related };
+    return { ...sample, parent_side, parent_role, parents, mothers_family, open_sides, parents_related };
   });
 
 const families: IndicationCase[] = indication_cases.map((family) => ({
@@ -133,6 +133,7 @@ describe('readIndicationRisks', () => {
         members: members.map((member) => ({
           ...member,
           parent_side: undefined,
+          parent_role: undefined,
           parents: undefined,
           mothers_family: undefined,
           open_sides: undefined,

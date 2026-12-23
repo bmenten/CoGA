@@ -86,9 +86,9 @@ export const readIndicationRisks = ({
 }): IndicationRisk[] => {
   const drawn = new Set(chroms.map(normalizeHaplotypeChrom));
   const kinship = new Map<string, HaplotypePlace>(
-    samples.map(({ sample, parent_side, parents, mothers_family, open_sides, parents_related }) => [
+    samples.map(({ sample, parent_side, parent_role, parents, mothers_family, open_sides, parents_related }) => [
       sample,
-      { parent_side, parents, mothers_family, open_sides, parents_related },
+      { parent_side, parent_role, parents, mothers_family, open_sides, parents_related },
     ]),
   );
   return indications.flatMap((indication) => {

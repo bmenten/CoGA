@@ -14,7 +14,7 @@ uncalled: a side's markers there mix both of a parent's homologs (it may carry b
 trisomy, which its blocks cannot show), those near the ROI name another homolog than its block, or
 the side has no marker at all. It adds a digest of the blocks read. The members the disease
 haplotype is read from, and under an X-linked recessive model those whose X shows that the mother's
-other one is clear, are held to the same gates at the ROI: where one fails, no disease haplotype is
+other one, or the father's, is clear, are held to the same gates at the ROI: where one fails, no disease haplotype is
 resolved, and no embryo is called (``gated_members``). It then reads each embryo's calls
 at the indications together, the worst winning (``combined_call``), and names the haplotype files
 each member's blocks were built from. Beside the calls stands the PGT pipeline's own reading of the
@@ -303,12 +303,13 @@ def _gated_members(
     *,
     father_one_x: bool,
 ) -> list[PgtGatedMemberOut]:
-    """The members the disease haplotype is read from, and those whose X clears the mother's other one (a
-    relative who is not a carrier, or a child with the disease who shows the disease haplotype), whose markers
-    at the ROI, on a side they are read on (``sides_read``), mix both of that parent's homologs, disagree with
-    the member's block or are missing beside it, as an embryo's would leave it uncalled: the haplotype read
-    from that block may be the wrong one. A member without a phasing QC (a parent, whose blocks follow its own
-    phase, or a relative who is no child of the couple) is not judged."""
+    """The members the disease haplotype is read from, and those whose X from the mother clears her other one
+    or the father's (a relative who is not a carrier and has that other one, or a child with the disease who
+    shows the disease haplotype), whose markers at the ROI, on a side they are read on (``sides_read``), mix
+    both of that parent's homologs, disagree with the member's block or are missing beside it, as an embryo's
+    would leave it uncalled: the haplotype read from that block may be the wrong one. A member without a
+    phasing QC (a parent, whose blocks follow its own phase, or a relative who is no child of the couple) is
+    not judged."""
     read = sides_read(model, members, segments, region)
     gated: list[PgtGatedMemberOut] = []
     for member in members:

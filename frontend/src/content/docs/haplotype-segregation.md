@@ -433,7 +433,8 @@ the ⚠ warning says why:
   recorded, or the father is recorded as *affected* or a *carrier* (the owner's decision of 2026-12-23). A
   daughter recorded as the couple's is to be in the phased file, with her X from her mother read at the ROI.
   Beside another affected daughter whose X of the mother's was seen, an embryo with that X keeps its call,
-  and one with the mother's other X is not called.
+  and one with the mother's other X is not called, unless that other daughter is the couple's, the father is
+  recorded as *unaffected* or *not a carrier*, and the embryos' mother as *unaffected* alone.
 - **X-linked recessive, an affected daughter of the mother beside an affected male**, or beside a daughter of
   the couple who shows the mother's disease haplotype. She may have the disease on the mother's other X, not
   the one they have: the mother may have it on both, and an affected daughter may be a carrier with symptoms.
@@ -447,8 +448,7 @@ the ⚠ warning says why:
     *unaffected* (the owner's decision of 2026-12-23).
 
   An affected daughter recorded with the mother alone may be the embryos' father's or another man's: CoGA
-  takes the reading that holds the call back. Any other affected female who may have his X counts like the
-  first where he is recorded as *unaffected* or *not a carrier*.
+  takes the reading that holds the call back.
 - **X-linked recessive, another member with the disease and the mother's other X**, beside the same members.
   An embryo with that X reads *Uninformative* (the owner's decisions of 2026-12-23):
   - for **a daughter of the couple recorded as a carrier** who shows it: she has the disease from one of her
@@ -463,27 +463,43 @@ the ⚠ warning says why:
     she may be the couple's. Record her own mother, or the father as *affected* or a *carrier*, or the embryos'
     mother as *unaffected*.
 
-  The mother recorded as *not a carrier* settles each of these. CoGA also takes the reading that holds the call
-  back for:
-  - any other woman of the mother's family like her mother and her sister, and a man of it recorded as a carrier;
+  The mother recorded as *not a carrier* settles each of these for her own X, but for the father's daughter
+  where no male is affected (above). Daughters held back because the father's status is not recorded stay
+  *Uninformative* until it is. CoGA also takes the reading that holds the call back for:
+  - any other woman among the mother's relatives who is affected or a carrier, and a man among them recorded as a
+    carrier, like her mother and her sister. An affected man's X is compared with the son's instead. Where the
+    pedigree joins such a relative to the father too, and he is recorded as *unaffected* or *not a carrier*, one
+    who shows the mother's other X counts whatever their second X is. The mother recorded as *unaffected* then
+    settles it for her own mother and sister alone. A relative CoGA reads against the father's family alone does
+    not count (see [Known limitations](#known-limitations));
   - a son of the mother recorded as a carrier who shows it. A man has no X of his father's, so nothing recorded
-    of his father explains him, nor does an *unaffected* mother;
-  - a carrier daughter of the mother by another man who shows it, by that man's status. Any other carrier who
-    shows it counts where the embryos' father is recorded as *unaffected* or *not a carrier*;
-  - the father's affected daughter where she is not in the phased file.
+    of his father explains him, nor does an *unaffected* mother. Nor does she for any other man recorded as a
+    carrier who has it, such as her brother: it is his only X. A carrier who shows it, whose sex is not
+    recorded and whom no parent-child link names as a mother, is read as one who may be such a man: record the
+    sex and import the phased genotypes again;
+  - a carrier daughter of the mother by another man who shows it, by that man's status;
+  - the father's affected daughter where she is not in the phased file;
+  - a sister of the mother's whom the pedigree joins to the father too and whose own father is recorded as
+    *unaffected* or *not a carrier*, where the haplotypes show that the mother's other X is not his: he shows
+    the disease haplotype himself, or the sisters' mother shows that X and not the disease haplotype. His
+    status then settles nothing.
 
-  A woman of the mother's family counts only where the phased file tells that she does not have the disease
-  haplotype over the whole ROI. Where it cannot, as for a full sister when their mother is not in the file, her other
-  X may be the disease haplotype, and the embryos keep their calls: add the grandparents to the file. Sisters have
-  their father's one X in common. So where their mother shows the disease haplotype, the mother's other X is his,
-  and a sister without the disease haplotype has it, also where he is not in the file or not recorded.
+  A relative of the mother's counts otherwise only where the phased file tells that they do not have the disease
+  haplotype over the whole ROI. Where it cannot, as for a full sister when their mother is not in the file, the
+  sister's other X may be the disease haplotype, and the embryos keep their calls: add the grandparents to the file.
+  For a half-sister by the same mother, record her father and the mother's too. Sisters have their father's one X in
+  common. So where their mother shows the disease haplotype, the mother's other X is his, and a sister without the
+  disease haplotype has it, also where he is not in the file or not recorded. So has a half-sister recorded with the
+  same father and with another woman as her mother, also where she is not in the file herself: record that father
+  for both.
 - **X-linked recessive, what clears the mother's other X.** The mother recorded as *not a carrier* does, but not
   beside an affected daughter of the father recorded without a mother where no male is affected (above). A
-  relative recorded as *not a carrier* who has that X does too, such as a healthy brother of the embryos', also
-  where the mother is affected (the owner's decision of 2026-12-23). *Unaffected* is not enough: he may still
-  become ill. CoGA asks to see that X over the whole ROI, and the disease haplotype in no sample of that relative.
-  An embryo recorded so does not count. The relative clears the mother's X alone: where the father's status is not
-  recorded and holds the daughters back, they stay *Uninformative* until it is.
+  relative recorded as *not a carrier* who has that X does too, such as a brother of the embryos', also where the
+  mother is affected (the owner's decision of 2026-12-23). Record it only where the family's variant was looked
+  for in the relative and not found. *Unaffected* is not enough: he may still become ill. CoGA asks to see that X
+  over the whole ROI, and the disease haplotype in no sample of that relative. An embryo recorded so does not
+  count. The relative clears the mother's X alone: where the father's status is not recorded and holds the
+  daughters back, they stay *Uninformative* until it is.
 - **X-linked recessive, a side that cannot be told**: the affected relatives read there share no single
   haplotype, or no member shows an affected father's X at the ROI (where he has no block it is read from
   his daughters), or in a pseudo-autosomal region two homologs of his are shown.
@@ -550,8 +566,8 @@ These warnings can sit next to the badge:
   switches in a parent](#phase-switches-in-a-parent)). Its tooltip says how many children switched and
   where.
 - **⚠ reference markers** — a member the disease haplotype is read from, or one whose X shows that the mother's
-  other X is clear, fails a marker check at the ROI, so no disease haplotype is resolved and no embryo is called
-  at that indication (see [Markers of a member the disease haplotype is read
+  other X, or the father's, is clear, fails a marker check at the ROI, so no disease haplotype is resolved and
+  no embryo is called at that indication (see [Markers of a member the disease haplotype is read
   from](#markers-of-a-member-the-disease-haplotype-is-read-from)). Its tooltip names the member and the check,
   with the share of its markers off where there is one.
 - **⚠ donor's statement** — the call of an egg donor's son rests on his recorded sex and on what the
@@ -752,17 +768,18 @@ them can name the wrong homolog at the ROI just as an embryo's can, and then eve
 haplotype. So each child the haplotype is read from is held to the same three checks as the embryos: its markers
 at the ROI mixing both of a parent's homologs, its markers near the ROI off its block, and a side without a
 marker. Under a recessive model it is checked on the side where the haplotype is read from it. Under X-linked
-recessive inheritance so is a child whose X from the mother shows that the mother's other X is clear: one who is
-not a carrier and has that X, or one affected or a carrier who has the disease haplotype instead ([A side the
-statuses leave open](#a-side-the-statuses-leave-open)). Under a dominant model it is checked on each side where
-it has a haplotype (the owner's decision of 2026-12-23): the disease haplotype is the one homolog the affected
-members share, so a wrong block on either side can hide that they share another one. Where a child fails any of
-them, no disease haplotype is resolved and no embryo is called at that indication: every embryo reads
-*Uninformative* with **⚠ reference markers**, the page says which member and why above the table, and the
-haplotype tracks draw no risk lane there. A parent's own blocks follow its phase and are not checked this way.
-Another relative, such as an affected grandparent, has no phasing QC and is not checked either. Read that
-member's phased markers at the ROI. **Sign out report** freezes the member, its QC at the ROI and the checks it
-failed.
+recessive inheritance so is a child whose X from the mother shows that another X is clear ([A side the statuses
+leave open](#a-side-the-statuses-leave-open)): the mother's other one, for a child who is not a carrier and has
+it, or one affected or a carrier who has the disease haplotype instead; or the father's, while his status is not
+recorded, for a carrier daughter who has the disease haplotype from her mother. Under a dominant model it is
+checked on each side where it has a haplotype (the owner's decision of 2026-12-23): the disease haplotype is the
+one homolog the affected members share, so a wrong block on either side can hide that they share another one.
+Where a child fails any of them, no disease haplotype is resolved and no embryo is called at that indication:
+every embryo reads *Uninformative* with **⚠ reference markers**, the page says which member and why above the
+table, and the haplotype tracks draw no risk lane there. A parent's own blocks follow its phase and are not
+checked this way. Another relative, such as an affected grandparent, has no phasing QC and is not checked
+either. Read that member's phased markers at the ROI. **Sign out report** freezes the member, its QC at the ROI
+and the checks it failed.
 
 ---
 
@@ -856,8 +873,13 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   called clear although she has the disease on it. Record both parents of a full sibling. One recorded as
   **Related to** a parent, and not as a child, is not covered: it is read as a relative of that parent alone.
 - **Related parents.** One homolog of a common ancestor can have come down to both parents. A relative
-  read from both sides who carries it is grey there. Under a recessive model CoGA reads each parent's side
-  from the affected members, whether the parents are related or not: record the status of both parents.
+  read from both sides who carries it is grey there. So is the X a relative shares with the mother where
+  CoGA reads them against the father's family alone, as may be so for any relative of his who is one of
+  hers too: where his mother is her aunt, for example that mother, his brother or sister, or his
+  grandparent, aunt, uncle or cousin. CoGA does not see that X. It calls the embryos with it although
+  that relative has the disease on it, and does not compare the X of an affected man among them with the
+  son's. Under a recessive model CoGA reads each parent's side from the affected members, whether the
+  parents are related or not: record the status of both parents.
 - **Relatives stay grey on chrY and the mitochondrion**, and on chrX of an assembly whose PAR bounds
   CoGA does not have. The nuclear family keeps its colours there.
 - **Very large regions.** On a very large region the marker dots are hidden and the track asks you to
