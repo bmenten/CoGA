@@ -3903,6 +3903,7 @@ _PANEL = {
     "first_applied_at": "2026-10-10T09:00:00+00:00",
     "first_applied_by": "analyst",
     "first_search": "small_variants",
+    "analysis": None,
 }
 
 

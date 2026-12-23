@@ -273,8 +273,8 @@ class ClinicalAuditEventOut(BaseModel):
     summary: Optional[str] = None
     before: Optional[Dict[str, Any]] = None
     after: Optional[Dict[str, Any]] = None
-    # The family's analysis whose review the event changed (analysis_reviews.py); None for an
-    # event that changed no review, or a review made while the family held no analysis.
+    # The family's analysis the event is of: whose review it changed (analysis_reviews.py), or whose
+    # search applied a gene panel (panel_use_audit.py), say; None for an event of no one analysis.
     analysis: Optional[str] = None
 
 

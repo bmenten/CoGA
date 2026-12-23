@@ -1133,6 +1133,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "first_applied_at": "2026-11-19T10:00:00+00:00",
                 "first_applied_by": "analyst",
                 "first_search": "carrier screening",
+                "analysis": "expanded_carrier_screening",
             }
         ]
     },

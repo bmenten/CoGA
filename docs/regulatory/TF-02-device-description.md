@@ -135,7 +135,7 @@ and 2026-11-21).
 - **Every family's record** holds the reported small variants, structural variants and CNVs
   (each with its classification, criteria, frozen evidence, tags and note, and its description
   as the analyst reviewed it); the annotation, reference and software versions; the
-  reference-data releases; the gene-panel versions the family's searches applied; the
+  reference-data releases; the gene-panel versions the analysis's searches applied; the
   repeat-expansion and Paraphase calls with their status; the mtDNA analysis (each sample's depth,
   contamination and QC, the heteroplasmy of the reported variants, the chrM structural variants);
   what each coverage track held;

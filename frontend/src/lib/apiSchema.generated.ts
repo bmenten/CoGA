@@ -5997,7 +5997,7 @@ export interface SnapshotAmendment {
   reason: string;
 }
 
-/** A panel version the family's searches applied (``panel_use_audit.applied_gene_panels``). */
+/** A panel version the analysis's searches applied (``panel_use_audit.applied_gene_panels``). */
 export interface SnapshotAppliedGenePanel {
   panel_id: string;
   name: string | null;
@@ -6012,6 +6012,7 @@ export interface SnapshotAppliedGenePanel {
   first_applied_at: string | null;
   first_applied_by: string | null;
   first_search: string | null;
+  analysis: string | null;
 }
 
 export interface SnapshotArchivedFolder {

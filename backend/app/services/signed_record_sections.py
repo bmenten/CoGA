@@ -18,7 +18,8 @@ of its own:
   filters, what it read and how many variants it returned when it was marked, and whether the
   family's variants or its pedigree changed since (``marked_searches``, REQ-TRACE-032);
 * ``gene_panels`` — each gene-panel version the family's searches applied, with the release
-  of its source (REQ-CARR-003; ``panel_use_audit``);
+  of its source: the searches of the analysis the record is of, and those of no analysis the
+  family holds, each named so (REQ-CARR-003; ``panel_use_audit``);
 * ``reference_data`` — beside the manifest's modules, the releases of the reference data
   the analysis read: the gene reference for the reported variants' genes, the clinical CNV
   knowledgebase, and the ClinVar release CoGA loaded itself (``clinvar_coga``), which the
@@ -770,11 +771,11 @@ async def build_record_sections(
 
 
 async def _gene_panels(session: AsyncSession, context: FamilyMetadataContext) -> SnapshotGenePanels:
-    """Each gene-panel version the family's searches applied (``panel_use_audit``)."""
+    """Each gene-panel version the analysis's searches applied (``panel_use_audit``)."""
     return SnapshotGenePanels(
         applied=[
             SnapshotAppliedGenePanel.model_validate(panel)
-            for panel in await applied_gene_panels(session, context.family_uuid)
+            for panel in await applied_gene_panels(session, context)
         ]
     )
 

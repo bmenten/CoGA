@@ -212,7 +212,7 @@ async def family_gene_coverage(
             raise HTTPException(status_code=404, detail="Panel not found")
         panels = [chosen]
     elif not count_only:
-        panels = await applied_gene_panels(session, context.family_uuid)
+        panels = await applied_gene_panels(session, context)
     genes = await _panel_genes(session, panels)
     coverage = await _read_coverage(session, context, scope, genes.genes)
     counts = {
@@ -268,7 +268,7 @@ async def gene_coverage_record(
 ) -> SnapshotGeneCoverage:
     """What a sign-out freezes: the limits and, per member with a per-gene depth, how many genes of
     the panels the analysis applied were assessed and which were not, or partly, with their depth."""
-    genes = await _panel_genes(session, await applied_gene_panels(session, context.family_uuid))
+    genes = await _panel_genes(session, await applied_gene_panels(session, context))
     coverage = await _read_coverage(session, context, scope, genes.genes)
     samples = []
     for sample in coverage.samples:

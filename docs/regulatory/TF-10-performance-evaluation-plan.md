@@ -577,7 +577,7 @@ pull request updates this list only when it adds clinical behaviour that no area
     text alone too, named by the check.
   - The software, annotation, reference, HPO and QC-limit versions it binds.
   - What the analysis looked at, frozen with it: each reported variant's description and
-    genotypes; the gene-panel versions the family's searches applied; the reference-data
+    genotypes; the gene-panel versions the analysis's searches applied; the reference-data
     releases; the repeat-expansion and Paraphase calls with their status; in a PGT family, each
     embryo's call at the ROI as the family page shows it; in a monogenic NIPT family, its NIPT
     results as the NIPT page computes them, signed out from the NIPT report too, with a failed

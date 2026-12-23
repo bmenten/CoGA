@@ -20,6 +20,7 @@ import {
 import {
   describeClinvarRelease,
   describeCnvKnowledgebase,
+  describeAppliedGenePanel,
   describeGenePanel,
   describeGeneReferenceReleases,
   describeModuleVersions,
@@ -1258,6 +1259,21 @@ describe('what the analysis looked at', () => {
     const { geneReference } = record.referenceData;
     if (geneReference.state !== 'recorded') throw new Error('not recorded');
     expect(describeGeneReferenceReleases(geneReference.value)).toBe('HGNC 2026-09-01');
+  });
+
+  it('says whose search first applied a panel when it was not one of the record’s analysis', () => {
+    const [panel] = SIGNED_GENE_PANELS.applied;
+    const cardio = { ...panel, name: 'Cardio', source: 'custom', external_version: null };
+    const described = 'Cardio, version 2, 120 genes; first applied 2026-10-10 09:00 UTC by analyst';
+    expect(describeAppliedGenePanel({ ...cardio, analysis: 'short_read_wgs' }, 'short_read_wgs')).toBe(described);
+    // The family held no analysis then, or the search read data none of its analyses claims.
+    expect(describeAppliedGenePanel({ ...cardio, analysis: null }, 'short_read_wgs')).toBe(
+      `${described} (in a search not tied to one analysis)`,
+    );
+    // An analysis the family no longer held at sign-out.
+    expect(describeAppliedGenePanel({ ...cardio, analysis: 'monogenic_nipt:ZW1' }, 'monogenic_nipt:ZW2')).toBe(
+      `${described} (in a search of the monogenic NIPT of pregnancy ZW1)`,
+    );
   });
 
   it('reads the analysis the record closes', () => {

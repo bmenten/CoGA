@@ -1590,7 +1590,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <p
         class="report-paragraph"
       >
-        The family’s searches applied 
+        The searches of this analysis applied 
         this gene-panel version
         :
       </p>

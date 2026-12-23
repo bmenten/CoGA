@@ -421,11 +421,14 @@ class SnapshotUnreportedPathogenic(SnapshotModel):
 
 
 class SnapshotAppliedGenePanel(SnapshotGenePanel):
-    """A panel version the family's searches applied (``panel_use_audit.applied_gene_panels``)."""
+    """A panel version the analysis's searches applied (``panel_use_audit.applied_gene_panels``)."""
 
     first_applied_at: Optional[str]
     first_applied_by: Optional[str]
     first_search: Optional[str]
+    # The analysis that first search was of; None for a search of no one analysis, which stands in
+    # the record of each of the family's analyses.
+    analysis: Optional[str]
 
 
 class SnapshotGenePanels(SnapshotModel):
