@@ -897,11 +897,11 @@ export interface CniptFindingOut {
   start: number;
   end: number;
   size_mb: number;
-  direction: "gain" | "loss";
+  direction: "loss" | "gain";
   ratio: number;
   zscore: number | null;
   bin_count: number | null;
-  ccnv_call: "gain" | "loss" | null;
+  ccnv_call: "loss" | "gain" | null;
   expected_ratio: number | null;
   implied_ff: number | null;
   implied_ff_ratio: number | null;

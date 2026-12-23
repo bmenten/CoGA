@@ -32,14 +32,11 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..schemas.qc import QcDirection
 from .family_analysis_types import analysis_type_of
 from .sample_integrity_qc import Status
 
 
-# A lower value is the failing side for almost every sequencing-QC metric (less depth,
-# shorter reads, worse quality, fewer bases). The exceptions are spread/one-sided-high
-# measures, which are called out individually below.
-Direction = Literal["lower_is_worse", "higher_is_worse"]
 # The sign a metric's cut-offs must have, where its meaning fixes one: a gain's log2 bound above 0,
 # a loss's below, a length at least 0.
 CutoffSign = Literal["positive", "negative", "not_negative"]
@@ -84,7 +81,7 @@ class QcMetric:
     key: str
     label: str
     unit: str
-    direction: Direction
+    direction: QcDirection
     #: Dotted path into the metric's source document — e.g. ``depth.mean_depth``.
     path: tuple[str, ...]
     help_text: str
@@ -97,7 +94,7 @@ def _metric(
     key: str,
     label: str,
     unit: str,
-    direction: Direction,
+    direction: QcDirection,
     help_text: str,
     source: MetricSource = "sequencing_qc",
     sign: CutoffSign | None = None,
@@ -450,7 +447,7 @@ def metric_value(sequencing_qc: dict[str, Any] | None, metric: QcMetric) -> floa
 def evaluate_metric(
     value: float | None,
     *,
-    direction: Direction,
+    direction: QcDirection,
     warn_value: float | None,
     error_value: float | None,
 ) -> QcVerdict:

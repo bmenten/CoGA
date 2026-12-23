@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import JsonValue
 
 from ..services.sample_tissue import Tissue
+from .common import CopyChange
 from .families import (
     CarrierStatus,
     CarrierType,
@@ -362,7 +363,7 @@ class SnapshotStructuralVariantDescription(SnapshotModel):
     variant_id: str
     source: Optional[str]
     sv_type: str
-    copy_change: Optional[Literal["loss", "gain"]]
+    copy_change: Optional[CopyChange]
     chrom: str
     start: int
     end: int

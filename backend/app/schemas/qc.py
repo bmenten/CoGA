@@ -9,6 +9,10 @@ from .common import (
     ApiId,
 )
 
+# The failing side of a metric's cut-offs: low for almost every sequencing-QC metric (less depth,
+# shorter reads, worse quality, fewer bases), high for the spread and one-sided-high measures.
+QcDirection = Literal["lower_is_worse", "higher_is_worse"]
+
 
 class QcMetricCatalogueOut(BaseModel):
     """A sequencing-QC metric a threshold can be set on.
@@ -21,7 +25,7 @@ class QcMetricCatalogueOut(BaseModel):
     key: str
     label: str
     unit: str
-    direction: Literal["lower_is_worse", "higher_is_worse"]
+    direction: QcDirection
     help_text: str
 
 
@@ -29,7 +33,7 @@ class QcThresholdOut(BaseModel):
     metric_key: str
     label: str
     unit: str
-    direction: Literal["lower_is_worse", "higher_is_worse"]
+    direction: QcDirection
     warn_value: Optional[float] = None
     error_value: Optional[float] = None
 
@@ -118,7 +122,7 @@ class SampleSequencingQcMetricOut(BaseModel):
     metric_key: str
     label: str
     unit: str
-    direction: Literal["lower_is_worse", "higher_is_worse"]
+    direction: QcDirection
     value: float
     warn_value: Optional[float] = None
     error_value: Optional[float] = None

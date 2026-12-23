@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .common import (
     ApiDocumentModel,
+    CopyChange,
 )
 from .genes import InheritanceMode
 
@@ -88,7 +89,7 @@ class CnvAcmgCriterion(BaseModel):
 class CnvAcmgClassificationPayload(BaseModel):
     """ClinGen 2019 copy-number classification (structural variants only)."""
 
-    kind: Literal["loss", "gain"] = "loss"
+    kind: CopyChange = "loss"
     criteria: List[CnvAcmgCriterion] = Field(default_factory=list)
     # Derived fields; recomputed server-side on write so they cannot drift.
     point_total: Optional[float] = Field(default=None, allow_inf_nan=False)

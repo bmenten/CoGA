@@ -21,12 +21,12 @@ LoF-intolerant gene, and a copy gain as a duplication), so both read a ``DEL:ME`
 
 from __future__ import annotations
 
-from typing import Iterable, Literal
+from typing import Iterable
 
+from ..schemas.common import CopyChange
 from .compound_het_phase import FamilyPedigree
 from .genotypes import genotype_has_alt
 
-CopyChange = Literal["loss", "gain"]
 COPY_LOSS: CopyChange = "loss"
 COPY_GAIN: CopyChange = "gain"
 

@@ -8,6 +8,8 @@ from typing import Dict, List, Literal, Optional, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .common import CopyChange
+
 CniptVerdict = Literal["high_risk", "inconclusive", "low_risk", "no_result", "not_assessed"]
 # What an analyst says of a target's automatic result: that it stands, that the signal is the
 # mother's or a mosaic's, that it is technical, or that a repeat or a new sample must decide.
@@ -115,11 +117,11 @@ class CniptFindingOut(_StrictCniptModel):
     start: int
     end: int
     size_mb: float
-    direction: Literal["gain", "loss"]
+    direction: CopyChange
     ratio: float
     zscore: Optional[float] = None
     bin_count: Optional[int] = None
-    ccnv_call: Optional[Literal["gain", "loss"]] = None
+    ccnv_call: Optional[CopyChange] = None
     expected_ratio: Optional[float] = None
     implied_ff: Optional[float] = None
     implied_ff_ratio: Optional[float] = None

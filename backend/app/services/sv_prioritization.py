@@ -42,9 +42,10 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import SvGeneLocationOut, SvGeneOverlapBase, SvGeneOverlapOut
+from ..schemas.common import CopyChange
 from .clickhouse_variant_records import StructuralVariantRecord
 from .family_variant_filters import is_translocation_sv_type
-from .sv_copy_change import COPY_GAIN, COPY_LOSS, COPY_NUMBER_SV_TYPE, CopyChange, sv_kind
+from .sv_copy_change import COPY_GAIN, COPY_LOSS, COPY_NUMBER_SV_TYPE, sv_kind
 from .sv_gene_location import (
     SvGeneLocation,
     fetch_flanking_genes,

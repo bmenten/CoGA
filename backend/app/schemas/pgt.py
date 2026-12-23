@@ -19,6 +19,7 @@ from .families import ClearDonor, InheritanceModel
 
 PgtRiskState = Literal["affected_or_at_risk", "carrier", "unaffected_non_carrier", "uninformative"]
 PgtParentSide = Literal["paternal", "maternal"]
+PgtDiseaseHaplotypeKind = Literal["dominant", "recessive-paternal", "recessive-maternal", "x-linked"]
 PgtQcMeasure = Literal["informative_sites", "mendel_rate", "paternal_markers", "maternal_markers"]
 # The side of the ROI a marker count was read on: left, below its start; right, above its end.
 PgtQcFlank = Literal["left", "right"]
@@ -75,7 +76,7 @@ class PgtDiseaseHaplotypeOut(BaseModel):
 
     origin: Literal["paternal", "maternal"]
     homolog: str
-    kind: Literal["dominant", "recessive-paternal", "recessive-maternal", "x-linked"]
+    kind: PgtDiseaseHaplotypeKind
 
 
 class PgtInheritedHaplotypeOut(BaseModel):

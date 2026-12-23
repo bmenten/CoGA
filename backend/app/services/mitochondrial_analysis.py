@@ -22,6 +22,7 @@ from ..schemas import (
     MitoDNAVariantSampleCallOut,
 )
 from ..schemas.mito import HeteroplasmyIntervalOut, MaternalTransmission, MitoGeneConsequenceOut
+from ..schemas.qc import QcDirection
 from .clickhouse_family_small_reads import _fetch_small_variant_rows
 from .clickhouse_family_sv_search import _fetch_structural_variant_rows
 from .clickhouse_family_sv_annotations import _with_structural_annotations
@@ -990,7 +991,7 @@ def _sample_qc(
     def _apply(
         metric_key: str,
         value: float | None,
-        direction: Literal["higher_is_worse", "lower_is_worse"],
+        direction: QcDirection,
         describe,
     ) -> None:
         nonlocal status, gated

@@ -42,11 +42,11 @@ from ..schemas import (
     SvGeneOverlapBase,
     SvGeneOverlapOut,
 )
+from ..schemas.common import CopyChange
 from ..schemas.genes import InheritanceMode
 from ..schemas.variants import SvDiseaseReading, SvRankedDosage
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
 from .gene_metadata_service import list_gene_disease_links
-from .sv_copy_change import CopyChange
 from .sv_gene_location import SvGeneLocation
 
 # The ClinGen dosage scores that rank a gene; 0, 30 and 40 rank as no score.

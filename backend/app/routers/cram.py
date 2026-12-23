@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from urllib.parse import urlencode
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
@@ -15,7 +15,7 @@ from ..core.family_folders import PACKAGES_FOLDER, family_folders, path_in_famil
 from ..core.postgres import get_postgres_session
 from ..core.url_path import url_path
 from ..dependencies import get_current_user
-from ..schemas import AlignmentManifestEntryOut
+from ..schemas.tracks import AlignmentFormat, AlignmentManifestEntryOut
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_package_records import analysis_folder
 from ..services.family_package_source import local_family_package_folder
@@ -225,7 +225,7 @@ def _resolve_alignment_manifest_entry(
     analysis whose alignment they serve as their query (``analysis``; none for one found in
     the family's folders)."""
     query = f"?{urlencode({'analysis': analysis})}" if analysis is not None else ""
-    formats: tuple[tuple[Literal["cram", "bam"], str, str], ...] = (
+    formats: tuple[tuple[AlignmentFormat, str, str], ...] = (
         ("cram", "cram", ".crai"),
         ("bam", "bam", ".bai"),
     )

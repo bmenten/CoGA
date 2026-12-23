@@ -88,12 +88,12 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
 from ..schemas.families import ClearDonor
+from ..schemas.pgt import PgtDiseaseHaplotypeKind
 from .clinical_status import is_affected
 
 Lane = Literal["hap1", "hap2"]
 Origin = Literal["paternal", "maternal"]
 Mode = Literal["dominant", "recessive", "x_linked_dominant", "x_linked_recessive", "unknown"]
-Kind = Literal["dominant", "recessive-maternal", "recessive-paternal", "x-linked"]
 RiskState = Literal["affected_or_at_risk", "carrier", "unaffected_non_carrier", "uninformative"]
 
 # A block boundary within the ROI, or within this flank of either edge, is close enough to
@@ -115,7 +115,7 @@ Segment = Mapping[str, Any]
 _SIDES: tuple[Origin, Origin] = ("paternal", "maternal")
 _DONOR_SIDES: Mapping[ClearDonor, Origin] = {"egg": "maternal", "sperm": "paternal"}
 _DOMINANT_MODES: tuple[Mode, ...] = ("dominant", "x_linked_dominant")
-_RECESSIVE_KINDS: Mapping[Mode, Mapping[Origin, Kind]] = {
+_RECESSIVE_KINDS: Mapping[Mode, Mapping[Origin, PgtDiseaseHaplotypeKind]] = {
     "recessive": {"paternal": "recessive-paternal", "maternal": "recessive-maternal"},
     "x_linked_recessive": {"paternal": "x-linked", "maternal": "x-linked"},
 }
@@ -140,7 +140,7 @@ class Signature:
 class DiseaseSignature:
     origin: Origin
     value: str
-    kind: Kind
+    kind: PgtDiseaseHaplotypeKind
 
     @property
     def signature(self) -> Signature:

@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pytest
 
+from backend.app.schemas.common import CopyChange
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.cytoband_labels import CytobandSpan
 from backend.app.services.segment_calls import PROVISIONAL, PROVISIONAL_BOUNDS, Segment, SegmentCallBounds, segment_annotation
-from backend.app.services.sv_copy_change import CopyChange
 from backend.app.services.sv_iscn import (
     genotype_copies,
     iscn_bands,

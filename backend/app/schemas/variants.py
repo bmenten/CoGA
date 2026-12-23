@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, RootModel
 
 from .common import (
     ApiDocumentModel,
+    CopyChange,
 )
 from .genes import GeneAcmgSecondaryFindingOut, GeneDosageSensitivityOut, GeneInheritanceOut
 from .hpo import (
@@ -425,7 +426,7 @@ class VariantOut(ApiDocumentModel):
     # outside the PARs counted. A track asks for one sample, so its rows read that sample's
     # call. The genome, chromosome and Circos views draw an SV by it. None for a
     # small variant.
-    copy_change: Optional[Literal["loss", "gain"]] = None
+    copy_change: Optional[CopyChange] = None
     # Structural variants on the family's SV page and in its export that change the copy number:
     # the ISCN code its card names it by (`sv_iscn.structural_variant_iscn`), with the copies its
     # carriers have where their calls say it alike. None for an SV that changes no copy, one whose
