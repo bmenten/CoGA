@@ -295,6 +295,9 @@ The card's columns:
   detail**.
 - **Genotypes**: each member's call, its **GQ** (genotype quality) and its **AF** (allele fraction).
   Point at an AF for the reads behind it: the depth (DP) and the allelic depth (AD).
+  A bold, amber AF is of a parent called reference who still has reads of a variant that the proband or
+  another affected child of theirs carries: 2 or more, and at least 2% of the parent's reads. Point at it
+  for what they can be.
 - **Frequencies**: a *filter* row under a gnomAD frequency means the site fails gnomAD's own QC (AC0,
   RF …): gnomAD itself does not trust that frequency.
 - **In silico**: a dot before each prediction shows how it reads, in seqr's colours: green and olive

@@ -17,6 +17,14 @@ export {
 export { computeClassification, selectionPoints, vusTierForPoints } from './score';
 export { deNovoPhenotypeTier, deNovoStrength, evaluateAcmg, type AcmgVariantInput } from './evaluate';
 export { evaluateMitoAcmg } from './evaluateMito';
+export {
+  altReadsAdvice,
+  formatAltReads,
+  hemizygousChromosome,
+  parentAltReads,
+  referenceParentCalls,
+  type ParentAltReads,
+} from './segregation';
 export { earlierCriteriaOf, offerEarlierCriteria, type EarlierCriteria } from './earlierCriteria';
 export {
   parentageFromSampleQc,

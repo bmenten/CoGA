@@ -1,6 +1,7 @@
 import {
   deNovoPhenotypeTier,
   parentsOf,
+  referenceParentCalls,
   type AcmgDeNovoPhenotypeTier,
   type AcmgFamilyContext,
   type AcmgGeneContext,
@@ -303,7 +304,12 @@ function EvidenceList({ section }: { section: EvidenceSection }) {
   );
 }
 
-// Each member's call for the variant: GT and depth, or for an mtDNA variant the heteroplasmy.
+// A call's reads of the ALT (of each ALT of a multi-allelic record) and its depth: "3/40".
+const altReadsOfDepth = ({ ad, dp }: { ad?: number[] | null; dp?: number | null }): string =>
+  `${ad?.slice(1).join(', ') || NONE}/${finite(dp) ?? NONE}`;
+
+// Each member's call for the variant: GT with the reads of the ALT and the depth, or for an mtDNA
+// variant the heteroplasmy.
 function FamilyCalls({ variant, family }: { variant: AcmgModalVariant; family: AcmgFamilyContext }) {
   const mitoCalls = variant.chr === 'MT' ? variant.mito?.calls : undefined;
   const modes = (variant.priority?.segregation_modes ?? []).map(
@@ -315,6 +321,7 @@ function FamilyCalls({ variant, family }: { variant: AcmgModalVariant; family: A
     family.members.find((member) => (member.role ?? '').toLowerCase() === 'proband') ??
     family.members.find((member) => member.affected);
   const parents = proband && !mito ? parentsOf(proband.sampleId, family.parentLinks) : null;
+  const looksDeNovo = proband && !mito && referenceParentCalls(proband.sampleId, family).length > 0;
   const rows = mitoCalls?.length
     ? mitoCalls.map((call) => ({
         sample: call.sampleId,
@@ -324,7 +331,7 @@ function FamilyCalls({ variant, family }: { variant: AcmgModalVariant; family: A
           finite(call.alleleFraction) !== null
             ? `${((call.alleleFraction as number) * 100).toFixed(1)}%${call.zygosity ? ` ${formatTokenLabel(call.zygosity)}` : ''}`
             : formatTokenLabel(call.zygosity),
-        depth: null as number | null | undefined,
+        reads: null,
       }))
     : family.members.length
       ? family.members.map((member) => ({
@@ -332,14 +339,14 @@ function FamilyCalls({ variant, family }: { variant: AcmgModalVariant; family: A
           role: member.role,
           affected: member.affected as boolean | undefined,
           call: member.gt || NONE,
-          depth: member.dp,
+          reads: altReadsOfDepth(member),
         }))
       : variant.genotypes.map((call) => ({
           sample: call.sample,
           role: '',
           affected: undefined as boolean | undefined,
           call: call.gt || NONE,
-          depth: call.dp,
+          reads: altReadsOfDepth(call),
         }));
   return (
     <section className="acmg-evidence-section" aria-label="Family">
@@ -355,7 +362,7 @@ function FamilyCalls({ variant, family }: { variant: AcmgModalVariant; family: A
               <th scope="col">Role</th>
               <th scope="col">Status</th>
               <th scope="col">{mitoCalls?.length ? 'Heteroplasmy' : 'GT'}</th>
-              {mitoCalls?.length ? null : <th scope="col">DP</th>}
+              {mitoCalls?.length ? null : <th scope="col">ALT/DP</th>}
             </tr>
           </thead>
           <tbody>
@@ -365,7 +372,7 @@ function FamilyCalls({ variant, family }: { variant: AcmgModalVariant; family: A
                 <td>{entry.role ? formatTokenLabel(entry.role) : NONE}</td>
                 <td>{entry.affected === undefined ? NONE : entry.affected ? 'affected' : 'unaffected'}</td>
                 <td className="table-mono">{entry.call}</td>
-                {mitoCalls?.length ? null : <td>{finite(entry.depth) === null ? NONE : String(entry.depth)}</td>}
+                {entry.reads === null ? null : <td>{entry.reads}</td>}
               </tr>
             ))}
           </tbody>
@@ -373,6 +380,12 @@ function FamilyCalls({ variant, family }: { variant: AcmgModalVariant; family: A
       ) : (
         <p className="acmg-evidence-empty">No calls for this variant.</p>
       )}
+      {looksDeNovo ? (
+        <p className="table-subtle">
+          No ALT reads in a parent can also mean that they were not counted. Blood does not show mosaicism
+          that is in the germline alone.
+        </p>
+      ) : null}
       <dl className="acmg-evidence-list">
         {modes.length ? (
           <div className="acmg-evidence-row">

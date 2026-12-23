@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import type { ApiFamilyRelationship } from '../../lib/apiTypes';
 import { hgvsWithoutAccession } from '../../lib/hgvs';
 import ClinvarChip, { ClinvarDetails } from './ClinvarChip';
 import ClinvarQualifierChips from './ClinvarQualifierChips';
@@ -187,6 +188,8 @@ const FOOTER_LINK_LABELS = ['DECIPHER', 'PubMed', 'UCSC'] as const;
 /** What every card of a list takes: the family, the review actions and the ranking. */
 export interface SmallVariantCardListProps {
   members: FamilyMember[];
+  // The family's pedigree links: who is whose parent, for the mark on a parent's AF.
+  relationships?: ApiFamilyRelationship[];
   familyId?: string;
   projectId?: string;
   locationSearch: string;
@@ -264,6 +267,7 @@ function SmallVariantCardView({
   cardKey,
   grouped,
   members,
+  relationships,
   familyId,
   projectId,
   locationSearch,
@@ -540,7 +544,14 @@ function SmallVariantCardView({
               {
                 key: 'genotypes',
                 title: 'Genotypes',
-                content: <SmallVariantGenotypes variant={variant} members={members} niptTrio={niptTrio} />,
+                content: (
+                  <SmallVariantGenotypes
+                    variant={variant}
+                    members={members}
+                    relationships={relationships}
+                    niptTrio={niptTrio}
+                  />
+                ),
               },
             ]
           : []),

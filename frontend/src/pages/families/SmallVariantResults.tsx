@@ -58,7 +58,7 @@ type SmallVariantResultsProps = {
   listPage: SmallVariantListPage;
   locationSearch: string;
   members: FamilyMember[];
-  // The family's pedigree links, for the ACMG de novo criteria (PS2/PM6).
+  // The family's pedigree links, for the ACMG de novo criteria (PS2/PM6) and the cards' genotypes.
   relationships?: ApiFamilyRelationship[];
   onPageChange: (nextPage: number) => void;
   page: number;
@@ -176,6 +176,7 @@ export default function SmallVariantResults({
   const cardProps: SmallVariantCardListProps = useMemo(
     () => ({
       members,
+      relationships,
       familyId,
       listPage,
       projectId,
@@ -193,6 +194,7 @@ export default function SmallVariantResults({
     }),
     [
       members,
+      relationships,
       familyId,
       listPage,
       projectId,

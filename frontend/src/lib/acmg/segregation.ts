@@ -12,6 +12,7 @@ import type {
   AcmgFamilyContext,
   AcmgFamilyMemberCall,
   AcmgParentageCheck,
+  AcmgParentLink,
   AcmgPhenotypeContext,
   AcmgStrength,
 } from './types';
@@ -23,14 +24,24 @@ import type {
 // backend.
 const DE_NOVO_MIN_PARENT_DP = 8;
 
-// Number of alternate alleles in a VCF genotype, or null if missing/unparseable.
-export function altAlleleCount(gt?: string): number | null {
+// A parent called reference who still has reads of the child's ALT: CoGA warns from 2 such reads
+// that are also at least 2% of the parent's reads. Both limits are provisional until they are
+// checked on the laboratory's own trios (CLIN-88).
+const PARENT_ALT_MIN_READS = 2;
+const PARENT_ALT_MIN_SHARE = 0.02;
+
+// The alleles a VCF genotype calls, or null if missing/unparseable.
+function calledAlleles(gt?: string): number[] | null {
   if (!gt) return null;
   const normalized = gt.replace(/\|/g, '/').trim();
   if (!normalized || normalized.includes('.')) return null;
   const alleles = normalized.split('/').map((a) => Number.parseInt(a, 10));
-  if (alleles.some((a) => Number.isNaN(a))) return null;
-  return alleles.filter((a) => a > 0).length;
+  return alleles.some((a) => Number.isNaN(a)) ? null : alleles;
+}
+
+// Number of alternate alleles in a VCF genotype, or null if missing/unparseable.
+export function altAlleleCount(gt?: string): number | null {
+  return calledAlleles(gt)?.filter((a) => a > 0).length ?? null;
 }
 
 // 'X' or 'Y' where a male carries one copy (the backend knows the PARs), else null.
@@ -54,6 +65,89 @@ function shallowCallsNote(parents: { name: string; call?: AcmgFamilyMemberCall }
   const calls = parents.length > 1 ? 'reference calls have' : 'reference call has';
   return `${whose} ${calls} read depth ${depths}, below the ${DE_NOVO_MIN_PARENT_DP} the de novo filter requires, so an inherited allele may have been missed`;
 }
+
+// The person a sample is a sample of: the sample itself without a same-individual link.
+const personIn =
+  (family: AcmgFamilyContext) =>
+  (sampleId: string): string =>
+    family.personOf?.[sampleId] ?? sampleId;
+
+// The calls of every sample of the person `sampleId` is a sample of.
+function personCalls(family: AcmgFamilyContext, sampleId: string): AcmgFamilyMemberCall[] {
+  const personOf = personIn(family);
+  return family.members.filter((member) => personOf(member.sampleId) === personOf(sampleId));
+}
+
+const carriesAlt = (call: AcmgFamilyMemberCall): boolean => (altAlleleCount(call.gt) ?? 0) > 0;
+
+type ParentRole = AcmgParentLink['role'];
+
+/**
+ * The parents' calls that make a child's variant look de novo: the reference calls of the child's
+ * father and mother, one per sample. None where the child does not carry the variant or a parent
+ * does.
+ */
+export function referenceParentCalls(
+  childId: string,
+  family: AcmgFamilyContext,
+): Array<{ parent: ParentRole; call: AcmgFamilyMemberCall }> {
+  const parentIds = parentsOf(childId, family.parentLinks, family.personOf);
+  const parentCalls = (['father', 'mother'] as const).flatMap((parent) => {
+    const parentId = parentIds[parent];
+    return parentId ? personCalls(family, parentId).map((call) => ({ parent, call })) : [];
+  });
+  if (!personCalls(family, childId).some(carriesAlt) || parentCalls.some(({ call }) => carriesAlt(call))) return [];
+  return parentCalls.filter(({ call }) => altAlleleCount(call.gt) === 0);
+}
+
+/** A parent's reference call with reads of the ALT the child carries. */
+export interface ParentAltReads {
+  parent: ParentRole;
+  sampleId: string;
+  alt: number;
+  // All the parent's reads at the site.
+  total: number;
+  // Whether this parent can have passed the allele on: not a father his son's X, nor a mother
+  // her son's Y.
+  canTransmit: boolean;
+}
+
+/**
+ * The parents of a de novo candidate who are called reference with enough reads of the child's ALT
+ * to warn of, by sample. A caveat, never a genotype: it takes no variant out of a filter or a
+ * ranking. A parent without a warning is not shown to be clean: the caller may not have counted
+ * the reads (`ad` null, or 0 for the ALT).
+ */
+export function parentAltReads(
+  childId: string,
+  family: AcmgFamilyContext,
+  hemizygousOn: 'X' | 'Y' | null,
+): ParentAltReads[] {
+  const childCalls = personCalls(family, childId);
+  const childAlts = new Set(childCalls.flatMap((call) => calledAlleles(call.gt) ?? []).filter((allele) => allele > 0));
+  const sonsChromosome = childCalls.some((call) => isMale(call.sex)) ? hemizygousOn : null;
+  const cannotTransmit = sonsChromosome === 'X' ? 'father' : sonsChromosome === 'Y' ? 'mother' : null;
+  return referenceParentCalls(childId, family)
+    .map(({ parent, call: { sampleId, dp, ad } }) => ({
+      parent,
+      sampleId,
+      alt: Math.max(0, ...[...childAlts].map((allele) => ad?.[allele] ?? 0)),
+      total: Math.max(dp ?? 0, (ad ?? []).reduce((sum, reads) => sum + reads, 0)),
+      canTransmit: parent !== cannotTransmit,
+    }))
+    .filter(({ alt, total }) => alt >= PARENT_ALT_MIN_READS && alt / total >= PARENT_ALT_MIN_SHARE);
+}
+
+/** "3 alternate reads of 40 (7.5%)". */
+export const formatAltReads = ({ alt, total }: ParentAltReads): string =>
+  `${alt} alternate reads of ${total} (${Number(((alt / total) * 100).toFixed(1))}%)`;
+
+/**
+ * What alternate reads in a parent called reference can be, and what to do. A parent who cannot have
+ * passed the allele on explains the child's variant neither by a missed call nor by mosaicism.
+ */
+export const altReadsAdvice = (reads: readonly ParentAltReads[]): string =>
+  `Such reads can be ${reads.some((parent) => parent.canTransmit) ? 'a missed call, mosaicism, ' : ''}contamination or a read error: look at them in IGV and at the contamination estimate in the Sample QC, and confirm with a deeper test of the parent.`;
 
 // Why a homozygous proband with reference parents is not a plain de novo: the event changes
 // one copy, and the other copy needs its own explanation.
@@ -119,7 +213,8 @@ const formatPoints = (points: number) => `${points} point${points === 1 ? '' : '
 
 // What the parents' calls show of a de novo variant, from evaluateFamily.
 type DeNovoObservation = {
-  // "Absent in both sequenced parents", "Absent in the mother, who passes a son his X".
+  // "Called reference in both sequenced parents", "Called reference in the mother, who passes a son
+  // his X".
   finding: string;
   // The parents whose parentage makes it confirmed: both, or for a son's X or Y the parent who
   // passes it on.
@@ -129,9 +224,10 @@ type DeNovoObservation = {
 };
 
 type DeNovoContext = {
-  family: AcmgFamilyContext | undefined;
-  proband: AcmgFamilyMemberCall | undefined;
+  family: AcmgFamilyContext;
+  proband: AcmgFamilyMemberCall;
   parentIds: { father?: string; mother?: string };
+  hemizygousOn: 'X' | 'Y' | null;
   phenotype: AcmgPhenotypeContext | undefined;
 };
 
@@ -142,10 +238,10 @@ const parentageNoun = (parents: DeNovoObservation['parents']) =>
 // Why the Sample QC does not confirm the parents.
 function parentageNotConfirmed(
   checks: Array<{ name: string; check?: AcmgParentageCheck }>,
-  family: AcmgFamilyContext | undefined,
+  family: AcmgFamilyContext,
 ): string {
-  if (family?.parentageUnavailable) return 'the Sample QC could not be loaded';
-  if (!family?.parentage) return 'the Sample QC is not loaded';
+  if (family.parentageUnavailable) return 'the Sample QC could not be loaded';
+  if (!family.parentage) return 'the Sample QC is not loaded';
   const open = checks.find((parent) => parent.check?.status !== 'confirmed');
   if (!open) return 'the Sample QC does not confirm it';
   return open.check
@@ -166,21 +262,22 @@ function phenotypeNotAssessed(phenotype: AcmgPhenotypeContext | undefined): stri
  * PS2 where the Sample QC confirms the parents whose calls make it de novo, PM6 otherwise; the
  * other one is marked not applicable. A parent the Sample QC finds is not the proband's parent
  * argues against both. Applied where the phenotype is scored and reaches Supporting and nothing
- * casts doubt on the observation; offered for review otherwise: a shallow parent call, a
- * homozygous proband, a proband not recorded as affected, a parent recorded as affected (the
- * criteria assume no family history), a phenotype not scored, or too few points.
+ * casts doubt on the observation; offered for review otherwise: a shallow parent call, a parent
+ * with reads of the proband's ALT (parentAltReads), a homozygous proband, a proband not recorded as
+ * affected, a parent recorded as affected (the criteria assume no family history), a phenotype not
+ * scored, or too few points.
  */
 function suggestDeNovo(
   observation: DeNovoObservation,
-  { family, proband, parentIds, phenotype }: DeNovoContext,
+  { family, proband, parentIds, hemizygousOn, phenotype }: DeNovoContext,
   add: AddSuggestionFn,
   notApplicable: (code: AcmgCriterionCode, evidence: string) => void,
 ): void {
   const { finding, parents } = observation;
-  const personOf = (sampleId: string): string => family?.personOf?.[sampleId] ?? sampleId;
+  const personOf = personIn(family);
   const checks = parents.map((parent) => ({
     ...parent,
-    check: family?.parentage?.[parent.id] ?? family?.parentage?.[personOf(parent.id)],
+    check: family.parentage?.[parent.id] ?? family.parentage?.[personOf(parent.id)],
   }));
   const refuted = checks.find((parent) => parent.check?.status === 'refuted');
   if (refuted) {
@@ -199,19 +296,16 @@ function suggestDeNovo(
       : `Parentage not confirmed (${why}): PM6, not PS2.`,
   );
 
-  const members = family?.members ?? [];
+  const isAffected = (sampleId: string) => personCalls(family, sampleId).some((call) => call.affected);
   const affectedParents = (['father', 'mother'] as const).filter((name) => {
     const parentId = parentIds[name];
-    if (!parentId) return false;
-    const parentPerson = personOf(parentId);
-    return members.some((member) => personOf(member.sampleId) === parentPerson && member.affected);
+    return parentId !== undefined && isAffected(parentId);
   });
-  const probandAffected = proband
-    ? members.some((member) => personOf(member.sampleId) === personOf(proband.sampleId) && member.affected)
-    : false;
+  const altReads = parentAltReads(proband.sampleId, family, hemizygousOn);
   const caveats = [
     ...observation.caveats,
-    proband && !probandAffected ? 'the proband is not recorded as affected' : null,
+    ...altReads.map((reads) => `the ${reads.parent} has ${formatAltReads(reads)}`),
+    isAffected(proband.sampleId) ? null : 'the proband is not recorded as affected',
     ...affectedParents.map(
       (name) => `the ${name} is recorded as affected, and the de novo criteria assume no family history`,
     ),
@@ -219,7 +313,7 @@ function suggestDeNovo(
 
   const opening = `${finding} (de novo), ${
     confirmed ? `${parentageNoun(parents)} confirmed by the Sample QC` : `parentage not confirmed: ${why}`
-  }${caveats.length ? `, but ${caveats.join(', and ')}` : ''}.`;
+  }${caveats.length ? `, but ${caveats.join(', and ')}` : ''}.${altReads.length ? ` ${altReadsAdvice(altReads)}` : ''}`;
   const review = ' — review before applying.';
 
   const scored = deNovoPhenotypeTier(phenotype);
@@ -246,27 +340,22 @@ function suggestDeNovo(
 }
 
 export function evaluateFamily(
-  family: AcmgFamilyContext | undefined,
+  family: AcmgFamilyContext,
   add: AddSuggestionFn,
   notApplicable: (code: AcmgCriterionCode, evidence: string) => void,
   hemizygousOn: 'X' | 'Y' | null,
   phenotype: AcmgPhenotypeContext | undefined,
 ): void {
-  const members = family?.members ?? [];
-  const personOf = (sampleId: string): string => family?.personOf?.[sampleId] ?? sampleId;
+  const { members } = family;
+  const personOf = personIn(family);
   const byRole = (role: string) =>
     members.find((m) => (m.role ?? '').toLowerCase() === role);
   const proband = byRole('proband') ?? members.find((m) => m.affected);
-  const personSamples = (sampleId?: string): AcmgFamilyMemberCall[] => {
-    if (!sampleId) return [];
-    const targetPerson = personOf(sampleId);
-    return members.filter((member) => personOf(member.sampleId) === targetPerson);
-  };
   const aggregateCall = (
     sampleId?: string,
   ): { call: AcmgFamilyMemberCall | undefined; altCount: number | null; allHomAlt: boolean } => {
-    const group = personSamples(sampleId);
-    const carriers = group.filter((member) => (altAlleleCount(member.gt) ?? 0) > 0);
+    const group = sampleId ? personCalls(family, sampleId) : [];
+    const carriers = group.filter(carriesAlt);
     if (carriers.length > 0) {
       const het = carriers.find((member) => classifyGenotype(member.gt) !== 'hom_alt');
       const representative = het ?? carriers[0];
@@ -288,13 +377,13 @@ export function evaluateFamily(
   const probandAgg = aggregateCall(proband?.sampleId);
   const probandCarries = (probandAgg.altCount ?? 0) > 0;
   const probandIsMale = proband
-    ? personSamples(proband.sampleId).some((member) => isMale(member.sex))
+    ? personCalls(family, proband.sampleId).some((member) => isMale(member.sex))
     : false;
 
   // The proband's parents are the members the pedigree links to them as father and mother,
   // resolved at person level via `personOf` so links on any sample of the proband or parent
   // apply to the person.
-  const parentIds = proband ? parentsOf(proband.sampleId, family?.parentLinks, family?.personOf) : {};
+  const parentIds = proband ? parentsOf(proband.sampleId, family.parentLinks, family.personOf) : {};
   const fatherAgg = aggregateCall(parentIds.father);
   const motherAgg = aggregateCall(parentIds.mother);
   const father = fatherAgg.call;
@@ -347,11 +436,11 @@ export function evaluateFamily(
     } else {
       suggestDeNovo(
         {
-          finding: `Absent in the ${transmittingName}, ${passes}`,
+          finding: `Called reference in the ${transmittingName}, ${passes}`,
           parents: [{ id: transmittingId, name: transmittingName }],
           caveats: isShallow(transmitting) ? [shallowCallsNote([{ name: transmittingName, call: transmitting }])] : [],
         },
-        { family, proband, parentIds, phenotype },
+        { family, proband, parentIds, hemizygousOn, phenotype },
         add,
         notApplicable,
       );
@@ -372,14 +461,14 @@ export function evaluateFamily(
       ].filter((caveat): caveat is string => Boolean(caveat));
       suggestDeNovo(
         {
-          finding: 'Absent in both sequenced parents',
+          finding: 'Called reference in both sequenced parents',
           parents: [
             { id: parentIds.father, name: 'father' },
             { id: parentIds.mother, name: 'mother' },
           ],
           caveats,
         },
-        { family, proband, parentIds, phenotype },
+        { family, proband, parentIds, hemizygousOn, phenotype },
         add,
         notApplicable,
       );

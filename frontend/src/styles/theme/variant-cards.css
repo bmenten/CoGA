@@ -846,6 +846,13 @@ a.variant-card-gene:hover {
   cursor: help;
 }
 
+/* The AF of a parent called reference who has reads of a child's variant: the amber of a call to
+   look at. */
+.variant-card-af--warn {
+  color: var(--color-caution-text);
+  font-weight: 600;
+}
+
 .variant-card-gtline-value {
   color: var(--color-text-muted);
 }

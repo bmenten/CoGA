@@ -48,6 +48,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
 | CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
+| CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
 | CLIN-39 | P3 | Decide whether one SV in two siblings' per-sample records gets one second-hit verdict | owner | |
@@ -69,11 +70,11 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-39, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
 
@@ -193,6 +194,13 @@ What the pedigree does not record, no rule reads:
 
 - **BP4 from SpliceAI alone.** ClinGen's splicing recommendations (Walker et al. 2023) give BP4 to a variant outside the canonical splice sites with a SpliceAI score of 0.1 or less, and BP7 in addition to a synonymous or deep intronic one, on the condition that BP4 is met. CoGA suggests BP7 there and no BP4: BP4 comes from REVEL or AlphaMissense only, with SpliceAI as its condition. A synonymous or deep intronic variant that is absent from gnomAD (PM2 at Supporting) scores 0 (uncertain significance) with BP7 alone and −1 (likely benign) with both. The owner and QA decide whether the pre-evaluation suggests both.
 - **The pipeline's SpliceAI settings.** The cut-offs (0.2 and 0.1) were calibrated on the raw maximum delta score of SpliceAI 1.3.1 over a 10,000-base window. CoGA reads the scores the annotation holds. A masked score, or one computed over a narrower window, is not the calibrated one: it can read 0.1 or less for a variant that changes a splice site farther away. The lab director confirms the pipeline's settings (`data-import.md`), or the validation covers the scores as annotated.
+
+### CLIN-88 · Alternate reads in a parent of a de novo candidate
+
+- **What CoGA does.** A parent called reference with 2 or more reads of the ALT the child carries, that are also at least 2 % of the parent's reads, makes PS2 or PM6 a criterion to confirm, and the variant card marks that parent's AF (`PARENT_ALT_MIN_READS` and `PARENT_ALT_MIN_SHARE` in `frontend/src/lib/acmg/segregation.ts`). Both limits are the owner's choice and provisional.
+- **Request to the pipelines, short-read and long-read.** CoGA can only read the depths the callset gives. For a parent called reference these can be missing, or 0 without the reads having been counted, so a parent without a warning is not shown to be clean. Ask that each pipeline counts the reads of both parents at each candidate de novo site from their alignments (forced counts: REF, ALT and depth), whatever the caller's genotype, and delivers them with the callset, with the base and mapping quality from which a read counts. The owner settles the form with the pipelines' developers. CoGA then reads those counts, and can tell a parent counted without such a read from one not counted.
+- **Check the limits.** On the laboratory's own trios, per technology and depth: how often the warning shows, for a de novo variant a second test confirmed, a parent with known mosaicism, a site of recurrent read errors and a contaminated sample. The lab director and QA confirm or change both limits.
+- Done when: the pipelines deliver the counts and CoGA reads them, and the limits are recorded with the trios they were checked on (TF-10).
 
 ### REG-12 · Owner and QA confirmations of the fix rounds
 

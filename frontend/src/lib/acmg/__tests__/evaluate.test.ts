@@ -582,7 +582,7 @@ describe('evaluateAcmg — de novo against the parents the pedigree names', () =
     expect(pm6?.disposition).toBe('consider');
     expect(pm6?.strength).toBe('moderate');
     expect(pm6?.evidence).toBe(
-      "Absent in both sequenced parents (de novo), parentage not confirmed: the Sample QC is not loaded, but the father's reference call has read depth 5, below the 8 the de novo filter requires, so an inherited allele may have been missed. Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate — review before applying.",
+      "Called reference in both sequenced parents (de novo), parentage not confirmed: the Sample QC is not loaded, but the father's reference call has read depth 5, below the 8 the de novo filter requires, so an inherited allele may have been missed. Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate — review before applying.",
     );
     expect(ps2).toMatchObject({ disposition: 'not_applicable', evidence: 'Parentage not confirmed (the Sample QC is not loaded): PM6, not PS2.' });
   });
@@ -601,7 +601,7 @@ describe('evaluateAcmg — de novo against the parents the pedigree names', () =
 
     expect(pm6?.disposition).toBe('consider');
     expect(pm6?.evidence).toBe(
-      "Absent in both sequenced parents (de novo), parentage not confirmed: the Sample QC is not loaded, but the proband is homozygous, which a de novo event alone does not explain (a deletion of the other allele, uniparental disomy or a genotyping error). Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate — review before applying.",
+      "Called reference in both sequenced parents (de novo), parentage not confirmed: the Sample QC is not loaded, but the proband is homozygous, which a de novo event alone does not explain (a deletion of the other allele, uniparental disomy or a genotyping error). Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate — review before applying.",
     );
     expect(ps2).toMatchObject({ disposition: 'not_applicable', evidence: 'Parentage not confirmed (the Sample QC is not loaded): PM6, not PS2.' });
   });
@@ -674,7 +674,7 @@ describe('evaluateAcmg — de novo in a son where he is hemizygous', () => {
 
     expect(suggestion?.disposition).toBe('consider');
     expect(suggestion?.evidence).toBe(
-      "Absent in the mother, who passes a son his X (de novo), parentage not confirmed: the Sample QC is not loaded, but the mother's reference call has read depth 5, below the 8 the de novo filter requires, so an inherited allele may have been missed. Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate — review before applying.",
+      "Called reference in the mother, who passes a son his X (de novo), parentage not confirmed: the Sample QC is not loaded, but the mother's reference call has read depth 5, below the 8 the de novo filter requires, so an inherited allele may have been missed. Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate — review before applying.",
     );
     // The other parent does not pass a son his X: only an ALT call there counts against de novo.
     expect(pm6(onX, [son('1'), mother('0/0', 30), father('0', 3)])?.disposition).toBe('applies');
@@ -684,7 +684,7 @@ describe('evaluateAcmg — de novo in a son where he is hemizygous', () => {
     const suggestion = pm6(onY, [son('1'), father('0'), mother(undefined)]);
     expect(suggestion?.disposition).toBe('applies');
     expect(suggestion?.evidence).toBe(
-      "Absent in the father, who passes a son his Y (de novo), parentage not confirmed: the Sample QC is not loaded. Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate.",
+      "Called reference in the father, who passes a son his Y (de novo), parentage not confirmed: the Sample QC is not loaded. Phenotype highly specific for the gene (gene–phenotype match 0.72): 1 point by ClinGen's de novo points, Moderate.",
     );
   });
 
@@ -763,7 +763,7 @@ describe('evaluateAcmg — de novo strength from the Sample QC and the phenotype
       strength: 'strong',
       disposition: 'applies',
       evidence:
-        "Absent in both sequenced parents (de novo), maternity and paternity confirmed by the Sample QC. Phenotype highly specific for the gene (gene–phenotype match 0.72): 2 points by ClinGen's de novo points, Strong.",
+        "Called reference in both sequenced parents (de novo), maternity and paternity confirmed by the Sample QC. Phenotype highly specific for the gene (gene–phenotype match 0.72): 2 points by ClinGen's de novo points, Strong.",
     });
     expect(pm6).toMatchObject({
       disposition: 'not_applicable',
@@ -836,7 +836,7 @@ describe('evaluateAcmg — de novo strength from the Sample QC and the phenotype
     const refuted: AcmgParentageCheck = { status: 'refuted', message: 'Recorded parent-child but genotypes look unrelated.' };
     const { ps2, pm6 } = deNovo(trio({ F: refuted, M: confirmed }), scored(0.72));
     const evidence =
-      'Absent in both sequenced parents, but the Sample QC finds the proband and the father are not parent and child (Recorded parent-child but genotypes look unrelated.) — resolve the Sample QC before assessing de novo.';
+      'Called reference in both sequenced parents, but the Sample QC finds the proband and the father are not parent and child (Recorded parent-child but genotypes look unrelated.) — resolve the Sample QC before assessing de novo.';
     expect(ps2).toMatchObject({ disposition: 'contraindicated', evidence });
     expect(pm6).toMatchObject({ disposition: 'contraindicated', evidence });
   });
@@ -853,7 +853,7 @@ describe('evaluateAcmg — de novo strength from the Sample QC and the phenotype
     };
     const { ps2 } = deNovo(son, scored(0.72), { effect: 'missense_variant', chr: 'chrX', hemizygous_in_males: true });
     expect(ps2).toMatchObject({ strength: 'strong', disposition: 'applies' });
-    expect(ps2?.evidence).toMatch(/^Absent in the mother, who passes a son his X \(de novo\), maternity confirmed by the Sample QC\./);
+    expect(ps2?.evidence).toMatch(/^Called reference in the mother, who passes a son his X \(de novo\), maternity confirmed by the Sample QC\./);
   });
 
   it('offers a de novo variant for review in a proband not recorded as affected or with an affected parent', () => {

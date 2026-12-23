@@ -164,7 +164,7 @@ export function evaluateAcmg(
   variant: AcmgVariantInput,
   gene?: AcmgGeneContext,
   phenotype?: AcmgPhenotypeContext,
-  family?: AcmgFamilyContext,
+  family: AcmgFamilyContext = { members: [] },
 ): AcmgSuggestion[] {
   const out: AcmgSuggestion[] = [];
   const add = (
