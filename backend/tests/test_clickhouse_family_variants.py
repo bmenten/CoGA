@@ -67,6 +67,7 @@ from backend.app.services.sv_gene_location import SvGeneLocation
 import backend.app.services.clickhouse_family_variants as _cfv
 from backend.app.services.genotypes import genotype_vocabulary
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
+from backend.tests._second_hit_fakes import NO_SVS, no_second_hit_svs
 from backend.tests._segregation_flags import flag, members_of, one_sample_people
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._gene_total_fakes import gene_total_from
@@ -88,6 +89,11 @@ def _a_steady_small_variant_data_version(monkeypatch: pytest.MonkeyPatch) -> Non
         return "1:1"
 
     patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", steady)
+
+
+@pytest.fixture(autouse=True)
+def _a_family_without_svs(monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_family_variant_name(monkeypatch, "read_second_hit_svs", no_second_hit_svs)
 
 
 @pytest.fixture(autouse=True)
@@ -135,6 +141,7 @@ def _inheritance_filter_records(
         inheritance=inheritance,
         records=flagged,
         people=people,
+        sv_pairs=[],
     ):
         if kind == "group":
             matched_ids.update(record.variant_id for record in payload.records)
@@ -2431,6 +2438,7 @@ async def test_prioritized_small_variants_tie_order_is_deterministic(
             exclude_gene_regions=[],
             exclude_gene_terms=[],
             small_variant_summary=None,
+            second_hits=NO_SVS,
         )
         return [str(variant.id) for variant in page.variants]
 
@@ -2528,6 +2536,7 @@ async def test_prioritized_ranking_cache_misses_after_the_family_variant_data_ch
             exclude_gene_regions=[],
             exclude_gene_terms=[],
             small_variant_summary=None,
+            second_hits=NO_SVS,
         )
 
     first = await _open()
@@ -2640,6 +2649,7 @@ async def _serve_from_cache(
         rank_by=rank_by,  # type: ignore[arg-type]
         pairing=False,
         small_variant_summary=None,
+        second_hits=NO_SVS,
     )
     return page, fetched
 
@@ -2674,6 +2684,7 @@ async def test_a_cached_ranking_fetches_its_variants_in_the_searchs_own_callset(
         rank_by="combined_score",
         pairing=False,
         small_variant_summary=None,
+        second_hits=NO_SVS,
     )
 
     assert fetched_sources == [source]
@@ -3423,6 +3434,7 @@ async def test_prioritized_small_ranking_that_filters_to_nothing_still_flags_the
         exclude_gene_regions=[],
         exclude_gene_terms=[],
         small_variant_summary=None,
+        second_hits=NO_SVS,
     )
     assert page.variants == []
     assert page.ranking_truncated is True

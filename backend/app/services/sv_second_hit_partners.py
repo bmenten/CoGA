@@ -36,7 +36,7 @@ common, the known regions and the reviews.
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import chain
 
@@ -67,6 +67,7 @@ from .sv_gene_index_service import IndexedSv, ensure_family_sv_gene_index, read_
 from .sv_gene_location import sv_loci
 from .sv_known_cnv_regions import KNOWN_CNV_SHARE, fetch_known_cnv_regions, known_cnv_region_overlaps
 from .sv_prioritization import changes_gene
+from .variant_query_common import _PAIR_BASED_SMALL_INHERITANCE
 
 logger = logging.getLogger(__name__)
 
@@ -365,8 +366,44 @@ async def read_second_hit_svs(
     }
 
 
-async def resolve_sv_hit_genes(
-    session: AsyncSession, context: FamilyMetadataContext, filters: SmallVariantQueryFilters
+@dataclass(frozen=True, slots=True)
+class SecondHitReading:
+    """A family's SVs as a patient's second hits (``read_second_hit_svs``): ``svs`` by gene, empty and
+    ``unavailable`` when they could not be read."""
+
+    svs: Mapping[str, Sequence[SecondHitSv]]
+    unavailable: bool = False
+
+
+async def read_patient_second_hits(
+    session: AsyncSession, context: FamilyMetadataContext, *, genes: Collection[str] | None
+) -> SecondHitReading:
+    """The SVs in ``genes`` (None: in every gene) as second hits of the family's affected people. When
+    they cannot be read, the reading says so, and the page with it, rather than hold none."""
+    try:
+        return SecondHitReading(
+            await read_second_hit_svs(session, context, use=PATIENT, carriers=context.people.affected, genes=genes)
+        )
+    except ClientGone:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the page says that the SVs could not be read
+        logger.warning("Second-hit SVs not read for family %s (%s)", context.family_uuid, describe_error(exc))
+        return SecondHitReading({}, unavailable=True)
+
+
+async def read_search_second_hits(
+    session: AsyncSession, context: FamilyMetadataContext, filters: SmallVariantQueryFilters, *, ranked: bool
+) -> SecondHitReading | None:
+    """The SVs a small-variant search reads before it runs, once, in every gene: for its pairs, its
+    ranking (``ranked``) and the filter "Also hit by an SV". None for any other search, whose page reads
+    the genes of its own variants (``attach_sv_second_hits``)."""
+    if ranked or filters.require_sv_second_hit or filters.inheritance in _PAIR_BASED_SMALL_INHERITANCE:
+        return await read_patient_second_hits(session, context, genes=None)
+    return None
+
+
+def resolve_sv_hit_genes(
+    filters: SmallVariantQueryFilters, second_hits: SecondHitReading | None
 ) -> SvSecondHitFilterOut | None:
     """Put the genes that the small-variant filter "Also hit by an SV" keeps in ``filters``: those with an
     SV that counts as a patient's second hit. Returns how many SVs count, and how many that damage a
@@ -376,18 +413,12 @@ async def resolve_sv_hit_genes(
     filters.sv_hit_genes = []
     if not filters.require_sv_second_hit:
         return None
-    try:
-        found = await read_second_hit_svs(
-            session, context, use=PATIENT, carriers=context.people.affected, genes=None
-        )
-    except ClientGone:
-        raise
-    except Exception as exc:
-        logger.warning("SV second-hit filter failed for family %s (%s)", context.family_uuid, describe_error(exc))
+    if second_hits is None or second_hits.unavailable:
         raise HTTPException(
             status_code=503,
             detail='The structural variants of this family could not be read, so "Also hit by an SV" has no answer.',
-        ) from exc
+        )
+    found = second_hits.svs
     filters.sv_hit_genes = sorted(gene for gene, svs in found.items() if any(sv.not_counted is None for sv in svs))
     damaging = [sv for sv in chain.from_iterable(found.values()) if sv.damages_gene]
     counted = {sv.record.variant_key for sv in damaging if sv.not_counted is None}

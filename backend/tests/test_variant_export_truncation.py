@@ -19,6 +19,7 @@ def _page(
     *,
     ranking_truncated: bool = False,
     candidates_capped: bool = False,
+    svs_not_read: bool = False,
     groups=(),
 ):
     return types.SimpleNamespace(
@@ -26,6 +27,7 @@ def _page(
         variant_groups=list(groups),
         ranking_truncated=ranking_truncated,
         candidates_capped=candidates_capped,
+        sv_second_hit_unavailable=svs_not_read,
     )
 
 

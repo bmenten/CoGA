@@ -273,4 +273,17 @@ describe('the Inheritance section', () => {
       ].sort(),
     );
   });
+
+  it('keeps a homozygous call of the affected person in the choice that looks for pairs', () => {
+    const props = renderForm();
+    fireEvent.change(screen.getByLabelText('Quick inheritance'), { target: { value: 'compound_het' } });
+    expect(props.setDraftFilterValue).toHaveBeenCalledWith('inheritance', 'compound_het');
+    // A variant on the only copy a deletion leaves is called homozygous, and is listed as a pair with it.
+    const unticked = props.handleGtToggle.mock.calls
+      .filter(([, , checked]) => checked === false)
+      .map(([sample, group]) => `${sample}:${group}`);
+    expect(unticked.sort()).toEqual(
+      ['FATHER1:hom-group', 'MOTHER:hom-group', 'MOTHER_SALIVA:hom-group', 'PROBAND_BLOOD:ref-group'].sort(),
+    );
+  });
 });

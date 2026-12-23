@@ -17,6 +17,7 @@ import {
 import {
   ALL_GT_GROUPS,
   HET_GT_GROUP,
+  HOM_GT_GROUP,
   buildSmallVariantQueryParams,
   countActiveFilters,
   createEmptySmallFilters,
@@ -585,6 +586,20 @@ describe('preset frequency ceilings bound popmax', () => {
     act(() => result.current.applyPreset('compound_het'));
     expect(result.current.draftFilters.max_gnomad_popmax_af).toBe('0.02');
   });
+
+  // A variant on the only copy a deletion leaves is called homozygous: the pair has to reach the search.
+  it.each(['compound_het', 'recessive_permissive', 'phenotype_priority', 'any_affected'] as const)(
+    'reads a homozygous call of the affected member in %s, which looks for pairs',
+    async (preset) => {
+      const { result } = renderSearch();
+      await waitFor(() => expect(result.current.filters).toBeTruthy());
+
+      act(() => result.current.applyPreset(preset));
+      expect(result.current.sampleDraftFilters.S1.gt).toEqual(
+        expect.arrayContaining([...HET_GT_GROUP, ...HOM_GT_GROUP]),
+      );
+    },
+  );
 
   it('screens a couple on the BeGECS panel for damaging variants below 5%, keeping ClinVar pathogenic founder alleles', async () => {
     const { result } = renderHook(() =>

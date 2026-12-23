@@ -247,7 +247,7 @@ def test_explorer_keeps_what_the_family_search_keeps(
     async def _fake_scope(session, user, assembly_id):
         return scope
 
-    async def _no_hydration(session, *, context, variants):
+    async def _no_hydration(session, *, context, variants, second_hits=None):
         return None
 
     async def _not_cached(*_args: Any, **_kwargs: Any) -> None:
@@ -256,9 +256,11 @@ def test_explorer_keeps_what_the_family_search_keeps(
     monkeypatch.setattr(explorer, "resolve_scope", _fake_scope)
     explorer_shows(monkeypatch, {family_uuid: [_SAMPLE]})
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
-    # The family has no Postgres record, so its ranking is computed every time, never cached.
+    # The family has no Postgres record, so its ranking is computed every time, never cached, and
+    # its SVs, of which it has none, get no gene index.
     patch_family_variant_name(monkeypatch, "get_cached_ranking", _not_cached)
     patch_family_variant_name(monkeypatch, "store_ranking", _not_cached)
+    patch_family_variant_name(monkeypatch, "ensure_family_sv_gene_index", _not_cached)
 
     # The explorer names the impact and consequence lists in the plural.
     explorer_filters = {

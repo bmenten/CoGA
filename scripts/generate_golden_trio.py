@@ -239,6 +239,12 @@ def _write_expected(root: Path) -> None:
             "phase_evidence": "segregation",
             "has_deletion": True,
             "deletion_unmasked": True,
+            # Each search that looks for pairs lists the two as one: the maternal SNV and the deletion
+            # the father carries.
+            "pair_searches": ["compound_het", "recessive", "all_compound_het_grouped"],
+            "pair_variant": "1-6000-C-G",
+            "pair_sv": "1-7000-12000-DEL---",
+            "pair_sv_inherited_from": "FATHER",
         },
         "repeat_expansion": {"locus_id": "HD_HTT", "gene": "HTT", "proband_status": "pathogenic", "pathogenic_min": 36},
         "coverage": {"sources": len(SAMPLES), "total_rows": len(SAMPLES) * len(COVERAGE_BINS)},

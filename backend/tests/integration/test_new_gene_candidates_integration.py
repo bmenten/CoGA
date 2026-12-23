@@ -1,10 +1,10 @@
 """The rare, damaging variants of the signed analyses in genes linked to a disease since their
 sign-out, on real Postgres and ClickHouse (``new_gene_candidates``).
 
-Two versions of the Mendeliome are stored: the second adds a recessive and a dominant gene. A
-trio signed between them lists the recessive gene's compound-heterozygous pair and homozygous
-variant and the dominant gene's de novo ones, of which one is a synonymous variant SpliceAI
-keeps. It leaves out the dominant variant an unaffected parent carries, the common one, the one
+Two versions of the Mendeliome are stored: the second adds two recessive genes and a dominant one.
+A trio signed between them lists one recessive gene's compound-heterozygous pair and homozygous
+variant, the other's maternal variant beside the father's deletion, and the dominant gene's de novo
+ones, of which one is a synonymous variant SpliceAI keeps. It leaves out the dominant variant an unaffected parent carries, the common one, the one
 tagged *Excluded*, the one reported, the one whose effect lies in an overlapping gene and the one
 in a gene the first version held. A family signed after the second version has nothing to search.
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
@@ -22,6 +22,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests._signed_record_fixture import reported_variant
+from backend.tests.e2e._harness import set_coding_gene
 from backend.tests.integration._datastores import (
     admin_account,
     run_closing_stores,
@@ -39,6 +40,7 @@ _RECESSIVE = ("SYNREC", "ENSG00000000101")
 _DOMINANT = ("SYNDOM", "ENSG00000000102")
 _KNOWN = ("SYNOLD", "ENSG00000000103")
 _OVERLAPPING = ("SYNOVR", "ENSG00000000104")
+_DELETED = ("SYNDEL", "ENSG00000000105")
 
 
 def _transcript(
@@ -50,7 +52,11 @@ def _transcript(
 
 def test_a_project_lists_the_variants_in_genes_linked_since_each_sign_out() -> None:
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
+    from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
+    from backend.app.services.clickhouse_variant_storage import (
+        ensure_clickhouse_variant_tables,
+        insert_structural_variant_records,
+    )
     from backend.app.services.new_gene_candidates import new_gene_candidates
 
     tag = uuid4().hex[:12]
@@ -71,6 +77,18 @@ def test_a_project_lists_the_variants_in_genes_linked_since_each_sign_out() -> N
             ],
         )
 
+    def _deletion(carriers: tuple[str, ...]) -> Any:
+        """A deletion of the second exon of the gene ``_DELETED``."""
+        return StructuralVariantRecord(
+            variant_key=None, variant_id="1-990-1200-DEL", chr="1", start=990, end=1_200, sv_type="DEL",
+            source="hificnv", remote_chr=None, remote_start=None, remote_end=None, sv_len=None, filters=["PASS"],
+            gene_symbols=[], annotations=[],
+            calls=[
+                StructuralVariantCall(sample=sample, gt="0/1", qual=None, read_support=12, filter="PASS")
+                for sample in carriers
+            ],
+        )
+
     async def _run() -> None:
         sm = get_postgres_sessionmaker()
 
@@ -84,8 +102,8 @@ def test_a_project_lists_the_variants_in_genes_linked_since_each_sign_out() -> N
                     {"n": f"Mendeliome {tag}", "u": user_id},
                 )
             ).scalar_one()
-            known, both, dominant = _KNOWN[1], _RECESSIVE[1], _DOMINANT[0]
-            for version, at, genes in ((1, _FIRST, [known]), (2, _SECOND, [known, both, dominant])):
+            known, both, dominant, deleted = _KNOWN[1], _RECESSIVE[1], _DOMINANT[0], _DELETED[0]
+            for version, at, genes in ((1, _FIRST, [known]), (2, _SECOND, [known, both, dominant, deleted])):
                 await s.execute(
                     text(
                         "INSERT INTO gene_panel_versions "
@@ -105,7 +123,11 @@ def test_a_project_lists_the_variants_in_genes_linked_since_each_sign_out() -> N
             admin = await admin_account(s, f"new-genes-{tag}")
             panel = await _mendeliome(s, admin.id)
             project, assembly_id, species = await fresh_project(s, f"new-genes {tag}", assembly)
-            for (symbol, gene_id), mode in ((_RECESSIVE, "Autosomal recessive"), (_DOMINANT, "Autosomal dominant")):
+            for (symbol, gene_id), mode in (
+                (_RECESSIVE, "Autosomal recessive"),
+                (_DELETED, "Autosomal recessive"),
+                (_DOMINANT, "Autosomal dominant"),
+            ):
                 assertions = [{"moi_title": mode, "classification_title": "Definitive"}]
                 await s.execute(
                     text(
@@ -121,6 +143,7 @@ def test_a_project_lists_the_variants_in_genes_linked_since_each_sign_out() -> N
                     ),
                     {"h": f"TEST:{gene_id}-{tag}", "s": symbol, "m": f"MONDO:{gene_id}", "d": f"{symbol} disorder"},
                 )
+            await set_coding_gene(s, assembly_id, _DELETED[0], ((850, 950), (1_000, 1_100), (1_500, 1_600)))
             family = await signed_family(
                 s, project, f"TRIO-{tag}", assembly=assembly, signed_at=_SIGNED,
                 reported_variants=[reported_variant("1-800-G-A")],
@@ -192,26 +215,30 @@ def test_a_project_lists_the_variants_in_genes_linked_since_each_sign_out() -> N
                     _call(600, de_novo, _transcript(_KNOWN)),
                     _call(700, de_novo, _transcript(_DOMINANT)),
                     _call(800, de_novo, _transcript(_DOMINANT)),
+                    _call(900, from_mother, _transcript(_DELETED)),
                 ],
             )
+            await insert_structural_variant_records(assembly, family, [project], [_deletion((proband, father))])
             out = await _list()
             assert out.mendeliome is not None
             assert (out.mendeliome.version, out.mendeliome.monarch_release) == (2, "release-2")
-            assert (out.analyses, out.next) == (1, None)
+            assert (out.analyses, out.next, out.svs_not_read) == (1, None, [])
             assert [(item.variant_id, item.gene, item.inheritance) for item in out.items] == [
                 ("1-100-G-A", "SYNREC", ["compound_het"]),
                 ("1-110-G-A", "SYNREC", ["compound_het"]),
                 ("1-120-G-A", "SYNREC", ["homozygous_recessive"]),
                 ("1-200-G-A", "SYNDOM", ["de_novo"]),
                 ("1-210-G-A", "SYNDOM", ["de_novo"]),
+                ("1-900-G-A", "SYNDEL", ["compound_het"]),
             ]
-            splice = out.items[-1]
+            splice = out.items[-2]
             assert (splice.family_id, splice.version, splice.consequence, splice.hgvsc) == (
                 f"TRIO-{tag}", 1, "synonymous_variant", "c.1G>A",
             )
             assert [(carrier.sample_id, carrier.genotype) for carrier in splice.carriers] == [(proband, "0/1")]
             assert {gene.symbol: (gene.diseases, gene.inheritance) for gene in out.genes} == {
                 "SYNREC": (["SYNREC disorder"], ["AR"]),
+                "SYNDEL": (["SYNDEL disorder"], ["AR"]),
                 "SYNDOM": (["SYNDOM disorder"], ["AD"]),
             }
             past = await _list(offset=1)

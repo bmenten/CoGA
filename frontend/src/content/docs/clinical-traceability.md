@@ -484,8 +484,9 @@ with:
 - The variant meets the cut-offs of the **Phenotype priority** preset, and its effect lies in the newly
   linked gene.
 - It fits the gene's known inheritance in the family as it is now: one copy that no unaffected member
-  carries for a dominant gene, both copies or a compound heterozygous pair for a recessive one. When no
-  inheritance is known, either fits.
+  carries for a dominant gene, both copies or a compound heterozygous pair for a recessive one, with a
+  structural variant as the partner too. When no inheritance is known, either fits. The list names the
+  families whose structural variants could not be read: a pair with one is missing there.
 - NIPT and PGT analyses, and families without an affected member, are not searched.
 
 CoGA searches the analyses in batches; the page says how many it has searched. Any class or tag you save on

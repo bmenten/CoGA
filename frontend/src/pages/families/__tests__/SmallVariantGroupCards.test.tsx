@@ -24,6 +24,7 @@ import {
   compoundHetGene,
   compoundHetPair,
   compoundHetReview,
+  compoundHetSv,
   genotype,
   smallVariant,
 } from '../../../test/variants';
@@ -173,6 +174,81 @@ describe('SmallVariantGroupCards pair phasing', () => {
   it('shows a pair without a review as its phase alone', () => {
     renderPair({ phase: 'trans', phase_evidence: 'segregation' });
     expect(within(pairLine()).queryByText(/Recorded phase/)).not.toBeInTheDocument();
+  });
+});
+
+describe('SmallVariantGroupCards pair with a structural variant', () => {
+  const renderSvPairs = (
+    gene: Partial<SmallVariantCompoundHetGene>,
+    memberView: 'cards' | 'table' = 'cards',
+  ) =>
+    renderGroups(
+      [compoundHetGene({ group_key: 'compound-het-gene:gene:trnt1', gene: 'TRNT1', variants: [V2], ...gene })],
+      { memberView },
+    );
+  const pairNames = () =>
+    Array.from(document.querySelectorAll('.variant-group-pair')).map((line) =>
+      Array.from(line.children).map((part) => part.textContent),
+    );
+  const IN_TRANS = { variant_id: 'v2', phase: 'trans', phase_evidence: 'segregation' } as const;
+
+  it('lists the SV under the variant with a link to it, and the pair with its phase', () => {
+    renderSvPairs({
+      svs: [compoundHetSv({ inherited_from: 'FATHER1', population_af: 0.0002, other_families: 2, pairs: [IN_TRANS] })],
+      inherited_from: { v2: 'MOTHER' },
+    });
+
+    const gene = theGene();
+    expect(['1 variant', '1 SV', '1 pair'].map((chip) => within(gene).getByText(chip).textContent)).toHaveLength(3);
+    expect(pairNames()).toEqual([['Variant 1 + deletion of exons 3–5 of 8', 'In trans · by segregation']]);
+    expect(gene).toHaveTextContent('FATHER1 (father) gave the deletion of exons 3–5 of 8');
+    expect(gene).toHaveTextContent('MOTHER (mother) gave variant 1');
+    const link = within(gene).getByRole('link', { name: 'DEL chr3:3,135,000-3,138,000' });
+    expect(link).toHaveAttribute('href', '/families/F1/structural-variants?locus=3%3A3135000-3138000&project_id=P1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.parentElement).toHaveTextContent('population AF 2.0e-4 · 2 other families in CoGA · sniffles');
+  });
+
+  it('says that the phase of a pair is not resolved, and what is not known of its SV', () => {
+    renderSvPairs({
+      svs: [compoundHetSv({ other_families: null, pairs: [{ ...IN_TRANS, phase: 'unknown', phase_evidence: null }] })],
+    });
+
+    expect(pairNames()).toEqual([['Variant 1 + deletion of exons 3–5 of 8', 'Not resolved by reads or segregation']]);
+    expect(screen.getByText('Parent not traced').parentElement).toHaveTextContent(
+      'variant 1 and the deletion of exons 3–5 of 8',
+    );
+    expect(theGene()).toHaveTextContent('no population AF · other families not counted');
+  });
+
+  it('says that a homozygous variant inside the deletion is on the only copy', () => {
+    renderSvPairs({ svs: [compoundHetSv({ pairs: [{ ...IN_TRANS, phase_evidence: 'only_copy' }] })] });
+    expect(pairNames()).toEqual([
+      ['Variant 1 + deletion of exons 3–5 of 8', 'Only copy: the other copy is deleted'],
+    ]);
+  });
+
+  it('tells the SVs of a gene apart, beside its pairs of two variants, over a table too', () => {
+    const inversion = compoundHetSv({
+      sv_id: 'inv',
+      sv_type: 'INV',
+      copy_change: null,
+      overlap: { ...compoundHetSv().overlap, exons: [] },
+      pairs: [IN_TRANS],
+    });
+    const whole = compoundHetSv({ overlap: { ...compoundHetSv().overlap, whole_transcript: true }, pairs: [IN_TRANS] });
+    renderSvPairs(
+      { variants: [V1, V2], pairs: [compoundHetPair(['v1', 'v2'])], svs: [whole, inversion] },
+      'table',
+    );
+
+    expect(within(theGene()).getByText('3 pairs')).toBeInTheDocument();
+    expect(pairNames().map(([name]) => name)).toEqual([
+      'c.497T>C · p.Leu166Ser + c.1246A>G · p.Lys416Glu',
+      'c.1246A>G · p.Lys416Glu + deletion of the whole gene (SV 1)',
+      'c.1246A>G · p.Lys416Glu + inversion in introns 2–5 of 7 (SV 2)',
+    ]);
+    expect(within(theGene()).getByText('SV 2 of 2')).toBeInTheDocument();
   });
 });
 

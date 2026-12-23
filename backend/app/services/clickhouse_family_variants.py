@@ -6,14 +6,18 @@ from functools import partial
 from typing import Any, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import TRUNCATED_BY_CANDIDATE_LIMIT, TRUNCATED_BY_ROW_LIMIT
+from ..core.csv_export import (
+    TRUNCATED_BY_CANDIDATE_LIMIT,
+    TRUNCATED_BY_ROW_LIMIT,
+    TRUNCATED_BY_UNREAD_SVS,
+)
 from ..schemas import VariantOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
 from .one_of_two_alleles import attach_one_of_two_alleles
 from .sv_parent_evidence import with_parent_calls
-from .sv_second_hit_partners import resolve_sv_hit_genes
+from .sv_second_hit_partners import SecondHitReading, read_search_second_hits, resolve_sv_hit_genes
 from .variant_list_sort import ListSort, SmallVariantSortColumn
 from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from .clickhouse_variant_queries import (
@@ -52,6 +56,7 @@ from .clickhouse_family_sv_search import (
 )
 from .compound_het_phase import FamilyPedigree
 from .structural_variant_sql_filters import SvRarityKeys
+from .variant_query_common import _COMPOUND_HET_INHERITANCE, _RECESSIVE_INHERITANCE
 
 
 async def get_family_small_variants_page(
@@ -185,8 +190,12 @@ async def get_family_small_variants_page(
         # total (0 or 1) and no rows.
         exists = await _family_has_small_variants(context)
         return VariantPage(total=1 if exists else 0, variants=[])
-    # The genes an SV hits are read once, before the search: every path of it reads them off ``filters``.
-    sv_second_hit_filter = await resolve_sv_hit_genes(session, context, filters)
+    # The family's SVs are read once, before the search: its pairs, its ranking, the genes an SV
+    # hits (which every path of it reads off ``filters``) and its variants' badges all read these.
+    second_hits = await read_search_second_hits(
+        session, context, filters, ranked=prioritize and not track_mode
+    )
+    sv_second_hit_filter = resolve_sv_hit_genes(filters, second_hits)
     # Each of the search's subqueries (a panel's window join, the annotation and sample
     # subqueries) reads the family's rows apart from its main read, so a write landing between
     # two of them could make the answer miss a row. Every write of the family's small variants
@@ -206,6 +215,7 @@ async def get_family_small_variants_page(
         rank_by=rank_by,
         track_mode=track_mode,
         track_result_limit=track_result_limit,
+        second_hits=second_hits,
     )
     before = await _family_small_variant_data_version(context)
     result = await search()
@@ -218,6 +228,9 @@ async def get_family_small_variants_page(
     ):
         result = await search()
     result.sv_second_hit_filter = sv_second_hit_filter
+    # A page without a result says so as well: a pair with an SV may be missing from it.
+    if second_hits is not None and second_hits.unavailable:
+        result.sv_second_hit_unavailable = True
     if not track_mode:
         await attach_one_of_two_alleles(session, context=context, filters=filters, page=result)
     return result
@@ -238,6 +251,7 @@ async def _search_family_small_variants(
     rank_by: RankBy,
     track_mode: bool,
     track_result_limit: int | None,
+    second_hits: SecondHitReading | None,
 ) -> VariantPage:
     """The family page's search over ``filters``, by the path its view takes: the
     prioritised ranking (in the order ``rank_by`` asks for), a track's page, ClickHouse's
@@ -260,6 +274,7 @@ async def _search_family_small_variants(
         )
 
     if prioritize and not track_mode:
+        assert second_hits is not None  # read_search_second_hits(ranked=True)
         ranked = await _prioritized_small_variants_page(
             session,
             context=context,
@@ -275,6 +290,7 @@ async def _search_family_small_variants(
             exclude_gene_regions=scope.exclude_gene_regions,
             exclude_gene_terms=scope.exclude_gene_terms,
             small_variant_summary=small_variant_summary,
+            second_hits=second_hits,
             rank_by=rank_by,
         )
         ranked.ranked_by = rank_by
@@ -298,6 +314,7 @@ async def _search_family_small_variants(
             page=page,
             page_size=page_size,
             small_variant_summary=small_variant_summary,
+            second_hits=second_hits,
         )
     return await _small_variants_candidate_page(
         session,
@@ -308,8 +325,12 @@ async def _search_family_small_variants(
         page_size=page_size,
         track_mode=track_mode,
         small_variant_summary=small_variant_summary,
+        second_hits=second_hits,
     )
 
+
+# The modes that keep a heterozygous variant for its pair alone: the grouped view lists it unpaired.
+_PAIRED_VARIANTS_ONLY = frozenset({_COMPOUND_HET_INHERITANCE, _RECESSIVE_INHERITANCE})
 
 # Hard cap on rows pulled into a single CSV export. Generous enough for any
 # realistic filtered result set, but bounds memory/response size.
@@ -322,14 +343,17 @@ class VariantExport:
 
     A clinical export must never be silently partial: the caller names the file
     and tells the user when ``truncated`` is set. ``truncated_reason`` is
-    ``TRUNCATED_BY_ROW_LIMIT`` when the result was cut at ``limit`` rows, and
+    ``TRUNCATED_BY_ROW_LIMIT`` when the result was cut at ``limit`` rows,
     ``TRUNCATED_BY_CANDIDATE_LIMIT`` when the search behind it read a capped candidate
-    window (a match beyond it is missing however few rows the file has).
+    window (a match beyond it is missing however few rows the file has), and
+    ``TRUNCATED_BY_UNREAD_SVS`` when a search that pairs could not read the family's SVs.
     """
 
     rows: list[VariantOut]
     truncated_reason: str | None
     limit: int
+    # The family's SVs could not be read, so no row says which hit its gene.
+    svs_not_read: bool = False
 
     @property
     def truncated(self) -> bool:
@@ -376,7 +400,8 @@ async def export_family_small_variants(
     as truncated rather than cut without a trace. An export is also truncated when the
     search behind it read a capped candidate window: a prioritised ranking, or the
     compound-het / recessive / carrier-screening candidate read (see
-    :func:`_export_truncation`).
+    :func:`_export_truncation`), and when a mode that keeps a heterozygous variant for its
+    pair alone could not read the SVs one may pair with.
     """
 
     limit = max(1, min(limit, _MAX_SMALL_VARIANT_EXPORT_ROWS))
@@ -399,7 +424,19 @@ async def export_family_small_variants(
         if str(variant.id) not in listed:
             listed.add(str(variant.id))
             rows.append(variant)
-    return VariantExport(rows=rows[:limit], truncated_reason=_export_truncation(page, rows, limit), limit=limit)
+    truncated_reason = _export_truncation(page, rows, limit)
+    if (
+        truncated_reason is None
+        and page.sv_second_hit_unavailable
+        and _normalize_small_variant_inheritance(filters.get("inheritance")) in _PAIRED_VARIANTS_ONLY
+    ):
+        truncated_reason = TRUNCATED_BY_UNREAD_SVS
+    return VariantExport(
+        rows=rows[:limit],
+        truncated_reason=truncated_reason,
+        limit=limit,
+        svs_not_read=page.sv_second_hit_unavailable,
+    )
 
 
 _MAX_STRUCTURAL_VARIANT_EXPORT_ROWS = 50_000

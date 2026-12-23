@@ -19,6 +19,16 @@ from backend.app.services.clickhouse_variant_records import (
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.sv_gene_index_service import IndexedSv
+from backend.app.services.sv_second_hit_partners import SecondHitReading
+
+# A family without an SV in any gene.
+NO_SVS = SecondHitReading({})
+
+
+async def no_second_hit_svs(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+    """``read_second_hit_svs`` of such a family."""
+    return {}
+
 
 _KEYS = count(1)
 

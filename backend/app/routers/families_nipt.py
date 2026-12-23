@@ -596,17 +596,17 @@ async def get_family_nipt_variants_page(
     )
 
 
-# The NIPT export's columns: the small-variant export's, but its genotypes and its members
-# without calls. The plasma's GT is no genotype (a mixture of the mother's and the fetus's
-# DNA), the fetus has no sample of its own, and the NIPT list reads no member's genotype for an
-# inheritance filter. The NIPT columns after them hold what the list shows of each variant: the
-# fetal fraction it was classified against (the same on every row), its category, the plasma's
-# and the father's reads, the fetal-inheritance probabilities, the de novo triage and the
-# recurrence in the assay's other cfDNA samples.
+# The NIPT export's columns: the small-variant export's, but its genotypes, its members without
+# calls and the SVs in the gene, which the NIPT list does not show. The plasma's GT is no genotype
+# (a mixture of the mother's and the fetus's DNA), the fetus has no sample of its own, and the NIPT
+# list reads no member's genotype for an inheritance filter. The NIPT columns after them hold what
+# the list shows of each variant: the fetal fraction it was classified against (the same on every
+# row), its category, the plasma's and the father's reads, the fetal-inheritance probabilities, the
+# de novo triage and the recurrence in the assay's other cfDNA samples.
 _NIPT_SMALL_VARIANT_COLUMNS: list[tuple[str, str]] = [
     (field, label)
     for field, label in _FAMILY_EXPORT_COLUMNS
-    if field not in {"genotypes", _MEMBERS_WITHOUT_CALLS_FIELD}
+    if field not in {"genotypes", "sv_second_hit", _MEMBERS_WITHOUT_CALLS_FIELD}
 ]
 
 _NIPT_FIELD = "nipt."

@@ -33,6 +33,13 @@ sv_second_hit:
   phase_evidence: segregation
   has_deletion: true
   deletion_unmasked: true
+  pair_searches:
+  - compound_het
+  - recessive
+  - all_compound_het_grouped
+  pair_variant: 1-6000-C-G
+  pair_sv: 1-7000-12000-DEL---
+  pair_sv_inherited_from: FATHER
 repeat_expansion:
   locus_id: HD_HTT
   gene: HTT

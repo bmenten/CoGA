@@ -91,7 +91,7 @@ const GROUP_SECTIONS: { groupType: SmallVariantResultGroup['group_type']; title:
     groupType: 'compound_het',
     title: 'Compound-het genes',
     description:
-      'Each gene with two or more variants that can be the recessive cause together, by the parent each came from, with the pairs among them.',
+      'Each gene with two variants, or a variant and a structural variant, that can be the recessive cause together, by the parent each came from, with the pairs among them.',
   },
   {
     groupType: 'carrier_gene',
@@ -248,7 +248,7 @@ export default function SmallVariantResults({
         ) : null}
 
         {data?.ranking_cached ? (
-          <p className="ranking-cache-note" title="The ranking refreshes automatically when phenotypes, the pedigree, the gene panel, or annotations change.">
+          <p className="ranking-cache-note" title="The ranking refreshes automatically when phenotypes, the pedigree, the gene panel, annotations, or the structural variants that pair with a variant change.">
             <span aria-hidden>⚡</span> Prioritised ranking served from cache
             {data.ranking_computed_at ? ` · computed ${formatRelativeTime(data.ranking_computed_at)}` : ''}.
           </p>

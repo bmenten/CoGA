@@ -15,6 +15,7 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters
 from .gene_penetrance import gene_penetrance_of
 from .monarch_phenotype_score import score_genes_for_hpo
+from .sv_second_hit_partners import SecondHitReading
 from .variant_ranking_cache import find_superset_candidates, get_cached_ranking
 from .variant_prioritization import (
     RANK_BY_COMBINED_SCORE,
@@ -62,6 +63,7 @@ async def _serve_ranking_from_cache(
     rank_by: RankBy,
     pairing: bool,
     small_variant_summary: SmallVariantSummaryOut | None,
+    second_hits: SecondHitReading,
 ) -> VariantPage | None:
     """Rebuild a prioritised page from a cached ranking, without reading the search's
     candidates again.
@@ -73,11 +75,11 @@ async def _serve_ranking_from_cache(
     placed and paged as a computed page places them (``_item_placement``). The page's
     variant records and review state are fetched fresh, by id, so annotations and review
     status are never served stale, and its results are listed again from them
-    (``_ranked_search_items``): a pair or a couple's gene is found from its own variants,
-    whatever else the search kept. Each record names the transcript the search's
-    ``filters`` held on as a computed page does. Returns None when a result does not come
-    out with the variants the cache recorded, or on any other reconstruction problem, so
-    the caller falls back to a live compute.
+    (``_ranked_search_items``): a pair or a couple's gene is found from its own variants and
+    the SVs the search read (``second_hits``), whatever else the search kept. Each record
+    names the transcript the search's ``filters`` held on as a computed page does. Returns
+    None when a result does not come out with the variants the cache recorded, or on any
+    other reconstruction problem, so the caller falls back to a live compute.
     """
     ranking = _cached_ranking_in_order(cached.get("ranking") or [], rank_by)
     if ranking is None:
@@ -122,7 +124,7 @@ async def _serve_ranking_from_cache(
             # homozygous and X-linked variants.
             segregation_flags=pairing,
         )
-    listed = {_item_key(item): item for item in _ranked_search_items(context, filters, records)}
+    listed = {_item_key(item): item for item in _ranked_search_items(context, filters, records, second_hits)}
     page_items: list[_SmallResultItem] = []
     for key in page_keys:
         item = listed.get(key)
@@ -130,7 +132,12 @@ async def _serve_ranking_from_cache(
             return None
         page_items.append(item)
     variants, groups, sv_second_hit_unavailable = await _small_item_outs(
-        session, context=context, filters=filters, items=page_items, priorities=priorities
+        session,
+        context=context,
+        filters=filters,
+        items=page_items,
+        second_hits=second_hits,
+        priorities=priorities,
     )
 
     return VariantPage(
@@ -319,6 +326,7 @@ async def _serve_subpanel_from_superset(
     page_size: int,
     rank_by: RankBy,
     small_variant_summary: SmallVariantSummaryOut | None,
+    second_hits: SecondHitReading,
 ) -> VariantPage | None:
     """Serve a gene panel from a broader cached ranking with the same panel-agnostic
     inputs, as a fresh computation of the panel ranks it; otherwise None, for a live
@@ -393,6 +401,7 @@ async def _serve_subpanel_from_superset(
             ranking_cached=True,
             ranking_computed_at=cached.get("computed_at"),
             small_variant_summary=small_variant_summary,
+            second_hits=second_hits,
         )
     return None
 
@@ -549,6 +558,7 @@ async def _prioritized_items_page(
     ranking_cached: bool,
     ranking_computed_at: datetime | None,
     small_variant_summary: SmallVariantSummaryOut | None,
+    second_hits: SecondHitReading,
 ) -> VariantPage:
     """A page of a ranked search: its items in the ranking's order (``priorities``, best
     combined score first, put in the order ``rank_by`` asks for by
@@ -570,7 +580,12 @@ async def _prioritized_items_page(
     skip = max(page - 1, 0) * page_size if page_size else 0
     page_items = ranked_items[skip : skip + page_size] if page_size else ranked_items[skip:]
     variants, groups, sv_second_hit_unavailable = await _small_item_outs(
-        session, context=context, filters=filters, items=page_items, priorities=priorities
+        session,
+        context=context,
+        filters=filters,
+        items=page_items,
+        second_hits=second_hits,
+        priorities=priorities,
     )
     unfiltered_total = small_variant_summary.total_variants if small_variant_summary else None
     records = _item_records(items)

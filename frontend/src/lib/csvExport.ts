@@ -7,20 +7,20 @@ export interface CsvExportInfo {
   /**
    * Why a truncated export is incomplete: it hit its row cap (`row-limit`, the file is the
    * first `limit` rows), the search behind it read a capped candidate window
-   * (`candidate-limit`), or its tag or classification filter matched more variants than the
-   * search takes (`review-filter-limit`, the Variant Explorer); in the last two, matches can
-   * be missing however few rows the file holds. Null when the export is complete.
+   * (`candidate-limit`), its tag or classification filter matched more variants than the
+   * search takes (`review-filter-limit`, the Variant Explorer), or it looks for pairs and the
+   * family's structural variants could not be read (`svs-not-read`); in the last three, matches
+   * can be missing however few rows the file holds. Null when the export is complete.
    */
   reason: CsvTruncationReason | null;
   rows: number | null;
   limit: number | null;
 }
 
-export type CsvTruncationReason = 'row-limit' | 'candidate-limit' | 'review-filter-limit';
-
 // The reasons that make the search itself partial: a match can be missing anywhere in the file.
-const isPartialSearchReason = (value: string): value is 'candidate-limit' | 'review-filter-limit' =>
-  value === 'candidate-limit' || value === 'review-filter-limit';
+const PARTIAL_SEARCH_REASONS = ['candidate-limit', 'review-filter-limit', 'svs-not-read'] as const;
+
+export type CsvTruncationReason = 'row-limit' | (typeof PARTIAL_SEARCH_REASONS)[number];
 
 type HeaderBag = Record<string, unknown> | undefined;
 
@@ -46,8 +46,8 @@ export function describeCsvExport(
   // and announced as cut.
   let reason: CsvTruncationReason | null = null;
   if (truncated) {
-    const stated = String(headers?.['x-coga-export-truncated-reason'] ?? '');
-    reason = isPartialSearchReason(stated) ? stated : 'row-limit';
+    const stated = headers?.['x-coga-export-truncated-reason'];
+    reason = PARTIAL_SEARCH_REASONS.find((partial) => partial === stated) ?? 'row-limit';
   }
   let filename = `${filenameStem}.csv`;
   if (reason === 'row-limit') filename = `${filenameStem}-TRUNCATED-first-${limit ?? rows ?? 'N'}.csv`;
@@ -62,6 +62,9 @@ export const truncatedExportMessage = (info: CsvExportInfo): string => {
   }
   if (info.reason === 'review-filter-limit') {
     return `The tag or classification filter matched more variants than one search can take, so matching variants may be missing from the file${rowCount} — it is incomplete. Filter on fewer tags or classifications to export everything.`;
+  }
+  if (info.reason === 'svs-not-read') {
+    return `The family’s structural variants could not be read, so the pairs of a small variant with one are missing from the file${rowCount} — it is incomplete. Export it again later.`;
   }
   return `The export was capped at ${
     info.limit !== null ? info.limit.toLocaleString() : 'its maximum number of'

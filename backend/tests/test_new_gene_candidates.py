@@ -124,7 +124,7 @@ def test_a_variant_is_a_candidate_on_the_gene_its_effect_lies_in() -> None:
 def project(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The project's signed analyses and the Mendeliome's versions, and what each search is asked
     for; no search finds a candidate."""
-    held: dict[str, Any] = {"signed": [], "versions": [], "searched": []}
+    held: dict[str, Any] = {"signed": [], "versions": [], "searched": [], "svs_not_read": []}
 
     async def _visible(_session: Any, project_id: str, _user: Any) -> str:
         return project_id
@@ -138,9 +138,9 @@ def project(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def _links(_session: Any, *, symbols: list[str]) -> list[Any]:
         return [SimpleNamespace(symbol=symbol, monarch=[], inheritance=[]) for symbol in symbols]
 
-    async def _candidates(_session: Any, _user: Any, _project: str, signed: Any, genes: dict[str, Any]) -> list[Any]:
+    async def _candidates(_session: Any, _user: Any, _project: str, signed: Any, genes: dict[str, Any]) -> tuple[list[Any], bool]:
         held["searched"].append((signed.family_identifier, sorted(genes)))
-        return []
+        return [], signed.family_identifier in held["svs_not_read"]
 
     monkeypatch.setattr(listing, "require_visible_project", _visible)
     monkeypatch.setattr(listing, "latest_signed_analyses", _signed_analyses)
@@ -165,6 +165,15 @@ def test_the_analyses_are_searched_a_batch_at_a_time(project: dict[str, Any], mo
     last = _list(offset=first.next)
     assert (last.analyses, last.next) == (3, None)
     assert project["searched"] == [(family, ["ENSG4", "SYNNEW"]) for family in ("FAM1", "FAM2", "FAM3")]
+
+
+def test_the_families_whose_svs_were_not_read_are_named(project: dict[str, Any]) -> None:
+    # Their pairs with an SV are missing from the list.
+    project["versions"] = [_mendeliome(2, SYNA="SYNA"), _mendeliome(4, SYNA="SYNA", ENSG4="SYNNEW")]
+    project["signed"] = [_signed("FAM2", 1), _signed("FAM2", 1, analysis="long_read_wgs"), _signed("FAM1", 1)]
+    assert _list().svs_not_read == []
+    project["svs_not_read"] = ["FAM2"]
+    assert _list().svs_not_read == ["FAM2"]
 
 
 def test_without_a_mendeliome_nothing_is_searched(project: dict[str, Any]) -> None:

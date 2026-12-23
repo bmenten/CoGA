@@ -5,6 +5,7 @@ import type { AcmgMitoContext } from '../../lib/acmg';
 import type {
   ClassifiedFor,
   CompoundHetPairOut,
+  CompoundHetSvOut,
   GenotypeOut,
   NiptClassificationOut,
   NiptDiagnosticCandidateOut,
@@ -153,6 +154,7 @@ export type NiptDiagnosticCandidates = Omit<NiptDiagnosticCandidatesOut, NiptCan
 // which is the curator's own call: the reads (one phase set) or the parents' genotypes, as
 // phase_evidence says. Cis pairs are excluded server-side and never arrive here.
 export type CompoundHetPair = CompoundHetPairOut;
+export type CompoundHetSv = CompoundHetSvOut;
 // A gene's compound-het candidates: every variant of its pairs, the pairs among them, and the
 // parent each variant traces to (`inherited_from`, by variant id; an untraced one is absent).
 export type SmallVariantCompoundHetGene = Omit<SmallVariantCompoundHetGeneOut, 'variants'> & {

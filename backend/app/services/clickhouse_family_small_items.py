@@ -35,6 +35,8 @@ from .small_variant_inheritance_pairs import (
     _family_pedigree,
     _filter_expanded_carrier_screening,
 )
+from .small_variant_sv_pairs import compound_het_svs, small_variant_sv_pairs
+from .sv_second_hit_partners import SecondHitReading
 from .variant_query_common import _RECESSIVE_INHERITANCE, _parse_interval_regions, _split_gene_terms
 from .variant_record_builders import _group_review_for_pair
 from .clickhouse_family_annotations import (
@@ -157,15 +159,21 @@ def _small_inheritance_items(
     context: FamilyMetadataContext,
     inheritance: str,
     records: Sequence[SmallVariantRecord],
+    second_hits: SecondHitReading | None,
 ) -> list[_SmallResultItem]:
-    """What an inheritance mode keeps of ``records``, with the family's pedigree: its
-    compound-het pairs and single variants (``_inheritance_result_items``)."""
+    """What an inheritance mode keeps of ``records``, with the family's pedigree and SVs
+    (``second_hits``, None for a mode that does not pair): its compound-het pairs and single
+    variants (``_inheritance_result_items``)."""
+    pedigree = _family_pedigree(context)
     return list(
         _inheritance_result_items(
             inheritance=inheritance,
             records=records,
             people=context.people,
-            pedigree=_family_pedigree(context),
+            sv_pairs=(
+                small_variant_sv_pairs(records, second_hits=second_hits, pedigree=pedigree) if second_hits else []
+            ),
+            pedigree=pedigree,
         )
     )
 
@@ -194,13 +202,14 @@ def _small_result_items(
     context: FamilyMetadataContext,
     filters: SmallVariantQueryFilters,
     records: Sequence[SmallVariantRecord],
+    second_hits: SecondHitReading | None,
 ) -> list[_SmallResultItem]:
     """What a search that keeps a variant for what else it finds lists of the candidates it
     kept (``_kept_small_candidates``): an inheritance mode's pairs and single variants; else,
     with expanded carrier screening, the couple's genes. The unranked and the ranked search
     both list these."""
     if filters.inheritance:
-        return _small_inheritance_items(context, filters.inheritance, records)
+        return _small_inheritance_items(context, filters.inheritance, records, second_hits)
     if filters.expanded_carrier_screening:
         return _carrier_gene_items(context, records)
     return [("variant", record) for record in records]
@@ -210,6 +219,7 @@ def _ranked_search_items(
     context: FamilyMetadataContext,
     filters: SmallVariantQueryFilters,
     records: Sequence[SmallVariantRecord],
+    second_hits: SecondHitReading,
 ) -> list[_SmallResultItem]:
     """What a ranked search lists of the variants it fetched, as the unranked search lists
     them: a search that pairs (``_small_search_keeps_by_pairing``), an inheritance mode's
@@ -219,7 +229,7 @@ def _ranked_search_items(
     by it alike."""
     if not _small_search_keeps_by_pairing(filters):
         return [("variant", record) for record in records]
-    return _small_result_items(context, filters, _kept_small_candidates(records, filters, context))
+    return _small_result_items(context, filters, _kept_small_candidates(records, filters, context), second_hits)
 
 
 def _pair_phase(
@@ -240,16 +250,18 @@ async def _small_item_outs(
     context: FamilyMetadataContext,
     filters: SmallVariantQueryFilters,
     items: Sequence[_SmallResultItem],
+    second_hits: SecondHitReading | None,
     priorities: Mapping[str, VariantPriorityOut] | None = None,
 ) -> tuple[list[VariantOut], list[SmallVariantResultGroupOut], bool]:
     """A page's items as the response carries them: the single variants, each
     compound-het gene as a group of its variants with its pairs (each with its phase and
-    pair review) and the parent each variant traces to, and each carrier screen's gene as a
-    group of its variants with the partner who carries each. In a ranked search each variant
-    carries its priority. Each is written as every page writes it (``_small_variant_writer``)
-    and hydrated like every page."""
+    pair review), the SVs that pair with one of them (``compound_het_svs``) and the parent
+    each variant traces to, and each carrier screen's gene as a group of its variants with the
+    partner who carries each. In a ranked search each variant carries its priority. Each is
+    written as every page writes it (``_small_variant_writer``) and hydrated like every page."""
 
     write = await _small_variant_writer(context, filters, _item_records(items))
+    pedigree = _family_pedigree(context)
 
     def variant_out(record: SmallVariantRecord) -> VariantOut:
         variant = write(record)
@@ -305,6 +317,7 @@ async def _small_item_outs(
                 gene_id=value.gene_id,
                 variants=gene_variants,
                 pairs=pairs,
+                svs=compound_het_svs(value.sv_pairs, pedigree),
                 inherited_from=dict(value.inherited_from),
             )
             compound_het_genes.append(gene)
@@ -316,6 +329,7 @@ async def _small_item_outs(
             session,
             context=context,
             variants=[*group_variants, *singles],
+            second_hits=second_hits,
         )
     )
     # A pair's review is held by its variants, read once they are hydrated. A carrier gene has

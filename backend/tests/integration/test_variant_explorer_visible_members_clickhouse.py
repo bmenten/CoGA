@@ -194,7 +194,7 @@ def explorer_scope(monkeypatch: pytest.MonkeyPatch, stored: dict[str, Any]) -> N
     async def _fake_scope(session: Any, user: Any, assembly_id: Any) -> Any:
         return scope
 
-    async def _no_hydration(session: Any, *, context: Any, variants: Any) -> None:
+    async def _no_hydration(session: Any, *, context: Any, variants: Any, second_hits: Any = None) -> None:
         return None
 
     async def _brought_up_to_date(session: Any, scope: Any) -> list[str]:

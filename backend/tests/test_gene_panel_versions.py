@@ -11,6 +11,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.tests._query_results import SingleRow
+from backend.tests._second_hit_fakes import NO_SVS
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.schemas import GeneLocation, GenePanelCreate, GenePanelUpdate, PanelAppImportRequest
 from backend.app.services import panel_metadata_service as pms, panel_panelapp_mendeliome as ppm
@@ -982,6 +983,7 @@ def test_the_ranking_cache_key_moves_when_a_panelapp_reimport_changes_the_genes(
                 filters=SmallVariantQueryFilters(page=1, page_size=100, panel_id=panel_id),
                 patient_terms=["HP:0001250"],
                 variant_data_version="1:1",
+                second_hits=NO_SVS,
             )
         )
         return inputs_hash

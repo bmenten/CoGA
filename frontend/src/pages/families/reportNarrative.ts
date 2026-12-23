@@ -295,7 +295,7 @@ const STRUCTURAL_TYPE_LABELS: Record<string, string> = {
   CNV: 'copy-number variant',
 };
 
-const structuralTypeLabel = (type?: string): string => {
+export const structuralTypeLabel = (type?: string): string => {
   if (!type) return 'structural variant';
   return STRUCTURAL_TYPE_LABELS[type.trim().toUpperCase()] || `${type} structural variant`;
 };

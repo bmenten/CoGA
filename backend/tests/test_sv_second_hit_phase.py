@@ -9,7 +9,6 @@ variants are synthetic.
 from __future__ import annotations
 
 import asyncio
-import logging
 from collections.abc import Collection, Mapping
 from dataclasses import replace
 from typing import Any
@@ -23,7 +22,7 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
 from backend.app.services.structural_variant_inheritance import structural_inheritance_text
 from backend.app.services.sv_copy_change import copy_change
-from backend.app.services.sv_second_hit_partners import PATIENT, SecondHitSv
+from backend.app.services.sv_second_hit_partners import SecondHitReading, SecondHitSv
 from backend.app.services.sv_second_hit_phase import SecondHitPhase, SmallVariantSite, second_hit_badge, second_hit_phase
 from backend.tests._second_hit_fakes import family, in_gene, indexed_sv, not_found, sv_call
 
@@ -43,6 +42,7 @@ def _site(
     *,
     position: int = 500,
     chrom: str = "1",
+    ref: str = "A",
     alt: str = "T",
     ps: int | None = None,
     dp: Mapping[str, int] | None = None,
@@ -52,7 +52,7 @@ def _site(
         sample: GenotypeOut(sample=sample, gt=gt, dp=(dp or {}).get(sample, 30), ps=ps)
         for sample, gt in (genotypes or {}).items()
     }
-    return SmallVariantSite(chrom, position, position, alt, calls)
+    return SmallVariantSite(chrom, position, position + len(ref) - 1, alt, calls)
 
 
 def _sv(
@@ -267,6 +267,54 @@ def test_the_only_copy_has_to_be_so_in_every_affected_sibling() -> None:
     assert _phase(_site({"SIB1": "1/1", "SIB2": "1/1"}, position=1_500), one, SIBLINGS) == UNKNOWN
 
 
+# The SV caller's own call of the small variant: one change, not two.
+
+SAME_CHANGE = SecondHitPhase(contradiction="the same change as this small variant")
+_LOSES_60 = {"ref": "A" * 61, "alt": "A"}
+_GAINS_60 = {"ref": "A", "alt": "A" * 61}
+
+
+@pytest.mark.parametrize(
+    ("small", "sv_type", "place", "phase"),
+    [
+        (_LOSES_60, "DEL", (1_000, 1_060), SAME_CHANGE),
+        # The SV caller places it a few bases aside, and around it: no call inside a deletion.
+        (_LOSES_60, "DEL", (1_005, 1_066), SAME_CHANGE),
+        (_LOSES_60, "DEL:ME", (995, 1_063), SAME_CHANGE),
+        (_GAINS_60, "INS", (1_004, 1_004, 58), SAME_CHANGE),
+        (_GAINS_60, "DUP", (1_000, 1_060), SAME_CHANGE),
+        # Another change: elsewhere, of another length or another kind.
+        (_LOSES_60, "DEL", (1_030, 1_090), UNKNOWN),
+        (_LOSES_60, "DEL", (1_000, 1_200), UNKNOWN),
+        (_LOSES_60, "INS", (1_000, 1_000, 60), UNKNOWN),
+        (_LOSES_60, "INV", (1_000, 1_060), UNKNOWN),
+        (_GAINS_60, "DEL", (1_000, 1_060), UNKNOWN),
+        (_GAINS_60, "INS", (1_000, 1_000, 600), UNKNOWN),
+        (_GAINS_60, "INS", (1_000, 1_000, None), UNKNOWN),  # its length is not known
+        (_GAINS_60, "INS", (2_001, 2_001, 60), UNKNOWN),
+        ({"ref": "A", "alt": "T"}, "INS", (1_000, 1_000, 60), UNKNOWN),
+        # Two alleles of one record: only one is the SV.
+        ({"ref": "A" * 61, "alt": f"A,{'T' * 61}"}, "DEL", (1_000, 1_060), UNKNOWN),
+        ({"ref": "A" * 61, "alt": "A,*"}, "DEL", (1_000, 1_060), SAME_CHANGE),
+        ({"ref": "A", "alt": "*"}, "INS", (1_000, 1_000, 60), UNKNOWN),
+    ],
+)
+def test_an_sv_that_is_the_small_variant_itself_is_no_second_hit(
+    small: dict[str, str], sv_type: str, place: tuple[int | None, ...], phase: SecondHitPhase
+) -> None:
+    start, end, *length = place
+    assert start is not None and end is not None
+    sv = _sv(sv_type, sv_call("PROBAND"), start=start, end=end, sv_len=length[0] if length else None)
+    site = _site({"PROBAND": "0/1"}, position=1_000, **small)
+    assert _phase(site, sv, SINGLETON) == phase
+    assert _phase(replace(site, chrom="2"), sv, SINGLETON) == UNKNOWN
+
+
+def test_the_badge_says_that_an_sv_is_the_small_variant_itself() -> None:
+    badge = _badge(_sv("DEL", sv_call("PROBAND"), end=1_060), site=_site({"PROBAND": "0/1"}, position=1_000, **_LOSES_60))
+    assert (badge.counted, badge.svs[0].not_counted) == (False, "the same change as this small variant")
+
+
 # The badge.
 
 _DUP_IN_CIS = _sv("DUP", sv_call("PROBAND", "0|1", phase_set=7), start=3_000, end=3_500)
@@ -372,15 +420,16 @@ def _variant(gene: str, *others: str) -> VariantOut:
 def test_a_page_reads_its_genes_once_and_badges_the_gene_with_an_sv_that_counts(monkeypatch) -> None:
     asked: list[Collection[str]] = []
 
-    async def read(_session: Any, context: Any, *, use: Any, carriers: Any, genes: Collection[str]) -> dict[str, Any]:
-        assert (use, carriers) == (PATIENT, (("PROBAND",),))
+    async def read(_session: Any, context: Any, *, genes: Collection[str]) -> SecondHitReading:
         asked.append(genes)
         weak = replace(_DEL_IN_TRANS, not_counted="2 supporting reads")
-        return {"GENEA": [weak], "GENEB": [_DEL_IN_TRANS]}
+        return SecondHitReading({"GENEA": [weak], "GENEB": [_DEL_IN_TRANS]})
 
-    monkeypatch.setattr(phasing, "read_second_hit_svs", read)
+    monkeypatch.setattr(phasing, "read_patient_second_hits", read)
     variants = [_variant("GENEA", "GENEB"), _variant("GENEA"), _variant("GENEC")]
-    unavailable = asyncio.run(phasing.attach_sv_second_hits(_NO_SESSION, context=SINGLETON, variants=variants))
+    unavailable = asyncio.run(
+        phasing.attach_sv_second_hits(_NO_SESSION, context=SINGLETON, variants=variants, second_hits=None)
+    )
     assert unavailable is False
     assert asked == [{"GENEA", "GENEB", "GENEC"}]
     badges = [variant.sv_second_hit for variant in variants]
@@ -389,13 +438,19 @@ def test_a_page_reads_its_genes_once_and_badges_the_gene_with_an_sv_that_counts(
     ]
 
 
-def test_svs_that_cannot_be_read_are_said_to_be_missing(monkeypatch, caplog) -> None:
-    async def fails(*_args: Any, **_kwargs: Any) -> None:
-        raise RuntimeError("PROBAND 0/1")
+@pytest.mark.parametrize(
+    ("reading", "badge"),
+    [(SecondHitReading({"GENEA": [_DEL_IN_TRANS]}), "GENEA"), (SecondHitReading({}, unavailable=True), None)],
+)
+def test_a_page_takes_the_svs_its_search_read(monkeypatch, reading: SecondHitReading, badge: str | None) -> None:
+    async def never(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("the SVs were read a second time")
 
-    monkeypatch.setattr(phasing, "read_second_hit_svs", fails)
+    monkeypatch.setattr(phasing, "read_patient_second_hits", never)
     variant = _variant("GENEA")
-    with caplog.at_level(logging.WARNING):
-        assert asyncio.run(phasing.attach_sv_second_hits(_NO_SESSION, context=SINGLETON, variants=[variant])) is True
-    assert variant.sv_second_hit is None
-    assert "PROBAND" not in caplog.text
+    unavailable = asyncio.run(
+        phasing.attach_sv_second_hits(_NO_SESSION, context=SINGLETON, variants=[variant], second_hits=reading)
+    )
+    # A page whose search could not read them says so.
+    assert unavailable is reading.unavailable
+    assert (variant.sv_second_hit.gene if variant.sv_second_hit else None) == badge

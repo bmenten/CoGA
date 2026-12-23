@@ -1,9 +1,9 @@
 # SNV + SV compound heterozygosity — developer notes
 
 The small-variant page gives a small variant a badge when a structural variant (SV) overlaps its gene:
-the cross-type "second hit". It offers an "Also hit by an SV" filter and gives each SV a trans / cis
-verdict. What lab users see (the badge, which SVs count, the filter, the phase rules and their limits) is
-in the in-app reference [`frontend/src/content/docs/sv-second-hit.md`](../frontend/src/content/docs/sv-second-hit.md)
+the cross-type "second hit". It lists a small variant and an SV as a compound-het pair, offers an "Also hit
+by an SV" filter and gives each SV a trans / cis verdict. What lab users see (the badge, the pair, which SVs
+count, the filter, the phase rules and their limits) is in the in-app reference [`frontend/src/content/docs/sv-second-hit.md`](../frontend/src/content/docs/sv-second-hit.md)
 (shown at `/docs/reference/sv-second-hit`). That page is the canonical home of the rules; this note covers
 the implementation.
 
@@ -42,7 +42,12 @@ Such rows are one SV when the SV page would read one as the relative's own call 
 get one verdict, on the calls of all.
 
 A reading that fails raises, `SvGenesUnknown` when the assembly holds no transcripts. A caller says so and
-never shows it as no second hit.
+never shows it as no second hit. For a patient, `read_patient_second_hits` turns it into a `SecondHitReading`
+with `unavailable` set, which the small-variant search and the list of newly linked genes read.
+
+A small-variant search that pairs, is ranked or filters on "Also hit by an SV" reads the SVs of every gene
+once, before it runs (`read_search_second_hits`); its pairs, ranking, filter and badges all read that one
+answer. Any other page reads the genes of its own variants, for their badges.
 
 ## The index
 
@@ -71,18 +76,53 @@ it, in one transaction, so a page never reads a missing index as "no SV in this 
 
 ## The badge and the filter
 
-- **Badge.** `attach_sv_second_hits` (`sv_second_hit_phase.py`) reads the page's genes once and gives each
+- **Badge.** `attach_sv_second_hits` (`sv_second_hit_phase.py`) gives each
   variant `sv_second_hit` (`second_hit_badge`): every SV of the gene in `svs`, and the fields of the badge
   from those that count. It returns True when the SVs could not be read, which the page shows
   (`sv_second_hit_unavailable`).
-- **Filter.** `resolve_sv_hit_genes` puts the genes with an SV that counts in the search's filters, once per
-  request and before the ranking's cache key is made. The page returns how many SVs count and how many were
+- **Filter.** `resolve_sv_hit_genes` puts the genes with an SV that counts in the search's filters, before
+  the ranking's cache key is made. The page returns how many SVs count and how many were
   left out (`sv_second_hit_filter`). When the SVs cannot be read, the search is refused (503).
+
+- **CSV.** The family's export has the column *SVs in the gene*, with the phase or reason of each SV, or *not
+  read* on every row.
+
+## The pair
+
+`small_variant_sv_pairs` (`small_variant_sv_pairs.py`) pairs each candidate of the search with the SVs that
+count in the gene its card names, by the rules of two small variants, read per person:
+
+- every affected person has both, each on one copy: a heterozygous call and an SV that is not on both copies.
+  A homozygous call inside the deletion (`only_copy`) is on the one copy left and makes such a pair too;
+- no unaffected person has both;
+- no pair for a man's single copy of a gene on X or Y, in cis, where the call contradicts the deletion, or
+  where the SV is the small variant itself;
+- an unknown phase is listed as unknown.
+
+`_compound_het_genes` (`small_variant_inheritance_pairs.py`) puts these pairs in one result per gene with the
+pairs of two small variants. *Compound het*, *Recessive* and *All, compound het grouped* so list, count, page
+and export them alike. The response carries each SV once per gene (`CompoundHetSvOut`), with the small variants
+it pairs with, their phase, and the parent the SV comes from.
+
+- **SQL.** The prefilter of *Compound het* and *Recessive* asks an ALT allele of every affected person, so a
+  homozygous call reaches the pairing; without a pair *Compound het* does not list it.
+- **Ranking.** `_segregation_modes_by_variant` gives a variant of such a pair the compound-het weight, whatever
+  its phase, as for two small variants. The cache key holds a digest of the SVs that count
+  ([variant-ranking-cache.md](variant-ranking-cache.md)).
+- **SVs not read.** The page says that pairs with an SV are missing (`sv_second_hit_unavailable`). The CSV of
+  *Compound het* and *Recessive*, which keep a heterozygous variant for its pair alone, is marked incomplete
+  (reason `svs-not-read`).
+- **New genes.** The list of newly linked genes ([clinical-traceability.md](clinical-traceability.md)) reads
+  the same function and names the families whose SVs could not be read.
+- **Review.** The pair has none: the small variant and the SV each keep their own, and the signed analysis
+  freezes the two apart.
 
 ## Phase
 
 `second_hit_phase` (`sv_second_hit_phase.py`) phases one small variant (`SmallVariantSite`) against one SV.
-The first of these that answers decides:
+An SV that is the small variant itself, which both callers found, is a `contradiction` before anything else:
+the SV does not count for this variant (`_is_the_same_change`, by the rule of one SV called twice in
+`sv_cohort_recurrence.py`). Of any other SV, the first of these that answers decides:
 
 1. **The place** (`_inside_a_deletion`): the variant lies inside a deletion. Homozygous gives trans, with the
    evidence `only_copy`. Heterozygous, or any call inside a deletion of both copies, is a `contradiction`:

@@ -645,11 +645,32 @@ async def import_golden_trio(root: Path) -> dict[str, Any]:
             brca2_page = await get_family_small_variants_page(
                 session, context=context, page=1, page_size=100, gene="BRCA2"
             )
+            brca2_pair_pages = {
+                (search, ranked): await get_family_small_variants_page(
+                    session, context=context, page=1, page_size=100, gene="BRCA2", inheritance=search,
+                    prioritize=ranked,
+                )
+                for search in ("compound_het", "recessive", "all_compound_het_grouped")
+                for ranked in (False, True)
+            }
         finally:
             await set_coding_gene(session, assembly_id, "BRCA2")
         facts["brca2_sv_second_hits"] = [
             v.sv_second_hit.model_dump() for v in brca2_page.variants if v.sv_second_hit is not None
         ]
+        # Each search that looks for pairs, plain and ranked: its total, and each SV with its pairs.
+        facts["brca2_sv_pairs"] = {
+            search: (
+                page.total,
+                [
+                    (group.gene, [v.id for v in group.variants], sv.sv_id, sv.inherited_from,
+                     [pair.model_dump() for pair in sv.pairs])
+                    for group in page.variant_groups
+                    for sv in group.svs
+                ],
+            )
+            for search, page in brca2_pair_pages.items()
+        }
 
     facts["n_small_variants"] = await count_family_small_variants(
         ASSEMBLY, family_uuid, project_ids=[project_id]

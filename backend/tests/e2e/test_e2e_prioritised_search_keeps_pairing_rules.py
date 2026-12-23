@@ -6,8 +6,8 @@ are the couple), unranked and with *Phenotype prioritization*, through the API:
 
 * the ranked search keeps the same single variants, the same compound-het pairs (with
   their phase and its evidence) and the same total as the unranked one: a ranked
-  compound-het or recessive search lists the GENE_CH pair, not every variant the proband is
-  heterozygous for (all eight), and a ranked carrier screen GENE_CH's two, not every variant
+  compound-het or recessive search lists the GENE_CH pair and the BRCA2 variant with the
+  deletion on its other copy, not every variant the proband is heterozygous for (all eight), and a ranked carrier screen GENE_CH's two, not every variant
   either parent carries;
 * its ranks number the variants it keeps, a pair listed at its better-ranked variant;
 * opened again it is served from the cache, unchanged;
@@ -34,6 +34,16 @@ FAMILY = "FAM_TRIO"
 
 # The golden trio's compound-het pair in GENE_CH: one variant from each parent.
 _GENE_CH_PAIR = ["1-4000-T-C", "1-5000-A-T"]
+# Its pair in BRCA2: the mother's variant and the father's deletion.
+_BRCA2_VARIANT = "1-6000-C-G"
+_BRCA2_PAIR = (_BRCA2_VARIANT, "1-7000-12000-DEL---", "trans", "segregation")
+# What each search that pairs lists: its pairs with an SV and its total. The parents' carrier screen
+# keeps the genes both carry a small variant in, which BRCA2 is not.
+_SV_PAIRS = {
+    "compound_het": ([_BRCA2_PAIR], 2),
+    "recessive": ([_BRCA2_PAIR], 2),
+    "carrier_screening_compound_het": ([], 1),
+}
 
 SEARCHES: dict[str, list[tuple[str, str]]] = {
     "compound_het": [("inheritance", "compound_het")],
@@ -61,6 +71,13 @@ def _page(resp) -> dict:
         for group in body.get("variant_groups") or []
         if group["group_type"] == "compound_het"
         for pair in group["pairs"]
+    )
+    out["sv_pairs"] = sorted(
+        (pair["variant_id"], sv["sv_id"], pair["phase"], pair["phase_evidence"])
+        for group in body.get("variant_groups") or []
+        if group["group_type"] == "compound_het"
+        for sv in group["svs"]
+        for pair in sv["pairs"]
     )
     # A carrier screen's genes: each gene's variants, and whether both partners carry one.
     out["carrier_genes"] = sorted(
@@ -150,7 +167,7 @@ def run(tmp_path_factory, request) -> dict:
 
 def _kept(page: dict) -> dict:
     assert page["status"] == 200, page["text"]
-    return {key: page[key] for key in ("variants", "pairs", "carrier_genes", "total", "flags")}
+    return {key: page[key] for key in ("variants", "pairs", "sv_pairs", "carrier_genes", "total", "flags")}
 
 
 @pytest.mark.parametrize("name", list(SEARCHES))
@@ -165,15 +182,19 @@ def test_the_ranked_search_keeps_what_the_unranked_search_keeps(run, name: str) 
     assert search["ranked_again"]["ranks"] == search["ranked"]["ranks"]
 
 
-@pytest.mark.parametrize("name", ["compound_het", "recessive", "carrier_screening_compound_het"])
-def test_a_ranked_pairing_search_keeps_the_gene_ch_pair_alone(run, name: str) -> None:
+@pytest.mark.parametrize("name", list(_SV_PAIRS))
+def test_a_ranked_pairing_search_keeps_the_pairs_alone(run, name: str) -> None:
+    sv_pairs, total = _SV_PAIRS[name]
     ranked = run["searches"][name]["ranked"]
     assert ranked["pairs"] == [(_GENE_CH_PAIR, "trans", "segregation")], ranked
+    assert ranked["sv_pairs"] == sv_pairs
     assert ranked["variants"] == []
-    assert ranked["total"] == 1
-    # The ranks number the pair's two variants only, the pair at its better one.
-    assert sorted(ranked["ranks"].values()) == [1, 2]
-    assert [sorted(ranks) for ranks in ranked["group_ranks"]] == [[1, 2]]
+    assert ranked["total"] == total
+    # The ranks number the pairs' small variants only, each pair at its best one.
+    assert ranked["ranks"].keys() == {*_GENE_CH_PAIR, *(variant for variant, *_ in sv_pairs)}
+    assert sorted(ranked["ranks"].values()) == list(range(1, len(ranked["ranks"]) + 1))
+    best = [min(ranks) for ranks in ranked["group_ranks"]]
+    assert best == sorted(best) and best[0] == 1
 
 
 def test_a_ranked_carrier_screen_keeps_the_gene_both_parents_carry_in(run) -> None:
@@ -189,5 +210,5 @@ def test_the_ranked_csv_export_holds_the_unranked_export_s_variants(run) -> None
     unranked, ranked = run["exports"]["false"], run["exports"]["true"]
     assert unranked["status"] == 200, unranked["text"]
     assert ranked["status"] == 200, ranked["text"]
-    assert ranked["variants"] == unranked["variants"] == _GENE_CH_PAIR
-    assert ranked["ranks"] == ["1", "2"]
+    assert ranked["variants"] == unranked["variants"] == [*_GENE_CH_PAIR, _BRCA2_VARIANT]
+    assert ranked["ranks"] == ["1", "2", "3"]

@@ -46,6 +46,7 @@ const NewGeneCandidates: React.FC<{ projectId: string }> = ({ projectId }) => {
   const pages = list.data?.pages ?? [];
   const last = pages.at(-1);
   const items = pages.flatMap((page) => page.items);
+  const svsNotRead = [...new Set(pages.flatMap((page) => page.svs_not_read))];
   const genes = new Map(pages.flatMap((page) => page.genes).map((gene) => [gene.symbol, gene]));
   return (
     <section className="surface-card space-y-3" aria-label="In genes linked to a disease since">
@@ -73,6 +74,12 @@ const NewGeneCandidates: React.FC<{ projectId: string }> = ({ projectId }) => {
       ) : isError ? null : (
         <p className="report-paragraph">Searching the project’s signed analyses…</p>
       )}
+      {svsNotRead.length ? (
+        <p className="status-note status-note--warning" role="note" aria-label="Structural variants not read">
+          The structural variants of {svsNotRead.join(', ')} could not be read: a pair of a small variant with one is
+          missing here.
+        </p>
+      ) : null}
       {items.length ? (
         <div className="data-table-shell">
           <table className="analysis-table" aria-label="Variants in genes linked to a disease since">

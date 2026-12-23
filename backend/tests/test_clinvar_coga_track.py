@@ -120,7 +120,6 @@ def test_the_list_and_the_track_are_served_each_variants_clinvar(
             page_size=10,
             project_id=None,
             overlap=False,
-            require_sv_second_hit=False,
             prioritize=False,
             track_mode=track_mode,
             track_result_limit=None,

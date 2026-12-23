@@ -7,6 +7,9 @@ A daughter with both parents, whose callers call each of them apart, and one gen
   inside a deletion; and the parent whose own call the SV page names places the SV's copy;
 - "Also hit by an SV" keeps the genes with an SV that counts, and says how many it left out; without the
   gene reference's transcripts it refuses the search, and the badges are said to be missing;
+- the presets that look for pairs list the small variant with its SV, and one called homozygous on the
+  only copy a deletion leaves; the ranking they are served from is made again once a review makes
+  another SV count;
 - a class 5 review and a new SV reach the badge at once, as does a new gene reference;
 - a page of many variants sends as many queries as a page of one.
 
@@ -45,9 +48,9 @@ _CSQ = "Allele|Consequence|IMPACT|SYMBOL|Gene|Feature_type|Feature|BIOTYPE"
 # Each gene has five exons of 100 bases, the first at its start and one every 1,000 bases on. Its small
 # variant is at +50, in the first exon, or where said here.
 _GENES = {name: 1_000_000 * number for number, name in enumerate(
-    ("TRANS", "COMMON", "KNOWN", "GAIN", "WEAK", "INSIDE", "FREE"), start=1
+    ("TRANS", "COMMON", "KNOWN", "GAIN", "WEAK", "INSIDE", "ONLY", "FREE"), start=1
 )}
-_AT = {"INSIDE": 2_050}
+_AT = {"INSIDE": 2_050, "ONLY": 2_050}
 _OVER_TWO_EXONS = (1_900, 3_200)
 
 
@@ -137,7 +140,8 @@ class _Family:
 
 
 def _small_variant(gene: str, tag: str) -> Any:
-    """The daughter's variant in ``gene``, heterozygous as her father's; her mother lacks it."""
+    """The daughter's variant in ``gene``, heterozygous as her father's (called homozygous in ONLY); her
+    mother lacks it."""
     position = _GENES[gene] + _AT.get(gene, 50)
     annotations = vep_annotations(
         _CSQ, [f"T|missense_variant|MODERATE|{gene}|ENSG-{gene}|Transcript|TX-{gene}|protein_coding"]
@@ -147,7 +151,7 @@ def _small_variant(gene: str, tag: str) -> Any:
     return replace(
         record,
         calls=[
-            replace(call, sample=f"PROBAND-{tag}"),
+            replace(call, sample=f"PROBAND-{tag}", gt="1/1" if gene == "ONLY" else call.gt),
             replace(call, sample=f"FATHER-{tag}"),
             replace(call, sample=f"MOTHER-{tag}", gt="0/0", af=[0.0], ad=[30, 0]),
         ],
@@ -222,6 +226,7 @@ async def _write_one_sv_per_case(family: _Family) -> None:
             family.sv("PROBAND", "GAIN", (-500, 4_600), "DUP"),
             family.sv("PROBAND", "WEAK", reads=3),
             family.sv("PROBAND", "INSIDE"),
+            family.sv("PROBAND", "ONLY"),
         ]
     )
     for number in range(4):
@@ -243,13 +248,14 @@ def test_the_badges_and_the_filter_follow_one_rule() -> None:
             "GAIN": (*_LEFT_OUT, ["a gain that leaves a working copy"]),
             "WEAK": (*_LEFT_OUT, ["3 supporting reads"]),
             "INSIDE": (*_LEFT_OUT, ["a heterozygous call inside this deletion contradicts it"]),
+            "ONLY": (True, "trans", "only_copy", [None]),
             "FREE": None,
         }
 
         kept = await family.page(require_sv_second_hit=True)
         # The filter reads the gene: that a call contradicts the deletion is the variant's own matter.
-        assert {variant.gene for variant in kept.variants} == {"TRANS", "INSIDE"}
-        assert kept.sv_second_hit_filter.model_dump() == {"svs": 2, "left_out": 3}
+        assert {variant.gene for variant in kept.variants} == {"TRANS", "INSIDE", "ONLY"}
+        assert kept.sv_second_hit_filter.model_dump() == {"svs": 3, "left_out": 3}
         assert (await family.page()).sv_second_hit_filter is None
 
         # The SV page reads the same inheritance as the phase.
@@ -258,6 +264,51 @@ def test_the_badges_and_the_filter_follow_one_rule() -> None:
         svs = await get_family_structural_variants_page(family.session, context=family.context, page=1, page_size=100)
         [deletion] = [sv for sv in svs.variants if sv.start == _GENES["TRANS"] + 1_900]
         assert deletion.annotation_extra["inheritance"] == "maternal"
+
+    _run(scenario)
+
+
+def test_the_presets_that_look_for_pairs_list_a_small_variant_with_its_sv() -> None:
+    from backend.app.schemas import StructuralVariantReviewUpdate
+    from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
+
+    def pairs(page: Any) -> dict[str, list[tuple[Any, ...]]]:
+        """By gene: each of its SVs, the parent it traces to, and its phase with the gene's one variant."""
+        assert page.sv_second_hit_unavailable is False
+        assert page.total == len(page.variant_groups) + len(page.variants)
+        for group in page.variant_groups:
+            [variant] = group.variants
+            assert [pair.variant_id for sv in group.svs for pair in sv.pairs] == [variant.id] and group.pairs == []
+        return {
+            group.gene: [
+                (sv.sv_type, sv.start - _GENES[group.gene], sv.overlap.exons, sv.inherited_from, pair.phase, pair.phase_evidence)
+                for sv in group.svs
+                for pair in sv.pairs
+            ]
+            for group in page.variant_groups
+        }
+
+    async def scenario(family: _Family) -> None:
+        await _write_one_sv_per_case(family)
+        paired = {
+            "TRANS": [("DEL", 1_900, [3, 4], f"MOTHER-{family.tag}", "trans", "segregation")],
+            "ONLY": [("DEL", 1_900, [3, 4], None, "trans", "only_copy")],
+        }
+        for mode in ("compound_het", "recessive", "all_compound_het_grouped"):
+            assert pairs(await family.page(inheritance=mode)) == paired
+            assert pairs(await family.page(inheritance=mode, prioritize=True)) == paired
+            cached = await family.page(inheritance=mode, prioritize=True)
+            assert cached.ranking_cached is True and pairs(cached) == paired
+
+        # A class 5 review makes the common deletion count: no small variant, filter or SV changed.
+        common = family.sv("PROBAND", "COMMON")
+        await upsert_structural_variant_review(
+            family.session, context=family.context, variant_id=common.variant_id, user=family.user,
+            payload=StructuralVariantReviewUpdate(tags=["acmg_class_5"], classification="Pathogenic - class 5"),
+        )
+        paired["COMMON"] = [("DEL", 1_900, [3, 4], None, "unknown", None)]
+        again = await family.page(inheritance="compound_het", prioritize=True)
+        assert again.ranking_cached is False and pairs(again) == paired
 
     _run(scenario)
 
@@ -297,6 +348,10 @@ def test_svs_whose_genes_are_not_known_are_never_shown_as_no_second_hit() -> Non
         with pytest.raises(HTTPException) as refused:
             await family.page(require_sv_second_hit=True)
         assert refused.value.status_code == 503
+        # The pairs with one are missing, and the page says so.
+        for prioritize in (False, True):
+            pairs = await family.page(inheritance="compound_het", prioritize=prioritize)
+            assert (pairs.sv_second_hit_unavailable, pairs.total) == (True, 0)
 
     _run(scenario)
 

@@ -62,6 +62,7 @@ import pytest
 
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._family_variant_patching import family_variant_original, patch_family_variant_name
+from backend.tests._second_hit_fakes import NO_SVS, no_second_hit_svs
 from backend.app.services import clickhouse_family_small_items
 from backend.app.services import clickhouse_family_small_reads
 
@@ -952,7 +953,7 @@ async def _sql_answer(context: Any, case: _Case) -> dict[str, Any]:
         kept = clickhouse_family_small_items._kept_small_candidates(sql_rows, filters, context)
         answer["SQL prefilter"] = sql_ids
         answer["pairing over the SQL rows"] = (
-            _item_ids(clickhouse_family_small_items._small_inheritance_items(context, filters.inheritance, kept))
+            _item_ids(clickhouse_family_small_items._small_inheritance_items(context, filters.inheritance, kept, NO_SVS))
             if filters.inheritance
             else frozenset(record.variant_id for record in kept)
         )
@@ -1159,6 +1160,7 @@ def test_the_page_keeps_the_same_variants_plain_and_ranked(
 
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
     patch_family_variant_name(monkeypatch, "attach_one_of_two_alleles", _none)
+    patch_family_variant_name(monkeypatch, "read_second_hit_svs", no_second_hit_svs)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_phenotypes)
     patch_family_variant_name(monkeypatch, "compute_ranking_hashes", _hashes)
     patch_family_variant_name(monkeypatch, "get_cached_ranking", _none)
@@ -1639,15 +1641,15 @@ def _stub_page(monkeypatch: pytest.MonkeyPatch, case: _Case, store: _RankingStor
     async def _no_phenotypes(_session: Any, _context: Any) -> tuple[list[str], dict[str, str]]:
         return [], {}
 
-    async def _sv_hit_genes(_session: Any, _context: Any, filters: Any) -> None:
+    def _sv_hit_genes(filters: Any, _second_hits: Any) -> None:
         filters.sv_hit_genes = list(case.filters.get("sv_hit_genes", []))
 
     async def _uncounted_families(_session: Any) -> list[str]:
         return list(case.filters.get("uncounted_families", []))
 
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
-    patch_family_variant_name(monkeypatch, "attach_sv_second_hits", _none)
     patch_family_variant_name(monkeypatch, "attach_one_of_two_alleles", _none)
+    patch_family_variant_name(monkeypatch, "read_second_hit_svs", no_second_hit_svs)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_phenotypes)
     patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
     patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)

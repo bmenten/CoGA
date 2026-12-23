@@ -502,8 +502,8 @@ const FamilySmallVariantsPage: React.FC = () => {
 
       {data?.sv_second_hit_unavailable ? (
         <p className="status-note status-note--warning" role="alert">
-          Structural-variant second-hit annotations could not be loaded for this page; review the
-          Structural Variants tab directly.
+          The family’s structural variants could not be read. The SV badges and the pairs of a small
+          variant with an SV are missing from this page; look in the Structural Variants tab.
         </p>
       ) : null}
 

@@ -113,6 +113,7 @@ describe('gnomadCountNote', () => {
             gene_id: null,
             variants: [uncounted, counted],
             pairs: [],
+            svs: [],
             inherited_from: {},
           },
         ],

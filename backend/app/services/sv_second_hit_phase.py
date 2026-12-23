@@ -1,8 +1,11 @@
 """The badge of a small variant whose gene an SV hits as well: each SV of the gene, whether it counts as
 a second hit (``sv_second_hit_partners``), and on which copy of the gene it lies against the small variant.
 
-The phase of a small variant and one SV (``second_hit_phase``), in the people affected, is read from
-the first of these that answers:
+An indel long enough for both callers to find is in both lists. Such an SV is the small variant itself
+(``_is_the_same_change``), one hit and not two: it does not count for this variant, and the badge says so.
+
+The phase of a small variant and any other SV (``second_hit_phase``), in the people affected, is read
+from the first of these that answers:
 
 1. **The place.** A small variant inside a deletion has one copy left to lie on. Called homozygous
    there, it is on the only copy left, so in trans with the deletion (``only_copy``). Called
@@ -22,13 +25,11 @@ one is in cis, else unknown. A deletion in trans leaves the small variant the on
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.coga_logging import describe_error
 from ..schemas import GenotypeOut, SvSecondHitOut, SvSecondHitSvOut, VariantOut
 from .clickhouse_variant_records import SmallVariantCall, StructuralVariantRecord
 from .compound_het_phase import (
@@ -47,14 +48,14 @@ from .compound_het_phase import (
 )
 from .data_scope import normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext
+from .family_people import Person
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, call_alleles, classify_genotype
 from .small_variant_inheritance_pairs import _family_pedigree
 from .structural_variant_inheritance import sv_carriage
-from .sv_copy_change import COPY_LOSS
-from .sv_second_hit_partners import PATIENT, SecondHitSv, read_second_hit_svs
+from .sv_cohort_recurrence import INSERTION_KIND, RECIPROCAL_OVERLAP, SAME_SV_MAX_DISTANCE, other_sv_length
+from .sv_copy_change import COPY_LOSS, GAIN_KINDS, LOSS_KINDS, sv_kind
+from .sv_second_hit_partners import SecondHitReading, SecondHitSv, read_patient_second_hits
 from .variant_record_builders import _variant_gene_keys
-
-logger = logging.getLogger(__name__)
 
 # The verdict rests on the small variant's place: it is on the only copy a deletion leaves.
 PHASE_EVIDENCE_ONLY_COPY = "only_copy"
@@ -62,8 +63,9 @@ PHASE_EVIDENCE_ONLY_COPY = "only_copy"
 
 @dataclass(frozen=True, slots=True)
 class SecondHitPhase:
-    """The phase of a small variant and an SV, and what it rests on; ``contradiction`` says why the two
-    calls cannot both be right, and is None when they can."""
+    """The phase of a small variant and an SV, and what it rests on; ``contradiction`` says why the SV
+    is no second hit to this variant, as the two calls cannot both be right or are one change, and is
+    None when it can be."""
 
     phase: Phase = PHASE_UNKNOWN
     evidence: str | None = None
@@ -88,11 +90,44 @@ class SmallVariantSite:
         return frozenset(call_alleles(call.gt) or ()) - spanning if call is not None else frozenset()
 
 
+def _is_the_same_change(site: SmallVariantSite, record: StructuralVariantRecord) -> bool:
+    """Whether the SV is the small variant itself, which the SV caller found as well, by the rule of one SV
+    called twice (``sv_cohort_recurrence``): both lose bases or both gain them, of a like length, in two
+    losses that overlap by 80 % of the longer or two gains at most 1 kb apart. Of a record of several
+    alleles, each has to be the SV."""
+    kind = sv_kind(record.sv_type)
+    loses = kind in LOSS_KINDS
+    if normalize_chromosome(site.chrom) != record.chr or not (loses or kind == INSERTION_KIND or kind in GAIN_KINDS):
+        return False
+    first, last = sorted((record.start, record.end))
+    length = abs(record.sv_len or 0) if kind == INSERTION_KIND else last - first
+    span = site.end - site.start + 1
+    changes = [len(alt) - span for alt in (site.alt or "").split(",") if alt != "*"]
+    if not changes or any(
+        bases == 0 or (bases < 0) != loses or other_sv_length(abs(bases), length) for bases in changes
+    ):
+        return False
+    if not loses:
+        return abs(site.start - first) <= SAME_SV_MAX_DISTANCE
+    numerator, denominator = RECIPROCAL_OVERLAP
+    shared = min(site.end, last) - max(site.start, first) + 1
+    return shared * denominator >= max(span, last - first + 1) * numerator
+
+
 def _lies_inside(site: SmallVariantSite, record: StructuralVariantRecord) -> bool:
     """Whether the SV holds the whole variant. An SV starts at the base before its first one, as a VCF
     writes it."""
     first, last = sorted((record.start, record.end))
     return normalize_chromosome(site.chrom) == record.chr and first < site.start and site.end <= last
+
+
+def on_both_copies(record: StructuralVariantRecord, person: Person) -> bool:
+    """Whether a call of ``person`` gives them the SV on both copies."""
+    return any(
+        call.copy_number == 0 or classify_genotype(call.gt) == HOM_ALT
+        for call in record.calls
+        if call.sample in person
+    )
 
 
 def _inside_a_deletion(site: SmallVariantSite, sv: SecondHitSv, pedigree: FamilyPedigree) -> SecondHitPhase | None:
@@ -105,11 +140,7 @@ def _inside_a_deletion(site: SmallVariantSite, sv: SecondHitSv, pedigree: Family
             continue
         if any(len(alleles) > 1 for alleles in called):
             return SecondHitPhase(contradiction="a heterozygous call inside this deletion contradicts it")
-        if any(
-            call.copy_number == 0 or classify_genotype(call.gt) == HOM_ALT
-            for call in sv.record.calls
-            if call.sample in person
-        ):
+        if on_both_copies(sv.record, person):
             return SecondHitPhase(contradiction="a call inside this deletion of both copies contradicts it")
         on_only_copy += 1
     if affected and on_only_copy == len(affected):
@@ -140,6 +171,8 @@ def second_hit_phase(site: SmallVariantSite, sv: SecondHitSv, pedigree: FamilyPe
     """The phase of the small variant at ``site`` and ``sv``, an SV that damages its gene in an affected
     person (see the module docstring)."""
     record, people, calls = sv.record, pedigree.people, site.calls
+    if _is_the_same_change(site, record):
+        return SecondHitPhase(contradiction="the same change as this small variant")
     if sv.copy_change == COPY_LOSS and _lies_inside(site, record):
         placed = _inside_a_deletion(site, sv, pedigree)
         if placed is not None:
@@ -238,33 +271,31 @@ def second_hit_badge(
 
 
 async def attach_sv_second_hits(
-    session: AsyncSession, *, context: FamilyMetadataContext, variants: Sequence[VariantOut]
+    session: AsyncSession,
+    *,
+    context: FamilyMetadataContext,
+    variants: Sequence[VariantOut],
+    second_hits: SecondHitReading | None,
 ) -> bool:
     """Give each of a page's small variants its badge (``sv_second_hit``): of its genes, the first in
-    which an SV counts, else the first that an SV overlaps.
+    which an SV counts, else the first that an SV overlaps. ``second_hits`` is what the search read of the
+    SVs; None where it read none, and the genes of the page are read here.
 
     Returns True when the SVs could not be read, so that the page says so rather than show variants
     without a badge as if no SV hit their gene."""
-    try:
-        found = await read_second_hit_svs(
-            session,
-            context,
-            use=PATIENT,
-            carriers=context.people.affected,
-            genes={gene for variant in variants for gene in _variant_gene_keys(variant)},
+    if second_hits is None:
+        second_hits = await read_patient_second_hits(
+            session, context, genes={gene for variant in variants for gene in _variant_gene_keys(variant)}
         )
-        pedigree = _family_pedigree(context)
-        for variant in variants:
-            site = SmallVariantSite(
-                variant.chr, variant.start, variant.end, variant.alt, {call.sample: call for call in variant.genotypes}
-            )
-            badges = [
-                second_hit_badge(site, gene, found[gene], pedigree)
-                for gene in _variant_gene_keys(variant)
-                if gene in found
-            ]
-            variant.sv_second_hit = min(badges, key=lambda badge: not badge.counted, default=None)
-        return False
-    except Exception as exc:  # noqa: BLE001 — surface unavailability without failing the page
-        logger.warning("SV second-hit overlay failed for family %s (%s)", context.family_uuid, describe_error(exc))
-        return True
+    pedigree = _family_pedigree(context)
+    for variant in variants:
+        site = SmallVariantSite(
+            variant.chr, variant.start, variant.end, variant.alt, {call.sample: call for call in variant.genotypes}
+        )
+        badges = [
+            second_hit_badge(site, gene, second_hits.svs[gene], pedigree)
+            for gene in _variant_gene_keys(variant)
+            if gene in second_hits.svs
+        ]
+        variant.sv_second_hit = min(badges, key=lambda badge: not badge.counted, default=None)
+    return second_hits.unavailable

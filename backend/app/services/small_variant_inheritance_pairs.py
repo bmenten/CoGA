@@ -28,6 +28,7 @@ from .clickhouse_variant_records import (
     SmallVariantCarrierGene,
     SmallVariantCompoundHetGene,
     SmallVariantCompoundHetPair,
+    SmallVariantSvPair,
     StructuralVariantRecord,
     _casefold,
 )
@@ -364,23 +365,24 @@ def _record_carriage(record: SmallVariantRecord) -> Callable[[str], Carriage]:
 
 
 def _compound_het_genes(
-    pairs: Sequence[SmallVariantCompoundHetPair],
+    pairs: Sequence[SmallVariantCompoundHetPair | SmallVariantSvPair],
     *,
     affected_samples: Sequence[str],
     pedigree: FamilyPedigree | None = None,
 ) -> list[SmallVariantCompoundHetGene]:
-    """The compound-het pairs by gene, in the order of their first pair: each gene with every
-    variant of its pairs and the parent each traces to (``hit_origin``). A gene of two
-    variants from the father and three from the mother is one result with its five variants
-    and its six pairs, not six results. A pair is formed under a gene id or a symbol its two
-    variants share (``_compound_het_gene_keys``), so pairs that share either are one gene."""
+    """The compound-het pairs, of two small variants or of one and an SV, by gene, in the order of
+    their first variant: each gene with every small variant of its pairs and the parent each
+    traces to (``hit_origin``). A gene of two variants from the father and three from the mother
+    is one result with its five variants and its six pairs, not six results. A pair is formed
+    under a gene id or a symbol its variants share (``_compound_het_gene_keys``), so pairs that
+    share either are one gene."""
     joined: dict[tuple[str, str], tuple[str, str]] = {}
     pair_keys: list[list[tuple[str, str]]] = []
     for pair in pairs:
-        keys = [*_compound_het_gene_keys(pair.left), *_compound_het_gene_keys(pair.right)]
+        keys = [key for record in pair.records for key in _compound_het_gene_keys(record)]
         _join_gene_keys(joined, keys)
         pair_keys.append(keys)
-    by_gene: dict[tuple[str, str], list[SmallVariantCompoundHetPair]] = {}
+    by_gene: dict[tuple[str, str], list[SmallVariantCompoundHetPair | SmallVariantSvPair]] = {}
     first_key: dict[tuple[str, str], tuple[str, str]] = {}
     for pair, keys in zip(pairs, pair_keys, strict=True):
         root = _gene_root(joined, keys[0])
@@ -390,7 +392,7 @@ def _compound_het_genes(
     genes: list[SmallVariantCompoundHetGene] = []
     for root, gene_pairs in by_gene.items():
         records = sorted(
-            {record.variant_id: record for pair in gene_pairs for record in (pair.left, pair.right)}.values(),
+            {record.variant_id: record for pair in gene_pairs for record in pair.records}.values(),
             key=_small_record_sort_key,
         )
         inherited_from: dict[str, str] = {}
@@ -410,11 +412,12 @@ def _compound_het_genes(
                 gene=next((pair.gene for pair in gene_pairs if pair.gene), None),
                 gene_id=next((pair.gene_id for pair in gene_pairs if pair.gene_id), None),
                 records=tuple(records),
-                pairs=tuple(gene_pairs),
+                pairs=tuple(pair for pair in gene_pairs if isinstance(pair, SmallVariantCompoundHetPair)),
+                sv_pairs=tuple(pair for pair in gene_pairs if isinstance(pair, SmallVariantSvPair)),
                 inherited_from=inherited_from,
             )
         )
-    return genes
+    return sorted(genes, key=lambda gene: _small_record_sort_key(gene.records[0]))
 
 
 def _normalize_small_variant_inheritance(value: str | None) -> str | None:

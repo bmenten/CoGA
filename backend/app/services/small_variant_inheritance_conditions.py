@@ -334,13 +334,10 @@ def _small_native_inheritance_clauses(
                 context, inheritance, people=people, prefix="inheritance", params=params
             )
         )
-    elif inheritance == _COMPOUND_HET_INHERITANCE:
-        clauses.extend(
-            _small_people_gt_conditions(
-                people.affected, classes=frozenset({HET}), prefix="inheritance_affected_het", params=params
-            )
-        )
-    elif inheritance == _RECESSIVE_INHERITANCE:
+    elif inheritance in (_COMPOUND_HET_INHERITANCE, _RECESSIVE_INHERITANCE):
+        # A pair of two small variants is heterozygous in every affected person
+        # (``_compound_het_pairs``); a variant on the only copy a deletion leaves is called
+        # homozygous (``small_variant_sv_pairs``).
         clauses.extend(
             _small_people_gt_conditions(
                 people.affected, classes=ALT_CLASSES, prefix="inheritance_affected_alt", params=params

@@ -261,7 +261,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
 
     async def second_hit_svs(*args, **kwargs):
         record("read_second_hit_svs", *args, **kwargs)
-        deletion = indexed_sv("DEL", 1_000, 2_000).record
+        deletion = indexed_sv("DEL", 1_000, 2_000, variant_key=1).record
         return {"GENE1": [SecondHitSv(deletion, in_gene(2), "loss", None, damages_gene=True, not_counted=None)]}
 
     async def fetch_summary(*args, **kwargs):

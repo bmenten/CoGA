@@ -13,7 +13,7 @@ from ..schemas import SmallVariantSummaryOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters
-from .sv_second_hit_partners import resolve_sv_hit_genes
+from .sv_second_hit_partners import SecondHitReading, read_patient_second_hits, resolve_sv_hit_genes
 from .variant_ranking_cache import (
     canonical_filters,
     compute_ranking_hashes,
@@ -71,6 +71,7 @@ async def _prioritized_small_variants_page(
     exclude_gene_regions: Sequence[Region],
     exclude_gene_terms: Sequence[str],
     small_variant_summary: SmallVariantSummaryOut | None,
+    second_hits: SecondHitReading,
     rank_by: RankBy = RANK_BY_COMBINED_SCORE,
 ) -> VariantPage:
     """The search ranked by phenotype priority: the variants and compound-het pairs the
@@ -117,7 +118,8 @@ async def _prioritized_small_variants_page(
     # when its inputs are unchanged — filters, HPO, pedigree, panel, reference releases and
     # the variant data it reads (the storage-level data version: the family's, and with the
     # callset recurrence filter the cohort's settled one) — and the genes
-    # and regions this query applies, read here from the panel and the gene reference. The
+    # and regions this query applies, read here from the panel and the gene reference, and the
+    # SVs that count as a second hit, which the pairs and the segregation read. The
     # filters include the inheritance mode and expanded carrier screening, and the pedigree
     # the couple and each member's sex: every input of what the search keeps.
     patient_terms, term_labels = await _affected_present_hpo(session, context)
@@ -137,6 +139,7 @@ async def _prioritized_small_variants_page(
         exclude_regions=scope.exclude_regions,
         exclude_gene_regions=scope.exclude_gene_regions,
         exclude_gene_terms=scope.exclude_gene_terms,
+        second_hits=second_hits,
     )
     provenance = {
         "hpo_count": len(patient_terms),
@@ -164,6 +167,7 @@ async def _prioritized_small_variants_page(
             rank_by=rank_by,
             pairing=pairing,
             small_variant_summary=small_variant_summary,
+            second_hits=second_hits,
         )
         if served is not None:
             return served
@@ -183,11 +187,11 @@ async def _prioritized_small_variants_page(
     if capped:
         records = records[:_PRIORITIZE_CANDIDATE_LIMIT]
 
-    items = _ranked_search_items(context, filters, records)
+    items = _ranked_search_items(context, filters, records, second_hits)
     ranked_records = _item_records(items)
     # Compound-het pairs count within the variants the search keeps only: a pair whose
     # partner the filters leave out is no pair here.
-    modes_by_variant = _segregation_modes_by_variant(ranked_records, context=context)
+    modes_by_variant = _segregation_modes_by_variant(ranked_records, context=context, second_hits=second_hits)
 
     # No exact hit, or one whose page could not be rebuilt: a narrower panel can be served
     # from a broader cached ranking with the same panel-agnostic inputs, when that ranking
@@ -210,6 +214,7 @@ async def _prioritized_small_variants_page(
             page_size=page_size,
             rank_by=rank_by,
             small_variant_summary=small_variant_summary,
+            second_hits=second_hits,
         )
         if served is not None:
             return served
@@ -316,6 +321,7 @@ async def _prioritized_small_variants_page(
         ranking_cached=False,
         ranking_computed_at=datetime.now(timezone.utc),
         small_variant_summary=small_variant_summary,
+        second_hits=second_hits,
     )
 
 
@@ -399,12 +405,13 @@ async def _warm_family_ranking(family_identifier: str, user: Any, *, project_id:
 
         filters = SmallVariantQueryFilters(**{**stored_filters, "page": 1, "page_size": 100})
         # Prepared as a live request prepares it, so the ranking goes under the key the
-        # next live request of that view reads. The SV hit genes are resolved again, not
-        # replayed from the stored filters: a live request resolves them, and its key reads
-        # them. The scope comes from the filters' intervals, excluded intervals and excluded
-        # genes: without them the warm would compute a ranking no live request matches, in
-        # one of the family's few cache rows.
-        await resolve_sv_hit_genes(session, context, filters)
+        # next live request of that view reads. The family's SVs are read again, and the SV hit
+        # genes resolved from them, not replayed from the stored filters: a live request does
+        # so, and its key reads them. The scope comes from the filters' intervals, excluded
+        # intervals and excluded genes: without them the warm would compute a ranking no live
+        # request matches, in one of the family's few cache rows.
+        second_hits = await read_patient_second_hits(session, context, genes=None)
+        resolve_sv_hit_genes(filters, second_hits)
         # So is CoGA's ClinVar release, which the override and the ClinVar (CoGA) filter
         # read: the current one, as a live request reads it.
         filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
@@ -439,5 +446,6 @@ async def _warm_family_ranking(family_identifier: str, user: Any, *, project_id:
             exclude_gene_regions=scope.exclude_gene_regions,
             exclude_gene_terms=scope.exclude_gene_terms,
             small_variant_summary=None,
+            second_hits=second_hits,
         )
         logger.info("Warmed prioritised-ranking cache for family %s", family_uuid)

@@ -518,10 +518,43 @@ class CompoundHetPairOut(BaseModel):
     review: Optional[SmallVariantCompoundHetReviewOut] = None
 
 
+class CompoundHetSvPairOut(BaseModel):
+    """A small variant of a compound-het gene and the SV that lists it."""
+
+    variant_id: str
+    # As for two small variants (`CompoundHetPairOut`); "only_copy" says that the small variant
+    # lies inside the deletion and is on the only copy it leaves.
+    phase: Literal["trans", "unknown"]
+    phase_evidence: Optional[Literal["only_copy", "read", "segregation"]] = None
+
+
+class CompoundHetSvOut(BaseModel):
+    """An SV that counts as a second hit in a compound-het gene (``sv_second_hit_partners``), with the
+    gene's small variants that can be the recessive cause together with it."""
+
+    sv_id: str
+    source: Optional[str]
+    sv_type: str
+    chr: str
+    start: int
+    end: int
+    # The copy the affected people lost or gained; None for another change.
+    copy_change: Optional[CopyChange]
+    overlap: SvGeneOverlapBase
+    # The highest population frequency its annotation gives; None without one.
+    population_af: Optional[float]
+    # How many other families in CoGA have the same SV; None for one too common in the population,
+    # which counts as a known syndrome's or by its class, and whose families are not read.
+    other_families: Optional[int]
+    # The parent sample it traces to in every affected individual, as `inherited_from` of its gene.
+    inherited_from: Optional[str]
+    pairs: List[CompoundHetSvPairOut]
+
+
 class SmallVariantCompoundHetGeneOut(BaseModel):
-    """A gene's compound-het candidates as one result: every variant of its pairs, and each
-    pair the search keeps among them. Two variants from the father and three from the
-    mother are one gene with five variants and six pairs."""
+    """A gene's compound-het candidates as one result: every small variant of its pairs, each
+    pair the search keeps among them, and the SVs that pair with one of them. Two variants from the
+    father and three from the mother are one gene with five variants and six pairs."""
 
     group_type: Literal["compound_het"] = "compound_het"
     group_key: str
@@ -529,6 +562,8 @@ class SmallVariantCompoundHetGeneOut(BaseModel):
     gene_id: Optional[str] = None
     variants: List[VariantOut] = Field(default_factory=list)
     pairs: List[CompoundHetPairOut] = Field(default_factory=list)
+    # In the order of their place.
+    svs: List[CompoundHetSvOut] = Field(default_factory=list)
     # Per variant id, the parent sample it traces to in every affected individual, as the
     # pairs' phase traces each hit; a variant not listed is not traced (no parents, a
     # parent without a confident call, or affected individuals who disagree).
@@ -637,7 +672,8 @@ class VariantPage(BaseModel):
     variants: List[VariantOut] = Field(default_factory=list)
     # The grouped results: compound-het genes, or an expanded carrier screen's genes.
     variant_groups: List[SmallVariantResultGroupOut] = Field(default_factory=list)
-    # True when the structural-variant second-hit overlay could not be loaded for this page.
+    # True when the family's structural variants could not be read: the page has no second-hit badge
+    # and lacks the pairs of a small variant and an SV.
     sv_second_hit_unavailable: bool = False
     # What the filter "Also hit by an SV" read; None for a search without it.
     sv_second_hit_filter: Optional[SvSecondHitFilterOut] = None
