@@ -32,7 +32,17 @@ from typing import Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from ..services.sample_tissue import Tissue
-from .families import ClinicalStatus, FamilyPurpose, MemberRole, MemberSex
+from .families import (
+    CarrierStatus,
+    CarrierType,
+    ClearDonor,
+    ClinicalStatus,
+    FamilyPurpose,
+    InheritanceModel,
+    MemberRole,
+    MemberSex,
+    PgtRole,
+)
 from .pgt import PgtAnalysisOut
 from .reviews import AcmgClassificationPayload, ClassifiedFor, CnvAcmgClassificationPayload
 from .signed_record_findings import (
@@ -388,6 +398,10 @@ class SnapshotReportedVariant(SnapshotModel):
     class_shown: Optional[str]
     # The condition that class is for; null when the reviewer named none.
     classified_for: Optional[ClassifiedFor]
+    # Who gave the review its class, scoring and condition, and when; null for a review with
+    # neither a class nor a scoring.
+    classified_by: Optional[str]
+    classified_at: Optional[str]
 
 
 class SnapshotStructuralEvidenceSnapshot(SnapshotModel):
@@ -409,8 +423,11 @@ class SnapshotReportedStructuralVariant(SnapshotModel):
     tags: List[str]
     note: Optional[str]
     evidence_snapshot: Optional[SnapshotStructuralEvidenceSnapshot]
+    # As a reported small variant's.
     class_shown: Optional[str]
     classified_for: Optional[ClassifiedFor]
+    classified_by: Optional[str]
+    classified_at: Optional[str]
 
 
 # --- What the analysis looked at: the record sections (``signed_record_sections``) ------------
@@ -667,6 +684,59 @@ class SnapshotMembers(SnapshotModel):
     members: List[SnapshotMember]
 
 
+# --- What the analysis was asked (``signed_record_question.clinical_question``) -------------
+
+
+class SnapshotPhenotypeTerm(SnapshotModel):
+    hpo_id: str
+    # The term's name in the HPO release loaded at sign-out.
+    label: str
+    status: Literal["present", "absent", "unknown"]
+
+
+class SnapshotMemberPhenotype(SnapshotModel):
+    sample_id: str
+    terms: List[SnapshotPhenotypeTerm]
+
+
+class SnapshotIndicationRegion(SnapshotModel):
+    label: str
+    chrom: str
+    start: int
+    end: int
+
+
+class SnapshotIndicationMember(SnapshotModel):
+    """A member's statuses for the indication's disorder, and its role in the PGT analysis."""
+
+    sample_id: str
+    clinical_status: ClinicalStatus
+    carrier_status: CarrierStatus
+    carrier_type: Optional[CarrierType]
+    pgt_role: Optional[PgtRole]
+
+
+class SnapshotIndication(SnapshotModel):
+    label: str
+    # The region of interest as given, and its locus on the family's assembly (null: none was
+    # given, or it was not found there).
+    roi_query: Optional[str]
+    roi: Optional[SnapshotIndicationRegion]
+    inheritance_model: Optional[InheritanceModel]
+    # The embryos' donor it states to be without the disorder.
+    clear_donor: Optional[ClearDonor]
+    # The members the analysis read that the indication names.
+    members: List[SnapshotIndicationMember]
+
+
+class SnapshotClinicalQuestion(SnapshotModel):
+    """The phenotype of the members the analysis read (a member without a term is left out), and
+    what the family is analysed for."""
+
+    phenotypes: List[SnapshotMemberPhenotype]
+    indications: List[SnapshotIndication]
+
+
 # --- The snapshot --------------------------------------------------------------------------
 
 
@@ -747,6 +817,7 @@ class ReportSnapshotBody(SnapshotModel):
     reported_variants: List[SnapshotReportedVariant]
     reported_structural_variants: List[SnapshotReportedStructuralVariant]
     members: Union[Unavailable, SnapshotMembers]
+    clinical_question: Union[Unavailable, SnapshotClinicalQuestion]
     variant_descriptions: Union[Unavailable, SnapshotVariantDescriptions]
     gene_panels: Union[Unavailable, SnapshotGenePanels]
     reference_data: SnapshotReferenceData

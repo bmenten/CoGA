@@ -130,15 +130,15 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
             "variant_id": "1-100-A-G",
             "acmg_class": "acmg_class_4",
             "acmg_evidence_snapshot": _full_snapshot("OLD"),
-            "updated_by": "alice",
-            "updated_at": _WHEN,
+            "classified_by": "alice",
+            "classified_at": _WHEN,
         },
         {
             "variant_id": "2-200-C-T",  # unchanged -> excluded from the drifted list
             "acmg_class": "acmg_class_3",
             "acmg_evidence_snapshot": _full_snapshot("SAME"),
-            "updated_by": "bob",
-            "updated_at": _WHEN,
+            "classified_by": "bob",
+            "classified_at": _WHEN,
         },
     ]
 
@@ -212,8 +212,8 @@ def test_the_drift_of_an_analysis_checks_the_classifications_it_reads(monkeypatc
             "analysis": analysis,
             "acmg_class": "acmg_class_4",
             "acmg_evidence_snapshot": {"annotation_set_hash": f"{analysis}-hash", "annotation_version": "v1", "clinvar_coga": []},
-            "updated_by": by,
-            "updated_at": _WHEN,
+            "classified_by": by,
+            "classified_at": _WHEN,
         }
 
     rows = [
@@ -549,16 +549,16 @@ def test_evaluate_classification_drift_names_the_moved_value(monkeypatch) -> Non
             "variant_id": "1-100-A-G",
             "acmg_class": "acmg_class_4",
             "acmg_evidence_snapshot": _stored(_freeze(_annotated("h1", _MANE))),
-            "updated_by": "alice",
-            "updated_at": _WHEN,
+            "classified_by": "alice",
+            "classified_at": _WHEN,
         },
         {
             # Its variant unchanged: not listed.
             "variant_id": "2-200-C-T",
             "acmg_class": "acmg_class_3",
             "acmg_evidence_snapshot": _stored(_freeze(_annotated("h9", _MANE))),
-            "updated_by": "bob",
-            "updated_at": _WHEN,
+            "classified_by": "bob",
+            "classified_at": _WHEN,
         },
     ]
 
@@ -933,16 +933,16 @@ def test_evaluate_classification_drift_reads_the_genes_missense_z_in_one_query(m
             "variant_id": "1-100-A-G",
             "acmg_class": "acmg_class_4",
             "acmg_evidence_snapshot": _stored(_freeze(_annotated("h1", _MANE), gene_missense_z=2.95)),
-            "updated_by": "alice",
-            "updated_at": _WHEN,
+            "classified_by": "alice",
+            "classified_at": _WHEN,
         },
         {
             # Its gene has no profile, then and now: not listed.
             "variant_id": "2-200-C-T",
             "acmg_class": "acmg_class_3",
             "acmg_evidence_snapshot": _stored(_freeze(_annotated("h2", other_gene))),
-            "updated_by": "bob",
-            "updated_at": _WHEN,
+            "classified_by": "bob",
+            "classified_at": _WHEN,
         },
         {
             # A stop gained, whose gene's profile moved too: no missense Z was frozen and its
@@ -950,8 +950,8 @@ def test_evaluate_classification_drift_reads_the_genes_missense_z_in_one_query(m
             "variant_id": "3-300-G-A",
             "acmg_class": "acmg_class_5",
             "acmg_evidence_snapshot": _stored(_freeze(_annotated("h3", stop_gained), gene_missense_z=2.95)),
-            "updated_by": "carol",
-            "updated_at": _WHEN,
+            "classified_by": "carol",
+            "classified_at": _WHEN,
         },
     ]
     current_by_variant = {
@@ -1013,8 +1013,8 @@ def test_a_snapshot_that_is_not_a_json_object_reads_as_unknown_not_skipped(monke
             "variant_id": variant_id,
             "acmg_class": "acmg_class_4",
             "acmg_evidence_snapshot": snapshot,
-            "updated_by": "alice",
-            "updated_at": _WHEN,
+            "classified_by": "alice",
+            "classified_at": _WHEN,
         }
 
     reviews = [_review("1-100-A-G", ["h1"]), _review("2-200-C-T", "h2"), _review("3-300-G-A", 7)]

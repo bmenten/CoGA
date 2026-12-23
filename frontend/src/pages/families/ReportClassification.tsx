@@ -8,7 +8,7 @@
 import React from 'react';
 
 import type { ClassifiedFor } from '../../lib/apiSchema.generated';
-import { joinWithAnd } from '../../lib/format';
+import { formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { describeClassifiedFor, isPathogenicClass } from './classifiedFor';
 import { CriterionSources } from './CriterionSources';
 import type { ReportCriterion, ReportedClass } from './reportNarrative';
@@ -62,6 +62,22 @@ export const ReportedCondition: React.FC<{
     </p>
   ) : null;
 };
+
+/**
+ * Who classified a reported variant last, and when: nobody for a review that holds neither a class
+ * nor a scoring. Of a signed version (`signedBy`) it says so when the signer classified it too.
+ */
+export const ReportedClassifier: React.FC<{
+  by: string | null | undefined;
+  at: string | null | undefined;
+  signedBy?: string;
+}> = ({ by, at, signedBy }) =>
+  by && at ? (
+    <p className="report-paragraph">
+      Classified by {by} on {formatUtcMinute(at)}
+      {by === signedBy ? ', who also signed this version' : ''}.
+    </p>
+  ) : null;
 
 /** The ACMG/AMP criteria a class rests on, each with its evidence and the analyst's sources. */
 export const ReportCriteriaList: React.FC<{ criteria: ReportCriterion[] }> = ({ criteria }) => (

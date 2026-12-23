@@ -22,6 +22,7 @@ import type {
   ReportSnapshot,
   SnapshotAppliedGenePanel,
   SnapshotClinicalCnvRelease,
+  SnapshotClinicalQuestion,
   SnapshotClinvarRelease,
   SnapshotCnipt,
   SnapshotCoverageTrack,
@@ -386,6 +387,8 @@ export interface SignedReport {
   geneCoverage: SignedRecordSection<SnapshotGeneCoverage>;
   /** The members whose samples the analysis read, each with its tissue. */
   members: SignedRecordSection<SnapshotMembers>;
+  /** The HPO terms of those members, and the family's indications. */
+  clinicalQuestion: SignedRecordSection<SnapshotClinicalQuestion>;
   /** The delivered package and its corrections at intake. */
   packageIntake: SignedRecordSection<SnapshotPackageIntake>;
   /** A PGT family's embryo calls at each indication; `absent` from a record of any other family. */
@@ -442,6 +445,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   coverageTracks: recordSection(snapshot.coverage_tracks),
   geneCoverage: recordSection(snapshot.gene_coverage),
   members: recordSection(snapshot.members),
+  clinicalQuestion: recordSection(snapshot.clinical_question),
   packageIntake: recordSection(snapshot.package_intake),
   pgtAnalysis: applicationSection(snapshot.pgt_analysis),
   indicationsConfirmed: snapshot.indications_confirmed,
@@ -510,6 +514,7 @@ const REPORT_SECTION_LABELS: Record<string, string> = {
   import_unfinished: 'unfinished imports',
   package_source_changes: 'package folders after their import',
   members: 'members the analysis read',
+  clinical_question: 'phenotype and indications',
   variant_descriptions: 'variant descriptions',
   gene_panels: 'gene panels applied',
   reference_data: 'reference-data releases',

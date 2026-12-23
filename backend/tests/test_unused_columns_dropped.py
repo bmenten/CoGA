@@ -129,6 +129,8 @@ _SV_REVIEW = {
     "note": None,
     "cnv_evidence_snapshot": None,
     "classified_for": None,
+    "classified_by": None,
+    "classified_at": None,
 }
 
 
@@ -154,6 +156,8 @@ def test_the_sign_out_freezes_each_reported_sv_without_reading_its_key() -> None
             "evidence_snapshot": None,
             "class_shown": "Pathogenic - class 5",
             "classified_for": None,
+            "classified_by": None,
+            "classified_at": None,
         }
     ]
 

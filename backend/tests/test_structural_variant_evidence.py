@@ -465,8 +465,8 @@ def _review(variant_id: str, snapshot) -> dict:
         "classification": "Pathogenic - class 5",
         "cnv_class": "cnv_class_5",
         "cnv_evidence_snapshot": snapshot,
-        "updated_by": "alice",
-        "updated_at": _WHEN,
+        "classified_by": "alice",
+        "classified_at": _WHEN,
     }
 
 
@@ -613,6 +613,8 @@ class _ReviewTable:
                 else None
             ),
             "classified_for": json.loads(params["classified_for_json"]) if params["classified_for_json"] else None,
+            "classified_by": params["classified_by"],
+            "classified_at": params["classified_at"],
             "updated_by": params["updated_by"],
             "updated_at": params["updated_at"],
         }

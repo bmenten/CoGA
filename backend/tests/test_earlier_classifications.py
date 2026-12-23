@@ -89,42 +89,21 @@ def _row(**values: Any) -> dict[str, Any]:
         "alleles": "1-100-A-G",
         "classification": None,
         "tags": [],
-        "tag_metadata": {},
         "note": None,
         "acmg": None,
         "point_total": None,
-        "captured_at": None,
         "classified_for": None,
-        "updated_at": _DAY + timedelta(days=9),
+        "classified_by": None,
+        "classified_at": None,
         **values,
     }
 
 
-@pytest.mark.parametrize(
-    ("values", "classified_at"),
-    [
-        # A class tag set by hand: when it was, not the later save of a note.
-        (
-            {"tags": ["acmg_class_4"], "tag_metadata": {"acmg_class_4": {"updated_at": _DAY.isoformat()}}},
-            _DAY,
-        ),
-        # An ACMG classification made again under the same class: when it was made.
-        (
-            {
-                "tags": ["acmg_class_4"],
-                "tag_metadata": {"acmg_class_4": {"updated_at": _DAY.isoformat()}},
-                "captured_at": (_DAY + timedelta(days=3)).isoformat(),
-            },
-            _DAY + timedelta(days=3),
-        ),
-        # A classification text the API was sent, which holds no date of its own: the last save.
-        ({"classification": "Likely pathogenic"}, _DAY + timedelta(days=9)),
-    ],
-)
-def test_a_review_was_classified_when_it_was_given_its_class(values: dict[str, Any], classified_at: datetime) -> None:
-    review = earlier.other_review(_row(**values))
+@pytest.mark.parametrize("values", [{"tags": ["acmg_class_4"]}, {"classification": "Likely pathogenic"}])
+def test_a_review_was_classified_when_it_was_given_its_class(values: dict[str, Any]) -> None:
+    review = earlier.other_review(_row(**values, classified_at=_DAY))
     assert review is not None
-    assert (review.out.classification, review.out.classified_at) == (LP, classified_at)
+    assert (review.out.classification, review.out.classified_at) == (LP, _DAY)
 
 
 def test_a_review_with_no_class_says_nothing() -> None:

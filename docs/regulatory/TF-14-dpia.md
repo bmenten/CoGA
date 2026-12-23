@@ -36,7 +36,9 @@
 - **Data minimization:** CoGA processes only the data interpretation needs; project-scoped access limits exposure; query strings and log bodies are minimized or masked ([security-posture.md](../security-posture.md)).
 - **Accuracy & integrity:** version-pinned provenance, evidence snapshots, immutable audit and content-hashed sign-out keep records accurate and intact ([clinical-traceability.md](../clinical-traceability.md)).
 - **Storage limitation:** the clinical records (the signed analyses, the clinical audit trail,
-  the pedigree's versions) are kept and never removed by CoGA; their period follows the
+  the pedigree's versions) are kept and never removed by CoGA. A signed analysis holds the HPO terms
+  of the members it read and the family's indications, coded and without the free text typed with
+  them, because the classification rests on them. Their period follows the
   clinical-record obligations ‹define with DPO›. The request audit (`audit_log_events`) is kept
   10 years and the UI-event log (`ui_events`) 6 months: the owner's terms, the defaults of
   `AUDIT_LOG_RETENTION_MONTHS` and `UI_EVENT_RETENTION_MONTHS`, which the DPO and QA confirm

@@ -4,6 +4,7 @@ import {
   ClassificationMotivationSentence,
   ReportClassificationChip,
   ReportCriteriaList,
+  ReportedClassifier,
   ReportedCondition,
 } from './ReportClassification';
 import {
@@ -84,6 +85,7 @@ export const ReportedSmallVariants: React.FC<
                 classifiedFor={variant.review?.classified_for ?? null}
                 missing={NAME_THE_CONDITION}
               />
+              <ReportedClassifier by={variant.review?.classified_by} at={variant.review?.classified_at} />
 
               <div className="report-section">
                 <h3 className="report-subheading">Variant description</h3>
@@ -242,6 +244,7 @@ export const ReportedStructuralVariants: React.FC<GeneContext & { variants: Stru
                 classifiedFor={variant.review?.classified_for ?? null}
                 missing={NAME_THE_CONDITION}
               />
+              <ReportedClassifier by={variant.review?.classified_by} at={variant.review?.classified_at} />
 
               <div className="report-section">
                 <h3 className="report-subheading">Variant description</h3>

@@ -3630,7 +3630,13 @@ def test_a_reported_sv_without_frozen_evidence_blocks_sign_out(monkeypatch) -> N
         )
     )
     assert out["snapshot"]["structural_drift"]["drifted"] == [
-        no_snapshot_structural_drift(_SV_ID, classification="Pathogenic - class 5", cnv_class="cnv_class_5")
+        no_snapshot_structural_drift(
+            _SV_ID,
+            classification="Pathogenic - class 5",
+            cnv_class="cnv_class_5",
+            classified_by="analyst",
+            classified_at="2026-11-20T10:00:00+00:00",
+        )
     ]
 
 
@@ -5369,6 +5375,8 @@ def _review_row(variant_id: str, *, tags=(), pair_tags=None, partner: str | None
         "note": None,
         "acmg_evidence_snapshot": None,
         "classified_for": None,
+        "classified_by": None,
+        "classified_at": None,
         "compound_het_group_id": None,
         "compound_het_partner_variant_ids": [],
         "compound_het_gene": None,
@@ -5450,6 +5458,8 @@ def test_the_reported_svs_are_the_analysis_s_own_reviews_and_the_shared_ones() -
             "note": None,
             "cnv_evidence_snapshot": None,
             "classified_for": None,
+            "classified_by": None,
+            "classified_at": None,
         }
 
     rows = [
@@ -5493,6 +5503,8 @@ def test_a_variant_reported_through_its_pair_is_frozen_with_the_pair_review() ->
         "compound_het": None,
         "class_shown": None,
         "classified_for": None,
+        "classified_by": None,
+        "classified_at": None,
     }
     assert by_id["1-200-A-G"]["compound_het"] is None
     assert by_id["1-3001-A-G"]["tags"] == []
@@ -5533,6 +5545,8 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
                 },
                 "class_shown": None,
                 "classified_for": None,
+                "classified_by": None,
+                "classified_at": None,
             }
         ])
 
@@ -5651,6 +5665,8 @@ def _sv_review_row(
         "note": note,
         "cnv_evidence_snapshot": evidence_snapshot,
         "classified_for": None,
+        "classified_by": None,
+        "classified_at": None,
     }
 
 

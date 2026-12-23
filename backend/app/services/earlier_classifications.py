@@ -27,7 +27,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any, Literal, Protocol
 
 from sqlalchemy import text
@@ -56,7 +55,6 @@ LISTED_REVIEWS = 10
 _ReportedSection = Literal["reported_variants", "reported_structural_variants"]
 
 _CLASS_ORDER = {label: rank for rank, label in enumerate(CLASS_LABELS.values())}
-_CLASS_TAGS = {label: tag for tag, label in CLASS_LABELS.items()}
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,10 +78,10 @@ class ReadOtherReviews(Protocol):
 
 
 # What :func:`other_review` reads of the rows ``other_reviews_from`` gives, beside the class's
-# points (``point_total``) and the time its evidence was frozen (``captured_at``).
+# points (``point_total``).
 OTHER_REVIEW_COLUMNS = """r.id::text AS review_id, r.family_id::text AS family_uuid, f.family_id,
-    project.id AS project_id, r.analysis, r.variant_id, r.classification, r.tags, r.tag_metadata,
-    r.note, r.classified_for, r.updated_at"""
+    project.id AS project_id, r.analysis, r.variant_id, r.classification, r.tags, r.note,
+    r.classified_for, r.classified_at"""
 
 
 def other_reviews_from(table: str) -> str:
@@ -124,8 +122,7 @@ def other_reviews_params(context: FamilyMetadataContext) -> dict[str, Any]:
 
 _OTHER_SMALL_VARIANT_REVIEWS = text(
     f"""
-    SELECT {OTHER_REVIEW_COLUMNS}, r.alleles, r.acmg, r.acmg_point_total AS point_total,
-           r.acmg_evidence_snapshot->>'captured_at' AS captured_at
+    SELECT {OTHER_REVIEW_COLUMNS}, r.alleles, r.acmg, r.acmg_point_total AS point_total
     {other_reviews_from("small_variant_reviews")}
       AND r.alleles = ANY(CAST(:alleles AS text[]))
     """
@@ -152,14 +149,6 @@ _SIGNED_CLASSES = text(
 )
 
 
-def _classified_at(row: Mapping[str, Any], label: str) -> datetime:
-    """When the review was given the class it shows: the last of its ACMG classification and its
-    class tag, each of which a save of the class stamps; else its last save."""
-    tag = (row["tag_metadata"] or {}).get(_CLASS_TAGS.get(label, ""), {})
-    stamps = [datetime.fromisoformat(str(stamp)) for stamp in (row["captured_at"], tag.get("updated_at")) if stamp]
-    return max((stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc) for stamp in stamps), default=row["updated_at"])
-
-
 def other_review(row: Mapping[str, Any], **shown: Any) -> OtherReview | None:
     """The review of a row of ``OTHER_REVIEW_COLUMNS``, with what its type of variant shows
     beside its class (``shown``); None for a review with no class."""
@@ -177,7 +166,7 @@ def other_review(row: Mapping[str, Any], **shown: Any) -> OtherReview | None:
             analysis=row["analysis"] or None,
             classification=label,
             classified_for=stored_classified_for(row),
-            classified_at=_classified_at(row, label),
+            classified_at=row["classified_at"],
             point_total=row["point_total"],
             note=row["note"],
             **shown,

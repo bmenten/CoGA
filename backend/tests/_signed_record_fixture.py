@@ -770,6 +770,8 @@ SNAPSHOT_BODY: dict[str, Any] = {
             },
             "class_shown": "acmg_class_5",
             "classified_for": {"condition": "Cystic fibrosis", "condition_id": "MONDO:0009061", "inheritance": "AR"},
+            "classified_by": "analyst",
+            "classified_at": "2026-11-20T10:00:00+00:00",
         }
     ],
     "reported_structural_variants": [
@@ -794,6 +796,8 @@ SNAPSHOT_BODY: dict[str, Any] = {
             },
             "class_shown": "cnv_class_4",
             "classified_for": None,
+            "classified_by": "analyst",
+            "classified_at": "2026-11-20T10:00:00+00:00",
         }
     ],
     # One person sampled in two tissues: two members, each read, told apart by tissue.
@@ -816,6 +820,43 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "same_individual_as": ["PROBAND"],
             },
         ]
+    },
+    "clinical_question": {
+        "phenotypes": [
+            {
+                "sample_id": "PROBAND",
+                "terms": [
+                    {"hpo_id": "HP:0001250", "label": "Seizure", "status": "present"},
+                    {"hpo_id": "HP:0001252", "label": "Hypotonia", "status": "absent"},
+                ],
+            }
+        ],
+        "indications": [
+            {
+                "label": "Cystic fibrosis",
+                "roi_query": "CFTR",
+                "roi": {"label": "CFTR", "chrom": "7", "start": 117480025, "end": 117668665},
+                "inheritance_model": "AR",
+                "clear_donor": None,
+                "members": [
+                    {
+                        "sample_id": "PROBAND",
+                        "clinical_status": "affected",
+                        "carrier_status": "unknown",
+                        "carrier_type": None,
+                        "pgt_role": None,
+                    }
+                ],
+            },
+            {
+                "label": "Unnamed region",
+                "roi_query": None,
+                "roi": None,
+                "inheritance_model": "XLR",
+                "clear_donor": "egg",
+                "members": [],
+            },
+        ],
     },
     "variant_descriptions": {
         "small": [
@@ -1125,6 +1166,8 @@ def reported_variant(variant_id: str = "1-1-A-G", **overrides: Any) -> dict[str,
         "compound_het": None,
         "class_shown": None,
         "classified_for": None,
+        "classified_by": "analyst",
+        "classified_at": "2026-11-20T10:00:00+00:00",
         **overrides,
     }
 
@@ -1152,6 +1195,8 @@ def reported_structural_variant(variant_id: str = "1-7000-12000-DEL", **override
         "evidence_snapshot": structural_evidence_snapshot(),
         "class_shown": None,
         "classified_for": None,
+        "classified_by": "analyst",
+        "classified_at": "2026-11-20T10:00:00+00:00",
         **overrides,
     }
 
@@ -1219,6 +1264,7 @@ def record_sections() -> dict[str, Any]:
     section empty, and one application's section null."""
     return {
         "members": {"members": []},
+        "clinical_question": {"phenotypes": [], "indications": []},
         "variant_descriptions": {"small": [], "structural": []},
         "gene_panels": {"applied": []},
         "reference_data": {
@@ -1312,15 +1358,19 @@ def no_snapshot_drift(variant_id: str, acmg_class: str | None = None) -> dict[st
 
 
 def no_snapshot_structural_drift(
-    variant_id: str, classification: str | None = None, cnv_class: str | None = None
+    variant_id: str,
+    classification: str | None = None,
+    cnv_class: str | None = None,
+    classified_by: str | None = None,
+    classified_at: str | None = None,
 ) -> dict[str, Any]:
     """The drift entry of a reported SV whose evidence was never frozen."""
     return {
         "variant_id": variant_id,
         "classification": classification,
         "cnv_class": cnv_class,
-        "classified_by": None,
-        "classified_at": None,
+        "classified_by": classified_by,
+        "classified_at": classified_at,
         "status": "no_snapshot",
         "changed": [],
         "evidence_from": None,

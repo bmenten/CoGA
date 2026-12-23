@@ -32,6 +32,9 @@ export interface SignedSmallVariant {
   classification: string | null;
   /** The condition the class was given for, as frozen; null: none was named. */
   classifiedFor: ClassifiedFor | null;
+  /** Who gave the review its class, scoring and condition, and when; null: it held neither class nor scoring. */
+  classifiedBy: string | null;
+  classifiedAt: string | null;
   /**
    * Its ACMG classification when that is another class than the class shown: shown beside it as
    * the ACMG score. Null otherwise.
@@ -70,6 +73,9 @@ export interface SignedStructuralVariant {
   classification: string | null;
   /** The condition the class was given for, as frozen; null: none was named. */
   classifiedFor: ClassifiedFor | null;
+  /** Who gave the review its class, scoring and condition, and when; null: it held neither class nor scoring. */
+  classifiedBy: string | null;
+  classifiedAt: string | null;
   /**
    * The CNV scoring's class when that is another class than the class shown: shown beside it as
    * the CNV score, never as the class. Null otherwise.
@@ -91,6 +97,8 @@ export const signedSmallVariant = (entry: SnapshotReportedVariant): SignedSmallV
     // the ACMG classification beside it as the score when that is another class.
     classification: entry.class_shown,
     classifiedFor: entry.classified_for,
+    classifiedBy: entry.classified_by,
+    classifiedAt: entry.classified_at,
     score: scoreBesideClass(entry.class_shown, entry.acmg?.classification),
     pointTotal: entry.acmg?.point_total ?? null,
     criteria: collectReportCriteria(entry.acmg),
@@ -121,6 +129,8 @@ export const signedStructuralVariant = (entry: SnapshotReportedStructuralVariant
     // CNV scoring beside it as the score, never as the class.
     classification: entry.class_shown,
     classifiedFor: entry.classified_for,
+    classifiedBy: entry.classified_by,
+    classifiedAt: entry.classified_at,
     score: scoreBesideClass(entry.class_shown, entry.cnv_acmg?.classification),
     pointTotal: entry.cnv_point_total,
     criteria: (entry.cnv_acmg?.criteria ?? [])

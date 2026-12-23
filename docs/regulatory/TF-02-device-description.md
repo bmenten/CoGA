@@ -157,7 +157,9 @@ and 2026-11-21).
   and sex-chromosome call; the warnings), the bounds it applied, each QA's or provisional, and its
   inputs (a digest of the kept QC, the number and a digest of the segments read, the segments
   files). The ccnv calls tagged for the report are frozen like any reported CNV.
-- **The record holds no** gene or phenotype context, no population frequencies or in silico
+- **What the analysis was asked** is in the record of every family: the HPO terms of the members it
+  read and the family's indications. Each reported variant names who classified it last.
+- **The record holds nothing** of what is known of a variant's gene, no population frequencies or in silico
   predictions beyond those a small variant's classification froze in its evidence snapshot, and
   no NIPT candidate that is not tagged for the report (TF-09b §3).
 

@@ -1687,6 +1687,8 @@ describe('FamilyReportPage', () => {
         classification: 'Likely pathogenic - class 4',
         class_shown: 'Likely pathogenic - class 4',
         classified_for: { condition: 'Synthetic disorder 1', condition_id: 'MONDO:0000001', inheritance: 'AD' as const },
+        classified_by: 'analyst',
+        classified_at: '2026-06-24T08:30:00+00:00',
         acmg_class: 'acmg_class_4',
         acmg: {
           criteria: [
@@ -1734,6 +1736,8 @@ describe('FamilyReportPage', () => {
         classification: 'Pathogenic - class 5',
         class_shown: 'Pathogenic - class 5',
         classified_for: null,
+        classified_by: 'lab-signer',
+        classified_at: '2026-06-24T09:00:00+00:00',
         cnv_class: 'cnv_class_5',
         cnv_point_total: 1,
         cnv_acmg: {
@@ -1874,6 +1878,8 @@ describe('FamilyReportPage', () => {
       expect(variant).toHaveTextContent('Likely pathogenic - class 4 · 7 pts');
       expect(variant).toHaveTextContent('based on PS3, PM2 and PP3');
       expect(variant).toHaveTextContent('Classified for Synthetic disorder 1 (MONDO:0000001), autosomal dominant.');
+      // Who gave the class, which is not who signed the version; for the SV it is.
+      expect(variant).toHaveTextContent('Classified by analyst on 2026-06-24 08:30 UTC.');
       expect(within(variant).queryByText('BP4')).not.toBeInTheDocument();
       expect(variant).toHaveTextContent('Evidence: Functional assay shows loss of function.');
       expect(variant).toHaveTextContent(
@@ -1887,6 +1893,7 @@ describe('FamilyReportPage', () => {
       const sv = screen.getByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' }).closest('article')!;
       expect(sv).toHaveTextContent('Pathogenic - class 5 · +1.00 pts');
       expect(sv).toHaveTextContent('The signed record names no condition for this class.');
+      expect(sv).toHaveTextContent('Classified by lab-signer on 2026-06-24 09:00 UTC, who also signed this version.');
       expect(sv).toHaveTextContent('2A+1.00 pts');
       expect(sv).toHaveTextContent('Evidence: Covers the HI region.');
 
@@ -1940,6 +1947,8 @@ describe('FamilyReportPage', () => {
               classification: 'Uncertain significance - class 3',
               class_shown: 'Uncertain significance - class 3',
               classified_for: null,
+              classified_by: null,
+              classified_at: null,
               cnv_class: 'cnv_class_3',
               cnv_point_total: 0.6,
               evidence_snapshot: null,
@@ -2002,10 +2011,10 @@ describe('FamilyReportPage', () => {
       // The members the analysis read are in the record (`members`), so the note does not name them.
       expect(note).not.toHaveTextContent('members');
       expect(note).toHaveTextContent('the gene description, its associated conditions and its gene panels');
-      expect(note).toHaveTextContent('the phenotype (HPO) terms and their overlap with the gene');
+      expect(note).toHaveTextContent('the overlap of the phenotype (HPO) terms with the gene');
       expect(note).toHaveTextContent('the clinical audit trail and the analysis pipeline settings');
       // Said on each variant card, which prints on its own.
-      expect(screen.getAllByText('Not in the signed record: the segregation, gene and phenotype.')).toHaveLength(2);
+      expect(screen.getAllByText('Not in the signed record: the segregation, and what is known of the gene.')).toHaveLength(2);
     });
 
     // The signed analysis record (owner decisions of 2026-10-14): what the analysis looked at,
@@ -2037,7 +2046,7 @@ describe('FamilyReportPage', () => {
       );
       expect(sv).toHaveTextContent('PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)');
       // The record now holds the description; it still lacks the rest of the live report.
-      expect(screen.getAllByText('Not in the signed record: the segregation, gene and phenotype.')).toHaveLength(2);
+      expect(screen.getAllByText('Not in the signed record: the segregation, and what is known of the gene.')).toHaveLength(2);
       const absent = screen.getByRole('heading', { name: 'Not in the signed record' }).closest('section')!;
       expect(absent).toHaveTextContent('its description as the analyst reviewed it');
       expect(absent).toHaveTextContent('the population frequency and the in silico predictions the live report shows');
@@ -2335,6 +2344,32 @@ describe('FamilyReportPage', () => {
         'PROBAND_M — relative, female, affected status unknown, muscle; same individual as PROBAND',
       ]);
       expect(members.closest('.no-print')).toBeNull();
+    });
+
+    // What the analysis was asked (signed_record_question.clinical_question).
+    it('shows the phenotype of the members read, and what the family was analysed for', async () => {
+      mockSignedCase({ snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS } });
+      const { unmount } = renderPage();
+
+      const question = async () =>
+        (await screen.findByRole('heading', { name: 'Phenotype and indications' })).closest('section')!;
+      expect(within(await question()).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'PROBAND — Intellectual disability (HP:0001249) and Seizure (HP:0001250); absent: Hypotonia (HP:0001252); ' +
+          'not known: Short stature (HP:0004322)',
+        'Cystic fibrosis — CFTR, 7:117,480,025–117,668,665; AR; MOTHER proven carrier; PROBAND affected, index',
+        'Haemophilia A — F8, not found on the assembly; XLR; Sperm donor: unaffected',
+        'NOGENE — NOGENE, not found on the assembly; no inheritance model',
+      ]);
+      unmount();
+
+      // Nothing asked is said, never left out.
+      mockSignedCase({
+        snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, clinical_question: { phenotypes: [], indications: [] } },
+      });
+      renderPage();
+      expect(await question()).toHaveTextContent(
+        'No HPO term was recorded for a member the analysis read.The family had no indication.',
+      );
     });
 
     it('says what a record could not capture of the members, and names them when they changed since', async () => {
@@ -3608,6 +3643,8 @@ describe('FamilyReportPage', () => {
               classification: null,
               class_shown: null,
               classified_for: null,
+              classified_by: null,
+              classified_at: null,
               acmg_class: null,
               acmg: null,
               tags: [],

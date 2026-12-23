@@ -42,6 +42,8 @@ def _pair_row(variant_id: str, partner: str, group: str, **fields: Any) -> dict[
         "acmg_class": None,
         "acmg_evidence_snapshot": None,
         "classified_for": None,
+        "classified_by": None,
+        "classified_at": None,
         "compound_het_group_id": group,
         "compound_het_partner_variant_ids": [partner],
         "compound_het_gene": "GENE1",

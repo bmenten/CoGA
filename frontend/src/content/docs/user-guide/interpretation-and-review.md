@@ -104,7 +104,9 @@ the family genotypes, and scores them on the ClinGen points scale.
   each checked criterion. Both are optional.
 - **Classified for** names the condition the class is given for, and its inheritance. The list offers the
   conditions known for the gene and those of the earlier reviews; you can also type one. **Tags & notes**
-  and **ACMG (CNV)** ask it too. The report warns where a class 4 or 5 names no condition.
+  and **ACMG (CNV)** ask it too. The report warns where a class 4 or 5 names no condition. The card
+  then names the condition with who classified the variant last, and on which day; a note or a tag you
+  add later leaves that name.
 - **Save classification** stores the class as the variant's classification and review tag, with its
   condition, every criterion and your note; the server recomputes the class. It also freezes the evidence the dialog
   read — each ALT's ClinVar in CoGA's release, the consequence and LoF call, the population

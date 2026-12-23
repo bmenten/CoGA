@@ -216,6 +216,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
 - what the analysis looked at:
   - the **members** whose samples the analysis read: each one's role, sex, affected status and the
     tissue its DNA was taken from, and the other samples of the same person;
+  - the **phenotype and the indications**: the HPO terms of those members, each present, absent or not
+    known, and what the family was analysed for (each indication's region, inheritance model, what it
+    states of the embryos' donor and the members' statuses);
   - each reported variant's **description** as you reviewed it: gene, transcript, HGVS g. (VEP's,
     where the annotation has it), c. and p.,
     consequence and each sample's genotype; for a structural variant its type, copy change, position,
@@ -605,8 +608,11 @@ It shows what the record holds (section 4):
 - the laboratory's request number the analysis answers, or that it had none;
 - the members whose samples the analysis read (*Members*), each with its role, sex, affected status
   and tissue, and the other samples of the same person;
+- their HPO terms and the family's indications (*Phenotype and indications*), or that none was
+  recorded;
 - each reported small variant, named by its variant ID, with its description as you reviewed it, its
-  classification and points, the accepted ACMG criteria and their evidence, its tags and its note. Its
+  classification and points, who classified it last and when, the accepted ACMG criteria and their
+  evidence, its tags and its note. Its
   frozen evidence is the annotation version, each ALT's ClinVar with its release, the consequence,
   impact and LoF call, the frequencies and in-silico scores and,
   for a missense variant, the gene's missense Z with its source (section 2), as they were then. A variant its compound-het pair review reports shows that review (*Compound-het pair*: the

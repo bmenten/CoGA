@@ -596,6 +596,13 @@ check, read it.
     MONDO or OMIM number and the inheritance; null when the analyst named none. The live report and
     the signed version say so beside a class 4 or 5 without one; the sign-out is not refused for it.
     Each criterion is frozen with the analyst's note and the PubMed IDs it rests on.
+  - `classified_by` and `classified_at` say who classified the variant last, and when
+    (REQ-TRACE-027): the user whose save changed the class the review shows, its ACMG or CNV
+    scoring, the evidence frozen with it, or the condition. A note, another tag or a compound-het
+    pair saved later leaves them (`review_pg_utils.classification_authorship`); null for a review
+    that holds neither a class nor a scoring. The live report, the variant's card and the signed
+    version name them, the signed version with whether the signer classified it too. CoGA refuses no
+    sign-out for it: a supervisor may sign out what they classified.
 - **Repeat and Paraphase reviews** (`repeat_expansion_reviews`, `paraphase_reviews`;
   REQ-TRACE-017): those in the family's assembly that carry a classification or the Report tag,
   each with its key, classification and label, tags, whether reported, note, who saved it last and
@@ -660,6 +667,23 @@ in several tissues is several members, so the record says of which sample, of wh
 genotype and call is. Every family holds the section; the sign-out check compares it whole, so a
 tissue, role, sex or affected status edited after sign-out, or a same-individual link made or
 removed, reads as a change to the members.
+
+**`clinical_question`** (REQ-TRACE-027; `services/signed_record_question.py`). What the analysis was
+asked:
+
+- `phenotypes`: the HPO terms of each member the analysis read who has any, each with its number, its
+  label in the loaded HPO release and its status (`present`, `absent` or `unknown`; the present ones
+  first, then by label). They are what the phenotype ranking, PP4 and a de novo variant's PS2 rest on.
+  What an analyst typed with a term (its onset, evidence and note) stays on the family page.
+- `indications`: each indication of the family, in its order: its label, the region of interest as
+  typed (`roi_query`) and as found on the family's assembly (`roi`, null when it is not found or none
+  is set), the inheritance model, what it states of the embryos' donor (`clear_donor`: `egg`, `sperm`
+  or null), and per member the statuses it names (`clinical_status`, `carrier_status` with
+  `carrier_type`, `pgt_role`).
+
+Every family holds the section, both lists empty when nothing was recorded, and the signed version
+says so. The sign-out check compares it whole: a term or an indication added, changed or removed
+after sign-out reads as a change to the phenotype and the indications.
 
 **`variant_descriptions`** (REQ-TRACE-007; `services/signed_record_variants.py`). Each reported
 variant as the analyst reviewed it, read from the family's variant lists as the report page reads
@@ -1128,7 +1152,7 @@ report*, *The NIPT report*, below).
 
 | Input the record reads | Its version | Where |
 | --- | --- | --- |
-| The family's Postgres rows: the family row, its members, samples, relationships and projects, its manifest, its analyses' panels and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail and its pedigree's structure versions | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
+| The family's Postgres rows: the family row, its members, samples, relationships and projects, its HPO terms and indications, its manifest, its analyses' panels and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail and its pedigree's structure versions | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
 | The family's interval rows (coverage, segments, APCAD, haplotype blocks) | `INTERVAL/family_data_version`, moved by every write | `get_family_interval_data_version` |
 | The family's small variants and SVs | their data versions; a read while a write of the family's variants runs gives a value of its own, so nothing built meanwhile is kept | `get_family_small_variant_data_version`, `get_family_structural_variant_data_version` |
 | The reference data: the assembly and its chromosomes (cytobands), the gene reference (`genes`, `gene_info`), the loaded releases of every reference dataset (ClinVar's current release included), the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds | the reference revision: statement-level triggers on each of these tables, a TRUNCATE included, add a row per transaction to `reference_changes` | `reference_revision`; [database.md](database.md) |
@@ -1247,7 +1271,7 @@ unasked (`services/signout_indications.py`).
 variant or of an SV or CNV; a `noted` one is frozen with them and neither counted nor listed. One acknowledgement covers both; the message says how many are SVs or
 CNVs. The 409 lists each classification it counts, as the snapshot freezes it: small variants in
 `drifted`, SVs and CNVs in `structural_drifted` (without `classified_by` and `classified_at`, which
-a note or tag saved on the review changes). The sign-out dialog lists them as the signed version
+a condition named for the class changes while its drift stays). The sign-out dialog lists them as the signed version
 does. Repeat and Paraphase reviews whose frozen calls are no longer the family's
 (`finding_review_drift`, *Evidence drift* above) count in the same gate and acknowledgement: they
 are listed in `finding_drifted` (kind, key, classification, whether reported, status and what
@@ -1881,8 +1905,9 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 **The record**
 
 - The variant description holds no population frequency or in silico prediction, and the snapshot
-  no gene or phenotype context: a signed version says what its record lacks, and only the live
-  report shows the rest, from current data.
+  nothing of what is known of the gene (its description, conditions and panels, and the overlap of the
+  phenotype with it): a signed version says what its record lacks, and only the live report shows the
+  rest, from current data.
 - `variant_descriptions` reads the reported variants from the variant lists with the Report-tag
   filter, after the reviews were read (*The reviews are read once*), and keeps those the reviews
   report: a variant whose Report tag is removed while the sign-out runs is frozen among the

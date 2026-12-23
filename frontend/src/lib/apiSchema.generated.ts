@@ -5132,6 +5132,7 @@ export interface ReportSnapshot {
   reported_variants: SnapshotReportedVariant[];
   reported_structural_variants: SnapshotReportedStructuralVariant[];
   members: Unavailable | SnapshotMembers;
+  clinical_question: Unavailable | SnapshotClinicalQuestion;
   variant_descriptions: Unavailable | SnapshotVariantDescriptions;
   gene_panels: Unavailable | SnapshotGenePanels;
   reference_data: SnapshotReferenceData;
@@ -5590,6 +5591,8 @@ export interface SmallVariantReviewOut {
   cnv_acmg: CnvAcmgClassificationPayload | null;
   acmg_unreadable: boolean;
   classified_for: ClassifiedFor | null;
+  classified_by: string | null;
+  classified_at: string | null;
 }
 
 export interface SmallVariantReviewSummaryOut {
@@ -5768,6 +5771,15 @@ export interface SnapshotClinicalCnvRelease {
   source_url: string | null;
   loaded_at: string | null;
   records: number | null;
+}
+
+/**
+ * The phenotype of the members the analysis read (a member without a term is left out), and
+ * what the family is analysed for.
+ */
+export interface SnapshotClinicalQuestion {
+  phenotypes: SnapshotMemberPhenotype[];
+  indications: SnapshotIndication[];
 }
 
 export interface SnapshotClinvarRelease {
@@ -5974,6 +5986,31 @@ export interface SnapshotImportIncomplete {
   failed_analysis_types: Record<string, (string | null)[]>;
 }
 
+export interface SnapshotIndication {
+  label: string;
+  roi_query: string | null;
+  roi: SnapshotIndicationRegion | null;
+  inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
+  clear_donor: "egg" | "sperm" | null;
+  members: SnapshotIndicationMember[];
+}
+
+/** A member's statuses for the indication's disorder, and its role in the PGT analysis. */
+export interface SnapshotIndicationMember {
+  sample_id: string;
+  clinical_status: "unknown" | "unaffected" | "affected";
+  carrier_status: "unknown" | "not_carrier" | "carrier";
+  carrier_type: "obligate" | "proven" | "reported" | "inferred" | null;
+  pgt_role: "affected_parent" | "index" | null;
+}
+
+export interface SnapshotIndicationRegion {
+  label: string;
+  chrom: string;
+  start: number;
+  end: number;
+}
+
 /** A field a correction changed in the delivered package, with its value before and after. */
 export interface SnapshotIntakeChange {
   path: string | null;
@@ -6026,6 +6063,11 @@ export interface SnapshotMember {
   clinical_status: "unknown" | "unaffected" | "affected";
   tissue: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
   same_individual_as: string[];
+}
+
+export interface SnapshotMemberPhenotype {
+  sample_id: string;
+  terms: SnapshotPhenotypeTerm[];
 }
 
 export interface SnapshotMembers {
@@ -6540,6 +6582,12 @@ export interface SnapshotPaternityCheck {
   message: string;
 }
 
+export interface SnapshotPhenotypeTerm {
+  hpo_id: string;
+  label: string;
+  status: "present" | "absent" | "unknown";
+}
+
 /**
  * The PGT pipeline's own estimate of the pair, which no check judges
  * (``services/pipeline_kinship.py``).
@@ -6687,6 +6735,8 @@ export interface SnapshotReportedStructuralVariant {
   evidence_snapshot: SnapshotStructuralEvidenceSnapshot | null;
   class_shown: string | null;
   classified_for: ClassifiedFor | null;
+  classified_by: string | null;
+  classified_at: string | null;
 }
 
 export interface SnapshotReportedVariant {
@@ -6700,6 +6750,8 @@ export interface SnapshotReportedVariant {
   compound_het: SnapshotCompoundHetPair | null;
   class_shown: string | null;
   classified_for: ClassifiedFor | null;
+  classified_by: string | null;
+  classified_at: string | null;
 }
 
 export interface SnapshotSampleQc {

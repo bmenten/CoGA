@@ -252,6 +252,7 @@ files = [
     "backend/app/services/signed_record_cnipt.py",
     "backend/app/services/signed_record_findings.py",
     "backend/app/services/signed_record_nipt.py",
+    "backend/app/services/signed_record_question.py",
     "backend/app/services/signed_record_sections.py",
     "backend/app/services/signed_record_variants.py",
     "backend/app/services/signout_check.py",

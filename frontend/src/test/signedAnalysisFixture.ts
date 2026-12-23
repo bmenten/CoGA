@@ -17,6 +17,7 @@ import type {
   SnapshotGeneCoverage,
   SnapshotGenePanels,
   SnapshotGeneReference,
+  SnapshotClinicalQuestion,
   SnapshotMembers,
   SnapshotNipt,
   SnapshotNiptCoverageNotes,
@@ -475,10 +476,43 @@ export const SIGNED_MEMBERS: SnapshotMembers = {
   ],
 };
 
+// What the analysis was asked (signed_record_question.clinical_question): the proband's phenotype,
+// and an indication whose region was found and one whose region was not.
+export const SIGNED_QUESTION: SnapshotClinicalQuestion = {
+  phenotypes: [
+    {
+      sample_id: 'PROBAND',
+      terms: [
+        { hpo_id: 'HP:0001249', label: 'Intellectual disability', status: 'present' },
+        { hpo_id: 'HP:0001250', label: 'Seizure', status: 'present' },
+        { hpo_id: 'HP:0001252', label: 'Hypotonia', status: 'absent' },
+        { hpo_id: 'HP:0004322', label: 'Short stature', status: 'unknown' },
+      ],
+    },
+  ],
+  indications: [
+    {
+      label: 'Cystic fibrosis',
+      roi_query: 'CFTR',
+      roi: { label: 'CFTR', chrom: '7', start: 117480025, end: 117668665 },
+      inheritance_model: 'AR',
+      clear_donor: null,
+      members: [
+        { sample_id: 'MOTHER', clinical_status: 'unknown', carrier_status: 'carrier', carrier_type: 'proven', pgt_role: null },
+        { sample_id: 'PROBAND', clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, pgt_role: 'index' },
+        { sample_id: 'PROBAND_M', clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, pgt_role: null },
+      ],
+    },
+    { label: 'Haemophilia A', roi_query: 'F8', roi: null, inheritance_model: 'XLR', clear_donor: 'sperm', members: [] },
+    { label: 'NOGENE', roi_query: 'NOGENE', roi: null, inheritance_model: null, clear_donor: null, members: [] },
+  ],
+};
+
 export const SIGNED_ANALYSIS: Pick<
   ReportSnapshot,
   | 'record_statement'
   | 'members'
+  | 'clinical_question'
   | 'variant_descriptions'
   | 'gene_panels'
   | 'reference_data'
@@ -490,6 +524,7 @@ export const SIGNED_ANALYSIS: Pick<
 > = {
   record_statement: SIGNED_STATEMENT,
   members: SIGNED_MEMBERS,
+  clinical_question: SIGNED_QUESTION,
   variant_descriptions: SIGNED_VARIANT_DESCRIPTIONS,
   gene_panels: SIGNED_GENE_PANELS,
   reference_data: SIGNED_REFERENCE_DATA,

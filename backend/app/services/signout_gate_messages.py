@@ -618,24 +618,24 @@ def _package_source_concerns(changes: Sequence[SnapshotPackageSourceChange]) -> 
     }
 
 
-# What a drift entry holds of the review rather than of its drift: who saved it last, and
-# when. A note or a tag saved on a drifted classification changes them; its drift stays.
-_REVIEW_SAVED = {"classified_by", "classified_at"}
+# What a drift entry holds of the review rather than of its drift: who classified it last, and
+# when. A condition named for a drifted classification changes them; its drift stays.
+_CLASSIFIER = {"classified_by", "classified_at"}
 
 
 def _drift_concerns(body: ReportSnapshotBody) -> dict[str, Any]:
     """The classifications the drift gate lists, the small variants' and the SVs'/CNVs' apart,
-    each as the snapshot freezes it but for who saved its review last and when; a ``noted``
+    each as the snapshot freezes it but for who classified it last and when; a ``noted``
     small-variant entry is frozen and not listed. The repeat and Paraphase reviews whose
     frozen calls are no longer the family's (REQ-TRACE-015) hold no time of their review."""
     return {
         "drifted": [
-            entry.model_dump(mode="json", exclude=_REVIEW_SAVED)
+            entry.model_dump(mode="json", exclude=_CLASSIFIER)
             for entry in body.drift.drifted
             if entry.status != NOTED
         ],
         "structural_drifted": [
-            entry.model_dump(mode="json", exclude=_REVIEW_SAVED) for entry in body.structural_drift.drifted
+            entry.model_dump(mode="json", exclude=_CLASSIFIER) for entry in body.structural_drift.drifted
         ],
         "finding_drifted": [entry.model_dump(mode="json") for entry in body.finding_review_drift.drifted],
     }

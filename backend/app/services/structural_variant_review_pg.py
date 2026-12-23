@@ -41,6 +41,7 @@ from .review_pg_utils import (
     _json_payload_or_none,
     _merge_tag_metadata,
     _note_authorship,
+    classification_authorship,
     _normalize_tags,
     _deserialize_cnv_acmg,
     _stored_classification,
@@ -145,6 +146,8 @@ def _serialize_review(document: dict[str, Any]) -> SmallVariantReviewOut:
         cnv_acmg=cnv_acmg,
         acmg_unreadable=cnv_acmg is None and _has_stored_record(document.get("cnv_acmg")),
         classified_for=stored_classified_for(document),
+        classified_by=document["classified_by"],
+        classified_at=document["classified_at"],
     )
 
 
@@ -210,6 +213,8 @@ _REVIEW_COLUMNS = """
                 cnv_class,
                 cnv_evidence_snapshot,
                 classified_for,
+                classified_by,
+                classified_at,
                 updated_by,
                 updated_at
 """
@@ -512,6 +517,8 @@ async def upsert_structural_variant_review(
                     "cnv_class": None,
                     "cnv_evidence_snapshot": None,
                     "classified_for": None,
+                    "classified_by": None,
+                    "classified_at": None,
                     "updated_by": user.username,
                     "updated_at": now,
                 },
@@ -529,33 +536,37 @@ async def upsert_structural_variant_review(
         cnv_evidence_snapshot = None
     else:
         cnv_evidence_snapshot = (existing or {}).get("cnv_evidence_snapshot")
-    await _write_own_review(
-        session,
-        context=context,
-        scope=scope,
-        reviews=reviews,
-        values={
-            "variant_id": normalized_variant_id,
-            "classification": normalized_classification,
-            "tags": normalized_tags,
-            "tag_metadata": _merge_tag_metadata(
-                existing_metadata=(existing or {}).get("tag_metadata"),
-                previous_tags=(existing or {}).get("tags", []),
-                next_tags=normalized_tags,
-                username=user.username,
-                timestamp=now,
-            ),
-            "note": normalized_note,
-            **_note_authorship(existing=existing, note=normalized_note, username=user.username, timestamp=now),
-            "cnv_acmg": cnv_blob,
-            "cnv_point_total": cnv_point_total,
-            "cnv_class": cnv_class,
-            "cnv_evidence_snapshot": cnv_evidence_snapshot,
-            "classified_for": classified_for,
-            "updated_by": user.username,
-            "updated_at": now,
-        },
+    values: dict[str, Any] = {
+        "variant_id": normalized_variant_id,
+        "classification": normalized_classification,
+        "tags": normalized_tags,
+        "tag_metadata": _merge_tag_metadata(
+            existing_metadata=(existing or {}).get("tag_metadata"),
+            previous_tags=(existing or {}).get("tags", []),
+            next_tags=normalized_tags,
+            username=user.username,
+            timestamp=now,
+        ),
+        "note": normalized_note,
+        **_note_authorship(existing=existing, note=normalized_note, username=user.username, timestamp=now),
+        "cnv_acmg": cnv_blob,
+        "cnv_point_total": cnv_point_total,
+        "cnv_class": cnv_class,
+        "cnv_evidence_snapshot": cnv_evidence_snapshot,
+        "classified_for": classified_for,
+        "updated_by": user.username,
+        "updated_at": now,
+    }
+    values.update(
+        classification_authorship(
+            existing=existing,
+            saved=values,
+            scoring_columns=("cnv_acmg", "cnv_evidence_snapshot"),
+            username=user.username,
+            timestamp=now,
+        )
     )
+    await _write_own_review(session, context=context, scope=scope, reviews=reviews, values=values)
     await _audit(
         {
             "classification": normalized_classification,
@@ -617,6 +628,8 @@ async def _write_own_review(
         "cnv_class": values["cnv_class"],
         "cnv_evidence_snapshot_json": _json_payload_or_none(values["cnv_evidence_snapshot"]),
         "classified_for_json": _json_payload_or_none(values["classified_for"]),
+        "classified_by": values["classified_by"],
+        "classified_at": values["classified_at"],
         "updated_by": values["updated_by"],
         "updated_at": values["updated_at"],
     }
@@ -637,6 +650,8 @@ async def _write_own_review(
                     cnv_class = :cnv_class,
                     cnv_evidence_snapshot = CAST(:cnv_evidence_snapshot_json AS jsonb),
                     classified_for = CAST(:classified_for_json AS jsonb),
+                    classified_by = :classified_by,
+                    classified_at = :classified_at,
                     updated_by = :updated_by,
                     updated_at = :updated_at
                 WHERE id = CAST(:review_id AS uuid)
@@ -663,6 +678,8 @@ async def _write_own_review(
                 cnv_class,
                 cnv_evidence_snapshot,
                 classified_for,
+                classified_by,
+                classified_at,
                 updated_by,
                 created_at,
                 updated_at
@@ -682,6 +699,8 @@ async def _write_own_review(
                 :cnv_class,
                 CAST(:cnv_evidence_snapshot_json AS jsonb),
                 CAST(:classified_for_json AS jsonb),
+                :classified_by,
+                :classified_at,
                 :updated_by,
                 :updated_at,
                 :updated_at

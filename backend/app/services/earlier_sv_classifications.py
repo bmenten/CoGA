@@ -43,8 +43,7 @@ _CLASSED_VARIANTS = text(
 )
 _OTHER_REVIEWS = text(
     f"""
-    SELECT {OTHER_REVIEW_COLUMNS}, r.cnv_acmg, r.cnv_point_total AS point_total,
-           r.cnv_evidence_snapshot->>'captured_at' AS captured_at
+    SELECT {OTHER_REVIEW_COLUMNS}, r.cnv_acmg, r.cnv_point_total AS point_total
     {_OTHER_REVIEWS_FROM}
       AND (r.family_id, r.variant_id) IN (
           SELECT * FROM unnest(CAST(:families AS uuid[]), CAST(:variant_ids AS text[]))

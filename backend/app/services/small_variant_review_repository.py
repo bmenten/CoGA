@@ -102,6 +102,8 @@ _SMALL_VARIANT_REVIEW_SELECT = """
                 acmg_class,
                 acmg_evidence_snapshot,
                 classified_for,
+                classified_by,
+                classified_at,
                 updated_by,
                 created_at,
                 updated_at
@@ -228,6 +230,8 @@ def _review_row_params(fields: dict[str, Any]) -> dict[str, Any]:
         "acmg_class": fields.get("acmg_class"),
         "acmg_evidence_snapshot_json": _json_or_none(fields.get("acmg_evidence_snapshot")),
         "classified_for_json": _json_or_none(fields.get("classified_for")),
+        "classified_by": fields.get("classified_by"),
+        "classified_at": fields.get("classified_at"),
     }
 
 
@@ -273,6 +277,8 @@ async def _update_review_row(
                 acmg_class = :acmg_class,
                 acmg_evidence_snapshot = CAST(:acmg_evidence_snapshot_json AS jsonb),
                 classified_for = CAST(:classified_for_json AS jsonb),
+                classified_by = :classified_by,
+                classified_at = :classified_at,
                 updated_by = :updated_by,
                 updated_at = :updated_at
             WHERE id = CAST(:review_id AS uuid)
@@ -325,6 +331,8 @@ async def _insert_review_row(
                 acmg_class,
                 acmg_evidence_snapshot,
                 classified_for,
+                classified_by,
+                classified_at,
                 updated_by,
                 created_at,
                 updated_at
@@ -357,6 +365,8 @@ async def _insert_review_row(
                 :acmg_class,
                 CAST(:acmg_evidence_snapshot_json AS jsonb),
                 CAST(:classified_for_json AS jsonb),
+                :classified_by,
+                :classified_at,
                 :updated_by,
                 :created_at,
                 :updated_at

@@ -87,6 +87,11 @@ _TABLES: dict[str, _Writes] = {
         "UPDATE family_analysis_gene_panels SET set_at = now() WHERE family_id = :fam",
         "DELETE FROM family_analysis_gene_panels WHERE family_id = :fam",
     ),
+    "individual_hpo": _Writes(
+        "INSERT INTO individual_hpo (family_id, sample_id, hpo_id, status) VALUES (:fam, :s1, :hpo, 'present')",
+        "UPDATE individual_hpo SET status = 'absent' WHERE family_id = :fam",
+        "DELETE FROM individual_hpo WHERE family_id = :fam",
+    ),
     "family_analysis_requests": _Writes(
         "INSERT INTO family_analysis_requests (family_id, analysis, request_id) VALUES (:fam, 'wgs', 'R-1')",
         "UPDATE family_analysis_requests SET request_id = 'R-2' WHERE family_id = :fam",
@@ -183,6 +188,12 @@ async def _context() -> dict[str, dict[str, Any]]:
         user = await admin_account(session, f"revision-{tag}")
         shared = {
             "asm": assembly,
+            "hpo": (
+                await session.execute(
+                    text("INSERT INTO hpo_term (hpo_id, label) VALUES (:t, 'A term') RETURNING hpo_id"),
+                    {"t": f"HP:{int(tag, 16) % 10**7:07d}"},
+                )
+            ).scalar_one(),
             "project": await _project(session, species, assembly),
             "project2": await _project(session, species, assembly),
             "panel": (

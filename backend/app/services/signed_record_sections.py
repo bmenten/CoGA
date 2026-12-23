@@ -96,6 +96,7 @@ from ..schemas.pgt import PgtAnalysisOut
 from ..schemas.signed_record import (
     ReportSnapshotBody,
     SnapshotAppliedGenePanel,
+    SnapshotClinicalQuestion,
     SnapshotClinicalCnvRelease,
     SnapshotClinvarRelease,
     SnapshotCoverageFile,
@@ -127,6 +128,7 @@ from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
 from .signed_record_cnipt import cnipt_results, holds_ccnv_output
+from .signed_record_question import clinical_question
 from .signed_record_findings import (
     FINDING_KINDS,
     PARAPHASE_FINDINGS,
@@ -165,6 +167,11 @@ class RecordSection:
 
 # Every family's: a pedigree or tissue edit after sign-out reads as a change.
 MEMBERS = RecordSection("members", "Members", "The members the analysis read could not be read.")
+CLINICAL_QUESTION = RecordSection(
+    "clinical_question",
+    "Phenotype and indications",
+    "The phenotype and the indications could not be read.",
+)
 VARIANT_DESCRIPTIONS = RecordSection(
     "variant_descriptions",
     "Variant descriptions",
@@ -225,6 +232,7 @@ CNIPT_RESULTS = RecordSection(
 
 RECORD_SECTIONS: tuple[RecordSection, ...] = (
     MEMBERS,
+    CLINICAL_QUESTION,
     VARIANT_DESCRIPTIONS,
     GENE_PANELS,
     REFERENCE_DATA,
@@ -617,6 +625,7 @@ class RecordSections:
     application the family is not of as None."""
 
     members: SnapshotMembers | Unavailable
+    clinical_question: SnapshotClinicalQuestion | Unavailable
     variant_descriptions: SnapshotVariantDescriptions | Unavailable
     gene_panels: SnapshotGenePanels | Unavailable
     reference_data: SnapshotReferenceData
@@ -673,6 +682,9 @@ async def build_record_sections(
     cnipt = holds_ccnv_output(context) and scope.holds_application(CNIPT_SECTION_ANALYSES)
     return RecordSections(
         members=await _guarded(session, MEMBERS.unavailable, lambda: analysis_members(context)),
+        clinical_question=await _guarded(
+            session, CLINICAL_QUESTION.unavailable, lambda: clinical_question(session, context)
+        ),
         variant_descriptions=descriptions,
         gene_panels=await _guarded(session, GENE_PANELS.unavailable, lambda: _gene_panels(session, context)),
         reference_data=await reference_data(session, context, described_genes(descriptions)),

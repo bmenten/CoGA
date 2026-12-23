@@ -117,6 +117,10 @@ class SmallVariantReviewOut(BaseModel):
     acmg_unreadable: bool = False
     # None for a review without a class, and where the reviewer named no condition.
     classified_for: Optional[ClassifiedFor] = None
+    # Who gave the review the class, scoring and condition it holds, and when; None for a review
+    # with neither a class nor a scoring. A later save of a note or a tag is not theirs.
+    classified_by: Optional[str] = None
+    classified_at: Optional[datetime] = None
 
 
 class EarlierClassCountOut(BaseModel):
