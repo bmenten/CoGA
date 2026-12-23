@@ -18,7 +18,8 @@ An allele in a gene of the panels the version froze is an item; the others of th
 only counted. Every gene counts for a version signed without a panel, or whose panels CoGA no
 longer holds. An item is marked as one recessive carrier when its genes are curated for recessive
 disease only, each carrier is heterozygous, and the analysis lists or reports no other variant of
-the gene.
+the gene. Where no member is affected it is not marked when two people carry it: a couple's child
+can inherit it from both.
 
 A filter the call failed is named, not applied: whether to trust it is the reader's. Nothing of
 the analysis changes and no mail goes out: who follows the list up, and how, is the laboratory's
@@ -98,7 +99,8 @@ class _Hit:
     genes: tuple[str, ...]
     failed_filters: tuple[str, ...]
     carriers: Mapping[str, str]
-    heterozygous: bool
+    # Each carrier holds one copy, and no couple shares it (``_couple_shares``).
+    one_copy: bool
     # The variants the record reports or the analysis's review classifies, by ID.
     reviewed: frozenset[str]
 
@@ -147,6 +149,19 @@ def _carrying_members(signed: SignedAnalysis) -> frozenset[str] | None:
     return frozenset(affected or [member.sample_id for member in members])
 
 
+def _couple_shares(signed: SignedAnalysis, carriers: Collection[str]) -> bool:
+    """Whether two people of an analysis without an affected member carry an allele: a couple's
+    child can inherit it from both. Two samples of one person are one carrier; every sample is a
+    person where the record could not name its members."""
+    if not isinstance(signed.members, SnapshotMembers):
+        return len(carriers) > 1
+    members = signed.members.members
+    if any(member.clinical_status == "affected" for member in members):
+        return False
+    people = {frozenset((member.sample_id, *member.same_individual_as)) for member in members if member.sample_id in carriers}
+    return len(people) > 1
+
+
 def _hits(
     assembly: str,
     signed: SignedAnalysis,
@@ -188,7 +203,8 @@ def _hits(
                 genes=allele.genes or row.gene_symbols,
                 failed_filters=tuple(name for name in row.filters if name not in _PASSED_FILTERS),
                 carriers=carriers,
-                heterozygous=all(set(genotype_alleles(genotype)) != {str(index)} for genotype in carriers.values()),
+                one_copy=all(set(genotype_alleles(genotype)) != {str(index)} for genotype in carriers.values())
+                and not _couple_shares(signed, carriers),
                 reviewed=reviewed,
             )
     return list(hits.values())
@@ -280,14 +296,14 @@ async def _assembly_hits(
 
 async def _recessive_carriers(session: AsyncSession, project: str, listed: Sequence[_Hit]) -> set[int]:
     """The positions in ``listed`` of the alleles that make their carriers one recessive carrier:
-    heterozygous, in genes curated for recessive disease only, with no other allele of the list
-    and no reviewed variant of the analysis in the gene, which could be the second."""
-    recessive = await _recessive_genes(session, {gene for hit in listed if hit.heterozygous for gene in hit.genes})
+    one copy, in genes curated for recessive disease only, with no other allele of the list and no
+    reviewed variant of the analysis in the gene, which could be the second."""
+    recessive = await _recessive_genes(session, {gene for hit in listed if hit.one_copy for gene in hit.genes})
     in_gene = Counter((hit.signed.key, gene) for hit in listed for gene in hit.genes)
     single = {
         index: hit
         for index, hit in enumerate(listed)
-        if hit.heterozygous
+        if hit.one_copy
         and recessive.issuperset(hit.genes)
         and hit.genes
         and all(in_gene[hit.signed.key, gene] == 1 for gene in hit.genes)

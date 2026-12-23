@@ -173,9 +173,10 @@ as the laboratory's procedure says.
 
 Below it, **Newly pathogenic, not reviewed** lists the variants nobody reported or classified that
 became pathogenic or likely pathogenic in ClinVar (two stars or more) since the analysis was signed, and
-that an affected member carries. Carriers of one recessive variant are listed apart, and variants outside
-the gene panels the analysis was signed with are only counted. Open the gene to see and classify the
-variant; a classified variant leaves the list.
+that an affected member carries (any member, where none is affected). Carriers of one recessive variant are
+listed apart, but not a variant both partners of a couple carry. Variants outside the gene panels the
+analysis was signed with are only counted. Open the gene to see and classify the variant; a classified
+variant leaves the list.
 
 **In genes linked to a disease since** lists the rare, damaging variants in genes that were linked to no
 Mendelian disease when the analysis was signed, and that fit the gene's inheritance in the family. The

@@ -6,7 +6,7 @@ An allele is listed from two stars on, since a release newer than the one the ve
 with, in the analysis's own callsets, for a carrier among its affected members (any member where
 none is affected), and only while neither the record reports it nor the review classifies it.
 Outside the signed panels it is only counted. One heterozygous copy in a gene of recessive
-disease only is marked, unless the analysis holds another variant of the gene.
+disease only is marked, unless the analysis holds another variant of the gene or a couple shares it.
 
 The signed records, the stored calls and the release are stood in for;
 ``integration/test_clinvar_new_pathogenic_integration.py`` reads them on real Postgres and
@@ -302,6 +302,31 @@ def test_one_copy_in_a_recessive_gene_is_marked_unless_another_variant_could_be_
     world.rows = {"family-1": [_row(), _row("1-200-C-T")]}  # two alleles of the list in the gene
     world.alleles.append(_allele("1-200-C-T"))
     assert [item.recessive_carrier for item in world.list().items] == [False, False]
+
+
+def test_a_recessive_variant_both_partners_carry_is_not_one_carrier(monkeypatch: pytest.MonkeyPatch) -> None:
+    def marked(members: SnapshotMembers | Unavailable, **genotypes: str) -> bool:
+        world = _World(monkeypatch, _signed(members=members))
+        world.recessive = {"SYNG1"}
+        world.rows = {"family-1": [_row(**genotypes)]}
+        [item] = world.list().items
+        return item.recessive_carrier
+
+    couple = _members(("FATHER1", "unaffected"), ("MOTHER", "unknown"))
+    assert not marked(couple, FATHER1="0/1", MOTHER="0/1")  # each child has a one in four risk
+    assert marked(couple, FATHER1="0/0", MOTHER="0/1")
+
+    # A second sample of the mother is no second carrier.
+    twice = _members(("MOTHER", "unaffected"), ("MOTHER2", "unaffected"))
+    twice.members[0].same_individual_as, twice.members[1].same_individual_as = ["MOTHER2"], ["MOTHER"]
+    assert marked(twice, MOTHER="0/1", MOTHER2="0/1")
+
+    # Affected siblings, who each have the disease from what they carry themselves, hold one copy.
+    siblings = _members(("PROBAND", "affected"), ("SIBLING", "affected"), ("MOTHER", "unaffected"))
+    assert marked(siblings, PROBAND="0/1", SIBLING="0/1", MOTHER="0/1")
+
+    unread = Unavailable(unavailable="The members could not be read.")
+    assert not marked(unread, FATHER1="0/1", MOTHER="0/1")
 
 
 def test_a_gene_is_recessive_when_all_its_curated_diseases_are(monkeypatch: pytest.MonkeyPatch) -> None:
