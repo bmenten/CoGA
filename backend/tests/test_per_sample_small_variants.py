@@ -37,7 +37,7 @@ _FILTERS = (
     '##FILTER=<ID=RefCall,Description="Genotyping model thinks this site is reference.">\n'
     '##FILTER=<ID=NoCall,Description="Site has depth=0 resulting in no call.">\n'
 )
-_CONTIGS = "##contig=<ID=chr1,length=1000000>\n##contig=<ID=chr2,length=1000000>\n##contig=<ID=chrX,length=1000000>\n"
+_CONTIGS = "##contig=<ID=chr1,length=248956422>\n##contig=<ID=chr2,length=242193529>\n##contig=<ID=chrX,length=156040895>\n"
 
 
 def _vcf(column: str, records: list[str], *, contigs: str = _CONTIGS) -> str:

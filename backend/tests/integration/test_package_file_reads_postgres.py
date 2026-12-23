@@ -14,12 +14,15 @@ from typing import Any
 
 import pytest
 
+from backend.app.services.vcf_content import VcfContent
 from backend.tests.integration._datastores import run_closing_stores
 
 pytestmark = pytest.mark.integration
 
 _VCF = (
     "##fileformat=VCFv4.2\n"
+    "##contig=<ID=1,length=248956422>\n"
+    '##INFO=<ID=REVEL,Number=1,Type=Float,Description="REVEL">\n'
     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tPROBAND\n"
     "1\t100\t.\tA\tG\t50\tPASS\t.\tGT\t0/1\n"
 )
@@ -60,5 +63,12 @@ def test_a_file_read_whole_by_one_validation_is_not_read_by_the_next(
     first, again, other, known = run_closing_stores(_run, init_schema=True)
     # FAM1's file read once; FAM10's, whose name begins as FAM1's, read on its own.
     assert made == [str(folder / "family.vcf"), str(sibling / "family.vcf")]
-    assert first == again == other == common.PackageVcfRead(columns=["PROBAND"], holds_a_line=True)
+    assert first == again == other == common.PackageVcfRead(
+        columns=["PROBAND"],
+        holds_a_line=True,
+        # Read back from the row the first validation stored, as the file's own read found it.
+        content=VcfContent(
+            contig_lengths={"1": 248956422}, annotation_fields=frozenset({"REVEL"}), chromosomes=frozenset({"1"})
+        ),
+    )
     assert list(known) == [(os.path.abspath(folder / "family.vcf"), "loader")]

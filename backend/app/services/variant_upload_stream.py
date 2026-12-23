@@ -9,6 +9,7 @@ from fastapi import HTTPException, UploadFile
 
 from ..core.coga_logging import scrub_log
 from .annotation_table_parser import VepAnnotationLookup
+from .assembly_lengths import refuse_another_assembly
 from .clickhouse_column_bounds import UINT32, column_int
 from .clickhouse_variant_ids import build_small_variant_id
 from .clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
@@ -290,6 +291,7 @@ class VcfRecordStreamParser:
             if line.startswith("##"):
                 read.header.observe(line)
             if line.startswith("#CHROM"):
+                refuse_another_assembly(read.header.contig_lengths, self._context.assembly_name, label="The VCF")
                 header_column_count, selected_column = self._parse_header_columns(line, read)
                 continue
             if not line or line.startswith("#"):

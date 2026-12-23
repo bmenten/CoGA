@@ -68,7 +68,7 @@ _HEADER = (
     "##VEP=\"v110\" cache=\"homo_sapiens/110_GRCh38\" gnomADg=\"v4.1\"\n"
     '##FILTER=<ID=RefCall,Description="Reference call">\n'
     '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
-    "##contig=<ID=chr1,length=1000000>\n##contig=<ID=chr2,length=1000000>\n"
+    "##contig=<ID=chr1,length=248956422>\n##contig=<ID=chr2,length=242193529>\n"
     '##INFO=<ID=CSQ,Number=.,Type=String,Description="Consequence annotations from Ensembl VEP. '
     'Format: Allele|Consequence|IMPACT|SYMBOL|Gene|MAX_AF">\n'
     '##INFO=<ID=CLNSIG,Number=.,Type=String,Description="CLNSIG field from '
@@ -557,3 +557,12 @@ async def test_the_upload_builds_the_calls_and_versions_the_package_load_builds(
 async def test_the_upload_refuses_a_file_without_a_record_it_stores(monkeypatch, options, detail) -> None:
     text_value = _MOTHER if options else _vcf("MOTHER_run", [])
     assert await _upload_rows(monkeypatch, text_value, **options) == ([], f"400 {detail}")
+
+
+async def test_the_upload_refuses_a_file_called_on_another_build(monkeypatch) -> None:
+    text_value = _MOTHER.replace("length=248956422", "length=249250621").replace("length=242193529", "length=243199373")
+    assert await _upload_rows(monkeypatch, text_value) == (
+        [],
+        "400 The VCF was called on GRCh37, not on GRCh38: its header gives GRCh37's chromosome lengths. "
+        "Nothing was stored.",
+    )

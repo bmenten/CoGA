@@ -473,7 +473,7 @@ def _check(
 
 
 def test_the_validation_warns_of_an_roi_the_projects_assembly_does_not_have() -> None:
-    session = _Session({"FROM projects": [{"assembly_id": ASSEMBLY}], "FROM genes": []})
+    session = _Session({"FROM projects": [{"assembly_id": ASSEMBLY, "assembly_name": "GRCh38"}], "FROM genes": []})
 
     issue = _check(session, "NOT_A_GENE")
 
@@ -501,8 +501,8 @@ def test_the_validation_says_nothing_of_an_roi_it_finds(monkeypatch: pytest.Monk
 
     monkeypatch.setattr(roi_gene_lookup, "fetch_locus_genes", no_genes)
     gene = {"hgnc_symbol": "CFTR", "gene_id": "ENST1", "chr": "7", "start": 1, "end": 2}
-    assert _check(_Session({"FROM projects": [{"assembly_id": ASSEMBLY}], "FROM genes": [gene]}), "CFTR") is None
-    assert _check(_Session({"FROM projects": [{"assembly_id": ASSEMBLY}]}), "chr7:1-2") is None
+    assert _check(_Session({"FROM projects": [{"assembly_id": ASSEMBLY, "assembly_name": "GRCh38"}], "FROM genes": [gene]}), "CFTR") is None
+    assert _check(_Session({"FROM projects": [{"assembly_id": ASSEMBLY, "assembly_name": "GRCh38"}]}), "chr7:1-2") is None
     assert _check(_Session(), None) is None
 
 
@@ -589,7 +589,7 @@ def _roi_warnings(warnings: list[FamilyImportValidationIssue]) -> list[str]:
 
 @pytest.mark.asyncio
 async def test_the_dry_run_warns_of_an_roi_the_import_will_not_find(package: Path) -> None:
-    session = _Session({"FROM projects": [{"assembly_id": ASSEMBLY}], "FROM genes": []})
+    session = _Session({"FROM projects": [{"assembly_id": ASSEMBLY, "assembly_name": "GRCh38"}], "FROM genes": []})
 
     result = await package_import.execute_family_package_import(
         session,  # type: ignore[arg-type]

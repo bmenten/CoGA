@@ -1472,6 +1472,13 @@
     "message": "The NIPT SNV file of MOTHER (s/cf.vcf) names its one sample column 'TUMOR', not MOTHER: the import reads that column as MOTHER's calls. If the laboratory verified that this file holds MOTHER's tube, set the entry's vcf_sample to 'TUMOR'; otherwise correct the manifest",
     "path": "<ROOT>/s/cf.vcf",
     "sample_id": "MOTHER"
+   },
+   {
+    "code": "dataset_annotation_missing",
+    "dataset": "snv",
+    "message": "The SNV callset of MOTHER, FATHER1 is not annotated with gene and consequence (a gene, panel or consequence filter finds no variant); gnomAD allele frequency (a frequency filter keeps every variant, and PM2 is left to the analyst); MANE (MANE only finds no variant); LOFTEE (LoF only finds no variant); SpliceAI (a SpliceAI cut-off finds no variant, and a search keeps no variant for its predicted splice effect); REVEL (a REVEL cut-off finds no variant); AlphaMissense (PP3 and BP4 cannot read it where REVEL is absent); CADD (a CADD cut-off finds no variant).",
+    "path": null,
+    "sample_id": null
    }
   ]
  },

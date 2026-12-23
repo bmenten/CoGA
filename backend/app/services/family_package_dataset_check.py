@@ -5,7 +5,7 @@ import reads it, a data file without a record."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,9 @@ from ..schemas import (
 )
 
 from .family_package_common import ManifestDataset, PackageVcfRead, PackageVcfReader, ParsedPed, _display_path, _issue, _resolve_package_path, _vcf_index_candidates, read_package_vcf_whole, unreadable_vcf_issue, UnreadableVcf, vcf_holds_a_data_line
+from .assembly_lengths import assembly_contradiction
 from .family_package_mito_table import MitoTable
+from .vcf_content import VcfContent
 
 
 def _require_file(
@@ -131,7 +133,7 @@ def _warn_file_without_a_record(
 ) -> None:
     """A warning for a data file with nothing after its header, which the import refuses: it
     fails the dataset with the stored data as it was. A VCF is told by its whole read
-    (``read``, from ``_whole_vcf_or_refusal``, which refuses one it cannot read); another file
+    (``read``, from ``DatasetCheck.read_vcf``, which refuses one it cannot read); another file
     (a BED, an APCAD file read as one) is read here up to its first line after its header, and
     one that cannot be read so is left to the import, which says what is wrong with it."""
     if warnings is None or path is None or not path.is_file():
@@ -173,32 +175,6 @@ _SAMPLE_VCF_LABELS = {
     ("mito", "sv_vcf"): "The chrM SV VCF of {sample}",
     ("cnv", "vcf"): "The CNV VCF of {sample}",
 }
-
-
-def _whole_vcf_or_refusal(
-    root: Path,
-    path: Path | None,
-    *,
-    dataset: str,
-    label: str,
-    errors: list[FamilyImportValidationIssue],
-    sample_id: str | None = None,
-) -> PackageVcfRead | None:
-    """A package VCF read whole, to its end, by the import's readers of the dataset's files
-    (``read_package_vcf_whole``, ``_VCF_READERS``), before the import writes anything; None
-    when there is no file here to read, or when it cannot be read whole: a gzip file cut
-    short or damaged, a BGZF file without its end-of-file block, wherever it was cut, a file
-    named ``.gz`` that is not gzip, one whose last record is cut short, one larger than the
-    import reads. Such a file is refused by name in ``errors`` (``dataset_vcf_unreadable``,
-    ``dataset_vcf_record_cut``, ``dataset_vcf_too_large``, naming ``sample_id`` where given),
-    never by the error's text, which can quote the file."""
-    if path is None or not path.is_file():
-        return None
-    try:
-        return read_package_vcf_whole(path, label=label, readers=_VCF_READERS[dataset])
-    except UnreadableVcf as refused:
-        errors.append(unreadable_vcf_issue(root, refused, dataset=dataset, sample_id=sample_id))
-        return None
 
 
 # The import's readers of each dataset's VCFs (``PackageVcfReader``), with which the validation
@@ -269,10 +245,15 @@ class DatasetCheck:
     warnings: list[FamilyImportValidationIssue] | None
     ped: ParsedPed | None
     analysis_type: str | None
+    # The assembly the package is stored under; None when it is not known yet (Discover's draft).
+    assembly: str | None = None
     files: list[str] = field(default_factory=list)
     samples: list[str] = field(default_factory=list)
     # An mtDNA-Server table holds every sample's rows: it is read once for all the mito entries.
     mito_tables: dict[Path, MitoTable] = field(default_factory=dict)
+    # What each VCF read whole says of its genome and annotation, with the sample it is the file of
+    # (None for a family VCF): the checks of the dataset's content read it.
+    contents: list[tuple[str | None, VcfContent]] = field(default_factory=list)
     errors_before: int = field(init=False)
 
     def __post_init__(self) -> None:
@@ -289,6 +270,49 @@ class DatasetCheck:
             files=self.files,
             sample_id=sample_id,
         )
+
+    def read_vcf(self, path: Path | None, *, label: str, sample_id: str | None = None) -> PackageVcfRead | None:
+        """A package VCF read whole, to its end, by the import's readers of the dataset's files
+        (``read_package_vcf_whole``, ``_VCF_READERS``), before the import writes anything; None
+        when there is no file here to read, or when it cannot be read whole: a gzip file cut
+        short or damaged, a BGZF file without its end-of-file block, wherever it was cut, a file
+        named ``.gz`` that is not gzip, one whose last record is cut short, one larger than the
+        import reads. Such a file is refused by name in ``errors`` (``dataset_vcf_unreadable``,
+        ``dataset_vcf_record_cut``, ``dataset_vcf_too_large``, naming ``sample_id`` where given),
+        never by the error's text, which can quote the file. So is one called on another genome
+        build than the package's (``refuse_another_assembly``)."""
+        if path is None or not path.is_file():
+            return None
+        try:
+            read = read_package_vcf_whole(path, label=label, readers=_VCF_READERS[self.dataset_type])
+        except UnreadableVcf as refused:
+            self.errors.append(
+                unreadable_vcf_issue(self.root, refused, dataset=self.dataset_type, sample_id=sample_id)
+            )
+            return None
+        self.refuse_another_assembly(read.content.contig_lengths, path=path, label=label, sample_id=sample_id)
+        self.contents.append((sample_id, read.content))
+        return read
+
+    def refuse_another_assembly(
+        self, declared: Mapping[str, int], *, path: Path, label: str, sample_id: str | None = None
+    ) -> None:
+        """An error for a VCF whose header's chromosome lengths (``declared``) are not those of the
+        package's assembly (``assembly_contradiction``): each variant would be stored at another
+        place of the genome."""
+        contradiction = assembly_contradiction(declared, self.assembly)
+        if contradiction is not None:
+            self.errors.append(
+                _issue(
+                    "dataset_vcf_other_assembly",
+                    f"{label} ({_display_path(self.root, path)}) {contradiction}. Every variant would be "
+                    "stored at another place of the genome: deliver it for a project of its own assembly, or "
+                    "the VCF called on this one.",
+                    dataset=self.dataset_type,
+                    sample_id=sample_id,
+                    path=path,
+                )
+            )
 
     def summary(self) -> FamilyImportDatasetSummary:
         """The dataset's row in the report: an error when the check added one."""
@@ -361,21 +385,11 @@ def _validate_per_sample_dataset(check: DatasetCheck, rule: PerSampleRule) -> Fa
     return check.summary()
 
 
-def _read_sample_vcf(
-    root: Path,
-    path: Path | None,
-    *,
-    dataset_type: str,
-    role: str,
-    sample_id: str,
-    errors: list[FamilyImportValidationIssue],
-) -> PackageVcfRead | None:
-    """A sample's VCF under ``role`` read whole (``_whole_vcf_or_refusal``) when the dataset's
+def _read_sample_vcf(check: DatasetCheck, path: Path | None, *, role: str, sample_id: str) -> PackageVcfRead | None:
+    """A sample's VCF under ``role`` read whole (``DatasetCheck.read_vcf``) when the dataset's
     entry holds one there (``_SAMPLE_VCF_LABELS``); None for any other file (an alignment, an
     index, a QC file), one not here, and one refused."""
-    label = _SAMPLE_VCF_LABELS.get((dataset_type, role))
+    label = _SAMPLE_VCF_LABELS.get((check.dataset_type, role))
     if label is None:
         return None
-    return _whole_vcf_or_refusal(
-        root, path, dataset=dataset_type, label=label.format(sample=sample_id), errors=errors, sample_id=sample_id
-    )
+    return check.read_vcf(path, label=label.format(sample=sample_id), sample_id=sample_id)

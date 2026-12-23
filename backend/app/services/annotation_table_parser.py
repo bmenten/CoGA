@@ -9,6 +9,7 @@ queries record by record. The upload plumbing that feeds these parsers their lin
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 import json
 import logging
@@ -382,6 +383,17 @@ class _VepHeaderState:
             )
             or None
         )
+
+
+def vep_table_fields(lines: Iterable[str]) -> frozenset[str]:
+    """The annotation fields a VEP table's rows hold, by its header (its first ``lines``): its
+    columns, and the fields its ``##`` lines describe, which VEP's default output writes in its
+    Extra column."""
+    state = _VepHeaderState()
+    for line in lines:
+        if not state.observe_header_line(line.rstrip("\r\n")):
+            break
+    return frozenset(state.described_fields).union(state.header or ())
 
 
 @dataclass(slots=True)

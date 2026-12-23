@@ -1724,7 +1724,7 @@ async def test_a_proposal_that_failed_stands_until_a_correction_gives_what_it_co
 
     validated: list[str] = []
 
-    async def validate(_folder: Path, *, manifest_text: str) -> Any:
+    async def validate(_folder: Path, *, manifest_text: str, assembly: str | None) -> Any:
         validated.append(manifest_text)
         raise RuntimeError("read on")
 

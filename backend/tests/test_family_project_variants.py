@@ -861,6 +861,9 @@ def _import_steps(monkeypatch, tmp_path: Path, *, created: bool, copy_fails: boo
     async def nothing(*_args, **_kwargs):
         return []
 
+    async def assembly(_session, **_kwargs):
+        return "assembly-uuid", ASSEMBLY
+
     for name, value in {
         "_ensure_family_from_ped": register,
         "hold_family_variant_writes": hold,
@@ -870,6 +873,7 @@ def _import_steps(monkeypatch, tmp_path: Path, *, created: bool, copy_fails: boo
         "_import_family_datasets": datasets,
         "_end_import_failed_before_datasets": failed_before_datasets,
         "_existing_package_entity_warnings": nothing,
+        "package_assembly": assembly,
     }.items():
         monkeypatch.setattr(package_import, name, value)
     return steps

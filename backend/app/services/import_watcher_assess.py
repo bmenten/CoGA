@@ -329,7 +329,9 @@ async def assess_content(
     if ped_differs is not None:
         warnings.append(ped_differs)
 
-    validation, bundle = await validated_package(folder, manifest_text=assessment.manifest_text)
+    validation, bundle = await validated_package(
+        folder, manifest_text=assessment.manifest_text, assembly=effective.assembly
+    )
     assessment.validation = {
         "valid": validation.valid,
         "family_id": validation.family_id,

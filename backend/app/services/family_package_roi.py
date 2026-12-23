@@ -82,36 +82,41 @@ def _region_text(roi: FamilyRegionOfInterestOut) -> str:
     return f"{visible(roi.label)}, {roi.chr}:{roi.start}-{roi.end}"
 
 
-async def _package_roi_assembly(
+async def package_assembly(
     session: AsyncSession,
     *,
     project_id: str | None,
     family_id: str | None,
-) -> str | None:
-    """The assembly an import looks the manifest's region of interest up in, as its family's
+) -> tuple[str | None, str | None]:
+    """The assembly (its id and its name) an import stores a package under, as its family's
     context reads it (``build_family_metadata_context``): its project's, else the existing
-    family's. None when there is neither, or the family's projects span several."""
+    family's. Neither when there is no such project or family, or the family's projects span
+    several."""
     project_uuid = canonical_uuid((project_id or "").strip())
     if project_uuid is not None:
         found = await session.execute(
-            text("SELECT assembly_id::text FROM projects WHERE id = CAST(:project_id AS uuid)"),
+            text(
+                """
+                SELECT a.id::text AS assembly_id, a.assembly_name
+                FROM projects p
+                JOIN assemblies a ON a.id = p.assembly_id
+                WHERE p.id = CAST(:project_id AS uuid)
+                """
+            ),
             {"project_id": project_uuid},
         )
-        assembly_id = found.scalar_one_or_none()
-        return str(assembly_id) if assembly_id else None
+        row = found.mappings().first()
+        return (row["assembly_id"], row["assembly_name"]) if row is not None else (None, None)
     family_id = (family_id or "").strip()
     if not family_id or identifier_problem(family_id) is not None:
-        return None
+        return None, None
     existing = await _fetch_existing_family(session, family_id=family_id)
     if existing is None:
-        return None
+        return None, None
     try:
-        assembly_id, _assembly_name = await _resolve_family_assembly(
-            session, family_uuid=str(existing["family_uuid"])
-        )
+        return await _resolve_family_assembly(session, family_uuid=str(existing["family_uuid"]))
     except HTTPException:
-        return None
-    return assembly_id
+        return None, None
 
 
 def _roi_queries(bundle: FamilyPackageBundle) -> list[tuple[int, str]]:
@@ -151,12 +156,12 @@ async def _roi_issues(
     session: AsyncSession, *, bundle: FamilyPackageBundle, project_id: str | None, family_id: str | None, keeps: bool
 ) -> list[FamilyImportValidationIssue]:
     """One warning per region of interest the manifest names that the import will not resolve,
-    looked up as the import looks it up (``_package_roi_assembly``): the import gives that
+    looked up as the import looks it up (``package_assembly``): the import gives that
     indication no region, or, of a family that ``keeps`` its indications, keeps them."""
     queries = _roi_queries(bundle)
     if not queries:
         return []
-    assembly_id = await _package_roi_assembly(session, project_id=project_id, family_id=family_id)
+    assembly_id, _assembly_name = await package_assembly(session, project_id=project_id, family_id=family_id)
     if assembly_id is None:
         return [
             _issue(
@@ -303,7 +308,7 @@ async def indication_conflict_message(
     if not await _keeps_family_roi(session, family_id=family_id, bundle=bundle):
         return None
     held = {item.position: item for item in await _held_indications(session, family_id)}
-    assembly_id = await _package_roi_assembly(session, project_id=project_id, family_id=family_id)
+    assembly_id, _assembly_name = await package_assembly(session, project_id=project_id, family_id=family_id)
     derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
     for number, (indication, statuses) in enumerate(zip(bundle.manifest.indications, derived, strict=True), start=1):
         ours = held.get(number)

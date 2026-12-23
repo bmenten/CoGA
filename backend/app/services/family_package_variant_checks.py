@@ -22,7 +22,7 @@ from .family_package_mito_table import MitoTable, mito_sample_calls, read_mito_t
 from .family_package_nipt import nipt_vcf_column_issue
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE
 from .small_variant_callsets import is_callset_name, is_direct_callset, is_family_vcf_callset
-from .family_package_dataset_check import DatasetCheck, EntryCheck, _RECORD_REQUIRED_DATASETS, _note_family_vcf_index, _read_sample_vcf, _require_file, _validate_vcf_index, _warn_file_without_a_record, _whole_vcf_or_refusal
+from .family_package_dataset_check import DatasetCheck, EntryCheck, _RECORD_REQUIRED_DATASETS, _note_family_vcf_index, _read_sample_vcf, _require_file, _validate_vcf_index, _warn_file_without_a_record
 
 
 # What a refusal calls a dataset's family VCF.
@@ -45,9 +45,7 @@ def _validate_family_vcf_dataset(check: DatasetCheck) -> FamilyImportDatasetSumm
     # Read whole as the import reads it, before anything is written: one it cannot read whole
     # is refused by name. Every dataset read through here (snv, sv_needlr, repeats_trgt)
     # refuses a family VCF without a record.
-    read = _whole_vcf_or_refusal(
-        root, vcf_path, dataset=dataset_type, label=_FAMILY_VCF_LABELS[dataset_type], errors=errors
-    )
+    read = check.read_vcf(vcf_path, label=_FAMILY_VCF_LABELS[dataset_type])
     if read is not None:
         _warn_file_without_a_record(
             root=root, dataset_type=dataset_type, path=vcf_path, warnings=check.warnings, read=read
@@ -174,9 +172,7 @@ def _check_per_sample_snv_entry(check: DatasetCheck, sample_id: str, entry: dict
     vcf_path = check.require(entry.get("vcf") or entry.get("file"), "vcf", sample_id)
     # Read whole as the import reads it: one it cannot read whole (a BGZF file cut in its
     # records included) is refused by name, before anything is written.
-    read = _whole_vcf_or_refusal(
-        root, vcf_path, dataset="snv", label=f"The SNV file of {sample_id}", errors=errors, sample_id=sample_id
-    )
+    read = check.read_vcf(vcf_path, label=f"The SNV file of {sample_id}", sample_id=sample_id)
     if read is None or vcf_path is None:
         return
     _warn_file_without_a_record(
@@ -223,9 +219,7 @@ def _validate_haplotype_family_vcf(check: DatasetCheck) -> FamilyImportDatasetSu
         files=check.files,
     )
     # Read whole as the import reads it: one it cannot read whole is refused by name.
-    read = _whole_vcf_or_refusal(
-        root, family_vcf_path, dataset="haplotypes", label="The phased family VCF", errors=errors
-    )
+    read = check.read_vcf(family_vcf_path, label="The phased family VCF")
     columns = read.columns if read is not None else None
     if columns == [] and family_vcf_path is not None:
         # The import reads each member's genotypes from the member's own column: from a
@@ -324,9 +318,7 @@ def _check_role_entry(
     still validates."""
     for role in required_roles:
         path = check.require(entry.get(role), role, sample_id)
-        read = _read_sample_vcf(
-            check.root, path, dataset_type=check.dataset_type, role=role, sample_id=sample_id, errors=check.errors
-        )
+        read = _read_sample_vcf(check, path, role=role, sample_id=sample_id)
         if check.dataset_type in _RECORD_REQUIRED_DATASETS and read is not None:
             _warn_file_without_a_record(
                 root=check.root,
@@ -339,9 +331,7 @@ def _check_role_entry(
     for role in optional_roles:
         if entry.get(role):
             path = check.require(entry.get(role), role, sample_id)
-            _read_sample_vcf(
-                check.root, path, dataset_type=check.dataset_type, role=role, sample_id=sample_id, errors=check.errors
-            )
+            _read_sample_vcf(check, path, role=role, sample_id=sample_id)
 
 
 def _role_entry(dataset_type: str) -> EntryCheck:

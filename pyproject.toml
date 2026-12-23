@@ -53,6 +53,7 @@ files = [
     "backend/app/services/acmg_points.py",
     "backend/app/services/analysis_reviews.py",
     "backend/app/services/annotation_manifest_service.py",
+    "backend/app/services/assembly_lengths.py",
     "backend/app/services/assembly_scope.py",
     "backend/app/services/auth_rate_limit_pg.py",
     "backend/app/services/ccnv_output.py",
@@ -114,6 +115,7 @@ files = [
     "backend/app/services/family_package_apcad.py",
     "backend/app/services/family_package_availability.py",
     "backend/app/services/family_package_ccnv.py",
+    "backend/app/services/family_package_content_checks.py",
     "backend/app/services/family_package_dataset_check.py",
     "backend/app/services/family_package_dataset_job.py",
     "backend/app/services/family_package_datasets.py",
@@ -295,6 +297,7 @@ files = [
     "backend/app/services/variant_upload_files.py",
     "backend/app/services/variant_upload_service.py",
     "backend/app/services/variant_upload_stream.py",
+    "backend/app/services/vcf_content.py",
     "backend/app/services/wilson_interval.py",
     "backend/app/services/worker_tasks.py",
 ]

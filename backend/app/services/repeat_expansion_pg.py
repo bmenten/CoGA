@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
 from ..core.config import settings
+from .assembly_lengths import refuse_another_assembly
 from .data_scope import normalize_chromosome
 from .family_metadata_context import SampleMetadataContext
 from .family_package_common import (
@@ -75,6 +76,7 @@ from .repeat_expansion_seeding import (
 )
 from .sex_chromosomes import grc_build, is_t2t_chm13
 from .stored_values import dict_or_empty, int_or_none as _as_int, list_or_empty
+from .vcf_content import contig_lengths
 from .vcf_fields import parse_format, parse_info
 from .vcf_header_provenance import extract_header_provenance
 
@@ -725,6 +727,9 @@ async def read_trgt_sample_calls(
     for line_number, line in enumerate(lines, 1):
         if line.startswith("#CHROM"):
             in_header = False
+            refuse_another_assembly(
+                contig_lengths(header_lines), sample_context.assembly_name, label="The TRGT VCF"
+            )
             header_samples = line.strip().split("\t")[9:]
             if header_samples:
                 # Decided before any row is written: a refused file leaves the stored
