@@ -4,7 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import { raw, routePath } from '../../lib/routePath';
-import type { CniptSampleResultOut, CniptTargetOut, FamilyCniptOut } from '../../lib/apiSchema.generated';
+import type {
+  CniptFindingOut,
+  CniptSampleResultOut,
+  CniptTargetOut,
+  FamilyCniptOut,
+} from '../../lib/apiSchema.generated';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import FamilyCaseHeader from './FamilyCaseHeader';
 import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
@@ -20,10 +25,12 @@ import {
   boundValue,
   CNIPT_CLAIM_NOTE,
   cniptTargetLabel,
+  describeCniptGenes,
   orderCniptTargets,
   OUTSIDE_CLAIM,
   percent,
 } from './cniptResult';
+import SvKnownCnvRegions from './SvKnownCnvRegions';
 import { useCniptAssessments } from './useCniptAssessments';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
@@ -68,6 +75,16 @@ const TargetRows: React.FC<{
     ))}
   </>
 );
+
+/** What a segmental CNV overlaps: its genes, and the known CNV regions it matches as an SV's card
+ * names them. An aneuploidy is named by its chromosome. */
+const FindingContents: React.FC<{ finding: CniptFindingOut }> = ({ finding }) =>
+  finding.kind === 'chromosome' ? null : (
+    <>
+      <div className="table-subtle">{describeCniptGenes(finding) ?? 'No genes loaded for this assembly'}</div>
+      <SvKnownCnvRegions regions={finding.known_cnv_regions} copyChange={finding.direction} kept={false} />
+    </>
+  );
 
 const formatMetric = (key: string, value: number): string =>
   key.includes('reads') || key.includes('bins')
@@ -206,7 +223,7 @@ const CniptSampleResult: React.FC<{
           <h2 className="section-title">Findings ({sample.findings.length})</h2>
           <InfoIcon
             name="About the findings"
-            text="Every segment ccnv called, and every segment whose |z-score| reaches the grey zone. Findings of one direction that together span half their chromosome are an aneuploidy of it; the others are segmental CNVs."
+            text="Every segment ccnv called, and every segment whose |z-score| reaches the grey zone. Findings of one direction that together span half their chromosome are an aneuploidy of it; the others are segmental CNVs. A segmental CNV is named by the protein-coding genes it overlaps, those ClinGen scores 3 for its loss (HI) or gain (TS), and the known CNV regions it matches. The result reads none of these names."
           />
         </div>
         {sample.findings.length ? (
@@ -215,6 +232,7 @@ const CniptSampleResult: React.FC<{
               <thead>
                 <tr>
                   <th scope="col">Region</th>
+                  <th scope="col">Genes and known CNV regions</th>
                   <th scope="col">Size</th>
                   <th scope="col">Kind</th>
                   <th scope="col">ccnv</th>
@@ -234,6 +252,10 @@ const CniptSampleResult: React.FC<{
                       >
                         {`chr${finding.chrom}:${finding.start.toLocaleString('en-US')}–${finding.end.toLocaleString('en-US')}`}
                       </Link>
+                      {finding.cytoband ? <div className="table-subtle">{finding.cytoband}</div> : null}
+                    </td>
+                    <td>
+                      <FindingContents finding={finding} />
                     </td>
                     <td>{`${finding.size_mb} Mb`}</td>
                     <td>{finding.kind === 'chromosome' ? `aneuploidy (${finding.direction})` : `segmental ${finding.direction}`}</td>

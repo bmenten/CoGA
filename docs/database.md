@@ -338,7 +338,9 @@ erDiagram
 40; NULL where ClinGen gives none or the knowledgebase's merged records disagree), and
 `recurrent`, true for one of ClinGen's recurrent CNV regions (the named microdeletion and
 microduplication syndromes). The SV page matches a loss to a region of HI score 3 or a recurrent
-one, and a gain to one of TS score 3 or a recurrent one (`sv_known_cnv_regions`).
+one, and a gain to one of TS score 3 or a recurrent one (`sv_known_cnv_regions`). The loader makes a
+region's `id` from its assembly, place and name, so a reload of the same region keeps it: signed
+records hold it, and the links to a region's page.
 
 `clinical_cnvs` carries the knowledgebase's ClinVar support per region:
 `clinvar_pathogenic_loss_count` and `clinvar_pathogenic_gain_count` (pathogenic ClinVar CNVs

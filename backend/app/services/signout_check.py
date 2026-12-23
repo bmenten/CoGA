@@ -93,11 +93,11 @@ REPORT_CONTENT_SECTIONS = (
     # family, the NIPT results.
     *(section.key for section in RECORD_SECTIONS),
 )
-# Each section is compared whole. A section of one application (the PGT embryo calls, the
-# NIPT results) that neither the record nor the family's current data holds is no section of
-# this family and is not compared. The record's format and its statement of what it is
-# ("record_format", "record_statement") are not report content either: they are the same for
-# every record of one build.
+# Each section is compared whole, but for what ``_NOT_COMPARED`` names. A section of one
+# application (the PGT embryo calls, the NIPT results) that neither the record nor the family's
+# current data holds is no section of this family and is not compared. The record's format and its
+# statement of what it is ("record_format", "record_statement") are not report content either: they
+# are the same for every record of one build.
 
 logger = logging.getLogger(__name__)
 
@@ -111,9 +111,17 @@ _KEPT_SECTIONS = tuple(section for section in REPORT_CONTENT_SECTIONS if section
 # How many records a worker process keeps: one is a fingerprint per section, a few kilobytes.
 MAX_KEPT_CHECKS = 128
 
-# The keys of a package folder's change that say who found it and when, not what changed: a
-# change a sign-out's own check found, which the watcher then finds as it was, is the same change.
-_PACKAGE_SOURCE_FINDING_KEYS = frozenset({"detected_at", "found_at_sign_out"})
+# What the check leaves out of a section, at any depth: the keys that say how a value was read, not
+# what it is. The list of what changed between two signed versions leaves out the same
+# (``NOT_COMPARED`` in ``signedRecordComparison.ts``).
+_NOT_COMPARED: dict[str, frozenset[str]] = {
+    # Who found a package folder's change and when: one a sign-out's own check found, which the
+    # watcher then finds as it was, is the same change.
+    PACKAGE_SOURCE_SECTION: frozenset({"detected_at", "found_at_sign_out"}),
+    # The release of ClinGen's dosage file a conventional NIPT's genes were looked up in: each file
+    # holds the day it was made, and a newer one that names the same genes changes no result.
+    "cnipt": frozenset({"dosage_releases"}),
+}
 
 
 def _section_json(record: ReportSnapshotBody, section: str) -> Any:
@@ -121,27 +129,24 @@ def _section_json(record: ReportSnapshotBody, section: str) -> Any:
     return record.model_dump(mode="json", include={section})[section]
 
 
-def _comparable(section: str, value: Any) -> Any:
-    """A section as the sign-out check compares it: the package folder's change without who
-    found it and when; every other section whole."""
-    if section == PACKAGE_SOURCE_SECTION and isinstance(value, list):
-        return [
-            {key: item for key, item in change.items() if key not in _PACKAGE_SOURCE_FINDING_KEYS}
-            if isinstance(change, Mapping)
-            else change
-            for change in value
-        ]
+def _without(value: Any, keys: frozenset[str]) -> Any:
+    """``value`` without ``keys``, at any depth."""
+    if isinstance(value, Mapping):
+        return {key: _without(item, keys) for key, item in value.items() if key not in keys}
+    if isinstance(value, list):
+        return [_without(item, keys) for item in value]
     return value
 
 
 def section_fingerprint(section: str, value: Any) -> str | None:
     """The fingerprint the check compares a section by: of its JSON as stored (``_section_json``),
-    normalised through the JSON encoding the stored snapshot went through, so a value read back
-    from JSONB and a freshly built one compare equal when unchanged; None for a section the record
-    does not hold."""
+    without what the section is not compared by (``_NOT_COMPARED``), normalised through the JSON
+    encoding the stored snapshot went through, so a value read back from JSONB and a freshly built
+    one compare equal when unchanged; None for a section the record does not hold."""
     if value is None:
         return None
-    return canonical_hash(json.loads(json.dumps(_comparable(section, value), default=str)))
+    compared = _without(value, _NOT_COMPARED[section]) if section in _NOT_COMPARED else value
+    return canonical_hash(json.loads(json.dumps(compared, default=str)))
 
 
 def indication_fingerprints(record: ReportSnapshotBody) -> dict[int, str]:

@@ -22,7 +22,8 @@ when it is made (``family_package_datasets_copy_number._replace_segment_calls``)
   on for an SV outside every gene: at each of its loci, the read gene whose transcript ends
   nearest before it and the one that starts nearest after it, each within 1 Mb.
 * The genes a region of interest written as a region lies in (``fetch_locus_genes``), which
-  name it (``roi_gene_lookup``).
+  name it (``roi_gene_lookup``), and those of a conventional NIPT's segmental CNVs
+  (``fetch_genes_by_locus``, ``cnipt_finding_names``).
 
 An assembly that holds no transcripts gives no SV a location: without them, none can be
 called intergenic.
@@ -30,6 +31,7 @@ called intergenic.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Sequence
 
@@ -393,16 +395,33 @@ async def fetch_flanking_genes(
     return flanking
 
 
-async def fetch_locus_genes(session: AsyncSession, *, assembly_id: str, locus: Locus) -> list[str]:
-    """The genes the module reads that ``locus`` overlaps, each once, in the order their read
-    transcripts start; none where the assembly holds no transcripts."""
-    longest = await longest_transcript(session, assembly_id)
+async def fetch_genes_by_locus(
+    session: AsyncSession, *, assembly_id: str | None, loci: Mapping[str, Locus]
+) -> dict[str, list[str]] | None:
+    """The genes the module reads that each of ``loci`` overlaps, by its key: each gene once, in
+    the order their read transcripts start. None where the assembly holds no transcripts, so that
+    no locus of it reads as one without genes."""
+    longest = await longest_transcript(session, assembly_id) if assembly_id else None
     if longest is None:
-        return []
+        return None
     rows = (
         await session.execute(
             _OVERLAPPING_TRANSCRIPTS_SQL,
-            {"assembly_id": assembly_id, "longest": longest, **_loci_params({"locus": [locus]})},
+            {
+                "assembly_id": assembly_id,
+                "longest": longest,
+                **_loci_params({key: [locus] for key, locus in loci.items()}),
+            },
         )
     ).mappings().all()
-    return [gene for _start, gene in sorted({(int(row["start"]), str(row["gene"])) for row in rows})]
+    found: dict[str, set[tuple[int, str]]] = {key: set() for key in loci}
+    for row in rows:
+        found[row["key"]].add((int(row["start"]), str(row["gene"])))
+    return {key: [gene for _start, gene in sorted(genes)] for key, genes in found.items()}
+
+
+async def fetch_locus_genes(session: AsyncSession, *, assembly_id: str, locus: Locus) -> list[str]:
+    """The genes the module reads that ``locus`` overlaps (``fetch_genes_by_locus``); none where
+    the assembly holds no transcripts."""
+    genes = await fetch_genes_by_locus(session, assembly_id=assembly_id, loci={"locus": locus})
+    return genes["locus"] if genes else []

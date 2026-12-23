@@ -20,7 +20,7 @@ from backend.app.schemas.signed_record_nipt import SnapshotCnipt
 from backend.tests._signed_record_fixture import built, cnipt_section, json_of
 from backend.app.services.hash_chain import canonical_hash
 from backend.app.services.family_package_records import suffixed_source
-from backend.tests._ccnv_output import qc_payload
+from backend.tests._ccnv_output import fake_finding_names, qc_payload
 
 
 def _concerns(section: dict | None, *, of_cnipt: bool) -> list[tuple[str | None, str]]:
@@ -77,6 +77,7 @@ def _context(sample_metadata: dict[str, Any]) -> Any:
         family_id="CNIPT1",
         family_uuid="family-uuid",
         assembly_name="GRCh38",
+        assembly_id="assembly-uuid",
         sample_rows=[
             {"sample_id": "CFDNA1", "sample_uuid": "uuid-1", "sample_metadata": sample_metadata, "role": "mother"},
             {"sample_id": "FATHER1", "sample_uuid": "uuid-2", "sample_metadata": {}, "role": "father"},
@@ -120,6 +121,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, *, configured: dict, segments: lis
     monkeypatch.setattr(cnipt_service, "cnipt_assessment_rows", assessments)
     monkeypatch.setattr(cnipt_service, "fetch_interval_track_rows", rows)
     monkeypatch.setattr(cnipt_service, "resolve_profile_thresholds", thresholds)
+    monkeypatch.setattr(cnipt_service, "named_cnipt_findings", fake_finding_names)
 
 
 @pytest.mark.asyncio

@@ -1163,6 +1163,7 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
 
     async def disease_links(_session, *, symbols):
         hi3 = GeneDosageSensitivityOut(
+            source="clingen",
             haploinsufficiency_score=3,
             haploinsufficiency=None,
             triplosensitivity_score=None,
@@ -1177,6 +1178,7 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
                 omim=[],
                 inheritance=[],
                 dosage=hi3 if symbol == "GENEB" else None,
+                dosage_release=None,
                 acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status="not_listed"),
             )
             for symbol in symbols

@@ -123,3 +123,12 @@ def write_ccnv_output(
         "calls": f"{sample}_calls.vcf.gz",
         "qc": f"{sample}_qc.json",
     }
+
+
+async def fake_finding_names(_session: Any, *, assembly_id: str, findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``cnipt_finding_names.named_cnipt_findings`` without a database: every finding lies in one
+    band of the assembly asked."""
+    return [
+        {**finding, "cytoband": f"{finding['chrom']}q1 ({assembly_id})", "genes": None, "known_cnv_regions": None}
+        for finding in findings
+    ]

@@ -23,6 +23,7 @@ from ..schemas import (
     GenePanelMembershipOut,
     GeneProfileOut,
     GeneSearchResultOut,
+    GeneSourceReleaseOut,
     GeneTranscriptOut,
     PhenotypeTermRefOut,
 )
@@ -302,6 +303,7 @@ def _dosage_entry(symbol: str, value: Any) -> GeneDosageSensitivityOut | None:
             continue
         report = _clean_text(entry.get("online_report"))
         return GeneDosageSensitivityOut(
+            source="clingen" if clingen_file else "dbnsfp",
             haploinsufficiency_score=hi_score,
             haploinsufficiency=haploinsufficiency,
             triplosensitivity_score=ts_score,
@@ -335,6 +337,17 @@ def _acmg_secondary_finding_entry(entry: Any, status: Any) -> GeneAcmgSecondaryF
         # "success" without the entry it writes is a reading the card cannot state either way.
         return GeneAcmgSecondaryFindingOut(status="unread")
     return GeneAcmgSecondaryFindingOut(status="not_consulted")
+
+
+def _dosage_release(status: Any) -> GeneSourceReleaseOut | None:
+    """The release of ClinGen's dosage file the gene was looked up in, from the source's status
+    in the gene reference: None where no sync read the file for the gene."""
+    if not isinstance(status, dict) or status.get("status") not in ("success", "missing"):
+        return None
+    return GeneSourceReleaseOut(
+        release=_clean_text(status.get("release")),
+        checksum=_clean_text((status.get("release_detail") or {}).get("checksum")),
+    )
 
 
 async def list_gene_disease_links(
@@ -395,6 +408,7 @@ async def list_gene_disease_links(
                 g.extra->'clingen_validity_assertions' AS clingen_validity_assertions,
                 g.extra->'clingen_dosage_assertions' AS clingen_dosage_assertions,
                 g.extra->'acmg_secondary_finding' AS acmg_secondary_finding,
+                g.source_status->'clingen_dosage' AS clingen_dosage_status,
                 g.source_status->'acmg_sf' AS acmg_sf_status
             FROM gene_info g
             JOIN assemblies a ON a.id = g.assembly_id
@@ -421,6 +435,7 @@ async def list_gene_disease_links(
                 reference.get(key, {}).get("clingen_validity_assertions"),
             ),
             dosage=_dosage_entry(symbol, reference.get(key, {}).get("clingen_dosage_assertions")),
+            dosage_release=_dosage_release(reference.get(key, {}).get("clingen_dosage_status")),
             acmg_secondary_finding=_acmg_secondary_finding_entry(
                 reference.get(key, {}).get("acmg_secondary_finding"),
                 reference.get(key, {}).get("acmg_sf_status"),

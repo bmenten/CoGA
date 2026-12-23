@@ -45,7 +45,9 @@ analysis cannot tell which (not so for a monozygotic twin).
   assessed at this fetal fraction), and ccnv's warnings.
 - **Findings**, with their count, list every segment ccnv called and every segment in the grey zone,
   each with its size, log2 ratio, z-score, implied fetal fraction, origin and result. Click a region to open it in the
-  chromosome view.
+  chromosome view; under it stand its cytogenetic bands. A segmental CNV also shows how many
+  protein-coding genes it overlaps, those ClinGen scores 3 for its loss (*HI 3*) or gain (*TS 3*) by
+  name, and the known CNV regions it matches. The result reads none of these names.
 - **Bounds of the rule** show the values the result applied. A bound QA has not set yet is marked
   **provisional**: provisional values are not validated. QA sets each bound in **Admin → Sequencing QC
   thresholds**, profile *Conventional NIPT*, each change with its reason.

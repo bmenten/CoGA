@@ -133,11 +133,10 @@ export const describeStructuralVariantGenes = (description: SnapshotStructuralVa
   return `${describeSvGeneLocation(description.gene_location)} · ${named}`;
 };
 
-/** The known CNV regions a loss or gain matched, as its card named them; nothing for an SV that
- * changes no copy. */
-const describeKnownCnvRegions = (description: SnapshotStructuralVariantDescription): string | null => {
-  if (!description.copy_change) return null;
-  const regions = description.known_cnv_regions;
+/** The known CNV regions a loss or gain matched, as its card named them. */
+export const describeKnownCnvRegions = (
+  regions: SnapshotStructuralVariantDescription['known_cnv_regions'],
+): string => {
   if (regions === null) return 'Known CNV regions: none read, the assembly has no clinical CNV knowledgebase';
   if (!regions.length) return 'Known CNV regions: it matches none';
   const named = regions.map(
@@ -156,5 +155,6 @@ export const describeStructuralVariantSupport = (description: SnapshotStructural
     description.iscn ? `ISCN ${description.iscn}` : null,
     description.segment_calls.length ? `Segments: ${description.segment_calls.join('; ')}` : null,
     description.segment_call_bounds ? `Call bounds: ${description.segment_call_bounds}` : null,
-    describeKnownCnvRegions(description),
+    // An SV that changes no copy matches none.
+    description.copy_change ? describeKnownCnvRegions(description.known_cnv_regions) : null,
   ].filter((line): line is string => line !== null);

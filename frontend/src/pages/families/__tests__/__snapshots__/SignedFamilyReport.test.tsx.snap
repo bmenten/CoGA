@@ -744,7 +744,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           class="report-signed-list"
         >
           <li>
-            chr21:0–46,000,000 (46 Mb, aneuploidy (gain), log2 ratio 0.07, z 9, implied FF 10.0% (1 × FF), origin FETAL_CONSTITUTIONAL): High risk — |z| 9.0 at or above 3
+            chr21:0–46,000,000 (21p13-21q22.3, 46 Mb, aneuploidy (gain), log2 ratio 0.07, z 9, implied FF 10.0% (1 × FF), origin FETAL_CONSTITUTIONAL): High risk — |z| 9.0 at or above 3
           </li>
         </ul>
         <h4

@@ -9,6 +9,8 @@ from typing import Dict, List, Literal, Optional, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .common import CopyChange
+from .genes import GeneSourceReleaseOut
+from .variants import KnownCnvRegionOut
 
 CniptVerdict = Literal["high_risk", "inconclusive", "low_risk", "no_result", "not_assessed"]
 # What an analyst says of a target's automatic result: that it stands, that the signal is the
@@ -107,11 +109,25 @@ class CniptTargetOut(_StrictCniptModel):
     assessment: Optional[CniptAssessmentOut]
 
 
+class CniptFindingGenesOut(_StrictCniptModel):
+    """The protein-coding genes a segmental CNV overlaps: how many, and those ClinGen scores 3
+    (sufficient evidence) for its change, haploinsufficiency for a loss and triplosensitivity for
+    a gain, in genomic order. ``dosage_unread`` counts the genes no sync looked up in ClinGen's
+    dosage file, so none of them reads as not sensitive; ``dosage_releases`` names each release
+    of the file the others were looked up in (more than one after a partial refresh). A newer file
+    that names the same genes is no change of a signed result (``signout_check``)."""
+
+    count: int
+    dosage_sensitive: List[str]
+    dosage_unread: int
+    dosage_releases: List[GeneSourceReleaseOut]
+
+
 class CniptFindingOut(_StrictCniptModel):
     """A segment the rule looked at: one ccnv called, or one whose |z-score| reaches the grey
     zone. ``kind`` says whether it is read as an aneuploidy of its chromosome (``chromosome``)
     or as a segmental CNV; ``implied_ff_ratio`` is its implied fetal fraction over the
-    plasma's."""
+    plasma's. The result reads none of its names (``cnipt_finding_names``)."""
 
     chrom: str
     start: int
@@ -131,6 +147,13 @@ class CniptFindingOut(_StrictCniptModel):
     kind: Literal["chromosome", "segmental"]
     verdict: CniptVerdict
     reasons: List[str]
+    # The bands it lies in; null on an assembly without named bands.
+    cytoband: Optional[str]
+    # A segmental CNV's genes, null on an assembly without transcripts, and the known CNV regions
+    # its loss or gain matches (``sv_known_cnv_regions``), the most covered first, null on an
+    # assembly without a clinical CNV knowledgebase. Both null for an aneuploidy.
+    genes: Optional[CniptFindingGenesOut]
+    known_cnv_regions: Optional[List[KnownCnvRegionOut]]
 
 
 class CniptBoundOut(_StrictCniptModel):

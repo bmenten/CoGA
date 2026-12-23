@@ -10,11 +10,13 @@ falling through to a default branch.
 from __future__ import annotations
 
 import csv
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from dataclasses import dataclass
 import io
 import json
 from typing import Any, Literal
+from uuid import UUID, uuid5
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -54,6 +56,9 @@ _CLINICAL_CNV_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "ts_score": ("ts_score",),
 }
 
+# A region's ID is made from its place and name, so a reload gives the same region the same ID:
+# a signed record holds it, and a reload that changes nothing must not read as a change of it.
+_CLINICAL_CNV_IDS = UUID("0b8a3c1e-6d52-4f0f-9a57-3f7c2f1d8e64")
 # The knowledgebase's source of a ClinGen recurrent CNV region (scripts/clinical_cnv_knowledgebase.py).
 CLINGEN_RECURRENT_CNV_SOURCE = "ClinGen recurrent CNV"
 
@@ -487,6 +492,11 @@ def parse_clinical_cnv_rows(text_value: str, *, assembly_id: str) -> list[dict[s
             rows.append(parsed)
     if not rows:
         raise HTTPException(status_code=400, detail="No valid clinical CNV rows found")
+    seen: Counter[str] = Counter()
+    for parsed in rows:
+        region = "|".join(str(parsed[key]) for key in ("assembly_id", "chr", "start", "end", "label"))
+        parsed["id"] = str(uuid5(_CLINICAL_CNV_IDS, f"{region}|{seen[region]}"))
+        seen[region] += 1
     return rows
 
 
@@ -591,13 +601,14 @@ _BLACKLIST_INSERT_SQL = text(
 _CLINICAL_CNV_INSERT_SQL = text(
     """
     INSERT INTO clinical_cnvs (
-        assembly_id, chr, start, "end", type, label, details_html,
+        id, assembly_id, chr, start, "end", type, label, details_html,
         omim_id, decipher_id, description,
         cytoband, source_id, omim_title, orpha_id, orpha_name,
         clinvar_pathogenic_loss_count, clinvar_pathogenic_gain_count,
         clinvar_pathogenic_accessions, hi_score, ts_score, recurrent
     )
     VALUES (
+        CAST(:id AS uuid),
         CAST(:assembly_id AS uuid),
         :chr,
         :start,

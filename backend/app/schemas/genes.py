@@ -164,9 +164,11 @@ class GeneDosageSensitivityOut(BaseModel):
     evidence, 30 gene associated with an autosomal recessive phenotype, 40 dosage sensitivity
     unlikely; None where the curation states none. The texts are the curation's own words.
     ``gene_url`` is ClinGen's page of the gene; ``report_url`` its page of the dosage curation,
-    where the curation names one.
+    where the curation names one. ``source`` says where CoGA read it: ClinGen's own file, or
+    dbNSFP's copy of the haploinsufficiency score.
     """
 
+    source: Literal["clingen", "dbnsfp"]
     haploinsufficiency_score: Optional[int] = None
     haploinsufficiency: Optional[str] = None
     triplosensitivity_score: Optional[int] = None
@@ -193,13 +195,22 @@ class GeneAcmgSecondaryFindingOut(BaseModel):
     source_url: Optional[str] = None
 
 
+class GeneSourceReleaseOut(BaseModel):
+    """The release of a gene-reference source: the label the source states (None: it states none)
+    and the SHA-256 of the file that was read."""
+
+    release: Optional[str]
+    checksum: Optional[str]
+
+
 class GeneDiseaseLinksOut(BaseModel):
     """The diseases one gene is linked to, for the variant cards of a result page.
 
     ``symbol`` is the symbol as asked. Monarch's links come causal first, then by name, as on
     the gene profile; OMIM's in the order the gene reference holds them. ``inheritance``,
     ``dosage`` and ``acmg_secondary_finding`` come from the same gene reference as OMIM's
-    diseases.
+    diseases. ``dosage_release`` is the release of ClinGen's own dosage file the gene was looked
+    up in, None where no sync read it for the gene: a missing ``dosage`` then says nothing.
     """
 
     symbol: str
@@ -207,6 +218,7 @@ class GeneDiseaseLinksOut(BaseModel):
     omim: List[GeneDiseaseOmimOut]
     inheritance: List[GeneInheritanceOut]
     dosage: Optional[GeneDosageSensitivityOut]
+    dosage_release: Optional[GeneSourceReleaseOut]
     acmg_secondary_finding: GeneAcmgSecondaryFindingOut
 
 

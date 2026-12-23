@@ -85,6 +85,27 @@ a finding:
     the warning bound and below the error bound.
   - **low risk**: a segment ccnv called whose |z| is below the grey zone.
 
+**Names.** Each finding is named beside its verdict, which reads none of the names
+(`cnipt_finding_names.py`, with the lookups the SV card uses; `cytoband`, `genes`,
+`known_cnv_regions`):
+
+- *Bands*: the cytogenetic bands it lies in, for an aneuploidy too.
+- *Genes*, of a segmental CNV: how many protein-coding genes it overlaps (a base is enough), and by
+  name those ClinGen scores 3 (sufficient evidence) for its change: haploinsufficiency for a loss,
+  triplosensitivity for a gain. The scores are those of ClinGen's own dosage file, never dbNSFP's copy
+  of them. A gene without that score is counted, not named. The genes the file was not read for (a gene
+  reference not synced yet, or a failed download) are counted apart (`dosage_unread`), and the releases
+  the others were looked up in are named (`dosage_releases`), so the signed record says which curation it
+  rests on. A newer file that names the same genes does not read as a change of the signed results.
+- *Known CNV regions*, of a segmental CNV: the regions of the assembly's clinical CNV knowledgebase
+  it matches, by the SV card's rule (`sv_known_cnv_regions.py`): ClinGen's recurrent CNV regions, and
+  those ClinGen scores 3 for the finding's change, each with the share of it the finding covers.
+
+An aneuploidy has bands alone: its `genes` and `known_cnv_regions` are always null. For a segmental CNV
+null says that the assembly cannot answer: it has no named bands, no transcripts or no clinical CNV
+knowledgebase. The ends of a segment are those of ccnv's 100-kb bins, so a gene or region at its edge
+may lie just outside the CNV itself.
+
 **Targets.**
 
 - An autosome takes the worst verdict of its aneuploidy findings: low risk without one.
@@ -176,7 +197,7 @@ renamed or deleted, and a target is in the record whatever is said of it, so tag
 - `GET /families/{family_id}/cnipt?analysis=` (`routers/families_cnipt.py`, `cnipt_service.py`,
   `schemas/cnipt.py`): the conventional NIPT of one pregnancy (`analysis`, named when the family
   holds the conventional NIPT of several pregnancies; 422 without one): each plasma its package
-  lists, with its findings, fetal fractions, sex-chromosome call, resolution, warnings and the bounds
+  lists, with its findings and their names, fetal fractions, sex-chromosome call, resolution, warnings and the bounds
   it applied, and the pregnancy's `fetuses` with `multiple_pregnancy_note` for a multiple pregnancy
   (a finding may be present in one fetus or in more than one; it does not apply to a monozygotic
   twin). A family without ccnv output answers 404.
@@ -190,7 +211,9 @@ renamed or deleted, and a target is in the record whatever is said of it, so tag
 ## Sign-out
 
 A conventional NIPT family is signed out like every family, from its report page, which shows the
-live result above the reported findings (`CniptReportSummary.tsx`). The signed record holds the
+live result above the reported findings (`CniptReportSummary.tsx`), with each segmental finding that
+is high risk or inconclusive under its target, with its own verdict (the target takes the worst) and its
+names. The signed record holds the
 section `cnipt` (`signed_record_cnipt.py`) of the conventional NIPT signed out: the analysis, the
 pregnancy's fetuses and the multiple-pregnancy note, and each plasma's result, the same object the page shows
 (each target with its verdict, reasons, `claimed` and the analyst's assessment), with the bounds it applied and its inputs (a digest of the kept QC object, the number and a digest of

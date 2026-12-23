@@ -738,6 +738,7 @@ def test_disease_links_serve_clingens_own_dosage_curation_before_dbnsfps_copy() 
         if entry.dosage is None:
             return None
         return (
+            entry.dosage.source,
             entry.dosage.haploinsufficiency_score,
             entry.dosage.haploinsufficiency,
             entry.dosage.triplosensitivity_score,
@@ -750,6 +751,7 @@ def test_disease_links_serve_clingens_own_dosage_curation_before_dbnsfps_copy() 
     # page's external link writes it; its dosage page where the curation names one.
     assert [dosage(entry) for entry in links] == [
         (
+            "clingen",
             3,
             "Sufficient Evidence for Haploinsufficiency",
             0,
@@ -759,6 +761,7 @@ def test_disease_links_serve_clingens_own_dosage_curation_before_dbnsfps_copy() 
         ),
         # dbNSFP's copy writes the score; its words come from the description.
         (
+            "dbnsfp",
             30,
             "Gene associated with autosomal recessive phenotype",
             None,
@@ -767,6 +770,7 @@ def test_disease_links_serve_clingens_own_dosage_curation_before_dbnsfps_copy() 
             None,
         ),
         (
+            "clingen",
             40,
             "Dosage Sensitivity Unlikely",
             1,
@@ -775,6 +779,35 @@ def test_disease_links_serve_clingens_own_dosage_curation_before_dbnsfps_copy() 
             None,
         ),
         None,
+        None,
+    ]
+
+
+def test_disease_links_name_the_release_of_clingens_dosage_file_only_where_it_was_read() -> None:
+    def reference(symbol: str, status: Any) -> dict:
+        return {"symbol_key": symbol, "assembly_name": "GRCh38", "omim_diseases": [], "clingen_dosage_status": status}
+
+    release = {"release": "2026-12-01", "release_detail": {"checksum": "sha-1"}}
+    session = _DiseaseLinkSession(
+        monarch_rows=[],
+        reference_rows=[
+            reference("GENE1", {"status": "success", **release}),
+            # Read, and it leaves the gene out.
+            reference("GENE2", {"status": "missing", **release}),
+            reference("GENE3", {"status": "error", "release_detail": {}}),
+            reference("GENE4", None),
+            reference("GENE5", {"status": "success", "release_detail": {}}),
+        ],
+    )
+
+    links = _disease_links(session, ["GENE1", "GENE2", "GENE3", "GENE4", "GENE5", "GENE6"])
+
+    assert [entry.dosage_release and entry.dosage_release.model_dump() for entry in links] == [
+        {"release": "2026-12-01", "checksum": "sha-1"},
+        {"release": "2026-12-01", "checksum": "sha-1"},
+        None,
+        None,
+        {"release": None, "checksum": None},
         None,
     ]
 

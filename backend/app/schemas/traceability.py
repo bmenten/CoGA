@@ -444,7 +444,8 @@ class ReportSignoutCheckOut(BaseModel):
 
     ``matches`` is None when the family has never been signed out. ``changed_sections``
     names the snapshot sections whose content differs from the signed one, each section
-    compared whole; ``not_captured`` the parts the signed snapshot records as unavailable.
+    compared whole but for what ``signout_check`` leaves out; ``not_captured`` the parts the
+    signed snapshot records as unavailable.
     """
 
     family_id: str

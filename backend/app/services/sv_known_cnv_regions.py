@@ -120,4 +120,4 @@ def known_cnv_region_overlaps(
                 covered=min(overlap / (region.end - region.start + 1), 1.0),
             )
         )
-    return sorted(overlaps, key=lambda region: (-region.covered, region.start))
+    return sorted(overlaps, key=lambda region: (-region.covered, region.start, region.end, region.id))

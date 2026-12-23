@@ -6,6 +6,7 @@ Import from ``backend.app.schemas``; the submodules are an implementation detail
 from .cnipt import (
     CniptAssessmentOut,
     CniptAssessmentUpdate,
+    CniptFindingGenesOut,
     CniptSampleResultOut,
     CniptTargetOut,
     FamilyCniptOut,
@@ -124,6 +125,7 @@ from .genes import (
     GeneDiseaseOmimOut,
     GeneInheritanceOut,
     GeneDosageSensitivityOut,
+    GeneSourceReleaseOut,
     GeneAcmgSecondaryFindingOut,
     GeneDiseaseLinksOut,
     GeneProfileOut,
@@ -495,6 +497,7 @@ from .tracks import (
 __all__ = [
     "CniptAssessmentOut",
     "CniptAssessmentUpdate",
+    "CniptFindingGenesOut",
     "CniptSampleResultOut",
     "CniptTargetOut",
     "FamilyCniptOut",
@@ -599,6 +602,7 @@ __all__ = [
     "GeneDiseaseOmimOut",
     "GeneInheritanceOut",
     "GeneDosageSensitivityOut",
+    "GeneSourceReleaseOut",
     "GeneAcmgSecondaryFindingOut",
     "GeneDiseaseLinksOut",
     "GeneProfileOut",

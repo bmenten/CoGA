@@ -19,7 +19,7 @@ from backend.app.schemas import CniptAssessmentUpdate
 from backend.app.services import cnipt_service
 from backend.app.services.analysis_scope import AnalysisNotNamed
 from backend.app.services.family_package_records import suffixed_source
-from backend.tests._ccnv_output import qc_payload
+from backend.tests._ccnv_output import fake_finding_names, qc_payload
 
 
 def _row(chrom: str, start: int, end: int, value: float, **details: Any) -> dict[str, Any]:
@@ -53,6 +53,7 @@ def _install(
             family_id="CNIPT1",
             family_uuid="family-uuid",
             assembly_name="GRCh38",
+            assembly_id="assembly-uuid",
             sample_rows=[
                 {"sample_id": "CFDNA1", "sample_uuid": "uuid-1", "sample_metadata": sample_metadata, "role": "mother"},
                 {"sample_id": "FETUS1", "sample_uuid": "uuid-2", "sample_metadata": {}, "role": "fetus"},
@@ -80,6 +81,7 @@ def _install(
     monkeypatch.setattr(cnipt_service, "build_family_metadata_context", context)
     monkeypatch.setattr(cnipt_service, "fetch_interval_track_rows", rows)
     monkeypatch.setattr(cnipt_service, "resolve_profile_thresholds", thresholds)
+    monkeypatch.setattr(cnipt_service, "named_cnipt_findings", fake_finding_names)
     return asked
 
 
@@ -107,6 +109,8 @@ async def test_each_plasma_is_judged_from_its_stored_qc_and_segments(monkeypatch
     assert (result.analysis, result.fetuses, result.multiple_pregnancy_note) == (CNIPT, ["FETUS1"], None)
     targets = {target.target: target.verdict for target in sample.targets}
     assert (targets["21"], targets["1"]) == ("high_risk", "low_risk")
+    # Each finding is named from the family's assembly (cnipt_finding_names).
+    assert [(finding.chrom, finding.cytoband) for finding in sample.findings] == [("21", "21q1 (assembly-uuid)")]
     bounds = {bound.key: bound for bound in sample.bounds}
     assert (bounds["cnipt.call_zscore"].label, bounds["cnipt.call_zscore"].error_value, bounds["cnipt.call_zscore"].provisional) == (
         "cNIPT: segment |z-score|",

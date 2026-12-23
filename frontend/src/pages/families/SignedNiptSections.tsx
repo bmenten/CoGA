@@ -14,6 +14,7 @@ import {
   CNIPT_CLAIM_NOTE,
   cniptTargetLabel,
   cniptVerdictLabel,
+  describeCniptFindingContents,
   describeCniptAssessment,
   orderCniptTargets,
   OUTSIDE_CLAIM,
@@ -287,11 +288,22 @@ export const NiptResults: React.FC<{ record: SignedReport; version: number }> = 
     </RecordSectionBlock>
   ) : null;
 
-/** A finding as the record froze it: where, how large, ccnv's values and its verdict. */
+/** The releases of ClinGen's dosage file a finding's genes were looked up in. */
+const dosageReleases = ({ genes }: CniptFindingOut): string[] =>
+  genes?.dosage_releases.length
+    ? [
+        `ClinGen dosage file: ${genes.dosage_releases
+          .map(({ release, checksum }) => `${release ?? 'release not stated'} (SHA-256 ${checksum ?? 'not stated'})`)
+          .join('; ')}`,
+      ]
+    : [];
+
+/** A finding as the record froze it: where, how large, ccnv's values, its verdict and its names. */
 const describeCniptFinding = (finding: CniptFindingOut): string => {
   const where = `chr${finding.chrom}:${formatCount(finding.start)}–${formatCount(finding.end)}`;
   const kind = finding.kind === 'chromosome' ? `aneuploidy (${finding.direction})` : `segmental ${finding.direction}`;
   const values = [
+    finding.cytoband,
     `${finding.size_mb} Mb`,
     kind,
     `log2 ratio ${Number(finding.ratio.toPrecision(3))}`,
@@ -306,7 +318,7 @@ const describeCniptFinding = (finding: CniptFindingOut): string => {
   ].filter((part): part is string => part !== null);
   return `${where} (${values.join(', ')}): ${cniptVerdictLabel(finding.verdict)}${
     finding.reasons.length ? ` — ${finding.reasons.join('; ')}` : ''
-  }`;
+  }${['', ...describeCniptFindingContents(finding), ...dosageReleases(finding)].join(' · ')}`;
 };
 
 const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) => {

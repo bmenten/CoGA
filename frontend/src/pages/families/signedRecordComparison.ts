@@ -49,8 +49,14 @@ export interface SignedVersionChanges {
   sections: string;
 }
 
-/** The two records hold it alike. Both are JSON as the server serves it, its keys in one order. */
-const same = (before: unknown, after: unknown): boolean => JSON.stringify(before) === JSON.stringify(after);
+/** The two records hold it alike, but for the keys `leftOut` at any depth. Both are JSON as the
+ * server serves it, its keys in one order. */
+const same = (before: unknown, after: unknown, leftOut: readonly string[] = []): boolean => {
+  const [was, is] = [before, after].map((value) =>
+    JSON.stringify(value, (key, held: unknown) => (leftOut.includes(key) ? undefined : held)),
+  );
+  return was === is;
+};
 
 /** A part of a review: the keys of its record, and their words. */
 interface Part<T> {
@@ -254,12 +260,13 @@ const FINDING_SECTIONS: readonly ReportContentSection[] = [
   PARAPHASE.section,
 ];
 
-/** A section as it is compared: a package folder's change without who found it and when, which is
- * not what changed (as the sign-out check compares it, `signout_check.py`). */
-const compared = (snapshot: ReportSnapshot, section: ReportContentSection): unknown =>
-  section === 'package_source_changes'
-    ? snapshot.package_source_changes.map((change) => ({ ...change, detected_at: null, found_at_sign_out: null }))
-    : snapshot[section];
+/** What a section is not compared by, as in the sign-out check (`_NOT_COMPARED` in
+ * `signout_check.py`): who found a package folder's change and when, and the release of ClinGen's
+ * dosage file a conventional NIPT's genes were looked up in. */
+const NOT_COMPARED: Partial<Record<ReportContentSection, readonly string[]>> = {
+  package_source_changes: ['detected_at', 'found_at_sign_out'],
+  cnipt: ['dosage_releases'],
+};
 
 /** The indications whose PGT embryo calls differ, or that only one of the two records holds. */
 const changedIndications = (from: ReportSnapshot, to: ReportSnapshot): number[] => {
@@ -283,7 +290,7 @@ export const signedVersionChanges = (from: ReportSnapshot, to: ReportSnapshot): 
   ],
   sections: describeReportSections({
     changed_sections: REPORT_CONTENT_SECTIONS.filter(
-      (section) => !FINDING_SECTIONS.includes(section) && !same(compared(from, section), compared(to, section)),
+      (section) => !FINDING_SECTIONS.includes(section) && !same(from[section], to[section], NOT_COMPARED[section]),
     ),
     changed_indications: changedIndications(from, to),
   }),
