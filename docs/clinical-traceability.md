@@ -2183,10 +2183,10 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   - **Gate: the members the disease haplotype is read from.** Each child it is read from is held to
     these gates (`pgt_analysis._gated_members`): on the side where it is read from them, and under a
     dominant model on each side where they show a homolog (`pgt_disease_haplotype.sides_read`, the owner's
-    decision of 2026-12-23). Under X-linked recessive so is an affected daughter whose X from the mother
-    shows that the mother's other X is clear. Where
-    one fails any, no disease haplotype is resolved and no embryo is called at that indication: the
-    record names the member and why.
+    decision of 2026-12-23). Under X-linked recessive so is one whose X from the mother shows that the
+    mother's other X is clear: a child who is not a carrier and has it, or one affected or a carrier who has the
+    disease haplotype instead. Where one fails any, no disease haplotype is resolved and no embryo is called at
+    that indication: the record names the member and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of
     `services/pgt_embryo_qc.py` (at least 50 informative sites, a Mendelian error rate of at most
     2 %, at least 6 markers on each flank of the ROI on each parental side the call reads) carries
