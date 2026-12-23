@@ -330,14 +330,19 @@ indication's disease haplotype(s). The calls appear in the **Embryo results** ta
 page: a row per embryo, a column per indication (its label and the model applied) with the embryo's
 call there as a badge, and **Combined**, the embryo's calls read together (see [The combined
 call](#the-combined-call)). The server works out each indication's calls from the stored haplotype
-blocks over its ROI and 1 Mb on each side, with that indication's model and statuses. The tracks' risk
-lane and risk state follow the same rules at each indication's ROI, with that indication's statuses; a
+blocks over its ROI and 1 Mb on each side, with that indication's model and statuses. The haplotype
+tracks show the same answer: the disease haplotype(s) the server found at each indication's ROI, and each
+member's state there, an embryo's call or what the disease haplotype says of a parent or another relative. A
 track's border shows the worst of a member's states, as **Combined** reads an embryo's calls, and its
 name gives the state at each indication. An indication called nowhere (no ROI, or no model the
 haplotypes trace) counts as uninformative on the border, as in **Combined**. While the PGT analysis
-loads, or if it could not be read, the tracks show no risk state, nor for an embryo the analysis leaves
+loads, if it could not be read, or if it read other haplotype blocks than the tracks draw, the tracks show
+no risk state and say why, nor for an embryo the analysis leaves
 uninformative because its QC at the ROI was not counted: they never show a call the family page does
-not give. **Sign out report**
+not give. After a change to the family, the server reads a relative of unknown degree again in the
+background: until it has, the family page says that the calls may still change and asks for them again by
+itself, and the tracks show no risk state; a track drawn in the meantime asks you to reload the page.
+**Sign out report**
 freezes the same calls into the signed version, each with:
 
 - the haplotypes it carries at the ROI;

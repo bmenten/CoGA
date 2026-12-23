@@ -6,6 +6,8 @@ import GenomeOverviewPage from '../GenomeOverviewPage';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { indicationsAt } from '../../../test/familyIndication';
+import { pgtAnalysis, pgtMember } from '../../../test/pgtAnalysis';
+import type { PgtAnalysisOut } from '../../../lib/apiSchema.generated';
 import type { ApiFamilyIndication } from '../../../lib/apiTypes';
 
 const sidebarSpy = vi.fn();
@@ -103,7 +105,7 @@ const failure = () => Promise.reject(Object.assign(new Error('HTTP 500'), { resp
 
 /**
  * Serves family F1 (project p1) with `members`, GRCh38's chromosome lengths (1–22, X and Y,
- * 1 kb each, unless a test gives others) and the tracks each sample has. A test replaces the
+ * 1 kb each, unless a test gives others), the tracks each sample has and its PGT analysis. A test replaces the
  * answers of the lengths or the availability to fail them. Any other GET answers an empty object.
  */
 const serve = ({
@@ -111,6 +113,7 @@ const serve = ({
   indications = [],
   chromosomes = NUCLEAR.map((chr) => ({ chr, size: 1000 })),
   samples = {},
+  analysis = pgtAnalysis([]),
   lengthsReply = () => Promise.resolve({ data: chromosomes }),
   availabilityReply = () => Promise.resolve({ data: { samples } }),
 }: {
@@ -118,6 +121,7 @@ const serve = ({
   indications?: ApiFamilyIndication[];
   chromosomes?: Array<{ chr: string; size: number }>;
   samples?: Record<string, ReturnType<typeof tracks>>;
+  analysis?: PgtAnalysisOut;
   lengthsReply?: () => Promise<unknown>;
   availabilityReply?: () => Promise<unknown>;
 }) => {
@@ -125,6 +129,7 @@ const serve = ({
     if (url === '/families/F1') {
       return Promise.resolve({ data: { family_id: 'F1', members, projects: ['p1'], indications } });
     }
+    if (url === '/families/F1/pgt-analysis') return Promise.resolve({ data: analysis });
     if (url === '/chromosomes/GRCh38') return lengthsReply();
     if (url.startsWith('/families/F1/track-availability?')) return availabilityReply();
     return Promise.resolve({ data: {} });
@@ -151,21 +156,21 @@ const availabilityRequest = () =>
 const lastWorkspaceProps = () => workspaceSpy.mock.calls.at(-1)?.[0];
 
 describe('GenomeOverviewPage', () => {
-  it('keeps proband-first member order, respects sample and chromosome query state, and forwards ROI', async () => {
+  it('keeps proband-first member order, respects sample and chromosome query state, and forwards ROI and its risk', async () => {
     serve({
       members: [
         { sample_id: 'SIB', role: 'sibling', affected: false, sex: 'female' },
         PROBAND,
         { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
       ],
-      indications: indicationsAt({
-        query: 'GENE-X',
-        label: 'GENE-X',
-        source: 'gene',
-        assembly_id: 'asm1',
-        chr: 'X',
-        start: 250,
-        end: 400,
+      indications: indicationsAt(
+        { query: 'GENE-X', label: 'GENE-X', source: 'gene', assembly_id: 'asm1', chr: 'X', start: 250, end: 400 },
+        'XLR',
+      ),
+      analysis: pgtAnalysis([], {
+        region_of_interest: { query: 'GENE-X', label: 'GENE-X', source: 'gene', chrom: 'X', start: 250, end: 400 },
+        inheritance_model: 'XLR',
+        members: [pgtMember({ sample: 'PROBAND', risk_state: 'affected_or_at_risk' })],
       }),
       samples: { PROBAND: EVERY_TRACK, SIB: tracks('coverage'), DAD: tracks() },
     });
@@ -184,6 +189,9 @@ describe('GenomeOverviewPage', () => {
     expect(availabilityCall).toContain('sample_filter=PROBAND%3Ahom');
 
     expect(lastWorkspaceProps().visibleMembers.map((member: MemberProp) => member.sample_id)).toEqual(['SIB']);
+    await waitFor(() =>
+      expect(lastWorkspaceProps().indications[0].reading.states).toEqual(new Map([['PROBAND', 'affected_or_at_risk']])),
+    );
     expect(lastWorkspaceProps().backDest).toBe(
       '/families/F1/structural-variants?type=DEL&sample_filter=PROBAND%3Ahom&project_id=p1',
     );

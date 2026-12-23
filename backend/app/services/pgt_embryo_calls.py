@@ -3,14 +3,9 @@
 Pure rules, no I/O: each member's call against the disease haplotype the family's affected and
 carrier members tell at the ROI, and, for an embryo, what the call rests on. The
 family page shows the embryo calls this module makes (``pgt_analysis``, served at
-``GET /families/{family_id}/pgt-analysis``), and a sign-out freezes the same into the signed
-record (``signed_record_sections``): one implementation, from the stored haplotype blocks.
-
-The haplotype tracks still draw the risk line and a member's risk state in the browser
-(``frontend/src/lib/haplotypeRisk.ts``). Both implementations answer the cases of
-``frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json`` alike: the parity tests of
-each side (``test_pgt_embryo_calls.py``, ``diseaseHaplotype.test.ts``) read that file, so a
-change to one side that the other does not follow fails.
+``GET /families/{family_id}/pgt-analysis``), the haplotype tracks show them and the other
+members' states from the same answer, and a sign-out freezes it into the signed record
+(``signed_record_sections``): one implementation, from the stored haplotype blocks.
 
 The rules (the in-app reference ``/docs/reference/haplotype-segregation``), given the disease
 haplotype and the undecided sides (``pgt_disease_haplotype``). Without a disease haplotype on any

@@ -1,12 +1,10 @@
 """The PGT embryo call at the region of interest, as the backend makes it (REQ-PGT-005).
 
-The rules are those the haplotype tracks apply in the browser (``diseaseHaplotype.ts``,
-``haplotypeRisk.ts``): both answer every case of
-``frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json`` alike, which
-``diseaseHaplotype.test.ts`` runs too. The embryo calls themselves are made here only:
-the family page shows them and a sign-out freezes them. These tests also pin what the calls
-rest on: the recombinations near the ROI, the parents' phase corrections near it, and the
-embryos a family lists.
+The rules answer every case of ``fixtures/pgt_embryo_call_cases.json``: which homologs carry the disease
+and each member's call against them, for every model, and each indication of a family with several from
+its own statuses. The family page and the haplotype tracks show these calls, and a sign-out freezes them.
+These tests also pin what the calls rest on: the recombinations near the ROI, the parents' phase
+corrections near it, and the embryos a family lists.
 """
 
 from __future__ import annotations
@@ -23,15 +21,7 @@ from backend.app.services import pgt_embryo_calls as calls
 from backend.app.services.pgt_analysis import _with_indication_statuses
 from backend.app.services.pgt_haplotype_blocks import Homolog, Origin, Region, Signature, segment_map
 
-CASES_FILE = (
-    Path(__file__).resolve().parents[2]
-    / "frontend"
-    / "src"
-    / "lib"
-    / "__tests__"
-    / "fixtures"
-    / "pgtEmbryoCallCases.json"
-)
+CASES_FILE = Path(__file__).parent / "fixtures" / "pgt_embryo_call_cases.json"
 
 
 def _placed(members: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -84,10 +74,10 @@ def _stated(expected: dict[str, Any]) -> dict[str, Any]:
     return {"undecided_sides": [], **expected}
 
 
-# --- Parity with the browser's rules -------------------------------------------------
+# --- The cases -----------------------------------------------------------------------
 
 
-def test_the_parity_cases_cover_every_model_and_every_call() -> None:
+def test_the_cases_cover_every_model_and_every_call() -> None:
     assert len(CASES) >= 20
     modes = {case["model"]["mode"] for case in CASES}
     assert modes == {"dominant", "recessive", "x_linked_dominant", "x_linked_recessive", "unknown"}
@@ -127,7 +117,7 @@ def _assert_answers(samples: list[dict[str, Any]], members: list[dict[str, Any]]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
-def test_the_backend_answers_each_parity_case_as_the_browser_does(case: dict[str, Any]) -> None:
+def test_each_case_gives_its_disease_haplotypes_and_calls(case: dict[str, Any]) -> None:
     _assert_answers(case["samples"], disease.rule_members(case["members"], case.get("clear_donor")), case)
 
 
@@ -153,7 +143,7 @@ INDICATIONS = [(case, indication) for case in INDICATION_CASES for indication in
     INDICATIONS,
     ids=[f"{case['name']}: indication {indication['position']}" for case, indication in INDICATIONS],
 )
-def test_each_indication_is_answered_from_its_own_statuses_as_the_browser_does(
+def test_each_indication_is_answered_from_its_own_statuses(
     case: dict[str, Any], indication: dict[str, Any]
 ) -> None:
     _assert_answers(case["samples"], _indication_members(case, indication), indication)

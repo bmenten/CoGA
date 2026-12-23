@@ -2,7 +2,7 @@
 parents each one carries, and where a block leaves that open (REQ-PGT-005).
 
 The reading ``pgt_disease_haplotype`` (which homologs carry the disease) and ``pgt_embryo_calls`` (each
-embryo's call) share. The browser's twin is ``frontend/src/lib/haplotypeBlocks.ts``.
+embryo's call) share.
 """
 
 from __future__ import annotations

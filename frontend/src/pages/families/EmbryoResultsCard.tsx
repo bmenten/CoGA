@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import InfoTip from '../../components/InfoTip';
 import QueryFailure from '../../components/QueryFailure';
-import { describePhaseCorrection, phaseCorrectionsFromMetadata } from '../../lib/haplotypePhaseCorrections';
+import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import {
   BLOCKS_OUTDATED_WARNING,
   DONOR_SON_WARNING,
+  RELATIVES_UNREAD_WARNING,
   combinedCallBasis,
   diseaseHaplotypeWithheldWarning,
   donorNotReadNote,
@@ -19,7 +20,7 @@ import {
   sexUnknownWarning,
   type EmbryoClassification,
 } from '../../lib/embryoSegregation';
-import { useEmbryoSegregation } from '../../lib/useEmbryoSegregation';
+import { usePgtAnalysis } from '../../lib/usePgtAnalysis';
 import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import { describeDiseaseHaplotypes, describePipelineReading } from './signedPgtWording';
@@ -166,16 +167,7 @@ const CombinedCall: React.FC<{ combined: PgtCombinedCallOut; indications: PgtInd
  * family with embryos.
  */
 const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) => {
-  const phaseCorrections = useMemo(
-    () => phaseCorrectionsFromMetadata(family.metadata),
-    [family.metadata],
-  );
-  const { analysis, isLoading, isError, retry } = useEmbryoSegregation({
-    familyId: family.family_id,
-    indications: family.indications,
-    members: family.members,
-    phaseCorrections,
-  });
+  const { analysis, isLoading, isError, refetch } = usePgtAnalysis(family);
   // Each indication's calls, by its position and the embryo's sample id.
   const calls = useMemo(() => {
     const byIndication = new Map<number, Map<string, EmbryoClassification>>();
@@ -203,7 +195,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
       {isError ? (
         <QueryFailure
           what="the embryo calls"
-          onRetry={retry}
+          onRetry={() => void refetch()}
           consequence="The embryos' calls, and any recombination or uninformative warning, are not shown."
         />
       ) : null}
@@ -212,6 +204,11 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
       {analysis?.inputs.blocks_outdated ? (
         <p className="status-note status-note--warning" role="note">
           ⚠ {BLOCKS_OUTDATED_WARNING}
+        </p>
+      ) : null}
+      {analysis?.relatives_unread ? (
+        <p className="status-note status-note--warning" role="note">
+          ⚠ {RELATIVES_UNREAD_WARNING}
         </p>
       ) : null}
       {/* A member an indication's disease haplotype is read from fails a QC gate at its ROI: no

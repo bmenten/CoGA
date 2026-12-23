@@ -535,6 +535,7 @@ _PGT = {
                     "clinical_status": None,
                     "carrier_status": None,
                     "carrier_type": None,
+                    "risk_state": None,
                 }
             ],
             "disease_haplotype_resolved": True,

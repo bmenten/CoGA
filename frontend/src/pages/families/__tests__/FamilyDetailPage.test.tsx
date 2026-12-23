@@ -1241,6 +1241,20 @@ describe('FamilyDetailPage', () => {
     }
   });
 
+  it('says that the calls may still change while a relative of unknown degree is not read yet', async () => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [{ sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' }];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([{ sample: 'E1', call: 'unaffected_non_carrier' }], {}, { relatives_unread: true }),
+    );
+    try {
+      expect(await screen.findByText(/a relative of unknown degree is not read again yet/)).toHaveClass('status-note--warning');
+      expect(await within(await callAt('E1')).findByText('Unaffected')).toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
   // No data at the ROI is not an unaffected embryo: an embryo whose haplotype has no block over
   // the ROI reads uninformative, never "Unaffected".
   it('reads an embryo the backend calls uninformative for missing data as such, not unaffected', async () => {

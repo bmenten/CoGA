@@ -25,13 +25,13 @@ describe('SmallVariantLegend', () => {
 
 describe('HaplotypeLegend', () => {
   it('shows a risk lane bracketed by edges, dashed for a recessive carrier and solid for an affected one', () => {
-    const { container, rerender } = render(<HaplotypeLegend inheritanceModels={['recessive']} />);
+    const { container, rerender } = render(<HaplotypeLegend inheritanceModels={['AR']} />);
     const carrier = Array.from(container.querySelectorAll<HTMLElement>('.haplotype-legend-swatch')).at(-1);
     expect(carrier?.parentElement).toHaveTextContent('Carrier');
     expect(carrier?.style.borderTopStyle).toBe('dashed');
     expect(carrier?.style.borderBottomStyle).toBe('dashed');
 
-    rerender(<HaplotypeLegend inheritanceModels={['dominant']} />);
+    rerender(<HaplotypeLegend inheritanceModels={['AD']} />);
     const affected = Array.from(container.querySelectorAll<HTMLElement>('.haplotype-legend-swatch')).at(-1);
     expect(affected?.parentElement).toHaveTextContent('Affected');
     expect(affected?.style.borderTopStyle).toBe('solid');

@@ -2014,6 +2014,24 @@
           ],
           "default": null,
           "title": "Carrier Type"
+        },
+        "risk_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "affected_or_at_risk",
+                "carrier",
+                "unaffected_non_carrier",
+                "uninformative"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk State"
         }
       },
       "required": [

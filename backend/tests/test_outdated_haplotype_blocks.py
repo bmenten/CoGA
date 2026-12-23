@@ -261,9 +261,8 @@ def test_no_embryo_is_called_from_outdated_blocks(monkeypatch: pytest.MonkeyPatc
 
     async def haplotypes(session: Any, *, context: Any, chr: str, start: Any = None, end: Any = None) -> HaplotypeResponse:
         return HaplotypeResponse.model_validate(
-            {"chr": "7", "start": start, "end": end, "samples": [
-                {"sample": name, "parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [block]} for name in _CALLSET
-            ]}
+            {"chr": "7", "start": start, "end": end,
+             "samples": [{"sample": name, "has_blocks": True, "segments": [block]} for name in _CALLSET]}
         )
 
     async def no_markers(*args: Any, **kwargs: Any) -> Any:
@@ -294,6 +293,8 @@ def test_no_embryo_is_called_from_outdated_blocks(monkeypatch: pytest.MonkeyPatc
         ("E2", "uninformative", None),
     ]
     assert at.disease_haplotype_resolved is False and at.disease_haplotypes == []
+    # Nor is any other member read against them.
+    assert {member.risk_state for member in at.members} == {None}
     # The blocks read are still named, as what the record could not use.
     assert at.blocks_read == 4 and at.blocks_digest is not None
     assert [combined.call for combined in out.combined] == ["uninformative", "uninformative"]
@@ -340,7 +341,11 @@ def _no_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
     async def same(context: Any, *, segments_by_uuid: Any, **kwargs: Any) -> Any:
         return segments_by_uuid
 
+    async def no_digest(*args: Any, **kwargs: Any) -> str:
+        return "0:0"
+
     monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", rows)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", no_digest)
     monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage", same)
     monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage_genomewide", same)
 

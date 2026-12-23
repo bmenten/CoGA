@@ -139,10 +139,12 @@ def test_the_signer_confirms_the_indications_listed_with_their_regions_models_an
     assert detail["gate"] == INDICATIONS_CONFIRMATION_GATE
     assert detail["concerns_changed"] is False
     assert [item["position"] for item in detail["indications"]] == [1, 2]
+    expected = analysis.indications[1].model_dump(mode="json")
+    for member in expected["members"]:
+        del member["risk_state"]
     assert detail["indications"][1] == {
-        key: value
-        for key, value in analysis.indications[1].model_dump(mode="json").items()
-        if key in {"position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members"}
+        key: expected[key]
+        for key in ("position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members")
     }
 
     assert confirm_pgt_indications(analysis, detail["concerns_fingerprint"]) == detail["concerns_fingerprint"]
@@ -179,4 +181,7 @@ def test_the_embryo_calls_are_no_part_of_what_the_signer_confirms() -> None:
     first = _indication(1, "Disorder A")
     shown = _refusal(_analysis(first))["concerns_fingerprint"]
     called = {**copy.deepcopy(first), "disease_haplotype_resolved": True}
+    # Nor is what the analysis reads of a parent, which changes with her haplotypes, not with the request.
+    called["members"][0]["risk_state"] = "affected_or_at_risk"
     assert confirm_pgt_indications(_analysis(called), shown) == shown
+    assert "risk_state" not in _refusal(_analysis(called))["indications"][0]["members"][0]

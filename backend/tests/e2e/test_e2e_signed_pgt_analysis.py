@@ -10,6 +10,8 @@ chr1, the inheritance model AD and an ROI on chr1), through the API, this:
   the other unaffected, each with the homologs it carries at the ROI and the phasing QC the
   ROI marker review counts over the window the call reads (the ROI and 1 Mb on each side), and
   the haplotype file the calls were read from;
+* reads what the haplotype tracks show: each relative's state in the same answer, and blocks of the version
+  the analysis read;
 * reads each embryo's QC verdict against the thresholds (``pgt_embryo_qc``): twenty informative
   sites, and three markers on the father's side left of the ROI and four right of it, below the
   provisional thresholds, so a warning beside a call that stands; and the thresholds in force
@@ -38,7 +40,7 @@ import yaml
 
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests.e2e._harness import capture, ensure_postgres_schema, write_file
-from backend.tests.e2e._pgt_package import SIGN_OUT_BODY, write_pgt_package
+from backend.tests.e2e._pgt_package import SIGN_OUT_BODY, as_signed, write_pgt_package
 
 pytestmark = pytest.mark.integration
 
@@ -110,6 +112,7 @@ async def _collect(root: Path, family_id: str) -> dict:
         family = f"/api/families/{family_id}"
         r["family"] = capture(await ac.get(family))
         r["analysis"] = capture(await ac.get(f"{family}/pgt-analysis"))
+        r["haplotypes"] = capture(await ac.get(f"{family}/haplotypes", params={"chr": "1"}))
         r["qc"] = capture(await ac.get(f"{family}/qc/sample-integrity"))
         r["preview"] = capture(await ac.get(f"{family}/report/sign-out-preview"))
         submitted = await ac.post(f"{family}/report/submission", json={})
@@ -247,12 +250,25 @@ def test_the_family_page_reads_each_embryo_call_from_the_stored_blocks(pgt) -> N
     assert at["blocks_read"] > 0 and len(at["blocks_digest"]) == 64
 
 
+def test_the_haplotype_tracks_have_each_relatives_state_and_the_blocks_the_analysis_read(pgt) -> None:
+    names, analysis = pgt["names"], _ok(pgt, "analysis")
+    # An embryo's state is its call; the mother has no homolog of the father's.
+    assert {member["sample"]: member["risk_state"] for member in _at(analysis)["members"]} == {
+        names["FATHER"]: "affected_or_at_risk",
+        names["INDEX"]: "affected_or_at_risk",
+        names["MOTHER"]: "uninformative",
+        names["E_RISK"]: None,
+        names["E_CLEAR"]: None,
+    }
+    assert analysis["blocks_version"] and _ok(pgt, "haplotypes")["blocks_version"] == analysis["blocks_version"]
+
+
 def test_the_signed_record_holds_the_calls_the_family_page_shows(pgt) -> None:
     detail = _ok(pgt, "detail")
     assert detail["verified"] is True
-    assert detail["snapshot"]["pgt_analysis"] == _ok(pgt, "analysis")
+    assert detail["snapshot"]["pgt_analysis"] == as_signed(_ok(pgt, "analysis"))
     # The record read back is the one the family page still shows, and the check agrees.
-    assert _ok(pgt, "analysis_after") == detail["snapshot"]["pgt_analysis"]
+    assert _ok(pgt, "analysis_after") == _ok(pgt, "analysis")
     assert [gap for gap in detail["not_captured"] if gap["section"] == "pgt_analysis"] == []
     assert _ok(pgt, "chain")["verified"] is True
     check = _ok(pgt, "check")
@@ -306,8 +322,10 @@ def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_rec
     assert refusal["gate"] == "pgt_indications_confirmation"
     [listed] = refusal["indications"]
     at = _at(_ok(pgt, "analysis"))
-    confirmed = ("position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members")
-    assert listed == {key: at[key] for key in confirmed}
+    confirmed = ("position", "label", "region_of_interest", "inheritance_model", "clear_donor")
+    # The members with their statuses, not the state the analysis read of them.
+    members = [{key: value for key, value in member.items() if key != "risk_state"} for member in at["members"]]
+    assert listed == {**{key: at[key] for key in confirmed}, "members": members}
     assert len(refusal["concerns_fingerprint"]) == 64 and refusal["concerns_changed"] is False
     signed = _ok(pgt, "detail")["snapshot"]
     # The indications are confirmed; what the analysis concludes is not asked of a PGT (REQ-TRACE-031).

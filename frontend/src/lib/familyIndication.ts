@@ -5,12 +5,19 @@ import type {
   FamilyIndicationUpdate,
 } from './apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from './apiTypes';
-import type { ClearDonor } from './diseaseHaplotype';
 
 export type InheritanceModel = NonNullable<FamilyIndicationOut['inheritance_model']>;
 export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdate, 'sample_id'>>;
 
 export const INHERITANCE_MODELS: readonly InheritanceModel[] = ['AD', 'AR', 'XLD', 'XLR', 'mitochondrial'];
+
+/** Whether the haplotypes trace a disorder of this model: without one the PGT analysis looks for no disease
+ * haplotype and calls no embryo (`indication_lacks` in pgt_analysis.py), and none is assumed. */
+export const tracedByHaplotypes = (model: InheritanceModel | null): boolean => model !== null && model !== 'mitochondrial';
+
+/** The embryos' donor an X-linked recessive indication states to be without its disease: an egg donor
+ * who is not a carrier, or a sperm donor who is unaffected. */
+export type ClearDonor = NonNullable<FamilyIndicationOut['clear_donor']>;
 
 /** What an indication states of the embryos' donor, who is no member: that she or he is without its
  * disease. An X-linked recessive one only (`takes_clear_donor` in family_indications.py). */

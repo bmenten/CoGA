@@ -17,9 +17,8 @@ vi.mock('../../lib/haplotypeCanvas', async (importOriginal) => ({
 
 import HaplotypePhasedTrack from '../visualizations/HaplotypePhasedTrack';
 import { NUCLEOTIDE_FALLBACK_COLOR } from '../../lib/phasedMarkers';
-import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
-import { placeOf } from '../../test/placedMember';
-import { trackIndication } from '../../test/trackIndication';
+import { OTHER_BLOCKS_WARNING, type TrackIndication } from '../../lib/haplotypeIndicationRisk';
+import { indicationReading, trackIndication } from '../../test/trackIndication';
 
 const members = [
   { sample_id: 'FATHER', role: 'father' },
@@ -51,7 +50,7 @@ const motherMarkers = [
 
 type Site = { pos: number; ref: string; alt: string; gts: string[] };
 
-const mockData = (opts: { segments?: typeof segments; truncated?: boolean; sites?: Site[] }) => {
+const mockData = (opts: { segments?: typeof segments; truncated?: boolean; sites?: Site[]; outdated?: boolean }) => {
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) => {
     if (queryKey[3] === 'phased-markers') {
       // A truncated fetch returns no markers/sites (the server suppresses the
@@ -96,7 +95,7 @@ const mockData = (opts: { segments?: typeof segments; truncated?: boolean; sites
         segments: opts.segments ?? [],
       }));
       return {
-        data: { chr: '1', start: 0, end: 1000, samples },
+        data: { chr: '1', start: 0, end: 1000, blocks_outdated: opts.outdated ?? false, blocks_version: 'v1', samples },
         isLoading: false,
       };
     }
@@ -258,7 +257,7 @@ test('a failed marker request is flagged while the blocks stay drawn', () => {
     queryKey[3] === 'phased-markers'
       ? { data: undefined, isLoading: false, isError: true }
       : {
-          data: { samples: members.map((m) => ({ sample: m.sample_id, segments })) },
+          data: { blocks_version: 'v1', samples: members.map((m) => ({ sample: m.sample_id, segments })) },
           isLoading: false,
           isError: false,
         },
@@ -271,34 +270,15 @@ test('a failed marker request is flagged while the blocks stay drawn', () => {
 
 // The canvas is a named image — whose haplotypes, where, and the risk state its
 // border shows.
-// An affected father and child at an ROI on chr1, under the indication's ``inheritanceModel``,
-// and any other indications of the family.
-const TRIO = [
-  { sample_id: 'FATHER', role: 'father', affected: true },
-  { sample_id: 'MOTHER', role: 'mother', affected: false },
-  { sample_id: 'CHILD', role: 'proband', affected: true },
-];
-const renderTrioAtRoi = (inheritanceModel: string | null, others: TrackIndication[] = [], trio = TRIO) => {
-  useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[3] === 'haplotypes'
-      ? {
-          data: {
-            chr: '1',
-            start: 0,
-            end: 1000,
-            samples: [
-              { sample: 'FATHER', ...placeOf('paternal') },
-              { sample: 'MOTHER', ...placeOf('maternal') },
-              { sample: 'CHILD', ...placeOf() },
-            ].map((member) => ({
-              ...member,
-              segments: [{ start: 0, end: 1000, hap1: '0', hap2: '1', ps: 1 }],
-            })),
-          },
-          isLoading: false,
-        }
-      : { data: undefined, isLoading: false },
-  );
+// The PGT analysis found a dominant disease haplotype, the father's first homolog, and the child at risk.
+const AT_RISK = indicationReading({
+  diseaseHaplotypes: [{ origin: 'paternal', homolog: '0', kind: 'dominant' }],
+  states: new Map([['CHILD', 'affected_or_at_risk']]),
+});
+/** The child's track, whose blocks have his father's first homolog and his mother's second, at an ROI on
+ * chr1 with the indication's `overrides`, and any `others` of the family. */
+const renderAtRoi = (overrides: Partial<TrackIndication> = {}, others: TrackIndication[] = [], outdated = false) => {
+  mockData({ segments: [{ start: 0, end: 1000, hap1: '0', hap2: '1', ps: 1 }], outdated });
   return render(
     <HaplotypePhasedTrack
       familyId="F1"
@@ -310,19 +290,15 @@ const renderTrioAtRoi = (inheritanceModel: string | null, others: TrackIndicatio
       height={36}
       role="proband"
       sex="male"
-      indications={[
-        trackIndication({ inheritanceModel, region: { chr: '1', start: 400, end: 600 }, members: trio }),
-        ...others,
-      ]}
-      familyMembers={trio}
+      indications={[trackIndication({ region: { chr: '1', start: 400, end: 600 }, reading: AT_RISK, ...overrides }), ...others]}
+      familyMembers={members}
     />,
   );
 };
 
 test('is named with whose haplotypes, where, and the risk state at the ROI', () => {
-  const { getByRole } = renderTrioAtRoi('AD');
+  const { getByRole } = renderAtRoi();
 
-  // The affected father and child share only his first homolog, which the child carries.
   expect(
     getByRole('img', {
       name: 'Haplotypes of CHILD on chr1:0–1,000; risk state at Disorder A (chr1:400–600): affected / at risk',
@@ -338,27 +314,24 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
   expect(options).toEqual({ pattern: 'solid' });
 });
 
-// An affected parent has a recessive disease on both homologs: the samples name the parents.
-test('reads the statuses of the parents the haplotypes name', () => {
-  const affectedParents = TRIO.map((member) => ({ ...member, affected: member.sample_id !== 'CHILD' }));
-  const { getByRole } = renderTrioAtRoi('AR', [], affectedParents);
+// The analysis's answer is of the blocks it read: on those of another import a homolog may bear another label.
+test('shows no risk state on blocks of another import than the PGT analysis read, and says why', () => {
+  const { getByRole } = renderAtRoi({ reading: { ...AT_RISK, blocksVersion: 'v0' } });
   expect(
-    getByRole('img', { name: /; risk state at Disorder A \(chr1:400–600\): affected \/ at risk$/ }),
+    getByRole('img', {
+      name: `Haplotypes of CHILD on chr1:0–1,000; risk state at Disorder A (chr1:400–600): uninformative; ${OTHER_BLOCKS_WARNING}`,
+    }),
   ).toBeInTheDocument();
+  expect(riskLaneMock).not.toHaveBeenCalled();
 });
 
-// Each of the family's indications whose ROI is on the chromosome is read there, with its own
-// members' statuses; one on another chromosome is not.
-test("reads each indication on its chromosome with its members' statuses, and shows the worst", () => {
-  const { container, getByRole } = renderTrioAtRoi('AD', [
-    trackIndication({
-      position: 2,
-      label: 'Disorder B',
-      region: { chr: '1', start: 700, end: 800 },
-      // Nobody is affected by this disorder: no risk haplotype is found at its ROI.
-      members: TRIO.map((member) => ({ ...member, affected: false })),
-    }),
-    trackIndication({ position: 3, label: 'Disorder C', region: { chr: '2', start: 400, end: 600 }, members: TRIO }),
+// Each of the family's indications whose ROI is on the chromosome shows its own answer there; one on
+// another chromosome shows none.
+test('shows each indication on its chromosome, and the worst on the border', () => {
+  const { container, getByRole } = renderAtRoi({}, [
+    // No disease haplotype is found for this disorder.
+    trackIndication({ position: 2, label: 'Disorder B', region: { chr: '1', start: 700, end: 800 } }),
+    trackIndication({ position: 3, label: 'Disorder C', region: { chr: '2', start: 400, end: 600 }, reading: AT_RISK }),
   ]);
 
   expect(
@@ -373,10 +346,10 @@ test("reads each indication on its chromosome with its members' statuses, and sh
   expect(riskLaneMock).toHaveBeenCalledTimes(1);
 });
 
-test.each([null, 'mitochondrial'])(
-  'without a model the haplotypes trace (%s) reads no risk at the ROI: none is assumed',
+test.each([null, 'mitochondrial'] as const)(
+  'without a model the haplotypes trace (%s) shows no risk at the ROI: none is assumed',
   (inheritanceModel) => {
-    const { getByRole } = renderTrioAtRoi(inheritanceModel);
+    const { getByRole } = renderAtRoi({ inheritanceModel });
 
     expect(getByRole('img', { name: 'Haplotypes of CHILD on chr1:0–1,000; risk state: not assessed' })).toBeInTheDocument();
     expect(riskTintMock).not.toHaveBeenCalled();
@@ -415,7 +388,7 @@ test('the name says when the phased-marker overlay failed to load', () => {
     queryKey[3] === 'phased-markers'
       ? { data: undefined, isLoading: false, isError: true }
       : {
-          data: { samples: members.map((m) => ({ sample: m.sample_id, segments })) },
+          data: { blocks_version: 'v1', samples: members.map((m) => ({ sample: m.sample_id, segments })) },
           isLoading: false,
           isError: false,
         },
@@ -461,42 +434,9 @@ test("marks where a parent's phase was corrected, and says what it means on hove
   expect(document.body.querySelector('.viz-tooltip')).toBeNull();
 });
 
-// Blocks built for another pedigree or other sexes resolve no disease haplotype, as
-// the family page calls no embryo from them.
-test('reads no risk state from outdated blocks, and says why', () => {
-  const trio = TRIO;
-  useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[3] === 'haplotypes'
-      ? {
-          data: {
-            chr: '1',
-            start: 0,
-            end: 1000,
-            blocks_outdated: true,
-            samples: ['FATHER', 'CHILD'].map((sample) => ({
-              sample,
-              segments: [{ start: 0, end: 1000, hap1: '0', hap2: '1', ps: 1 }],
-            })),
-          },
-          isLoading: false,
-        }
-      : { data: undefined, isLoading: false },
-  );
-  const { container, getByRole } = render(
-    <HaplotypePhasedTrack
-      familyId="F1"
-      sampleId="CHILD"
-      chrom="1"
-      regionStart={0}
-      regionEnd={1000}
-      width={500}
-      height={36}
-      role="proband"
-      sex="male"
-      indications={[trackIndication({ region: { chr: '1', start: 400, end: 600 }, members: trio })]}
-      familyMembers={trio}
-    />,
-  );
+// Blocks built for another pedigree or other sexes: the family page calls no embryo from them.
+test('shows no risk state on outdated blocks, and says why', () => {
+  const { container, getByRole } = renderAtRoi({ reading: AT_RISK }, [], true);
 
   const warning =
     "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.";
@@ -545,7 +485,7 @@ describe('the marker tooltip at an X-linked locus', () => {
         };
       }
       if (queryKey[3] === 'haplotypes') {
-        return { data: { chr: 'X', start: 0, end: 1000, samples: [] }, isLoading: false };
+        return { data: { chr: 'X', start: 0, end: 1000, blocks_version: 'v1', samples: [] }, isLoading: false };
       }
       return { data: undefined, isLoading: false };
     });

@@ -1,7 +1,10 @@
 """Unit tests for the upload-time genome-overview lineage precompute in
 ``bed_service``: the pedigree fingerprint, the origin-packed interval rows, the
-hash-guarded read that serves the precompute (and never serves it stale), and the family's
+hash-guarded read that serves the precompute (and never serves it stale), the state of the blocks
+that the haplotype views and the PGT analysis name (``haplotype_blocks_state``), and the family's
 write locks the precompute tries for before it reads the stored blocks."""
+
+from dataclasses import replace
 
 import pytest
 
@@ -197,6 +200,64 @@ async def test_fetch_precomputed_parses_origin_when_hash_matches(monkeypatch):
     assert out["u-dad"][0]["hap2_lineage"] == "untransmitted"
     assert out["u-mom"][0]["hap1_lineage"] == "maternal"
     assert out["u-mom"][0]["hap2_lineage"] == "unknown"
+
+
+_AUNT = {
+    "relationship_type": "relative",
+    "sample_id_a": "MOM",
+    "sample_id_b": "AUNT",
+    "role_a": "relative",
+    "role_b": "relative",
+}
+
+
+def _stored(monkeypatch, *, blocks: str, lineage: str | None) -> None:
+    """The digest of the stored blocks and the fingerprint of the stored lineage."""
+
+    async def digest(*args, **kwargs):
+        return blocks
+
+    async def lineage_hash(*args, **kwargs):
+        return lineage
+
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", digest)
+    monkeypatch.setattr(haplotype_view_service, "get_interval_track_lineage_hash", lineage_hash)
+
+
+@pytest.mark.asyncio
+async def test_the_blocks_version_changes_with_the_stored_rows_and_with_the_family(monkeypatch):
+    """Two answers name the same blocks only while the rows and what they are read with are the same: a
+    re-import that has deleted the rows, or written them again, is told apart before its commit."""
+    # No relative of unknown degree: nothing waits for the lineage, stored or not.
+    _stored(monkeypatch, blocks="2:7", lineage=None)
+    state = await haplotype_view_service.haplotype_blocks_state(_ctx())
+    assert state == await haplotype_view_service.haplotype_blocks_state(_ctx())
+    assert state.version is not None and state.relatives_unread is False
+    changed = await haplotype_view_service.haplotype_blocks_state(_ctx(relationship_rows=[]))
+    assert changed.version != state.version
+    for blocks in ("0:0", "2:8"):
+        _stored(monkeypatch, blocks=blocks, lineage=None)
+        assert (await haplotype_view_service.haplotype_blocks_state(_ctx())).version != state.version
+
+    assert await haplotype_view_service.haplotype_blocks_state(_ctx(assembly_name=None)) == (None, False)
+
+
+@pytest.mark.asyncio
+async def test_a_relative_of_unknown_degree_is_unread_until_the_lineage_is_of_the_family_as_it_is(monkeypatch):
+    ctx = _ctx(relationship_rows=[*_ctx().relationship_rows, _AUNT])
+    current = bed_service._lineage_hash(ctx, blocks="2:7")
+    _stored(monkeypatch, blocks="2:7", lineage=current)
+    read = await haplotype_view_service.haplotype_blocks_state(ctx)
+    assert read.relatives_unread is False
+
+    # After an edit, until the background precompute has run: she is grey, and coloured afterwards.
+    edited = replace(ctx, affected_sample_names=["KID", "MOM"])
+    before = await haplotype_view_service.haplotype_blocks_state(edited)
+    assert before.relatives_unread is True
+    _stored(monkeypatch, blocks="2:7", lineage=bed_service._lineage_hash(edited, blocks="2:7"))
+    after = await haplotype_view_service.haplotype_blocks_state(edited)
+    assert after.relatives_unread is False
+    assert len({read.version, before.version, after.version}) == 3
 
 
 @pytest.mark.asyncio

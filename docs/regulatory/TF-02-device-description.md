@@ -143,7 +143,8 @@ and 2026-11-21).
   ([clinical-traceability.md](../clinical-traceability.md)).
 - **A PGT family's record** also holds the embryo calls (REQ-PGT-005). The backend makes them
   from the stored haplotype blocks at each of the family's indications, and reads each embryo's
-  calls together, the worst winning; the family page shows the calls it serves. The record
+  calls together, the worst winning; the family page and the haplotype tracks show the calls it
+  serves. The record
   freezes them with each embryo's phasing QC at the ROI and that QC's verdict against
   provisional thresholds.
 - **A monogenic NIPT family's** analysis is signed out from the NIPT report or the report page (of a

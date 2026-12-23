@@ -438,7 +438,11 @@ def test_the_chromosome_view_reads_chrx_by_the_familys_assembly(monkeypatch: pyt
     async def no_sources(session, context):
         return []
 
+    async def digest(*_args, **_kwargs):
+        return f"{len(names)}:11"
+
     monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", stored_rows)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", digest)
     monkeypatch.setattr(haplotype_view_service, "haplotype_source_rows", no_sources)
     patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", genotypes)
 

@@ -24,6 +24,12 @@ SIGN_OUT_BODY = {
 }
 
 
+def as_signed(served: dict) -> dict:
+    """The analysis ``GET /families/{id}/pgt-analysis`` served as a sign-out freezes it: without the state
+    of the haplotype blocks it was read from, which the pages alone read."""
+    return {key: value for key, value in served.items() if key not in ("blocks_version", "relatives_unread")}
+
+
 def _cell(gt: str) -> str:
     # A phased genotype with GLIMPSE2's posteriors and one phase set.
     return f"{gt}:30:15,15:0.5:0.9,0.05,0.05:1"

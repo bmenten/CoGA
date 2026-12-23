@@ -136,7 +136,11 @@ def analysed_indication(
     async def fetch_genotypes(_context, *, start, end, **_kwargs):
         return [(pos, "A", "G", names, gts) for pos, names, gts in genotypes if start <= pos <= end]
 
+    async def blocks_digest(*_args, **_kwargs):
+        return "1:1"
+
     monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", fetch_blocks)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", blocks_digest)
     monkeypatch.setattr(phased_marker_service, "fetch_interval_track_rows", fetch_blocks)
     monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", fetch_genotypes)
     patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch_genotypes)

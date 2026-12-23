@@ -61,10 +61,12 @@ def _incomplete_message(lacking: list[tuple[PgtIndicationOut, tuple[str, ...]]])
 
 
 def _confirmed_item(indication: PgtIndicationOut) -> dict[str, Any]:
-    """An indication as the confirmation lists it: what its calls were made for."""
+    """An indication as the confirmation lists it: what its calls were made for, and nothing the
+    analysis found (``risk_state``), which is no part of the request the signer confirms."""
     return indication.model_dump(
         mode="json",
         include={"position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members"},
+        exclude={"members": {"__all__": {"risk_state"}}},
     )
 
 

@@ -1,120 +1,161 @@
+/**
+ * The risk the haplotype tracks show at the family's indications: the PGT analysis's answer
+ * (`usePgtAnalysis`, backend/app/services/pgt_analysis.py), never a reading of their own. A track marks the
+ * lanes of the disease haplotypes the analysis found and shows the member's state there, in the family
+ * page's words; what the analysis has not said, or said of other blocks, shows as uninformative with the
+ * reason, never as no risk.
+ */
+import type {
+  HaplotypeResponse,
+  PgtDiseaseHaplotypeOut,
+  PgtIndicationOut,
+  ServedPgtAnalysisOut,
+} from './apiSchema.generated';
+import { formatChromosomeLabel } from './chromosomes';
 import {
-  inferDiseaseHaplotypes,
-  ruleMembers,
-  type ClearDonor,
-  type DiseaseHaplotypeKind,
-  type DiseaseHaplotypeModel,
-} from './diseaseHaplotype';
+  RELATIVES_UNREAD_WARNING,
+  diseaseHaplotypeWithheldWarning,
+  embryoClassificationsAt,
+  qcHoldWarnings,
+  segregationStateLabel,
+  type HaplotypeRiskState,
+} from './embryoSegregation';
+import { tracedByHaplotypes, type InheritanceModel } from './familyIndication';
 import {
+  getHaplotypeLaneSignature,
   normalizeHaplotypeChrom,
   type HaplotypeLane,
   type HaplotypeMemberLike,
-  type HaplotypePlace,
-  type HaplotypeRiskRegion,
-  type HaplotypeSampleLike,
   type HaplotypeSegmentLike,
 } from './haplotypeBlocks';
-import {
-  diseaseHaplotypeKindForLane,
-  interpretSampleHaplotypeRisk,
-  riskLocus,
-  type HaplotypeRiskState,
-} from './haplotypeRisk';
-import { segregationStateLabel } from './embryoSegregation';
-import { formatChromosomeLabel } from './chromosomes';
+import type { DiseaseHaplotypeKind } from './haplotypeCanvas';
 
-/**
- * One of the family's indications as the haplotype tracks read it: its disorder's region of
- * interest, inheritance model and members' statuses, as the PGT analysis calls its embryos
- * (backend/app/services/pgt_analysis.py).
- */
+export const ANALYSIS_LOADING_WARNING =
+  'The PGT analysis is being read: no risk state is shown until it is, so that the tracks give no ' +
+  'call the family page does not.';
+export const ANALYSIS_FAILED_WARNING =
+  'The PGT analysis could not be read, so no risk state is shown: the tracks give no call the ' +
+  'family page does not. Reload the page.';
+/** A homolog bears another label in another import: a disease haplotype found in one marks no lane of
+ * the other. */
+export const OTHER_BLOCKS_WARNING =
+  'The haplotype blocks shown are not those the PGT analysis read: the family or its haplotypes changed in ' +
+  'between, so no risk state is shown. Reload the page.';
+
+/** Which haplotype blocks a track draws, as the haplotype response names them (`blocks_version`), and whether
+ * the family's pedigree or sexes have changed since they were built. */
+export type HaplotypeBlocks = Pick<HaplotypeResponse, 'blocks_version' | 'blocks_outdated'>;
+
+/** What the PGT analysis read at an indication, as the tracks show it. */
+export interface IndicationReading {
+  diseaseHaplotypes: readonly PgtDiseaseHaplotypeOut[];
+  /** Each member's state at the indication's region of interest, by sample; an embryo's is its call. */
+  states: ReadonlyMap<string, HaplotypeRiskState | null>;
+  /** The embryos left uncalled for their phasing QC there, with the family page's warnings, by sample. */
+  uncalled: ReadonlyMap<string, string>;
+  /** Why no disease haplotype is shown: a member it is read from fails a QC gate there, or a relative is not
+   * read yet, in the family page's words, or the analysis is not read; null when none holds. */
+  withheld: string | null;
+  /** The version of the blocks the analysis read. */
+  blocksVersion: string | null;
+}
+
+/** The reading of an indication the PGT analysis has not given an answer for, and why. */
+export const unreadIndication = (why: string): IndicationReading => ({
+  diseaseHaplotypes: [],
+  states: new Map(),
+  uncalled: new Map(),
+  withheld: why,
+  blocksVersion: null,
+});
+
+/** The reading of one of the analysis's indications. */
+export const readingOf = (analysis: ServedPgtAnalysisOut, indication: PgtIndicationOut): IndicationReading => ({
+  diseaseHaplotypes: indication.disease_haplotypes,
+  states: new Map([
+    ...indication.members.map(({ sample, risk_state }) => [sample, risk_state] as const),
+    ...indication.embryos.map(({ sample, call }) => [sample, call] as const),
+  ]),
+  uncalled: new Map(
+    [...embryoClassificationsAt(analysis, indication)].flatMap(([sample, embryo]) => {
+      const warnings = qcHoldWarnings(embryo);
+      return warnings.length ? [[sample, warnings.join(' ')] as const] : [];
+    }),
+  ),
+  withheld: analysis.relatives_unread
+    ? RELATIVES_UNREAD_WARNING
+    : diseaseHaplotypeWithheldWarning(analysis, indication),
+  blocksVersion: analysis.blocks_version,
+});
+
+/** A region of a chromosome. */
+export interface HaplotypeRiskRegion {
+  chr: string;
+  start: number;
+  end: number;
+}
+
+/** One of the family's indications as the haplotype tracks show it. */
 export interface TrackIndication {
   position: number;
   label: string;
-  inheritanceModel: string | null;
-  /** The embryos' donor it states to be without its disease. */
-  clearDonor: ClearDonor | null;
+  inheritanceModel: InheritanceModel | null;
   /** Its region of interest on the family's assembly. */
   region: HaplotypeRiskRegion | null;
-  /** The family's members with their statuses for its disorder (`membersForIndication`), each with
-   * the person it is a sample of: the dominant rule needs two people, not two samples. */
-  members: (HaplotypeMemberLike & { person_id: string })[];
-  /** The embryos its calls leave uncalled for their phasing QC at its ROI (`qcHoldWarnings`),
-   * with the family page's warnings, by sample (`useUncalledEmbryos`). */
-  uncalled: ReadonlyMap<string, string>;
-  /** Why the tracks read no disease haplotype at it: a member it is read from fails a QC gate at
-   * its ROI, in the family page's words, or the PGT analysis that says whether one does is not
-   * read (`useUncalledEmbryos`); null when neither holds. */
-  diseaseHaplotypeWithheld: string | null;
+  reading: IndicationReading;
 }
 
-/** What a track reads at one indication whose ROI it draws: the disease haplotypes found there
- * and the member's risk state. */
+/** What a track shows at one indication whose ROI is on a chromosome it draws: the disease haplotypes
+ * there and the member's risk state. */
 export interface IndicationRisk {
   indication: TrackIndication;
   region: HaplotypeRiskRegion;
-  model: DiseaseHaplotypeModel;
+  diseaseHaplotypes: readonly PgtDiseaseHaplotypeOut[];
   state: HaplotypeRiskState;
   uncalledWarning: string | null;
 }
 
+/** Where the PGT analysis reads an indication: at its region of interest, when it has one and a model the
+ * haplotypes trace. Null: it calls no embryo there, and the tracks show no risk. */
+const riskLocus = ({ region, inheritanceModel }: TrackIndication): HaplotypeRiskRegion | null =>
+  tracedByHaplotypes(inheritanceModel) ? region : null;
+
 /**
- * The member's risk at each indication whose ROI lies on a chromosome the track draws, each read
- * at its own ROI under its own model, with its own members' statuses. An indication without an
- * ROI, or without a model the haplotypes trace, is read nowhere (`riskLocus`). A member the
- * indication does not list is unknown for it. The samples name the embryos' parents, whose
- * statuses count for the homologs of their side.
- *
- * The state is uninformative where the blocks are outdated or the disease haplotype is withheld (no
- * disease haplotype is resolved from them: the family page calls no embryo there), and where the
- * indication's calls leave the embryo uncalled for its phasing QC at the ROI (`qcHoldWarnings`).
+ * The member's risk at each indication whose ROI lies on a chromosome the track draws. The state is
+ * uninformative, and no disease haplotype is marked, while the blocks (`blocks`, of each response the
+ * track draws) are not read, where they are outdated or not those the analysis read, and where the
+ * analysis gives no disease haplotype (`IndicationReading.withheld`). A member it does not name is
+ * uninformative too.
  */
 export const readIndicationRisks = ({
   indications,
   chroms,
-  samples,
-  member,
-  blocksOutdated,
+  sampleId,
+  blocks,
 }: {
   indications: readonly TrackIndication[];
   /** The chromosomes the track draws. */
   chroms: readonly string[];
-  samples: (HaplotypeSampleLike & HaplotypePlace)[];
-  /** The track's member: its sample, role and sex. */
-  member: HaplotypeMemberLike;
-  blocksOutdated: boolean;
+  sampleId: string;
+  blocks: readonly HaplotypeBlocks[];
 }): IndicationRisk[] => {
   const drawn = new Set(chroms.map(normalizeHaplotypeChrom));
-  const kinship = new Map<string, HaplotypePlace>(
-    samples.map(({ sample, parent_side, parent_role, parents, mothers_family, open_sides, parents_related }) => [
-      sample,
-      { parent_side, parent_role, parents, mothers_family, open_sides, parents_related },
-    ]),
-  );
+  const current = blocks.length > 0 && !blocks.some(({ blocks_outdated }) => blocks_outdated);
   return indications.flatMap((indication) => {
-    const region = riskLocus(indication.region, indication.inheritanceModel);
+    const region = riskLocus(indication);
     if (!region || !drawn.has(normalizeHaplotypeChrom(region.chr))) return [];
-    const withheld = indication.diseaseHaplotypeWithheld;
-    // A member whose place the response does not name, as one added since it was read, may be what leaves a
-    // side open: no disease haplotype is read without it.
-    const members = indication.members.flatMap((listed) => {
-      const place = kinship.get(listed.sample_id);
-      return place ? [{ ...listed, ...place }] : [];
-    });
-    const unplaced = members.length < indication.members.length;
-    const model = inferDiseaseHaplotypes({
-      samples: blocksOutdated || withheld !== null || unplaced ? [] : samples,
-      members: ruleMembers(members, indication.clearDonor),
-      inheritanceModel: indication.inheritanceModel,
-      region,
-    });
-    const uncalledWarning = withheld ?? indication.uncalled.get(member.sample_id) ?? null;
-    const assessed = members.find((listed) => listed.sample_id === member.sample_id) ?? member;
-    const state =
-      blocksOutdated || uncalledWarning
-        ? 'uninformative'
-        : interpretSampleHaplotypeRisk({ model, samples, member: assessed, region });
-    return [{ indication, region, model, state, uncalledWarning }];
+    const { diseaseHaplotypes, states, uncalled, withheld: held, blocksVersion } = indication.reading;
+    const withheld = held ?? (blocks.every(({ blocks_version }) => blocks_version === blocksVersion) ? null : OTHER_BLOCKS_WARNING);
+    const shown = current && withheld === null;
+    return [
+      {
+        indication,
+        region,
+        diseaseHaplotypes: shown ? diseaseHaplotypes : [],
+        state: (shown && states.get(sampleId)) || 'uninformative',
+        uncalledWarning: withheld ?? uncalled.get(sampleId) ?? null,
+      },
+    ];
   });
 };
 
@@ -128,12 +169,14 @@ export const indicationRiskKindForLane = (
   chrom: string,
 ): DiseaseHaplotypeKind | null => {
   const at = normalizeHaplotypeChrom(chrom);
-  for (const risk of risks) {
-    if (normalizeHaplotypeChrom(risk.region.chr) !== at) continue;
-    const kind = diseaseHaplotypeKindForLane(risk.model, member, segment, lane, chrom);
-    if (kind) return kind;
-  }
-  return null;
+  const signature = getHaplotypeLaneSignature(member, segment, lane, chrom);
+  if (!signature) return null;
+  return (
+    risks
+      .filter(({ region }) => normalizeHaplotypeChrom(region.chr) === at)
+      .flatMap(({ diseaseHaplotypes }) => diseaseHaplotypes)
+      .find(({ origin, homolog }) => origin === signature.origin && homolog === signature.value)?.kind ?? null
+  );
 };
 
 // The order the family page reads an embryo's calls together in (pgt_analysis.combined_call).
@@ -144,10 +187,10 @@ const WORST_FIRST: readonly HaplotypeRiskState[] = [
   'unaffected_non_carrier',
 ];
 
-/** The indications the family page calls no embryo at, and the tracks read nowhere: no ROI on the
+/** The indications the family page calls no embryo at, and the tracks show nowhere: no ROI on the
  * assembly shown, or no model the haplotypes trace (`riskLocus`). */
 const notCalled = (indications: readonly TrackIndication[]): TrackIndication[] =>
-  indications.filter((indication) => !riskLocus(indication.region, indication.inheritanceModel));
+  indications.filter((indication) => !riskLocus(indication));
 
 /** The state the track's border shows: the worst of its indications', as the family page reads an
  * embryo's calls together (backend/app/services/pgt_analysis.py, `combined_call`): an indication it
@@ -178,7 +221,7 @@ export const describeIndicationRisks = (
     ? [
         ...risks.map(
           ({ indication, region, state }) =>
-            `risk state at ${indication.label} (${formatChromosomeLabel(String(region.chr))}:` +
+            `risk state at ${indication.label} (${formatChromosomeLabel(region.chr)}:` +
             `${region.start.toLocaleString()}–${region.end.toLocaleString()}): ` +
             segregationStateLabel(state).toLowerCase(),
         ),

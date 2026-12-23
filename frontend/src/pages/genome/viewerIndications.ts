@@ -1,61 +1,73 @@
 import { useMemo } from 'react';
-import { personOfSamples } from '../../lib/acmg';
-import type { ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
-import { indicationNames, membersForIndication } from '../../lib/familyIndication';
-import type { TrackIndication } from '../../lib/haplotypeIndicationRisk';
-import { useUncalledEmbryos } from '../../lib/useUncalledEmbryos';
+import type { ApiFamilyIndication, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
+import type { PgtIndicationOut } from '../../lib/apiSchema.generated';
+import { indicationNames, type InheritanceModel } from '../../lib/familyIndication';
+import {
+  ANALYSIS_FAILED_WARNING,
+  ANALYSIS_LOADING_WARNING,
+  readingOf,
+  unreadIndication,
+  type TrackIndication,
+} from '../../lib/haplotypeIndicationRisk';
+import { usePgtAnalysis, type PgtFamily } from '../../lib/usePgtAnalysis';
 import type { ViewerRoi } from './ViewerTrackBlock';
 import { formatRoiCoordinates, roiOnAssembly } from './viewerShared';
 
 /**
  * One of the family's indications as the genome overview and the chromosome view show it: its
  * region of interest on the assembly shown (shaded on every track, and a place to jump to), and
- * what the haplotype tracks read the risk with there (`TrackIndication`).
+ * the risk the haplotype tracks show there (`TrackIndication`).
  */
 export interface ViewerIndication extends TrackIndication {
   region: ApiFamilyRegionOfInterest | null;
 }
 
-const NO_INDICATIONS: ApiFamilyRecord['indications'] = [];
-const NO_MEMBERS: ApiFamilyMember[] = [];
-const NO_UNCALLED: ReadonlyMap<string, string> = new Map();
+const NO_INDICATIONS: readonly ApiFamilyIndication[] = [];
+
+/** Whether the analysis read this indication as the family's record has it: at its place, at the
+ * same region of interest and under the same model. */
+const isOf = (
+  { position, region_of_interest: region, inheritance_model: model }: PgtIndicationOut,
+  indication: ApiFamilyIndication,
+): boolean =>
+  position === indication.position &&
+  model === indication.inheritance_model &&
+  region?.chrom === indication.roi?.chr &&
+  region?.start === indication.roi?.start &&
+  region?.end === indication.roi?.end;
 
 /**
- * The family's indications, in order, each with its members' statuses for its disorder and the
- * person each is a sample of, the embryos its calls leave uncalled for their phasing QC at its
- * ROI, and whether a member its disease haplotype is read from fails one of the QC gates. While the PGT analysis that says so
- * loads, or after it failed, no indication's disease haplotype is read (`useUncalledEmbryos`).
+ * The family's indications, in order, each with what the PGT analysis read at it. The analysis is asked
+ * for where a haplotype track can show it: the view draws one, and an indication has a region on the
+ * assembly shown. While it loads, after it failed, and for an indication it answers for otherwise than
+ * the record has it, the tracks show no risk state, and say why.
  */
 export const useViewerIndications = (
-  familyId: string,
-  family: Pick<ApiFamilyRecord, 'indications' | 'members' | 'relationships'> | undefined,
+  family: PgtFamily | undefined,
   assemblyId: string | undefined,
+  hasHaplotypeTracks: boolean,
 ): ViewerIndication[] => {
   const indications = family?.indications ?? NO_INDICATIONS;
-  const members = family?.members ?? NO_MEMBERS;
-  const personOf = useMemo(() => personOfSamples(family?.relationships), [family?.relationships]);
-  const gates = useUncalledEmbryos(
-    familyId,
-    indications.some((indication) => roiOnAssembly(indication.roi, assemblyId)) &&
-      members.some((member) => String(member.role || '').toLowerCase() === 'embryo'),
+  const { analysis, isError } = usePgtAnalysis(
+    family,
+    hasHaplotypeTracks && indications.some((indication) => roiOnAssembly(indication.roi, assemblyId)),
   );
   return useMemo(
     () =>
-      indications.map((indication) => ({
-        position: indication.position,
-        label: indication.label,
-        inheritanceModel: indication.inheritance_model ?? null,
-        clearDonor: indication.clear_donor,
-        region: roiOnAssembly(indication.roi, assemblyId),
-        members: membersForIndication(members, indication).map((member) => ({
-          ...member,
-          person_id: personOf[member.sample_id] ?? member.sample_id,
-        })),
-        uncalled: gates.byIndication.get(indication.position)?.uncalled ?? NO_UNCALLED,
-        diseaseHaplotypeWithheld:
-          gates.unread ?? gates.byIndication.get(indication.position)?.diseaseHaplotypeWithheld ?? null,
-      })),
-    [assemblyId, indications, members, personOf, gates],
+      indications.map((indication) => {
+        const read = analysis?.indications.find((at) => isOf(at, indication));
+        return {
+          position: indication.position,
+          label: indication.label,
+          inheritanceModel: indication.inheritance_model,
+          region: roiOnAssembly(indication.roi, assemblyId),
+          reading:
+            analysis && read
+              ? readingOf(analysis, read)
+              : unreadIndication(analysis || isError ? ANALYSIS_FAILED_WARNING : ANALYSIS_LOADING_WARNING),
+        };
+      }),
+    [analysis, assemblyId, indications, isError],
   );
 };
 
@@ -80,7 +92,7 @@ export const viewerRois = (
 
 /** The models whose risk colours the haplotype legend explains: those of the indications with a
  * region of interest on the assembly shown. */
-export const legendInheritanceModels = (indications: readonly ViewerIndication[]): (string | null)[] =>
+export const legendInheritanceModels = (indications: readonly ViewerIndication[]): (InheritanceModel | null)[] =>
   indications.flatMap((indication) => (indication.region ? [indication.inheritanceModel] : []));
 
 /** The window a jump to a region of interest shows: the region with a margin of a tenth of its

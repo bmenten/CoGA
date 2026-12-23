@@ -70,6 +70,11 @@ class PgtMemberOut(BaseModel):
     clinical_status: Optional[str] = None
     carrier_status: Optional[str] = None
     carrier_type: Optional[str] = None
+    # Its state at the ROI against the indication's disease haplotypes, read as an embryo's call is:
+    # what the haplotype tracks show of a parent or another relative. None for an embryo, whose call
+    # stands in ``PgtIndicationOut.embryos``, and where no disease haplotype was looked for (no ROI,
+    # no model the haplotypes trace, no haplotypes read, or outdated blocks).
+    risk_state: Optional[PgtRiskState] = None
 
 
 class PgtDiseaseHaplotypeOut(BaseModel):
@@ -358,3 +363,16 @@ class PgtAnalysisOut(BaseModel):
     pipeline_reading: Optional[PgtPipelineReadingOut]
     inputs: PgtInputsOut
     rules: PgtRulesOut
+
+
+class ServedPgtAnalysisOut(PgtAnalysisOut):
+    """The PGT analysis as ``GET /families/{family_id}/pgt-analysis`` serves it, with the state of the
+    haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``). The signed
+    record does not hold these two: each indication's ``blocks_digest`` names the blocks it read."""
+
+    # As ``HaplotypeResponse.blocks_version``: the haplotype tracks show this answer on blocks of the
+    # same version alone. None: the family has no assembly, so no blocks.
+    blocks_version: Optional[str]
+    # A relative of unknown degree is not read on these blocks yet, so the calls may change: the pages
+    # say so and ask again.
+    relatives_unread: bool

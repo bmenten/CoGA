@@ -81,14 +81,14 @@ def _block(hap1: str, hap2: str, lineage: tuple[str, str] = ("paternal", "matern
 
 def _haplotypes(order: str = "as stored") -> HaplotypeResponse:
     samples = [
-        {"sample": "E_CLEAR", "parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1")]},
-        {"sample": "E_RISK", "parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [
+        {"sample": "E_CLEAR", "has_blocks": True, "segments": [_block("0", "1")]},
+        {"sample": "E_RISK", "has_blocks": True, "segments": [
             _block("1", "1", end=30_550_000),
             _block("1", "0", start=30_550_000),
         ]},
-        {"sample": "FATHER", "parent_side": "paternal", "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1", ("paternal", "paternal"))]},
-        {"sample": "INDEX", "parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("1", "0")]},
-        {"sample": "MOTHER", "parent_side": "maternal", "parent_role": None, "parents": [], "mothers_family": True, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_block("0", "1", ("maternal", "maternal"))]},
+        {"sample": "FATHER", "has_blocks": True, "segments": [_block("0", "1", ("paternal", "paternal"))]},
+        {"sample": "INDEX", "has_blocks": True, "segments": [_block("1", "0")]},
+        {"sample": "MOTHER", "has_blocks": True, "segments": [_block("0", "1", ("maternal", "maternal"))]},
     ]
     if order == "reversed":
         samples = [{**sample, "segments": list(reversed(sample["segments"]))} for sample in samples]
@@ -847,11 +847,11 @@ def _x_block(hap1: str, hap2: str, lineage: tuple[str, str]) -> dict[str, Any]:
 def _x_haplotypes() -> HaplotypeResponse:
     # The affected brother and the son carry their mother's homolog 1; the daughter her homolog 0.
     samples = [
-        {"sample": "FATHER", "parent_side": "paternal", "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "paternal"))]},
-        {"sample": "MOTHER", "parent_side": "maternal", "parent_role": None, "parents": [], "mothers_family": True, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("maternal", "maternal"))]},
-        {"sample": "INDEX", "parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
-        {"sample": "E_SON", "parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
-        {"sample": "E_DAUGHTER", "parent_side": None, "parent_role": None, "parents": [], "mothers_family": False, "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [_x_block("0", "0", ("paternal", "maternal"))]},
+        {"sample": "FATHER", "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "paternal"))]},
+        {"sample": "MOTHER", "has_blocks": True, "segments": [_x_block("0", "1", ("maternal", "maternal"))]},
+        {"sample": "INDEX", "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
+        {"sample": "E_SON", "has_blocks": True, "segments": [_x_block("0", "1", ("paternal", "maternal"))]},
+        {"sample": "E_DAUGHTER", "has_blocks": True, "segments": [_x_block("0", "0", ("paternal", "maternal"))]},
     ]
     return HaplotypeResponse.model_validate({"chr": "X", "start": 30_000_000, "end": 32_100_000, "samples": samples})
 
@@ -926,8 +926,7 @@ def test_sites_stand_for_the_father_s_markers_on_his_one_x_alone(monkeypatch, po
     lanes = {"FATHER": ("0" if without else "1", "1", ("paternal", "paternal")), "MOTHER": ("0", "1", ("maternal", "maternal")),
              "INDEX": ("1", "0", ("paternal", "maternal")), "E_DAUGHTER": ("1", "1", ("paternal", "maternal"))}
     haplotypes = {"chr": "X", "start": 0, "end": 32_100_000, "samples": [
-        {"sample": name, "parent_side": {"FATHER": "paternal", "MOTHER": "maternal"}.get(name),
-         "parent_role": None, "parents": [], "mothers_family": name == "MOTHER", "open_sides": [], "parents_related": None, "has_blocks": True, "segments": [
+        {"sample": name, "has_blocks": True, "segments": [
             {**_x_block(*lane), "start": 0, "end": 32_100_000, "hemizygous_in_males": not without}]}
         for name, lane in lanes.items()
     ]}

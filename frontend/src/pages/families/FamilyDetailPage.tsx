@@ -30,6 +30,7 @@ import { PipelineRunsPanels } from './PipelineSettingsPanel';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';
 import { familyTrackKey, useFamilyRecord } from '../../lib/useFamilyRecord';
+import { pgtAnalysisKey } from '../../lib/usePgtAnalysis';
 
 interface FamilyDetailPageProps {
   /**
@@ -95,7 +96,7 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
       queryClient.invalidateQueries({ queryKey: familyTrackKey(familyId, 'haplotypes') }),
       queryClient.invalidateQueries({ queryKey: familyTrackKey(familyId, 'phased-markers') }),
       queryClient.invalidateQueries({ queryKey: familyTrackKey(familyId, 'genome-haplotypes') }),
-      queryClient.invalidateQueries({ queryKey: ['pgt-analysis', familyId] }),
+      queryClient.invalidateQueries({ queryKey: pgtAnalysisKey(familyId) }),
     ]);
   const {
     data,

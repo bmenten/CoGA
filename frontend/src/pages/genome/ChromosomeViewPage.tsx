@@ -56,8 +56,8 @@ const ChromosomeViewPage: React.FC = () => {
 
   const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
-  // The members as the family records them; the haplotype tracks read each indication's own
-  // statuses for its disorder (`useViewerIndications`), as the embryo calls do.
+  // The members as the family records them: the haplotype tracks take each one's state at an
+  // indication from the PGT analysis (`useViewerIndications`).
   const orderedMembers = useMemo(() => sortFamilyMembersProbandFirst(data?.members || []), [data?.members]);
 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -367,7 +367,7 @@ const ChromosomeViewPage: React.FC = () => {
     setClampedRegion(center - targetSpan / 2, center + targetSpan / 2);
   };
 
-  const indications = useViewerIndications(familyId || '', data, assemblyId);
+  const indications = useViewerIndications(data, assemblyId, availableTracks.includes('haplotypes'));
   const phaseCorrections = useMemo(
     () => phaseCorrectionsFromMetadata(data?.metadata as Record<string, unknown> | undefined),
     [data?.metadata],

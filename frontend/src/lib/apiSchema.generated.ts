@@ -2606,17 +2606,12 @@ export interface HaplotypeResponse {
   start: number | null;
   end: number | null;
   blocks_outdated: boolean;
+  blocks_version: string | null;
   samples: HaplotypeSample[];
 }
 
 export interface HaplotypeSample {
   sample: string;
-  parent_side: "paternal" | "maternal" | null;
-  parent_role: "father" | "mother" | null;
-  parents: string[];
-  mothers_family: boolean;
-  open_sides: ("paternal" | "maternal")[];
-  parents_related: "any" | "autosomes" | null;
   has_blocks: boolean;
   segments: HaplotypeSegment[];
 }
@@ -4475,6 +4470,7 @@ export interface PgtMemberOut {
   clinical_status: string | null;
   carrier_status: string | null;
   carrier_type: string | null;
+  risk_state: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
 }
 
 /** A parent's phase switch the haplotype blocks undid, inside or close to the ROI. */
@@ -5612,6 +5608,21 @@ export interface SegmentalDuplicationOut {
   end: number;
   label: string;
   source: string | null;
+}
+
+/**
+ * The PGT analysis as ``GET /families/{family_id}/pgt-analysis`` serves it, with the state of the
+ * haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``). The signed
+ * record does not hold these two: each indication's ``blocks_digest`` names the blocks it read.
+ */
+export interface ServedPgtAnalysisOut {
+  indications: PgtIndicationOut[];
+  combined: PgtCombinedCallOut[];
+  pipeline_reading: PgtPipelineReadingOut | null;
+  inputs: PgtInputsOut;
+  rules: PgtRulesOut;
+  blocks_version: string | null;
+  relatives_unread: boolean;
 }
 
 /**

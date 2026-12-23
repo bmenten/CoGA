@@ -416,6 +416,7 @@ from .pgt import (
     PgtRulesOut,
     PgtSexDependentCallOut,
     PgtWindowOut,
+    ServedPgtAnalysisOut,
 )
 from .sample_integrity import (
     SampleIntegrityPipelineKinshipOut,
@@ -961,4 +962,5 @@ __all__ = [
     "PgtRulesOut",
     "PgtSexDependentCallOut",
     "PgtWindowOut",
+    "ServedPgtAnalysisOut",
 ]

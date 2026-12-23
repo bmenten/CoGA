@@ -1,5 +1,5 @@
 {
-  "description": "The PGT embryo-call parity cases (REQ-PGT-005): diseaseHaplotype.test.ts and haplotypeIndicationRisk.test.ts run them through frontend/src/lib/diseaseHaplotype.ts and haplotypeRisk.ts, and backend/tests/test_pgt_embryo_calls.py through backend/app/services/pgt_disease_haplotype.py and pgt_embryo_calls.py; both must give each case's model and calls. undecided_sides is left out where there is none. The model is read as given: without one the haplotypes trace, none is assumed. parent_side, parents, mothers_family, open_sides and parents_related are a member's place in the pedigree, as the backend finds it (haplotype_pedigree.member_places); one left out is that of a member of whom there is nothing to say. clear_donor is the embryos' donor the indication states to be without its disease (ruleMembers / rule_members). Each of indication_cases is a family with several indications: each indication's calls read the members with its own statuses in place of theirs (membersForIndication / _with_indication_statuses), never the members' own. Synthetic: no person, sample or family is real.",
+  "description": "The cases the PGT rules answer (REQ-PGT-005): backend/tests/test_pgt_embryo_calls.py runs them through backend/app/services/pgt_disease_haplotype.py and pgt_embryo_calls.py, which must give each case's model and calls. undecided_sides is left out where there is none. The model is read as given: without one the haplotypes trace, none is assumed. parent_side, parent_role, parents, mothers_family, open_sides and parents_related are a member's place in the pedigree (haplotype_pedigree.member_places); one left out is that of a member of whom there is nothing to say. clear_donor is the embryos' donor the indication states to be without its disease (rule_members). Each of indication_cases is a family with several indications: each indication's calls read the members with its own statuses in place of theirs (_with_indication_statuses), never the members' own. Synthetic: no person, sample or family is real.",
   "cases": [
     {
       "name": "dominant: an affected father and child share paternal homolog 1",
@@ -59,6 +59,35 @@
         }
       ],
       "model": {"mode": "dominant", "informative": false, "signatures": []},
+      "calls": {
+        "PROBAND": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null}
+      }
+    },
+    {
+      "name": "dominant: an affected father without blocks shows no homolog, so his affected child alone resolves none",
+      "inheritance_model": "AD",
+      "region": {"chr": "1", "start": 40, "end": 60},
+      "members": [
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "male", "clinical_status": "affected"}
+      ],
+      "samples": [
+        {
+          "sample": "FATHER",
+          "segments": []
+        },
+        {
+          "sample": "PROBAND",
+          "segments": [
+            {"chr": "1", "start": 0, "end": 100, "hap1": "1", "hap2": "0", "hap1_lineage": "paternal", "hap2_lineage": "unknown"}
+          ]
+        }
+      ],
+      "model": {
+        "mode": "dominant",
+        "informative": false,
+        "signatures": []
+      },
       "calls": {
         "PROBAND": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null}
       }
