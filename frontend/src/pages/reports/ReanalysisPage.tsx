@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
@@ -7,10 +7,10 @@ import { apiPath } from '../../lib/apiPath';
 import type { ClinvarCogaOut, ClinvarReanalysisOut } from '../../lib/apiSchema.generated';
 import { clinvarReleaseLabel, clinvarValueText } from '../../lib/clinvar';
 import { useProjectSummaries } from '../../lib/reference';
-import { routePath } from '../../lib/routePath';
 import QueryFailure from '../../components/QueryFailure';
-import { formatUtcMinute } from '../../lib/format';
+import NewGeneCandidates from './NewGeneCandidates';
 import NewPathogenicVariants from './NewPathogenicVariants';
+import { FamilyCell, SignedVersionCell } from './signedAnalysisCells';
 
 /** Each ALT's ClinVar value, with the release it is of: "Likely pathogenic ★☆☆☆ (2026-11-22)". */
 const describeValues = (values: ClinvarCogaOut[]): string =>
@@ -24,14 +24,15 @@ const describeValues = (values: ClinvarCogaOut[]): string =>
     : 'none';
 
 /**
- * The re-analysis signal after sign-out (the ClinVar design's phase 3, the owner's decision B10):
- * a project's signed analyses one of whose small variants CoGA's current ClinVar release
- * classifies otherwise than its signed version saw, and below them the variants nobody reviewed
- * that ClinVar classifies pathogenic since (NewPathogenicVariants). Read only: a signed version never changes,
- * and a re-analysis is a new one; who follows the list up, and how, is the laboratory's
- * procedure. No mail goes out.
+ * What has changed for a project's signed analyses since their sign-out: the reported and
+ * classified small variants CoGA's current ClinVar release classifies otherwise than the signed
+ * version saw (the ClinVar design's phase 3, the owner's decision B10), the variants nobody
+ * reviewed that ClinVar classifies pathogenic since (NewPathogenicVariants), and those in genes
+ * linked to a disease since (NewGeneCandidates). Read only: a signed version never changes, and a
+ * re-analysis is a new one; who follows the lists up, and how, is the laboratory's procedure. No
+ * mail goes out.
  */
-const ClinvarReanalysisPage: React.FC = () => {
+const ReanalysisPage: React.FC = () => {
   const [search, setSearch] = useSearchParams();
   const projects = useProjectSummaries();
   const choices = projects.data ?? [];
@@ -51,13 +52,12 @@ const ClinvarReanalysisPage: React.FC = () => {
         <div className="page-header">
           <div className="space-y-1">
             <p className="page-kicker">Signed records</p>
-            <h2 className="catalog-card-title">ClinVar reclassifications since sign-out</h2>
+            <h2 className="catalog-card-title">Re-analysis signals since sign-out</h2>
             <p className="catalog-card-copy">
-              The signed analyses of a project with a reported or classified small variant that CoGA’s current
-              ClinVar release classifies otherwise than its signed version saw, and those with a variant nobody
-              reviewed that became pathogenic in ClinVar since. CoGA changes nothing of a signed analysis; follow the
-              lists up as the laboratory’s procedure says. A new review status or other stars of the same
-              classification is not listed.
+              What has changed for the signed analyses of a project: a reported or classified small variant that
+              CoGA’s current ClinVar release classifies otherwise, a variant nobody reviewed that became pathogenic in
+              ClinVar, and one in a gene linked to a disease since. CoGA changes nothing of a signed analysis; follow
+              the lists up as the laboratory’s procedure says.
             </p>
           </div>
         </div>
@@ -86,12 +86,14 @@ const ClinvarReanalysisPage: React.FC = () => {
       ) : null}
       {list.data ? (
         <section className="surface-card space-y-3" aria-label="ClinVar reclassifications">
+          <h3 className="report-subheading">ClinVar reclassifications</h3>
           <p className="report-paragraph">
             {releases.length
               ? `Read against ${releases
                   .map(([assembly, release]) => (release ? `${clinvarReleaseLabel(release)} for ${assembly}` : `no ClinVar release for ${assembly}`))
                   .join(', ')}.`
-              : 'The project has no signed analysis with a classified small variant.'}
+              : 'The project has no signed analysis with a classified small variant.'}{' '}
+            A new review status or other stars of the same classification is not listed.
           </p>
           {items.length ? (
             <div className="data-table-shell">
@@ -110,16 +112,8 @@ const ClinvarReanalysisPage: React.FC = () => {
                 <tbody>
                   {items.map((item) => (
                     <tr key={`${item.family_id}-${item.analysis ?? ''}-${item.variant_id}`}>
-                      <td>
-                        {item.family_id}
-                        {item.analysis ? ` (${item.analysis})` : ''}
-                      </td>
-                      <td>
-                        <Link to={routePath`/families/${item.family_id}/report?version=${item.version}`}>
-                          Version {item.version}
-                        </Link>
-                        , {formatUtcMinute(item.signed_out_at)} · {item.report_code}
-                      </td>
+                      <FamilyCell item={item} />
+                      <SignedVersionCell item={item} />
                       <td>{item.variant_id}</td>
                       <td>{item.reported ? 'Reported' : 'Classified, not reported'}</td>
                       <td>{item.classification ?? 'none'}</td>
@@ -137,9 +131,14 @@ const ClinvarReanalysisPage: React.FC = () => {
           ) : null}
         </section>
       ) : null}
-      {projectId ? <NewPathogenicVariants projectId={projectId} /> : null}
+      {projectId ? (
+        <>
+          <NewPathogenicVariants projectId={projectId} />
+          <NewGeneCandidates projectId={projectId} />
+        </>
+      ) : null}
     </div>
   );
 };
 
-export default ClinvarReanalysisPage;
+export default ReanalysisPage;

@@ -1,34 +1,12 @@
 import React from 'react';
-import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import type { ClinvarNewPathogenicItemOut, ClinvarNewPathogenicOut } from '../../lib/apiSchema.generated';
 import { clinvarValueText } from '../../lib/clinvar';
-import { analysisName, withAnalysisParam } from '../../lib/familyAnalyses';
-import { formatUtcMinute } from '../../lib/format';
-import { raw, routePath } from '../../lib/routePath';
 import QueryFailure from '../../components/QueryFailure';
-
-type SignedVersion = { family_id: string; analysis: string | null; version: number };
-
-const FamilyCell: React.FC<{ item: SignedVersion }> = ({ item }) => (
-  <td>
-    {item.family_id}
-    {item.analysis ? ` (${analysisName(item.analysis)})` : ''}
-  </td>
-);
-
-const VersionLink: React.FC<{ item: SignedVersion }> = ({ item }) => (
-  <Link to={routePath`/families/${item.family_id}/report?version=${item.version}`}>Version {item.version}</Link>
-);
-
-/** The family's small variants in `gene`, in the signed analysis, where the variant can be classified. */
-const geneVariantsPath = (item: SignedVersion, gene: string, projectId: string): string =>
-  routePath`/families/${item.family_id}/small-variants?${raw(
-    withAnalysisParam(new URLSearchParams({ gene, project_id: projectId }), item.analysis).toString(),
-  )}`;
+import { CarriersCell, FamilyCell, GeneVariantsLink, SignedVersionCell, VersionLink } from './signedAnalysisCells';
 
 const VariantTable: React.FC<{ title: string; projectId: string; items: ClinvarNewPathogenicItemOut[] }> = ({
   title,
@@ -52,9 +30,7 @@ const VariantTable: React.FC<{ title: string; projectId: string; items: ClinvarN
         {items.map((item) => (
           <tr key={`${item.family_id}-${item.analysis ?? ''}-${item.variant_id}-${item.clinvar_coga.alt}`}>
             <FamilyCell item={item} />
-            <td>
-              <VersionLink item={item} />, {formatUtcMinute(item.signed_out_at)} · {item.report_code}
-            </td>
+            <SignedVersionCell item={item} />
             <td>
               {item.variant_id}
               {item.failed_filters.length ? <div>⚠ Filter: {item.failed_filters.join(', ')}</div> : null}
@@ -62,17 +38,11 @@ const VariantTable: React.FC<{ title: string; projectId: string; items: ClinvarN
             <td>
               {item.genes.map((gene) => (
                 <div key={gene}>
-                  <Link to={geneVariantsPath(item, gene, projectId)}>{gene}</Link>
+                  <GeneVariantsLink item={item} gene={gene} projectId={projectId} />
                 </div>
               ))}
             </td>
-            <td>
-              {item.carriers.map((carrier) => (
-                <div key={carrier.sample_id}>
-                  {carrier.sample_id} {carrier.genotype}
-                </div>
-              ))}
-            </td>
+            <CarriersCell carriers={item.carriers} />
             <td>{clinvarValueText(item.clinvar_coga)}</td>
             <td>
               {item.pathogenic_since} (signed with {item.clinvar_release_signed ?? 'no ClinVar release'})

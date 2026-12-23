@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from ..services.event_log_paging import EventWindow
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
+from .genes import InheritanceMode
 from .signed_record import ReportSnapshot
 from .signout_submissions import SignoutSubmissionOut
 from .variants import ClinvarCogaOut
@@ -167,6 +168,56 @@ class ClinvarNewPathogenicOut(BaseModel):
     releases: Dict[str, Optional[date]]
     items: List[ClinvarNewPathogenicItemOut]
     off_panel: List[ClinvarNewPathogenicOffPanelOut]
+
+
+class MendeliomeVersionOut(BaseModel):
+    """A version of the Mendeliome, with the Monarch release it was built from."""
+
+    version: int
+    monarch_release: Optional[str] = None
+    created_at: datetime
+
+
+class NewGeneOut(BaseModel):
+    """A gene the Mendeliome holds now and did not at a sign-out: the diseases Monarch links it to
+    and its curated modes of inheritance (GenCC, ClinGen; empty: none curated)."""
+
+    symbol: str
+    diseases: List[str]
+    inheritance: List[InheritanceMode]
+
+
+class NewGeneCandidateOut(BaseModel):
+    """A variant of a signed analysis in a gene linked to a disease since: rare, damaging, fitting
+    the gene's inheritance in the family, and not reviewed."""
+
+    family_id: str
+    analysis: Optional[str] = None
+    version: int
+    signed_out_at: datetime
+    report_code: str
+    gene: str
+    variant_id: str
+    consequence: Optional[str] = None
+    hgvsc: Optional[str] = None
+    hgvsp: Optional[str] = None
+    # The modes of inheritance the variant fits in the family, of those its gene is met by.
+    inheritance: List[str]
+    carriers: List[SignedVariantCarrierOut]
+
+
+class NewGeneCandidatesOut(BaseModel):
+    """A batch of a project's signed analyses searched for variants in genes linked to a disease
+    since their sign-out; read only. ``mendeliome``: the current one (None: none built).
+    ``analyses``: how many there are to search in all. ``next``: the ``offset`` the following
+    batch starts at (None: this was the last). ``genes``: those of ``items``."""
+
+    project_id: str
+    mendeliome: Optional[MendeliomeVersionOut] = None
+    analyses: int
+    next: Optional[int] = None
+    genes: List[NewGeneOut]
+    items: List[NewGeneCandidateOut]
 
 
 class StructuralClassificationDriftItem(BaseModel):

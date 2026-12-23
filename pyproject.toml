@@ -187,6 +187,7 @@ files = [
     "backend/app/services/metadata_service.py",
     "backend/app/services/mitochondrial_analysis.py",
     "backend/app/services/monarch_semsim.py",
+    "backend/app/services/new_gene_candidates.py",
     "backend/app/services/nipt.py",
     "backend/app/services/nipt_analysis.py",
     "backend/app/services/nipt_analysis_cache.py",

@@ -358,11 +358,12 @@ the header), enter the code, and open the signed version it names. The EPD can l
 `/report-codes/<code>` directly. A code that no record you can open has gets the same answer whether no
 record has it or it belongs to a family outside your projects.
 
-### ClinVar reclassifications since sign-out
+### Re-analysis signals since sign-out
 
-A signed version never changes, but ClinVar does: CoGA loads a new ClinVar release every week.
-**ClinVar reclassifications** in the main menu lists, for the project you choose, the signed analyses
-with a small variant that CoGA's current release classifies otherwise than the signed version saw:
+A signed version never changes, but what is known of its variants does. **Re-analysis signals** in the
+main menu shows, for the project you choose, three lists. The first, **ClinVar reclassifications**, holds
+the signed analyses with a small variant that CoGA's current ClinVar release, loaded every week,
+classifies otherwise than the signed version saw:
 
 - a variant the signed version reports, compared with the ClinVar value the signed version
   showed;
@@ -389,8 +390,23 @@ or more, only since a release newer than the one the analysis was signed with:
 The gene opens the family's small variants in it. A variant you classify there leaves the list, also
 when you do so after the sign-out.
 
-The list changes nothing: a signed version stays as it was signed, and a re-analysis is a new
-sign-out. Who follows the list up, and how, is the laboratory's procedure; CoGA sends no mail.
+The third list, **In genes linked to a disease since**, holds the variants in genes that were linked to no
+Mendelian disease when the analysis was signed. CoGA compares its Mendeliome (the genes Monarch links to a
+Mendelian disease) with the version of the sign-out date, whatever gene panel the analysis was signed
+with:
+
+- The variant meets the cut-offs of the **Phenotype priority** preset, and its effect lies in the newly
+  linked gene.
+- It fits the gene's known inheritance in the family as it is now: one copy that no unaffected member
+  carries for a dominant gene, both copies or a compound heterozygous pair for a recessive one. When no
+  inheritance is known, either fits.
+- NIPT and PGT analyses, and families without an affected member, are not searched.
+
+CoGA searches the analyses in batches; the page says how many it has searched. Any class or tag you save on
+a variant takes it off this list. To dismiss one, tag it **Excluded** and say why in the note.
+
+The lists change nothing: a signed version stays as it was signed, and a re-analysis is a new
+sign-out. Who follows the lists up, and how, is the laboratory's procedure; CoGA sends no mail.
 
 ### The sign-out checks
 

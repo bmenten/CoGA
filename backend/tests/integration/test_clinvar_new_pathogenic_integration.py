@@ -33,12 +33,11 @@ from backend.tests.integration._clinvar_source import (
 )
 from backend.tests.integration._datastores import (
     admin_account,
-    fresh_assembly,
-    fresh_species,
     run_closing_stores,
     small_variant,
     write_small_variants,
 )
+from backend.tests.integration._signed_analyses import fresh_project, remove_project, signed_family
 
 pytestmark = pytest.mark.integration
 
@@ -75,8 +74,6 @@ def clinvar(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, str, StandInNcbi]:
 
 
 def test_a_project_lists_what_became_pathogenic_since_each_sign_out(clinvar: tuple[Any, str, StandInNcbi]) -> None:
-    from backend.app.core.clickhouse import execute_clickhouse
-    from backend.app.core.config import settings
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
     from backend.app.services.clinvar_new_pathogenic import _reviewed_genes, clinvar_new_pathogenic_list
@@ -113,50 +110,23 @@ def test_a_project_lists_what_became_pathogenic_since_each_sign_out(clinvar: tup
     async def _run() -> None:
         sm = get_postgres_sessionmaker()
 
-        async def _signed_family(s: Any, project: str, name: str, *, release: date, panels: list[Any]) -> str:
-            family = (
-                await s.execute(
-                    text("INSERT INTO families (family_id, metadata) VALUES (:f, '{}'::jsonb) RETURNING id::text"),
-                    {"f": f"{name}-{tag}"},
-                )
-            ).scalar_one()
-            await s.execute(
-                text("INSERT INTO family_projects (family_id, project_id) VALUES (CAST(:f AS uuid), CAST(:p AS uuid))"),
-                {"f": family, "p": project},
-            )
-            record = {
-                "analysis_type": None,
-                "assembly": assembly,
-                "reported_variants": [reported_variant(_REPORTED)] if not panels else [],
-                "drift": {"drifted": []},
-                "reference_data": {
+        async def _signed(s: Any, name: str, *, release: date, panels: list[Any]) -> str:
+            return await signed_family(
+                s,
+                project,
+                f"{name}-{tag}",
+                assembly=assembly,
+                signed_at=_SIGNED_AT,
+                reported_variants=[] if panels else [reported_variant(_REPORTED)],
+                reference_data={
                     "clinvar_coga": {**snapshot["reference_data"]["clinvar_coga"], "release": release.isoformat()}
                 },
-                "members": {"members": members},
-                "gene_panels": {"applied": panels},
-            }
-            await s.execute(
-                text(
-                    "INSERT INTO report_signouts (family_id, family_identifier, version, signed_out_by, "
-                    "signed_out_at, content_hash, snapshot, row_hash) "
-                    "VALUES (CAST(:f AS uuid), :l, 1, 'test', :at, :h, CAST(:s AS jsonb), 'row')"
-                ),
-                {"f": family, "l": f"{name}-{tag}", "at": _SIGNED_AT, "h": "1" * 64, "s": json.dumps(record)},
+                members={"members": members},
+                gene_panels={"applied": panels},
             )
-            return family
 
         async with sm() as s:
-            species = await fresh_species(s, assembly)
-            assembly_id = await fresh_assembly(s, species, assembly)
-            project = (
-                await s.execute(
-                    text(
-                        "INSERT INTO projects (name, species_id, assembly_id) "
-                        "VALUES (:n, CAST(:s AS uuid), CAST(:a AS uuid)) RETURNING id::text"
-                    ),
-                    {"n": f"new-pathogenic {tag}", "s": species, "a": assembly_id},
-                )
-            ).scalar_one()
+            project, _assembly_id, species = await fresh_project(s, f"new-pathogenic {tag}", assembly)
             admin = await admin_account(s, f"new-pathogenic-{tag}")
             panel = (
                 await s.execute(
@@ -172,11 +142,11 @@ def test_a_project_lists_what_became_pathogenic_since_each_sign_out(clinvar: tup
                 {"p": panel, "g": json.dumps(["SYNG2"])},
             )
             [applied] = snapshot["gene_panels"]["applied"]
-            whole = await _signed_family(s, project, "WHOLE", release=_UNCERTAIN, panels=[])
-            within = await _signed_family(
-                s, project, "PANEL", release=_UNCERTAIN, panels=[{**applied, "panel_id": panel, "version": 2}]
+            whole = await _signed(s, "WHOLE", release=_UNCERTAIN, panels=[])
+            within = await _signed(
+                s, "PANEL", release=_UNCERTAIN, panels=[{**applied, "panel_id": panel, "version": 2}]
             )
-            later = await _signed_family(s, project, "LATER", release=_PATHOGENIC, panels=[])
+            later = await _signed(s, "LATER", release=_PATHOGENIC, panels=[])
             await s.execute(
                 text(
                     "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, alleles, classification, "
@@ -248,15 +218,6 @@ def test_a_project_lists_what_became_pathogenic_since_each_sign_out(clinvar: tup
             genes = await _reviewed_genes(assembly, project, {whole: {_CLASSIFIED}, within: {"1-1-A-G"}})
             assert genes == {whole: {"SYNG1"}}
         finally:
-            tables = await execute_clickhouse(
-                "SELECT name FROM system.tables WHERE database = %(database)s AND startsWith(name, %(prefix)s)",
-                {"database": settings.clickhouse_database, "prefix": f"{assembly}/"},
-            )
-            for (name,) in tables or []:
-                await execute_clickhouse(f"DROP TABLE IF EXISTS {settings.clickhouse_database}.`{name}`")
-            async with sm() as s:
-                await s.execute(text("DELETE FROM projects WHERE id = CAST(:p AS uuid)"), {"p": project})
-                await s.execute(text("DELETE FROM species WHERE id = CAST(:s AS uuid)"), {"s": species})
-                await s.commit()
+            await remove_project(sm, project, species, assembly)
 
     run_closing_stores(_run, init_schema=True)

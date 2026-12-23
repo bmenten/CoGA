@@ -408,7 +408,7 @@ The characters are Crockford's base 32 (digits and capital letters without I, L,
 
 **Where in the code:** `report_code.py`; `find_report_signout_by_code` and the uniqueness in `sign_out_report` (`report_signout_service.py`); `backend/app/routers/report_codes.py`; `frontend/src/pages/reports/ReportCodeLookupPage.tsx`.
 
-### ClinVar reclassifications after sign-out
+### Re-analysis signals after sign-out
 
 A signed version never changes; CoGA's ClinVar release does (chapter 15). `GET /api/projects/{project_id}/clinvar-reanalysis` gives per project the signed analyses with a small variant that the current release classifies otherwise than the signed version saw (the owner's decision B10). Each analysis of a family of the project is read in its latest signed version (the newest version of each `analysis_type`), and in it:
 
@@ -417,7 +417,7 @@ A signed version never changes; CoGA's ClinVar release does (chapter 15). `GET /
 
 A variant is on the list if the assembly's current release gives an ALT another classification, read on its terms as the drift check reads them (`clinvar_coga_move`). Another review status or other stars of the same classification is not on it (B5). An assembly without a release gives nothing; the answer names the release of each assembly. Each item names the family, the analysis, the signed version with its time and report code, the variant, whether the record reports it, its class, and per ALT the value frozen and now.
 
-The list only reads: CoGA changes nothing of the analysis, and a re-analysis is a new sign-out. Who follows up the list and how is decided by the laboratory procedure; no mail goes out. A project outside the user's gets the same `404` as an unknown project. In the app the list is under **ClinVar reclassifications** in the main menu (`/clinvar-reanalysis?project=<id>`), each item with a link to its signed version.
+The list only reads: CoGA changes nothing of the analysis, and a re-analysis is a new sign-out. Who follows up the list and how is decided by the laboratory procedure; no mail goes out. A project outside the user's gets the same `404` as an unknown project. In the app the list is under **Re-analysis signals** in the main menu (`/reanalysis?project=<id>`), each item with a link to its signed version.
 
 The same page shows below it the variants nobody reviewed (**Newly pathogenic, not reviewed**; `GET /api/projects/{project_id}/clinvar-new-pathogenic`; the owner's decision of 2026-12-22). An allele is on that list if:
 
@@ -427,7 +427,15 @@ The same page shows below it the variants nobody reviewed (**Newly pathogenic, n
 
 If the gene lies outside the gene panels the version froze, CoGA only counts the allele, per analysis. Without a frozen panel, or if CoGA no longer has a panel version, every gene counts. Carriers of one heterozygous variant in a gene known for recessive disease only are listed apart (`recessive_carrier`); a second variant nobody reviewed is not looked for. A filter the call failed is named and not applied.
 
-**Where in the code:** `backend/app/services/clinvar_reanalysis.py`, `clinvar_new_pathogenic.py` and `signed_analyses.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ClinvarReanalysisPage.tsx`.
+The page's third list shows the variants in genes linked to a disease only since the sign-out (**In genes linked to a disease since**; `GET /api/projects/{project_id}/new-gene-candidates`; the owner's decisions of 2026-12-22). CoGA compares the current Mendeliome (chapter 15) with the version that was current at the sign-out, whatever panel the analysis was signed with. A gene the earlier version already held, under its Ensembl gene ID or its symbol, is not new. In the new genes the family's own search looks, in the pedigree as it is now. A variant is on that list if:
+
+- it meets the cut-offs of the *Phenotype priority* preset on a transcript of the new gene, not on that of a gene that overlaps it;
+- it fits a mode of inheritance the gene is curated with: one copy that no unaffected member carries for a dominant gene, both copies or a compound-heterozygous pair for a recessive gene. A gene without a curated inheritance accepts both;
+- the record does not report it, and the review of the variant or of its pair in the analysis has no class or tag. Whoever dismisses a candidate gives it the tag *Excluded*, with a note.
+
+A NIPT, a PGT analysis and a family without an affected member are not searched. One request searches 20 analyses; the page asks for the next ones until it has them all and says how far it is.
+
+**Where in the code:** `backend/app/services/clinvar_reanalysis.py`, `clinvar_new_pathogenic.py`, `new_gene_candidates.py` and `signed_analyses.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ReanalysisPage.tsx`.
 
 ### Does the report page show the signed report?
 
@@ -571,6 +579,7 @@ This chain is the technical implementation of the traceability requirement under
 | `backend/app/services/classification_drift_service.py` | Drift |
 | `backend/app/services/clinvar_reanalysis.py` | The ClinVar reclassifications after sign-out |
 | `backend/app/services/clinvar_new_pathogenic.py` | The variants that became pathogenic since the sign-out and nobody reviewed |
+| `backend/app/services/new_gene_candidates.py` | The variants in genes linked to a disease since the sign-out |
 | `backend/app/services/structural_variant_evidence.py` | The evidence of a CNV classification and its drift |
 | `backend/app/services/annotation_manifest_service.py` | The annotation and reference manifest |
 | `backend/app/services/clickhouse_integrity_monitor.py` | Monitoring of the variant store |
