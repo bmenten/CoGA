@@ -42,7 +42,12 @@ const CONFIRMATION_409 = refusal({
 });
 
 const SignOutHarness: React.FC<{ onSigned: (version: number) => void }> = ({ onSigned }) => {
-  const signOut = useReportSignOut('FAM1', onSigned, { readOnly: false, canSignOut: true });
+  const signOut = useReportSignOut('FAM1', onSigned, {
+    readOnly: false,
+    canSignOut: true,
+    analysisType: null,
+    recordAnalysis: 'pgt',
+  });
   return (
     <>
       <button type="button" onClick={signOut.signOut}>

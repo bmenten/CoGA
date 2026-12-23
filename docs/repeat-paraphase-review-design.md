@@ -191,7 +191,10 @@ ingevuld uit live data (REQ-TRACE-007).
 
 ### 6.2 Poort voor afwijkende calls zonder review (B8)
 
-Een poort `unreviewed_findings`, na de importpoort, met dezelfde mechaniek als de QC-poort: de
+De poort `unreviewed_findings` (*Unfinished reviews*, `unfinished_reviews.py`) houdt ook andere
+onafgewerkte reviews tegen: een bevinding die nog *Review* of *Send for validation* draagt, of die
+gerapporteerd is zonder dat de validatie ze bevestigde ([clinical-traceability.md](clinical-traceability.md)).
+Ze komt na de importpoort, met dezelfde mechaniek als de QC-poort: de
 weigering somt de concerns op, de analist bevestigt met een reden, en de vingerafdruk van de concerns
 reist mee. Zijn de concerns intussen anders, dan volgt een nieuwe weigering met de huidige concerns.
 De reden en de concerns worden in het record en in de audit-event van de sign-out bevroren.

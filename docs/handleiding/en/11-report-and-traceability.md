@@ -90,7 +90,7 @@ Signing out goes through **`POST /api/families/{id}/report/sign-out`**. The serv
 4. **Gate 1 — drift** (below).
 5. **Gate 2 — sample QC** (below).
 6. **Gate 3 — incomplete import** and **gate 3b — a package folder that changed after the import** (below).
-7. **Gate 4 — abnormal repeat or Paraphase calls without a review** (below).
+7. **Gate 4 — unfinished reviews** (below).
 8. **Recording the version and the chain** under a lock per family, so that two simultaneous sign-outs do not interfere with each other.
 9. **Computing the hashes and the report code** under one lock for all sign-outs (`report-code`). If another record already has that code, the record is signed again, a microsecond later; that changes the content hash and so the code. Then the new row is **appended** to `report_signouts` as the next version.
 10. **Writing a clinical audit event** (`sign_out`), with the report code, in the same transaction.
@@ -263,20 +263,27 @@ A family has one package record per analysis it was loaded for (the monogenic an
 
 **Where in the code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) and `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py` and `package_folder_sign_out.py`; the message in `frontend/src/components/PackageSourceChangedBanner.tsx`, which `FamilyPageBanners.tsx` shows on every family page, one per changed folder, naming the analysis.
 
-### Gate 4 — no abnormal repeat or Paraphase call without a review
+### Gate 4 — no unfinished reviews
 
 An analyst reviews a repeat locus and a Paraphase region per family and assembly: tags (including *Review*, *Exclude* and *Report*), a note and a classification on the type's own scale. That classification sits next to the automatic status; the review never changes that status (REQ-DIAG-009, the owner's decisions of 2026-10-28 in `docs/repeat-paraphase-review-design.md`).
 
-If a repeat locus or a Paraphase region has an abnormal call and no review, `409` follows (`gate = "unreviewed_findings"`) with every such finding (`unreviewed_findings`: the kind, the locus or the region, and every abnormal member with their status).
+If the review of a finding is not finished, `409` follows (`gate = "unreviewed_findings"`) with every such finding (`unreviewed_findings`: the kind, the variant, the locus or the region, the reasons, and for a repeat or Paraphase every abnormal member with their status). The reasons:
+
+- **No review** (`no_review`): a repeat locus or a Paraphase region with an abnormal call, or a NIPT diagnostic candidate, without a classification, tag or note.
+- **Still to look at** (`to_review`): a small variant, SV/CNV, repeat locus or Paraphase region still carries the tag *Review*.
+- **Awaiting validation** (`awaiting_validation`): the tag *Send for validation* is there without *Validated* or *Validation not confirmed*.
+- **Not confirmed, yet reported** (`validation_not_confirmed`): the finding carries *Report* and *Validation not confirmed*.
+
+An excluded finding (*Excluded*) is finished: *Review* and *Send for validation* no longer count on it. For a small variant, the tags of its own review and those of its compound-het pair count. The rules:
 
 - Abnormal for a repeat: the status *pathogenic*, *premutation*, *review* or *not assessed*, or a count close to a boundary. A grey zone alone does not count.
 - Abnormal for Paraphase: *pathogenic*, *carrier* or *review*.
-- A review counts as soon as it has a classification, a tag or a note.
-- If the repeat or Paraphase section could not be read, that is in the list.
+- Of the NIPT candidates, those of the de novo, the paternal and the recessive view count. The maternal view shows every qualifying allele of the mother, inherited or not; of those only the ones ClinVar calls pathogenic count.
+- If the repeat or Paraphase section could not be read, that is in the list (`unreadable`).
 
-The signer reviews the findings, or acknowledges them with a reason (`acknowledge_unreviewed_findings`). The list is frozen in the record and the audit event (REQ-TRACE-016; `TF-06`, hazard H1). The record also contains the reviews with a classification or *Report*, with their frozen calls and their drift (`repeat_expansion_reviews`, `paraphase_reviews`, REQ-TRACE-017), next to all calls of the sections `repeat_expansions` and `paraphase`: a review marks a finding, it takes none away.
+The dialog lists the findings with their reasons; each line opens the review in a new tab. The signer finishes the reviews, or acknowledges them with a reason (`acknowledge_unreviewed_findings`). The list is frozen in the record and the audit event (REQ-TRACE-016; `TF-06`, hazard H1). The record also contains the reviews with a classification or *Report*, with their frozen calls and their drift (`repeat_expansion_reviews`, `paraphase_reviews`, REQ-TRACE-017), next to all calls of the sections `repeat_expansions` and `paraphase`: a review marks a finding, it takes none away.
 
-**Where in the code:** `sign_out_report` (`UNREVIEWED_GATE`) in `report_signout_service.py`; `finding_reviews_for_record` in `finding_review_pg.py`.
+**Where in the code:** `sign_out_report` (`UNREVIEWED_GATE`) in `report_signout_service.py`; `unfinished_reviews.py`; `finding_reviews_for_record` in `finding_review_pg.py`; the list in `frontend/src/pages/families/UnfinishedReviewList.tsx`.
 
 ### What an acknowledgement covers
 
@@ -286,7 +293,7 @@ An acknowledgement covers exactly the findings its dialog showed. For that, ever
 - sample QC: the five groups (`failed_checks`, `unverifiable_checks`, `nipt_failed_checks`, `cnipt_concerns`, `warning_checks`);
 - incomplete import: `import_incomplete` and `import_unfinished`, each without its `at` (the message names the time; the jobs and the datasets say which failure it is);
 - a package folder that changed after the import: `package_source_changes`, each change that makes the gate warn (one per analysis), without `detected_at` (the same change found again later is the same finding);
-- abnormal calls without a review: `unreviewed_findings`;
+- unfinished reviews: `unreviewed_findings`;
 - the PGT indications: `indications`.
 
 It holds no time, and nothing that changes while the findings stay the same: the same findings give the same fingerprint. The dialog sends the fingerprint back with the acknowledgement (`drift_concerns_fingerprint`, `qc_concerns_fingerprint`, `import_incomplete_concerns_fingerprint`, `package_source_change_concerns_fingerprint`, `unreviewed_findings_concerns_fingerprint`, and with the confirmation `indications_confirmation_fingerprint`). The sign-out reads the gate again and compares. It receives:
@@ -354,7 +361,7 @@ The table `signout_submissions` holds one row per submitted analysis; submitting
 | `package_intake` | Per analysis the family was loaded for, in `deliveries` and in the order of the analyses: the delivered package from which that analysis's latest package import came, as its package record names it (`delivery` in `families.metadata.package_imports`): the analysis (`analysis_type`), the id, the pipeline run, the SHA-256 of the pipeline's package file, the fingerprint of the package folder, the imported revision and the SHA-256 of the imported package. In addition, every correction made in CoGA to that package before the import (`import_delivery_revisions`), in revision order: every changed field with its path (`members.PROBAND.sex`), its kind (`pipeline_used` for sex, parents and couples, which the pipeline computed with; otherwise `laboratory`) and its value before and after, with the reason, who and when (the owner's decision of 2026-11-10). Every family has this key, as `{"deliveries": []}` for a family no analysis of which was last loaded from a delivery, so that an import after sign-out counts as a change. The family page shows the same corrections, one notice *Corrected at intake* per corrected delivery, naming the analysis |
 | `repeat_expansion_reviews`, `paraphase_reviews` | Every review of a repeat locus or a Paraphase region in the family's assembly that carries a classification or the tag *Report*: the key, the classification with its label, the tags, whether it is reported, the note, who last saved it and when, the calls it froze, and whether those are still the family's calls (`drift`) (REQ-TRACE-017) |
 | `finding_review_drift` | How many of those reviews were tested, and every review whose calls changed, are no longer there or cannot be compared; gate 1 counts them (REQ-TRACE-015) |
-| `unreviewed_findings` | The list of gate 4: every repeat locus and every Paraphase region with an abnormal call and no review, with every abnormal member and their status, and a section that could not be read (REQ-TRACE-016) |
+| `unreviewed_findings` | The list of gate 4: every finding whose review was not finished, with the reasons, for a repeat or Paraphase every abnormal member and their status, and a section that could not be read (REQ-TRACE-016) |
 | `version`, `generated_at`, `signed_out_by` | The version, the time and the signer |
 | `acknowledged_drift`, `acknowledged_qc`, `acknowledged_import_incomplete`, `acknowledged_package_source_change`, `acknowledged_unreviewed_findings` | Whether the signer acknowledged the findings of gates 1, 2, 3, 3b and 4. Only `true` if that gate would refuse without an acknowledgement |
 | `indications_confirmed` | Whether the signer confirmed the PGT indications (gate 0c); `false` for a record without the PGT embryo calls |
@@ -462,7 +469,7 @@ Only the signed version is the signed report. The report page has two views:
     - the releases of the reference data;
     - the reported repeat expansions and Paraphase findings (*Reported repeat expansions and Paraphase findings*): per finding the gene and the disease, each member's call as the review froze it with CoGA's status, the analyst's classification and note, and the marks *differs from CoGA's status* and *Changed since review*;
     - the drift, including that of the SV and CNV classifications and of the repeat and Paraphase reviews;
-    - the sample QC, the sequencing QC, the abnormal repeat and Paraphase calls without a review, and the import status with the acknowledgements;
+    - the sample QC, the sequencing QC, the unfinished reviews, and the import status with the acknowledgements;
     - in the footer the frozen versions with the reference data, the coverage tracks on one line (*Coverage tracks as signed: S1 coverage BED (package) — read depth; …*) and the report code.
 
     Right after signing out, the page says, on screen only, *Signed out as version N. Report code …*.
@@ -558,7 +565,7 @@ The anchors cover the Postgres chains. A separate monitor watches the variant st
 2. **Annotation manifest.** The tool and database versions are stored per analysis in `family_annotation_manifest` (chapter 6): from the VCF headers or the package's run manifest, with the reference FASTA that the package file names. A sign-out freezes those of its analysis. A replacement by an administrator goes into the clinical audit trail.
 3. **Variant in ClickHouse.** Every variant carries the hash of the annotation set it was annotated with (chapter 3).
 4. **Classification and evidence.** Every ACMG classification of a small variant freezes the annotation version, the hash of the annotation set, the evidence of the primary transcript (consequence, frequencies, in-silico scores, for missense the missense Z with its source), the ClinVar value per ALT in CoGA's release, with that release, and the time. Every CNV classification freezes the SV's evidence, a hash of its annotation and the versions behind it (chapter 10).
-5. **Gates.** Before signing out, the assembly, ongoing writes, the drift, the sample QC, an incomplete import, a package folder that changed after the import and abnormal repeat and Paraphase calls without a review are checked. The assembly and ongoing writes are a hard refusal; the other findings must be acknowledged with a reason.
+5. **Gates.** Before signing out, the assembly, ongoing writes, the drift, the sample QC, an incomplete import, a package folder that changed after the import and unfinished reviews are checked. The assembly and ongoing writes are a hard refusal; the other findings must be acknowledged with a reason.
 6. **Frozen report.** The snapshot (manifest, software version, drift, QC, reported variants and what the analysis looked at; see *The frozen snapshot*) is hashed and stored append-only as a new version, with a report code computed from the record.
 7. **Chain and anchor.** The sign-out goes into the family's hash chain, a `sign_out` entry goes into the clinical audit trail, and a signed anchor can record the chain heads externally.
 8. **Clinical report (outside CoGA).** Drafted and medically signed in the EPD; it refers 1:1 to the signed version, with its report code. That part is outside the device and CoGA does not check it; the report code leads back to the version.

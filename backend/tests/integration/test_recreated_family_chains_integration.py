@@ -41,7 +41,7 @@ from sqlalchemy import text
 
 from backend.app.core.config import settings
 from backend.tests._signed_record_fixture import quiet_body
-from backend.tests._signout_dialogs import no_finding_reviews
+from backend.tests._signout_dialogs import stub_no_finding_reviews
 from backend.tests.integration._datastores import admin_account, anchor_signing_seed, run_closing_stores
 from backend.app.schemas.signed_record import ReportSnapshotBody
 
@@ -93,7 +93,7 @@ def test_a_family_made_again_under_its_id_keeps_its_chains_verifiable(monkeypatc
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _context)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
-    monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
+    stub_no_finding_reviews(monkeypatch)
     monkeypatch.setattr(rss, "build_report_snapshot", _snapshot_body)
 
     async def _run() -> None:

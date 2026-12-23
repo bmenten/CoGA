@@ -5057,8 +5057,7 @@ export interface ReportSignoutListOut {
  *
  * Evidence drift, a failing sample-integrity QC, an incomplete import (a family
  * package import that partly failed), a package folder that changed or went after its import
- * and an abnormal repeat or Paraphase call without a review must each be explicitly
- * acknowledged, and each
+ * and a finding whose review is not finished must each be explicitly acknowledged, and each
  * acknowledgement requires a reason and the fingerprint of the concerns it covers: the
  * ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
  * concerns are no longer those is refused with them as they are now. A record that holds the
@@ -7037,13 +7036,16 @@ export interface SnapshotUnfinishedImport {
 }
 
 /**
- * A repeat locus or Paraphase region with an abnormal call and no review (gate 7), or a
- * section whose calls could not be read (``status`` ``unreadable``, no key).
+ * A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a
+ * repeat locus or a Paraphase region (none: the calls of its kind could not be read). An
+ * abnormal repeat or Paraphase call without a review names the members it is of, and a repeat
+ * its locus's ``status``.
  */
 export interface SnapshotUnreviewedFinding {
-  kind: "repeat" | "paraphase";
+  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate";
   key: string | null;
   gene: string | null;
+  reasons: ("no_review" | "unreadable" | "to_review" | "awaiting_validation" | "validation_not_confirmed")[];
   status: string | null;
   samples: SnapshotUnreviewedSample[];
 }

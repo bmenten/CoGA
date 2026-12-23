@@ -7,6 +7,8 @@ import type {
   CompoundHetPairOut,
   GenotypeOut,
   NiptClassificationOut,
+  NiptDiagnosticCandidateOut,
+  NiptDiagnosticCandidatesOut,
   NiptRecessiveGeneGroupOut,
   NiptVariantPage,
   SmallVariantCarrierGeneOut,
@@ -140,6 +142,12 @@ export type NiptSmallVariantPage = Omit<NiptVariantPage, 'variants' | 'variant_g
   variants: SmallVariant[];
   variant_groups: NiptRecessiveGene[];
 };
+// The locked diagnostic candidates of the NIPT report (NiptDiagnosticCandidatesOut), their
+// variants read as SmallVariant.
+export type NiptDiagnosticCandidate = Omit<NiptDiagnosticCandidateOut, 'variant'> & { variant: SmallVariant };
+type NiptCandidateView = 'de_novo' | 'paternal' | 'maternal' | 'recessive_variants';
+export type NiptDiagnosticCandidates = Omit<NiptDiagnosticCandidatesOut, NiptCandidateView> &
+  Record<NiptCandidateView, NiptDiagnosticCandidate[]>;
 // A pair of a compound-het gene. `phase` is derived from the calls, unlike review.phase_status
 // which is the curator's own call: the reads (one phase set) or the parents' genotypes, as
 // phase_evidence says. Cis pairs are excluded server-side and never arrive here.

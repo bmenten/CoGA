@@ -43,7 +43,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 from backend.tests._signed_record_fixture import sequencing_qc
-from backend.tests._signout_dialogs import no_finding_reviews
+from backend.tests._signout_dialogs import stub_no_finding_reviews
 from backend.tests.integration._datastores import (
     fresh_assembly,
     fresh_species,
@@ -178,7 +178,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
-    monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
+    stub_no_finding_reviews(monkeypatch)
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
     user = SimpleNamespace(username="analyst", email="analyst@example.org", id=None, role="supervisor")
@@ -476,7 +476,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
-    monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
+    stub_no_finding_reviews(monkeypatch)
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
     user = SimpleNamespace(username="analyst", email="analyst@example.org", id=None, role="supervisor")

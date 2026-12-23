@@ -451,7 +451,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     re-import, a catalogue threshold or a count correction changes them), and
     counted in the evidence-drift gate.
   - An abnormal call without a review acknowledged with a reason (a count near a boundary
-    included, a grey zone alone not).
+    included, a grey zone alone not), as is any finding whose review is not finished at sign-out:
+    still tagged *Review*, sent for validation without an outcome, reported although not confirmed,
+    or a locked NIPT candidate nobody assessed.
   - The reviews frozen into the record beside every call
     (docs/repeat-paraphase-review-design.md).
 - **Sign-out and the signed record**

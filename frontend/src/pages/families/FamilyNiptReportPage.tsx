@@ -25,14 +25,15 @@ import {
 } from './niptClassification';
 import type {
   FamilyMember,
+  NiptDiagnosticCandidates,
   NiptSmallVariantPage,
   SmallVariantPage,
 } from './smallVariantTypes';
 import { apiPath } from '../../lib/apiPath';
 import { describeDiagnosticPanel, niptDiagnosticPanelKey } from './NiptDiagnosticPanel';
 import { useNiptSummary } from './useNiptSummary';
-import type { NiptDiagnosticCandidatesOut, NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
-import NiptDiagnosticCandidatesSection from './NiptDiagnosticCandidates';
+import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
+import NiptCandidateReviews from './NiptCandidateReviews';
 import { memberLabel } from '../../lib/familyMembers';
 import { formatCount, formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { useLiveReportSignOut } from './useLiveReportSignOut';
@@ -43,6 +44,7 @@ import {
   pregnancyAnalyses,
   pregnancyAnalysisOf,
   pregnancyOf,
+  smallVariantAnalyses,
 } from '../../lib/familyAnalyses';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
 import SignoutHandover from './SignoutHandover';
@@ -185,7 +187,7 @@ const FamilyNiptReportPage: React.FC = () => {
     isLoading: diagnosticCandidatesLoading,
     isError: diagnosticCandidatesFailed,
     refetch: refetchDiagnosticCandidates,
-  } = useQuery<NiptDiagnosticCandidatesOut>({
+  } = useQuery<NiptDiagnosticCandidates>({
     queryKey: ['family', familyId, 'nipt', 'diagnostic-candidates', niptAnalysis, diagnosticPanelId],
     // After the summary: each runs the whole-callset analysis, so they do not run side by side.
     enabled: queryReady && !diagnosticPanelLoading && !diagnosticPanelFailed && !summaryLoading,
@@ -195,7 +197,7 @@ const FamilyNiptReportPage: React.FC = () => {
       const params: Record<string, string> = { ...analysisParams };
       if (diagnosticPanelId) params.panel_id = diagnosticPanelId;
       const res = await api.get(apiPath`/families/${familyId}/nipt/diagnostic-candidates`, { params });
-      return res.data as NiptDiagnosticCandidatesOut;
+      return res.data as NiptDiagnosticCandidates;
     },
   });
 
@@ -760,14 +762,18 @@ const FamilyNiptReportPage: React.FC = () => {
           </p>
         </section>
       ) : diagnosticCandidates ? (
-        <NiptDiagnosticCandidatesSection
+        <NiptCandidateReviews
+          familyId={familyId}
+          projectId={preferredProjectId}
+          analysis={smallVariantAnalyses(family?.metadata).length > 1 ? niptAnalysis : null}
+          members={members}
+          readOnly={Boolean(family?.read_only)}
           data={diagnosticCandidates}
           scope={
             diagnostic
               ? `the analysis’s diagnostic panel, ${describeDiagnosticPanel(diagnostic)}, as the sign-out freezes it, whatever the scope of the list below.`
               : 'no diagnostic panel is set, so every variant of the analysis; the sign-out asks for a reason.'
           }
-          renderVariant={(candidate) => <ReportVariant variant={candidate.variant} />}
         />
       ) : null}
 

@@ -1998,13 +1998,13 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         <h3
           class="report-subheading"
         >
-          Repeat and Paraphase calls without a review
+          Findings whose review was not finished
         </h3>
         <ul
           class="report-signed-list"
         >
           <li>
-            FMR1 (repeat locus): MOTHER intermediate (near a boundary)
+            FMR1 (repeat locus): MOTHER intermediate (near a boundary); not reviewed
           </li>
         </ul>
         <p

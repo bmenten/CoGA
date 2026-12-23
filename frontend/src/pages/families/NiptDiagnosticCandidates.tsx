@@ -1,5 +1,4 @@
 import React from 'react';
-import type { NiptDiagnosticCandidateOut, NiptDiagnosticCandidatesOut } from '../../lib/apiSchema.generated';
 import {
   RECESSIVE_MODE_LABELS,
   RECESSIVE_STATUS_LABELS,
@@ -7,6 +6,7 @@ import {
   recessivePairText,
   recessiveProbabilitiesText,
 } from './niptClassification';
+import type { NiptDiagnosticCandidate, NiptDiagnosticCandidates } from './smallVariantTypes';
 
 /** How the report names a candidate's flags. */
 export const DIAGNOSTIC_FLAG_LABELS: Record<string, string> = {
@@ -16,7 +16,7 @@ export const DIAGNOSTIC_FLAG_LABELS: Record<string, string> = {
 };
 
 /** One line of the criteria the report and the signed record name. */
-export const describeDiagnosticCriteria = (criteria: NiptDiagnosticCandidatesOut['criteria']): string =>
+export const describeDiagnosticCriteria = (criteria: NiptDiagnosticCandidates['criteria']): string =>
   `${criteria.reference}: rare at ${pct(criteria.rare_max_af_dominant)} or less (recessive alleles ${pct(
     criteria.rare_max_af_recessive,
   )}; an allele without a population frequency in ${criteria.cohort_common_min_samples} cfDNA samples or more is not rare), ` +
@@ -27,8 +27,8 @@ export const describeDiagnosticCriteria = (criteria: NiptDiagnosticCandidatesOut
 interface ViewProps {
   title: string;
   description: string;
-  candidates: NiptDiagnosticCandidateOut[];
-  renderVariant: (candidate: NiptDiagnosticCandidateOut) => React.ReactNode;
+  candidates: NiptDiagnosticCandidate[];
+  renderVariant: (candidate: NiptDiagnosticCandidate) => React.ReactNode;
 }
 
 const View: React.FC<ViewProps> = ({ title, description, candidates, renderVariant }) => (
@@ -56,15 +56,15 @@ const View: React.FC<ViewProps> = ({ title, description, candidates, renderVaria
 );
 
 interface NiptDiagnosticCandidatesSectionProps {
-  data: NiptDiagnosticCandidatesOut;
+  data: NiptDiagnosticCandidates;
   /** What the lists are read over: the analysis's diagnostic panel, which the sign-out freezes. */
   scope: string;
-  renderVariant: (candidate: NiptDiagnosticCandidateOut) => React.ReactNode;
+  renderVariant: (candidate: NiptDiagnosticCandidate) => React.ReactNode;
 }
 
 // A recessive gene's probabilities and the pair its status rests on, as one parenthesis; none
 // when nothing is told or paired (the fetal sex not known).
-const recessiveDetails = (gene: NiptDiagnosticCandidatesOut['recessive_genes'][number]): string => {
+const recessiveDetails = (gene: NiptDiagnosticCandidates['recessive_genes'][number]): string => {
   const details = [
     recessiveProbabilitiesText(gene.risk, gene.carrier_probability, gene.unaffected_probability, gene.mode),
     recessivePairText(gene.maternal_variant_id, gene.paternal_variant_id),
@@ -111,7 +111,7 @@ const NiptDiagnosticCandidatesSection: React.FC<NiptDiagnosticCandidatesSectionP
     />
     <View
       title="Maternal"
-      description="Each of the mother's alleles, with the probability that the fetus inherited it (on each variant below). The maternal inference rests on a small allele-fraction shift, and is least certain at a low fetal fraction, so it does not narrow this list: read the probability."
+      description="Each of the mother's alleles, with the probability that the fetus inherited it (on each variant below). The maternal inference rests on a small allele-fraction shift, and is least certain at a low fetal fraction, so it does not narrow this list: read the probability. Of these alleles, the sign-out asks for an assessment of those ClinVar calls pathogenic."
       candidates={data.maternal}
       renderVariant={renderVariant}
     />

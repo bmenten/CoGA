@@ -78,7 +78,7 @@ The specs are in [frontend/e2e/](../../frontend/e2e/); each drives the real stac
 | --- | --- | --- |
 | Authentication | [auth.spec.ts](../../frontend/e2e/auth.spec.ts) | Bad credentials stay on `/login` (no auth bypass); the seeded user logs in through the real form and lands authenticated on `/dashboard`. |
 | Family workspace + genome view | [family.spec.ts](../../frontend/e2e/family.spec.ts) | Opens the golden family workspace (stays authenticated, identifier rendered); the genome overview draws its tracks/ideogram (`canvas`/`svg` present). This confirms the frontend↔backend wiring and that the visualisation renders. |
-| Clinical report sign-out | [signout.spec.ts](../../frontend/e2e/signout.spec.ts) | The seeded report-tagged variant renders. **Sign out report** opens each acknowledge-with-reason dialog that applies (evidence drift, Sample QC, then findings without a review), and a reason is typed in each. The signed-out **version advances**, and the page then matches the signed version: the clinical traceability control of [clinical-traceability.md](../clinical-traceability.md), witnessed through the UI. |
+| Clinical report sign-out | [signout.spec.ts](../../frontend/e2e/signout.spec.ts) | The seeded report-tagged variant renders. **Sign out report** opens each acknowledge-with-reason dialog that applies (evidence drift, Sample QC, then unfinished reviews), and a reason is typed in each. The signed-out **version advances**, and the page then matches the signed version: the clinical traceability control of [clinical-traceability.md](../clinical-traceability.md), witnessed through the UI. |
 | Security headers | [security-headers.spec.ts](../../frontend/e2e/security-headers.spec.ts) | The production frontend server sends its security headers: a Content-Security-Policy (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), `X-Content-Type-Options: nosniff` and a Permissions-Policy. |
 
 ## 4. Manual reproduction procedure (for external reviewers / auditors)
@@ -156,7 +156,7 @@ Then open **http://127.0.0.1:4173** and reproduce §3 by hand:
 | 2 | Log in as `e2e.playwright@example.com` / `e2e-playwright-pw` | Lands authenticated on `/dashboard`. |
 | 3 | Open `Families → FAM_TRIO` | Family workspace renders with the `FAM_TRIO` identifier. |
 | 4 | Open the family's **Genome overview** | Ideogram / track visualisation draws (SVG/canvas). |
-| 5 | Open the family **Report**, click **Sign out report**, and type a reason in each override dialog that appears (evidence drift, Sample QC, then findings without a review) | Report signs out; the signed-out **version number increments**, and the page says it matches the signed version. |
+| 5 | Open the family **Report**, click **Sign out report**, and type a reason in each override dialog that appears (evidence drift, Sample QC, then unfinished reviews) | Report signs out; the signed-out **version number increments**, and the page says it matches the signed version. |
 | 6 | Reload `/login` with the browser's network panel open | The response carries a Content-Security-Policy (`default-src 'self'`, `frame-ancestors 'none'`) and `X-Content-Type-Options: nosniff`. |
 
 > The default credentials are non-secret test values. Override them at seed time with
@@ -182,7 +182,7 @@ The browser verification **passes** when, against a freshly seeded test stack, a
 - the `FAM_TRIO` workspace renders authenticated, and the genome overview draws its
   visualisation (SVG/canvas present);
 - the clinical report signs out from the browser: each override dialog that appears (evidence
-  drift, Sample QC, then findings without a review) takes a reason, the signed-out **version
+  drift, Sample QC, then unfinished reviews) takes a reason, the signed-out **version
   advances**, and the page then matches the signed version;
 - the production frontend server sends its security headers;
 - all journeys in §3 are green in the Playwright report.

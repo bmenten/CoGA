@@ -90,7 +90,7 @@ Ondertekenen gaat via **`POST /api/families/{id}/report/sign-out`**. De service 
 4. **Poort 1 — drift** (hieronder).
 5. **Poort 2 — sample-QC** (hieronder).
 6. **Poort 3 — onvolledige import** en **poort 3b — een pakketmap die na de import wijzigde** (hieronder).
-7. **Poort 4 — afwijkende repeat- of Paraphase-calls zonder review** (hieronder).
+7. **Poort 4 — onafgewerkte reviews** (hieronder).
 8. **Versie en keten vastleggen** onder een slot per familie, zodat twee gelijktijdige ondertekeningen elkaar niet storen.
 9. **De hashes en de rapportcode berekenen** onder één slot voor alle ondertekeningen (`report-code`). Heeft een ander record die code al, dan wordt opnieuw ondertekend, een microseconde later; dat verandert de inhoudshash en dus de code. Dan wordt de nieuwe rij **toegevoegd** aan `report_signouts` als volgende versie.
 10. **Een klinisch auditevent schrijven** (`sign_out`), met de rapportcode, in dezelfde transactie.
@@ -263,20 +263,27 @@ Een familie heeft één pakketrecord per analyse waarvoor ze ingeladen werd (de 
 
 **Waar in de code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) en `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py` en `package_folder_sign_out.py`; de melding in `frontend/src/components/PackageSourceChangedBanner.tsx`, die `FamilyPageBanners.tsx` op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.
 
-### Poort 4 — geen afwijkende repeat- of Paraphase-call zonder review
+### Poort 4 — geen onafgewerkte reviews
 
 Een analist reviewt een repeatlocus en een Paraphase-regio per familie en assembly: tags (ook *Review*, *Exclude* en *Report*), een notitie en een classificatie op de eigen schaal van het type. Die staat naast de automatische status; de review wijzigt die status nooit (REQ-DIAG-009, beslissingen van de eigenaar van 2026-10-28 in `docs/repeat-paraphase-review-design.md`).
 
-Heeft een repeatlocus of een Paraphase-regio een afwijkende call en geen review, dan volgt `409` (`gate = "unreviewed_findings"`) met elke zo'n bevinding (`unreviewed_findings`: de soort, het locus of de regio, en elk afwijkend lid met zijn status).
+Is de review van een bevinding niet af, dan volgt `409` (`gate = "unreviewed_findings"`) met elke zo'n bevinding (`unreviewed_findings`: de soort, de variant, het locus of de regio, de redenen, en bij een repeat of Paraphase elk afwijkend lid met zijn status). De redenen:
+
+- **Geen review** (`no_review`): een repeatlocus of een Paraphase-regio met een afwijkende call, of een diagnostische NIPT-kandidaat, zonder classificatie, tag of notitie.
+- **Nog te bekijken** (`to_review`): een small variant, SV/CNV, repeatlocus of Paraphase-regio draagt nog de tag *Review*.
+- **Wacht op validatie** (`awaiting_validation`): de tag *Send for validation* staat er zonder *Validated* of *Validation not confirmed*.
+- **Niet bevestigd, toch gerapporteerd** (`validation_not_confirmed`): de bevinding draagt *Report* en *Validation not confirmed*.
+
+Een uitgesloten bevinding (*Excluded*) is af: *Review* en *Send for validation* tellen er niet meer. Bij een small variant tellen de tags van zijn eigen review en die van zijn compound-het-paar. De regels:
 
 - Afwijkend bij een repeat: de status *pathogenic*, *premutation*, *review* of *not assessed*, of een telling dicht bij een grens. Een grijze zone alleen telt niet.
 - Afwijkend bij Paraphase: *pathogenic*, *carrier* of *review*.
-- Een review telt zodra ze een classificatie, een tag of een notitie heeft.
-- Kon de repeat- of Paraphase-sectie niet gelezen worden, dan staat dat in de lijst.
+- Van de NIPT-kandidaten tellen die van de de-novo-, de paternale en de recessieve view. De maternale view toont elk kwalificerend allel van de moeder, overgeërfd of niet; daarvan tellen alleen die die ClinVar pathogeen noemt.
+- Kon de repeat- of Paraphase-sectie niet gelezen worden, dan staat dat in de lijst (`unreadable`).
 
-De ondertekenaar reviewt de bevindingen, of erkent ze met een reden (`acknowledge_unreviewed_findings`). De lijst wordt bevroren in het record en het auditevent (REQ-TRACE-016; `TF-06`, gevaar H1). Het record bevat ook de reviews met een classificatie of *Report*, met hun bevroren calls en hun drift (`repeat_expansion_reviews`, `paraphase_reviews`, REQ-TRACE-017), naast alle calls van de secties `repeat_expansions` en `paraphase`: een review markeert een bevinding, ze neemt er geen weg.
+De dialoog somt de bevindingen op met hun redenen; elke regel opent de review in een nieuw tabblad. De ondertekenaar werkt de reviews af, of erkent ze met een reden (`acknowledge_unreviewed_findings`). De lijst wordt bevroren in het record en het auditevent (REQ-TRACE-016; `TF-06`, gevaar H1). Het record bevat ook de reviews met een classificatie of *Report*, met hun bevroren calls en hun drift (`repeat_expansion_reviews`, `paraphase_reviews`, REQ-TRACE-017), naast alle calls van de secties `repeat_expansions` en `paraphase`: een review markeert een bevinding, ze neemt er geen weg.
 
-**Waar in de code:** `sign_out_report` (`UNREVIEWED_GATE`) in `report_signout_service.py`; `finding_reviews_for_record` in `finding_review_pg.py`.
+**Waar in de code:** `sign_out_report` (`UNREVIEWED_GATE`) in `report_signout_service.py`; `unfinished_reviews.py`; `finding_reviews_for_record` in `finding_review_pg.py`; de lijst in `frontend/src/pages/families/UnfinishedReviewList.tsx`.
 
 ### Wat een erkenning dekt
 
@@ -286,7 +293,7 @@ Een erkenning dekt precies de bevindingen die haar dialoog toonde. Elke `409` va
 - sample-QC: de vijf groepen (`failed_checks`, `unverifiable_checks`, `nipt_failed_checks`, `cnipt_concerns`, `warning_checks`);
 - onvolledige import: `import_incomplete` en `import_unfinished`, elk zonder zijn `at` (de melding noemt het tijdstip; de jobs en de datasets zeggen welke mislukking het is);
 - een pakketmap die na de import wijzigde: `package_source_changes`, elke wijziging die de poort doet waarschuwen (één per analyse), zonder `detected_at` (dezelfde wijziging later opnieuw gevonden is dezelfde bevinding);
-- afwijkende calls zonder review: `unreviewed_findings`;
+- onafgewerkte reviews: `unreviewed_findings`;
 - de PGT-indicaties: `indications`.
 
 Er zit geen tijdstip in, en niets dat verandert terwijl de bevindingen gelijk blijven: dezelfde bevindingen geven dezelfde vingerafdruk. De dialoog stuurt de vingerafdruk terug met de erkenning (`drift_concerns_fingerprint`, `qc_concerns_fingerprint`, `import_incomplete_concerns_fingerprint`, `package_source_change_concerns_fingerprint`, `unreviewed_findings_concerns_fingerprint`, en met de bevestiging `indications_confirmation_fingerprint`). De ondertekening leest de poort opnieuw en vergelijkt. Ze krijgt:
@@ -354,7 +361,7 @@ De tabel `signout_submissions` houdt één rij per ingediende analyse; opnieuw i
 | `package_intake` | Per analyse waarvoor de familie ingeladen werd, in `deliveries` en in de volgorde van de analyses: het geleverde pakket waaruit de laatste pakketimport van die analyse kwam, zoals haar pakketrecord het noemt (`delivery` in `families.metadata.package_imports`): de analyse (`analysis_type`), het id, de run van de pipeline, de SHA-256 van het pakketbestand van de pipeline, de vingerafdruk van de pakketmap, de geïmporteerde revisie en de SHA-256 van het geïmporteerde pakket. Daarbij elke correctie die vóór de import in CoGA aan dat pakket gemaakt werd (`import_delivery_revisions`), in volgorde van revisie: elk gewijzigd veld met zijn pad (`members.PROBAND.sex`), zijn soort (`pipeline_used` voor geslacht, ouders en koppels, waarmee de pipeline rekende; anders `laboratory`) en zijn waarde ervoor en erna, met de reden, wie en wanneer (beslissing van de eigenaar van 2026-11-10). Elke familie heeft deze sleutel, als `{"deliveries": []}` voor een familie waarvan geen analyse het laatst uit een levering ingeladen werd, zodat een import na het ondertekenen als wijziging telt. De familiepagina toont dezelfde correcties, één melding *Corrected at intake* per gecorrigeerde levering, met de analyse erbij |
 | `repeat_expansion_reviews`, `paraphase_reviews` | Elke review van een repeatlocus of een Paraphase-regio in de assembly van de familie die een classificatie of de tag *Report* draagt: de sleutel, de classificatie met haar label, de tags, of ze gerapporteerd is, de notitie, wie ze het laatst bewaarde en wanneer, de calls die ze bevroor, en of die nog de calls van de familie zijn (`drift`) (REQ-TRACE-017) |
 | `finding_review_drift` | Hoeveel van die reviews getoetst werden, en elke review waarvan de calls veranderden, er niet meer zijn of niet te vergelijken zijn; poort 1 telt ze mee (REQ-TRACE-015) |
-| `unreviewed_findings` | De lijst van poort 4: elk repeatlocus en elke Paraphase-regio met een afwijkende call en geen review, met elk afwijkend lid en zijn status, en een sectie die niet gelezen kon worden (REQ-TRACE-016) |
+| `unreviewed_findings` | De lijst van poort 4: elke bevinding waarvan de review niet af was, met de redenen, bij een repeat of Paraphase elk afwijkend lid en zijn status, en een sectie die niet gelezen kon worden (REQ-TRACE-016) |
 | `version`, `generated_at`, `signed_out_by` | De versie, het tijdstip en de ondertekenaar |
 | `acknowledged_drift`, `acknowledged_qc`, `acknowledged_import_incomplete`, `acknowledged_package_source_change`, `acknowledged_unreviewed_findings` | Of de ondertekenaar de bevindingen van poort 1, 2, 3, 3b en 4 erkende. Alleen `true` als die poort zonder erkenning zou weigeren |
 | `indications_confirmed` | Of de ondertekenaar de PGT-indicaties bevestigde (poort 0c); `false` voor een record zonder de PGT-embryocalls |
@@ -462,7 +469,7 @@ Alleen de ondertekende versie is het ondertekende rapport. De rapportpagina heef
     - de releases van de referentiedata;
     - de gerapporteerde repeat-expansies en Paraphase-bevindingen (*Reported repeat expansions and Paraphase findings*): per bevinding het gen en de ziekte, de call van elk lid zoals de review ze bevroor met de status van CoGA, de classificatie en de notitie van de analist, en de markeringen *differs from CoGA's status* en *Changed since review*;
     - de drift, ook die van de SV- en CNV-classificaties en van de repeat- en Paraphase-reviews;
-    - de sample-QC, de sequencing-QC, de afwijkende repeat- en Paraphase-calls zonder review, en de importstatus met de erkenningen;
+    - de sample-QC, de sequencing-QC, de onafgewerkte reviews, en de importstatus met de erkenningen;
     - in de voettekst de bevroren versies met de referentiedata, de dekkingssporen op één regel (*Coverage tracks as signed: S1 coverage BED (package) — read depth; …*) en de rapportcode.
 
     Meteen na het ondertekenen zegt de pagina, alleen op het scherm, *Signed out as version N. Report code …*.
@@ -558,7 +565,7 @@ De ankers dekken de Postgres-ketens. De variantopslag in ClickHouse bewaakt een 
 2. **Annotatiemanifest.** De tool- en databankversies staan per analyse in `family_annotation_manifest` (hoofdstuk 6): uit de VCF-headers of het run-manifest van het pakket, met het referentie-FASTA dat het pakketbestand noemt. Een ondertekening bevriest die van haar analyse. Een vervanging door een beheerder komt in het klinische auditspoor.
 3. **Variant in ClickHouse.** Elke variant draagt de hash van de annotatieset waarmee hij werd geannoteerd (hoofdstuk 3).
 4. **Classificatie en bewijs.** Elke ACMG-classificatie van een small variant bevriest de annotatieversie, de hash van de annotatieset, het bewijs van het primaire transcript (consequentie, frequenties, in-silicoscores, bij missense de missense-Z met zijn bron), de ClinVar-waarde per ALT in CoGA's release, met die release, en het tijdstip. Elke CNV-classificatie bevriest het bewijs van de SV, een hash van zijn annotatie en de versies erachter (hoofdstuk 10).
-5. **Poorten.** Vóór het ondertekenen worden de assembly, lopende schrijfacties, de drift, de sample-QC, een onvolledige import, een pakketmap die na de import wijzigde en afwijkende repeat- en Paraphase-calls zonder review gecontroleerd. De assembly en lopende schrijfacties zijn een harde weigering; de andere bevindingen moeten met een reden erkend worden.
+5. **Poorten.** Vóór het ondertekenen worden de assembly, lopende schrijfacties, de drift, de sample-QC, een onvolledige import, een pakketmap die na de import wijzigde en onafgewerkte reviews gecontroleerd. De assembly en lopende schrijfacties zijn een harde weigering; de andere bevindingen moeten met een reden erkend worden.
 6. **Bevroren rapport.** Het snapshot (manifest, softwareversie, drift, QC, gerapporteerde varianten en wat de analyse bekeek; zie *Het bevroren snapshot*) wordt gehasht en append-only opgeslagen als nieuwe versie, met een rapportcode die uit het record berekend wordt.
 7. **Keten en anker.** De ondertekening komt in de hash-keten van de familie, er komt een `sign_out`-regel in het klinische auditspoor, en een ondertekend anker kan de ketenkoppen extern vastleggen.
 8. **Klinisch verslag (buiten CoGA).** Opgesteld en medisch ondertekend in het EPD; het verwijst 1-op-1 naar de ondertekende versie, met haar rapportcode. Dat deel valt buiten het hulpmiddel en CoGA controleert het niet; met de rapportcode vindt men de versie terug.

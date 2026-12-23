@@ -80,8 +80,8 @@ REPORT_CONTENT_SECTIONS = (
     "import_incomplete",
     "import_unfinished",
     "package_source_changes",
-    # The repeat and Paraphase reviews, their drift, and the abnormal calls without a review
-    # (finding_review_pg).
+    # The repeat and Paraphase reviews and their drift (finding_review_pg), and the findings whose
+    # review is not finished (unfinished_reviews).
     "repeat_expansion_reviews",
     "paraphase_reviews",
     "finding_review_drift",

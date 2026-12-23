@@ -1166,6 +1166,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "kind": "repeat",
             "key": "HD_HTT",
             "gene": "HTT",
+            "reasons": ["no_review"],
             "status": "pathogenic",
             "samples": [{"sample": "PROBAND", "status": "pathogenic", "near_boundary": True}],
         },
@@ -1173,8 +1174,17 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "kind": "paraphase",
             "key": "CYP21A2",
             "gene": "RCCX",
+            "reasons": ["no_review"],
             "status": None,
             "samples": [{"sample": "PROBAND", "status": "review", "near_boundary": False}],
+        },
+        {
+            "kind": "small_variant",
+            "key": "7-117559590-A-G",
+            "gene": None,
+            "reasons": ["to_review", "awaiting_validation"],
+            "status": None,
+            "samples": [],
         },
     ],
 }
@@ -1465,7 +1475,15 @@ def no_snapshot_structural_drift(
 def unreviewed_finding(**overrides: Any) -> dict[str, Any]:
     """A repeat locus or Paraphase region with an abnormal call and no review."""
     samples = [{"sample": "PROBAND", "status": "pathogenic", "near_boundary": False}]
-    entry = {"kind": "repeat", "key": "HD_HTT", "gene": "HTT", "status": None, "samples": samples, **overrides}
+    entry = {
+        "kind": "repeat",
+        "key": "HD_HTT",
+        "gene": "HTT",
+        "reasons": ["no_review"],
+        "status": None,
+        "samples": samples,
+        **overrides,
+    }
     entry["samples"] = [{"near_boundary": False, **sample} for sample in entry["samples"]]
     return entry
 

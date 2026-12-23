@@ -295,6 +295,7 @@ files = [
     "backend/app/services/sv_iscn.py",
     "backend/app/services/sv_known_cnv_regions.py",
     "backend/app/services/sv_prioritization.py",
+    "backend/app/services/unfinished_reviews.py",
     "backend/app/services/user_account_service.py",
     "backend/app/services/variant_carrier_state.py",
     "backend/app/services/variant_carrier_summary.py",

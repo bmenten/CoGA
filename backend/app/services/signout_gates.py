@@ -68,7 +68,7 @@ PACKAGE_SOURCE_GATE_SPEC = SignOutGateSpec(
 UNREVIEWED_GATE_SPEC = SignOutGateSpec(
     gate=UNREVIEWED_GATE,
     fingerprint_field=FINGERPRINT_FIELDS[UNREVIEWED_GATE],
-    missing_reason_detail="A reason is required to acknowledge findings without a review.",
+    missing_reason_detail="A reason is required to acknowledge findings whose review is not finished.",
 )
 
 

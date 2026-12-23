@@ -82,7 +82,12 @@ export const useLiveReportSignOut = ({
     isPending: signOutPending,
     error: signOutError,
     dialogs: signOutDialogs,
-  } = useReportSignOut(familyId, onSigned, { readOnly, canSignOut, analysisType: signOutAnalysis });
+  } = useReportSignOut(familyId, onSigned, {
+    readOnly,
+    canSignOut,
+    analysisType: signOutAnalysis,
+    recordAnalysis,
+  });
   const refusalFor = (mayAct: boolean) =>
     extraSignOutRefusal ??
     signOutRefusal(

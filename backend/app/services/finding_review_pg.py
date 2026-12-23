@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Collection, Mapping, Sequence
+from typing import Any, Collection, Mapping
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -72,8 +72,6 @@ from ..schemas.signed_record_findings import (
     SnapshotRepeatExpansions,
     SnapshotRepeatReview,
     SnapshotRepeatReviewEvidence,
-    SnapshotUnreviewedFinding,
-    SnapshotUnreviewedSample,
 )
 from .signed_record_findings import (
     FINDING_KINDS,
@@ -103,13 +101,6 @@ PARAPHASE_CLASSIFICATION_LABELS: dict[str, str] = {
     "normal": "Normal",
     "uncertain": "Uncertain significance",
 }
-
-# The statuses that make a call abnormal for the sign-out's gate of calls without a review
-# (B8, B12): a grey-zone (intermediate) repeat call does not, unless one of its counts lies near
-# a boundary (``count_unit_warning``, at every locus: repeat_count_units).
-ABNORMAL_REPEAT_STATUSES = frozenset({"pathogenic", "premutation", "review", "not_assessed"})
-ABNORMAL_PARAPHASE_STATUSES = frozenset({"pathogenic", "carrier", "review"})
-
 
 # How many differences a drift names, each "path: before → after"; more are counted.
 _MAX_CHANGES = 20
@@ -642,62 +633,13 @@ def _recorded_review(
     )
 
 
-def _repeat_unreviewed(section: SnapshotRepeatExpansions, reviewed: set[str]) -> list[SnapshotUnreviewedFinding]:
-    findings: list[SnapshotUnreviewedFinding] = []
-    for locus in section.loci:
-        if locus.locus_id in reviewed:
-            continue
-        samples: list[SnapshotUnreviewedSample] = []
-        for call in locus.calls:
-            near_boundary = any(allele.count_unit_warning is not None for allele in call.alleles)
-            if call.status in ABNORMAL_REPEAT_STATUSES or near_boundary:
-                samples.append(
-                    SnapshotUnreviewedSample(sample=call.sample, status=call.status, near_boundary=near_boundary)
-                )
-        if samples:
-            findings.append(
-                SnapshotUnreviewedFinding(
-                    kind=REPEAT.modality,
-                    key=locus.locus_id,
-                    gene=locus.gene,
-                    status=locus.status,
-                    samples=samples,
-                )
-            )
-    return findings
-
-
-def _paraphase_unreviewed(section: SnapshotParaphase, reviewed: set[str]) -> list[SnapshotUnreviewedFinding]:
-    findings: list[SnapshotUnreviewedFinding] = []
-    for gene in section.genes:
-        if gene.gene in reviewed:
-            continue
-        samples = [
-            SnapshotUnreviewedSample(sample=sample.sample, status=sample.status, near_boundary=False)
-            for sample in gene.samples
-            if sample.status in ABNORMAL_PARAPHASE_STATUSES
-        ]
-        if samples:
-            findings.append(
-                SnapshotUnreviewedFinding(
-                    kind=PARAPHASE_REGION.modality,
-                    key=gene.gene,
-                    gene=gene.region or gene.gene,
-                    status=None,
-                    samples=samples,
-                )
-            )
-    return findings
-
-
 @dataclass(frozen=True, slots=True)
 class FindingReviews:
-    """The four keys the sign-out adds to the record (:func:`finding_reviews_for_record`)."""
+    """The three keys the sign-out adds to the record (:func:`finding_reviews_for_record`)."""
 
     repeat_expansion_reviews: list[SnapshotRepeatReview]
     paraphase_reviews: list[SnapshotParaphaseReview]
     finding_review_drift: SnapshotFindingReviewDrift
-    unreviewed_findings: list[SnapshotUnreviewedFinding]
 
 
 # The family's repeat and Paraphase reviews a sign-out reads, by the kind of finding they review
@@ -722,7 +664,7 @@ async def record_finding_review_rows(
 
 
 def finding_reviews_for_record(review_rows: FindingReviewRows, sections: RecordSections) -> FindingReviews:
-    """The four keys the sign-out adds to the record, from the family's reviews as it read them
+    """The three keys the sign-out adds to the record, from the family's reviews as it read them
     (``review_rows``, :func:`record_finding_review_rows`) and the record's own repeat and
     Paraphase sections (``sections``, as ``build_record_sections`` made them):
 
@@ -730,14 +672,11 @@ def finding_reviews_for_record(review_rows: FindingReviewRows, sections: RecordS
       assembly that carries a classification or the Report tag, with the calls it froze and
       whether they still are the family's (REQ-TRACE-017);
     * ``finding_review_drift``: those whose calls changed, are gone, or cannot be compared,
-      which the drift gate counts with the variants' (REQ-TRACE-015);
-    * ``unreviewed_findings``: each repeat locus and Paraphase region with an abnormal call
-      and no review, which the gate of calls without a review lists (REQ-TRACE-016). A section
-      that could not be read is listed as such, as its calls cannot be checked.
+      which the drift gate counts with the variants' (REQ-TRACE-015).
 
     A kind whose calls are not the analysis's a sign-out is of (absent from ``review_rows``:
     those of another analysis the family holds) has an empty review list and adds nothing to
-    the other two, as its section holds no call.
+    the drift, as its section holds no call.
 
     Every list is sorted, so identical content hashes identically.
     """
@@ -745,7 +684,6 @@ def finding_reviews_for_record(review_rows: FindingReviewRows, sections: RecordS
     paraphase_reviews: list[SnapshotParaphaseReview] = []
     drifted: list[SnapshotFindingDriftItem] = []
     checked = 0
-    unreviewed: list[SnapshotUnreviewedFinding] = []
     section_of = {REPEAT_FINDINGS: sections.repeat_expansions, PARAPHASE_FINDINGS: sections.paraphase}
     for kind, held_as in _RECORD_KINDS:
         if held_as not in review_rows:
@@ -775,17 +713,6 @@ def finding_reviews_for_record(review_rows: FindingReviewRows, sections: RecordS
                         changes=drift["changes"],
                     )
                 )
-        reviewed = {key for key, row in rows.items() if has_review_content(row)}
-        if isinstance(section, Unavailable):
-            unreviewed.append(
-                SnapshotUnreviewedFinding(kind=kind.modality, key=None, gene=None, status="unreadable", samples=[])
-            )
-            continue
-        unreviewed.extend(
-            _repeat_unreviewed(section, reviewed)
-            if isinstance(section, SnapshotRepeatExpansions)
-            else _paraphase_unreviewed(section, reviewed)
-        )
     return FindingReviews(
         repeat_expansion_reviews=repeat_reviews,
         paraphase_reviews=paraphase_reviews,
@@ -794,21 +721,4 @@ def finding_reviews_for_record(review_rows: FindingReviewRows, sections: RecordS
             drifted_count=len(drifted),
             drifted=sorted(drifted, key=lambda item: (item.kind, item.key)),
         ),
-        unreviewed_findings=sorted(unreviewed, key=lambda item: (item.kind, item.key or "")),
     )
-
-
-def unreviewed_finding_names(findings: Sequence[SnapshotUnreviewedFinding]) -> list[str]:
-    """Each unreviewed finding in a line of words, for the gate's message."""
-    names = []
-    for finding in findings:
-        noun = REPEAT.noun if finding.kind == REPEAT.modality else PARAPHASE_REGION.noun
-        if finding.key is None:
-            names.append(f"the {noun} calls could not be read")
-            continue
-        samples = ", ".join(
-            f"{sample.sample} {sample.status}" + (" (near a boundary)" if sample.near_boundary else "")
-            for sample in finding.samples
-        )
-        names.append(f"{finding.gene or finding.key} ({noun}): {samples}")
-    return names

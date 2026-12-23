@@ -42,7 +42,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 from backend.tests._signed_record_fixture import no_snapshot_structural_drift, sequencing_qc
-from backend.tests._signout_dialogs import no_finding_reviews
+from backend.tests._signout_dialogs import stub_no_finding_reviews
 from backend.tests.integration._datastores import stored_signout_snapshot
 from backend.tests._signed_record_fixture import json_of
 
@@ -272,7 +272,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
-    monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
+    stub_no_finding_reviews(monkeypatch)
 
     user = SimpleNamespace(username="signer", email="signer@example.org", id=None, role="supervisor")
     scoring = CnvAcmgClassificationPayload(

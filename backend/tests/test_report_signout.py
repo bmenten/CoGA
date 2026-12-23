@@ -37,6 +37,7 @@ from backend.app.schemas.signed_record import (
     SnapshotReportedVariant,
     SnapshotUnfinishedImport,
 )
+from backend.app.schemas.signed_record_findings import SnapshotUnreviewedFinding
 from backend.app.schemas.signed_record_qc import SnapshotSampleQc
 from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_jobs
@@ -48,7 +49,6 @@ from backend.app.services import (
 )
 from backend.app.services import signout_check as check
 from backend.app.services.access_control import SIGN_OUT_ROLE_DETAIL
-from backend.app.services.finding_review_pg import FindingReviews
 from backend.app.services.access_control import RecordNotVisible
 from backend.app.services.family_package_flags import ImportMarkShapeError
 from backend.app.services.nipt_quality_checks import PLASMA_PROFILE_VERDICTS
@@ -107,6 +107,7 @@ from backend.tests._signed_record_fixture import (
     structural_evidence_snapshot,
 )
 from backend.tests._signout_dialogs import (
+    stub_no_finding_reviews,
     FirstSignoutSession,
     NoEarlierSignout,
     sign_out_report_through_the_dialogs,
@@ -2037,7 +2038,7 @@ def _patch_check(monkeypatch, *, reviews):
 
     monkeypatch.setattr(rss, "reported_variants", _reviews)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
-    _no_finding_reviews(monkeypatch)
+    stub_no_finding_reviews(monkeypatch)
 
 
 def _gate_message(state: dict | None = None, unfinished: dict | None = None) -> str:
@@ -2046,20 +2047,6 @@ def _gate_message(state: dict | None = None, unfinished: dict | None = None) -> 
         None if state is None else built(SnapshotImportIncomplete, state),
         None if unfinished is None else built(dict[str, SnapshotUnfinishedImport], unfinished),
     )
-
-
-def _no_finding_reviews(monkeypatch) -> None:
-    # The repeat and Paraphase reviews (finding_review_pg), held constant: these checks are
-    # about the other sections.
-    def _findings(review_rows, sections):
-        return built(FindingReviews, {
-            "repeat_expansion_reviews": [],
-            "paraphase_reviews": [],
-            "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
-            "unreviewed_findings": [],
-        })
-
-    monkeypatch.setattr(rss, "finding_reviews_for_record", _findings)
 
 
 _REVIEW = reported_variant()
@@ -3275,19 +3262,19 @@ def test_the_sign_out_endpoint_passes_the_import_acknowledgement_on(monkeypatch)
 
 
 # ---------------------------------------------------------------------------
-# Abnormal repeat and Paraphase calls without a review (REQ-TRACE-016, TF-06 H1)
+# Findings whose review is not finished (REQ-TRACE-016, TF-06 H1)
 # ---------------------------------------------------------------------------
 #
-# Each repeat locus and Paraphase region with an abnormal call and no review gates the sign-out,
-# acknowledged like the other gates with a reason and the fingerprint of what its dialog listed.
-# Which calls are abnormal is finding_review_pg's (test_finding_reviews.py); here the gate reads
-# the record's list of them.
+# Each gates the sign-out, acknowledged like the other gates with a reason and the fingerprint of
+# what its dialog listed. Which findings are listed is unfinished_reviews' (test_unfinished_reviews.py);
+# here the gate reads the record's list of them.
 
 _UNREVIEWED = [
     {
         "kind": "repeat",
         "key": "FXS_FMR1",
         "gene": "FMR1",
+        "reasons": ["no_review"],
         "status": "premutation",
         "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
     },
@@ -3295,8 +3282,17 @@ _UNREVIEWED = [
         "kind": "paraphase",
         "key": "smn1",
         "gene": "SMN1",
+        "reasons": ["no_review"],
         "status": None,
         "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
+    },
+    {
+        "kind": "small_variant",
+        "key": "1-100-A-G",
+        "gene": None,
+        "reasons": ["to_review"],
+        "status": None,
+        "samples": [],
     },
 ]
 _UNREVIEWED_REASON = "Both calls are outside the referral question; reviewed with the lab director."
@@ -3305,15 +3301,8 @@ _UNREVIEWED_REASON = "Both calls are outside the referral question; reviewed wit
 def _patch_unreviewed(monkeypatch, findings: list[dict]) -> None:
     _patch_common(monkeypatch, drifted_count=0)
 
-    def _findings(review_rows, sections):
-        return built(FindingReviews, {
-            "repeat_expansion_reviews": [],
-            "paraphase_reviews": [],
-            "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
-            "unreviewed_findings": [unreviewed_finding(**finding) for finding in copy.deepcopy(findings)],
-        })
-
-    monkeypatch.setattr(rss, "finding_reviews_for_record", _findings)
+    listed = [unreviewed_finding(**finding) for finding in copy.deepcopy(findings)]
+    monkeypatch.setattr(rss, "unfinished_reviews", lambda reviews, sections: built(list[SnapshotUnreviewedFinding], listed))
 
 
 def _unreviewed_refusal(monkeypatch, findings: list[dict], **acknowledgement) -> tuple[int, Any]:
@@ -3326,15 +3315,14 @@ def _unreviewed_refusal(monkeypatch, findings: list[dict], **acknowledgement) ->
     return excinfo.value.status_code, excinfo.value.detail
 
 
-def test_an_abnormal_call_without_a_review_blocks_sign_out(monkeypatch) -> None:
+def test_a_finding_whose_review_is_not_finished_blocks_sign_out(monkeypatch) -> None:
     status, detail = _unreviewed_refusal(monkeypatch, _UNREVIEWED)
 
     assert status == 409
     assert detail["gate"] == "unreviewed_findings"
     assert detail["message"] == (
-        "2 repeat locus/loci or Paraphase region(s) hold an abnormal call without a review: "
-        "FMR1 (repeat locus): MOTHER premutation; SMN1 (Paraphase region): PROBAND carrier. "
-        "Review them, or acknowledge with a reason to sign out anyway."
+        "The review of 3 finding(s) is not finished: 2 without a review, 1 still tagged Review. "
+        "Finish them, or acknowledge with a reason to sign out anyway."
     )
     assert detail["unreviewed_findings"] == _UNREVIEWED
     assert detail["concerns_changed"] is False
@@ -3350,7 +3338,7 @@ def test_findings_without_a_review_are_acknowledged_only_with_a_reason_and_what_
     status, detail = _unreviewed_refusal(
         monkeypatch, _UNREVIEWED, **acknowledged, unreviewed_findings_acknowledgement_reason="  "
     )
-    assert (status, detail) == (422, "A reason is required to acknowledge findings without a review.")
+    assert (status, detail) == (422, "A reason is required to acknowledge findings whose review is not finished.")
 
     # Without the fingerprint of what the dialog showed, it covers nothing.
     status, detail = _unreviewed_refusal(
@@ -3400,7 +3388,7 @@ def test_acknowledged_findings_without_a_review_are_frozen_and_audited(monkeypat
     assert after["unreviewed_findings_concerns_fingerprint"] == rss.concerns_fingerprint(
         "unreviewed_findings", {"unreviewed_findings": _UNREVIEWED}
     )
-    assert ", findings without a review acknowledged" in captured["summary"]
+    assert ", unfinished reviews acknowledged" in captured["summary"]
 
 
 def test_without_findings_to_review_an_acknowledgement_records_nothing(monkeypatch) -> None:
@@ -3879,6 +3867,8 @@ def _nipt_section(*, ff: str = "pass", fetal_sex: str = "pass", plasma: str = "p
         if panel
         else None
     )
+    # Which candidates nobody reviewed is another gate's (test_unfinished_reviews.py).
+    section["diagnostic_candidates"]["de_novo"] = []
     section["fetal_fraction"].update(
         {
             "ff": 0.12 if ff != "fail" else 0.0,
@@ -5046,7 +5036,7 @@ def _monogenic_nipt_reviews(monkeypatch, seen: dict, reviews: list[dict]) -> Non
         seen["review_scope"] = scope
         held = review_belongs(scope.analysis, scope.held, "monogenic_nipt")
         return SignoutReviews(
-            small=[{"variant_id": review["variant_id"]} for review in reviews] if held else [],
+            small=[{**review, "compound_het_tags": []} for review in reviews] if held else [],
             structural=[],
             findings={kind: {} for kind in finding_kinds},
         )
@@ -5283,7 +5273,7 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
     # for the report and reclassifies the first. The conventional NIPT's record still matches.
     seen: dict = {}
     _scoped_patches(monkeypatch, seen)
-    _no_finding_reviews(monkeypatch)
+    stub_no_finding_reviews(monkeypatch)
     signed = json_of(asyncio.run(
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="conventional_nipt")
     ))

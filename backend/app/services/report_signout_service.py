@@ -125,6 +125,7 @@ from .signout_queries import (
 from .signout_reviews import read_signout_reviews, reported_structural_variants, reported_variants
 from .signout_scope import SignoutScope, signout_scope
 from .signout_submission_pg import close_submission
+from .unfinished_reviews import unfinished_reviews
 
 logger = logging.getLogger(__name__)
 
@@ -512,10 +513,9 @@ async def _report_snapshot(
         finding_kinds=finding_kinds,
     )
     # The reviews of the repeat loci and Paraphase regions that carry a classification or the
-    # Report tag, with whether the calls each froze are still the family's; those whose calls
-    # changed, which the drift gate counts; and each locus or region with an abnormal call and
-    # no review, which the gate of unreviewed findings lists (finding_review_pg, from the
-    # reviews read above and the repeat and Paraphase sections just built).
+    # Report tag, with whether the calls each froze are still the family's, and those whose calls
+    # changed, which the drift gate counts (finding_review_pg, from the reviews read above and
+    # the repeat and Paraphase sections just built).
     finding_reviews = finding_reviews_for_record(reviews.findings, sections)
     # The record's one definition (schemas/signed_record.py), composed from what each writer
     # built: a key it does not name, or one it names that is missing, is refused here or by the
@@ -591,7 +591,8 @@ async def _report_snapshot(
         repeat_expansion_reviews=finding_reviews.repeat_expansion_reviews,
         paraphase_reviews=finding_reviews.paraphase_reviews,
         finding_review_drift=finding_reviews.finding_review_drift,
-        unreviewed_findings=finding_reviews.unreviewed_findings,
+        # The findings whose review is not finished, which their gate lists (unfinished_reviews).
+        unreviewed_findings=unfinished_reviews(reviews, sections),
     )
 
 
@@ -681,8 +682,7 @@ async def sign_out_report(
     freeze, hash and append its report snapshot, past its gates.
 
     Each gate the signer may acknowledge (evidence drift, Sample QC, an incomplete import, a
-    package folder that changed or went after its import, an abnormal repeat or Paraphase call
-    without a review)
+    package folder that changed or went after its import, a finding whose review is not finished)
     is acknowledged with a reason and the fingerprint of the concerns its refusal listed
     (``*_concerns_fingerprint``, :func:`concerns_fingerprint`): the acknowledgement covers
     those concerns, and a sign-out whose concerns are no longer those is refused with them as
@@ -860,7 +860,7 @@ async def sign_out_report(
             f"{', incomplete import acknowledged' if import_acknowledged else ''}"
             f"{', changed package folder acknowledged' if package_source_acknowledged else ''}"
             f"{', package source files archived' if package_source_archived else ''}"
-            f"{', findings without a review acknowledged' if unreviewed_acknowledged else ''}"
+            f"{', unfinished reviews acknowledged' if unreviewed_acknowledged else ''}"
             f"{', PGT indications confirmed' if indications_confirmation else ''}"
             f"{f', {len(gaps)} part(s) not captured' if gaps else ''}"
         ),
@@ -911,8 +911,7 @@ async def sign_out_report(
             "package_source_change_acknowledgement_reason": snapshot[
                 "package_source_change_acknowledgement_reason"
             ],
-            # The abnormal repeat and Paraphase calls without a review, as the gate listed them,
-            # and its override.
+            # The findings whose review is not finished, as the gate listed them, and its override.
             "unreviewed_findings": snapshot["unreviewed_findings"],
             "acknowledged_unreviewed_findings": unreviewed_acknowledged,
             "unreviewed_findings_acknowledgement_reason": snapshot[

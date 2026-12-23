@@ -516,9 +516,9 @@ export const SignedChecks: React.FC<{ record: SignedReport }> = ({ record }) => 
         )}
       </div>
       <div className="report-section">
-        <h3 className="report-subheading">Repeat and Paraphase calls without a review</h3>
+        <h3 className="report-subheading">Findings whose review was not finished</h3>
         {!record.findingReviews.unreviewed.length ? (
-          <p className="report-paragraph">Every abnormal repeat and Paraphase call had a review.</p>
+          <p className="report-paragraph">None.</p>
         ) : (
           <>
             <ul className="report-signed-list">

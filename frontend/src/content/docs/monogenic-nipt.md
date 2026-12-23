@@ -646,8 +646,12 @@ adjustable, for exploring; the report and the sign-out use these.
 - **Low confidence:** a de novo indel in a repeat (a repeat-unit count of 3 or more, or an inserted
   or deleted sequence that is itself a tandem repeat): most such candidates were artefacts.
 
-Every candidate needs orthogonal confirmation. The sign-out freezes the criteria and the candidates
-of the analysis's diagnostic panel (see *Sign-out*).
+Every candidate needs orthogonal confirmation, and an assessment: the report shows under each what
+its review says (its class and tags, or *not assessed yet*), and a tag or **Assess** writes that
+review, the same one the variant's card on the NIPT page shows. The sign-out freezes the criteria and
+the candidates of the analysis's diagnostic panel (see *Sign-out*). It asks for a reason while a
+candidate has no class, tag or note; of the mother's alleles it asks this only of those ClinVar calls
+pathogenic, since the list holds each of them, inherited or not.
 
 ---
 

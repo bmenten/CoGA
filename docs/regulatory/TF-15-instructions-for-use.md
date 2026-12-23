@@ -89,8 +89,10 @@ an ISO 15189-accredited laboratory.
   a reason, which the signed record keeps: evidence drift; a failed or unverifiable Sample QC
   (for monogenic NIPT, also a failed quality check; for the conventional NIPT, a maternal plasma
   without a result or a result that rests on a provisional bound); an incomplete import; a
-  package folder changed after its import; an abnormal repeat or Paraphase call without a review
-  (or review it).
+  package folder changed after its import; a finding whose review is not finished (or finish it):
+  an abnormal repeat or Paraphase call or a NIPT diagnostic candidate nobody reviewed, a finding
+  still tagged *Review* or sent for validation without an outcome, or a reported one whose
+  validation did not confirm it.
 - A family on an assembly outside the validated set, or with an import queued or running,
   cannot be signed out at all.
 
