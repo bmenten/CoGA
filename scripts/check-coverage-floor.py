@@ -259,7 +259,6 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/report_code.py": 97.0,
     "backend/app/services/report_signout_service.py": 96.0,  # (99.9, 2026-11-03)
     "backend/app/services/review_pg_utils.py": 97.0,  # (100.0, 2026-11-03)
-    "backend/app/services/reviewed_variant_changes.py": 95.0,
     # (100.0 measured locally: the gene look-up of a region of interest, which the family
     # page and the package import share)
     "backend/app/services/roi_gene_lookup.py": 97.0,
@@ -438,6 +437,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the variants in genes linked to a disease since the sign-out, whose
     # search the smoke job's real ClickHouse runs)
     "backend/app/services/new_gene_candidates.py": 97.0,
+    # (100.0 measured locally: the reviewed variants an overwrite import changed, whose stored
+    # calls the smoke job's real Postgres and ClickHouse read)
+    "backend/app/services/reviewed_variant_changes.py": 97.0,
     "backend/app/services/signed_analyses.py": 97.0,
     "backend/app/services/clinvar_release_store.py": 97.0,
     "backend/app/services/family_package_dataset_job.py": 83.0,
