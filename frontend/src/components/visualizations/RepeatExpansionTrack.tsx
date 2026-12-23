@@ -7,7 +7,7 @@ import type { ApiRepeatExpansionTrackResponse, ApiRepeatExpansionTrackItem } fro
 import VizLoadingOverlay from './VizLoadingOverlay';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import { NO_REGION_IN_VIEW, describeTrackRegion, hasRegionInView } from './trackRegion';
-import { RepeatLocusTooltip, describeRepeatLoci, repeatTrackColors } from './repeatExpansionHelpers';
+import { RepeatLocusTooltip, describeRepeatLoci, repeatLocusColor, repeatTrackColors } from './repeatExpansionHelpers';
 import { apiPath } from '../../lib/apiPath';
 import { familyTrackKey } from '../../lib/useFamilyRecord';
 
@@ -141,7 +141,6 @@ const RepeatExpansionTrack: React.FC<Props> = ({
             : ((Math.max(item.start, regionStart) + Math.min(item.end, regionEnd)) / 2 - regionStart) /
               regionLength;
           const x = Math.min(Math.max(center * width, 3), width - 3);
-          const color = statusColors[item.status] || statusColors.unknown;
           return (
             <rect
               key={`${item.locus_id}-${item.start}-${item.end}`}
@@ -151,7 +150,7 @@ const RepeatExpansionTrack: React.FC<Props> = ({
               width={4}
               height={trackHeight}
               rx={2}
-              fill={color}
+              fill={repeatLocusColor(statusColors, item)}
               onMouseMove={(event) => {
                 setTooltip({
                   item,

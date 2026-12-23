@@ -18,7 +18,7 @@ import {
   type FamilyImportIncomplete,
   type FamilyImportUnfinished,
 } from '../../components/ImportIncompleteBanner';
-import type { QcStatus } from '../../lib/apiTypes';
+import type { ApiRepeatInheritanceReading, QcStatus } from '../../lib/apiTypes';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import type {
   PgtAnalysisOut,
@@ -103,6 +103,8 @@ export interface SignedFindingCall {
   /** The repeat counts ("17 / 42") or the key copy number ("SMN1 CN 1"). */
   call: string | null;
   status: string | null;
+  /** What a repeat call's pathogenic alleles say at the locus's inheritance; null for a Paraphase call. */
+  inheritanceReading: ApiRepeatInheritanceReading | null;
 }
 
 /**
@@ -141,6 +143,7 @@ const repeatCalls = (locus: SnapshotRepeatLocus): SignedFindingCall[] =>
       call.alleles.map((allele) => allele.trgt_repeat_count),
     ),
     status: call.status,
+    inheritanceReading: call.inheritance_reading,
   }));
 
 const paraphaseCalls = (region: SnapshotParaphaseEvidenceGene): SignedFindingCall[] =>
@@ -150,7 +153,12 @@ const paraphaseCalls = (region: SnapshotParaphaseEvidenceGene): SignedFindingCal
       sample.copy_number.length ? `${sample.copy_number[0].label} ${sample.copy_number[0].value ?? 'no call'}` : null,
       sample.allele_reading ? describeAlleleReading(sample.allele_reading) : null,
     ].filter((part): part is string => part !== null);
-    return { sample: sample.sample, call: parts.length ? parts.join(' · ') : null, status: sample.status };
+    return {
+      sample: sample.sample,
+      call: parts.length ? parts.join(' · ') : null,
+      status: sample.status,
+      inheritanceReading: null,
+    };
   });
 
 const reviewFields = (review: SnapshotRepeatReview | SnapshotParaphaseReview) => ({

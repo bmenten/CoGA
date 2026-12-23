@@ -348,7 +348,8 @@ HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file call each sam
 ### CLIN-14 · Repeat catalogue
 
 - STRchive's thresholds are the cut-offs as the release states them (owner, 2026-11-16). A count in a gap between its ranges reads by the cut-off below it: between the benign range and the grey zone normal (AR 35, PPP2R2B 33–39, DIP2B 24–138, ZNF713 23–41, FAM193B 51–157), between the grey zone and the pathogenic threshold intermediate (ATXN7 36, PPP2R2B 50, RFC1 201–399, CSNK1E 132–744); ATXN10's grey zone runs to 850, past its pathogenic threshold of 800, which wins.
-- RFC1's count is its first pathogenic motif's (AAGGG): an ACAGG or AAAGG expansion is not counted.
+- RFC1's count is its first pathogenic motif's (AAGGG): an ACAGG or AAAGG expansion is not counted. Beside an expanded AAGGG allele, such an allele reads *Second allele not resolved* once it is as long as the cut-off (2,000 bases).
+- The lab director confirms the words *Heterozygous (X-linked)* and *Second allele not resolved* beside a pathogenic call, and that both stay red.
 - Motif orientation differs at nine loci; PABPN1's `GCN` is unchecked against the pipeline's TRGT BED; STRchive tags as TRID aliases name no locus.
 
 ### CLIN-17 · The CNV criterion catalogue

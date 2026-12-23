@@ -16,7 +16,7 @@ from typing import Dict, List, Literal, Optional
 from pydantic import JsonValue
 
 from .signed_record_base import Number, SnapshotModel
-from .tracks import RepeatCountUnitWarningOut, RepeatStatus
+from .tracks import RepeatCountUnitWarningOut, RepeatInheritanceReading, RepeatStatus
 
 FindingKind = Literal["repeat", "paraphase"]
 # The findings a sign-out lists as not finished, and why (``services/unfinished_reviews.py``).
@@ -73,6 +73,7 @@ class SnapshotRepeatCall(SnapshotModel):
     sample: str
     genotype: Optional[str]
     status: RepeatStatus
+    inheritance_reading: Optional[RepeatInheritanceReading]
     note: Optional[str]
     alleles: List[SnapshotRepeatAllele]
 

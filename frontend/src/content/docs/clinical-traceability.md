@@ -269,8 +269,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     QA's count correction for its locus, and TRGT's own count beside it, with what the count rests
     on: the allele's length and its range, the reads that span it, its purity and its methylation.
     Beside each count near a
-    classification boundary, its *Near a boundary* warning. For each repeat locus, QA's count
-    correction there, with the reason, by whom and when;
+    classification boundary, its *Near a boundary* warning. Beside a pathogenic call, what its alleles
+    say at the locus's inheritance (*One of two alleles (recessive disease)*). For each repeat locus,
+    QA's count correction there, with the reason, by whom and when;
 - in a PGT family, the **embryo calls** at each of the family's indications, as the family page shows
   them:
   - for each indication: its ROI, the inheritance model, the members' statuses it lists, what it
@@ -687,7 +688,10 @@ It shows what the record holds (section 4):
   verdict shows too (*⚠ The phasing QC at the ROI did not meet its thresholds …*), with the
   thresholds in force. A call that did not meet them stands as called: the warning is not a gate;
 - the gene panels applied, the repeat expansions, the Paraphase results and the reference-data
-  releases. A repeat count near a boundary is marked beside its call (*⚠ Near a boundary: 53 is within
+  releases. A pathogenic repeat call says what its alleles mean at the locus's inheritance, in the
+  words and the colours of the repeat page, and the section says once what *One of two alleles
+  (recessive disease)* and *Second allele not resolved* leave open. A repeat count near a boundary is
+  marked beside its call (*⚠ Near a boundary: 53 is within
   3 repeats of 55 (Premutation)*). A count QA's correction changed shows TRGT's own in brackets, *18
   (TRGT 19)*. Each locus says QA's count correction there (*TRGT’s count −1*, or none), with the
   reason, by whom and when, and *Alleles* gives what each count rests on (*PROBAND 40: 120 bp

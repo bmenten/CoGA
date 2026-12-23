@@ -408,6 +408,15 @@ De calls staan in `repeat_expansions`; de versie van TRGT uit de VCF-header komt
 
 **chrX bij een man.** Een man heeft buiten de PAR's één X. Schrijft TRGT (zonder `--karyotype XY`) zijn allel twee keer, dan blijft er één over. Twee **verschillende** allelen blijven allebei staan: TRGT zet het kortste eerst, en anders zou een mozaïek-volmutatie of de premutatie van een vrouw die als man geregistreerd staat, verdwijnen. Zo'n call krijgt minstens *review* en een notitie: mozaïcisme, TRGT zonder `--karyotype XY`, een geslacht dat niet bij het staal past, of 47,XXY.
 
+**Wat een pathogeen allel zegt bij de overerving.** Eén geëxpandeerd *FXN*-allel naast een normaal verklaart ataxie van Friedreich niet: die ziekte is recessief. Naast de status van een pathogene call staat daarom wat haar allelen zeggen bij de overerving die STRchive het locus geeft (`inheritance_reading`, uit `repeat_inheritance_reading` in `repeat_expansion_classifier.py`). De status, de cut-offs, de weergave *Aberrant only* en de lijst van onafgewerkte reviews bij het ondertekenen blijven gelijk.
+
+- *One of two alleles (recessive disease)*, in amber: één pathogeen allel naast een normaal, op een recessief locus. De uitleg zegt dat één expansie de ziekte niet verklaart, en dat CoGA hier geen tweede treffer op het andere allel zoekt (een ander soort variant, een deletie).
+- *Both alleles*, *Hemizygous* (het ene chrX-allel van een man) en *Heterozygous (X-linked)* (één van de twee allelen van een vrouw op een X-gebonden locus), in rood.
+- *Second allele not resolved*, in rood: CoGA kan niet zeggen of één of beide allelen geëxpandeerd zijn. Het andere allel heeft geen telling of geen lengte, ligt boven het normale bereik, of is even lang als de pathogene cut-off: een *RFC1*-allel met een ACAGG-expansie telt 0 kopieën van het AAGGG dat CoGA telt, en leest dus normaal. Op chrX hoort hier ook een onbekend geslacht bij, of een man met twee verschillende allelen.
+- Niets, in rood: op een dominant locus, waar één allel volstaat, of waar STRchive zowel dominant als recessief zegt, of geen overerving geeft.
+
+De kaart en de chip van een locus zijn alleen amber als elke pathogene call er zo leest. Een tweede expansie die TRGT helemaal niet aanroept, ziet CoGA niet: de reads per allel onder *Allele evidence* zijn daar de enige aanwijzing voor.
+
 Uploaden los van een pakket kan alleen een beheerder. Een TRGT-bestand per sample leest de kolom van dat sample (`<sample>_sort`), waar die ook staat; een enkele kolom zonder samplenaam (`Sample0`) hoort bij dat sample. Noemt de kolom een ander sample, van deze of een andere familie, dan wordt het bestand geweigerd voordat er iets geschreven is.
 
 **Waarop een telling rust.** Onder de kaart van een locus toont *Allele evidence* per allel wat TRGT erover geeft (`RepeatAlleleEvidence.tsx`): de lengte in basen met haar spreiding (`bp_length`, `length_range`), de reads die het allel overspannen (`support_reads`), de zuiverheid, de gemiddelde methylatie, en een balk met de plaats van elk motief (`motif_spans`). Dat is informatie: geen van die waarden verandert de status, en CoGA markeert er geen, want het labo heeft er geen grenswaarde voor vastgelegd. Een `MS`-waarde die een motief noemt dat de call niet heeft, weigert het bestand.
@@ -436,7 +445,7 @@ Noch de cut-offs, noch de telling van TRGT tegenover de klinische repeattelling 
 - Een correctie verandert de status en laat de markering staan.
 - Bij het ondertekenen bevriest het record per allel de gecorrigeerde telling, die van TRGT, waarop ze rust en de markering (`count_unit_warning`: de telling, per kant de dichtstbijzijnde telling binnen de marge met een andere status, en de marge). Het bevriest ook per locus het register van QA zoals de familietabel het las (de correctie, de reden, wie en wanneer; hoofdstuk 11). Wordt na het ondertekenen een correctie vastgelegd of gewijzigd, dan noemt de controle de repeat-expansies gewijzigd.
 
-**Waar in de code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_catalog.py` en `repeat_count_units.py`; de pagina's `FamilyRepeatExpansionsPage.tsx` en `AdminRepeatLociPage.tsx`.
+**Waar in de code:** `backend/app/services/repeat_expansion_pg.py`, `repeat_expansion_classifier.py`, `repeat_expansion_catalog.py` en `repeat_count_units.py`; de pagina's `FamilyRepeatExpansionsPage.tsx` (met `RepeatCallStatus.tsx`) en `AdminRepeatLociPage.tsx`.
 
 ### Gendekking
 

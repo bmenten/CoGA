@@ -68,6 +68,7 @@ const locus = (
   pathogenic_min: 40,
   status: 'pathogenic',
   review_reason: null,
+  inheritance_reading: null,
   allele_repeat_counts: [17, 45],
   allele_trgt_repeat_counts: [],
   allele_bp_lengths: [51, 135],
@@ -356,6 +357,42 @@ describe('GenomeRepeatExpansionTrack', () => {
       '#d97706', // intermediate
       '#b42318', // pathogenic FMR1, last
     ]);
+  });
+
+  // One of two alleles at a recessive locus is amber, as on the repeat page, and the words say why.
+  it('draws one of two alleles at a recessive locus amber, under a red locus, and says so', () => {
+    const fxn = (overrides: Partial<ApiRepeatExpansionTrackItem>) =>
+      locus({ gene: 'FXN', display_name: 'FXN', disease: 'Friedreich ataxia', chr: 'X', ...overrides });
+    serve({
+      data: {
+        items: [
+          fxn({ locus_id: 'BOTH', start: 100, end: 160, inheritance_reading: 'biallelic' }),
+          fxn({ locus_id: 'ONE', start: 200, end: 260, inheritance_reading: 'one_of_two' }),
+          fxn({ locus_id: 'PREMUTATION', start: 300, end: 360, status: 'premutation' }),
+          fxn({ locus_id: 'HET', start: 400, end: 460, inheritance_reading: 'heterozygous' }),
+        ],
+      },
+    });
+    document.documentElement.style.setProperty('--color-repeat-premutation', '#ea580c');
+    const { container } = render(track());
+    document.documentElement.style.removeProperty('--color-repeat-premutation');
+
+    expect(markers(container).map((marker) => marker.fill)).toEqual([
+      '#d97706', // one of two alleles
+      '#ea580c', // premutation
+      '#b42318', // both alleles, and a woman's one of two at an X-linked locus
+      '#b42318',
+    ]);
+    expect(
+      screen.getByRole('img', {
+        name: 'Repeat loci of S1 in view: 4, 3 pathogenic (FXN: one of two alleles, FXN, FXN), 1 premutation',
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.mouseMove(container.querySelectorAll('svg > rect')[0], { clientX: 225, clientY: 10 });
+    expect(document.body.querySelector('.viz-tooltip')).toHaveTextContent(
+      'Pathogenic: One of two alleles (recessive disease)This disease is recessive: one expansion alone does not explain it.',
+    );
   });
 
   it('shows the locus, disease and allele repeat counts on hover, and clears on leave', () => {

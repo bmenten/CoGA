@@ -1,7 +1,8 @@
 // A signed record's repeat calls (REQ-DIAG-004, REQ-TRACE-007), worded for the signed view as the
 // repeat page words them: a locus's thresholds, each sample's call with TRGT's own count beside a
 // count QA's correction changed and the counts near a boundary, and QA's count correction at the
-// locus, as `signed_record_findings.py` froze them. `signedReportRecord.ts` reads the section.
+// locus, as `signed_record_findings.py` froze them. `signedReportRecord.ts` reads the section, and
+// `SignedRepeatLocus.tsx` sets these words beside each call's status.
 
 import type {
   SnapshotCountUnits,
@@ -13,7 +14,6 @@ import {
   COUNT_UNIT_MARK,
   describeCountOffset,
   describeCountUnitWarning,
-  repeatStatusLabel,
 } from '../../lib/repeatStatus';
 import { describeAlleleEvidence } from '../../lib/repeatAlleleEvidence';
 import { formatUtcMinute } from '../../lib/format';
@@ -60,20 +60,22 @@ const describeRepeatAlleleSize = (allele: SnapshotRepeatCall['alleles'][number])
   return allele.interruption_label ? `${base} [${allele.interruption_label}]` : base;
 };
 
-/**
- * One sample's call: "PROBAND 0/1: 18, 40 repeats — Pathogenic", with TRGT's own count beside a
- * count QA's correction changed ("17 (TRGT 18), 39 (TRGT 40) repeats"), and beside it each of its
- * counts the record froze near a boundary, in the repeat page's words: "… — Grey zone ⚠ Near a
- * boundary: 53 is within 3 repeats of 55 (Premutation)".
- */
-export const describeRepeatCall = (call: SnapshotRepeatCall): string => {
+/** One sample's genotype and allele sizes: "PROBAND 0/1: 18, 40 repeats", with TRGT's own count beside a count QA's correction changed ("17 (TRGT 18), 39 (TRGT 40) repeats"). */
+export const describeRepeatSizes = (call: SnapshotRepeatCall): string => {
   const sizes = call.alleles.map(describeRepeatAlleleSize).join(', ');
+  return `${call.sample} ${call.genotype ?? 'no call'}${sizes ? `: ${sizes} repeats` : ''}`;
+};
+
+/**
+ * What the record froze beside a call's status, in the repeat page's words: its note, and each of
+ * its counts near a boundary: " ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation)".
+ * Empty where there is neither.
+ */
+export const describeRepeatCallMarks = (call: SnapshotRepeatCall): string => {
   const warnings = call.alleles.flatMap((allele) =>
     allele.count_unit_warning ? [describeCountUnitWarning(allele.count_unit_warning)] : [],
   );
-  return `${call.sample} ${call.genotype ?? 'no call'}${sizes ? `: ${sizes} repeats` : ''} — ${repeatStatusLabel(call.status)}${
-    call.note ? ` (${call.note})` : ''
-  }${warnings.length ? ` ⚠ ${COUNT_UNIT_MARK}: ${warnings.join(', ')}` : ''}`;
+  return `${call.note ? ` (${call.note})` : ''}${warnings.length ? ` ⚠ ${COUNT_UNIT_MARK}: ${warnings.join(', ')}` : ''}`;
 };
 
 /**
@@ -87,17 +89,6 @@ export const describeCountUnits = (units: SnapshotCountUnits): string => {
     .filter((part): part is string => Boolean(part))
     .join(', ');
   return `${state} — ${units.reason}${recorded ? ` (${recorded})` : ''}`;
-};
-
-/**
- * A locus's calls on one line, as the signed view lists them, and QA's count correction there:
- * "PROBAND 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: …; MOTHER 1/2: 30, 40 repeats —
- * Normal. Count correction: none (no QA record)."
- */
-export const describeRepeatLocusCalls = (locus: SnapshotRepeatLocus): string => {
-  const calls = locus.calls.map(describeRepeatCall).join('; ');
-  const units = `Count correction: ${describeCountUnits(locus.count_units)}.`;
-  return calls ? `${calls}. ${units}` : units;
 };
 
 /**

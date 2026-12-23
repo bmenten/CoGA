@@ -45,8 +45,7 @@ import { describeClinvarCoga, describeFrozenEvidenceValues } from '../signedSmal
 import {
   describeCountCorrections,
   describeCountUnits,
-  describeRepeatCall,
-  describeRepeatLocusCalls,
+  describeRepeatSizes,
   describeRepeatThresholds,
 } from '../signedRepeatWording';
 import type {
@@ -1201,7 +1200,7 @@ describe('what the analysis looked at', () => {
     if (record.repeatExpansions.state === 'recorded') {
       const [locus] = record.repeatExpansions.value.loci;
       expect(describeRepeatThresholds(locus)).toBe('grey zone from 27, pathogenic from 36');
-      expect(describeRepeatCall(locus.calls[0])).toBe('PROBAND 0/1: 18, 40 repeats — Pathogenic');
+      expect(describeRepeatSizes(locus.calls[0])).toBe('PROBAND 0/1: 18, 40 repeats');
       expect(describeRepeatCatalogue(record.repeatExpansions.value.catalogue)).toBe(
         '96 loci (CoGA built-in, STRchive), digest abcdef012345',
       );
@@ -1332,13 +1331,13 @@ describe('the repeat calls’ near-boundary warnings', () => {
       [18, 19],
       [40, 41],
     ]);
-    expect(describeRepeatLocusCalls(htt)).toBe(
-      'PROBAND 0/1: 18 (TRGT 19), 40 (TRGT 41) repeats — Pathogenic. Count correction: TRGT’s count −1 — Report 7 (qa-lead, 2026-10-15 09:00 UTC).',
+    expect(describeRepeatSizes(htt.calls[0])).toBe('PROBAND 0/1: 18 (TRGT 19), 40 (TRGT 41) repeats');
+    expect(describeCountUnits(htt.count_units)).toBe(
+      'TRGT’s count −1 — Report 7 (qa-lead, 2026-10-15 09:00 UTC)',
     );
     // A locus without a correction says none.
-    expect(describeRepeatLocusCalls(fmr1)).toBe(
-      'MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
-    );
+    expect(describeRepeatSizes(fmr1.calls[0])).toBe('MOTHER 1/2: 30, 53 repeats');
+    expect(describeCountUnits(fmr1.count_units)).toBe('none (no QA record)');
     expect(describeCountCorrections(repeats)).toBe(
       'Where QA had recorded a count correction for a locus, each count there is TRGT’s count with that correction, the count its status was classified from; TRGT’s own count follows in brackets.',
     );
@@ -1700,7 +1699,8 @@ describe('the repeat and Paraphase reviews', () => {
   };
 
   it('reads each review with the calls it froze, a Paraphase region read by its alleles beside its copy number', () => {
-    const [locus] = SIGNED_REPEAT_EXPANSIONS.loci;
+    const [htt] = SIGNED_REPEAT_EXPANSIONS.loci;
+    const locus = { ...htt, calls: htt.calls.map((call) => ({ ...call, inheritance_reading: 'one_of_two' as const })) };
     const { reviews } = parseSignedReport({
       ...SNAPSHOT,
       repeat_expansion_reviews: [
@@ -1777,13 +1777,13 @@ describe('the repeat and Paraphase reviews', () => {
       disease: 'Huntington disease',
       classificationLabel: 'Pathogenic',
       reviewedBy: 'analyst',
-      calls: [{ sample: 'PROBAND', call: '18 / 40', status: 'pathogenic' }],
+      calls: [{ sample: 'PROBAND', call: '18 / 40', status: 'pathogenic', inheritanceReading: 'one_of_two' }],
     });
     expect(rccx).toMatchObject({ kind: 'paraphase', key: 'RCCX', gene: 'RCCX module', disease: null });
     expect(rccx.calls).toEqual([
-      { sample: 'PROBAND', call: 'Total CN 4 · alleles WT / Q319X', status: 'review' },
-      { sample: 'MOTHER', call: 'alleles not given, phasing failed', status: 'review' },
-      { sample: 'FATHER', call: 'Total CN 4', status: 'none' },
+      { sample: 'PROBAND', call: 'Total CN 4 · alleles WT / Q319X', status: 'review', inheritanceReading: null },
+      { sample: 'MOTHER', call: 'alleles not given, phasing failed', status: 'review', inheritanceReading: null },
+      { sample: 'FATHER', call: 'Total CN 4', status: 'none', inheritanceReading: null },
     ]);
     expect(rccx.drift).toEqual({ status: 'changed', changes: ['PROBAND: Total CN 4 → 3'] });
     expect(smn).toMatchObject({ kind: 'paraphase', gene: null, calls: [], reported: false });

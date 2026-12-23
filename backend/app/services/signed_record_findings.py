@@ -143,6 +143,7 @@ def _repeat_locus(locus: RepeatExpansionRowOut) -> SnapshotRepeatLocus:
                 sample=call.sample,
                 genotype=call.genotype,
                 status=call.status,
+                inheritance_reading=call.inheritance_reading,
                 note=call.note,
                 alleles=[
                     SnapshotRepeatAllele(
@@ -175,7 +176,9 @@ async def repeat_expansion_calls(
     Per allele the count classified (``repeat_count``: TRGT's count with QA's correction for the
     locus, CLIN-57) and TRGT's own count beside it (``trgt_repeat_count``), and its near-boundary
     warning (``count_unit_warning``: the corrected count, the nearest count within the margin on
-    each side that reads another status, and the margin; null when there is none). Per locus
+    each side that reads another status, and the margin; null when there is none). Per call,
+    beside its status, what its pathogenic alleles say at the locus's inheritance
+    (``inheritance_reading``; null where there is nothing to say). Per locus
     QA's record of TRGT's counting units there (``count_units``: the correction, the reason, by
     whom and when), with the margin in force (``count_unit_margin``). The
     warning changes no status: the allele's own status is the one on its side of the boundary.

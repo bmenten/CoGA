@@ -4,9 +4,13 @@ import { cssVar } from '../../lib/colors';
 import {
   COUNT_UNIT_MARK,
   COUNT_UNITS_CAVEAT,
+  REPEAT_READING_LABEL,
+  REPEAT_READING_NOTE,
   describeCountOffset,
   describeCountUnitWarning,
   formatCorrectedCounts,
+  repeatColourStatus,
+  repeatStatusLabel,
 } from '../../lib/repeatStatus';
 import VizTooltip from './VizTooltip';
 
@@ -26,6 +30,12 @@ export const repeatTrackColors = () => ({
   grid: cssVar('--color-grid'),
 });
 
+/** A locus's colour: that of the status it is coloured as (repeatColourStatus), as on the repeat page. */
+export const repeatLocusColor = (
+  colors: ReturnType<typeof repeatTrackColors>,
+  item: Pick<ApiRepeatExpansionTrackItem, 'status' | 'inheritance_reading'>,
+): string => colors[repeatColourStatus(item)] || colors.unknown;
+
 // The statuses a track draws in their own colour; any other is drawn, and counted, as unknown.
 const CALLED_STATUSES = new Set<string>([
   'normal',
@@ -39,21 +49,24 @@ const CALLED_STATUSES = new Set<string>([
 const NAMED_PATHOGENIC_LOCI = 3;
 
 /**
- * The drawn loci in words, for a repeat track's accessible name: how many, the
- * pathogenic ones by name, and how many are premutations, intermediate, not assessed (a
- * locus without thresholds), need review or are unknown — "40, 1 pathogenic (FMR1),
- * 2 intermediate" — and how many have a count near a boundary.
+ * The drawn loci in words, for a repeat track's accessible name: how many, the pathogenic ones
+ * by name, with the "one of two alleles" their colour says, and how many are premutations,
+ * intermediate, not assessed (a locus without thresholds), need review or are unknown — "40, 1
+ * pathogenic (FMR1), 2 intermediate" — and how many have a count near a boundary.
  */
 export const describeRepeatLoci = (
   items: Pick<
     ApiRepeatExpansionTrackItem,
-    'status' | 'display_name' | 'gene' | 'locus_id' | 'count_unit_warnings'
+    'status' | 'display_name' | 'gene' | 'locus_id' | 'count_unit_warnings' | 'inheritance_reading'
   >[],
 ): string => {
   const countOf = (status: string) => items.filter((item) => item.status === status).length;
   const pathogenic = items
     .filter((item) => item.status === 'pathogenic')
-    .map((item) => item.display_name || item.gene || item.locus_id);
+    .map((item) => {
+      const name = item.display_name || item.gene || item.locus_id;
+      return item.inheritance_reading === 'one_of_two' ? `${name}: one of two alleles` : name;
+    });
   const unnamed = pathogenic.length - NAMED_PATHOGENIC_LOCI;
   const named = pathogenic.slice(0, NAMED_PATHOGENIC_LOCI).join(', ');
   const pathogenicNames = unnamed > 0 ? `${named} +${unnamed.toLocaleString()} more` : named;
@@ -75,7 +88,7 @@ export const describeRepeatLoci = (
   return `${items.length.toLocaleString()}, ${parts.length ? parts.join(', ') : 'all normal'}${near}`;
 };
 
-type RepeatLocusTooltipItem = {
+type RepeatLocusTooltipItem = Pick<ApiRepeatExpansionTrackItem, 'status' | 'inheritance_reading'> & {
   display_name: string;
   disease: string;
   // The counts classified, with QA's correction for the locus (CLIN-57), and TRGT's own.
@@ -106,6 +119,14 @@ export const RepeatLocusTooltip = ({
       ) ?? 'no call'}{' '}
       repeats
     </div>
+    {item.inheritance_reading && (
+      <>
+        <div>
+          {repeatStatusLabel(item.status)}: {REPEAT_READING_LABEL[item.inheritance_reading]}
+        </div>
+        {REPEAT_READING_NOTE[item.inheritance_reading] && <div>{REPEAT_READING_NOTE[item.inheritance_reading]}</div>}
+      </>
+    )}
     {describeCountOffset(item.count_offset) && <div>QA’s count correction: {describeCountOffset(item.count_offset)}</div>}
     {(item.count_unit_warnings ?? []).length > 0 && (
       <>

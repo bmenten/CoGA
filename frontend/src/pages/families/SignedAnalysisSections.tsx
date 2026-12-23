@@ -4,7 +4,7 @@ import type {
   SnapshotIntakeDelivery,
   SnapshotPackageSourceChange,
 } from '../../lib/apiSchema.generated';
-import { repeatStatusLabel } from '../../lib/repeatStatus';
+import { repeatReadingNotes } from '../../lib/repeatStatus';
 import { memberAddedOrRemoved } from '../../components/IntakeCorrectionsNotice';
 import {
   PackageSourceChangePaths,
@@ -38,16 +38,11 @@ import {
 } from './signedReferenceWording';
 import { isNiptRecord, type SignedReport } from './signedReportRecord';
 import { describeSignedQcMetric, qcStatusLabel } from './signedQcWording';
-import {
-  describeCountCorrections,
-  describeCountUnitMargin,
-  describeRepeatLocusCalls,
-  describeRepeatLocusEvidence,
-  describeRepeatThresholds,
-} from './signedRepeatWording';
+import { describeCountCorrections, describeCountUnitMargin } from './signedRepeatWording';
 import GeneCoverageSection from './SignedGeneCoverageSection';
 import SignedMitoSection from './SignedMitoSection';
 import { PgtAnalysisSection } from './SignedPgtSection';
+import SignedRepeatLocus from './SignedRepeatLocus';
 import { callsOfTheRecord } from './SignedNiptSections';
 import { acknowledgementLine, describeSignedUnfinished } from './SignedFamilyReport';
 
@@ -257,21 +252,17 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
           {describeCountCorrections(repeats) ? (
             <p className="report-paragraph">{describeCountCorrections(repeats)}</p>
           ) : null}
+          {repeatReadingNotes(
+            repeats.loci.flatMap((locus) => locus.calls.map((call) => call.inheritance_reading)),
+          ).map((note) => (
+            <p key={note} className="report-paragraph">
+              {note}
+            </p>
+          ))}
           {repeats.loci.length ? (
             <ul className="report-signed-list">
               {repeats.loci.map((locus, index) => (
-                <li key={`${locus.locus_id}-${index}`}>
-                  <strong>
-                    {locus.gene ?? locus.locus_id}
-                    {locus.locus_id !== locus.gene ? ` (${locus.locus_id})` : ''}
-                  </strong>
-                  {locus.disease ? `, ${locus.disease}` : ''}: {repeatStatusLabel(locus.status)} ({describeRepeatThresholds(locus)}
-                  {locus.motif ? `; motif ${locus.motif}` : ''}).{' '}
-                  {describeRepeatLocusCalls(locus)}
-                  {describeRepeatLocusEvidence(locus) ? (
-                    <> Alleles: {describeRepeatLocusEvidence(locus)}</>
-                  ) : null}
-                </li>
+                <SignedRepeatLocus key={`${locus.locus_id}-${index}`} locus={locus} />
               ))}
             </ul>
           ) : (

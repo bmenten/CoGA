@@ -17,6 +17,10 @@ threshold included; a call is stored, and read by the family table, with them.
 A call at a locus without thresholds (a TRID no catalogue row names, or a row that states no
 threshold) gets ``not_assessed``, which the constraint must store too, and the family
 table reads it so. A POLG count inside the benign range STRchive states there is ``normal``, on the family table and the genome track alike.
+
+What a call's pathogenic alleles say at the locus's inheritance is read from the catalogue row and
+the stored alleles, lengths included: one of two at FXN, both, a man's single FMR1 allele, and an
+RFC1 allele expanded with a motif CoGA does not count.
 """
 
 from __future__ import annotations
@@ -431,3 +435,73 @@ def test_a_polg_count_inside_its_benign_range_is_stored_normal_and_the_table_and
     }
     # The genome track reads the call as the table does (CLIN-14).
     assert track_status == "normal"
+
+
+# Each member's calls: (chrom, pos, TRID, motifs, GT:AL:MC). RFC1's second motif is an expansion
+# CoGA does not count: 0 repeats of AAGGG over 5,000 bases.
+_INHERITANCE_CALLS = {
+    "WOMAN": [
+        ("chr9", 69037286, "FRDA_FXN", "GAA", "1/2:27,2400:9,800"),
+        ("chr4", 39348424, "CANVAS_RFC1", "AAGGG,ACAGG", "1/2:5000,4500:0_1000,900_0"),
+    ],
+    "CHILD": [("chr9", 69037286, "FRDA_FXN", "GAA", "1/2:2400,2700:800,900")],
+    "MAN": [("chrX", 147912049, "FXS_FMR1", "CGG", "1/1:900,900:300,300")],
+}
+
+
+def test_a_pathogenic_calls_alleles_are_read_at_the_catalogued_inheritance(monkeypatch) -> None:
+    from backend.app.core.postgres import close_postgres_engine, get_postgres_sessionmaker, init_postgres_schema
+    from backend.app.services import repeat_expansion_pg
+    from backend.app.services.repeat_expansion_pg import (
+        get_family_repeat_expansion_table_response,
+        ingest_trgt_text,
+        seed_builtin_repeat_catalog,
+    )
+
+    # The shipped STRchive file, not one an environment variable may point at.
+    monkeypatch.setattr(repeat_expansion_pg.settings, "trgt_strchive_loci_path", None)
+    label = f"itest-repeat-inheritance-{uuid4()}"
+
+    async def _run() -> dict[tuple[str, str], tuple[str, str | None]]:
+        await init_postgres_schema()
+        sessionmaker = get_postgres_sessionmaker()
+        try:
+            async with sessionmaker() as session:
+                await seed_builtin_repeat_catalog(session)
+                family_uuid, contexts = await trgt_family(
+                    session, label, {"WOMAN": "female", "CHILD": "female", "MAN": "male"}
+                )
+                for name, calls in _INHERITANCE_CALLS.items():
+                    records = "".join(
+                        f"{chrom}\t{pos}\t.\tN\t<TR>\t.\t.\tTRID={trid};END={pos + 50};MOTIFS={motifs};STRUC=<TR>"
+                        f"\tGT:AL:MC\t{sample_field}\n"
+                        for chrom, pos, trid, motifs, sample_field in calls
+                    )
+                    await ingest_trgt_text(
+                        session,
+                        sample_context=contexts[name],
+                        text_value=TRGT_VCF_HEADER.format(column=contexts[name].sample_id) + records,
+                        metadata={"source": "trgt", "filename": f"{name}.vcf"},
+                    )
+                roles = {"WOMAN": "mother", "CHILD": "proband", "MAN": "father"}
+                members = [(contexts[name], role, False) for name, role in roles.items()]
+                table = await get_family_repeat_expansion_table_response(
+                    session, context=repeat_family_context(family_uuid, label, members)
+                )
+                return {
+                    (sample.rsplit("-", 1)[-1], row.locus_id): (call.status, call.inheritance_reading)
+                    for row in table.loci
+                    for sample, call in row.calls.items()
+                }
+        finally:
+            async with sessionmaker() as session:
+                await session.execute(text("DELETE FROM families WHERE family_id = :f"), {"f": label})
+                await session.commit()
+            await close_postgres_engine()
+
+    assert asyncio.run(_run()) == {
+        ("WOMAN", "FRDA_FXN"): ("pathogenic", "one_of_two"),
+        ("WOMAN", "CANVAS_RFC1"): ("pathogenic", "unresolved"),
+        ("CHILD", "FRDA_FXN"): ("pathogenic", "biallelic"),
+        ("MAN", "FXS_FMR1"): ("pathogenic", "hemizygous"),
+    }

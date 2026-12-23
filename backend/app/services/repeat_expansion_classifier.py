@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, cast
 
 from fastapi import UploadFile
 from sqlalchemy import RowMapping
 
-from ..schemas.tracks import RepeatReviewReason, RepeatStatus
+from ..schemas.tracks import RepeatInheritanceReading, RepeatReviewReason, RepeatStatus
 from .repeat_count_units import count_unit_warning, corrected_repeat_count
 from .repeat_expansion_seeding import _text_list
 from .sex_chromosomes import hemizygous_chromosome
@@ -440,15 +441,70 @@ def _review_reason(alleles: list[dict[str, Any]], status: str) -> RepeatReviewRe
     return "male_x_alleles"
 
 
+def repeat_inheritance_reading(
+    alleles: list[dict[str, Any]],
+    *,
+    inheritance: str | None,
+    sex: str | None,
+    single_x: bool,
+    expanded_bp: int | None,
+) -> RepeatInheritanceReading | None:
+    """What a call's pathogenic alleles say at the locus's inheritance (STRchive's), beside its
+    status: a pathogenic allele beside a normal one does not explain a recessive disease.
+
+    None without a pathogenic allele, and with one where that says nothing more: at a dominant
+    locus one is enough, and an inheritance that is dominant as well as recessive, or not
+    stated, does not decide.
+
+    The other allele counts as normal only when it also is shorter than ``expanded_bp``, the
+    pathogenic cut-off in bases: CoGA counts the catalogue's motif alone, so an allele expanded
+    with another one (RFC1's ACAGG beside AAGGG) reads 0 repeats, and normal. An allele without
+    a length cannot be told. ``single_x``: a man's chrX outside the pseudo-autosomal regions,
+    where he carries one allele, which TRGT may write twice.
+    """
+    expanded = [allele for allele in alleles if allele.get("status") == "pathogenic"]
+    if not expanded:
+        return None
+    modes = {mode.strip().upper() for mode in (inheritance or "").split(",")}
+    x_linked = all(mode.startswith("X") for mode in modes)
+    if x_linked and str(sex or "").lower() != "female":
+        return "hemizygous" if single_x and len(_distinct_allele_sizes(alleles)) == 1 else "unresolved"
+    if len(expanded) > 1:
+        return "biallelic"
+    if not x_linked and modes != {"AR"}:
+        return None
+    others = [allele for allele in alleles if allele is not expanded[0]]
+    normal = bool(others) and all(
+        allele.get("status") == "normal"
+        and expanded_bp is not None
+        and allele.get("bp_length") is not None
+        and allele["bp_length"] < expanded_bp
+        for allele in others
+    )
+    if not normal:
+        return "unresolved"
+    return "heterozygous" if x_linked else "one_of_two"
+
+
+@dataclass(frozen=True, slots=True)
+class ClassifiedCall:
+    """A stored call as the family table and the genome track read it (``_classified_call``)."""
+
+    alleles: list[dict[str, Any]]
+    status: RepeatStatus
+    review_reason: RepeatReviewReason | None
+    inheritance_reading: RepeatInheritanceReading | None
+    note: str | None
+
+
 def _classified_call(
     row: Mapping[str, Any] | RowMapping, *, sex: str | None, assembly_name: str | None
-) -> tuple[list[dict[str, Any]], RepeatStatus, str | None]:
-    """A stored call as the family table and the genome track read it: its alleles
-    reclassified against the catalogue row that classifies it (``_CALL_CATALOGUE_COLUMNS``),
-    each count corrected by QA's correction for that row (``count_offset``, CLIN-57) before it
-    is classified, each with its count-unit warning made from the corrected count, and the
-    call's status with the male chrX note, which it returns too. A call whose alleles say
-    nothing keeps its stored status."""
+) -> ClassifiedCall:
+    """A stored call read against the catalogue row that classifies it
+    (``_CALL_CATALOGUE_COLUMNS``): each count corrected by QA's correction for that row
+    (``count_offset``, CLIN-57) before it is classified, each with its count-unit warning made
+    from the corrected count, and the call's status with the male chrX note. A call whose alleles
+    say nothing keeps its stored status."""
     warning_min = row.get("warning_min")
     pathogenic_min = row.get("pathogenic_min")
     ranges = {
@@ -470,17 +526,29 @@ def _classified_call(
         pathogenic_min=pathogenic_min,
         **ranges,
     )
+    chrom = str(row.get("chr") or "")
+    position = int(row.get("start", 0))
     note = _male_x_allele_note(
-        alleles,
-        sex=sex,
-        chrom=str(row.get("chr") or ""),
-        position=int(row.get("start", 0)),
-        assembly_name=assembly_name,
+        alleles, sex=sex, chrom=chrom, position=position, assembly_name=assembly_name
     )
     status = _call_status(alleles, note=note)
     if status == "unknown":
         status = row.get("status", "unknown")
-    # A status classify_repeat_count gives, or the one stored with the call; the response
-    # models refuse any other.
-    return alleles, cast(RepeatStatus, status), note
-
+    motif = row.get("motif")
+    return ClassifiedCall(
+        alleles=alleles,
+        # A status classify_repeat_count gives, or the one stored with the call; the response
+        # models refuse any other.
+        status=cast(RepeatStatus, status),
+        review_reason=_review_reason(alleles, status),
+        inheritance_reading=repeat_inheritance_reading(
+            alleles,
+            inheritance=row.get("inheritance"),
+            sex=sex,
+            single_x=_is_male_hemizygous_locus(
+                sex=sex, assembly_name=assembly_name, chrom=chrom, position=position
+            ),
+            expanded_bp=pathogenic_min * len(motif) if pathogenic_min is not None and motif else None,
+        ),
+        note=note,
+    )

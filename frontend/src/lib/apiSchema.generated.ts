@@ -4948,6 +4948,7 @@ export interface RepeatExpansionSampleCallOut {
   alleles: RepeatExpansionAlleleOut[];
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
   review_reason: "outside_ranges" | "male_x_alleles" | null;
+  inheritance_reading: "one_of_two" | "biallelic" | "hemizygous" | "heterozygous" | "unresolved" | null;
   note: string | null;
 }
 
@@ -4965,6 +4966,7 @@ export interface RepeatExpansionTrackItemOut {
   pathogenic_min: number | null;
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
   review_reason: "outside_ranges" | "male_x_alleles" | null;
+  inheritance_reading: "one_of_two" | "biallelic" | "hemizygous" | "heterozygous" | "unresolved" | null;
   allele_repeat_counts: number[];
   allele_trgt_repeat_counts: number[];
   allele_bp_lengths: number[];
@@ -6881,6 +6883,7 @@ export interface SnapshotRepeatCall {
   sample: string;
   genotype: string | null;
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
+  inheritance_reading: "one_of_two" | "biallelic" | "hemizygous" | "heterozygous" | "unresolved" | null;
   note: string | null;
   alleles: SnapshotRepeatAllele[];
 }

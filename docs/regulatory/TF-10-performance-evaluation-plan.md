@@ -333,7 +333,10 @@ pull request updates this list only when it adds clinical behaviour that no area
   - The clinical CNV knowledge base (ClinGen curation and recurrent regions, ClinVar support,
     GRCh37 and GRCh38 builds).
   - Repeat-expansion status, including contraction loci, unclassifiable alleles and an FMR1
-    premutation told from the grey zone.
+    premutation told from the grey zone; and what a pathogenic call's alleles say at the locus's
+    inheritance: one of two alleles at a recessive locus against both, a male's single chrX allele, a
+    female's one of two, and each case CoGA leaves unresolved (an RFC1 allele expanded with a motif
+    it does not count among them).
   - CNV caller ingestion (HiFiCNV, WisecondorX, QDNAseq) and their signal tracks; the gain and
     loss calls CoGA makes from WisecondorX's and QDNAseq's segments, against the level a sample's
     usual copies give on chrX and chrY (the sex read from a QDNAseq sample's chrY).

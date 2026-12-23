@@ -245,7 +245,7 @@ describe('FamilyRepeatExpansionsPage', () => {
     expect(igvLink).toHaveAttribute('target', '_blank');
 
     expect(row.querySelector('.repeat-cutoff-cell')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'orange ≥ 36 · red ≥ 40',
+      'grey zone ≥ 36 · pathogenic ≥ 40',
     );
 
     // The shared family header: the title is the way back to the workspace, and the
@@ -538,9 +538,82 @@ describe('FamilyRepeatExpansionsPage — FMR1 premutation', () => {
 
     expect((await screen.findAllByText('Premutation')).length).toBeGreaterThan(0);
     expect(screen.queryByText('Grey zone')).not.toBeInTheDocument();
-    expect(screen.getByText('orange ≥ 45 · premutation ≥ 55 · red ≥ 201')).toBeInTheDocument();
+    expect(screen.getByText('grey zone ≥ 45 · premutation ≥ 55 · pathogenic ≥ 201')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Aberrant only'));
     expect(screen.getByText('1 of 1 loci')).toBeInTheDocument();
+  });
+});
+
+// One expanded allele beside a normal one does not explain a recessive disease: the call stays
+// Pathogenic, amber instead of red, and says so.
+describe('FamilyRepeatExpansionsPage — one of two alleles at a recessive locus', () => {
+  const members = [
+    { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' },
+    { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
+  ];
+  const call = (sample: string, counts: number[], inheritance_reading: string) => ({
+    sample,
+    status: 'pathogenic',
+    inheritance_reading,
+    alleles: counts.map((count) => ({ repeat_count: count, status: count < 56 ? 'normal' : 'pathogenic' })),
+  });
+  const renderFxn = (calls: ReturnType<typeof call>[]) => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/F1') {
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
+      }
+      if (url === '/families/F1/repeat-expansions') {
+        const fxn = {
+          locus_id: 'FRDA_FXN',
+          gene: 'FXN',
+          display_name: 'FXN',
+          disease: 'Friedreich ataxia',
+          inheritance: 'AR',
+          chr: '9',
+          start: 69037286,
+          end: 69037304,
+          motif: 'AAG',
+          warning_min: 34,
+          pathogenic_min: 56,
+          status: 'pathogenic',
+          calls: Object.fromEntries(calls.map((one) => [one.sample, one])),
+        };
+        return Promise.resolve({ data: { samples: members, loci: [fxn] } });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    renderPage();
+  };
+  const lineOf = (counts: string) => screen.getByText(counts).closest('.variant-card-gtline') as HTMLElement;
+
+  it('is amber on the card, the locus chip and the call, with the words beside each', async () => {
+    renderFxn([call('MOTHER', [9, 800], 'one_of_two')]);
+
+    // In the default view, Aberrant only: the status is unchanged.
+    const card = await screen.findByRole('article', { name: /FXN/ });
+    expect(card).toHaveClass('variant-card--clinvar-warning');
+    expect(within(card).getAllByText('Pathogenic').map((chip) => chip.className)).toEqual([
+      'variant-card-chip variant-card-chip--warning',
+      'variant-card-chip variant-card-chip--warning',
+    ]);
+    expect(lineOf('9 / 800')).toHaveClass('variant-card-gtline--warn');
+    const words = within(lineOf('9 / 800')).getByText('One of two alleles (recessive disease)');
+    fireEvent.focus(words);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'one expansion alone does not explain it. A second hit on the other allele (another kind of variant, a deletion) is not looked for here.',
+    );
+  });
+
+  it('leaves the card red where another member has both alleles expanded', async () => {
+    renderFxn([call('PROBAND', [800, 900], 'biallelic'), call('MOTHER', [9, 800], 'one_of_two')]);
+
+    const card = await screen.findByRole('article', { name: /FXN/ });
+    expect(card).toHaveClass('variant-card--clinvar-pathogenic');
+    expect(lineOf('800 / 900')).toHaveClass('variant-card-gtline--alert');
+    expect(lineOf('800 / 900')).toHaveTextContent('Pathogenic Both alleles');
+    expect(lineOf('9 / 800')).toHaveClass('variant-card-gtline--warn');
+    // The locus chip names no reading that one call alone has.
+    expect(card.querySelector('.variant-card-headtags')).toHaveTextContent(/^Pathogenic$/);
   });
 });
 
@@ -950,22 +1023,22 @@ describe('FamilyRepeatExpansionsPage — a count near a boundary', () => {
 
 describe('repeat cutoff labels', () => {
   // A locus that is pathogenic by contraction cannot be stated as a lower bound: one
-  // normal at exactly 2 (synthetic), and "red ≥ 1" would mark every healthy call.
+  // normal at exactly 2 (synthetic), and "pathogenic ≥ 1" would mark every healthy call.
   const cases: Array<[string, Parameters<typeof formatCutoff>[0], string]> = [
     [
       'two-sided (normal exactly 2, abnormal 1 or 3)',
       { warning_min: null, pathogenic_min: 1, benign_min: 2, benign_max: 2, pathogenic_max: 3 },
-      'normal 2 · red 1-3',
+      'normal 2 · pathogenic 1-3',
     ],
     [
       'MIR7-2 (normal 4, abnormal 3)',
       { warning_min: null, pathogenic_min: 3, benign_min: 4, benign_max: 4, pathogenic_max: 3 },
-      'normal 4 · red 3',
+      'normal 4 · pathogenic 3',
     ],
     [
       'HTT (expansion, both thresholds)',
       { warning_min: 27, pathogenic_min: 36, benign_min: 6, benign_max: 26, pathogenic_max: 250 },
-      'orange ≥ 27 · red ≥ 36',
+      'grey zone ≥ 27 · pathogenic ≥ 36',
     ],
     [
       'FMR1 (grey zone, premutation and full mutation)',
@@ -977,12 +1050,12 @@ describe('repeat cutoff labels', () => {
         pathogenic_max: 2000,
         premutation_min: 55,
       },
-      'orange ≥ 45 · premutation ≥ 55 · red ≥ 201',
+      'grey zone ≥ 45 · premutation ≥ 55 · pathogenic ≥ 201',
     ],
     [
       'expansion locus with no grey zone',
       { warning_min: null, pathogenic_min: 40, benign_min: null, benign_max: null, pathogenic_max: null },
-      'red ≥ 40',
+      'pathogenic ≥ 40',
     ],
     [
       'uncatalogued locus',
@@ -1012,7 +1085,7 @@ describe('repeat cutoff labels', () => {
     [
       'expansion locus with a grey zone and no pathogenic threshold',
       { warning_min: 20, pathogenic_min: null, benign_min: null, benign_max: null, pathogenic_max: null },
-      'orange ≥ 20',
+      'grey zone ≥ 20',
     ],
   ];
 

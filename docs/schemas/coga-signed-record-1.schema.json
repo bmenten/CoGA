@@ -9233,6 +9233,24 @@
           "title": "Status",
           "type": "string"
         },
+        "inheritance_reading": {
+          "anyOf": [
+            {
+              "enum": [
+                "one_of_two",
+                "biallelic",
+                "hemizygous",
+                "heterozygous",
+                "unresolved"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Inheritance Reading"
+        },
         "note": {
           "anyOf": [
             {
@@ -9256,6 +9274,7 @@
         "sample",
         "genotype",
         "status",
+        "inheritance_reading",
         "note",
         "alleles"
       ],

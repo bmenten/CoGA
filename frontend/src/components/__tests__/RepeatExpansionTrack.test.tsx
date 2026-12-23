@@ -255,6 +255,29 @@ describe('RepeatExpansionTrack', () => {
     ).toBeInTheDocument();
   });
 
+  it('draws one of two alleles at a recessive locus amber, and names it so', () => {
+    document.documentElement.style.setProperty('--color-repeat-intermediate', '#d97706');
+    document.documentElement.style.setProperty('--color-repeat-pathogenic', '#b42318');
+    useQueryMock.mockReturnValue({
+      data: {
+        items: [
+          { ...locus('FXN', 100, 'pathogenic'), inheritance_reading: 'one_of_two' },
+          { ...locus('RFC1', 300, 'pathogenic'), inheritance_reading: 'biallelic' },
+        ],
+      },
+      isLoading: false,
+    });
+    const { container } = render(regionTrack(0, { chromosomeSize: 1000 }));
+    document.documentElement.style.removeProperty('--color-repeat-intermediate');
+    document.documentElement.style.removeProperty('--color-repeat-pathogenic');
+
+    expect(container.querySelector('[data-repeat-locus-id="FXN"]')).toHaveAttribute('fill', '#d97706');
+    expect(container.querySelector('[data-repeat-locus-id="RFC1"]')).toHaveAttribute('fill', '#b42318');
+    expect(
+      screen.getByRole('img', { name: 'Repeat loci of S1 on chr1: 2, 2 pathogenic (FXN: one of two alleles, RFC1)' }),
+    ).toBeInTheDocument();
+  });
+
   // QA's count correction (CLIN-57): the counts drawn are the ones classified, TRGT's own beside them.
   it('says each corrected count with TRGT’s own and the correction in the tooltip', () => {
     useQueryMock.mockReturnValue({

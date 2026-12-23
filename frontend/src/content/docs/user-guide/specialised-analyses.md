@@ -216,6 +216,27 @@ each allele, and a status read against the locus's thresholds in the repeat cata
   assessed*, and its note names the tracts and says why.
 - *Unknown*: no call.
 
+Beside a *Pathogenic* call stands what its alleles say at the locus's inheritance, which STRchive
+gives. The status does not change:
+
+- *One of two alleles (recessive disease)*, in amber: one pathogenic allele beside a normal one at a
+  recessive locus, such as FXN or RFC1. This expansion alone does not explain the disease. CoGA does
+  not look here for a second hit on the other allele, such as another kind of variant or a deletion:
+  look for it in the small and structural variants of the gene. TRGT can also miss a second
+  expansion, so check the reads of each allele under **Allele evidence**.
+- *Both alleles*, in red: both alleles are pathogenic.
+- *Hemizygous*, in red: a male's single chrX allele.
+- *Heterozygous (X-linked)*, in red: one of a female's two alleles at an X-linked locus.
+- *Second allele not resolved*, in red: CoGA cannot tell whether one or both alleles are expanded. The
+  other allele has no count or length, is above the normal range, or is as long as an expanded one
+  (at RFC1, an allele expanded with another motif than the one CoGA counts). At an X-linked locus it
+  also means that the sex is not recorded, or that a male has two different alleles.
+- Nothing, in red: one pathogenic allele at a dominant locus, or where STRchive states dominant and
+  recessive inheritance, or none.
+
+A locus's card and its chip are amber only when every pathogenic call at the locus is one of two
+alleles. The genome tracks colour a call the same way and say the reading in the tooltip.
+
 The cutoffs are STRchive's thresholds for the locus, as STRchive states them. **STRchive**, beside
 IGV, Chromosome view and OMIM on a locus's card, opens the locus's page on STRchive: its disease,
 ranges, motifs and references.
@@ -223,7 +244,7 @@ ranges, motifs and references.
 **Aberrant only**, ticked when the page opens, keeps every locus whose status is not *Normal* or
 *Unknown*, *Not assessed* included. The page header counts the calls not assessed. This page and the
 genome tracks classify every call again, against the catalogue as it is now, and the tracks colour
-each call by the status the repeat page gives it.
+each call as the repeat page does.
 
 **Allele evidence**, under each locus's card, shows what each count rests on, one row per allele, as
 TRGT gives it:
