@@ -255,16 +255,10 @@ async def _sign_out_and_read(ac, r: dict, family: str, family_id: str) -> None:
         "drift_concerns_fingerprint": _shown_fingerprint(r["refused_drift"]),
     }
     r["refused_qc"] = capture(await ac.post(f"{family}/report/sign-out", json=drift_acknowledged))
-    r["signout"] = capture(
-        await ac.post(
-            f"{family}/report/sign-out",
-            json={
-                **SIGN_OUT_BODY,
-                **drift_acknowledged,
-                "qc_concerns_fingerprint": _shown_fingerprint(r["refused_qc"]),
-            },
-        )
-    )
+    passed = {**SIGN_OUT_BODY, **drift_acknowledged, "qc_concerns_fingerprint": _shown_fingerprint(r["refused_qc"])}
+    r["refused_outcome"] = capture(await ac.post(f"{family}/report/sign-out", json=passed))
+    outcome = {"code": "uncertain", "concerns_fingerprint": _shown_fingerprint(r["refused_outcome"])}
+    r["signout"] = capture(await ac.post(f"{family}/report/sign-out", json={**passed, "outcome": outcome}))
     version = (r["signout"]["json"] or {}).get("version")
     r["detail"] = capture(await ac.get(f"{family}/report/sign-outs/{version}"))
     r["check"] = capture(await ac.get(f"{family}/report/sign-out-check"))
@@ -403,6 +397,20 @@ def test_the_record_holds_the_nipt_results_the_page_showed(signed) -> None:
     assert nipt["model"]["reference"].startswith("R NIPT-M v0.7.3")
     # The variant summary's NIPT-M statistics are descriptive: the record does not hold them.
     assert not {"groups", "chromosomes", "caller_filters", "father_genotypes"} & set(nipt)
+
+
+def test_the_outcome_is_asked_and_frozen_in_the_words_of_the_fetus(signed) -> None:
+    refused = signed["responses"]["refused_outcome"]
+    assert refused["status"] == 409, refused["text"]
+    detail = refused["json"]["detail"]
+    snapshot = ok_json(signed, "detail")["snapshot"]
+    assert (detail["gate"], len(detail["reported"])) == ("outcome", len(snapshot["reported_variants"]))
+    assert snapshot["outcome"] == {
+        "code": "uncertain",
+        "label": "Only uncertain findings in the fetus",
+        "contradicted_by": [],
+        "reason": None,
+    }
 
 
 def test_the_record_holds_the_artifact_list_the_analysis_applied(signed) -> None:

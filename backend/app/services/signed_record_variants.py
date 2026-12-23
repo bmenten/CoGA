@@ -21,7 +21,7 @@ genotypes by sample.
 
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Iterable, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,6 +49,21 @@ from .stored_values import text_or_none as _text
 
 # The review tag that puts a variant on the report.
 REPORT_TAG = "report"
+# The genes an SV's name holds before it counts the others.
+_NAMED_GENES = 3
+
+
+def small_variant_name(variant_id: str, gene: str | None, hgvsc: str | None, hgvsp: str | None) -> str:
+    """What a line that names a small variant calls it: its gene and HGVS, with its ID where the
+    annotation has no HGVS."""
+    return " ".join(part for part in (gene, *((hgvsc, hgvsp) if hgvsc or hgvsp else (variant_id,))) if part)
+
+
+def structural_variant_name(sv_type: str, chrom: str, start: int, end: int, genes: Sequence[str]) -> str:
+    """What a line that names an SV calls it: its type, its locus and its first genes."""
+    more = len(genes) - _NAMED_GENES
+    named = ", ".join(genes[:_NAMED_GENES]) + (f" and {more} more" if more > 0 else "")
+    return f"{sv_type} {chrom}:{start}-{end}" + (f" ({named})" if named else "")
 
 
 def _small_description(variant: VariantOut) -> SnapshotSmallVariantDescription:

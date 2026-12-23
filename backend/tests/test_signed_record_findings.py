@@ -32,7 +32,7 @@ from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests import _paraphase_layouts
 from backend.tests._query_results import FragmentSession as _Session
 from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
-from backend.tests._signed_record_fixture import json_of
+from backend.tests._signed_record_fixture import NOTHING_REPORTED, json_of
 
 
 def _context() -> types.SimpleNamespace:
@@ -316,7 +316,7 @@ def test_every_record_holds_the_repeat_and_paraphase_sections_with_the_analysis_
         kinds = asyncio.run(srf.finding_kinds_held(session, _context(), scope))
         return json_of(asyncio.run(
             srs.build_record_sections(
-                session, context=_context(), reported_ids=[], structural_ids=[], scope=scope, finding_kinds=kinds
+                session, context=_context(), **NOTHING_REPORTED, scope=scope, finding_kinds=kinds
             )
         ))
 

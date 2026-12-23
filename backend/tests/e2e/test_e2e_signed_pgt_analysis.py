@@ -309,7 +309,9 @@ def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_rec
     confirmed = ("position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members")
     assert listed == {key: at[key] for key in confirmed}
     assert len(refusal["concerns_fingerprint"]) == 64 and refusal["concerns_changed"] is False
-    assert _ok(pgt, "detail")["snapshot"]["indications_confirmed"] is True
+    signed = _ok(pgt, "detail")["snapshot"]
+    # The indications are confirmed; what the analysis concludes is not asked of a PGT (REQ-TRACE-031).
+    assert (signed["indications_confirmed"], signed["outcome"]) == (True, None)
 
 
 def test_each_embryo_call_carries_its_qc_verdict_and_the_record_freezes_it(pgt) -> None:

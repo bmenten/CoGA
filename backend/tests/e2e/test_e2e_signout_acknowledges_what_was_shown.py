@@ -29,7 +29,7 @@ from typing import Any
 
 import pytest
 
-from backend.tests._signout_dialogs import SIGNED_AGAIN
+from backend.tests._signout_dialogs import INCONCLUSIVE, SIGNED_AGAIN
 from backend.tests.e2e._harness import capture
 
 pytestmark = pytest.mark.integration
@@ -204,8 +204,8 @@ async def _collect(root: Path) -> dict:
             written["after_import_refusal"] = await _written(family_uuid)
 
             # Every concern acknowledged as shown last: signed out, past the findings without a
-            # review, acknowledged as the dialog lists them, and amending the version an earlier
-            # module of the run may have signed.
+            # review, acknowledged as the dialog lists them, with an outcome, and amending the version
+            # an earlier module of the run may have signed.
             final = {
                 **acknowledged,
                 **_IMPORT,
@@ -217,6 +217,9 @@ async def _collect(root: Path) -> dict:
                 final.update(
                     _UNREVIEWED, unreviewed_findings_concerns_fingerprint=_fingerprint(r["unreviewed_shown"])
                 )
+                r["signout"] = capture(await ac.post(sign_out, json=final))
+            if _gate(r["signout"]) == "outcome":
+                final["outcome"] = {**INCONCLUSIVE, "concerns_fingerprint": _fingerprint(r["signout"])}
                 r["signout"] = capture(await ac.post(sign_out, json=final))
             if _gate(r["signout"]) == "amendment":
                 final["amendment"] = {**SIGNED_AGAIN, "version": r["signout"]["json"]["detail"]["amends"]["version"]}

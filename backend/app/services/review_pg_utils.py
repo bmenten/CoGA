@@ -67,6 +67,10 @@ def review_class_label(classification: str | None, tags: Iterable[Any] | None = 
     return text_value or None
 
 
+# Class 4 and class 5, as :func:`review_class_label` names them.
+PATHOGENIC_CLASS_LABELS = frozenset({acmg_points.CLASS_LABELS["acmg_class_5"], acmg_points.CLASS_LABELS["acmg_class_4"]})
+
+
 def review_class_filter(values: Iterable[Any] | None) -> list[str]:
     """The classes a review-classification filter asks for, each once, in the order given.
 

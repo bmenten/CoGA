@@ -42,7 +42,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 from backend.tests._signed_record_fixture import no_snapshot_structural_drift, sequencing_qc
-from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, sign_out_report_with_an_outcome, stub_no_finding_reviews
 from backend.tests.integration._datastores import stored_signout_snapshot
 from backend.tests._signed_record_fixture import json_of
 
@@ -366,7 +366,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
 
             # (a) Evidence unchanged: sign-out needs no acknowledgement.
             async with sm() as s:
-                v1 = await rss.sign_out_report(s, family_id=label, user=user)
+                v1 = await sign_out_report_with_an_outcome(rss.sign_out_report, s, family_id=label, user=user)
             assert v1["version"] == 1 and v1["drift_acknowledged"] is False
             async with sm() as s:
                 stored = await stored_signout_snapshot(s, label, 1)
@@ -405,7 +405,8 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
             # (c) Acknowledged with a reason and the fingerprint of the drift the refusal listed,
             # as its dialog sends it: frozen with the drift, and audited.
             async with sm() as s:
-                v2 = await rss.sign_out_report(
+                v2 = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report,
                     s,
                     family_id=label,
                     user=user,
@@ -452,7 +453,9 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
                 check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert set(check["changed_sections"]) == {"reported_structural_variants", "structural_drift"}
             async with sm() as s:
-                v3 = await rss.sign_out_report(s, family_id=label, user=user, amendment=amending(2))
+                v3 = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report, s, family_id=label, user=user, amendment=amending(2)
+                )
             assert v3["version"] == 3 and v3["drift_acknowledged"] is False
 
             # (e) A reported SV whose scoring froze no evidence (saved where no SV storage

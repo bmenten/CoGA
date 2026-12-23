@@ -7,6 +7,7 @@ import { apiPath } from '../../lib/apiPath';
 import type { ReportCodeLookupOut } from '../../lib/apiSchema.generated';
 import { routePath } from '../../lib/routePath';
 import { formatUtcMinute } from '../../lib/format';
+import { describeOutcome } from '../families/outcome';
 
 type LookupError = { response?: { status?: number; data?: { detail?: unknown } } };
 
@@ -101,6 +102,19 @@ const ReportCodeLookupPage: React.FC = () => {
             Report code {found.report_code}: signed version {found.version} of family{' '}
             {found.family_id}
           </p>
+          {found.superseded_by ? (
+            <p className="report-signed-warning" role="note">
+              <strong>Superseded.</strong> Signed version {found.superseded_by} is the latest of this analysis.{' '}
+              <Link to={routePath`/families/${found.family_id}/report?version=${found.superseded_by}`}>
+                View signed version {found.superseded_by}
+              </Link>
+            </p>
+          ) : null}
+          {found.outcome ? (
+            <p className="report-signout-outcome">
+              <span className="report-footer-label">Analytical outcome</span> {describeOutcome(found.outcome)}
+            </p>
+          ) : null}
           <p className="report-signout-status">
             Signed out by <strong>{found.signed_out_by}</strong> on{' '}
             {formatUtcMinute(found.signed_out_at)}.

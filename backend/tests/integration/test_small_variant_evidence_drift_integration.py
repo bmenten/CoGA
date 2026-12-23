@@ -43,7 +43,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 from backend.tests._signed_record_fixture import sequencing_qc
-from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, sign_out_report_with_an_outcome, stub_no_finding_reviews
 from backend.tests.integration._datastores import (
     fresh_assembly,
     fresh_species,
@@ -332,7 +332,8 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
             [listed] = refusal["drifted"]
             assert (listed["variant_id"], listed["changed"]) == (_CLASSIFIED, entry["changed"])
             async with sm() as s:
-                v1 = await rss.sign_out_report(
+                v1 = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report,
                     s,
                     family_id=label,
                     user=user,
@@ -368,7 +369,9 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
                 drift = await cds.evaluate_classification_drift(s, family_id=label, user=user)
             assert (drift["checked"], drift["drifted_count"]) == (2, 0)
             async with sm() as s:
-                v2 = await rss.sign_out_report(s, family_id=label, user=user, amendment=amending(1))
+                v2 = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report, s, family_id=label, user=user, amendment=amending(1)
+                )
             assert v2["version"] == 2 and v2["drift_acknowledged"] is False
         finally:
             await close_postgres_engine()
@@ -669,7 +672,8 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
             refusal: Any = refused.value.detail
             assert "2 classification(s) have evidence" in refusal["message"]
             async with sm() as s:
-                v1 = await rss.sign_out_report(
+                v1 = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report,
                     s,
                     family_id=label,
                     user=user,

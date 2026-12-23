@@ -11,9 +11,14 @@ const CHANGE_WORDS: Record<FindingChange['change'], string> = {
 };
 
 const ChangeList: React.FC<{ from: ReportSnapshot; to: ReportSnapshot }> = ({ from, to }) => {
-  const { findings, sections } = signedVersionChanges(from, to);
+  const { outcome, findings, sections } = signedVersionChanges(from, to);
   return (
     <>
+      {outcome ? (
+        <p className="report-paragraph">
+          <strong>{describePartChange(outcome)}</strong>
+        </p>
+      ) : null}
       {findings.length ? (
         <ul className="report-signed-list" aria-label="Changed findings">
           {findings.map(({ kind, key, change, name, shownClass, parts }) => (

@@ -11,6 +11,9 @@ of its own:
   which sample of whom, and of which tissue, each result is of (``analysis_members``);
 * ``variant_descriptions`` — each reported variant as the analyst reviewed it, one entry per
   callset or caller that calls it (``signed_record_variants``, REQ-TRACE-007);
+* ``unreported_pathogenic`` — each variant the review classifies as class 4 or 5 that is not on the
+  report; in a carrier screen, those that put the couple's children at risk
+  (``signed_record_unreported``, REQ-TRACE-031);
 * ``gene_panels`` — each gene-panel version the family's searches applied, with the release
   of its source (REQ-CARR-003; ``panel_use_audit``);
 * ``reference_data`` — beside the manifest's modules, the releases of the reference data
@@ -67,10 +70,10 @@ every section (a section of one application, that application's families' record
 Adding a section (as the PGT and NIPT results were added):
 
 1. write its model in ``schemas/signed_record.py`` and its builder here (or in a module of its
-   own beside this one, as ``signed_record_variants``, ``signed_record_findings``,
-   ``signed_record_mito``, ``signed_record_nipt`` and ``signed_record_cnipt``), ``async (session, inputs) -> <its
-   model>``, deterministic (lists sorted, no clock, no random order), reading what the analysis
-   showed the analyst;
+   own beside this one, as ``signed_record_variants``, ``signed_record_unreported``,
+   ``signed_record_findings``, ``signed_record_mito``, ``signed_record_nipt`` and
+   ``signed_record_cnipt``), ``async (session, inputs) -> <its model>``, deterministic (lists
+   sorted, no clock, no random order), reading what the analysis showed the analyst;
 2. add it to ``RECORD_SECTIONS``, to ``RecordSections`` and to ``build_record_sections``, and to
    ``ReportSnapshotBody``. It is then hashed with the record, compared whole by the sign-out
    check (``REPORT_CONTENT_SECTIONS`` includes every key here) and named in ``not_captured`` when
@@ -117,6 +120,7 @@ from ..schemas.signed_record import (
     SnapshotMembers,
     SnapshotPackageIntake,
     SnapshotReferenceData,
+    SnapshotUnreportedPathogenic,
     SnapshotVariantDescriptions,
     Unavailable,
 )
@@ -143,6 +147,7 @@ from .signed_record_findings import (
     repeat_expansion_calls,
 )
 from .signed_record_nipt import is_nipt_family, nipt_results
+from .signed_record_unreported import unreported_pathogenic
 from .signed_record_variants import described_genes, variant_descriptions
 from .signout_scope import (
     CNIPT_SECTION_ANALYSES,
@@ -182,6 +187,12 @@ VARIANT_DESCRIPTIONS = RecordSection(
     "variant_descriptions",
     "Variant descriptions",
     "The reported variants' descriptions could not be read.",
+)
+# Every family's: what was classified as class 4 or 5 and left off the report.
+UNREPORTED_PATHOGENIC = RecordSection(
+    "unreported_pathogenic",
+    "Class 4 and 5 variants not on the report",
+    "The class 4 and 5 variants that are not on the report could not be read.",
 )
 GENE_PANELS = RecordSection(
     "gene_panels", "Gene panels applied", "The gene panels the analysis applied could not be read."
@@ -244,6 +255,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     MEMBERS,
     CLINICAL_QUESTION,
     VARIANT_DESCRIPTIONS,
+    UNREPORTED_PATHOGENIC,
     GENE_PANELS,
     REFERENCE_DATA,
     REPEAT_EXPANSIONS,
@@ -638,6 +650,7 @@ class RecordSections:
     members: SnapshotMembers | Unavailable
     clinical_question: SnapshotClinicalQuestion | Unavailable
     variant_descriptions: SnapshotVariantDescriptions | Unavailable
+    unreported_pathogenic: SnapshotUnreportedPathogenic | Unavailable
     gene_panels: SnapshotGenePanels | Unavailable
     reference_data: SnapshotReferenceData
     repeat_expansions: SnapshotRepeatExpansions | Unavailable
@@ -657,6 +670,9 @@ async def build_record_sections(
     context: FamilyMetadataContext,
     reported_ids: Sequence[str],
     structural_ids: Sequence[str],
+    pathogenic_small: Mapping[str, str],
+    pathogenic_structural: Mapping[str, str],
+    carrier_screen: bool,
     shared_nipt: SharedNiptAnalysis | None = None,
     scope: SignoutScope = WHOLE_FAMILY,
     finding_kinds: Collection[str] = FINDING_KINDS,
@@ -667,7 +683,10 @@ async def build_record_sections(
     ``shared_nipt``'s analysis, when the sign-out's Sample QC has read it) and the conventional
     NIPT section of a family that holds a ccnv output. ``reported_ids`` names every small variant
     the report tag selects, by the variant's own review or its compound-het pair's
-    (``signout_reviews.reported_variants``), ``structural_ids`` every reported SV.
+    (``signout_reviews.reported_variants``), ``structural_ids`` every reported SV;
+    ``pathogenic_small`` and ``pathogenic_structural`` hold the class of each variant and SV whose
+    review shows class 4 or 5, reported or not (``signout_reviews.pathogenic_reviews``), read as a
+    couple's in a ``carrier_screen``.
 
     A sign-out of one of the family's analyses (``scope``, ``signout_scope``) holds that analysis's
     data only: the repeat and Paraphase sections with their calls when they are the analysis's
@@ -698,6 +717,18 @@ async def build_record_sections(
             session, CLINICAL_QUESTION.unavailable, lambda: clinical_question(session, context)
         ),
         variant_descriptions=descriptions,
+        unreported_pathogenic=await _guarded(
+            session,
+            UNREPORTED_PATHOGENIC.unavailable,
+            lambda: unreported_pathogenic(
+                context,
+                small=pathogenic_small,
+                structural=pathogenic_structural,
+                reported_ids=reported_ids,
+                structural_ids=structural_ids,
+                carrier_screen=carrier_screen,
+            ),
+        ),
         gene_panels=await _guarded(session, GENE_PANELS.unavailable, lambda: _gene_panels(session, context)),
         reference_data=await reference_data(session, context, described_genes(descriptions)),
         # The repeat calls and the Paraphase results are read whole, in the record of an

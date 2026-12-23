@@ -34,7 +34,7 @@ from sqlalchemy import text
 
 from backend.app.services import hash_chain
 from backend.tests._signed_record_fixture import quiet_body
-from backend.tests._signout_dialogs import amending, stub_no_finding_reviews
+from backend.tests._signout_dialogs import amending, sign_out_report_with_an_outcome, stub_no_finding_reviews
 from backend.tests.integration._datastores import fresh_family, tamper_behind_the_trigger
 from backend.app.schemas.signed_record import ReportSnapshotBody
 
@@ -671,9 +671,11 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
             user = SimpleNamespace(username="signer", email="s@x.org", id=None, role="supervisor")
             # Two real sign-outs → a two-version chain persisted by the production INSERT.
             async with sm() as s:
-                await rss.sign_out_report(s, family_id=label, user=user)
+                first = await sign_out_report_with_an_outcome(rss.sign_out_report, s, family_id=label, user=user)
             async with sm() as s:
-                await rss.sign_out_report(s, family_id=label, user=user, amendment=amending(1))
+                second = await sign_out_report_with_an_outcome(
+                    rss.sign_out_report, s, family_id=label, user=user, amendment=amending(1)
+                )
 
             async with sm() as s:
                 chain = await rss.verify_report_signout_chain(s, label)
@@ -681,6 +683,12 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
                 # On-read re-verification: a clean row reads back verified=True.
                 detail = await rss.get_report_signout(s, family_id=label, version=1, user=user)
                 assert detail["verified"] is True, detail
+                # The first version's report code says that the second one supersedes it.
+                found = [
+                    await rss.find_report_signout_by_code(s, code=signed["report_code"], user=user)
+                    for signed in (first, second)
+                ]
+                assert [(record["version"], record["superseded_by"]) for record in found] == [(1, 2), (2, None)]
 
             # Tamper a value of the snapshot (content_hash unchanged) → on-read verified=False,
             # but the record is still returned (must not raise) so an auditor can inspect it.

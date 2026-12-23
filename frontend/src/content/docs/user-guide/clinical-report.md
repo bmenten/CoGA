@@ -160,6 +160,20 @@ indications its dialog lists: if one changes first, the dialog lists them again.
 A PGT embryo call whose phasing QC does not meet its thresholds (*⚠ phasing QC* on the family page)
 does not stop sign-out: the call stands, you decide on it, and the signed version records the warning.
 
+**The outcome.** Then CoGA asks **What does this analysis conclude?** Choose a reportable finding, only
+uncertain findings, no reportable finding, or inconclusive; carrier screening and monogenic NIPT say it
+in their own words. CoGA proposes none. This is the analytical outcome; the medical conclusion is made
+in the EPD.
+
+- A choice that does not fit the report is never refused: the dialog says what does not fit, such as a
+  class 4 or 5 variant that is not on the report, and asks for a reason. In carrier screening a variant
+  that only one partner carries asks for none, unless it is X-linked.
+- **Inconclusive** always asks for a reason.
+- *No reportable finding* does not say that there is no disease: read it with the gene coverage and the
+  panels.
+- The signed version opens with the outcome. PGT and conventional NIPT are not asked: their results are
+  per embryo and per target.
+
 Every reason you give is frozen into the signed version and written to the audit trail. Signing out
 again (**Amend sign-out**) creates a new version; earlier versions are never overwritten. It asks for a
 category (*Correction*, *Reclassification*, *New data*, *Changed question* or *Other*) and a reason,
@@ -168,7 +182,7 @@ report that rests on the amended analysis refers to the new version. The new ver
 changed since signed version N**, on screen only: use it to see what to revise in the EPD report. After sign-out the page shows the
 signed version and its report code: quote that code in the EPD report. A mistyped code is refused as a
 typo, never taken for another record's. **Report codes** in the main menu finds the signed version a
-code names.
+code names, with its outcome, and says when a later version supersedes it.
 
 **Re-analysis signals** in the main menu shows what has changed for a project's signed analyses. Its
 first list, **ClinVar reclassifications**, holds those with a small variant that CoGA's current ClinVar

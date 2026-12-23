@@ -398,6 +398,26 @@ class SnapshotVariantDescriptions(SnapshotModel):
     structural: List[SnapshotStructuralVariantDescription]
 
 
+class SnapshotUnreportedVariant(SnapshotModel):
+    """A small variant or SV classified as class 4 or 5 that is not on the report: what names it to
+    a reader (its gene and HGVS, or its type, locus and genes; its ID where the analysis's data no
+    longer hold it) and the class its review shows."""
+
+    kind: Literal["small_variant", "structural_variant"]
+    variant_id: str
+    name: str
+    class_shown: str
+
+
+class SnapshotUnreportedPathogenic(SnapshotModel):
+    """The class 4 and 5 variants that are not on the report (``signed_record_unreported``), and how
+    many more a carrier screen leaves out: carried by one partner only, in a gene the other carries
+    none in, and not X-linked; 0 in any other analysis."""
+
+    variants: List[SnapshotUnreportedVariant]
+    one_partner_only: int
+
+
 class SnapshotAppliedGenePanel(SnapshotModel):
     """A panel version the family's searches applied (``panel_use_audit.applied_gene_panels``)."""
 
@@ -670,6 +690,7 @@ class ReportSnapshotBody(SnapshotModel):
     members: Union[Unavailable, SnapshotMembers]
     clinical_question: Union[Unavailable, SnapshotClinicalQuestion]
     variant_descriptions: Union[Unavailable, SnapshotVariantDescriptions]
+    unreported_pathogenic: Union[Unavailable, SnapshotUnreportedPathogenic]
     gene_panels: Union[Unavailable, SnapshotGenePanels]
     reference_data: SnapshotReferenceData
     repeat_expansions: Union[Unavailable, SnapshotRepeatExpansions]
@@ -686,6 +707,22 @@ class ReportSnapshotBody(SnapshotModel):
     paraphase_reviews: List[SnapshotParaphaseReview]
     finding_review_drift: SnapshotFindingReviewDrift
     unreviewed_findings: List[SnapshotUnreviewedFinding]
+
+
+# What the signer concludes of the analysis: something reportable, only uncertain findings, nothing
+# reportable, or no answer.
+OutcomeCode = Literal["finding", "uncertain", "no_finding", "inconclusive"]
+
+
+class SnapshotOutcome(SnapshotModel):
+    """The analytical outcome the signer chose (``signout_outcome``), in the application's words as
+    the dialog showed them, what on the report or left off it did not fit that choice, and the reason,
+    which an inconclusive outcome and one that does not fit hold."""
+
+    code: OutcomeCode
+    label: str
+    contradicted_by: List[str]
+    reason: Optional[str]
 
 
 # Why an analysis is signed out again: an error is corrected, a finding is classified otherwise,
@@ -706,12 +743,14 @@ class SnapshotAmendment(SnapshotModel):
 
 class ReportSnapshot(ReportSnapshotBody):
     """The record as signed and hashed: the body, its version, who signed it and when, the
-    version it amends, each gate's acknowledgement with its reason, and the confirmation of the
-    PGT indications (``sign_out_report``)."""
+    analytical outcome, the version it amends, each gate's acknowledgement with its reason, and the
+    confirmation of the PGT indications (``sign_out_report``)."""
 
     version: int
     generated_at: str
     signed_out_by: str
+    # Null for a PGT and a conventional NIPT, whose results are per embryo and per target.
+    outcome: Optional[SnapshotOutcome]
     # Null for the first record of its analysis.
     amendment: Optional[SnapshotAmendment]
     acknowledged_drift: bool

@@ -287,6 +287,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: what the signed analysis record freezes of
     # what the analysis looked at)
     "backend/app/services/signed_record_sections.py": 97.0,
+    # (100.0 measured locally: the class 4 and 5 variants that are not on the report)
+    "backend/app/services/signed_record_unreported.py": 97.0,
     # (100.0 measured locally: what the signed analysis record freezes of the reported
     # variants)
     "backend/app/services/signed_record_variants.py": 97.0,
@@ -308,6 +310,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/signout_import_state.py": 97.0,
     # (100.0 measured locally: the PGT indications a sign-out refuses or has the signer confirm)
     "backend/app/services/signout_indications.py": 97.0,
+    # (100.0 measured locally: the analytical outcome the signer chooses, and what does not fit it)
+    "backend/app/services/signout_outcome.py": 97.0,
     "backend/app/services/signout_queries.py": 97.0,
     # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate, and
     # their evidence drift as frozen)

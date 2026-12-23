@@ -41,6 +41,7 @@ from backend.app.services.signout_scope import SignoutScope
 from backend.tests._query_results import FragmentSession as _Session
 from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
 from backend.tests._signed_record_fixture import (
+    NOTHING_REPORTED,
     built,
     cnipt_section,
     freeze_no_gene_coverage_or_mtdna,
@@ -158,6 +159,9 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
             context=_context(),
             reported_ids=["1-2000-C-T"],
             structural_ids=[],
+            pathogenic_small={},
+            pathogenic_structural={},
+            carrier_screen=False,
         )
     ))
 
@@ -174,7 +178,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     assert sections["repeat_expansions"]["loci"][0]["locus_id"] == "HD_HTT"
     assert sections["gene_panels"] == {"applied": []}
     # One per section and per part of the reference data (gene reference, clinical CNVs, ClinVar).
-    assert session.savepoints == 13
+    assert session.savepoints == 14
     # The reference data names no gene when no variant could be described.
     assert sections["reference_data"]["gene_reference"]["genes"] == []
 
@@ -246,6 +250,9 @@ def _sections_of(
             context=context if context is not None else _context(),
             reported_ids=reported.get("reported", []),
             structural_ids=[],
+            pathogenic_small={},
+            pathogenic_structural={},
+            carrier_screen=False,
         )
     ))
 
@@ -266,8 +273,8 @@ def test_a_nipt_family_holds_its_nipt_results_read_for_its_reported_variants(mon
     assert sections["pgt_analysis"] is None and sections["cnipt"] is None
     assert sections["nipt"] == nipt_section()
     assert asked == [{"family": "FAM1", "reported": ["1-1001-A-G"]}]
-    # In a savepoint of its own, as every section: twelve for a family without one, thirteen here.
-    assert session.savepoints == 14
+    # In a savepoint of its own, as every section: one more than for a family without one.
+    assert session.savepoints == 15
     # Whether it is a NIPT family is read from its metadata, bound, never spliced in.
     [(sql, params)] = [
         (sql, params) for sql, params in session.executed if "FROM families" in sql and "package_import" not in sql
@@ -379,7 +386,7 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
     session = _Session()
     context = _pgt_context("father", "mother", "embryo")
     sections = json_of(asyncio.run(
-        srs.build_record_sections(session, context=context, reported_ids=[], structural_ids=[])
+        srs.build_record_sections(session, context=context, **NOTHING_REPORTED)
     ))
 
     # The object the family page reads from GET /families/{id}/pgt-analysis, as JSON.
@@ -410,7 +417,7 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
     assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
     assert sections["nipt"] is None and sections["cnipt"] is None
     # In a savepoint of its own, like every section.
-    assert session.savepoints == 14
+    assert session.savepoints == 15
 
 
 def test_a_family_without_an_embryo_holds_no_pgt_section(monkeypatch) -> None:
@@ -421,7 +428,7 @@ def test_a_family_without_an_embryo_holds_no_pgt_section(monkeypatch) -> None:
     monkeypatch.setattr(srs, "family_pgt_analysis", _never)
     sections = json_of(asyncio.run(
         srs.build_record_sections(
-            _Session(), context=_pgt_context("father", "mother", "proband"), reported_ids=[], structural_ids=[]
+            _Session(), context=_pgt_context("father", "mother", "proband"), **NOTHING_REPORTED
         )
     ))
     assert sections["pgt_analysis"] is None
@@ -535,7 +542,7 @@ def test_a_pgt_analysis_that_cannot_be_read_is_frozen_as_unavailable_and_named(m
     _stub_other_sections(monkeypatch)
     monkeypatch.setattr(srs, "family_pgt_analysis", _fails)
     sections = json_of(asyncio.run(
-        srs.build_record_sections(_Session(), context=_pgt_context("embryo"), reported_ids=[], structural_ids=[])
+        srs.build_record_sections(_Session(), context=_pgt_context("embryo"), **NOTHING_REPORTED)
     ))
 
     assert sections["pgt_analysis"] == {"unavailable": "The PGT analysis's embryo results could not be read."}
@@ -579,7 +586,7 @@ def test_a_family_with_ccnv_output_holds_the_cnipt_section(monkeypatch) -> None:
 
     monkeypatch.setattr(srs, "cnipt_results", results)
     sections = json_of(asyncio.run(
-        srs.build_record_sections(_Session(), context=_cnipt_family(), reported_ids=[], structural_ids=[])
+        srs.build_record_sections(_Session(), context=_cnipt_family(), **NOTHING_REPORTED)
     ))
     assert sections["cnipt"] == cnipt_section()
     assert sections["nipt"] is None and sections["pgt_analysis"] is None
@@ -592,7 +599,7 @@ def test_cnipt_results_that_cannot_be_read_are_frozen_as_unavailable_and_named(m
     monkeypatch.setattr(srs, "cnipt_results", results)
     session = _Session()
     sections = json_of(asyncio.run(
-        srs.build_record_sections(session, context=_cnipt_family(), reported_ids=[], structural_ids=[])
+        srs.build_record_sections(session, context=_cnipt_family(), **NOTHING_REPORTED)
     ))
     assert sections["cnipt"] == {"unavailable": "The conventional NIPT results could not be read."}
     assert "SECRET" not in str(sections)
@@ -616,8 +623,7 @@ def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch)
             srs.build_record_sections(
                 session,
                 context=_cnipt_family(),
-                reported_ids=[],
-                structural_ids=[],
+                **NOTHING_REPORTED,
                 scope=SignoutScope(analysis=analysis, own={}, held=held),
             )
         ))

@@ -28,6 +28,7 @@ from .clickhouse_variant_records import (
     SmallVariantCarrierGene,
     SmallVariantCompoundHetGene,
     SmallVariantCompoundHetPair,
+    StructuralVariantRecord,
     _casefold,
 )
 from .variant_query_common import (
@@ -490,18 +491,56 @@ def _carrier_partners(
 _MITOCHONDRIAL_CHROMOSOMES = ("M", "MT", "chrM", "chrMT")
 
 
-class _CarrierCandidate(NamedTuple):
-    """A variant at least one partner carries, as the couple rule reads it."""
+class CarriedVariant(NamedTuple):
+    """A small variant or SV as the couple rule reads it (``at_risk_for_the_couple``)."""
 
-    record: SmallVariantRecord
-    gene: str | None
-    gene_id: str | None
-    # The gene id and the symbol the rule matches the variant's gene by.
+    # The gene ids and symbols the rule matches the variant's genes by.
     keys: tuple[tuple[str, str], ...]
     # The partners (0, 1) with a call with the allele.
     carriers: frozenset[int]
     # On chrX outside the pseudo-autosomal regions.
     x_linked: bool
+
+
+def carried_variant(
+    record: SmallVariantRecord | StructuralVariantRecord,
+    keys: tuple[tuple[str, str], ...],
+    partners: tuple[tuple[str, ...], tuple[str, ...]],
+    assembly_name: str | None,
+) -> CarriedVariant:
+    """``record``, in the genes ``keys``, as each partner carries it on any of their samples."""
+    genotypes = {call.sample: call.gt for call in record.calls}
+    return CarriedVariant(
+        keys=keys,
+        carriers=frozenset(
+            index
+            for index, samples in enumerate(partners)
+            if any(genotype_has_alt(genotypes.get(sample, "./.")) for sample in samples)
+        ),
+        x_linked=hemizygous_chromosome(assembly_name, record.chr, record.start) == "X",
+    )
+
+
+def at_risk_for_the_couple(variants: Sequence[CarriedVariant]) -> list[bool]:
+    """Which of ``variants`` put the couple's children at risk (REQ-CARR-002): each that a partner
+    carries in a gene both carry one of them in, or that is X-linked."""
+    carriers: dict[tuple[str, str], set[int]] = {}
+    for variant in variants:
+        for key in variant.keys:
+            carriers.setdefault(key, set()).update(variant.carriers)
+    return [
+        bool(variant.carriers) and (variant.x_linked or any(len(carriers[key]) == 2 for key in variant.keys))
+        for variant in variants
+    ]
+
+
+class _CarrierCandidate(NamedTuple):
+    """A variant at least one partner carries, with the gene it is listed under."""
+
+    record: SmallVariantRecord
+    gene: str | None
+    gene_id: str | None
+    carried: CarriedVariant
 
 
 def _carrier_screening_genes(
@@ -538,7 +577,6 @@ def _carrier_screening_genes(
     if partners is None:
         return []
     candidates: list[_CarrierCandidate] = []
-    carrier_sets: dict[tuple[str, str], set[int]] = {}
     for record in records:
         if is_mitochondrial_chromosome(record.chr):
             continue
@@ -546,36 +584,15 @@ def _carrier_screening_genes(
         if not keys:
             continue
         gene, gene_id = _primary_gene_keys(record)
-        call_map = {call.sample: call.gt for call in record.calls}
-        carriers = frozenset(
-            index
-            for index, samples in enumerate(partners)
-            if any(genotype_has_alt(call_map.get(sample, "./.")) for sample in samples)
-        )
-        if not carriers:
-            continue
-        candidates.append(
-            _CarrierCandidate(
-                record=record,
-                gene=gene,
-                gene_id=gene_id,
-                keys=keys,
-                carriers=carriers,
-                x_linked=hemizygous_chromosome(assembly_name, record.chr, record.start) == "X",
-            )
-        )
-        for key in keys:
-            carrier_sets.setdefault(key, set()).update(carriers)
-    both_partners_keys = {key for key, carriers in carrier_sets.items() if len(carriers) == len(partners)}
-    kept = [
-        candidate
-        for candidate in candidates
-        if candidate.x_linked or any(key in both_partners_keys for key in candidate.keys)
-    ]
+        carried = carried_variant(record, keys, partners, assembly_name)
+        candidates.append(_CarrierCandidate(record=record, gene=gene, gene_id=gene_id, carried=carried))
+    at_risk = at_risk_for_the_couple([candidate.carried for candidate in candidates])
+    kept = [candidate for candidate, risk in zip(candidates, at_risk, strict=True) if risk]
 
     # The kept variants that share a gene id or a symbol, joined into one gene.
     genes: dict[tuple[str, str], list[_CarrierCandidate]] = {}
-    for candidate, joined_gene in zip(kept, _joined_genes([candidate.keys for candidate in kept]), strict=True):
+    joined_genes = _joined_genes([candidate.carried.keys for candidate in kept])
+    for candidate, joined_gene in zip(kept, joined_genes, strict=True):
         genes.setdefault(joined_gene, []).append(candidate)
     return [_carrier_gene(members, partners) for members in genes.values()]
 
@@ -586,9 +603,9 @@ def _carrier_gene(
 ) -> SmallVariantCarrierGene:
     """One gene of a carrier screen, named by its first variant's gene id or symbol: no
     other gene of the screen shares either (``_carrier_screening_genes``)."""
-    kind, value = members[0].keys[0]
+    kind, value = members[0].carried.keys[0]
     carried = tuple(
-        frozenset(member.record.variant_id for member in members if index in member.carriers)
+        frozenset(member.record.variant_id for member in members if index in member.carried.carriers)
         for index in range(len(partners))
     )
     return SmallVariantCarrierGene(
@@ -599,7 +616,7 @@ def _carrier_gene(
         partners=partners,
         carried=(carried[0], carried[1]),
         both_partners=all(carried),
-        x_linked=any(member.x_linked for member in members),
+        x_linked=any(member.carried.x_linked for member in members),
     )
 
 

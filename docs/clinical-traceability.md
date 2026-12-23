@@ -594,8 +594,9 @@ and Paraphase-region reviews compare the calls they froze themselves (above).
 
 A sign-out is the analytical sign-off (*What sign-out is*, above).
 `POST /families/{family_id}/report/sign-out` signs out one analysis of the family (`analysis_type`;
-*One sign-out per analysis*, below): it runs eight gates (*The gates*, below), then freezes a
-snapshot, which the clinical report in the EPD refers to by its report code (*The report code*).
+*One sign-out per analysis*, below): it runs eight gates (*The gates*, below), asks the signer what
+the analysis concludes (*The outcome*, below), then freezes a snapshot, which the clinical report in
+the EPD refers to by its report code (*The report code*).
 
 ### What a sign-out freezes
 
@@ -628,7 +629,8 @@ evidence-drift gate is evaluated (`signout_reviews.read_signout_reviews`): the a
 small-variant and SV/CNV reviews (*Reviews per analysis*) and the family's repeat and Paraphase
 reviews. The drift gate checks those rows, and every key that rests on a review is built from
 them: `reported_variants`, `reported_structural_variants`, the drift entries of a reported
-classification without frozen evidence, the reported variants the NIPT section classifies, and
+classification without frozen evidence, the reported variants the NIPT section classifies, the
+class 4 and 5 variants that are not reported (`unreported_pathogenic`), and
 `repeat_expansion_reviews`, `paraphase_reviews`, `finding_review_drift` and
 `unreviewed_findings`. A review saved while the sign-out runs is in neither its gate nor its
 record, never frozen without the gate having checked it; the next sign-out, and the sign-out
@@ -780,6 +782,24 @@ them (`review_tag=report`), one entry per callset or caller that calls it.
   genes it has no record of. The sign-out check compares the section whole, so a reload of the
   gene reference or the transcripts that reorders an SV's genes, or changes which genes it
   overlaps, reads as a changed description.
+
+**`unreported_pathogenic`** (REQ-TRACE-031; `services/signed_record_unreported.py`). The variants of
+the analysis whose review shows class 4 or 5 and does not hold the Report tag, small variants and SVs
+or CNVs: each with what names it (its gene and HGVS, or its type, locus and genes; its ID when the
+family's data no longer hold it) and the class shown. The signer chooses the outcome beside them (*The
+outcome*, below).
+
+- **In a carrier screen** (`expanded_carrier_screening`, or a family without an analysis whose Sample
+  QC reads a couple) the couple rule of the carrier preset (REQ-CARR-002) reads the analysis's class 4
+  and 5 variants together, reported or not, small variants and SVs alike. The list holds those it
+  keeps: in a gene both partners carry one in, or X-linked. A variant that one partner only carries, in
+  a gene the other carries none in, is counted (`one_partner_only`), not listed. The rule reads no
+  inheritance: a variant in a dominant gene is counted too.
+- A variant the rule cannot judge is listed: one on the mtDNA or without a gene, one neither partner is
+  called to carry, one the family's data no longer hold, and every one when the two partners are not
+  known.
+- The sign-out check compares the section whole, so a variant classified as class 4 or 5 after the
+  sign-out reads as a change.
 
 **`gene_panels`** (REQ-CARR-003). Each gene-panel version the family's searches applied, as its
 `panel_applied` event recorded it (above): name, id, local version, gene count, source and the
@@ -1220,6 +1240,7 @@ A sign-out of analysis X freezes and checks:
 | Part of the record | X's part |
 | --- | --- |
 | `reported_variants`, `reported_structural_variants`, their evidence drift (`drift`, `structural_drift`) and their descriptions (`variant_descriptions`) | the variants X's reviews report: X's own review of each variant, else the shared one (*Reviews per analysis*); the drift checks the classifications of those reviews. Each small variant's description, genotypes and evidence now are read from X's own callsets (`analysis_scope.py`): a variant another analysis's callset holds too is described from X's |
+| `unreported_pathogenic` | the class 4 and 5 variants of X's reviews without the Report tag, named from X's own callsets |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
 | `gene_coverage` | the depths per gene X's own import recorded, and those of a package that named no analysis, against the limits of X's profile |
@@ -1653,6 +1674,54 @@ value: missing QC cut-offs as `sequencing_qc.unavailable`; a failed lookup of a 
 module version `unavailable`. The audit event lists these as `not_captured`, and the report page
 names them.
 
+### The outcome
+
+Once every gate lets the sign-out through, the signer says what the analysis concludes
+(REQ-TRACE-031; `signout_outcome.py`; the owner's decision). It is the analytical
+outcome; the medical conclusion is made in the EPD.
+
+- **Four outcomes, in the words of the application.**
+
+| Code | Diagnostic analysis | Carrier screen | Monogenic NIPT |
+| --- | --- | --- | --- |
+| `finding` | Reportable finding | Increased risk for the couple | Reportable finding in the fetus |
+| `uncertain` | Only uncertain findings | Uncertain risk for the couple | Only uncertain findings in the fetus |
+| `no_finding` | No reportable finding | No increased risk found for the couple | No reportable finding in the fetus |
+| `inconclusive` | Inconclusive | Inconclusive | Inconclusive |
+
+- **Not asked for a PGT and a conventional NIPT.** Their record holds a result per embryo and per
+  target. An outcome sent for one is a 422, and the record holds null. The analysis signed out decides,
+  also when its record holds embryo calls or targets no analysis of the family is of; in a family
+  without an analysis, the results its record holds decide.
+- **Never proposed.** A sign-out without an outcome gets a 409 (`gate: "outcome"`) with what is on
+  the report (`reported`: the small variants, SVs and CNVs, repeat loci and Paraphase regions with
+  the Report tag, each with its class) and the four `options`. The dialog (`OutcomeDialog.tsx`)
+  shows them with nothing chosen.
+- **An outcome that does not fit is never refused.** Each option names in `contradicted_by` what does
+  not fit it, and the dialog shows that once the option is chosen and asks for a reason:
+  - *finding* and *uncertain*, while nothing is on the report;
+  - *no finding*, while something is on the report, each named;
+  - *uncertain*, while a class 4 or 5 variant, a repeat locus reviewed as *Pathogenic expansion* or a
+    Paraphase region reviewed as *Affected* is on the report, each named. Not in a carrier screen: one
+    partner's class 5 variant beside an uncertain one of the other is an uncertain risk;
+  - *no finding* and *uncertain*, while a class 4 or 5 variant (`unreported_pathogenic`), a repeat
+    locus reviewed as *Pathogenic expansion* or a Paraphase region reviewed as *Affected* is not on
+    the report, each named, or while the class 4 and 5 variants could not be read. In a carrier screen
+    also a locus reviewed as *Premutation* (*FMR1*, X-linked) or a region reviewed as *Carrier*: the
+    review of a region does not say whether one partner carries it or both.
+- **The reason.** *Inconclusive* always takes one, an outcome that does not fit too (1 to 2,000
+  characters; 422 without it). An outcome that fits takes none: the record holds no free-text
+  conclusion. In a carrier screen no reason is asked for a class 4 or 5 variant that one partner only
+  carries, X-linked ones aside.
+- **The report the dialog showed.** The request sends `outcome` back with the 409's
+  `concerns_fingerprint`, as an acknowledgement does. When the report changed meanwhile the 409 comes
+  again with the report as it is now and `concerns_changed: true`, nothing is written, and the dialog
+  starts with nothing chosen.
+- **Frozen.** The snapshot holds `outcome` (the code, the label shown, `contradicted_by` and the
+  reason), and so does the audit event of the sign-out, whose summary names it. It belongs to the
+  sign-out, not to the report's content, so the sign-out check does not compare it. It is never
+  edited: another outcome is a new signed version with its reason (below).
+
 ### Signing an analysis out again
 
 A signed version is never changed: signing its analysis out again makes a new version that amends it
@@ -1660,7 +1729,7 @@ A signed version is never changed: signing its analysis out again makes a new ve
 the EPD may quote the version before by its report code, so the new version says why there is
 another.
 
-- **Asked last.** Once every gate lets the sign-out through, an analysis with a signed version gets
+- **Asked last.** Once the outcome is chosen, an analysis with a signed version gets
   a 409 (`gate: "amendment"`) that names its latest one in `amends`: the version, its report code,
   signer and time. Of a family of several analyses only the versions of the analysis signed out
   count; the first sign-out of an analysis asks nothing.
@@ -1714,14 +1783,14 @@ submitted and evaluates none.
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out; and `submissions`, each analysis handed over for sign-out and not signed since |
+| `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code`, its `outcome` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out; and `submissions`, each analysis handed over for sign-out and not signed since |
 | `GET /families/{family_id}/report/sign-outs/{version}` | one signed version, with its `analysis_type`, `report_code`, `verified` (its content hash recomputed on read) and `not_captured` (what its record could not capture) |
 | `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `not_captured` |
 | `GET /families/{family_id}/report/sign-out-preview?analysis_type=…` | each gate a sign-out of that analysis would have its signer acknowledge now (`concerns`) |
 | `POST /families/{family_id}/report/submission` | nothing (204): the analysis waits for sign-out |
 | `POST /families/{family_id}/report/submission/return` | nothing (204): the analysis is sent back with `reason` |
 | `GET /sign-out-queue` | the analyses submitted for sign-out in the caller's projects, sent back or not |
-| `GET /report-codes/{code}` | the family and version of the signed record a report code names (*The report code*) |
+| `GET /report-codes/{code}` | the family, version and outcome of the signed record a report code names (*The report code*) |
 | `GET /projects/{project_id}/clinvar-reanalysis` | the project's signed analyses with a small variant CoGA's current ClinVar release classifies otherwise than the signed version saw (*ClinVar reclassifications since sign-out*) |
 | `GET /projects/{project_id}/clinvar-new-pathogenic` | the project's signed analyses with an allele ClinVar classifies (likely) pathogenic since their sign-out, carried and not reviewed (*Newly pathogenic, not reviewed*) |
 | `GET /projects/{project_id}/new-gene-candidates?offset=…` | a batch of the project's signed analyses searched for variants in genes linked to a disease since their sign-out (*In genes linked to a disease since*) |
@@ -1757,8 +1826,9 @@ so a family made again under its ID never repeats the deleted family's codes eit
 versions differ. The code is in the sign-out's clinical audit event (its summary and
 `after.report_code`) and in every sign-out the API returns.
 
-**Finding a record.** `GET /report-codes/{code}` answers with the family, version, signer, time
-and content hash of the record the code names. A string that is not a report code (a letter a
+**Finding a record.** `GET /report-codes/{code}` answers with the family, version, signer, time,
+outcome and content hash of the record the code names, and in `superseded_by` the latest signed version
+of its analysis when that is a later one. A string that is not a report code (a letter a
 code never holds, too short, a version that is not a number, or a check symbol that does not
 match) gets 422 `report_code_invalid`, saying why; this is read from the string alone. A
 well-formed code no record has, one whose record's family is outside the caller's projects, and
@@ -1767,8 +1837,9 @@ code.*). So a code tells nobody whether a record exists outside their projects; 
 request's audit row names the hidden family (REQ-SEC-001). The candidates are read by the code's
 version and the content-hash prefix its hash symbols spell, as bound parameters. In the interface
 the lookup is *Report codes* in the main menu (`/report-codes`, and `/report-codes/<code>` as a
-link from the EPD); it shows the record's family, version, signer and content hash, and opens
-the signed version.
+link from the EPD); it shows the record's family, version, outcome with its reason, signer and
+content hash, and opens the signed version. A superseded version says so above its outcome, with a link
+to the latest.
 
 ### ClinVar reclassifications since sign-out
 
@@ -1893,6 +1964,8 @@ shows as the repeat page does, `signedParaphaseWording.ts` the Paraphase calls,
 `signedNiptWording.ts` a NIPT family's NIPT results and `signedPgtWording.ts` the PGT embryo
 results). It shows:
 
+- first the outcome in the words the signer chose, with what did not fit it (*Signed although: …*)
+  and the reason; a PGT and a conventional NIPT have none;
 - the version, signer, time, **report code**, content hash, `verified` and the frozen build, and the
   sentence that says what the record is;
 - the analysis the record closes, in its title (*Clinical report — signed version 2 of the
@@ -1900,6 +1973,8 @@ results). It shows:
   version in the versions list. Its *latest* and its check are that analysis's;
 - each reported variant's description as reviewed, classification, accepted criteria, evidence
   snapshot, tags and note; the reported SVs with their description and ClinGen CNV scoring;
+- *Class 4 and 5 variants not on the report*: each with its class, *none*, or that they could not be
+  read; in a carrier screen also how many are not listed;
 - in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, what the
   indication states of a donor, the disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
@@ -1975,6 +2050,7 @@ Reclassification: …*), on screen and on paper.
 otherwise than the one before it, or than any earlier one the reader picks. Both sides are read from
 the two frozen records alone; no live data enter it.
 
+- First the outcome, when it differs: each side's words with its reason.
 - Each reported small variant and SV or CNV, and each repeat or Paraphase review, that one of the two
   records holds alone (*Added*, *No longer in the record*, with its class), or that both hold
   differently (*Changed*), with each changed part before and after: the class shown, the condition,
@@ -1983,7 +2059,7 @@ the two frozen records alone; no live data enter it.
   is still named as changed.
 - Every other section of the report's content that differs, compared and named as the sign-out check
   does; of the PGT embryo results also the indications.
-- What a sign-out itself adds is not compared: its signer and time, its acknowledgements, the build
+- What else a sign-out adds is not compared: its signer and time, its acknowledgements, the build
   and the amendment.
 - When the stored earlier record fails its content hash, the list says it cannot be relied on.
 
@@ -2148,6 +2224,13 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 
 **The record**
 
+- The outcome is the signer's judgement. CoGA names what on the report, or left off it, does not fit
+  the choice. It does not judge whether what is on the report amounts to a finding: a report with
+  uncertain variants alone is signed as *Reportable finding* without a reason. Nor does it name what was
+  not covered or not searched beside *No reportable finding*: the record's gene coverage and panels
+  say that. In a carrier screen the couple rule reads the class 4 and 5 small variants and SVs alone: a
+  variant one partner carries is counted, not named, also when the other partner's change in that gene
+  is a VUS, a repeat or a Paraphase result.
 - The variant description holds no population frequency or in silico prediction, and the snapshot
   nothing of what is known of the gene (its description, conditions and panels, and the overlap of the
   phenotype with it): a signed version says what its record lacks, and only the live report shows the

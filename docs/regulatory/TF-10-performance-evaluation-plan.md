@@ -475,6 +475,11 @@ pull request updates this list only when it adds clinical behaviour that no area
     H15).
   - The frozen snapshot and its drift gates (small variants, SVs and CNVs); the
     sample-integrity, sample-QC, incomplete-import and assembly-scope gates.
+  - The analytical outcome the signer chooses, in the words of each application: what is named as
+    not fitting each choice (something or nothing on the report; a class 4 or 5 variant, a pathogenic
+    expansion or an affected Paraphase region on it or left off it), when a reason is asked, and in a
+    carrier screen that a variant one partner carries is not named while a gene both carry one in, an *FMR1*
+    premutation and a carrier's Paraphase region are.
   - The signed view rendered and printed from its frozen record alone.
   - Each reported variant's class, frozen at sign-out as its review shows it on the family page
     (a bare class word in the text, else its class tag, else the text) and shown so on the live

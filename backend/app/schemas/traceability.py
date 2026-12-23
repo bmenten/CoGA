@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from ..services.event_log_paging import EventWindow
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from .genes import InheritanceMode
-from .signed_record import AmendmentCategory, ReportSnapshot, SnapshotAmendment
+from .signed_record import AmendmentCategory, OutcomeCode, ReportSnapshot, SnapshotAmendment, SnapshotOutcome
 from .signout_submissions import SignoutSubmissionOut
 from .variants import ClinvarCogaOut
 
@@ -294,13 +294,27 @@ class ClinicalAuditOut(BaseModel):
 _CONCERNS_FINGERPRINT = r"^[0-9a-f]{64}$"
 
 
+# The reason a signer gives beside an outcome or an amendment.
+_SignoutReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class ReportOutcome(BaseModel):
+    """What the signer concludes of the analysis (``signout_outcome``): one of the refusal's options,
+    the reason where that option asks one, and the ``concerns_fingerprint`` of the refusal, so the
+    choice is made of the report as its dialog showed it."""
+
+    code: OutcomeCode
+    reason: Optional[_SignoutReason] = None
+    concerns_fingerprint: str = Field(pattern=_CONCERNS_FINGERPRINT)
+
+
 class ReportAmendment(BaseModel):
     """Why an analysis with a signed version is signed out again: the version amended, as the
     refusal named it (``signout_amendment``), a category and the reason."""
 
     version: int = Field(ge=1)
     category: AmendmentCategory
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    reason: _SignoutReason
 
 
 class ReportSignoutRequest(BaseModel):
@@ -313,10 +327,13 @@ class ReportSignoutRequest(BaseModel):
     ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
     concerns are no longer those is refused with them as they are now. A record that holds the
     PGT embryo calls is signed only once the signer confirmed its indications, by the fingerprint
-    of the refusal that listed them. An analysis with a signed version is signed out again only
-    with an ``amendment``.
+    of the refusal that listed them. Every analysis but a PGT and a conventional NIPT is signed
+    out with its analytical ``outcome``, and one with a signed version again only with an
+    ``amendment``.
     """
 
+    # What the analysis concludes; none for a PGT and a conventional NIPT.
+    outcome: Optional[ReportOutcome] = None
     # Why the analysis is signed out again; none for its first sign-out.
     amendment: Optional[ReportAmendment] = None
     acknowledge_drift: bool = False
@@ -372,6 +389,8 @@ class ReportSignoutSummary(BaseModel):
     # the content hash (services/report_code.py), so no column holds it. None only for a
     # record whose stored fields cannot make one.
     report_code: Optional[str] = None
+    # What the signer concluded; None for a PGT and a conventional NIPT.
+    outcome: Optional[SnapshotOutcome] = None
     # The version of the analysis this one amends, and why; None for the analysis's first.
     amendment: Optional[SnapshotAmendment] = None
     # Frozen software identity that produced this sign-out, extracted from the JSONB
@@ -416,7 +435,8 @@ class ReportCodeLookupOut(BaseModel):
     """The signed record a report code names (``GET /report-codes/{code}``).
 
     The EPD report refers to the record by its code; this says which family and version it
-    is, to open it at ``/families/{family_id}/report?version={version}``.
+    is, to open it at ``/families/{family_id}/report?version={version}``, what its signer
+    concluded, and whether the analysis was signed again since.
     """
 
     report_code: str
@@ -425,6 +445,10 @@ class ReportCodeLookupOut(BaseModel):
     signed_out_at: datetime
     signed_out_by: str
     content_hash: str
+    # None for a PGT and a conventional NIPT.
+    outcome: Optional[SnapshotOutcome]
+    # The latest signed version of the same analysis, when it is a later one.
+    superseded_by: Optional[int]
 
 
 class ReportSignoutListOut(BaseModel):

@@ -160,6 +160,7 @@ async def sign_out_family_report_endpoint(
             session,
             family_id=family_id,
             user=user,
+            outcome=payload.outcome if payload else None,
             amendment=payload.amendment if payload else None,
             acknowledge_drift=bool(payload and payload.acknowledge_drift),
             drift_acknowledgement_reason=(

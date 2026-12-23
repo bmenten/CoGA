@@ -7776,6 +7776,52 @@
       "title": "SnapshotNiptVariant",
       "type": "object"
     },
+    "SnapshotOutcome": {
+      "additionalProperties": false,
+      "description": "The analytical outcome the signer chose (``signout_outcome``), in the application's words as\nthe dialog showed them, what on the report or left off it did not fit that choice, and the reason,\nwhich an inconclusive outcome and one that does not fit hold.",
+      "properties": {
+        "code": {
+          "enum": [
+            "finding",
+            "uncertain",
+            "no_finding",
+            "inconclusive"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "contradicted_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contradicted By",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "code",
+        "label",
+        "contradicted_by",
+        "reason"
+      ],
+      "title": "SnapshotOutcome",
+      "type": "object"
+    },
     "SnapshotPackageIntake": {
       "additionalProperties": false,
       "properties": {
@@ -11364,6 +11410,63 @@
       "title": "SnapshotUnfinishedImport",
       "type": "object"
     },
+    "SnapshotUnreportedPathogenic": {
+      "additionalProperties": false,
+      "description": "The class 4 and 5 variants that are not on the report (``signed_record_unreported``), and how\nmany more a carrier screen leaves out: carried by one partner only, in a gene the other carries\nnone in, and not X-linked; 0 in any other analysis.",
+      "properties": {
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/SnapshotUnreportedVariant"
+          },
+          "title": "Variants",
+          "type": "array"
+        },
+        "one_partner_only": {
+          "title": "One Partner Only",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "variants",
+        "one_partner_only"
+      ],
+      "title": "SnapshotUnreportedPathogenic",
+      "type": "object"
+    },
+    "SnapshotUnreportedVariant": {
+      "additionalProperties": false,
+      "description": "A small variant or SV classified as class 4 or 5 that is not on the report: what names it to\na reader (its gene and HGVS, or its type, locus and genes; its ID where the analysis's data no\nlonger hold it) and the class its review shows.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "small_variant",
+            "structural_variant"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "variant_id": {
+          "title": "Variant Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "class_shown": {
+          "title": "Class Shown",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "variant_id",
+        "name",
+        "class_shown"
+      ],
+      "title": "SnapshotUnreportedVariant",
+      "type": "object"
+    },
     "SnapshotUnreviewedFinding": {
       "additionalProperties": false,
       "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict.",
@@ -11877,6 +11980,17 @@
       ],
       "title": "Variant Descriptions"
     },
+    "unreported_pathogenic": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/SnapshotUnreportedPathogenic"
+        }
+      ],
+      "title": "Unreported Pathogenic"
+    },
     "gene_panels": {
       "anyOf": [
         {
@@ -12035,6 +12149,16 @@
       "title": "Signed Out By",
       "type": "string"
     },
+    "outcome": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotOutcome"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "amendment": {
       "anyOf": [
         {
@@ -12147,6 +12271,7 @@
     "members",
     "clinical_question",
     "variant_descriptions",
+    "unreported_pathogenic",
     "gene_panels",
     "reference_data",
     "repeat_expansions",
@@ -12165,6 +12290,7 @@
     "version",
     "generated_at",
     "signed_out_by",
+    "outcome",
     "amendment",
     "acknowledged_drift",
     "drift_acknowledgement_reason",

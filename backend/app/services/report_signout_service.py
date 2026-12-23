@@ -36,8 +36,9 @@ such write can start while the snapshot is read (``signout_import_state``).
 
 A record that holds the PGT embryo calls is not signed out while one of the family's indications
 is incomplete, and is signed only once the signer confirmed them as exactly the request's
-(``signout_indications``). An analysis signed out before is signed again only with the reason
-(``signout_amendment``).
+(``signout_indications``). Every analysis but a PGT and a conventional NIPT is signed with the
+analytical outcome the signer chose (``signout_outcome``), and an analysis signed out before again
+only with the reason (``signout_amendment``).
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ from ..schemas.signed_record import (
     SnapshotModule,
     SnapshotSoftware,
 )
-from ..schemas.traceability import ReportAmendment
+from ..schemas.traceability import ReportAmendment, ReportOutcome
 from .analysis_request import analysis_request
 from .analysis_scope import analysis_scope
 from .annotation_manifest_service import (
@@ -92,9 +93,11 @@ from .family_purpose import family_purpose
 from .report_code import report_code
 from .signed_record_findings import finding_kinds_held
 from .signed_record_sections import build_record_sections
+from .signed_record_unreported import is_carrier_screen
 from .signout_amendment import confirm_amendment
 from .signout_audit_event import sign_out_event
 from .signout_indications import confirm_pgt_indications
+from .signout_outcome import confirm_outcome
 from .sample_integrity_service import get_family_sample_integrity_qc
 from .signout_gate_messages import (
     _canonical_sample_qc,
@@ -122,6 +125,7 @@ from .signout_queries import (
 from .signout_reviews import (
     frozen_drift,
     frozen_structural_drift,
+    pathogenic_reviews,
     read_signout_reviews,
     reported_structural_variants,
     reported_variants,
@@ -278,15 +282,18 @@ async def _report_snapshot(
         else []
     )
     # What the analysis looked at: the members it read, each reported variant's description,
-    # the gene-panel versions its searches applied, the reference-data releases, the family's
-    # repeat expansions and Paraphase results, what each coverage track holds, a PGT family's
-    # embryo calls and a monogenic NIPT family's NIPT results (signed_record_sections, one key
-    # each).
+    # the class 4 and 5 variants that are not reported, the gene-panel versions its searches
+    # applied, the reference-data releases, the family's repeat expansions and Paraphase results,
+    # what each coverage track holds, a PGT family's embryo calls and a monogenic NIPT family's NIPT
+    # results (signed_record_sections, one key each).
     sections = await build_record_sections(
         session,
         context=context,
         reported_ids=[entry.variant_id for entry in reported],
         structural_ids=[entry.variant_id for entry in reported_structural],
+        pathogenic_small=pathogenic_reviews(reviews.small),
+        pathogenic_structural=pathogenic_reviews(reviews.structural),
+        carrier_screen=is_carrier_screen(analysis, qc_report.application),
         shared_nipt=shared_nipt,
         scope=scope,
         finding_kinds=finding_kinds,
@@ -348,6 +355,7 @@ async def _report_snapshot(
         members=sections.members,
         clinical_question=sections.clinical_question,
         variant_descriptions=sections.variant_descriptions,
+        unreported_pathogenic=sections.unreported_pathogenic,
         gene_panels=sections.gene_panels,
         reference_data=sections.reference_data,
         repeat_expansions=sections.repeat_expansions,
@@ -430,6 +438,7 @@ async def sign_out_report(
     *,
     family_id: str,
     user: CurrentUser,
+    outcome: ReportOutcome | None = None,
     amendment: ReportAmendment | None = None,
     acknowledge_drift: bool = False,
     drift_acknowledgement_reason: str | None = None,
@@ -462,8 +471,9 @@ async def sign_out_report(
 
     A record that holds the PGT embryo calls is first refused while an indication is incomplete,
     and signed only once the signer confirmed its indications as they are
-    (``indications_confirmation_fingerprint``, ``signout_indications``). An analysis with a signed
-    version is signed again only with the ``amendment`` that says why (``signout_amendment``).
+    (``indications_confirmation_fingerprint``, ``signout_indications``). Every analysis but a PGT and
+    a conventional NIPT is signed with its ``outcome`` (``signout_outcome``), and one with a signed
+    version again only with the ``amendment`` that says why (``signout_amendment``).
     """
     context = await build_family_metadata_context(
         session, family_identifier=family_id, user=user, project_id=project_id
@@ -502,7 +512,9 @@ async def sign_out_report(
         unreviewed_findings_concerns_fingerprint=unreviewed_findings_concerns_fingerprint,
     )
     gate_outcomes = evaluate_signout_gates(gate_ctx.gate_inputs)
-    # Last, once nothing else holds the sign-out: why an analysis signed out before is signed again.
+    # Once no gate holds the sign-out: what the signer concludes of the report as it is now, and why
+    # an analysis signed out before is signed again.
+    concluded = confirm_outcome(body, outcome)
     amends = await confirm_amendment(session, context.family_uuid, body.analysis_type, amendment)
     drift_outcome = gate_outcomes[DRIFT_GATE]
     qc_outcome = gate_outcomes[QC_GATE]
@@ -526,6 +538,7 @@ async def sign_out_report(
             version=version,
             generated_at=moment.isoformat(),
             signed_out_by=actor,
+            outcome=concluded,
             amendment=amends,
             acknowledged_drift=drift_outcome.acknowledged,
             drift_acknowledgement_reason=drift_outcome.reason,
@@ -627,6 +640,7 @@ async def sign_out_report(
         "signed_out_at": now,
         "content_hash": content_hash,
         "report_code": code,
+        "outcome": snapshot["outcome"],
         "amendment": snapshot["amendment"],
         # Surface the frozen identity at top level so the POST response matches the
         # GET list/detail contract (which extracts it from the JSONB snapshot).

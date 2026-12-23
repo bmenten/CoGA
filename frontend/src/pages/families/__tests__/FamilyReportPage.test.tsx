@@ -1680,6 +1680,7 @@ describe('FamilyReportPage', () => {
     signed_out_at: '2026-06-25T10:00:00Z',
     content_hash: 'abc123def456',
     report_code: '7KQM2X-2-4PHT',
+    outcome: { code: 'finding', label: 'Reportable finding', contradicted_by: [], reason: null },
     software_version: '0.1.0',
     git_sha: 'abc1234def567',
     qc_status: 'pass',
@@ -1839,6 +1840,7 @@ describe('FamilyReportPage', () => {
     version: 2,
     generated_at: '2026-06-25T10:00:00+00:00',
     signed_out_by: 'lab-signer',
+    outcome: { code: 'finding', label: 'Reportable finding', contradicted_by: [], reason: null },
     amendment: null,
     acknowledged_drift: false,
     drift_acknowledgement_reason: null,
@@ -3974,7 +3976,8 @@ describe('FamilyReportPage', () => {
       expect(await screen.findByRole('heading', { name: /BRCA1 c\.123A>G/ })).toBeInTheDocument();
       expect(await screen.findByText('This is the live report, not signed version 2.')).toBeInTheDocument();
       expect(await screen.findByText(/This page still matches signed version 2\./)).toHaveTextContent(
-        'Signed version 2 (report code 7KQM2X-2-4PHT) was signed out by lab-signer on 2026-06-25 10:00 UTC.',
+        'Signed version 2 (report code 7KQM2X-2-4PHT) was signed out by lab-signer on 2026-06-25 10:00 UTC. ' +
+          'Outcome: Reportable finding. ',
       );
       expect(screen.getByText('Clinical report — live, not the signed version')).toBeInTheDocument();
       expect(screen.queryByText(/✓/)).not.toBeInTheDocument();
@@ -4465,7 +4468,8 @@ describe('FamilyReportPage', () => {
       const [conventional, monogenic] = within(list).getAllByRole('listitem');
       await waitFor(() => expect(monogenic).toHaveTextContent('⚠ Changed since sign-out: reported small variants.'));
       expect(monogenic).toHaveTextContent(
-        'Monogenic NIPT: signed version 3 (report code 7KQM2X-3-4PHT), signed out by lab-signer on 2026-11-19 03:00 UTC.',
+        'Monogenic NIPT: signed version 3 (report code 7KQM2X-3-4PHT), signed out by lab-signer on 2026-11-19 03:00 UTC. ' +
+          'Outcome: Reportable finding.',
       );
       expect(monogenic).toHaveTextContent('It is signed out on the NIPT report.');
       // The NIPT report of that analysis (of a pregnancy's, that pregnancy's).

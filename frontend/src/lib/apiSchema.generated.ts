@@ -5082,7 +5082,8 @@ export interface ReportAmendment {
  * The signed record a report code names (``GET /report-codes/{code}``).
  *
  * The EPD report refers to the record by its code; this says which family and version it
- * is, to open it at ``/families/{family_id}/report?version={version}``.
+ * is, to open it at ``/families/{family_id}/report?version={version}``, what its signer
+ * concluded, and whether the analysis was signed again since.
  */
 export interface ReportCodeLookupOut {
   report_code: string;
@@ -5091,6 +5092,19 @@ export interface ReportCodeLookupOut {
   signed_out_at: string;
   signed_out_by: string;
   content_hash: string;
+  outcome: SnapshotOutcome | null;
+  superseded_by: number | null;
+}
+
+/**
+ * What the signer concludes of the analysis (``signout_outcome``): one of the refusal's options,
+ * the reason where that option asks one, and the ``concerns_fingerprint`` of the refusal, so the
+ * choice is made of the report as its dialog showed it.
+ */
+export interface ReportOutcome {
+  code: "finding" | "uncertain" | "no_finding" | "inconclusive";
+  reason?: string | null;
+  concerns_fingerprint: string;
 }
 
 /**
@@ -5124,6 +5138,7 @@ export interface ReportSignoutDetail {
   signed_out_at: string;
   content_hash: string;
   report_code: string | null;
+  outcome: SnapshotOutcome | null;
   amendment: SnapshotAmendment | null;
   software_version: string | null;
   git_sha: string | null;
@@ -5161,10 +5176,12 @@ export interface ReportSignoutListOut {
  * ``concerns_fingerprint`` of the 409 that listed them. A sign-out whose
  * concerns are no longer those is refused with them as they are now. A record that holds the
  * PGT embryo calls is signed only once the signer confirmed its indications, by the fingerprint
- * of the refusal that listed them. An analysis with a signed version is signed out again only
- * with an ``amendment``.
+ * of the refusal that listed them. Every analysis but a PGT and a conventional NIPT is signed
+ * out with its analytical ``outcome``, and one with a signed version again only with an
+ * ``amendment``.
  */
 export interface ReportSignoutRequest {
+  outcome?: ReportOutcome | null;
   amendment?: ReportAmendment | null;
   acknowledge_drift?: boolean;
   drift_acknowledgement_reason?: string | null;
@@ -5192,6 +5209,7 @@ export interface ReportSignoutSummary {
   signed_out_at: string;
   content_hash: string;
   report_code: string | null;
+  outcome: SnapshotOutcome | null;
   amendment: SnapshotAmendment | null;
   software_version: string | null;
   git_sha: string | null;
@@ -5211,8 +5229,8 @@ export interface ReportSignoutSummary {
 
 /**
  * The record as signed and hashed: the body, its version, who signed it and when, the
- * version it amends, each gate's acknowledgement with its reason, and the confirmation of the
- * PGT indications (``sign_out_report``).
+ * analytical outcome, the version it amends, each gate's acknowledgement with its reason, and the
+ * confirmation of the PGT indications (``sign_out_report``).
  */
 export interface ReportSnapshot {
   record_format: "coga-signed-record/1";
@@ -5236,6 +5254,7 @@ export interface ReportSnapshot {
   members: Unavailable | SnapshotMembers;
   clinical_question: Unavailable | SnapshotClinicalQuestion;
   variant_descriptions: Unavailable | SnapshotVariantDescriptions;
+  unreported_pathogenic: Unavailable | SnapshotUnreportedPathogenic;
   gene_panels: Unavailable | SnapshotGenePanels;
   reference_data: SnapshotReferenceData;
   repeat_expansions: Unavailable | SnapshotRepeatExpansions;
@@ -5254,6 +5273,7 @@ export interface ReportSnapshot {
   version: number;
   generated_at: string;
   signed_out_by: string;
+  outcome: SnapshotOutcome | null;
   amendment: SnapshotAmendment | null;
   acknowledged_drift: boolean;
   drift_acknowledgement_reason: string | null;
@@ -6683,6 +6703,18 @@ export interface SnapshotNiptVariant {
   recurrence: SnapshotNiptRecurrence;
 }
 
+/**
+ * The analytical outcome the signer chose (``signout_outcome``), in the application's words as
+ * the dialog showed them, what on the report or left off it did not fit that choice, and the reason,
+ * which an inconclusive outcome and one that does not fit hold.
+ */
+export interface SnapshotOutcome {
+  code: "finding" | "uncertain" | "no_finding" | "inconclusive";
+  label: string;
+  contradicted_by: string[];
+  reason: string | null;
+}
+
 export interface SnapshotPackageIntake {
   deliveries: SnapshotIntakeDelivery[];
 }
@@ -7201,6 +7233,28 @@ export interface SnapshotUnfinishedImport {
   datasets: string[];
   finished_datasets: string[];
   whole_family: boolean;
+}
+
+/**
+ * The class 4 and 5 variants that are not on the report (``signed_record_unreported``), and how
+ * many more a carrier screen leaves out: carried by one partner only, in a gene the other carries
+ * none in, and not X-linked; 0 in any other analysis.
+ */
+export interface SnapshotUnreportedPathogenic {
+  variants: SnapshotUnreportedVariant[];
+  one_partner_only: number;
+}
+
+/**
+ * A small variant or SV classified as class 4 or 5 that is not on the report: what names it to
+ * a reader (its gene and HGVS, or its type, locus and genes; its ID where the analysis's data no
+ * longer hold it) and the class its review shows.
+ */
+export interface SnapshotUnreportedVariant {
+  kind: "small_variant" | "structural_variant";
+  variant_id: string;
+  name: string;
+  class_shown: string;
 }
 
 /**

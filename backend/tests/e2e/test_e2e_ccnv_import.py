@@ -348,6 +348,8 @@ def test_the_sign_out_lists_the_targets_nobody_assessed(run) -> None:
 def test_the_signed_record_holds_the_cnipt_result_as_the_page_served_it(run) -> None:
     assert run["signout"]["status"] == 200, run["signout"]
     snapshot = run["signout"]["json"]["snapshot"]
+    # A conventional NIPT's signer is not asked what the analysis concludes (REQ-TRACE-031).
+    assert snapshot["outcome"] is None
     assert snapshot["acknowledged_qc"] is True
     assert (snapshot["sample_qc"]["application"], snapshot["sample_qc"]["overall_status"]) == ("cnipt", "skip")
     (frozen,) = snapshot["cnipt"]["samples"]

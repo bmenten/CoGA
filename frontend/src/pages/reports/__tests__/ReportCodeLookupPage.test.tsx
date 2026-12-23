@@ -2,7 +2,7 @@
 // or followed as a link. A code typed wrong is refused as one, and a code no record you can
 // open has says so, the same whether no record has it or its family is outside your projects.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +19,8 @@ const FOUND = {
   signed_out_at: '2026-10-14T09:00:00Z',
   signed_out_by: 'lab-signer',
   content_hash: 'ab'.repeat(32),
+  outcome: { code: 'inconclusive', label: 'Inconclusive', contradicted_by: [], reason: 'Too little DNA.' },
+  superseded_by: null,
 };
 
 const renderAt = (path: string) =>
@@ -51,11 +53,26 @@ describe('ReportCodeLookupPage', () => {
     // Asked for as typed: the server reads the code, its case and its separators.
     expect(apiMock.get).toHaveBeenCalledWith('/report-codes/7kqm2x-2-4pht');
     expect(found).toHaveTextContent('Report code 7KQM2X-2-4PHT: signed version 2 of family FAM 1');
+    expect(found).toHaveTextContent('Analytical outcome Inconclusive — Too little DNA.');
     expect(found).toHaveTextContent('Signed out by lab-signer on 2026-10-14 09:00 UTC.');
+    expect(found).not.toHaveTextContent('Superseded');
     const open = screen.getByRole('link', { name: 'Open signed version 2' });
     expect(open).toHaveAttribute('href', '/families/FAM%201/report?version=2');
     fireEvent.click(open);
     expect(await screen.findByText('The family report')).toBeInTheDocument();
+  });
+
+  it('says that a later version supersedes the one found, before its outcome', async () => {
+    apiMock.get.mockResolvedValue({ data: { ...FOUND, superseded_by: 4 } });
+    renderAt('/report-codes/7KQM2X-2-4PHT');
+
+    const superseded = await screen.findByRole('note');
+    expect(superseded).toHaveTextContent('Superseded. Signed version 4 is the latest of this analysis.');
+    expect(within(superseded).getByRole('link', { name: 'View signed version 4' })).toHaveAttribute(
+      'href',
+      '/families/FAM%201/report?version=4',
+    );
+    expect(superseded.nextElementSibling).toHaveTextContent('Analytical outcome Inconclusive');
   });
 
   it('looks a code up from a link, as the EPD can link to it', async () => {

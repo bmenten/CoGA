@@ -15,6 +15,7 @@ type SignOutField =
   | 'version'
   | 'generated_at'
   | 'signed_out_by'
+  | 'outcome'
   | 'amendment'
   | 'indications_confirmed'
   | `acknowledged_${string}`
@@ -42,6 +43,7 @@ const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
   members: 'members the analysis read',
   clinical_question: 'phenotype and indications',
   variant_descriptions: 'variant descriptions',
+  unreported_pathogenic: 'class 4 and 5 variants not on the report',
   gene_panels: 'gene panels applied',
   reference_data: 'reference-data releases',
   repeat_expansions: 'repeat expansions',

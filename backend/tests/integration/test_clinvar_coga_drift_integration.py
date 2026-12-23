@@ -39,7 +39,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from backend.tests._signed_record_fixture import sequencing_qc
-from backend.tests._signout_dialogs import stub_no_finding_reviews
+from backend.tests._signout_dialogs import sign_out_report_with_an_outcome, stub_no_finding_reviews
 from backend.tests.integration._clinvar_source import (
     StandInNcbi,
     clinvar_file,
@@ -229,7 +229,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
             # Signed out without an acknowledgement: the record holds the frozen value, the
             # noted entry and the release it was signed with.
             async with sm() as s:
-                signed_out = await rss.sign_out_report(s, family_id=label, user=user)
+                signed_out = await sign_out_report_with_an_outcome(rss.sign_out_report, s, family_id=label, user=user)
             assert signed_out["drift_acknowledged"] is False
             async with sm() as s:
                 signed = await stored_signout_snapshot(s, label, signed_out["version"])

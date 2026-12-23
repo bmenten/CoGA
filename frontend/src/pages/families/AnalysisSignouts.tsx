@@ -65,6 +65,7 @@ const AnalysisSignouts: React.FC<{
                   <Link to={versionLink(signed.version)}>signed version {signed.version}</Link>
                   {signed.report_code ? ` (report code ${signed.report_code})` : ''}, signed out by{' '}
                   {signed.signed_out_by} on {formatUtcMinute(signed.signed_out_at)}.{' '}
+                  {signed.outcome ? `Outcome: ${signed.outcome.label}. ` : ''}
                   {checkWords(signed.version, checks[index])}
                 </>
               ) : (

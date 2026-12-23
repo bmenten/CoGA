@@ -41,6 +41,7 @@ from backend.app.schemas.signed_record import (
 )
 from backend.app.schemas.signed_record_findings import SnapshotUnreviewedFinding
 from backend.app.schemas.signed_record_qc import SnapshotSampleQc
+from backend.app.schemas.traceability import ReportOutcome
 from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_jobs
 from backend.app.services import family_package_flags, family_package_marks
@@ -110,12 +111,14 @@ from backend.tests._signed_record_fixture import (
     structural_evidence_snapshot,
 )
 from backend.tests._signout_dialogs import (
+    INCONCLUSIVE,
     SIGNED_AGAIN,
     amending,
     stub_no_finding_reviews,
     FirstSignoutSession,
     NoEarlierSignout,
     sign_out_report_through_the_dialogs,
+    sign_out_report_with_an_outcome,
 )
 
 
@@ -138,7 +141,17 @@ _REAL_PACKAGE_SOURCE_STATE = signout_import_state.package_source_changes_state
 @pytest.fixture(autouse=True)
 def _record_sections(monkeypatch):
     async def _sections(
-        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
+        session,
+        *,
+        context,
+        reported_ids,
+        structural_ids,
+        pathogenic_small,
+        pathogenic_structural,
+        carrier_screen,
+        shared_nipt=None,
+        scope=None,
+        finding_kinds=None,
     ):
         return built(RecordSections, copy.deepcopy(_RECORD_SECTIONS))
 
@@ -185,6 +198,11 @@ def _through_the_dialogs(session, **kwargs):
     ``kwargs`` given once its gate refuses, with the fingerprint of the concerns the refusal
     listed (``backend/tests/_signout_dialogs.py``)."""
     return sign_out_report_through_the_dialogs(rss.sign_out_report, session, **kwargs)
+
+
+def _sign_out(session, **kwargs):
+    """``rss.sign_out_report``, answering the outcome it asks for alone."""
+    return sign_out_report_with_an_outcome(rss.sign_out_report, session, **kwargs)
 
 
 # What evaluate_classification_drift reports for a family with no SV/CNV classification.
@@ -350,7 +368,7 @@ def test_sign_out_is_refused_below_supervisor_before_any_gate(monkeypatch, role:
 def test_a_supervisor_and_above_sign_out(monkeypatch, role: str) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     user = types.SimpleNamespace(username="lab-signer", email="b@x.org", id=None, role=role)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=user))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=user))
     assert out["version"] == 1
 
 
@@ -423,7 +441,7 @@ def test_a_validated_assembly_is_configured_not_hard_coded(monkeypatch) -> None:
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["version"] == 1
 
 
@@ -572,7 +590,13 @@ def test_sign_out_keeps_writers_out_from_before_its_snapshot_until_it_commits(mo
     monkeypatch.setattr(signout_import_state, "active_import_job", _job)
     monkeypatch.setattr(signout_import_state, "try_share_family_variant_writes", _share)
     monkeypatch.setattr(rss, "build_report_snapshot", _build)
-    out = asyncio.run(rss.sign_out_report(_OrderedSession(), family_id="FAM1", user=_user()))
+    with pytest.raises(HTTPException) as asked:  # what the analysis concludes, asked before it signs
+        asyncio.run(rss.sign_out_report(_OrderedSession(), family_id="FAM1", user=_user()))
+    outcome = ReportOutcome.model_validate(
+        {**INCONCLUSIVE, "concerns_fingerprint": asked.value.detail["concerns_fingerprint"]}  # type: ignore[index]
+    )
+    order.clear()
+    out = asyncio.run(rss.sign_out_report(_OrderedSession(), family_id="FAM1", user=_user(), outcome=outcome))
 
     assert out["version"] == 1
     # The variant-write locks before the sign-out and pedigree locks, all taken before the
@@ -812,7 +836,7 @@ def _signed_once(monkeypatch) -> tuple[_SignoutTable, list[dict[str, Any]]]:
 
     monkeypatch.setattr(rss, "record_clinical_event", _capture)
     table = _SignoutTable()
-    asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user()))
+    asyncio.run(_sign_out(table, family_id="FAM1", user=_user()))
     return table, events
 
 
@@ -821,7 +845,7 @@ def test_an_analysis_with_a_signed_version_is_signed_again_only_with_a_reason(mo
     first = table.rows[0]
 
     with pytest.raises(HTTPException) as refused:
-        asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user()))
+        asyncio.run(_sign_out(table, family_id="FAM1", user=_user()))
 
     assert refused.value.status_code == 409
     detail: Any = refused.value.detail
@@ -840,7 +864,7 @@ def test_an_amendment_is_frozen_with_its_reason_and_recorded_on_the_trail(monkey
     table, events = _signed_once(monkeypatch)
 
     signed = asyncio.run(
-        rss.sign_out_report(
+        _sign_out(
             table, family_id="FAM1", user=_user(), amendment=amending(1, reason="  The note named the wrong gene. ")
         )
     )
@@ -864,7 +888,7 @@ def test_an_amendment_of_a_version_signed_again_meanwhile_is_refused(monkeypatch
     _sign_out_again(table)
 
     with pytest.raises(HTTPException) as refused:
-        asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user(), amendment=amending(1)))
+        asyncio.run(_sign_out(table, family_id="FAM1", user=_user(), amendment=amending(1)))
 
     detail: Any = refused.value.detail
     assert (refused.value.status_code, detail["gate"], detail["changed"]) == (409, "amendment", True)
@@ -877,7 +901,7 @@ def test_an_amendment_of_an_analysis_never_signed_is_refused(monkeypatch) -> Non
     table = _SignoutTable()
 
     with pytest.raises(HTTPException) as refused:
-        asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user(), amendment=amending(1)))
+        asyncio.run(_sign_out(table, family_id="FAM1", user=_user(), amendment=amending(1)))
 
     assert (refused.value.status_code, table.rows) == (422, [])
     assert "no signed version to amend" in str(refused.value.detail)
@@ -888,7 +912,7 @@ def test_another_analysis_of_the_family_is_not_amended(monkeypatch) -> None:
     table, _ = _signed_once(monkeypatch)
     table.rows[0]["snapshot"]["analysis_type"] = "conventional_nipt"
 
-    asyncio.run(rss.sign_out_report(table, family_id="FAM1", user=_user()))
+    asyncio.run(_sign_out(table, family_id="FAM1", user=_user()))
 
     assert [(row["version"], row["snapshot"]["amendment"]) for row in table.rows] == [(1, None), (2, None)]
 
@@ -949,7 +973,7 @@ def test_sign_out_blocks_unacknowledged_drift(monkeypatch) -> None:
 def test_sign_out_proceeds_when_clean(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     out = asyncio.run(
-        rss.sign_out_report(_Session(), family_id="FAM1", user=_user(), acknowledge_drift=False)
+        _sign_out(_Session(), family_id="FAM1", user=_user(), acknowledge_drift=False)
     )
     assert out["version"] == 1
     assert len(out["content_hash"]) == 64
@@ -1041,7 +1065,7 @@ def test_software_falls_back_to_honest_unknown_sentinels(monkeypatch) -> None:
     monkeypatch.setattr(rss.settings, "app_version", "0.0.0+unknown")
     monkeypatch.setattr(rss.settings, "git_sha", "unknown")
     out = asyncio.run(
-        rss.sign_out_report(_Session(), family_id="FAM1", user=_user(), acknowledge_drift=False)
+        _sign_out(_Session(), family_id="FAM1", user=_user(), acknowledge_drift=False)
     )
     assert out["snapshot"]["software"] == {"version": "0.0.0+unknown", "git_sha": "unknown"}
     # The POST sign-out response surfaces the same frozen identity at top level as the
@@ -1179,7 +1203,7 @@ def test_non_failing_qc_signs_out_without_acknowledgement(monkeypatch) -> None:
     # Per policy only "fail" blocks; pass/warn/skip are frozen + surfaced but do not gate.
     for status in ("pass", "warn", "skip"):
         _patch_common(monkeypatch, drifted_count=0, qc_status=status)
-        out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+        out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
         assert out["snapshot"]["acknowledged_qc"] is False
         assert out["snapshot"]["qc_acknowledgement_reason"] is None
         assert out["snapshot"]["sample_qc"]["overall_status"] == status
@@ -1460,7 +1484,7 @@ def test_a_check_that_ran_does_not_gate_the_sign_out(monkeypatch, report) -> Non
     _patch_common(monkeypatch, drifted_count=0)
     _patch_qc_report(monkeypatch, report)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["snapshot"]["acknowledged_qc"] is False
     assert out["snapshot"]["qc_acknowledgement_reason"] is None
     assert captured["after"]["qc_unverifiable"] == []
@@ -1834,7 +1858,7 @@ def test_an_acknowledged_refusal_audits_each_group_its_dialog_listed(monkeypatch
     detail = _qc_refusal(monkeypatch, _failed_trio_beside_an_unchecked_relative())
     captured = _capture_audit(monkeypatch)
     out = asyncio.run(
-        rss.sign_out_report(
+        _sign_out(
             _Session(), family_id="FAM1", user=_user(), acknowledge_qc=True,
             qc_acknowledgement_reason="Father re-sampled; the relative was sexed by karyotype.",
             qc_concerns_fingerprint=detail["concerns_fingerprint"],
@@ -1867,7 +1891,7 @@ def test_a_sign_out_the_qc_does_not_gate_audits_its_warnings_and_no_other_concer
     _patch_common(monkeypatch, drifted_count=0, qc_status="warn")
     _patch_qc_report(monkeypatch, report)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
 
     assert out["snapshot"]["acknowledged_qc"] is False
     after = captured["after"]
@@ -2047,7 +2071,7 @@ def test_sign_out_audit_records_what_the_snapshot_could_not_capture(monkeypatch)
     _patch_common(monkeypatch, drifted_count=0)
     _patch_qc_thresholds(monkeypatch, _explode)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
 
     # The sign-out still happens, but the trail says the record is incomplete.
     assert out["snapshot"]["sequencing_qc"]["unavailable"] == "QC thresholds could not be resolved"
@@ -2064,7 +2088,7 @@ def test_a_complete_sign_out_records_no_gaps(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _complete_qc)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
 
     assert captured["after"]["not_captured"] == []
     assert "not captured" not in captured["summary"]
@@ -2091,7 +2115,7 @@ def test_acknowledging_drift_without_a_reason_is_422(monkeypatch) -> None:
 def test_no_drift_needs_no_drift_reason(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     out = asyncio.run(
-        rss.sign_out_report(_Session(), family_id="FAM1", user=_user(), acknowledge_drift=True)
+        _sign_out(_Session(), family_id="FAM1", user=_user(), acknowledge_drift=True)
     )
     assert out["snapshot"]["acknowledged_drift"] is False
     assert out["snapshot"]["drift_acknowledgement_reason"] is None
@@ -2382,7 +2406,7 @@ def test_a_complete_import_needs_no_acknowledgement(monkeypatch) -> None:
     captured = _capture_audit(monkeypatch)
     # An acknowledgement with nothing to acknowledge records nothing.
     out = asyncio.run(
-        rss.sign_out_report(
+        _sign_out(
             _Session(), family_id="FAM1", user=_user(), acknowledge_import_incomplete=True
         )
     )
@@ -2600,7 +2624,7 @@ def test_a_package_folder_as_imported_needs_no_acknowledgement(monkeypatch) -> N
     _patch_common(monkeypatch, drifted_count=0)
     captured = _capture_audit(monkeypatch)
     out = asyncio.run(
-        rss.sign_out_report(_Session(), family_id="FAM1", user=_user(), acknowledge_package_source_change=True)
+        _sign_out(_Session(), family_id="FAM1", user=_user(), acknowledge_package_source_change=True)
     )
     assert out["snapshot"]["package_source_changes"] == []
     assert out["snapshot"]["acknowledged_package_source_change"] is False
@@ -2637,7 +2661,7 @@ def test_an_archived_package_folder_does_not_gate_and_is_frozen_without_an_ackno
     _patch_common(monkeypatch, drifted_count=0)
     _patch_source_change(monkeypatch, _SOURCE_ARCHIVED)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
 
     snapshot = out["snapshot"]
     # The signed record says the source files were archived, who confirmed it, when and why.
@@ -2921,7 +2945,7 @@ def test_an_acknowledged_stopped_import_is_frozen_and_audited(monkeypatch) -> No
 def test_a_complete_family_freezes_no_unfinished_import(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["snapshot"]["import_unfinished"] == {}
     assert out["snapshot"]["acknowledged_import_incomplete"] is False
     assert captured["after"]["import_unfinished"] == {}
@@ -2932,7 +2956,7 @@ def test_a_failed_and_a_stopped_import_are_one_gate_with_one_acknowledgement(mon
         monkeypatch, drifted_count=0, import_incomplete=_INCOMPLETE, import_unfinished=_UNFINISHED
     )
     with pytest.raises(HTTPException) as excinfo:
-        asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+        asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     detail: Any = excinfo.value.detail
     assert detail["gate"] == "import_incomplete"
     # The message names both: what failed, and what the stopped import had not finished.
@@ -2944,7 +2968,7 @@ def test_a_failed_and_a_stopped_import_are_one_gate_with_one_acknowledgement(mon
         monkeypatch, drifted_count=0, import_incomplete=_INCOMPLETE, import_unfinished=_UNFINISHED
     )
     out = asyncio.run(
-        rss.sign_out_report(
+        _sign_out(
             _Session(),
             family_id="FAM1",
             user=_user(),
@@ -3544,7 +3568,7 @@ def test_without_findings_to_review_an_acknowledgement_records_nothing(monkeypat
     _patch_unreviewed(monkeypatch, [])
     captured = _capture_audit(monkeypatch)
     out = asyncio.run(
-        rss.sign_out_report(
+        _sign_out(
             _Session(),
             family_id="FAM1",
             user=_user(),
@@ -3781,13 +3805,13 @@ def test_a_reported_sv_without_frozen_evidence_blocks_sign_out(monkeypatch) -> N
 def test_small_variant_and_sv_drift_are_one_gate_and_one_acknowledgement(monkeypatch) -> None:
     _patch_sv(monkeypatch, reported=[_reported_sv()], structural_drifted=[_sv_drift_entry()], small_drifted=2)
     with pytest.raises(HTTPException) as refused:
-        asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+        asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     detail: Any = refused.value.detail
     assert "3 classification(s) (1 of them structural-variant or CNV classifications)" in detail["message"]
     # One fingerprint over the small variants' and the SVs' drift: one acknowledgement.
     _patch_sv(monkeypatch, reported=[_reported_sv()], structural_drifted=[_sv_drift_entry()], small_drifted=2)
     out = asyncio.run(
-        rss.sign_out_report(
+        _sign_out(
             _Session(),
             family_id="FAM1",
             user=_user(),
@@ -3802,7 +3826,7 @@ def test_small_variant_and_sv_drift_are_one_gate_and_one_acknowledgement(monkeyp
 
 def test_unchanged_sv_evidence_needs_no_acknowledgement(monkeypatch) -> None:
     _patch_sv(monkeypatch, reported=[_reported_sv()], structural_drifted=[])
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["snapshot"]["acknowledged_drift"] is False
     assert out["snapshot"]["structural_drift"] == {"checked": 1, "drifted_count": 0, "drifted": []}
 
@@ -3873,7 +3897,17 @@ _PANEL = {
 
 def _with_sections(monkeypatch, **overrides) -> None:
     async def _sections(
-        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
+        session,
+        *,
+        context,
+        reported_ids,
+        structural_ids,
+        pathogenic_small,
+        pathogenic_structural,
+        carrier_screen,
+        shared_nipt=None,
+        scope=None,
+        finding_kinds=None,
     ):
         return built(RecordSections, {**copy.deepcopy(_RECORD_SECTIONS), **copy.deepcopy(overrides)})
 
@@ -3935,7 +3969,7 @@ def test_the_record_of_a_family_holding_two_analyses_names_the_one_signed_out(mo
 def test_a_family_of_one_analysis_signs_it_out_without_naming_it(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     _holds(monkeypatch, "short_read_wgs")
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["snapshot"]["analysis_type"] == "short_read_wgs"
 
 
@@ -4154,7 +4188,7 @@ def test_a_nipt_refusal_lists_each_group_of_concerns_beside_the_failures(monkeyp
     # what the dialog showed of them.
     captured = _capture_audit(monkeypatch)
     asyncio.run(
-        rss.sign_out_report(
+        _sign_out(
             _Session(), family_id="FAM1", user=_user(), acknowledge_qc=True,
             qc_acknowledgement_reason="Samples re-drawn and re-run; identities confirmed.",
             qc_concerns_fingerprint=detail["concerns_fingerprint"],
@@ -4220,7 +4254,7 @@ def test_nipt_checks_that_did_not_fail_do_not_gate(monkeypatch, section) -> None
     _patch_common(monkeypatch, drifted_count=0)
     _with_sections(monkeypatch, nipt=section)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["snapshot"]["acknowledged_qc"] is False
     assert out["snapshot"]["nipt"] == section
     assert captured["after"]["nipt_failed_checks"] == []
@@ -4229,7 +4263,7 @@ def test_nipt_checks_that_did_not_fail_do_not_gate(monkeypatch, section) -> None
 def test_a_family_that_is_no_nipt_family_is_gated_and_audited_as_before(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["snapshot"]["nipt"] is None
     assert captured["after"]["nipt_failed_checks"] == []
 
@@ -4441,7 +4475,7 @@ def test_a_family_without_the_pgt_embryo_calls_is_signed_out_with_no_confirmatio
     _with_sections(monkeypatch)
     captured = _capture_audit(monkeypatch)
     session = _Session()
-    asyncio.run(rss.sign_out_report(session, family_id="FAM1", user=_user()))
+    asyncio.run(_sign_out(session, family_id="FAM1", user=_user()))
 
     [insert] = [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
     assert json.loads(insert[1]["snapshot"])["indications_confirmed"] is False
@@ -4721,7 +4755,7 @@ def test_a_conventional_nipt_record_that_froze_no_result_gates_the_sign_out() ->
 def test_a_family_without_ccnv_output_holds_no_cnipt_section(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
     assert out["snapshot"]["cnipt"] is None
     assert captured["after"]["cnipt_concerns"] == []
 
@@ -4851,7 +4885,7 @@ def test_signout_check_compares_a_repeat_section_not_captured_at_sign_out_whole(
 def test_a_sign_out_carries_its_report_code(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     captured = _capture_audit(monkeypatch)
-    out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
 
     code = report_code("FAM1", 1, out["content_hash"])
     assert code is not None and out["report_code"] == code
@@ -4873,7 +4907,7 @@ def test_a_report_code_another_record_has_is_never_given_again(monkeypatch) -> N
 
     monkeypatch.setattr(rss, "_report_code_taken", _first_taken)
     session = _Session()
-    out = asyncio.run(rss.sign_out_report(session, family_id="FAM1", user=_user()))
+    out = asyncio.run(_sign_out(session, family_id="FAM1", user=_user()))
 
     assert len(asked) == 2 and asked[0] != asked[1]
     assert out["report_code"] == asked[1]
@@ -4902,15 +4936,17 @@ def test_a_listed_version_names_its_report_code() -> None:
 
 
 class _CodeSession:
-    """Answers the report-code candidates read with fixed rows."""
+    """Answers the report-code candidates read with fixed rows, and the read of the analysis's latest
+    version with ``latest``, else with the first of them."""
 
-    def __init__(self, rows: list[dict]) -> None:
+    def __init__(self, rows: list[dict], latest: dict | None = None) -> None:
         self.rows = rows
+        self.latest = [latest] if latest else rows
         self.params: list = []
 
     async def execute(self, statement, params=None):
         self.params.append(params)
-        rows = self.rows
+        rows = self.latest if statement is sq._LATEST_SIGNOUT else self.rows
         return types.SimpleNamespace(
             mappings=lambda: types.SimpleNamespace(
                 all=lambda: list(rows), first=lambda: rows[0] if rows else None
@@ -4920,6 +4956,7 @@ class _CodeSession:
 
 _FAMILY_UUID = "44444444-4444-4444-4444-444444444444"
 _CONTENT_HASH = "5f" * 32
+_OUTCOME = SIGNOUT_FIELDS["outcome"]
 
 
 def _code_row(**overrides) -> dict:
@@ -4930,6 +4967,8 @@ def _code_row(**overrides) -> dict:
         "content_hash": _CONTENT_HASH,
         "signed_out_at": datetime(2026, 10, 14, 9, 0),
         "signed_out_by": "lab-signer",
+        "analysis_type": "long_read_wgs",
+        "outcome": _OUTCOME,
         **overrides,
     }
 
@@ -4964,11 +5003,27 @@ def test_a_report_code_finds_its_record(monkeypatch) -> None:
         "signed_out_at": datetime(2026, 10, 14, 9, 0),
         "signed_out_by": "lab-signer",
         "content_hash": _CONTENT_HASH,
+        "outcome": _OUTCOME,
+        "superseded_by": None,
     }
     # Opened through its family, as the user may open it.
     assert asked == ["FAM1"]
-    # Read by its version and the content-hash prefix its code spells, never spliced in.
-    assert session.params == [{"version": 2, "prefix": _CONTENT_HASH[:3]}]
+    # Read by its version and the content-hash prefix its code spells, never spliced in; then the
+    # latest version of its own analysis.
+    assert session.params == [
+        {"version": 2, "prefix": _CONTENT_HASH[:3]},
+        {"family_uuid": _FAMILY_UUID, "analysis": "long_read_wgs"},
+    ]
+
+
+def test_the_lookup_names_the_version_that_supersedes_the_one_found(monkeypatch) -> None:
+    _visible_family(monkeypatch)
+    code = report_code("FAM1", 2, _CONTENT_HASH)
+    assert code is not None
+    session = _CodeSession([_code_row()], latest=_code_row(version=4))
+    found = asyncio.run(rss.find_report_signout_by_code(session, code=code, user=_user()))
+    # The outcome is the one signed under the code; a later version of the analysis may say another.
+    assert (found["version"], found["outcome"], found["superseded_by"]) == (2, _OUTCOME, 4)
 
 
 def test_a_string_that_is_not_a_report_code_is_refused_as_a_typo(monkeypatch) -> None:
@@ -5225,7 +5280,17 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sections(
-        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
+        session,
+        *,
+        context,
+        reported_ids,
+        structural_ids,
+        pathogenic_small,
+        pathogenic_structural,
+        carrier_screen,
+        shared_nipt=None,
+        scope=None,
+        finding_kinds=None,
     ):
         seen["sections"] = (list(reported_ids), scope)
         return built(RecordSections, copy.deepcopy(_RECORD_SECTIONS))
@@ -5478,6 +5543,8 @@ def test_the_report_code_endpoint_serves_the_lookup(monkeypatch) -> None:
             "signed_out_at": datetime(2026, 10, 14, 9, 0),
             "signed_out_by": "lab-signer",
             "content_hash": _CONTENT_HASH,
+            "outcome": _OUTCOME,
+            "superseded_by": 3,
         }
 
     monkeypatch.setattr(report_codes, "find_report_signout_by_code", _find)
@@ -5486,6 +5553,8 @@ def test_the_report_code_endpoint_serves_the_lookup(monkeypatch) -> None:
     )
     assert seen == {"code": "7kqm2x-2-4pht"}
     assert (out.family_id, out.version, out.report_code) == ("FAM1", 2, "7KQM2X-2-4PHT")
+    assert out.outcome is not None and out.outcome.model_dump() == _OUTCOME
+    assert out.superseded_by == 3
 
 
 # --- What a sign-out freezes as reported: a variant's own report tag or its pair's

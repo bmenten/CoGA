@@ -97,6 +97,11 @@ an ISO 15189-accredited laboratory.
   conventional NIPT's target that is not low risk and nobody assessed, a finding
   still tagged *Review* or sent for validation without an outcome, or a reported one whose
   validation did not confirm it.
+- Choose the outcome of the analysis yourself: CoGA proposes none. It is the analytical outcome; the
+  medical conclusion is made in the EPD. When CoGA names something that does not fit your choice, such
+  as a class 4 or 5 variant that is not on the report, check it before you give a reason. *No reportable
+  finding* does not exclude a disease: read it with the gene coverage and the gene panels. When the data
+  do not support a conclusion, choose *Inconclusive*. A PGT and a conventional NIPT are not asked.
 - Signing an analysis out again makes a new version, for which you give a category and a reason. Its
   page lists what changed since the version before it: use the list to see what to revise in the EPD
   report, and refer there to the new report code.
