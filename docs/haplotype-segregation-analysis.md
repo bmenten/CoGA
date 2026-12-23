@@ -71,10 +71,13 @@ and that lane is untransmitted. On chrX between the PARs a
 son's one X is his mother's alone, so the other lane of the father's sister is untransmitted.
 
 Parents who are related can both have one homolog of a common ancestor. A member read from both sides
-gets two colours for it, and its lane is unknown. A common ancestor read from one of its children
-alone has its other lane tagged `untransmitted`, though the other parent may have that homolog. The
-calls count on neither: they read whether the parents are related from the pedigree (*An open pedigree*,
-below).
+gets two colours for it, and its lane is unknown. A common ancestor read from one of its children alone
+has its other lane tagged `untransmitted`, though the other parent may have that homolog. Whether the
+parents are related the calls read from the pedigree (*An open pedigree*, below), not from these lanes.
+But a relative of the father's who is one of the mother's too may be read against his line alone: such
+as his mother who is her aunt, and his brother or sister then; and any relative of that mother's where
+the mother's own parent is not in the phased file. They are not seen to have an X of hers then, and do
+not hold back the embryos with it (CLIN-85).
 
 A more distant relative (a sibling, an aunt, a cousin) shares a haplotype only in stretches. On
 low-pass imputed genotypes such a stretch cannot be found site by site: it cannot be told from the
@@ -243,23 +246,23 @@ boundary lies partly in the PAR, where he has two copies, and needs a marker. An
 QC (not a child of the couple, or a window with more sites than the marker read takes) is not called
 either.
 
-The members the disease haplotype is read from (`pgt_disease_haplotype.reference_members`: under a
-dominant model the affected members, the obligate carriers and those recorded as not carriers;
-under a recessive one the affected members; under X-linked recessive the affected males whose X is
-of the side, where none has one the affected females; none on the side of an affected parent whose
-homologs all carry the disease) are held to these gates too, with their phasing QC counted as an
-embryo's, each on the sides `sides_read` gives: under a recessive model those where the disease haplotype
-is read from them; under a dominant one each side where they show a homolog (the owner's decision of
-2026-12-23), as the one homolog they share is looked for on both. Under X-linked recessive so is one who
-is not read, on the mother's side, where the X they show is why the mother's other one is clear: a relative who
-is not a carrier and has it, or one affected or a carrier who has the disease haplotype instead
-(`_clearing_her_other_x`). A child of the couple has one; a parent has none, as its blocks follow its own
-phase, and is not judged. Nor has any other relative, such as an affected
-grandparent, who is not judged either. Where one fails a gate, its block may name the wrong
-homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved, and no
-embryo is called at that indication (`PgtIndicationOut.gated_members`, with each such member's QC
-and the gates it fails). The family page, the haplotype tracks and the signed record
-name the member and why.
+The members the disease haplotype is read from (`pgt_disease_haplotype.reference_members`: under a dominant
+model the affected members, the obligate carriers and those recorded as not carriers; under a recessive one the
+affected members; under X-linked recessive the affected males whose X is of the side, where none has one the
+affected females; none on the side of an affected parent whose homologs all carry the disease) are held to
+these gates too, with their phasing QC counted as an embryo's, each on the sides `sides_read` gives: under a
+recessive model those where the disease haplotype is read from them; under a dominant one each side where they
+show a homolog (the owner's decision of 2026-12-23), as the one homolog they share is looked for on both. Under
+X-linked recessive so is one who is not read, on the mother's side, where the X they show is why another one is
+clear (`_clearing_an_x`): the mother's other one, for a relative who is not a carrier and has it, or a child
+affected or a carrier who has the disease haplotype instead; or the father's, while his status is not recorded,
+for a carrier daughter who has the disease haplotype from her mother. Each such child is held to them, also
+where a relative who is not a carrier clears the same X. A child of the couple has one; a parent has none, as
+its blocks follow its own phase, and is not judged. Nor has any other relative, such as an affected
+grandparent, who is not judged either. Where one fails a gate, its block may name the wrong homolog at the ROI,
+and the disease haplotype read from it the wrong one: none is resolved, and no embryo is called at that
+indication (`PgtIndicationOut.gated_members`, with each such member's QC and the gates it fails). The family
+page, the haplotype tracks and the signed record name the member and why.
 
 `embryo_qc_verdict` makes the verdict: `pass`; `warning`, with each measure outside its threshold
 (and, for a parent's markers, the `flank`); or `not_counted` when no QC was counted. `pgt_analysis`
@@ -443,22 +446,33 @@ both.
   - any affected female the mother's disease haplotype is read from as the daughter of an affected father,
     unless the mother is recorded as not a carrier, or the couple's daughter shows it and her father is
     recorded as unaffected or not a carrier;
-  - the mother's other X stays open too where another affected female who may have an X of the embryos' father
-    shows it, and the affected males do not, though he is recorded as unaffected or not a carrier, or the
-    donor stated to be unaffected, unless the mother is recorded as not a carrier. A daughter of the mother's
+  - a relative of the mother's whom the pedigree joins to the embryos' father too also where she shows both
+    X's of the mother's, or that one beside a lane nothing tells of, where he is recorded as unaffected or not
+    a carrier, or the donor stated to be unaffected: she is not of the mother's family alone. The mother
+    recorded as unaffected then settles it for her own mother and sisters alone. A daughter of the mother's
     without a father recorded may be his or another man's, and the reading that holds the call back is taken;
-  - any other woman of the mother's family, and a man of it recorded as a carrier, as her mother and her
-    sister. What such a member has is told where every lane of theirs at the ROI is: one nothing tells of may
-    be the disease haplotype. One who has the disease haplotype wherever a sample of theirs was read at the ROI
-    does not count; in a part of what was read is not enough;
+  - any other relative who is no child of the mother's, affected or a carrier, as her mother and her sister;
+    an affected man apart, whose X is compared with the other affected males'. What such a member has is told
+    by a sample of theirs in which every lane at the ROI is told: one nothing tells of may be the disease
+    haplotype. One who has the disease haplotype wherever a sample of theirs was read at the ROI does not
+    count; in a part of what was read is not enough;
   - of a sister also from their father's one X, which sisters have in common (`_has_their_fathers_x`): where
     the mother's own mother shows the disease haplotype, the mother's other X is his, seen in the sister or
     not, and the sister has it alone where a lane of hers is told to hold neither X of the mother's, or another
-    woman is recorded as her mother. A father recorded for one of the two may be the other's;
+    woman is recorded as her mother, though the sister herself was not read. A father recorded for one of two
+    sisters by the same mother may be the other's; a half-sister by another woman needs him recorded for both.
+    His status settles nothing where the blocks show that the mother's other X is not his: he shows the disease
+    haplotype himself, or their mother shows that X and not the disease haplotype. Which parent is the father
+    and which the mother is told by the parent-child link, whatever role and sex the member is recorded with
+    (`haplotype_pedigree.Pedigree.parent_role`); a link that says `parent` alone names one without a recorded
+    sex as the other of the two than the child's other parent is, and links that differ tell neither: no
+    father's status then clears that X;
   - a son of the mother's recorded as a carrier who shows her other X as having the disease on it, whatever is
-    recorded of his father or of her being unaffected: where a man has one X, it is hers. A carrier daughter of
-    hers by another man goes by that man's status, and any other carrier who shows that X counts where the
-    embryos' father is recorded as unaffected or not a carrier;
+    recorded of his father or of her being unaffected: where a man has one X, it is hers. Nor does her being
+    unaffected settle it for any other man recorded as a carrier who has it, such as her brother. A carrier
+    who shows it and whose sex nothing tells may be such a man (`_may_have_one_x`), whose one X is read as two
+    copies: a lane of theirs that nothing tells of does not then keep them from counting. A carrier daughter
+    of hers by another man goes by that man's status;
   - the father's affected daughter recorded without a mother also where she was not read;
   - a relative who is not a carrier as clearing the mother's other X only where that X is read over the whole
     ROI and the disease haplotype in no sample of the person's;

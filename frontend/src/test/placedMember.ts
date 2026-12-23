@@ -4,6 +4,7 @@ import type { HaplotypeMemberLike, HaplotypeOrigin, HaplotypePlace, PlacedMember
  * embryos' parents the member is, if any. */
 export const placeOf = (parent_side: HaplotypeOrigin | null = null): HaplotypePlace => ({
   parent_side,
+  parent_role: null,
   parents: [],
   mothers_family: false,
   open_sides: [],

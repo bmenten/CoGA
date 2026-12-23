@@ -46,7 +46,8 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
   - where a member with the disease may have it on that other X (``_may_have_it_on_her_other_x``; the
     owner's decisions of 2026-12-23): an affected daughter of hers who shows it, or was not seen to have
     either; a carrier daughter who shows it; her own mother or sister, affected or a carrier, who has it and
-    not the disease haplotype; an affected daughter of the father's whose own mother is not recorded;
+    not the disease haplotype; an affected daughter of the father's whose own mother is not recorded. Read
+    alike: any other relative of hers, as her mother and sister;
   - even for a mother recorded as not a carrier, where only females are affected and one of them, a daughter
     of the father's, was not seen to have either X, until her own mother is recorded
     (``_may_be_the_couples``; the owner's decision of 2026-12-23).
@@ -272,6 +273,7 @@ def rule_members(members: Sequence[Member], clear_donor: ClearDonor | None) -> l
     side = _DONOR_SIDES[clear_donor]
     place: MemberPlace = {
         "parent_side": side,
+        "parent_role": None,
         "parents": [],
         "mothers_family": side == "maternal",
         "open_sides": [],
@@ -290,6 +292,17 @@ def _men_have_one_x(segments: SegmentMap, region: Region) -> bool:
     an autosome, he has a homolog of his father's too."""
     overlapping = [segment for held in segments.values() for segment in held if overlaps(segment, region)]
     return all(segment.get("hemizygous_in_males") is True for segment in overlapping)
+
+
+def _told_sex(member: Member) -> str:
+    """A member's sex, where a parent-child link names it as a father or a mother by that link: its own may not
+    be recorded."""
+    return {"father": "male", "mother": "female"}.get(member["parent_role"], normalize_sex(member.get("sex")))
+
+
+def _may_have_one_x(member: Member, segments: SegmentMap, region: Region) -> bool:
+    """Whether a member has one X alone, his mother's, as a man has, or may have: one whose sex nothing tells."""
+    return _told_sex(member) != "female" and _men_have_one_x(segments, region)
 
 
 def _parents_related(members: Sequence[Member], segments: SegmentMap, region: Region) -> bool:
@@ -426,12 +439,14 @@ def _shows_another_x(member: Member, members: Sequence[Member], segments: Segmen
     ) and covers_region(((int(segment["start"]), int(segment["end"])) for segment, _ in blocks), region)
 
 
-def _may_have_his_x(member: Member, members: Sequence[Member], segments: SegmentMap, region: Region) -> bool:
+def _may_have_his_x(
+    member: Member, members: Sequence[Member], segments: SegmentMap, region: Region, *, her_other_x: bool
+) -> bool:
     """X-linked recessive: whether a member with the disease may have it on the X of the embryos' father,
     of whom no status is recorded. Of the members who are not of the mother's family: an affected female;
     and a man or a carrier whose blocks do not show another X, but not a daughter of hers, who has it from
-    her unless she is seen to have the mother's other X than the disease haplotype, nor, where a man has
-    one X, a son of hers or of his, or his father: theirs is never his."""
+    her unless she shows the mother's other X than the disease haplotype (``her_other_x``), nor, where a man
+    has one X, a son of hers or of his, or his father: theirs is never his."""
     if member["mothers_family"] or not _has_the_disease(member):
         return False
     sex = normalize_sex(member.get("sex"))
@@ -443,9 +458,7 @@ def _may_have_his_x(member: Member, members: Sequence[Member], segments: Segment
             _is_child_of(member, [*mothers, *fathers]) or any(_is_child_of(father, [member]) for father in fathers)
         )
     else:
-        hers = _shared_homolog(members, "x_linked_recessive", "maternal", segments, region)
-        shown = _shown_by_person(member, members, segments, region, "maternal")
-        without = _is_child_of(member, mothers) and (hers is None or shown <= {hers})
+        without = _is_child_of(member, mothers) and not her_other_x
     return not without and not _shows_another_x(member, members, segments, region)
 
 
@@ -458,8 +471,13 @@ def _may_have_a_risk_x(members: Sequence[Member], segments: SegmentMap, region: 
     if _recorded_clear(members, "x_linked_recessive", "paternal"):
         readers = reference_members(members, "x_linked_recessive", "paternal", segments, region)
         return any(not reader["mothers_family"] for reader in readers)
+    hers = _shared_homolog(members, "x_linked_recessive", "maternal", segments, region)
+
+    def shows_her_other_x(member: Member) -> bool:
+        return hers is not None and bool(_shown_by_person(member, members, segments, region, "maternal") - {hers})
+
     return _parents_related(members, segments, region) or any(
-        _may_have_his_x(member, members, segments, region) for member in members
+        _may_have_his_x(member, members, segments, region, her_other_x=shows_her_other_x(member)) for member in members
     )
 
 
@@ -481,58 +499,61 @@ def _may_be_the_couples(daughter: Member, members: Sequence[Member]) -> bool:
     )
 
 
+def _may_be_her_child(member: Member, members: Sequence[Member]) -> bool:
+    return _is_child_of(member, _embryos_parent(members, "maternal")) or _may_be_the_couples(member, members)
+
+
 def _may_be_ill_on_her_other_x(
     member: Member, members: Sequence[Member], segments: SegmentMap, region: Region, *, shown: bool
 ) -> bool:
-    """X-linked recessive: whether the record leaves a member with the disease, who is not of the family of
-    the embryos' mother's, her other X than the disease haplotype to have it on, where the member shows that
-    X (``shown``) or neither of hers.
+    """X-linked recessive: whether the record leaves a child with the disease whom the embryos' mother has, or
+    may have (:func:`_may_be_her_child`), her other X than the disease haplotype to have it on, where the
+    child shows that X (``shown``) or neither of hers.
 
-    * A son of hers does, a carrier here, of whom it is seen: a man has no X of his father's.
-    * A daughter of hers, or of the father's who may be hers, may while the mother is not recorded as
-      unaffected, unless the daughter's other parent has the disease too.
+    * A son does, a carrier here, of whom it is seen: a man has no X of his father's. So may a child whose sex
+      is not recorded.
+    * A daughter may while the mother is not recorded as unaffected, unless the daughter's other parent has
+      the disease too.
     * With an unaffected mother, who would be ill with it on both her X's, she may only where she shows it
-      and that parent is recorded as without the disease; so may anyone else, and a daughter with no other
-      parent recorded, by the status of the embryos' father."""
-    father_clear = _recorded_clear(members, "x_linked_recessive", "paternal")
-    mothers = _embryos_parent(members, "maternal")
-    if not _is_child_of(member, mothers) and not _may_be_the_couples(member, members):
-        return shown and father_clear
-    if normalize_sex(member.get("sex")) == "male" and _men_have_one_x(segments, region):
+      and that parent is recorded as without the disease, or the embryos' father where none is recorded."""
+    if _may_have_one_x(member, segments, region):
         return True
     others = [one for one in _parents_of([member], members) if one["parent_side"] != "maternal"]
     if any(_has_the_disease(other) for other in others):
         return False
     if not _mother_is_unaffected(members):
         return True
-    return shown and (_known_clear(others, unaffected_is_clear=True) if others else father_clear)
-
-
-def _is_of_her_family(member: Member, members: Sequence[Member]) -> bool:
-    """Whether a member who is no child of the embryos' mother is of her family: her parents and siblings
-    are, also where the pedigree joins them to the father too."""
-    mothers = _embryos_parent(members, "maternal")
-    hers = _parents_of(mothers, members)
-    return not _is_child_of(member, mothers) and (
-        member["mothers_family"] or member in hers or _is_child_of(member, hers)
+    return shown and (
+        _known_clear(others, unaffected_is_clear=True)
+        if others
+        else _recorded_clear(members, "x_linked_recessive", "paternal")
     )
+
+
+def _is_her_parent_or_sibling(member: Member, members: Sequence[Member]) -> bool:
+    hers = _parents_of(_embryos_parent(members, "maternal"), members)
+    return member in hers or _is_child_of(member, hers)
 
 
 def _has_only_her_other_x(
     homolog: Signature, member: Member, members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> bool:
-    """X-linked recessive: whether one of the family of the embryos' mother's has the X of hers that is not
-    the disease haplotype (``homolog``), and has not that one in each block of a sample. It is seen in the
-    member's blocks where each lane is told: one nothing tells of may hold the disease haplotype. A sister of
-    hers may have it from their father (:func:`_has_their_fathers_x`)."""
+    """X-linked recessive: whether a relative of the embryos' mother's has the X of hers that is not the
+    disease haplotype (``homolog``), and has not that one in each block of a sample. It is seen in the
+    blocks of a sample where each lane is told: one nothing tells of may hold the disease haplotype, but
+    where the X seen may be a man's only one, read as two copies (:func:`_may_have_one_x`). A sister of hers
+    may have it from their father (:func:`_has_their_fathers_x`)."""
     samples = _samples_of(member, members)
     if any(_has_it_in_each_block(homolog, sample, segments, region) for sample in samples):
         return False
     from_their_father = _has_their_fathers_x(homolog, member, members, segments, region)
     if from_their_father is not None:
         return from_their_father
-    shown = _shown_by_person(member, members, segments, region, "maternal")
-    return bool(shown - {homolog}) and all(_tells_each_lane(sample, segments, region) for sample in samples)
+    return any(
+        carried_signatures(sample, segments, region, "maternal") - {homolog}
+        and (_tells_each_lane(sample, segments, region) or _may_have_one_x(member, segments, region))
+        for sample in samples
+    )
 
 
 def _has_their_fathers_x(
@@ -544,56 +565,73 @@ def _has_their_fathers_x(
     seen in the sister or not. The sister has not got that haplotype where a lane of hers is told to hold
     neither X of the mother's, or where another woman is her mother. No, where their father is recorded as
     without the disease. None where this tells nothing: of a man, of one with no parent in common with the
-    mother or with another father, and where the mother's own mother does not show the disease haplotype. Where
-    the father of one of the two is not recorded, or his sex is not, he may be the other's."""
+    mother or with another father, where the mother's other X is not her father's, as he shows the disease
+    haplotype himself or her mother that X alone, and where her mother does not show that haplotype. Where the
+    father of one of the two is not recorded, he may be the other's. A parent of either whose sex nothing tells
+    may be the father, and may be the mother: no status then clears it, and one of the sister's alone may be
+    another woman. A sister whose own sex nothing tells may be a brother, whom no status of their father's
+    clears."""
     hers, own = _parents_of(_embryos_parent(members, "maternal"), members), _parents_of([sister], members)
-    her_fathers, own_fathers = (
-        [one for one in parents if normalize_sex(one.get("sex")) == "male"] for parents in (hers, own)
+    her_fathers, own_fathers = ([one for one in parents if _told_sex(one) == "male"] for parents in (hers, own))
+
+    def shown(parent: Member) -> set[Signature]:
+        return _shown_by_person(parent, members, segments, region, "maternal")
+
+    not_his = any(homolog in shown(father) for father in [*her_fathers, *own_fathers]) or any(
+        shown(mother) and homolog not in shown(mother) for mother in hers if _told_sex(mother) == "female"
     )
     if (
-        normalize_sex(sister.get("sex")) == "male"
+        _told_sex(sister) == "male"
         or not _men_have_one_x(segments, region)
         or not any(one in hers for one in own)
         or (her_fathers and own_fathers and not any(one in her_fathers for one in own_fathers))
+        or not_his
     ):
         return None
-    if _known_clear(her_fathers, unaffected_is_clear=True):
-        return False
-    with_it = [
-        one
-        for one in hers
-        if one not in her_fathers and homolog in _shown_by_person(one, members, segments, region, "maternal")
-    ]
-    if not with_it:
+    shows_it = any(homolog in shown(one) for one in hers)
+    parents_told = all(_told_sex(one) != "unknown" for one in [*hers, *own])
+    if parents_told and (
+        _known_clear(her_fathers, unaffected_is_clear=True)
+        or (shows_it and _known_clear(own_fathers, unaffected_is_clear=True))
+    ):
+        return False if _told_sex(sister) == "female" else None
+    if not shows_it:
         return None
-    if _known_clear(own_fathers, unaffected_is_clear=True):
-        return False
-    return any(normalize_sex(one.get("sex")) == "female" and one not in with_it for one in own) or any(
-        has_lane_of("untransmitted", sample, segments, region) for sample in _samples_of(sister, members)
-    )
+    another_mother = any(_told_sex(one) != "male" and one not in hers for one in own)
+    has_neither = any(has_lane_of("untransmitted", one, segments, region) for one in _samples_of(sister, members))
+    return another_mother or has_neither or None
 
 
 def _may_have_it_on_her_other_x(
     homolog: Signature, member: Member, members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> bool:
-    """X-linked recessive: whether a member may have the disease on the X of the embryos' mother that is not
-    the disease haplotype (``homolog``). By the owner's decisions of 2026-12-23 that may be an affected
-    daughter of hers, or of the father's who may be hers; a carrier daughter of the couple who shows it; and
-    the mother's own mother or sister, affected or a carrier, who has it alone, unless the mother is recorded
-    as unaffected. Read alike: any other carrier who shows it, and everyone of her family. Not the
-    embryos' parents, whose own statuses are read apart, nor the affected males, whose X's are compared
+    """X-linked recessive: whether a member may have the disease on the X of the embryos' mother that is not the
+    disease haplotype (``homolog``). By the owner's decisions of 2026-12-23 that may be an affected daughter of
+    hers, or of the father's who may be hers; a carrier daughter of the couple who shows it; and the mother's
+    own mother or sister, affected or a carrier, who has it alone, unless the mother is recorded as unaffected
+    or, for a sister, their father as without the disease (:func:`_has_their_fathers_x`). Read alike: any other
+    carrier among her children who shows it, and every other relative who has it alone. One who is not of her
+    family alone, as where the pedigree joins the two, counts where she shows it at all beside a father recorded
+    as without the disease, and the mother's being unaffected then settles it for her own mother and sisters
+    alone. It does not for a carrier who has, or may have, that X as his only one (:func:`_may_have_one_x`). Not
+    the embryos' parents, whose own statuses are read apart, nor the affected males, whose X's are compared
     (:func:`reference_members`)."""
     affected = is_affected_member(member)
     if member["parent_side"] or not _has_the_disease(member):
         return False
     if affected and normalize_sex(member.get("sex")) == "male":
         return False
-    if _is_of_her_family(member, members):
-        return not _mother_is_unaffected(members) and _has_only_her_other_x(homolog, member, members, segments, region)
     shown = _shown_by_person(member, members, segments, region, "maternal")
-    if shown == {homolog} or not (shown or affected):
-        return False
-    return _may_be_ill_on_her_other_x(member, members, segments, region, shown=bool(shown))
+    shows_it = bool(shown - {homolog})
+    if _may_be_her_child(member, members):
+        return (shows_it if shown else affected) and _may_be_ill_on_her_other_x(
+            member, members, segments, region, shown=bool(shown)
+        )
+    settled = _mother_is_unaffected(members) and not _may_have_one_x(member, segments, region)
+    if _recorded_clear(members, "x_linked_recessive", "paternal") and not member["mothers_family"] and shows_it:
+        their_father_is_clear = _has_their_fathers_x(homolog, member, members, segments, region) is False
+        return not (their_father_is_clear or (settled and _is_her_parent_or_sibling(member, members)))
+    return not settled and _has_only_her_other_x(homolog, member, members, segments, region)
 
 
 def _non_carriers_with_her_other_x(
@@ -628,11 +666,12 @@ def _her_other_x_in_doubt(
     if any(is_affected_member(mother) for mother in _embryos_parent(members, "maternal")):
         return True
     readers = reference_members(members, "x_linked_recessive", "maternal", segments, region)
+    if homolog is None and any(carried_signatures(reader, segments, region, "maternal") for reader in readers):
+        return True  # They share no one homolog of hers.
     if _recorded_clear(members, "x_linked_recessive", "maternal"):
-        # What that record leaves: affected members who share no one homolog of hers, and an affected
-        # daughter of the father's whose X from her mother was not seen.
-        shown = [bool(carried_signatures(reader, segments, region, "maternal")) for reader in readers]
-        return (homolog is None and any(shown)) or any(
+        # But for what that record leaves of an affected daughter of the father's whose X from her mother was
+        # not seen.
+        return any(
             _may_be_the_couples(reader, members)
             and not _shown_by_person(reader, members, segments, region, "maternal")
             for reader in readers
@@ -737,41 +776,49 @@ def infer_disease_haplotypes(
     return DiseaseModel(mode, tuple(signatures), bool(signatures), undecided, donor_side)
 
 
-def _clearing_her_other_x(
+def _clearing_an_x(
     model: DiseaseModel, members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> list[Member]:
-    """X-linked recessive: the members but for whom the other X of the embryos' mother's than the disease
-    haplotype would be undecided: those recorded as not a carrier who have it, or else those with the disease
-    who show the disease haplotype and would leave it undecided if they showed the other. Of these not her
-    parents and siblings and theirs, who have no phasing QC to check."""
+    """X-linked recessive: the members but for whose X from the embryos' mother a side would be undecided.
+    Where her other X than the disease haplotype is in doubt, those recorded as not a carrier who have it.
+    And the children of hers with the disease who show the disease haplotype and, if they showed the other X,
+    would leave that one in doubt, or the X of a father without a recorded status, on which they may then
+    have it. Of her other relatives none: they have no phasing QC to check."""
     homolog = next((one.signature for one in model.signatures if one.origin == "maternal"), None)
     if model.mode != "x_linked_recessive" or homolog is None:
         return []
-    if _her_other_x_in_doubt(homolog, members, segments, region):
-        return _non_carriers_with_her_other_x(homolog, members, segments, region)
-    if _recorded_clear(members, model.mode, "maternal"):
-        return []
-    return [
+    in_doubt = _her_other_x_in_doubt(homolog, members, segments, region)
+    hers_told = in_doubt or _recorded_clear(members, model.mode, "maternal")
+    his_told = (
+        "paternal" in model.undecided_sides
+        or any(one.origin == "paternal" for one in model.signatures)
+        or _recorded_clear(members, model.mode, "paternal")
+    )
+    children = [
         member
         for member in members
         if _has_the_disease(member)
-        and not _is_of_her_family(member, members)
+        and _may_be_her_child(member, members)
         and _shown_by_person(member, members, segments, region, "maternal") == {homolog}
-        and _may_be_ill_on_her_other_x(member, members, segments, region, shown=True)
+        and (
+            (not hers_told and _may_be_ill_on_her_other_x(member, members, segments, region, shown=True))
+            or (not his_told and _may_have_his_x(member, members, segments, region, her_other_x=True))
+        )
     ]
+    return children + (_non_carriers_with_her_other_x(homolog, members, segments, region) if in_doubt else [])
 
 
 def sides_read(
     model: DiseaseModel, members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> dict[str, list[Origin]]:
     """By sample, the sides the members the calls rest on are read on for them. Under a recessive model
-    each side with a disease haplotype is read apart; X-linked, with the members who clear the mother's other
-    X (:func:`_clearing_her_other_x`). Under a dominant model the members' homologs of both parents were
-    compared, and a block that names the wrong one on either side may hide the disease haplotype: every
-    side a member shows a homolog on (the owner's decision of 2026-12-23)."""
+    each side with a disease haplotype is read apart; X-linked, with the members whose X from the mother
+    clears her other one, or the father's (:func:`_clearing_an_x`). Under a dominant model the members'
+    homologs of both parents were compared, and a block that names the wrong one on either side may hide the
+    disease haplotype: every side a member shows a homolog on (the owner's decision of 2026-12-23)."""
     dominant = model.mode in DOMINANT_MODES
     resolved = {signature.origin for signature in model.signatures}
-    clearing = _clearing_her_other_x(model, members, segments, region)
+    clearing = _clearing_an_x(model, members, segments, region)
     read: dict[str, list[Origin]] = {}
     for origin in [side for side in SIDES if side in resolved or (dominant and resolved)]:
         readers = reference_members(members, model.mode, origin, segments, region)

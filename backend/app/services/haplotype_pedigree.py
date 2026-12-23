@@ -18,6 +18,7 @@ _RELATED = re.compile(r"(?<![\w-])(consanguin|related)", re.IGNORECASE)
 _DENIED = re.compile(r"\b(no|non|not|none|denied|excluded)\b", re.IGNORECASE)
 
 ParentSide = Literal["paternal", "maternal"]
+ParentRole = Literal["father", "mother"]
 # On which chromosomes a homolog of a relative two people share may have come down to both.
 SharedAncestry = Literal["any", "autosomes"]
 _OTHER_SIDE: Mapping[ParentSide, ParentSide] = {"paternal": "maternal", "maternal": "paternal"}
@@ -111,13 +112,30 @@ class Pedigree:
     # sample name -> the person it is (``same_individual.person_of``): two samples of one person
     # linked as the same individual name one person; a sample no link names is its own.
     person: dict[str, str] = field(default_factory=dict)
-    # The members whose recorded sex is male.
+    # The members whose recorded sex is male, and those whose is female.
     men: frozenset[str] = frozenset()
+    women: frozenset[str] = frozenset()
     # The two partners of each couple whose context marks them as related (``marks_related``).
     consanguineous: frozenset[frozenset[str]] = frozenset()
 
     def parents(self, name: str) -> set[str]:
         return set(self.parents_of.get(name, {}).values())
+
+    def parent_role(self, name: str) -> ParentRole | None:
+        """Whether a parent-child link names the person ``name`` is a sample of as the father or as the mother,
+        whatever the member's own role. One without a recorded sex whose link says ``parent`` alone is the other
+        of the two than the child's other parent is named. None where no link tells it, or where two differ."""
+        samples = self.samples_of(name)
+        links = [parents for parents in self.parents_of.values() if not samples.isdisjoint(parents.values())]
+        others: dict[ParentRole, ParentRole] = {"father": "mother", "mother": "father"}
+        told = {role for role in others if any(parents.get(role) in samples for parents in links)}
+        if samples.isdisjoint(self.men | self.women):
+            told |= {
+                role
+                for role, other in others.items()
+                if any(other in parents and parents.get("parent") in samples for parents in links)
+            }
+        return told.pop() if len(told) == 1 else None
 
     def neighbors(self, name: str) -> set[str]:
         """Every sample of the parents and the children of the person ``name`` is a sample of:
@@ -221,13 +239,12 @@ def build_pedigree(
 ) -> Pedigree:
     relationship_rows = list(relationship_rows)
     roles: dict[str, str] = {}
-    men: set[str] = set()
+    by_sex: dict[str, set[str]] = {"male": set(), "female": set(), "unknown": set()}
     for row in sample_rows:
         name = str(row.get("sample_id") or "")
         if name:
             roles[name] = _normalize_role(row.get("role"))
-            if normalize_sex(row.get("sex")) == "male":
-                men.add(name)
+            by_sex[normalize_sex(row.get("sex"))].add(name)
     parents_of: dict[str, dict[str, str]] = {}
     children_of: dict[str, set[str]] = {}
     relatives_of: dict[str, set[str]] = {}
@@ -254,7 +271,8 @@ def build_pedigree(
         children_of=children_of,
         relatives_of=relatives_of,
         person=person_of(same_individual_pairs(relationship_rows)),
-        men=frozenset(men),
+        men=frozenset(by_sex["male"]),
+        women=frozenset(by_sex["female"]),
         consanguineous=frozenset(
             frozenset((str(rel.get("sample_id_a") or ""), str(rel.get("sample_id_b") or "")))
             for rel in relationship_rows
@@ -479,13 +497,8 @@ def shared_ancestry(pedigree: Pedigree, sides: Mapping[str, ParentSide]) -> Shar
         )
 
     marked = any({sides.get(name) for name in couple} == set(_OTHER_SIDE) for couple in pedigree.consanguineous)
-    # A father is a man where his sex is not recorded too, and so is each sample of his.
-    fathers = {
-        sample
-        for recorded in pedigree.parents_of.values()
-        if "father" in recorded
-        for sample in pedigree.samples_of(recorded["father"])
-    }
+    # A father is a man where his sex is not recorded too.
+    fathers = {name for name in pedigree.roles if pedigree.parent_role(name) == "father"}
     if marked or related(pedigree.men | fathers):
         return "any"
     return "autosomes" if related(frozenset()) else None
@@ -495,6 +508,7 @@ class MemberPlace(TypedDict):
     """A member's place in the pedigree of the embryos, as the calls and the tracks read it."""
 
     parent_side: ParentSide | None
+    parent_role: ParentRole | None
     parents: list[str]
     mothers_family: bool
     open_sides: list[ParentSide]
@@ -502,8 +516,9 @@ class MemberPlace(TypedDict):
 
 
 def member_places(pedigree: Pedigree) -> dict[str, MemberPlace]:
-    """Each member's :class:`MemberPlace` (:func:`core_parent_sides`, every sample of its recorded parents,
-    :func:`mothers_family`, :func:`open_sides`, and of the embryos' parents :func:`shared_ancestry`)."""
+    """Each member's :class:`MemberPlace` (:func:`core_parent_sides`, :meth:`Pedigree.parent_role`, every
+    sample of its recorded parents, :func:`mothers_family`, :func:`open_sides`, and of the embryos' parents
+    :func:`shared_ancestry`)."""
     sides = core_parent_sides(pedigree)
     family = mothers_family(pedigree, sides)
     open_to = open_sides(pedigree, sides)
@@ -511,6 +526,7 @@ def member_places(pedigree: Pedigree) -> dict[str, MemberPlace]:
     return {
         name: {
             "parent_side": sides.get(name),
+            "parent_role": pedigree.parent_role(name),
             "parents": sorted(pedigree.parents_of_person(name)),
             "mothers_family": name in family,
             "open_sides": open_to.get(name, []),

@@ -49,6 +49,9 @@ class HaplotypeSample(BaseModel):
     # mother, each sample of theirs: the lanes name that parent's homologs after the side. None for
     # everyone else: a grandparent's role is father or mother too.
     parent_side: Optional[Literal["paternal", "maternal"]]
+    # Whether a parent-child link names it as the father or as the mother of a member, whatever its own
+    # role: it tells the sex of a parent whose sex is not recorded. None where no link does.
+    parent_role: Optional[Literal["father", "mother"]]
     # Every sample of its recorded parents.
     parents: list[str]
     # Whether the pedigree says this member can have no homolog of that father: that mother, and

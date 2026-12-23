@@ -57,6 +57,7 @@ export interface HaplotypeMemberLike {
 
 /** A member's place in the pedigree of the embryos, as the haplotype response names it:
  * - `parent_side`: paternal for the embryos' father, maternal for their mother;
+ * - `parent_role`: whether a parent-child link names the member as a father or as a mother;
  * - `parents`: every sample of the member's recorded parents;
  * - `mothers_family`: the embryos' mother, or one of her family: one who can have no homolog of their
  *   father;
@@ -66,7 +67,7 @@ export interface HaplotypeMemberLike {
  *   a homolog may have come down to both. */
 export type HaplotypePlace = Pick<
   HaplotypeSample,
-  'parent_side' | 'parents' | 'mothers_family' | 'open_sides' | 'parents_related'
+  'parent_side' | 'parent_role' | 'parents' | 'mothers_family' | 'open_sides' | 'parents_related'
 >;
 
 /** A member with its place: what tells which homologs carry the disease reads it, and a place left out
