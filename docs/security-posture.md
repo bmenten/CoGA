@@ -924,9 +924,11 @@ What the application relies on there:
 - ✅ **Proxy robustness** (`frontend/server.mjs`, `proxyRequest.mjs`). A reset mid-stream ends
   that response instead of crashing. The backend must start answering within
   `API_PROXY_TIMEOUT_MS` (else 504). A client that goes away aborts the upstream request. The
-  502/504 body does not name the internal backend. That 502 or 504 is the server's own answer
-  and carries the server's security headers (below), HSTS as `ENABLE_HSTS` says. An answer the
-  proxy relays carries the backend's own.
+  502/504 body does not name the internal backend. Every answer the server gives itself carries
+  its security headers (below), HSTS as `ENABLE_HSTS` says: that 502 or 504, the 500 to an
+  error nothing else handled (what went wrong is in the server log only), and the
+  400, 408 or 431 to a request Node cannot read. An answer the proxy relays carries the
+  backend's own.
 - ✅ **Forwarded headers.** The proxy sends the backend one clean `X-Forwarded-For` (its peer,
   or what the trusted proxy in front of it added) plus `X-Forwarded-Proto` and `-Host`, so a
   browser cannot choose the address the backend throttles and audits. On Cloud Run the load

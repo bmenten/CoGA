@@ -1,5 +1,6 @@
 import express from 'express';
 import { existsSync, readFileSync } from 'node:fs';
+import http, { STATUS_CODES } from 'node:http';
 import path from 'node:path';
 import { Readable, pipeline } from 'node:stream';
 import { createGzip } from 'node:zlib';
@@ -236,7 +237,35 @@ export function createApp(buildPath = distPath) {
     res.type('html');
     if (!sendGzipped(req, res, indexHtmlGzipped)) res.send(indexHtml);
   });
+
+  // An error nothing above answered. What went wrong stays in the server log.
+  app.use((error, req, res, next) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    console.error('Request failed for %s %s', forLog(req.method), forLogUrl(req.originalUrl), error);
+    applySecurityHeaders(res);
+    res.status(500).type('text/plain').send(STATUS_CODES[500]);
+  });
   return app;
+}
+
+const UNREADABLE_STATUS = { HPE_HEADER_OVERFLOW: 431, ERR_HTTP_REQUEST_TIMEOUT: 408 };
+
+/**
+ * Answers a request Node cannot read, which reaches no handler of the app (the server's
+ * `clientError`), with the status Node gives it and the security headers.
+ */
+export function answerUnreadableRequest(error, socket) {
+  // On a connection that carried an answer before, this one could land inside another.
+  if (socket.writable && socket.bytesWritten === 0) {
+    const status = UNREADABLE_STATUS[error.code] ?? 400;
+    const headers = [`HTTP/1.1 ${status} ${STATUS_CODES[status]}`, 'Connection: close'];
+    applySecurityHeaders({ setHeader: (name, value) => headers.push(`${name}: ${value}`) });
+    socket.write(`${headers.join('\r\n')}\r\n\r\n`);
+  }
+  socket.destroySoon();
 }
 
 const app = createApp();
@@ -244,9 +273,12 @@ const app = createApp();
 // Only start listening when run directly (`node server.mjs`); importing this module
 // (e.g. from a test) must not bind a port.
 if (process.argv[1] === __filename) {
-  app.listen(PORT, () => {
-    console.log(`Frontend running on port ${PORT}`);
-  });
+  http
+    .createServer(app)
+    .on('clientError', answerUnreadableRequest)
+    .listen(PORT, () => {
+      console.log(`Frontend running on port ${PORT}`);
+    });
 }
 
 export { app };

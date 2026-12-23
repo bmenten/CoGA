@@ -1,6 +1,7 @@
 // Security response headers for the SPA shell (served by server.mjs). Applied to every
-// answer the server gives itself: the HTML/static responses, and the /api proxy's own 502
-// and 504. An answer the proxy relays carries the backend's own headers instead.
+// answer the server gives itself: the HTML/static responses, the /api proxy's own 502 and
+// 504, the 500 to an error nothing else handled, and the answer to a request Node cannot read.
+// An answer the proxy relays carries the backend's own headers instead.
 //
 // The CSP is enforcing, widened only where the app genuinely needs it:
 //   - 'wasm-unsafe-eval'      IGV compiles WebAssembly (e.g. CRAM decoding)
