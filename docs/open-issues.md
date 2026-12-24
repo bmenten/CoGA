@@ -55,6 +55,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
 | CLIN-99 | P2 | Confirm on the laboratory's known recurrent CNVs the share of a ClinGen region from which CoGA suggests 2A: 90 %, provisional | lab director, QA | validation |
 | CLIN-100 | P2 | Confirm the choices of the conclusion per embryo: which may follow which call, and when a note is asked | lab director, QA | validation |
+| CLIN-102 | P2 | Decide how the maternal line is checked where a package names no mtDNA haplogroup: the instructions ask the analyst to compare haplogroups, and mtDNA-Server's annotation only counts them | owner | validation |
 | CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
 | CLIN-95 | P2 | Bring the list of an embryo's gains and losses in line with the analyst's review of mosaicism: set the bounds of the segment calls, or the review's limit, from the TF-10 study | lab director, QA | validation |
 | CLIN-94 | P2 | Settle what the validated populations of the two NIPTs leave open, and what ccnv writes when it suspects a malignancy of the mother | lab director, owner | validation |
@@ -74,7 +75,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-50, CLIN-68, CLIN-80, CLIN-85, CLIN-83, CLIN-88, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-50, CLIN-68, CLIN-80, CLIN-85, CLIN-83, CLIN-88, CLIN-94, CLIN-102, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, CLIN-100, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
@@ -223,6 +224,15 @@ An analyst's conclusion is the same as CoGA's call or more cautious (REQ-PGT-017
 - The three results that speak of a carrier are not offered for an embryo that cannot be one: under a dominant model, and for a son under an X-linked recessive one. CoGA never calls such an embryo a carrier either.
 - A conclusion made where CoGA made no call is asked for again when the homologs the embryo carries change, not when only the recorded status of a family member does.
 - Done when: the lab director and QA record each choice.
+
+### CLIN-102 · The haplogroup comparison without haplogroups
+
+- For a mitochondrial case the analyst compares the samples' mtDNA haplogroups before sign-out, as a further sign of a sample swap (TF-01 §4 condition 7, TF-15, TF-06 H4 and H13, REQ-MITO-003). CoGA lists a haplogroup only where the package names one.
+- mtDNA-Server's annotation counts the PhyloTree haplogroups that carry a variant and names none (`data-import.md`), so a family imported with it shows no haplogroup and the analyst has none to compare.
+- The owner decides between:
+  - rewording the instruction in those documents, so that it asks for the comparison only where haplogroups are listed and says what the analyst checks otherwise;
+  - letting CoGA compare the mtDNA calls of mother, child and a person's tissues directly, which needs no haplogroup (Major).
+- Done when: the instruction can be followed for every package CoGA imports.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 

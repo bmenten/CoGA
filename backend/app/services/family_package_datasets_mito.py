@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import tempfile
 from typing import Any
-from sqlalchemy.ext.asyncio import AsyncSession
 from ..schemas import FamilyImportDatasetSummary
 from .clickhouse_column_bounds import UINT32, column_int
 from .clickhouse_variant_storage import (
@@ -17,7 +16,6 @@ from .clickhouse_variant_storage import (
     rewrite_family_structural_variants,
 )
 from .data_scope import normalize_chromosome
-from .family_metadata_context import SampleMetadataContext
 from .family_variant_write_lock import STRUCTURAL_VARIANTS, lock_family_variant_writes
 from .annotation_table_parser import (
     VepAnnotationLookup,
@@ -58,21 +56,15 @@ from .family_package_dataset_job import (
 )
 
 
-async def _record_mtdna_sample_metadata(
-    session: AsyncSession,
-    *,
-    sample_context: SampleMetadataContext,
-    annotations: Any,
-) -> None:
-    """Store the sample's mtDNA haplogroup on the sample record.
+def _named_haplogroup(annotations: VepAnnotationLookup | None) -> dict[str, Any]:
+    """The haplogroup a sample's mutserve annotation names, with the number of variants that name
+    it, as the sample's ``mtdna`` record holds it; empty when the annotation names none.
 
-    The mtDNA workspace reads ``samples.metadata["mtdna"]["haplogroup"]`` and otherwise
-    reports that no haplogroup is available. mutserve assigns haplogroups per *variant*
-    (each row lists the Phylotree clades that variant defines), so the sample-level
-    haplogroup is taken as the most frequently reported one across the callset.
+    mutserve assigns haplogroups per *variant* (each row lists the Phylotree clades that variant
+    defines), so the sample's haplogroup is the one its variants name most often.
     """
     if annotations is None or annotations.conn is None:
-        return
+        return {}
     counts: dict[str, int] = {}
     for (payload,) in annotations.conn.execute("SELECT json FROM annotations"):
         try:
@@ -87,13 +79,9 @@ async def _record_mtdna_sample_metadata(
             if name:
                 counts[name] = counts.get(name, 0) + 1
     if not counts:
-        return
+        return {}
     haplogroup = max(counts.items(), key=lambda item: (item[1], item[0]))[0]
-    await record_sample_mtdna_metadata(
-        session,
-        sample_context=sample_context,
-        mtdna={"haplogroup": haplogroup, "haplogroup_support": counts[haplogroup]},
-    )
+    return {"haplogroup": haplogroup, "haplogroup_support": counts[haplogroup]}
 
 
 @dataclass(frozen=True)
@@ -271,10 +259,10 @@ async def _import_mito_calls(
                 )
             imported_any = True
             sample_results[sample_id] = result
-            await _record_mtdna_sample_metadata(
-                session,
-                sample_context=sample_context,
-                annotations=mutserve_annotations,
+            # Recorded empty when the annotation names no haplogroup: what the sample's record
+            # held was read from the calls this file replaced.
+            await record_sample_mtdna_metadata(
+                session, sample_context=sample_context, mtdna=_named_haplogroup(mutserve_annotations)
             )
         finally:
             if mutserve_annotations is not None:
