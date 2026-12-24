@@ -755,8 +755,9 @@ _MUTSERVE_IGNORED_COLUMNS = frozenset({"id", "filter"})
 
 # mtDNA-Server's annotation (the PGT pipeline's mito/variants.annotated.txt) writes in its
 # Phylotree17_haplogroups and Phylotree17_clades columns how many PhyloTree 17 haplogroups and
-# clades carry the variant (4247 at 73G), not their names. A number there is kept as that count,
-# never read as a haplogroup: it would become the sample's "haplogroup".
+# clades carry the variant (4247 at 73G, in some tables 4247.0), not their names. A number there
+# (``field_int``) is kept as that count, written whole, never read as a haplogroup: it would
+# become the sample's "haplogroup".
 _MUTSERVE_COUNT_FIELDS = {"haplogroup": "haplogroup_count", "haplogroup_clades": "haplogroup_clade_count"}
 
 
@@ -770,8 +771,9 @@ def _mutserve_annotation_row(row: dict[str, str]) -> dict[str, Any]:
         if value in {"", "."}:
             continue
         field = _MUTSERVE_ANNOTATION_FIELDS.get(key, key)
-        if field in _MUTSERVE_COUNT_FIELDS and value.isdigit():
-            field = _MUTSERVE_COUNT_FIELDS[field]
+        count = field_int(value) if field in _MUTSERVE_COUNT_FIELDS else None
+        if count is not None:
+            field, value = _MUTSERVE_COUNT_FIELDS[field], str(count)
         annotation[field] = value
     return annotation
 

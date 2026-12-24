@@ -2260,16 +2260,24 @@ MITO_ROWS = (
 )
 
 
-def test_the_mito_tables_phylotree_counts_are_not_read_as_haplogroups() -> None:
-    # mtDNA-Server writes how many PhyloTree 17 haplogroups and clades carry the variant.
+@pytest.mark.parametrize(
+    ("haplogroups", "clades", "counts"),
+    [("4247", "13", ("4247", "13")), ("471.0", "6.0", ("471", "6")), ("4247", "6.0", ("4247", "6"))],
+    ids=["whole", "decimal", "one-of-each"],
+)
+def test_the_mito_tables_phylotree_counts_are_not_read_as_haplogroups(
+    haplogroups: str, clades: str, counts: tuple[str, str]
+) -> None:
+    # mtDNA-Server writes how many PhyloTree 17 haplogroups and clades carry the variant, with
+    # or without a decimal: the count is kept in one form, and names neither.
     from backend.app.services.annotation_table_parser import parse_mutserve_annotation_lines
     from backend.app.services.clickhouse_variant_ids import build_small_variant_id
 
     lookup = parse_mutserve_annotation_lines(
         [
             "ID\tFilter\tPos\tRef\tVariant\tVariantLevel\tPhylotree17_haplogroups\tPhylotree17_clades",
-            "MOTHER1.bam\tPASS\t73\tA\tG\t1.0\t4247\t13",
-            "MOTHER1.bam\tPASS\t263\tA\tG\t1.0\tH2a2a1\t",
+            f"MOTHER1.bam\tPASS\t73\tA\tG\t1.0\t{haplogroups}\t{clades}",
+            "MOTHER1.bam\tPASS\t263\tA\tG\t1.0\tH2a2a1\tH2",
         ]
     )
     try:
@@ -2279,9 +2287,10 @@ def test_the_mito_tables_phylotree_counts_are_not_read_as_haplogroups() -> None:
         lookup.close()
 
     assert counted is not None and named is not None
-    assert "haplogroup" not in counted
-    assert (counted["haplogroup_count"], counted["haplogroup_clade_count"]) == ("4247", "13")
-    assert named["haplogroup"] == "H2a2a1"
+    assert not {"haplogroup", "haplogroup_clades"} & counted.keys()
+    assert (counted["haplogroup_count"], counted["haplogroup_clade_count"]) == counts
+    assert (named["haplogroup"], named["haplogroup_clades"]) == ("H2a2a1", "H2")
+    assert not {"haplogroup_count", "haplogroup_clade_count"} & named.keys()
 
 
 @pytest.mark.parametrize(
@@ -2399,7 +2408,7 @@ async def test_the_mito_import_reads_each_members_rows_of_the_table_as_its_chrm_
 
     patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
     patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", upload)
-    monkeypatch.setattr(family_package_datasets_mito, "_record_mtdna_sample_metadata", record_mtdna)
+    monkeypatch.setattr(family_package_datasets_mito, "record_sample_mtdna_metadata", record_mtdna)
 
     summary = await family_package_datasets_mito._import_mito_dataset(job)
 
@@ -2413,6 +2422,41 @@ async def test_the_mito_import_reads_each_members_rows_of_the_table_as_its_chrm_
     assert [item["annotated"] for item in uploads] == [2, 3]
     # The chrM VCFs written for the loader are gone once the dataset is done.
     assert scratch and not any(path.exists() for path in scratch)
+
+
+@pytest.mark.asyncio
+async def test_a_member_whose_mito_table_holds_only_counts_gets_no_haplogroup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _write_copgtm_package(tmp_path / FAMILY)
+    _write(
+        root / "mito/variants.annotated.txt",
+        _mito_table(
+            "MOTHER1.depth_1x_chrM.bam\tPASS\t73\tA\tG\t1.00\t77\t1\t1\t471.0",
+            "MOTHER1.depth_1x_chrM.bam\tPASS\t263\tA\tG\t1.00\t80\t1\t1\t471.0",
+            "EMB1.depth_10x_chrM.bam\tPASS\t73\tA\tG\t0.99\t900\t1\t1\t4247",
+        ),
+    )
+    recorded: dict[str, dict[str, Any]] = {}
+
+    async def known(_session: Any, **_kwargs: Any) -> set[str]:
+        return set(SAMPLES)
+
+    async def upload(_session: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"inserted": 1}
+
+    async def record(_session: Any, *, sample_context: SampleMetadataContext, mtdna: dict[str, Any]) -> None:
+        recorded[sample_context.sample_id] = mtdna
+
+    patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", upload)
+    monkeypatch.setattr(family_package_datasets_mito, "record_sample_mtdna_metadata", record)
+
+    summary = await family_package_datasets_mito._import_mito_dataset(_job(root, "mito"))
+
+    assert summary.status == "imported"
+    # Recorded as none, so a haplogroup of the calls this import replaced does not stay.
+    assert recorded == {MOTHER: {}, "EMB1": {}}
 
 
 @pytest.mark.asyncio
