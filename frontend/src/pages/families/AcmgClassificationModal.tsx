@@ -150,7 +150,6 @@ const EMPTY_TAGS: SmallVariantTagDefinition[] = [];
 // an open object, holds what the gene reference sync wrote.
 type GeneProfileResponse = GeneProfileOut & {
   extra: {
-    clingen_dosage_assertions?: Array<{ haploinsufficiency?: string | null }>;
     gencc_assertions?: Array<{ moi_title?: string | null }>;
     hpo_terms?: Array<{ hpo_id?: string | null }>;
   };
@@ -159,11 +158,8 @@ type GeneProfileResponse = GeneProfileOut & {
 function toGeneContext(profile: GeneProfileResponse | undefined): AcmgGeneContext | undefined {
   if (!profile?.extra) return undefined;
   const extra = profile.extra;
-  const haplo = (extra.clingen_dosage_assertions ?? [])
-    .map((a) => a.haploinsufficiency)
-    .find((value): value is string => Boolean(value));
   return {
-    clingenDosageHaploinsufficiency: haplo ?? null,
+    dosage: profile.dosage,
     modesOfInheritance: (extra.gencc_assertions ?? [])
       .map((a) => a.moi_title)
       .filter((value): value is string => Boolean(value)),

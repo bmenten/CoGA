@@ -8,7 +8,7 @@ import {
   type AcmgParentageCheck,
 } from '../../lib/acmg';
 import type { FamilyGenePhenotypeScoreOut } from '../../lib/apiSchema.generated';
-import { pp2MissenseZ } from '../../lib/acmg/evaluate';
+import { haploinsufficiencyText, pp2MissenseZ } from '../../lib/acmg/evaluate';
 import { formatClinvarStars } from '../../lib/clinvar';
 import type { AcmgModalVariant } from './AcmgClassificationModal';
 import {
@@ -200,7 +200,7 @@ const geneSection = (variant: AcmgModalVariant, gene: AcmgGeneContext | undefine
     criteria: 'PVS1 · PP2 · BP1 · BS2 · PM3',
     rows: [
       row('Inheritance (GenCC)', fromProfile(inheritance.join('; '))),
-      row('Haploinsufficiency (ClinGen)', fromProfile(gene?.clingenDosageHaploinsufficiency)),
+      row('Haploinsufficiency (ClinGen)', fromProfile(haploinsufficiencyText(gene))),
       row('pLI', formatScore(variant.gene_pli, 3)),
       row('Missense Z', formatScore(pp2MissenseZ(variant)?.value)),
     ],

@@ -2077,7 +2077,8 @@ export interface GeneDiseaseOmimOut {
 }
 
 /**
- * ClinGen's dosage sensitivity curation of the gene, as a variant card shows it.
+ * ClinGen's dosage sensitivity curation of the gene, as a variant card shows it and the ACMG
+ * dialog reads it for PVS1.
  *
  * A score is ClinGen's: 3 sufficient evidence, 2 emerging evidence, 1 little evidence, 0 no
  * evidence, 30 gene associated with an autosomal recessive phenotype, 40 dosage sensitivity
@@ -2425,6 +2426,7 @@ export interface GeneProfileOut {
   source_status: Record<string, GeneInfoSourceStatusOut>;
   external_links: GeneExternalLinkOut[];
   monarch_associations: GeneMonarchAssociationOut[];
+  dosage: GeneDosageSensitivityOut | null;
   extra: Record<string, unknown>;
   updated_at: string | null;
 }

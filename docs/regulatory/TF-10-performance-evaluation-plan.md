@@ -394,13 +394,15 @@ pull request updates this list only when it adds clinical behaviour that no area
     2 reads and 2%, to check on the laboratory's own trios: CLIN-88);
     SpliceAI in PP3, BP4 and BP7 on the cut-offs of ClinGen's splicing recommendations, and BP7
     for an intronic variant at or beyond +7 / −21 of the splice sites.
-  - The ACMG suggestions on missing or doubtful evidence (the owner's decisions of 2026-11-06):
-    without a SpliceAI score BP4 and BP7 offered for review, not applied; without a gnomAD
-    homozygote count BS2 left unmarked; PP5 and BP6 only ever offered for review; PVS1 applied
-    only in a gene of ClinGen's sufficient evidence for haploinsufficiency, and offered for
-    review there where LOFTEE flags the variant or it is predicted to escape nonsense-mediated
-    decay (open: CLIN-91). BA1 (5 % or more) and BS1 (1 % or more) read gnomAD's FAF95, or its
-    allele frequency where the annotation has no FAF95.
+  - The ACMG suggestions on missing or doubtful evidence (the owner's decisions of 2026-11-06
+    and 2026-12-24): without a SpliceAI score BP4 and BP7 offered for review, not applied;
+    without a gnomAD homozygote count BS2 left unmarked; PP5 and BP6 only ever offered for
+    review; PVS1 applied outside the mtDNA only in a gene of ClinGen's sufficient evidence for
+    haploinsufficiency (score 3, from ClinGen's own file or, where that file does not list the
+    gene, from dbNSFP's copy), and offered for review there where LOFTEE calls the variant low
+    confidence or flags it, it is predicted to escape nonsense-mediated decay, or it loses the
+    start codon (offered at Moderate). BA1 (5 % or more) and BS1 (1 % or more) read gnomAD's
+    FAF95, or its allele frequency where the annotation has no FAF95.
   - The mtDNA page's frequency criteria: BA1 (0.5 % or more) and BS1 (0.02 % or more) on the
     highest homoplasmic frequency of gnomAD-MT and HelixMTdb; PM2 applied only where the
     homoplasmic and the heteroplasmic frequency are both below 0.002 %. Without them the
