@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.config import settings
-from .coga_package import PACKAGE_FILE_NAME, PackageRead, read_package_file
+from .coga_package import PACKAGE_FILE_NAME
+from .coga_package_reader import PackageRead, read_package_file
 from .family_package_fingerprint import (
     PackageFolderTooLarge,
     PackageListing,

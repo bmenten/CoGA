@@ -14,8 +14,8 @@ CoGA makes from it the manifest the import reads (kept as `manifest.yaml` among 
 files; [data-import.md](data-import.md#a-manifest-kept-in-coga)).
 
 This page is for the people who maintain the pipelines. It defines the format `coga-package/1`,
-fixed in code in [coga_package.py](../backend/app/services/coga_package.py), which reads the
-file. Its JSON Schema is [schemas/coga-package-1.schema.json](schemas/coga-package-1.schema.json);
+fixed in code in [coga_package.py](../backend/app/services/coga_package.py). Its JSON Schema is
+[schemas/coga-package-1.schema.json](schemas/coga-package-1.schema.json);
 [schemas/examples/](schemas/examples/) holds a synthetic example of each kind of package.
 
 **Where the file is read.** The watched import folders read `coga-package.json`
@@ -209,7 +209,8 @@ moves from minimal to full at its own pace.
 
 ## What CoGA checks
 
-Reading the file ([coga_package.py](../backend/app/services/coga_package.py)):
+Reading the file ([coga_package_reader.py](../backend/app/services/coga_package_reader.py),
+[coga_package_issues.py](../backend/app/services/coga_package_issues.py)):
 
 - it is one JSON object of the format, at most 20 MB, with no key twice, no `NaN` or `Infinity`,
   and no NUL or lone surrogate, which no stored text can hold;
@@ -233,7 +234,8 @@ Against the folder and CoGA, when the import watcher reads the file
 ([data-import.md](data-import.md#watched-import-folders)):
 
 - every listed file is there with its size and, where the file gives one, its checksum (without
-  one, CoGA computes the SHA-256 and warns that the copy is unchecked);
+  one, CoGA computes the SHA-256 and warns that the copy is unchecked;
+  [coga_package_files.py](../backend/app/services/coga_package_files.py));
 - the pipeline's QC, the project and its assembly;
 - a PED in the folder against the members (a warning when it says otherwise: the pipeline's tools
   may have read it);

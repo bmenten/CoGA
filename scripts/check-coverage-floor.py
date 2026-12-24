@@ -111,8 +111,12 @@ MODULE_FLOORS: dict[str, float] = {
     # (96.9 measured locally: the conventional NIPT's result for a family)
     "backend/app/services/cnipt_service.py": 93.0,
     "backend/app/services/cnv_acmg_points.py": 97.0,  # (100.0, 2026-11-03)
-    # (100.0 measured locally: the package file coga-package.json)
+    # (100.0, 98.3, 100.0 and 100.0 measured locally: the format of the package file
+    # coga-package.json, the folder checked against it, what is wrong with it, and its reader)
     "backend/app/services/coga_package.py": 97.0,
+    "backend/app/services/coga_package_files.py": 97.0,
+    "backend/app/services/coga_package_issues.py": 97.0,
+    "backend/app/services/coga_package_reader.py": 97.0,
     # (100.0 measured locally: the manifest the import reads for a package file)
     "backend/app/services/coga_package_manifest.py": 97.0,
     "backend/app/services/compound_het_phase.py": 97.0,  # (100.0, 2026-11-03)

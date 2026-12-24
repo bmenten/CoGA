@@ -9,8 +9,9 @@ from pathlib import Path
 
 from backend.app.schemas import FamilyPackageManifestBuildRequest
 from backend.app.core.config import settings
-from backend.app.services.coga_package import check_package_files, read_package_file
+from backend.app.services.coga_package_files import check_package_files
 from backend.app.services.coga_package_manifest import proposed_sections
+from backend.app.services.coga_package_reader import read_package_file
 from backend.app.services.family_package_common import ManifestDataset, PackageManifest
 from backend.app.services.family_package_manifest import _normalize_manifest_samples
 from backend.app.services.family_package_validation import (
