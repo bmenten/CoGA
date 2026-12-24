@@ -4888,7 +4888,9 @@ export interface PgtQcThresholdsOut {
 /**
  * A member read for the disease haplotype on one side: its status for the indication's disorder, over
  * every sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the
- * status counts alone, as that of a grandparent who is not a carrier beside one who is.
+ * status counts alone, as that of a grandparent who is not a carrier beside one who is or, under a dominant
+ * model, that of an affected one beside one who is not a carrier: one who was not sequenced, or whose
+ * block is not used (``PgtIndicationOut.unused_relatives``).
  */
 export interface PgtReadMemberOut {
   sample: string;

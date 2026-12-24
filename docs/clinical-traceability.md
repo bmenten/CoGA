@@ -1268,7 +1268,7 @@ analysis at each of the family's indications, the object the family page reads i
     who is no embryo, its state at the ROI against the disease haplotypes, as the haplotype tracks show it
     (`risk_state`; the signed version does not show it), and the
     disease haplotype(s) found at the ROI (side, homolog, kind) or that none was, each with the members it was
-    read from, their status and their homologs there (`read_from`);
+    read from, their status and their homologs there (`read_from`; one without a homolog counts by its status alone);
   - the members whose carrier test the disease haplotypes rest on (`carrier_tests_of`,
     `services/pgt_carrier_tests.py`): a member recorded as not a carrier or as a proven carrier, where some of
     the tests tell the same as all of them and no longer do without this member's. Empty where the affected

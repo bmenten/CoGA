@@ -61,7 +61,7 @@ import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
 import { CLEAR_DONOR_LABELS, tracedByHaplotypes, type ClearDonor } from './familyIndication';
 import { isAffectedMember } from './familyMembers';
 import { joinWithAnd } from './format';
-import { recessiveRemedies } from './pgtRelativeReadings';
+import { dominantRemedy, recessiveRemedies } from './pgtRelativeReadings';
 import {
   affectedOfSex,
   byPerson,
@@ -203,8 +203,9 @@ export const noCallReason = (
     }
     const unseen = embryo.undecided_sides.map((side) => unseenHomologReason(side, members)).join(' ');
     if (unseen) return unseen;
-    const remedies = indication.inheritance_model === 'AR' ? ` ${recessiveRemedies(indication)}` : '';
-    return `No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.${remedies}`;
+    const model = indication.inheritance_model;
+    const remedy = model === 'AR' ? recessiveRemedies(indication) : model === 'AD' ? dominantRemedy(indication) : '';
+    return `No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made. ${remedy}`.trimEnd();
   }
   const reasons = embryo.undecided_sides.map((side) => undecidedSideReason(side, embryo, { ...indication, members }));
   return [...reasons, reasons.length && unusedRelativesNote(analysis, indication)].filter(Boolean).join(' ') || null;
@@ -641,14 +642,15 @@ export const diseaseHaplotypeWithheldWarning = (analysis: PgtAnalysisOut, indica
   );
 };
 
-/** Which relatives the calls do not rest on, and why, where the other members tell the disease haplotype
- * without them; null without one, or where none is resolved (`diseaseHaplotypeWithheldWarning`). */
+/** Which relatives' haplotype blocks the calls do not rest on, and why, where the other members tell the disease
+ * haplotype without them; null without one, or where none is resolved (`diseaseHaplotypeWithheldWarning`). What is
+ * recorded of such a relative may count still: `describeDiseaseHaplotypes` then names it, without a haplotype. */
 export const unusedRelativesNote = (
   analysis: Pick<PgtAnalysisOut, 'rules'>,
   { disease_haplotype_resolved: resolved, unused_relatives: unused }: Pick<PgtIndicationOut, 'disease_haplotype_resolved' | 'unused_relatives'>,
 ): string | null =>
   resolved && unused.length
-    ? `Not used for the disease haplotype: ${sampleNames(unused)}. ${unusedRelativeFindings(analysis, unused).join('; ')}. The haplotype block may name the wrong homolog at the ROI, so the calls rest on the other members alone.`
+    ? `Haplotype block not used for the disease haplotype: ${sampleNames(unused)}. ${unusedRelativeFindings(analysis, unused).join('; ')}. The block may name the wrong homolog at the ROI, so the calls rest on the blocks of the other members alone.`
     : null;
 
 /** The warnings of the QC gates that leave an embryo uncalled at an indication, if any. */

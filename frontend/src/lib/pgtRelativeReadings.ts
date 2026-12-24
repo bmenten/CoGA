@@ -1,15 +1,21 @@
 /**
  * From whom the PGT analysis read each disease haplotype at an indication, who contradicts whom, what would tell
- * a recessive disorder's haplotype, and what the side of one parent alone tells of an embryo, in the words the
+ * an autosomal disorder's haplotype, and what the side of one parent alone tells of an embryo, in the words the
  * family page, the live report, the signed record and the haplotype tracks share. It words what the analysis
  * served or a signed record froze; the readings are the analysis's (backend/app/services/pgt_recessive_haplotype.py,
  * pgt_disease_haplotype.py, pgt_analysis.py).
  */
-import type { PgtDiseaseHaplotypeOut, PgtEmbryoOut, PgtIndicationOut, PgtReadMemberOut } from './apiSchema.generated';
+import type {
+  PgtDiseaseHaplotypeOut,
+  PgtEmbryoOut,
+  PgtIndicationOut,
+  PgtMemberOut,
+  PgtReadMemberOut,
+} from './apiSchema.generated';
 import { isAffectedMember, isCarrierStatus } from './familyMembers';
 import { joinWithAnd } from './format';
 import type { HaplotypeOrigin } from './haplotypeBlocks';
-import { byPerson } from './recordedStatuses';
+import { byPerson, dominantInformative, hasTheDisease } from './recordedStatuses';
 
 const SIDES: readonly HaplotypeOrigin[] = ['paternal', 'maternal'];
 const PARENT: Record<HaplotypeOrigin, 'father' | 'mother'> = { paternal: 'father', maternal: 'mother' };
@@ -90,6 +96,32 @@ export const recessiveRemedies = ({
       return `${notTold}.${status} Sequence one of ${her} parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too.`;
     })
     .join(' ');
+
+/** What would tell the disease haplotype of an autosomal dominant disorder that one parent of the embryos has: that
+ * parent's own healthy parent, once the record says that the disease came from the other one. That does not hold where
+ * both parents of the embryos have it. Empty where neither has it, and where the others who have it are no parents of
+ * that one. */
+export const dominantRemedy = ({ members }: Pick<PgtIndicationOut, 'members'>): string => {
+  const people = byPerson(members);
+  if (SIDES.every((side) => people.some((one) => one.parent_side === side && hasTheDisease(one)))) {
+    return "Both of the embryos' parents are recorded as affected or as a carrier, so an embryo may have the disease from either. Check each recorded status.";
+  }
+  const haveIt = dominantInformative(people);
+  const samples = haveIt.filter(({ parent_side }) => parent_side);
+  if (new Set(samples.map(({ person_id }) => person_id)).size !== 1) return '';
+  const [parent, him, his] = samples[0].parent_side === 'paternal' ? ['father', 'him', 'his'] : ['mother', 'her', 'her'];
+  if (haveIt.length === samples.length) {
+    return `Nobody but the ${parent} is recorded as affected or as an obligate carrier, so the variant may be new in ${him}, on either haplotype. If one of ${his} parents is, record it, and sequence the other one, tested as not a carrier; or sequence another relative who has the disease.`;
+  }
+  const isGrandparent = ({ sample }: PgtMemberOut) => samples.some(({ parents }) => parents.includes(sample));
+  if (!haveIt.some(isGrandparent)) return '';
+  const clear = people.filter(
+    (one) => isGrandparent(one) && !hasTheDisease(one) && one.carrier_status === 'not_carrier',
+  );
+  return clear.length
+    ? `Import the phased genotypes of ${joinWithAnd(clear.map(({ sample }) => sample))}, if the file lacks them, and check each recorded status.`
+    : `Sequence the ${parent}'s other parent, tested as not a carrier, or another relative who has the disease.`;
+};
 
 /** What the one side told of a recessive disorder tells of an embryo that is not called. It is no call: the calls
  * read together do not read it. */

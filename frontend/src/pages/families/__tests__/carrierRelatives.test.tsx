@@ -13,9 +13,10 @@ import { indicationsAt } from '../../../test/familyIndication';
 import { familyMember } from '../../../test/familyMember';
 import { pgtAnalysis, pgtEmbryo } from '../../../test/pgtAnalysis';
 
-// A carrier couple of a recessive disorder, whose haplotypes are read from tested grandparents: what the family
-// page and the signed view show of whom each was read from, of an embryo of whom one side alone tells something,
-// and of relatives who contradict each other. Synthetic.
+// Disease haplotypes read from tested relatives: those of a carrier couple of a recessive disorder, and that of a
+// dominant one whose affected grandparent was not sequenced. What the family page and the signed view show of whom
+// each was read from, of an embryo of whom one side alone tells something, and of relatives who contradict each
+// other. Synthetic.
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
@@ -66,6 +67,22 @@ const FAMILY = {
   metadata: {},
 } as unknown as ApiFamilyRecord;
 
+/** A dominant disorder read from the healthy grandmother: the affected grandfather was not sequenced. */
+const HEALTHY_GRANDMOTHER: PgtAnalysisOut = pgtAnalysis([pgtEmbryo({ sample: 'EMB1', qc_verdict: PASS })], {
+  disease_haplotypes: [
+    {
+      origin: 'paternal',
+      homolog: '1',
+      kind: 'dominant',
+      read_from: [
+        { sample: 'FATHER', status: 'affected', homologs: ['0', '1'] },
+        { sample: 'PGF', status: 'affected', homologs: [] },
+        { sample: 'PGM', status: 'not_carrier', homologs: ['0'] },
+      ],
+    },
+  ],
+});
+
 const renderCard = (analysis: PgtAnalysisOut) => {
   apiMock.get.mockResolvedValue({ data: analysis });
   render(
@@ -86,7 +103,7 @@ const renderSigned = (analysis: PgtAnalysisOut) =>
     />,
   ).container;
 
-describe('a recessive haplotype read from tested relatives', () => {
+describe('a disease haplotype read from tested relatives', () => {
   beforeEach(() => {
     apiMock.get.mockReset();
   });
@@ -123,6 +140,14 @@ describe('a recessive haplotype read from tested relatives', () => {
       "EMB2 (female): Uninformative. Carrier or affected. This embryo has the mother's disease haplotype",
     );
     expect(signed).toHaveTextContent('EMB3 (female): Uninformative. A disease haplotype was resolved');
+  });
+
+  it('names on both the healthy grandparent a dominant haplotype was read from, and the affected one', async () => {
+    const found = 'P2 (dominant): FATHER is affected and has P1 and P2; PGF is affected; PGM is not a carrier and has P1';
+    renderCard(HEALTHY_GRANDMOTHER);
+    expect((await screen.findByRole('rowheader', { name: 'Disease haplotype' })).closest('tr')).toHaveTextContent(found);
+
+    expect(renderSigned(HEALTHY_GRANDMOTHER)).toHaveTextContent(`Disease haplotype at the ROI: ${found}.`);
   });
 
   it('names on both the relatives who contradict each other', async () => {

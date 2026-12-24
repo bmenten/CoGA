@@ -14,6 +14,11 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
   ``person_id``, are one), less any a member recorded as not a carrier carries. It is on one of a
   member's two homologs: a member with a lane nothing tells of, of unknown lineage or not read, may
   carry it there, and is not counted;
+* autosomal dominant, a grandparent who was not sequenced may be the second person, by the record alone
+  (``_gave_it_unread``; the owner's decision of 2026-12-23): the embryos' affected parent is the only one
+  counted, and its other parent was tested as not a carrier. What that one has is clear, so the parent's other
+  homolog is the disease haplotype. Not where the embryos' other parent is recorded as affected or as a carrier
+  too: an embryo clear on the one side may have the disease from the other;
 * recessive, each parent's side is read apart, from the affected members and the tested relatives
   (``pgt_recessive_haplotype``);
 * X-linked recessive, each parent's side is read apart too, and each homolog an affected member is seen
@@ -96,6 +101,7 @@ from .pgt_haplotype_blocks import (
     covers_region,
     has_lane_of,
     homologs_in_region,
+    homologs_throughout,
     is_affected_member,
     is_carrier_status,
     lane_lineage,
@@ -210,13 +216,36 @@ def _has_it_in_each_block(homolog: Signature, member: Member, segments: SegmentM
     )
 
 
-def _dominant_contributing(members: Sequence[Member], segments: SegmentMap, region: Region) -> list[Member]:
-    """Those of them whose homologs at the region are compared: they show one, and each lane is told."""
-    return [
+def _gave_it_unread(
+    counted: Sequence[Member], members: Sequence[Member], segments: SegmentMap, region: Region
+) -> list[Member]:
+    """Autosomal dominant: the grandparent the embryos' parent has the disease from, where that parent is the one
+    person ``counted`` and the grandparent has no block at the region: it is recorded as affected or as an
+    obligate carrier, and the other one, recorded as not a carrier, shows all over the region which homolog it gave.
+    None without either record: the variant may be new in the embryos' parent, on either homolog. Nor where the
+    embryos' other parent is recorded with the disease, whatever the type: the calls read the one side alone."""
+    side = counted[0]["parent_side"] if len({person(member) for member in counted}) == 1 else None
+    if side is None or any(has_the_disease(one) for one in members if one["parent_side"] not in (None, side)):
+        return []
+    grandparents = parents_of(counted, members)
+    told = any(
+        is_unaffected_non_carrier(one) and homologs_throughout(one, segments, region, side) for one in grandparents
+    )
+    read = {person(one) for one in grandparents if blocks_in_region(one, segments, region)}
+    return [one for one in _dominant_informative(grandparents) if told and person(one) not in read]
+
+
+def _dominant_contributing(
+    mode: Mode, members: Sequence[Member], segments: SegmentMap, region: Region
+) -> list[Member]:
+    """Those of them who count. Their homologs at the region are compared: they show one, and each lane is told. One
+    counts by the record alone (:func:`_gave_it_unread`)."""
+    counted = [
         member
         for member in _dominant_informative(members)
         if carried_signatures(member, segments, region) and tells_each_lane(member, segments, region)
     ]
+    return [*counted, *(_gave_it_unread(counted, members, segments, region) if mode == "dominant" else [])]
 
 
 def _affected_of_sex(members: Sequence[Member], sex: Literal["male", "female"]) -> list[Member]:
@@ -282,7 +311,7 @@ def reference_members(
     homolog under a dominant or X-linked model (``infer_disease_haplotypes``; the rules are the
     module's). None for the X of a father who has the disease: there is nothing to tell apart."""
     if mode in DOMINANT_MODES:
-        contributing = _dominant_contributing(members, segments, region)
+        contributing = _dominant_contributing(mode, members, segments, region)
         return [member for member in members if member in contributing or is_unaffected_non_carrier(member)]
     father_has_it = _father_has_it(members)
     if mode != "x_linked_recessive" or (origin == "paternal" and father_has_it):
@@ -303,7 +332,7 @@ def _dominant(
     """The disease haplotype under a dominant model (none: not resolved), and the undecided sides: one the
     disease may have come from instead, unseen, so that none is resolved; else that of the parent it is
     not read on, where the pedigree relates the two."""
-    contributing = _dominant_contributing(members, segments, region)
+    contributing = _dominant_contributing(mode, members, segments, region)
     if len({person(member) for member in contributing}) < 2:
         return [], ()
     shared = _unique(
@@ -802,7 +831,8 @@ def sides_read(
     X-linked, with the members whose X from the mother clears her other one, or the father's
     (:func:`_clearing_an_x`). Under a dominant model the members' homologs of both parents were compared, and a
     block that names the wrong one on either side may hide the disease haplotype: every side a member shows a
-    homolog on (the owner's decision of 2026-12-23)."""
+    homolog on (the owner's decision of 2026-12-23), and the disease haplotype's for one who counts by the record
+    alone (:func:`_gave_it_unread`)."""
     dominant = model.mode in DOMINANT_MODES
     resolved = {signature.origin for signature in model.signatures}
     read: dict[str, list[Origin]] = {}
@@ -818,6 +848,7 @@ def sides_read(
         for member in members:
             if member not in readers and not (origin == "maternal" and member in clearing):
                 continue
-            if not dominant or carried_signatures(member, segments, region, origin):
+            by_record = origin in resolved and has_the_disease(member) and not carried_signatures(member, segments, region)
+            if not dominant or by_record or carried_signatures(member, segments, region, origin):
                 read.setdefault(str(member["sample_id"]), []).append(origin)
     return read

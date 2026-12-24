@@ -3137,7 +3137,7 @@ describe('FamilyReportPage', () => {
       renderPage();
 
       expect(await pgtSection()).toHaveTextContent(
-        "⚠ Not used for the disease haplotype: AUNT. AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it.",
+        "⚠ Haplotype block not used for the disease haplotype: AUNT. AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it.",
       );
     });
 

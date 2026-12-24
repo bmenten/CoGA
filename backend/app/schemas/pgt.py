@@ -104,7 +104,9 @@ class PgtMemberOut(BaseModel):
 class PgtReadMemberOut(BaseModel):
     """A member read for the disease haplotype on one side: its status for the indication's disorder, over
     every sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the
-    status counts alone, as that of a grandparent who is not a carrier beside one who is."""
+    status counts alone, as that of a grandparent who is not a carrier beside one who is or, under a dominant
+    model, that of an affected one beside one who is not a carrier: one who was not sequenced, or whose
+    block is not used (``PgtIndicationOut.unused_relatives``)."""
 
     sample: str
     # None: only what its blocks show counts, as those of the mother's own parents under X-linked recessive or, where
@@ -120,7 +122,8 @@ class PgtDiseaseHaplotypeOut(BaseModel):
     origin: Literal["paternal", "maternal"]
     homolog: str
     kind: PgtDiseaseHaplotypeKind
-    # The members it rests on on that side, but for the relatives not used (``PgtIndicationOut.unused_relatives``).
+    # The members it rests on on that side. No block of a relative not used (``PgtIndicationOut.unused_relatives``) was
+    # read: one is named, if at all, as a member who was not sequenced is, by its status alone.
     read_from: List[PgtReadMemberOut]
 
 

@@ -133,7 +133,19 @@ describe('embryoClassificationsAt', () => {
     expect(reason('AR')).toBe(
       "No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made. The father's disease haplotype is not told. Sequence one of his parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too. The mother's disease haplotype is not told. Sequence one of her parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too.",
     );
-    expect(reason('AD')).toMatch(/so no call can be made\.$/);
+    // Of a dominant disorder two carriers are both ill, or may be: a child of theirs may have it from either.
+    expect(reason('AD')).toMatch(/so no call can be made\. Both of the embryos' parents are recorded as affected or as a carrier/);
+  });
+
+  it('says of a dominant disorder without a haplotype that the variant may be new in the affected parent', () => {
+    const father = pgtMember({ sample: 'FATHER', parent_side: 'paternal', affected: true, clinical_status: 'affected' });
+    const unresolved = { disease_haplotype_resolved: false, disease_haplotypes: [], members: [father] };
+    const reason = (inheritance_model: 'AD' | 'XLD') =>
+      classify(analysis([embryo({ call: 'uninformative' })], { ...unresolved, inheritance_model })).get('E1')?.noCallReason;
+    expect(reason('AD')).toMatch(
+      /^No disease haplotype could be resolved at the ROI: .* so no call can be made\. Nobody but the father is recorded as affected or as an obligate carrier, so the variant may be new in him/,
+    );
+    expect(reason('XLD')).toMatch(/so no call can be made\.$/);
   });
 
   it("carries what the one side told of a recessive disorder tells of an embryo, beside its call", () => {
@@ -529,12 +541,12 @@ describe('embryoClassificationsAt', () => {
     it('is noted where the others resolve one without it, with the call it might have told', () => {
       const { out, indication } = served({ inheritance_model: 'XLR', unused_relatives: [few, off] });
       const note =
-        "Not used for the disease haplotype: AUNT. AUNT has 3 markers on the mother's side left of the ROI (fewer than 6); " +
+        "Haplotype block not used for the disease haplotype: AUNT. AUNT has 3 markers on the mother's side left of the ROI (fewer than 6); " +
         "AUNT's markers right of the ROI disagree with its haplotype block on the mother's side (45% of 40 markers off the block; above 10%). " +
-        'The haplotype block may name the wrong homolog at the ROI, so the calls rest on the other members alone.';
+        'The block may name the wrong homolog at the ROI, so the calls rest on the blocks of the other members alone.';
       expect(unusedRelativesNote(out, indication)).toBe(note);
       expect(diseaseHaplotypeWithheldWarning(out, indication)).toBeNull();
-      expect(noCallReason(indication.embryos[0], indication, out)).toMatch(/ Not used for the disease haplotype: AUNT\. /);
+      expect(noCallReason(indication.embryos[0], indication, out)).toMatch(/ Haplotype block not used for the disease haplotype: AUNT\. /);
       // An embryo whose own haplotype is missing there is not called for that.
       const uncovered = { ...indication.embryos[0], roi_not_covered: true };
       expect(noCallReason(uncovered, indication, out)).not.toContain('AUNT');

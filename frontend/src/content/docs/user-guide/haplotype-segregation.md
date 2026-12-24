@@ -27,8 +27,9 @@ the mitochondrial DNA.
   *Update* skips them.
 - Affected and carrier status on the members that define the disease haplotype, and on both parents.
   For a recessive disorder without an affected relative: the carrier test of each partner and of a parent of each
-  (below). Under a recessive model a parent not recorded as affected is read as unaffected; under X-linked
-  recessive a missing status can leave embryos *Uninformative*.
+  (below). For a dominant disorder where one of the embryos' parents is the only affected member sequenced: that
+  parent's healthy parent, tested as not a carrier (below). Under a recessive model a parent not recorded as affected
+  is read as unaffected; under X-linked recessive a missing status can leave embryos *Uninformative*.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
   and no risk lane.
@@ -87,8 +88,8 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   names the member and why. Read that member's phased markers at the ROI. Such a child, or another
   relative the disease haplotype is read from (an affected or tested grandparent, aunt or uncle, say), is not used where
   its own markers do not bear out its block: the block changes near the ROI, or a flank has too few markers or
-  too many that disagree. The page names it and why. The calls then rest on the other members. Where they tell
-  no disease haplotype, no embryo is called.
+  too many that disagree. The page names it and why. The calls then rest on the blocks of the other members. Where
+  they tell no disease haplotype, no embryo is called.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
   is made; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold
@@ -176,6 +177,19 @@ A parent recorded as affected changes what an embryo's homologs mean:
 - **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
   embryo that has her other X reads *Uninformative*, unless a relative who is not a carrier clears that X
   (see below).
+
+Under a dominant model that is not X-linked, a healthy grandparent can stand in for an affected one who cannot be
+sequenced. What the healthy one has is clear, so the affected parent's other haplotype carries the disease:
+
+- **Whom to sequence**: the healthy parent of the embryos' affected parent. Record that one as *not a carrier*, with
+  the test; *unaffected* is not enough.
+- **What to record of the other grandparent**: *affected*, or *carrier* of type *obligate*. Without it the variant may be
+  new in the embryos' parent, on either haplotype, and every embryo stays *Uninformative*. The tooltip of
+  **⚠ uninformative** says what is missing.
+- **The embryos' other parent**: with that one recorded as affected or as a carrier too, no embryo is called, since it
+  may have the disease from either.
+- **Before you rely on the calls**, check both records and the healthy grandparent's report. CoGA cannot see a wrong
+  status or two samples exchanged: it then takes the healthy haplotype for the disease haplotype.
 
 Under a dominant model, X-linked or not, the pedigree must tell which parent the disease comes from:
 

@@ -1036,7 +1036,7 @@ describe('FamilyDetailPage', () => {
   });
 
   it.each([
-    { resolved: true, said: /^⚠ GENE1: Not used for the disease haplotype: AUNT\. AUNT has 3 markers/, chips: 0 },
+    { resolved: true, said: /^⚠ GENE1: Haplotype block not used for the disease haplotype: AUNT\. AUNT has 3 markers/, chips: 0 },
     { resolved: false, said: /^⚠ GENE1: No disease haplotype is resolved at the ROI, .*: AUNT has 3 markers/, chips: 1 },
   ])('names a relative the calls do not rest on (resolved without her: $resolved)', async ({ resolved, said, chips }) => {
     localStorage.setItem('role', 'viewer');

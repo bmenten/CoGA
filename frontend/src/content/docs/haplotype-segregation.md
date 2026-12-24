@@ -167,30 +167,28 @@ recolours every relative from the raw phased genotypes:
 A paternal grandmother therefore gets one coloured homolog (the one she shares with the father) and one
 grey. That shows which paternal haplotype carries a dominant allele.
 
-An aunt or uncle has one homolog from each grandparent. CoGA reads each from the grandparent it came
-from, so both can be coloured when both grandparents are in the phased file. With one grandparent in
-the file, nothing shows which homolog came from the other one: it may be the one the parent carries.
-That lane is grey, and the aunt or uncle does not help find a dominant disease haplotype (see [Finding
-the disease haplotype](#finding-the-disease-haplotype)). The same holds of a child of an aunt and the
-father's brother: each of its parents has to be read. On chrX outside the PARs an uncle has only his
-mother's X, so the grandmother alone is enough; and the father's sister is read from the father's
+An aunt or uncle has one homolog from each grandparent. CoGA reads each from the grandparent it came from, so both can
+be coloured when both grandparents are in the phased file. With one grandparent in the file, nothing shows which
+homolog came from the other one: it may be the one the parent carries. That lane is grey, and the aunt or uncle does
+not help find a dominant disease haplotype (see [Finding the disease haplotype](#finding-the-disease-haplotype)). The
+same holds of a child of an aunt and the father's brother: each of its parents has to be read. On chrX outside the PARs
+an uncle has only his mother's X, so the grandmother alone is enough; and the father's sister is read from the father's
 mother alone, whose X is the only one the father has.
 
-The matching follows recombinations: a haplotype keeps its colour but can move to the other lane at a
-crossover. A member CoGA cannot place with confidence is shown entirely grey, never in the wrong colour.
+The matching follows recombinations: a haplotype keeps its colour but can move to the other lane at a crossover. A
+member CoGA cannot place with confidence is shown entirely grey, never in the wrong colour.
 
 ### Relatives of unknown degree
 
-A PGT index is often known only to be on the mother's or the father's side. Link it as **Related to**
-that parent (the dotted arc in the pedigree). CoGA then tests it one chromosome at a time over the
-whole genome. If it shares one of the parent's haplotypes along nearly every chromosome, it is that
-parent's own parent or child, and it is coloured along the genome as a parent or child is.
+A PGT index is often known only to be on the mother's or the father's side. Link it as **Related to** that parent (the
+dotted arc in the pedigree). CoGA then tests it one chromosome at a time over the whole genome. If it shares one of the
+parent's haplotypes along nearly every chromosome, it is that parent's own parent or child, and it is coloured along
+the genome as a parent or child is.
 
-A more distant relative (a sibling, an aunt, a cousin) shares a haplotype with the parent only in
-stretches. On imputed low-pass genotypes such a stretch cannot be found marker by marker: it looks too
-much like what unrelated people share by chance. So CoGA reads such a relative at the ROI only, as
-PGT-M reads a distant reference: from the informative markers on both sides of the ROI of each
-indication that records a status for the relative.
+A more distant relative (a sibling, an aunt, a cousin) shares a haplotype with the parent only in stretches. On imputed
+low-pass genotypes such a stretch cannot be found marker by marker: it looks too much like what unrelated people share
+by chance. So CoGA reads such a relative at the ROI only, as PGT-M reads a distant reference: from the informative
+markers on both sides of the ROI of each indication that records a status for the relative.
 
 - When the 3 Mb on each side both show the relative carrying the same one of the parent's haplotypes,
   that haplotype is coloured on the relative across the ROI and those 3 Mb. The relative's other
@@ -200,29 +198,27 @@ indication that records a status for the relative.
 - When it is read at more than one ROI, a lane two readings colour differently stays grey.
 - A changed ROI, or a change in the members an indication records, is read again.
 
-A relative linked this way to another member than one of the parents (an aunt, a grandmother) may be
-the parent's own brother or sister. The haplotype it does not share with that member may then be the
-parent's, and the relative does not help find a dominant disease haplotype.
+A relative linked this way to another member than one of the parents (an aunt, a grandmother) may be the parent's own
+brother or sister. The haplotype it does not share with that member may then be the parent's, and the relative does not
+help find a dominant disease haplotype.
 
-A grey index does not help find the disease haplotype. To have it coloured, record how it is related
-through members that have data, if they are in the family. An aunt or uncle of the embryos needs both
-grandparents in the phased file for that; with one of them or none, link the aunt or uncle as
-**Related to** the parent, and not under the grandparent.
+A grey index does not help find the disease haplotype. To have it coloured, record how it is related through members
+that have data, if they are in the family. An aunt or uncle of the embryos needs both grandparents in the phased file
+for that; with one of them or none, link the aunt or uncle as **Related to** the parent, and not under the grandparent.
 
 ### Single-parent (donor) families
 
-CoGA supports embryos with one known parent (a single woman, or a couple using a donor gamete) when the
-disorder runs in the known parent's family. The known parent's two homologs are the founders, named by
-their order in the phased file. Each child has the known parent's homolog on that parent's lane, as in a
-couple's family, and the donor lane is grey. The marker checks at the ROI read the known parent's side.
-A donor is not a member of the family. For an X-linked recessive disorder, what is known of the donor is
-stated on the indication (see [A donor without the disease](#a-donor-without-the-disease)).
+CoGA supports embryos with one known parent (a single woman, or a couple using a donor gamete) when the disorder runs
+in the known parent's family. The known parent's two homologs are the founders, named by their order in the phased
+file. Each child has the known parent's homolog on that parent's lane, as in a couple's family, and the donor lane is
+grey. The marker checks at the ROI read the known parent's side. A donor is not a member of the family. An X-linked
+recessive indication states what is known of [the donor](#a-donor-without-the-disease).
 
 ### Relatives on chrX
 
-Outside the PARs a man has one X, which he passes to his daughters and never to his sons. CoGA colours
-the relatives on chrX by the sexes recorded in the pedigree, one stretch at a time: in PAR1 and PAR2 as
-on an autosome, and between the PARs as follows.
+Outside the PARs a man has one X, which he passes to his daughters and never to his sons. CoGA colours the relatives on
+chrX by the sexes recorded in the pedigree, one stretch at a time: in PAR1 and PAR2 as on an autosome, and between the
+PARs as follows.
 
 - A man's one X takes the colour of the homolog he carries of the woman he connects to, on his one
   band. The mother's father carries her paternal X whole; a woman's son carries her two X's in turn,
@@ -240,10 +236,9 @@ child do.
 In a donor family the embryos are coloured the same way: a known mother's son carries her X's in turn;
 a known father's daughter carries his X; his son, whose X is the donor's, stays grey.
 
-A member whose sex is not recorded is matched as having two copies. The colours follow the sexes
-recorded now (on the genome overview, once its background refresh has run). chrY and the mitochondrion
-are not coloured, nor is chrX of an assembly whose PAR bounds CoGA does not have; it has those of
-GRCh38, GRCh37 and T2T-CHM13v2.0.
+A member whose sex is not recorded is matched as having two copies. The colours follow the sexes recorded now (on the
+genome overview, once its background refresh has run). chrY and the mitochondrion are not coloured, nor is chrX of an
+assembly whose PAR bounds CoGA does not have; it has those of GRCh38, GRCh37 and T2T-CHM13v2.0.
 
 ---
 
@@ -251,65 +246,70 @@ GRCh38, GRCh37 and T2T-CHM13v2.0.
 
 | Model | How CoGA finds it | Needs |
 | --- | --- | --- |
-| Dominant, X-linked dominant | The one haplotype that every affected member and obligate carrier shares at the ROI. | At least 2 people, each affected or an obligate carrier, with a haplotype read at the ROI. |
+| Dominant, X-linked dominant | The one haplotype that every affected member and obligate carrier shares at the ROI. | At least 2 people, each affected or an obligate carrier, with a haplotype read at the ROI. Dominant: an affected grandparent who was not sequenced may be the second (below). |
 | Recessive | On each parent's side, the haplotype shared by the affected members at the ROI. Of an affected parent, both homologs. Without an affected member, the one haplotype of a carrier partner that the relatives who were tested leave ([Relatives who were tested](#relatives-who-were-tested)). | At least 1 affected member, or two partners tested as carriers and a tested relative of each. |
 | X-linked recessive | On each parent's side: of a father recorded as affected or as a carrier, his X; else the haplotype shared by the affected males whose X is of that side; where no affected male has one, the haplotype the affected females share. | At least 1 affected member, or a father recorded as a carrier, and the sex of each affected member. |
 
-Two samples linked as the same individual are one person: they count once, and a status or a sex recorded
-for one of them holds for both. The one that is in the phased file is read.
+Two samples linked as the same individual are one person: they count once, and a status or a sex recorded for one of
+them holds for both. The one that is in the phased file is read.
 
-In the dominant models, only members recorded as **not a carrier** remove a false candidate. An
-unaffected member whose carrier status is unknown is not used. Nor is an affected member or obligate
-carrier with a lane at the ROI that nothing tells of, such as an aunt recorded under one of the
-grandparents in the file, or a child whose block there was not read on one side: the disease haplotype may
-be on that lane. To use an aunt or uncle, have both
-grandparents in the phased file, or link the aunt or uncle as **Related to** the parent (see
-[Relatives of unknown degree](#relatives-of-unknown-degree)).
+In the dominant models, only members recorded as **not a carrier** remove a false candidate. An unaffected member whose
+carrier status is unknown is not used. Nor is an affected member or obligate carrier with a lane at the ROI that
+nothing tells of, such as an aunt recorded under one grandparent in the file ([how to use
+her](#relatives-of-unknown-degree)), or a child whose block there was not read on one side: the disease haplotype may
+be on that lane.
 
-**Dominant, a member recorded with one parent.** An affected child or cousin recorded with one parent may
-have the disease from the parent the pedigree does not name, and that one may be the embryos' other parent
-or a relative of theirs. Where all the affected members and obligate carriers may have it from there, no
-disease haplotype is found and no embryo is called (the owner's decision of 2026-12-23). Example: an
-affected child of the couple and an affected child recorded with the mother alone share a haplotype of hers,
-but the second child may be the father's too, and have his. The calls come back once:
+**Dominant, an affected grandparent who was not sequenced.** The variant may be new in the embryos' affected parent, on
+either haplotype. Where nobody else with the disease is read, the healthy grandparent tells which (the owner's decision
+of 2026-12-23): **what that one has is clear, and the parent's other haplotype carries the disease.** It takes the
+healthy one tested as *not a carrier* (*unaffected* is not enough), with a haplotype read all over the ROI and borne
+out by the markers, and the other one recorded as *affected* or an *obligate carrier*. Without that record, or with the
+embryos' other parent recorded as affected or as a carrier too, every embryo stays *Uninformative*. A healthy brother
+or sister cannot replace the grandparent, and an X-linked dominant disorder is not read so. Check both records: CoGA
+cannot see a wrong status or two samples exchanged, and then takes the healthy haplotype for the disease haplotype.
+
+**Dominant, a member recorded with one parent.** An affected child or cousin recorded with one parent may have the
+disease from the parent the pedigree does not name, and that one may be the embryos' other parent or a relative of
+theirs. Where all the affected members and obligate carriers may have it from there, no disease haplotype is found and
+no embryo is called (the owner's decision of 2026-12-23). Example: an affected child of the couple and an affected
+child recorded with the mother alone share a haplotype of hers, but the second child may be the father's too, and have
+his. The calls come back once:
 
 - the missing parent is recorded. One who is no member of the couple's families needs no data; where it is one
   of the embryos' parents, import the phased genotypes again; or
 - the indication records the embryos' other parent, here the father, as *not a carrier*; or
 - it records the parent they share, here the mother, as *affected* or an *obligate carrier*.
 
-Where the embryos themselves have one parent recorded, that parent's affected children may be the other
-one's too, also when a partner is recorded as their other parent: the embryos may be his as well. The calls
-come back once the known parent is recorded as *affected* or an *obligate carrier*. Recording the embryos'
-other parent helps only with that parent in the phased file, the phased genotypes imported again, and the
-affected children's own other parent recorded or the embryos' other parent recorded as *not a carrier*.
+Where the embryos themselves have one parent recorded, that parent's affected children may be the other one's too, also
+when a partner is recorded as their other parent: the embryos may be his as well. The calls come back once the known
+parent is recorded as *affected* or an *obligate carrier*. Recording the embryos' other parent helps only with that
+parent in the phased file, the phased genotypes imported again, and the affected children's own other parent recorded
+or the embryos' other parent recorded as *not a carrier*.
 
-**An affected parent** passes on the disease with either homolog under a recessive model, so CoGA takes
-both as disease haplotypes: an embryo with either one and the other parent's disease haplotype reads
-*Affected / at risk*, and one with either one alone *Carrier*, never *Unaffected* (the owner's decision
-of 2026-12-22). CoGA knows the couple by the pedigree and reads their status from the indication, so
-record it there: **under a recessive model a parent not recorded as affected is read as unaffected.**
+**An affected parent** passes on the disease with either homolog under a recessive model, so CoGA takes both as disease
+haplotypes: an embryo with either one and the other parent's disease haplotype reads *Affected / at risk*, and one with
+either one alone *Carrier*, never *Unaffected* (the owner's decision of 2026-12-22). CoGA knows the couple by the
+pedigree and reads their status from the indication, so record it there: **under a recessive model a parent not
+recorded as affected is read as unaffected.**
 
-**X-linked recessive, each parent apart.** An affected father's X says nothing of the mother's two, and
-an affected man on the mother's side nothing of his. So the father's X is read from him, and the
-mother's disease haplotype from her own affected relatives (the owner's decision of 2026-12-22).
-When the family has an affected male too, or the father is recorded as a *carrier*, affected females are
-not read on the father's side, nor on the mother's when she is recorded as *not a carrier*. Otherwise a
-daughter who is the only affected member is read on both sides, whatever her parents' statuses. In a
-pseudo-autosomal region an affected male has two copies, and either may carry the disease: with one read
+**X-linked recessive, each parent apart.** An affected father's X says nothing of the mother's two, and an affected man
+on the mother's side nothing of his. So the father's X is read from him, and the mother's disease haplotype from her
+own affected relatives (the owner's decision of 2026-12-22). When the family has an affected male too, or the father is
+recorded as a *carrier*, affected females are not read on the father's side, nor on the mother's when she is recorded
+as *not a carrier*. Otherwise a daughter who is the only affected member is read on both sides, whatever her parents'
+statuses. In a pseudo-autosomal region an affected male has two copies, and either may carry the disease: with one read
 on both sides, no disease haplotype is found.
 
-A disease haplotype is found on a side only where this leads to exactly one, or to an affected parent's
-two. With none on any side the model is **uninformative**: no risk lane is drawn and every embryo reads
-*Uninformative*. With one on one side, some embryos may still (see [A side the statuses leave
-open](#a-side-the-statuses-leave-open)). The model is uninformative too where a child the haplotype is
-read from fails one of the embryos' marker checks at the ROI: its block there may name the wrong homolog. So
-it is where that child or another relative is not used, as its markers do not bear out its block, and nobody
-else tells the disease haplotype (see [Markers of a member the disease haplotype is read
-from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
+A disease haplotype is found on a side only where this leads to exactly one, or to an affected parent's two. With none
+on any side the model is **uninformative**: no risk lane is drawn and every embryo reads *Uninformative*. With one on
+one side, some embryos may still (see [A side the statuses leave open](#a-side-the-statuses-leave-open)). The model is
+uninformative too where a child the haplotype is read from fails one of the embryos' marker checks at the ROI: its
+block there may name the wrong homolog. So it is where that child or another relative is not used, as its markers do
+not bear out its block, and nobody else tells the disease haplotype (see [Markers of a member the disease haplotype is
+read from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
-The row *Disease haplotype* of the **Embryo results** table, signed too, names that of each indication (P1, P2,
-M1 or M2) with the members it was read from, their status and their haplotypes, or says that none was resolved.
+The row *Disease haplotype* of the **Embryo results** table, signed too, names that of each indication (P1, P2, M1 or
+M2) with the members it was read from, their status and their haplotypes, or says that none was resolved.
 
 ### Relatives who were tested
 
@@ -876,12 +876,12 @@ one who is hardly ever homozygous has both. CoGA does not use the child or relat
   is not in the phased file, or the ROI lies near a chromosome's end;
 - more than 10% of a flank's markers (those within 250 kb of the ROI, or the nearest 20) are off its block.
 
-A note above the table names the relative and the reason, and **Sign out report** freezes both. The disease
-haplotype is then the one the other members tell without that relative. Where they tell none, every embryo reads
-*Uninformative* with **⚠ reference markers**. Under X-linked recessive inheritance the mother's other X then stays
-open, as a relative with the disease may have it there, unless one who is not a carrier has that X: an embryo with
-it reads *Uninformative*, though the others tell the disease haplotype. The mother's own parents are checked too
-where they tell which of her X's came from her father. These limits are provisional, like the embryos'.
+A note above the table names the relative and the reason, and **Sign out report** freezes both. The disease haplotype
+is then the one the blocks of the other members tell (a grandparent's status may count still). Where they tell none,
+every embryo reads *Uninformative* with **⚠ reference markers**. Under X-linked recessive inheritance the mother's
+other X then stays open, as a relative with the disease may have it there, unless one who is not a carrier has that X:
+an embryo with it reads *Uninformative*, though the others tell the disease haplotype. The mother's own parents are
+checked too where they tell which of her X's came from her father. These limits are provisional, like the embryos'.
 
 ---
 
@@ -949,6 +949,7 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   made; nor does a member added who is not in the phased file.
 - For a recessive disorder without an affected relative: of each partner **one parent in the phased file**, and both
   parents' carrier tests, or that one's alone where not a carrier ([Relatives who were tested](#relatives-who-were-tested)).
+  For a dominant one with the affected parent alone sequenced: that parent's healthy parent, tested as not a carrier.
 - The **affected and carrier status** of the members that define the disease haplotype, and of both
   parents: an affected parent, and under X-linked recessive inheritance a mother who is no carrier,
   change what an embryo's homolog means (see [Finding the disease

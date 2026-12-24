@@ -55,9 +55,10 @@ def analysis(
     genotypes: Genotypes | None = None,
     not_in_the_file: tuple[str, ...] = (),
     reported: tuple[str, ...] = (),
+    model: str = "AR",
 ) -> PgtIndicationOut:
-    """The couple's recessive indication, of a family in whose phased file each member has these ``homologs``, with
-    ``carriers`` recorded; every carrier's type is proven, but of those ``reported``."""
+    """The couple's indication, recessive but for another ``model``, of a family in whose phased file each member has
+    these ``homologs``, with ``carriers`` recorded; every carrier's type is proven, but of those ``reported``."""
     names = [*homologs, *not_in_the_file]
     links = _links(names, tuple((parent, one) for one in ("E3", "E4") if one in names for parent in COUPLE))
     context = pgt_context(
@@ -68,7 +69,7 @@ def analysis(
     )
     genotypes = genotypes or _genotypes(homologs)
     blocks = stored_blocks(context, genotypes, chrom="1", chrom_size=30 * MB)
-    return analysed_indication(monkeypatch, context, genotypes, blocks, model="AR", roi=ROI)
+    return analysed_indication(monkeypatch, context, genotypes, blocks, model=model, roi=ROI)
 
 
 def _calls(indication: PgtIndicationOut) -> dict[str, str | None]:
@@ -269,6 +270,20 @@ def test_a_grandparent_whose_markers_do_not_bear_out_the_block_is_not_used(monke
     assert _lines(indication)["E3"] == "carrier_or_affected"
 
 
+def test_a_grandparent_whose_block_is_not_used_is_named_where_the_test_still_counts(monkeypatch) -> None:
+    # The mother's mother is a carrier, and her father is not: she tells GM0 by his test, whatever his block shows.
+    homologs = {"MGF": GRANDFATHERS["MGF"], "MGM": ("GM0", "GM1"), **COUPLE, **EMBRYOS}
+    indication = analysis(
+        monkeypatch, homologs, {**COUPLE_CARRIERS, "MGF": "not_carrier", "MGM": "carrier"},
+        genotypes=_misread_grandfather(homologs),
+    )
+
+    assert [(one.sample, one.side) for one in indication.unused_relatives] == [("MGF", "maternal")]
+    assert _haplotypes(indication) == {
+        ("maternal", "1"): [("MGF", "not_carrier", []), ("MGM", "carrier", ["1"]), ("MOTHER", "carrier", ["0", "1"])]
+    }
+
+
 def test_a_contradiction_stands_though_a_relative_in_it_is_not_used(monkeypatch) -> None:
     # The affected child tells GM0. The grandfather, not a carrier, is read with it too, and his markers fail: his
     # block, or his status, may be wrong, and nobody can tell which.
@@ -325,3 +340,25 @@ def test_the_other_models_name_whom_the_haplotype_was_read_from_too(monkeypatch)
     }
     # No line: under a dominant model one side is all a call needs.
     assert (indication.contradictions, _lines(indication)) == ([], {})
+
+
+def test_a_child_who_is_not_used_for_one_side_is_named_on_neither(monkeypatch) -> None:
+    # The father and his father tell F1. The affected child has it too, and a crossover of the mother's beside the
+    # region: none of the child's blocks is read, that on the father's side neither.
+    homologs = {"PGF": GRANDFATHERS["PGF"], **COUPLE, "CHILD": ("F1", "GF0"), **EMBRYOS}
+    before, after = (
+        phased_genotypes({**homologs, "CHILD": child}, start=4_000, end=30 * MB, step=2_500)
+        for child in (("F1", "GM0"), homologs["CHILD"])
+    )
+    genotypes = [early if early[0] < ROI["roi_start"] - 100_000 else late for early, late in zip(before, after)]
+    indication = analysis(
+        monkeypatch, homologs, {}, affected=("PGF", "FATHER", "CHILD"), genotypes=genotypes, model="AD"
+    )
+
+    assert indication.gated_members == []
+    assert [(one.sample, one.side, one.reason) for one in indication.unused_relatives] == [
+        ("CHILD", "maternal", "block_changes")
+    ]
+    assert _haplotypes(indication) == {
+        ("paternal", "1"): [("FATHER", "affected", ["0", "1"]), ("PGF", "affected", ["1"])]
+    }

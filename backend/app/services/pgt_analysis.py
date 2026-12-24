@@ -90,6 +90,7 @@ from .pgt_disease_haplotype import (
     DiseaseModel,
     infer_from_checked,
     normalize_inheritance,
+    sides_read,
 )
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
@@ -369,9 +370,9 @@ def _gated_members(
 def _read_on(
     side: Origin, samples: Collection[tuple[str, Origin]], members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> list[PgtReadMemberOut]:
-    """Those of ``samples``, each with the sides it is read on (``infer_from_checked``), read on this side: with a
-    homolog there, or by their status alone, as a grandparent who is not a carrier, or an affected member who shows
-    no homolog on either side and contradicts another."""
+    """Those of ``samples``, each with the sides it is read on (``sides_read``), read on this side: with a homolog
+    there, or by their status alone, as a grandparent who is not a carrier, or an affected member who shows no
+    homolog on either side: a grandparent under a dominant model, or one who contradicts another."""
     on_side: list[PgtReadMemberOut] = []
     for member in sorted(members, key=lambda one: str(one["sample_id"])):
         if (member["sample_id"], side) not in samples:
@@ -581,6 +582,10 @@ async def _indication_analysis(
         )
     # Of a recessive disorder a haplotype is only held against the block of a grandparent whose status does not count.
     telling = {member["sample_id"] for member in members if model.mode != "recessive" or counts_by_status(member)}
+    # Whom it was read from in the end, by the blocks that were read: of a relative not used none was, but what is
+    # recorded of one may count still, as of a grandparent who was not sequenced.
+    used = segment_map(read)
+    read_on = {(sample, side) for sample, sides in sides_read(model, members, used, region).items() for side in sides}
     analysis.disease_haplotypes = [
         PgtDiseaseHaplotypeOut(
             origin=signature.origin,
@@ -588,7 +593,7 @@ async def _indication_analysis(
             kind=signature.kind,
             read_from=[
                 one
-                for one in _read_on(signature.origin, rests_on.difference(failing), members, blocks, region)
+                for one in _read_on(signature.origin, read_on, members, used, region)
                 if one.sample in telling
             ],
         )

@@ -3541,7 +3541,7 @@
       "type": "object"
     },
     "PgtReadMemberOut": {
-      "description": "A member read for the disease haplotype on one side: its status for the indication's disorder, over\nevery sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the\nstatus counts alone, as that of a grandparent who is not a carrier beside one who is.",
+      "description": "A member read for the disease haplotype on one side: its status for the indication's disorder, over\nevery sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the\nstatus counts alone, as that of a grandparent who is not a carrier beside one who is or, under a dominant\nmodel, that of an affected one beside one who is not a carrier: one who was not sequenced, or whose\nblock is not used (``PgtIndicationOut.unused_relatives``).",
       "properties": {
         "sample": {
           "title": "Sample",

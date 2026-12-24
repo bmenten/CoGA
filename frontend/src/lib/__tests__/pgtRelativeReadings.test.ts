@@ -4,6 +4,7 @@ import type { PgtDiseaseHaplotypeOut, PgtMemberOut } from '../apiSchema.generate
 import {
   contradictionWarning,
   describeDiseaseHaplotypes,
+  dominantRemedy,
   homologLabel,
   oneSideNote,
   recessiveRemedies,
@@ -129,6 +130,75 @@ describe('what would tell a recessive disorder’s haplotype', () => {
     expect(recessiveRemedies(indicationWith({ disease_haplotypes: [PATERNAL], members: [parent('paternal')] }))).toBe(
       "The mother's disease haplotype is not told: the embryos have no mother recorded.",
     );
+  });
+});
+
+describe('what would tell a dominant disorder’s haplotype', () => {
+  const family = (grandfather: Partial<PgtMemberOut>, grandmother: Partial<PgtMemberOut> = {}, side: 'paternal' | 'maternal' = 'paternal') =>
+    indicationWith({
+      inheritance_model: 'AD',
+      members: [
+        pgtMember({ sample: 'GF', ...grandfather }),
+        pgtMember({ sample: 'GM', ...grandmother }),
+        parent(side, { affected: true, clinical_status: 'affected', carrier_status: null, carrier_type: null, parents: ['GF', 'GM'] }),
+        parent(side === 'paternal' ? 'maternal' : 'paternal', { carrier_status: null, carrier_type: null }),
+      ],
+    });
+  const AFFECTED = { affected: true, clinical_status: 'affected' };
+  const NOT_A_CARRIER = { carrier_status: 'not_carrier' };
+
+  it.each([
+    ['nothing', {}],
+    ['not a carrier', NOT_A_CARRIER],
+    ['a proven carrier', { carrier_status: 'carrier', carrier_type: 'proven' }],
+  ])('says that the variant may be new, where the grandfather is recorded as %s', (_status, grandfather) => {
+    expect(dominantRemedy(family(grandfather, NOT_A_CARRIER))).toBe(
+      'Nobody but the father is recorded as affected or as an obligate carrier, so the variant may be new in him, on either haplotype. If one of his parents is, record it, and sequence the other one, tested as not a carrier; or sequence another relative who has the disease.',
+    );
+    expect(dominantRemedy(family(grandfather, NOT_A_CARRIER, 'maternal'))).toMatch(
+      /^Nobody but the mother is recorded .* may be new in her, on either haplotype\. If one of her parents is,/,
+    );
+  });
+
+  it.each([
+    ['affected', AFFECTED],
+    ['an obligate carrier', { carrier_status: 'carrier', carrier_type: 'obligate' }],
+  ])('asks for the healthy grandparent beside one who is %s', (_status, grandfather) => {
+    expect(dominantRemedy(family(grandfather))).toBe(
+      "Sequence the father's other parent, tested as not a carrier, or another relative who has the disease.",
+    );
+    // Both are recorded as they should be: her haplotype was not read, or something recorded is wrong.
+    expect(dominantRemedy(family(grandfather, NOT_A_CARRIER))).toBe(
+      'Import the phased genotypes of GM, if the file lacks them, and check each recorded status.',
+    );
+  });
+
+  it.each([
+    ['affected', AFFECTED],
+    ['a proven carrier', { carrier_type: 'proven' }],
+    ['a carrier as reported', { carrier_type: 'reported' }],
+  ])('says that both of the embryos’ parents have the disease, where the mother is %s', (_status, mother) => {
+    const { members } = family(AFFECTED, NOT_A_CARRIER);
+    expect(dominantRemedy({ members: [...members.slice(0, 3), parent('maternal', mother)] })).toBe(
+      "Both of the embryos' parents are recorded as affected or as a carrier, so an embryo may have the disease from either. Check each recorded status.",
+    );
+  });
+
+  it('says nothing where neither of the embryos’ parents has the disease, or another relative has it too', () => {
+    const child = pgtMember({ sample: 'CHILD', ...AFFECTED });
+    expect(dominantRemedy({ members: [parent('paternal', { carrier_status: null }), child] })).toBe('');
+    // Once read, the child tells the haplotype: something else is in the way.
+    expect(dominantRemedy({ members: [...family({}, NOT_A_CARRIER).members, child] })).toBe('');
+  });
+
+  it('reads a parent sampled twice as one, whichever sample is linked to the grandparents', () => {
+    const { members } = family(AFFECTED, NOT_A_CARRIER);
+    const twice = members.flatMap((member) =>
+      member.sample === 'FATHER'
+        ? [{ ...member, parents: [] }, { ...member, sample: 'FATHER2', affected: false, clinical_status: null }]
+        : [member],
+    );
+    expect(dominantRemedy({ members: twice })).toMatch(/^Import the phased genotypes of GM/);
   });
 });
 
