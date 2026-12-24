@@ -163,7 +163,7 @@ member with the proband role, otherwise the first affected member.
 
 | Criterion | State | Rule |
 | --- | --- | --- |
-| **PVS1** | Applied or Consider | Predicted null: stop gained, frameshift, canonical splice acceptor or donor, start lost, transcript ablation. Applied only when ClinGen scores the gene's haploinsufficiency as *Sufficient evidence*: Very strong with a LOFTEE high-confidence call, Strong without. Offered as Consider (Strong) when LOFTEE flags the call (for example `SINGLE_EXON`, `NAGNAG_SITE`) or VEP's NMD plugin predicts it escapes nonsense-mediated decay; the evidence says which. Otherwise offered as Consider. |
+| **PVS1** | Applied or Consider | Predicted null: stop gained, frameshift, canonical splice acceptor or donor, start lost, transcript ablation. Applied only when ClinGen scores the gene's haploinsufficiency as *Sufficient evidence* (3), read from ClinGen's own file or, without it, from dbNSFP's copy: Very strong with a LOFTEE high-confidence call, Strong without. Offered as Consider (Strong) when LOFTEE flags the call (for example `SINGLE_EXON`, `NAGNAG_SITE`) or VEP's NMD plugin predicts it escapes nonsense-mediated decay; the evidence says which. Otherwise offered as Consider. |
 | **PM2** | Applied or Consider (Supporting) | Applied: gnomAD allele frequency below 0.01%, or none in a callset annotated with gnomAD genomes (absent from gnomAD). Consider: no gnomAD frequency otherwise (see *Frequency* below). |
 | **BA1** | Applied (Stand-alone) | gnomAD FAF95 (else allele frequency) 5% or more. |
 | **BS1** | Applied (Strong) | gnomAD FAF95 (else allele frequency) from 1% up to 5%. |
