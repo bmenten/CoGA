@@ -741,6 +741,7 @@ mark it: look for a segment beside 0. The validation is to set these bounds. Tri
 rearrangement cannot be recognised from these calls.
 
 Every such call is listed, whatever its tag and however many families carry it; a sign-out freezes the list.
+One on chromosome X or Y also makes the embryo's sex check in the Sample QC warn.
 
 ### Phasing QC at the ROI
 

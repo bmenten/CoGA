@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import statistics
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal, TypeVar
 
 from .contamination_estimate import ContaminationEstimate
@@ -555,6 +555,12 @@ def _unrecorded_embryo(
     (``indeterminate``) stays a warning: the callers grade it before they reach this."""
     return SexCheck(sample_id, "unknown", inferred, het_rate, sites, "pass",
                     f"Embryo's sex not recorded; {finding} ({evidence}).")
+
+
+def _with_finding(check: SexCheck, finding: str) -> SexCheck:
+    """The sex check of an embryo with a large gain or loss on chrX or chrY: at least a warning,
+    which adds ``finding`` to the message. The sex it reads stands."""
+    return replace(check, status=_worst([check.status, "warn"]), message=f"{check.message} {finding}")
 
 
 def _read_sex_evidence(call: ReadSexCall) -> str:
@@ -1166,12 +1172,15 @@ def evaluate_sample_integrity(
     extra_sex_checks: list[SexCheck] | None = None,
     extra_notes: list[str] | None = None,
     read_sex: Mapping[str, ReadSexCall] | None = None,
+    sex_chromosome_findings: Mapping[str, str] | None = None,
 ) -> SampleIntegrityReport:
     """Run the checks the application profile enables and roll up an overall status, in
     which a check that could not run counts as a warning (``_overall_status``).
 
     ``read_sex`` holds the sex the pipeline's ngs-bits read per sample, which the sex check
-    of a sample without chrX genotypes compares instead (``_evaluate_sex``)."""
+    of a sample without chrX genotypes compares instead (``_evaluate_sex``).
+    ``sex_chromosome_findings`` holds, per embryo, the large gains and losses called on its chrX
+    and chrY, which its sex check warns of (``_with_finding``)."""
     samples = sorted(autosomal)
     notes: list[str] = list(extra_notes or [])
     read_calls = read_sex or {}
@@ -1195,6 +1204,12 @@ def evaluate_sample_integrity(
     # checked off-cycle from the cfDNA path).
     if extra_sex_checks:
         sex_checks = sex_checks + list(extra_sex_checks)
+    unchecked_sex = list(dict.fromkeys(c.sample_id for c in sex_checks if c.status == "skip"))
+    findings = sex_chromosome_findings or {}
+    sex_checks = [
+        _with_finding(check, findings[check.sample_id]) if check.sample_id in findings else check
+        for check in sex_checks
+    ]
 
     # What the pedigree records of each pair of samples; a pair it does not relate is expected
     # unrelated. Two parents of one child are kept among those, so the matrix confirms "no
@@ -1248,7 +1263,6 @@ def evaluate_sample_integrity(
     # A sex check that could not run makes the overall a warning (below); the note says
     # whose sex was not checked, on the page and in the signed report. A sample sexed from
     # its reads (ngs-bits) was checked, and is not named.
-    unchecked_sex = list(dict.fromkeys(c.sample_id for c in sex_checks if c.status == "skip"))
     if unchecked_sex:
         notes.append(_unchecked_sex_note(unchecked_sex))
 

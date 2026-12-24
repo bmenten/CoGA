@@ -101,6 +101,7 @@ agreement estimates.
   - Large SV, as the analyst reads it on CoGA's tracks and SV calls: concordance at the limit of that review, **> 10 Mb**; characterize the size/type limit of that review.
   - Segment calls: per-chromosome PPA/NPA of the gain and loss calls against the comparator, at the bounds QA proposes (provisional log2 ±0.35, 10 kb), mosaic embryos and the sex chromosomes included; QA and the laboratory director set the bounds from the result. By calculation the provisional bounds call a mosaic gain from about 55 % of the cells and a mosaic loss from about 43 %, both above the 35 % of the analyst's review: the study shows which of the two is to change (CLIN-95).
   - The list of large gains and losses: every aneuploidy and > 10 Mb SV of the comparator that the list lacks, with why (a mosaic below the bounds, a trisomy segmented in pieces of 10 Mb or less, triploidy), and whether the analyst found it on the tracks; the share of mosaic cells from which a gain and a loss are in fact called, against the share the list states.
+  - The sex check's warning of an embryo's gains and losses on X and Y: every sex-chromosome anomaly of the comparator it missed, and every embryo with normal sex chromosomes it warned of. The laboratory director confirms the warning from the result (CLIN-79).
   - The analyst's conclusions, made on the pages without the comparator's result. Genetic: against the comparator, once for the conclusions that repeat a call, once for those made more cautious than the call, and once for those made where CoGA made no call; a conclusion never counts as a call of CoGA, nor a call as a conclusion. Chromosomes: each choice against the comparator, per range of mosaicism; every abnormal embryo concluded *No abnormality seen*, with why.
   - **Mosaic embryos** are part of the set: gains and losses in the low range (below 50% of the cells) and in the high range (from 50%), some near 35%, the limit of the review, and some near 50%, where the range is decided. QA and the laboratory director set how many of each; characterized mixtures may stand in where embryos are too few.
 - **Proposed acceptance (confirm):** 100% concordance on **informative** embryo segregation calls; no **false "unaffected"** on truly at-risk embryos (the safety-critical error); aneuploidy and >10 Mb SV concordance ≥‹threshold›. No embryo at risk by the comparator concluded *Unaffected*, *Carrier* or *Not affected, carrier status unknown*, CoGA's call or not; agreement of the mosaic range ≥‹threshold›.
@@ -589,7 +590,8 @@ pull request updates this list only when it adds clinical behaviour that no area
     (TF-01 §3.1, §3.7): said to be within it only when every fact is stated and none is outside, each
     fact that is not stated named; shown with the result and frozen, without an effect on either.
   - The Sample QC read from sites across every autosome, so sibling embryos read as siblings,
-    and its sex check from chrX outside the pseudo-autosomal regions; each pair compared with
+    and its sex check from chrX outside the pseudo-autosomal regions; an embryo's sex check that
+    warns of a gain or loss of more than 10 Mb called on its X or Y; each pair compared with
     the relationship the recorded parents give it, to the third degree, and a member linked by
     `related_to=` as a relative of unknown degree. A genotype below GQ 20 is read as a no-call,
     one without a GQ as called. A first-degree pair reads as parent and child where the share of

@@ -20,7 +20,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | REG-8 | P1 | Confirm QA's per-release review; record the first before the RC tag | QA | RC |
 | CLIN-70 | P2 | Enter each QC profile's sequencing-QC cut-offs: all ship empty, so nothing is judged (TF-06 H14) | lab director, QA | go-live |
 | CLIN-68 | P2 | Add gnomAD's hom, hemi and AC counts to the lab's VEP run; meanwhile decide whether presets rely on them | lab director, owner | validation |
-| CLIN-86 | P2 | Decide how a sex-chromosome finding nobody asked for is handled when the Sample QC's depth per chromosome shows it (REQ-QC-010) | lab director | validation |
+| CLIN-86 | P2 | Decide how a sex-chromosome finding nobody asked for is handled when the Sample QC's depth per chromosome (REQ-QC-010) or an embryo's sex check (REQ-QC-001) shows it | lab director | validation |
 | CLIN-61 | P2 | Confirm or change the provisional PGT phasing-QC thresholds and window, and the constants the blocks are read with | lab director, QA | validation |
 | SEC-6 | P2 | Confirm the retention terms of the request audit (10 years) and the UI-event log (6 months), the settings' defaults (TF-14 §3, INPUTS E5) | DPO, QA | go-live |
 | SEC-42 | P2 | Witness on the test server that `login.ugent.be` asks for the password after an idle lock, while the user's session there is open (REQ-SEC-009) | ops, QA | go-live |
@@ -47,7 +47,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | SEC-23 | P3 | Close the HSTS gaps | QA, owner | |
 | SEC-41 | P3 | Decide whether CoGA gets a credential for a machine: with organisation sign-in no program can call the API | owner, QA | |
 | UI-8 | P3 | Mark a held tag of a project the family left apart from a deleted one; show a detached tag's label in the Explorer | owner, developer | |
-| CLIN-79 | P2 | Warn when an embryo's sex chromosomes look abnormal (X0, XXY, another anomaly): choose the source of X dosage and its cut-offs | owner, lab director | validation |
+| CLIN-79 | P2 | Confirm at the validation the sex check's warning of an embryo's gains and losses on X and Y (X0, XXY) | lab director | validation |
 | CLIN-80 | P2 | Settle the NIPT cohort rule before diagnostic use: show that it hides no pathogenic allele, a threshold that grows with the assay, and the recurrent alleles that do have a gnomAD frequency | lab director, QA, owner | validation |
 | CLIN-83 | P2 | Settle SpliceAI in the ACMG suggestions: BP4 from a score of 0.1 or less alone, beside BP7, and the pipeline's SpliceAI settings against those the cut-offs were calibrated on | owner, QA, lab director | validation |
 | CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
@@ -74,7 +74,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-83, CLIN-88, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-50, CLIN-68, CLIN-80, CLIN-85, CLIN-83, CLIN-88, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, CLIN-100, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
@@ -226,9 +226,9 @@ An analyst's conclusion is the same as CoGA's call or more cautious (REQ-PGT-017
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 
-- An embryo without a recorded sex (PED sex `0`) passes the sex check with the sex its data indicate (the owner's decision of 2026-11-18). The owner also wants a warning when its sex chromosomes look abnormal: monosomy X, XXY, or another anomaly.
-- The Sample QC reads an embryo's sex from the ngs-bits chrY/chrX read ratio (no chrX genotypes in an imputed callset). That ratio cannot tell X0 from XX or XXY from XY: it needs the X dosage against the autosomes.
-- Possible sources of X dosage: the per-contig coverage in the embryo's Qualimap `genome_results.txt` (not read yet), its ngs-bits chrX reads against Qualimap's mapped reads, or the copy-number segments on chrX and chrY (QDNAseq, WisecondorX). The structural-variant list already holds a QDNAseq chrX gain or loss read against the sex the embryo's chrY gives (REQ-DATA-017), and one of more than 10 Mb stands beside the embryo's results (REQ-PGT-015), but no warning is raised. The owner and the lab director choose one and its cut-offs. REQ-PGT-008 (no automatic aneuploidy detector) and TF-01 §3.3 then name this check.
+- The Sample QC reads an embryo's sex from the ngs-bits chrY/chrX read ratio, which cannot tell X0 from XX or XXY from XY. Its sex check therefore warns when CoGA called a gain or loss of more than 10 Mb on the embryo's chrX or chrY (REQ-QC-001, REQ-PGT-015), and says which. It has no cut-off of its own: the bounds are those of the segment calls (CLIN-95), and it gives no verdict on aneuploidy (REQ-PGT-008).
+- An embryo without QDNAseq or WisecondorX segments, a mosaic below the bounds and a change called in pieces of 10 Mb or less get no warning.
+- Done when: the laboratory director confirmed the warning on the embryos of the TF-10 study (§3.2): the sex-chromosome anomalies it missed, and the embryos with normal sex chromosomes it warned of.
 
 ### CLIN-95 · Mosaicism in an embryo: the review and the list
 

@@ -42,6 +42,7 @@ from .kept_computations import KeptComputations
 from .metadata_service import get_family_record
 from .access_control import CurrentUser
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, is_maternal_plasma, nipt_analysis_in_scope, resolve_nipt_trio
+from .pgt_copy_number import sex_chromosome_findings
 from .pgt_haplotype_blocks import normalize_sex
 from .pipeline_kinship import add_pipeline_kinship, stored_pipeline_kinship
 from .family_package_records import UNSPECIFIED_ANALYSIS
@@ -456,6 +457,11 @@ class _QcPlan:
     samples: list[str]
     profile: QcProfile
 
+    @property
+    def embryos(self) -> list[str]:
+        """The embryos whose sex is checked."""
+        return [s for s in self.samples if self.profile.run_sex and self.spec.roles.get(s) == "embryo"]
+
 
 def _qc_plan(context: FamilyMetadataContext, analyses: Sequence[str]) -> _QcPlan:
     spec = pedigree_spec(context)
@@ -501,14 +507,17 @@ class _ReportInputs:
     plasma marks and the ngs-bits sex their sequencing QC stored; its relationships and
     same-individual links; the analysis scope, which names the members and callsets read; the
     projects and assembly read), the analyses the QC is run for, the sign-out's scope (the
-    callsets the genotypes may be read from) and the NIPT checks. The site counts and the checks'
-    cut-offs are constants of this module and of ``sample_integrity_qc``."""
+    callsets the genotypes may be read from), the NIPT checks and the large gains and losses called
+    on the embryos' chrX and chrY (``pgt_copy_number.sex_chromosome_findings``; None when they could
+    not be read). The site counts and the checks' cut-offs are constants of this module and of
+    ``sample_integrity_qc``."""
 
     data_version: str | None
     context: FamilyMetadataContext
     analyses: tuple[str, ...]
     signout_scope: SignoutScope
     nipt: _NiptChecks
+    sex_chromosome_findings: dict[str, str] | None
 
 
 # The note of each read a report could not make: a fixed sentence, never the error's text.
@@ -516,8 +525,15 @@ NIPT_PARENT_SEX_UNREAD_NOTE = "The NIPT parents' sex could not be checked."
 GENOTYPES_UNREAD_NOTE = "Genotypes could not be loaded."
 CONTAMINATION_UNREAD_NOTE = "Contamination could not be estimated."
 NIPT_ANALYSIS_UNRUN_NOTE = "NIPT cfDNA analysis could not run."
+SEX_CHROMOSOME_CALLS_UNREAD_NOTE = "The gains and losses called on the embryos' chrX and chrY could not be read."
 READ_FAILURE_NOTES = frozenset(
-    {NIPT_PARENT_SEX_UNREAD_NOTE, GENOTYPES_UNREAD_NOTE, CONTAMINATION_UNREAD_NOTE, NIPT_ANALYSIS_UNRUN_NOTE}
+    {
+        NIPT_PARENT_SEX_UNREAD_NOTE,
+        GENOTYPES_UNREAD_NOTE,
+        CONTAMINATION_UNREAD_NOTE,
+        NIPT_ANALYSIS_UNRUN_NOTE,
+        SEX_CHROMOSOME_CALLS_UNREAD_NOTE,
+    }
 )
 
 
@@ -562,6 +578,8 @@ async def _computed_report(inputs: _ReportInputs) -> SampleIntegrityReport:
     # failed query's text quotes its SQL and parameters. The warning logged beside it names
     # the error.
     notes = list(inputs.nipt.notes)
+    if inputs.sex_chromosome_findings is None:
+        notes.append(SEX_CHROMOSOME_CALLS_UNREAD_NOTE)
     read_failed = False
     try:
         parent_sex_checks = await _nipt_parent_sex_checks(context, inputs.nipt.parents, inputs.signout_scope)
@@ -632,6 +650,7 @@ async def _computed_report(inputs: _ReportInputs) -> SampleIntegrityReport:
         # A sample without chrX genotypes (an imputed PGT callset holds the autosomes alone)
         # is sexed from the sex the pipeline's ngs-bits read off its reads.
         read_sex=_read_sex_calls(context, sex_call_analyses(inputs.analyses)),
+        sex_chromosome_findings=inputs.sex_chromosome_findings,
     )
     # Read after the verdict: a value no check judges never changes it, nor does a read that fails.
     if genotype_source:
@@ -690,8 +709,9 @@ async def get_family_sample_integrity_qc(
     # The analyses the QC is run for, by key: the one named, else the family's.
     analyses = tuple(sorted(family_analyses(metadata)) if analysis is None else [analysis])
 
+    plan = _qc_plan(context, analyses)
     nipt = _NiptChecks()
-    if _qc_plan(context, analyses).profile.run_paternity:
+    if plan.profile.run_paternity:
         # The pregnancy whose monogenic NIPT is checked: named, or the family's only one.
         nipt_analysis = nipt_analysis_in_scope(metadata, MONOGENIC_NIPT_ANALYSIS_TYPE, analysis)
         try:
@@ -726,6 +746,7 @@ async def get_family_sample_integrity_qc(
         analyses=analyses,
         signout_scope=signout_scope,
         nipt=nipt,
+        sex_chromosome_findings=await sex_chromosome_findings(session, context, plan.embryos),
     )
     key = _ReportKey(
         family_uuid=context.family_uuid,
