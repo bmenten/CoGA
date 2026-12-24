@@ -59,8 +59,8 @@ for a family that holds several, 422 otherwise), and its audit event names it to
 (`analyses`), each merged with what CoGA itself loaded: the reference assembly, the gene-loci source
 (`gene_loci`: GENCODE, or the UCSC table used when GENCODE could not be fetched), CoGA's current
 ClinVar release (`clinvar_coga`), the Monarch release, the HPO release with the SHA-256 of the
-ontology file its terms came from, and the current list of genes known for incomplete penetrance
-(`gene_penetrance`)
+ontology file its terms came from, the release of HGNC's gene names (`gene_names`), and the current
+list of genes known for incomplete penetrance (`gene_penetrance`)
 ([how each is read](annotation-provenance.md#the-reference-modules)). The pages show each
 analysis's list; a sign-out of an analysis freezes that analysis's.
 
@@ -615,7 +615,8 @@ the analysis searched with.
   version, source and gene count; the ClinVar release (small variants); the CNV knowledgebase of
   a search that keeps the known syndromes or asks for a second hit by an SV, or that CoGA held none
   for the assembly; the HPO terms, HPO release and Monarch release of a ranking; the members without
-  calls; the labels of the review tags. A recurrence filter and the SV second hit count the other
+  calls; the labels of the review tags; each gene name as typed, with the genes it was read as
+  (REQ-DATA-020). A recurrence filter and the SV second hit count the other
   families CoGA held at that moment, which has no version: the time of the mark says which.
 - **While nobody writes.** A mark is refused (409) while an import, an upload or a deletion of the
   family's variants runs, after one that stopped before it had written the variants the search reads
@@ -950,7 +951,7 @@ outcome*, below).
 the analysis (*Marked searches*, below), the first marked first: each with its name and page, its
 filters and order, what it read (the assembly, the gene panel at its version, the ClinVar release, the
 CNV knowledgebase, the phenotype of a ranking, the members without calls, the labels of the review
-tags), what it returned, who marked it and when, and whether the family's variants or its pedigree
+tags, the genes each typed name was read as), what it returned, who marked it and when, and whether the family's variants or its pedigree
 changed between then and the sign-out. Nothing is searched again at a sign-out: the counts are those
 of the marking. No marked search is an empty list, which the signed version says. The sign-out check
 compares the marks, so a search marked or removed after the sign-out reads as a change. It leaves out
@@ -1632,7 +1633,7 @@ report*, *The NIPT report*, below).
 | The family's Postgres rows: the family row, its members, samples, relationships and projects, its HPO terms and indications, its manifest, its analyses' panels, request numbers, pregnancies and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail and its pedigree's structure versions | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
 | The family's interval rows (coverage, segments, APCAD, haplotype blocks) | `INTERVAL/family_data_version`, moved by every write | `get_family_interval_data_version` |
 | The family's small variants and SVs | their data versions; a read while a write of the family's variants runs gives a value of its own, so nothing built meanwhile is kept | `get_family_small_variant_data_version`, `get_family_structural_variant_data_version` |
-| The reference data: the assembly and its chromosomes (cytobands), the gene reference (`genes`, `gene_info`), the loaded releases of every reference dataset (ClinVar's current release included), the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds | the reference revision: statement-level triggers on each of these tables, a TRUNCATE included, add a row per transaction to `reference_changes` | `reference_revision`; [database.md](database.md) |
+| The reference data: the assembly and its chromosomes (cytobands), the gene reference (`genes`, `gene_info`, `gene_names`), the loaded releases of every reference dataset (ClinVar's current release included), the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds | the reference revision: statement-level triggers on each of these tables, a TRUNCATE included, add a row per transaction to `reference_changes` | `reference_revision`; [database.md](database.md) |
 | The Paraphase medical-regions catalogue | its identity (regions and digest), which the record freezes: a worker reads the file once and holds it | `paraphase_catalogue_identity` |
 | A monogenic NIPT record's recurrence counts over the other families' plasmas: their calls | the assembly's settled small-variant version: another family's write counts once it ends | `get_assembly_small_variant_settled_version` |
 | The same counts: the other families' cfDNA samples, the fathers of their families, the families that own them and whether those count (`samples`, `family_members`, `families.purpose`) | the revision of every family's samples, members and purpose: triggers add a row per transaction that changed one to `cohort_membership_changes`, never removed | `cohort_membership_revision` |
@@ -2256,8 +2257,9 @@ disease since:
 - **The genes.** CoGA's Mendeliome holds every gene Monarch links to a Mendelian disease, and
   `gene_panel_versions` keeps each of its versions. The current one is compared with the one that
   was current at the sign-out, whatever panel the analysis was signed with; an analysis signed
-  before the first version is compared with that one. A gene the earlier version held by its
-  Ensembl gene ID or by its symbol is not new, so a renamed gene is not one.
+  before the first version is compared with that one. A gene the earlier version held
+  under any of its names is not new, so a renamed gene is not one
+  ([data-import.md](data-import.md#gene-names)).
 - **The analyses.** Rare-disease analyses with an affected member. A NIPT and a PGT analysis answer
   another question.
 - **The search.** The family search itself, on those genes, at the cut-offs of the small-variant
@@ -2628,8 +2630,8 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   read: the pinned one, ClinGen's recurrent CNV file, by release and SHA-256; the rest (the ClinGen
   dosage curation, ClinVar, the cytobands, Orphanet and a DECIPHER map, as they were that day) by
   file name and SHA-256.
-- The manifest's platform layer covers the assembly, the gene loci, ClinVar (CoGA), Monarch and
-  HPO. The releases of the gene reference, PanelApp and the clinical CNVs are frozen beside it
+- The manifest's platform layer covers the assembly, the gene loci and gene names, ClinVar (CoGA),
+  Monarch and HPO. The releases of the gene reference, PanelApp and the clinical CNVs are frozen beside it
   (`reference_data`, `gene_panels`), not in it, so `GET …/annotation-manifest` and the live
   report's footer do not show them; `reference_data` names CoGA's ClinVar release too.
 - A panel version is recorded the first time a search of an analysis applies it, not at each search;

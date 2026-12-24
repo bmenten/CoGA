@@ -10,6 +10,10 @@ indication, whichever of them set it.
 A region of interest is named (its ``label``) by its gene, and a region written as one by the
 genes it lies in (:func:`region_name`), so the family page shows the gene beside the
 coordinates; a region in no gene keeps its name as written.
+
+A gene is named by its present symbol or an identifier. A former or other name sets no region, not
+even one that a single gene has: the calls of an embryo rest on the region, so the name is refused
+and the present symbol named (:func:`why_no_region`), for a person to enter.
 """
 
 from __future__ import annotations
@@ -22,12 +26,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .data_scope import normalize_chromosome
 from .gene_lookup_sql import gene_name_match_sql
+from .gene_names import NAMES_NOT_LOADED, read_gene_names, refused_name
 from .sv_gene_location import Locus, fetch_locus_genes
 
 # A region is named by at most this many of the genes it lies in, then by how many more.
 ROI_NAMED_GENES = 3
 
-_ROI_NAME_MATCH = gene_name_match_sql(alias="genes", names="ARRAY[lower(:query)]")
+_ROI_NAME_MATCH = gene_name_match_sql(alias="genes", names="CAST(:names AS text[])")
 
 _ROI_GENE_SQL = text(
     f"""
@@ -35,10 +40,20 @@ _ROI_GENE_SQL = text(
     FROM genes
     WHERE assembly_id = CAST(:assembly_id AS uuid)
       AND {_ROI_NAME_MATCH}
+      -- An older reference can hold the symbol for the gene that had it then: HGNC gives that row's
+      -- Ensembl gene ID to another gene, and its region would be the wrong one.
+      AND NOT EXISTS (
+          SELECT 1 FROM gene_names other
+          WHERE other.ensembl_gene_id = genes.extra ->> 'ensembl_gene_id'
+            AND other.ensembl_gene_id IS DISTINCT FROM :ensembl_gene_id
+            AND other.hgnc_id <> :hgnc_id
+      )
     -- Resolve to the effective chromosome (1-22, X, Y, M/MT) before any
-    -- ALT/scaffold contig (e.g. "1_KI270766v1_alt", "Un_GL000195v1").
+    -- ALT/scaffold contig (e.g. "1_KI270766v1_alt", "Un_GL000195v1"), then to the gene with
+    -- HGNC's Ensembl gene ID before one that has the symbol alone.
     ORDER BY
       (CASE WHEN chr ~* '^(chr)?([0-9]{{1,2}}|X|Y|M|MT)$' THEN 0 ELSE 1 END),
+      (CASE WHEN (extra ->> 'ensembl_gene_id') = :ensembl_gene_id THEN 0 ELSE 1 END),
       ("end" - start) DESC,
       hgnc_symbol
     LIMIT 1
@@ -48,20 +63,36 @@ _ROI_GENE_SQL = text(
 
 async def roi_gene_region(session: AsyncSession, *, assembly_id: str, query: str) -> dict[str, Any] | None:
     """The region of interest ``query`` names as a gene of the assembly ``assembly_id``, as the
-    family's ROI record holds it (``source`` ``gene``); None when no gene matches.
+    family's ROI record holds it (``source`` ``gene``); None when no gene matches, and for a name
+    that is not a gene's present symbol (``refused_name``).
 
     The gene is matched, in any capitals, by its HGNC symbol, its gene ID, its Ensembl
-    transcript or gene ID, or one of its RefSeq accessions with or without the version. A gene
-    on its chromosome (1-22, X, Y, M/MT) is taken before a copy on an ALT or scaffold contig,
-    then the longest. ``query`` is matched and recorded as given: the caller strips it."""
+    transcript or gene ID, or one of its RefSeq accessions with or without the version. A present
+    symbol matches the Ensembl gene ID HGNC gives it too, so a gene reference older than the symbol
+    has the gene, and never a row HGNC knows as another gene, which had the symbol then. A gene on its chromosome (1-22, X, Y, M/MT) is taken before a copy on an ALT or
+    scaffold contig, then the longest. ``query`` is matched and recorded as given: the caller
+    strips it."""
+    [name] = await read_gene_names(session, [query])
+    if refused_name(name):
+        return None
+    gene = name.only_gene
+    names = [query, *([gene.ensembl_gene_id] if gene and gene.ensembl_gene_id else [])]
     gene_row = (
-        await session.execute(_ROI_GENE_SQL, {"assembly_id": assembly_id, "query": query})
+        await session.execute(
+            _ROI_GENE_SQL,
+            {
+                "assembly_id": assembly_id,
+                "names": [value.lower() for value in names],
+                "ensembl_gene_id": gene.ensembl_gene_id if gene else None,
+                "hgnc_id": gene.hgnc_id if gene else None,
+            },
+        )
     ).mappings().first()
     if gene_row is None:
         return None
     return {
         "query": query,
-        "label": gene_row.get("hgnc_symbol") or gene_row.get("gene_id") or query,
+        "label": gene.symbol if gene else gene_row.get("hgnc_symbol") or gene_row.get("gene_id") or query,
         "source": "gene",
         "assembly_id": assembly_id,
         "chr": normalize_chromosome(str(gene_row["chr"])),
@@ -111,6 +142,19 @@ async def resolve_roi(session: AsyncSession, *, assembly_id: str | None, query: 
         "start": start,
         "end": end,
     }
+
+
+async def why_no_region(session: AsyncSession, query: str) -> str:
+    """Why ``query`` set no region (:func:`resolve_roi`), for the message that says so: the present
+    symbol to enter for a former or other name of a gene, else that nothing has the name."""
+    [name] = await read_gene_names(session, [query])
+    if refusal := refused_name(name):
+        return refusal
+    unchecked = f" {NAMES_NOT_LOADED}" if name.state == "not_loaded" else ""
+    return (
+        "no gene of the assembly has that name, and it is not a region such as "
+        f"chr7:117480025-117668665.{unchecked}"
+    )
 
 
 def region_name(query: str, genes: Sequence[str]) -> str:

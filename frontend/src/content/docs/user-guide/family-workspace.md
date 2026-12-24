@@ -65,7 +65,8 @@ haplotypes are read from, which **Sample QC** reads. The page you are on is mark
 ### Region of interest (ROI)
 
 The ROI is the gene or locus the case is about; PGT uses it for the embryo calls. An administrator sets
-it (**Save**, **Clear**). Anyone can click it to open the chromosome view with 1 Mb on each side. In a PGT
+it (**Save**, **Clear**) by the gene's present symbol, its Ensembl gene ID or a region. CoGA refuses a former
+name or an alias and says which symbol to enter. Anyone can click it to open the chromosome view with 1 Mb on each side. In a PGT
 family, **Review ROI markers →** opens the marker review.
 
 ### Family members

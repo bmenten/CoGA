@@ -114,7 +114,7 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
 
     monkeypatch.setattr(couple_screen, "_couple_panel", panel)
     answers("panel_version_genes", lambda _session, _versions: {("panel", 2): held.panel})
-    answers("gene_reference_names", lambda *_args: held.reference)
+    answers("couple_gene_names", lambda *_args: held.reference)
     answers("_fetch_panel_constraints", lambda *_args, **_named: PanelFilterConstraints(genes=tuple(held.panel)))
     answers("small_variant_findings", small_variants)
     answers("structural_variant_findings", structural)
@@ -134,11 +134,12 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
     answers("samples_with_structural_calls", lambda *_a, **_n: set(held.with_svs))
     answers(
         "_read_coverage",
-        lambda _session, _context, _scope, _genes: _Coverage(
+        lambda _session, _context, _scope, genes: _Coverage(
+            genes=genes,
             limits=GeneCoverageLimits(20.0, 10.0, None, None),
             samples=[
-                SampleGeneDepths(sample, "d.bed", 100, datetime(2026, 1, 1, tzinfo=UTC), genes)
-                for sample, genes in held.depth.items()
+                SampleGeneDepths(sample, "d.bed", 100, datetime(2026, 1, 1, tzinfo=UTC), depths)
+                for sample, depths in held.depth.items()
             ],
             without_depth=[],
         ),

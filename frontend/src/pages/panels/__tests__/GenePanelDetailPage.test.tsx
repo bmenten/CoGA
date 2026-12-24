@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GenePanelDetailPage from '../GenePanelDetailPage';
 import api from '../../../lib/api';
 import { asksBeforeUnload } from '../../../test/leavingPage';
+import type { GeneSymbolCheckOut } from '../../../lib/apiSchema.generated';
 import { hasSuperuserRights } from '../../../lib/auth';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 
@@ -57,6 +58,17 @@ const versionsPayload = {
     },
   ],
 };
+
+/** The answer of the panel's gene check: every name found and none replaced, but for `answer`. */
+const checked = (answer: Partial<GeneSymbolCheckOut>): GeneSymbolCheckOut => ({
+  found: [],
+  missing: [],
+  symbols: {},
+  saved_as: {},
+  to_choose: [],
+  name_notes: [],
+  ...answer,
+});
 
 const renderPage = () =>
   render(
@@ -177,11 +189,70 @@ describe('GenePanelDetailPage', () => {
       vi.mocked(api.post).mockImplementation((_url: string, body?: unknown) => {
         const genes = (body as { genes: string[] }).genes;
         const missing = genes.filter((gene) => gene.toUpperCase().startsWith('NOTAGENE'));
-        return Promise.resolve({ data: { found: genes.filter((gene) => !missing.includes(gene)), missing } });
+        return Promise.resolve({
+          data: checked({ found: genes.filter((gene) => !missing.includes(gene)), missing }),
+        });
       });
     });
 
     const changes = () => screen.getByRole('region', { name: 'Changes for version 3' });
+
+    it('says which gene a former name is saved as, and counts a gene the panel holds once', async () => {
+      const note = 'BRCC1 is a former name of BRCA1: the panel keeps BRCA1.';
+      vi.mocked(api.post).mockResolvedValue({
+        data: checked({
+          found: ['BRCA1'],
+          missing: ['GENEX'],
+          saved_as: { BRCC1: 'BRCA1', OLDX: 'GENEX' },
+          name_notes: [{ text: note, warning: false }],
+        }),
+      });
+      renderPage();
+
+      await userEvent.type(await screen.findByLabelText('Genes to add'), 'BRCC1 OLDX');
+      await userEvent.click(screen.getByRole('button', { name: 'Add to changes' }));
+
+      expect(await within(changes()).findByText(note)).toBeInTheDocument();
+      // A former name of a gene no loaded assembly has is flagged as that gene.
+      expect(within(changes()).getByText(/OLDX matches no gene in a loaded assembly/)).toBeInTheDocument();
+      await userEvent.click(within(changes()).getByRole('button', { name: 'Leave it out' }));
+      expect(await within(changes()).findByText(/Confirming saves version 3 with 2 genes/)).toBeInTheDocument();
+
+      // Saved as typed: the server keeps the present symbol and records the name.
+      await userEvent.click(within(changes()).getByRole('button', { name: 'Confirm and save version 3' }));
+      await waitFor(() =>
+        expect(api.put).toHaveBeenCalledWith('/panels/1', { genes: ['BRCA1', 'BRCA2', 'BRCC1'], expected_version: 2 }),
+      );
+    });
+
+    it('asks which gene is meant by a name several genes have, before it can be saved', async () => {
+      vi.mocked(api.post).mockImplementation((_url: string, body?: unknown) => {
+        const { genes } = body as { genes: string[] };
+        const meaning = 'MLL2 is a former name of KMT2D and another name of KMT2B';
+        return Promise.resolve({
+          data: genes.includes('MLL2')
+            ? checked({ to_choose: [{ name: 'MLL2', meaning, symbols: ['KMT2D', 'KMT2B'] }] })
+            : checked({ found: genes }),
+        });
+      });
+      renderPage();
+
+      await userEvent.type(await screen.findByLabelText('Genes to add'), 'MLL2');
+      await userEvent.click(screen.getByRole('button', { name: 'Add to changes' }));
+
+      const choice = await within(changes()).findByRole('note', { name: 'Genes named MLL2' });
+      expect(choice).toHaveTextContent('MLL2 is a former name of KMT2D and another name of KMT2B. Choose the gene meant:');
+      const save = within(changes()).getByRole('button', { name: 'Confirm and save version 3' });
+      expect(save).toBeDisabled();
+
+      await userEvent.click(within(choice).getByRole('button', { name: 'KMT2B' }));
+      await waitFor(() => expect(save).toBeEnabled());
+      expect(screen.queryByRole('note', { name: 'Genes named MLL2' })).not.toBeInTheDocument();
+      await userEvent.click(save);
+      await waitFor(() =>
+        expect(api.put).toHaveBeenCalledWith('/panels/1', { genes: ['BRCA1', 'BRCA2', 'KMT2B'], expected_version: 2 }),
+      );
+    });
 
     it('lists a gene removed with its bin, and removes it only when the list is confirmed', async () => {
       renderPage();
@@ -249,11 +320,10 @@ describe('GenePanelDetailPage', () => {
 
     it('adds a gene by its Ensembl gene ID, shown after its symbol, in place of the symbol the panel holds', async () => {
       vi.mocked(api.post).mockResolvedValue({
-        data: {
+        data: checked({
           found: ['ENSG00000012048', 'ENSG00000141510'],
-          missing: [],
           symbols: { ENSG00000012048: 'BRCA1', ENSG00000141510: 'TP53' },
-        },
+        }),
       });
       renderPage();
 

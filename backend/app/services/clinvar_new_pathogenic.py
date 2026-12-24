@@ -52,6 +52,7 @@ from .clinvar_release_store import ClinvarStoredAllele, clinvar_allele_where_con
 from .clinvar_review_status import clinvar_stars
 from .gene_inheritance_fit import recessive_only
 from .gene_metadata_service import list_gene_disease_links
+from .gene_names import matching_names
 from .genotypes import genotype_alleles
 from .panel_use_audit import panel_version_genes
 from .signed_analyses import (
@@ -214,17 +215,20 @@ def _hits(
 async def _panel_genes(
     session: AsyncSession, signed: Sequence[SignedAnalysis]
 ) -> dict[tuple[str, str | None], frozenset[str] | None]:
-    """Per signed analysis, the genes (upper-case symbols) of the panel versions it froze; None,
-    every gene, for one signed without a panel, or one of whose panel versions CoGA no longer
-    holds or could not record."""
+    """Per signed analysis, the genes of the panel versions it froze, each by every name an
+    annotation may give it, in capitals (``matching_names``); None, every gene, for one signed
+    without a panel, or one of whose panel versions CoGA no longer holds or could not record."""
     applied = {
         item.key: [] if isinstance(item.gene_panels, Unavailable) else item.gene_panels.applied for item in signed
     }
     versions = await panel_version_genes(
         session, {(panel.panel_id, panel.version) for panels in applied.values() for panel in panels}
     )
+    names = await matching_names(session, {symbol for genes in versions.values() for symbol in genes.values()})
     genes = {
-        version: frozenset(name.upper() for gene in symbols.items() for name in gene)
+        version: frozenset(
+            name.upper() for gene, symbol in symbols.items() for name in (gene, *names[symbol.upper()])
+        )
         for version, symbols in versions.items()
     }
     held = {
@@ -316,8 +320,14 @@ async def _recessive_carriers(session: AsyncSession, project: str, listed: Seque
     genes: dict[str, set[str]] = {}
     for assembly, by_family in reviewed.items():
         genes.update(await _reviewed_genes(assembly, project, by_family))
+    # ClinVar and the annotation may each give a gene's present symbol or an earlier one.
+    names = await matching_names(session, {gene for hit in single.values() for gene in hit.genes})
     return {
-        index for index, hit in single.items() if genes.get(hit.signed.family_uuid, set()).isdisjoint(hit.genes)
+        index
+        for index, hit in single.items()
+        if {gene.upper() for gene in genes.get(hit.signed.family_uuid, ())}.isdisjoint(
+            name.upper() for gene in hit.genes for name in names[gene.upper()]
+        )
     }
 
 

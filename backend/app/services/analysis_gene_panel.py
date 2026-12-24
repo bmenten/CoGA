@@ -15,6 +15,7 @@ RESTRICT; ``panel_metadata_service.delete_panel_data`` refuses it with 409).
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -26,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import canonical_uuid
 from .access_control import CurrentUser
 from .clinical_audit_service import audit_actor, lock_clinical_audit_chain, record_clinical_event
+from .gene_names import matching_names
 from .hash_chain import canonical_hash
 from .panel_use_audit import PANEL_SQL, describe_panel, panel_identity
 
@@ -107,6 +109,16 @@ async def panel_gene_symbols(session: AsyncSession, panel_id: str) -> tuple[str,
     no such panel."""
     panel = await _panel(session, panel_id)
     return None if panel is None else panel[2]
+
+
+async def captured_panel_genes(session: AsyncSession, symbols: Iterable[str], captured: Collection[str]) -> list[str]:
+    """A panel's genes (``symbols``) by the names the capture targets give them (``captured``, in
+    capitals), which may be older than the panel's: a gene without a target by the panel's own."""
+    return [
+        name
+        for names in (await matching_names(session, symbols)).values()
+        for name in [held for held in names if held.upper() in captured] or names[:1]
+    ]
 
 
 async def load_analysis_gene_panel(

@@ -101,7 +101,7 @@ As on the small-variant page, a gene panel of any size keeps an SV whose annotat
 genes or that overlaps one of its regions. So the Mendeliome also keeps an SV in one of its genes whose
 annotation names that gene otherwise, and a small panel an SV annotated with one of its genes that does
 not overlap it, such as a gene a few kilobases away. With both a gene panel and a **Gene symbol**
-filled in, an SV must meet both.
+filled in, an SV must meet both. An older name of a gene is read as that gene ([Gene names](#gene-names)).
 
 **Gene location** says where an SV lies against the genes: *Exonic* with the number of exons it
 overlaps, *Intronic* when it lies in a gene without reaching an exon, or *Intergenic* when it lies

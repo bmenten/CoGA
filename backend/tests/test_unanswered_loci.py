@@ -319,14 +319,15 @@ def test_a_gene_read_by_another_method_says_which_members_have_an_answer_there()
         gene_coverage._other_methods(
             session,  # type: ignore[arg-type]
             _family(),
-            ["FMR1", "gba1", "BRCA1"],
+            # The panel's symbol, which may be an earlier one, with the names it is read under.
+            {"FMR1": ["FMR1"], "GBA": ["GBA", "GBA1"], "BRCA1": ["BRCA1"]},
             ["PROBAND", "MOTHER", "FATHER1"],
         )
     )
     [fmr1] = methods["FMR1"]
     assert (fmr1.method, fmr1.read_in, fmr1.no_result_in) == ("repeats", ["PROBAND"], ["MOTHER", "FATHER1"])
     # The family has no Paraphase result: the catalogue alone reads as nobody's answer.
-    [gba] = methods["GBA1"]
+    [gba] = methods["GBA"]
     assert (gba.method, gba.read_in, gba.no_result_in) == ("paraphase", [], ["PROBAND", "MOTHER", "FATHER1"])
     assert "BRCA1" not in methods
 

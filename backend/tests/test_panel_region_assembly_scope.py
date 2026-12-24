@@ -28,10 +28,16 @@ from backend.app.services.panel_catalog import _PanelMember
 from backend.app.services.panel_gene_regions import _resolve_gene_regions, _resolved_gene_count
 from backend.app.services.panel_metadata_service import _replace_panel_members
 from backend.app.services.panelapp_service import PanelAppImportContent
+from backend.tests._gene_name_fakes import serve_gene_names
 
 GRCH38 = "11111111-1111-1111-1111-111111111111"
 T2T = "22222222-2222-2222-2222-222222222222"
 PANEL = "33333333-3333-3333-3333-333333333333"
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch)
 
 
 class _Result:

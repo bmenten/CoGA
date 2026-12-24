@@ -59,7 +59,7 @@ from backend.tests._signed_record_fixture import (
     reported_variant,
 )
 from backend.tests._clinvar_release_fakes import READ
-from backend.tests._gene_name_fakes import serve_gene_names
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._nipt_service_fakes import (
     patch_nipt_attr,
     as_loaded,
@@ -1117,6 +1117,17 @@ async def test_the_record_freezes_the_diagnostic_panel_and_its_targets_coverage(
     assert coverage["below_fetal_read_depth"] == 1
     # Its panel set, the NIPT gates nothing.
     assert _concerns(section) == []
+
+
+@pytest.mark.asyncio
+async def test_a_panel_gene_the_capture_targets_name_by_a_former_symbol_has_a_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _wire(monkeypatch, gate_bounds=QA_GATE_BOUND)
+    # HGNC renamed GENEA to GENEQ, the panel's symbol: the targets are GENEA's.
+    serve_gene_names(monkeypatch, {"GENEQ": [named("GENEQ", former=["GENEA"])]})
+    coverage = (await _section([]))["panel_target_coverage"]
+    assert (coverage["panel_genes"], coverage["genes_without_target"]) == (4, [])
 
 
 @pytest.mark.asyncio

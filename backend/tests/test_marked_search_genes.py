@@ -20,7 +20,7 @@ from backend.tests._signed_record_fixture import SNAPSHOT_BODY
 _MARK = SNAPSHOT_BODY["marked_searches"]["searches"][0]
 _PANEL = "00000000-0000-0000-0000-000000000001"
 # The panel's versions CoGA holds, as panel_version_genes reads them.
-_HELD = {(_PANEL, 1): {"SYNA": "SYNA"}, (_PANEL, 2): {"ENSG00000000002": "SYNB"}}
+_HELD = {(_PANEL, 1): {"SYNA": "SYNA"}, (_PANEL, 2): {"ENSG00000000002": "SYNB"}, (_PANEL, 4): {"NEWA": "NEWA"}}
 # A variant of three bases in SYNA on chromosome 1.
 _IN_SYNA: tuple[str, int, int, set[str]] = ("1", 1000, 1002, {"SYNA", "ENSG00000000001"})
 # What a typed name was read as when its search was marked, by the name; any other name is the annotation's own.
@@ -72,7 +72,6 @@ def queries(monkeypatch: pytest.MonkeyPatch) -> list[set[tuple[str, int]]]:
             "SYNA": [named("NEWA", "former", former=["SYNA"], ensembl_gene_id="ENSG00000000001")],
             "SYNB": [named("SYNB")],
         },
-        rule,
     )
     return asked
 
@@ -89,6 +88,7 @@ def _read(*marks: SnapshotMarkedSearch) -> rule.MarkedGenes:
         pytest.param(_marked(), True, id="no filter: the whole genome"),
         pytest.param(_marked(1), True, id="a gene of the panel's version"),
         pytest.param(_marked(2), False, id="not a gene of the panel's other version"),
+        pytest.param(_marked(4), True, id="a gene the panel holds by its present name, the annotation by a former one"),
         pytest.param(_marked(gene="SYNB, syna"), True, id="a gene of the list, in any capitals"),
         pytest.param(_marked(gene="ENSG00000000001"), True, id="a gene listed by its Ensembl ID"),
         pytest.param(_marked(gene="SYNB"), False, id="not a gene of the list"),

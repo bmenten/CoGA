@@ -36,6 +36,7 @@ from backend.app.services.gene_external_links import (
 from backend.app.services.panel_gene_regions import _resolve_gene_regions
 from backend.app.services.reference_source_service import _parse_assembly_name
 from backend.app.services.repeat_expansion_pg import _strchive_coordinates_of
+from backend.tests._gene_name_fakes import serve_gene_names
 
 # Each name grc_build reads, with the build it denotes.
 GRC_NAMES = [
@@ -343,7 +344,10 @@ def test_the_gene_reference_lists_grch38_t2t_grch37_then_the_rest(in_table: list
 
 
 @pytest.mark.parametrize(("in_table", "listed"), ORDER_CASES)
-def test_a_panel_lists_regions_grch38_t2t_grch37_then_the_rest(in_table: list[str], listed: list[str]) -> None:
+def test_a_panel_lists_regions_grch38_t2t_grch37_then_the_rest(
+    monkeypatch: pytest.MonkeyPatch, in_table: list[str], listed: list[str]
+) -> None:
+    serve_gene_names(monkeypatch)
     session = _GeneRegionsSession(in_table)
 
     resolution = asyncio.run(_resolve_gene_regions(session, ["BRCA1"]))  # type: ignore[arg-type]

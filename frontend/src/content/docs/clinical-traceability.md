@@ -133,7 +133,8 @@ A marked search holds:
 
 - its filters and order, in the words of the page's filter chips;
 - what it read that can change later: the gene panel with its version, the ClinVar release, the CNV
-  knowledgebase, the HPO terms and releases of a ranked list, and the members without calls;
+  knowledgebase, the HPO terms and releases of a ranked list, the members without calls, and the gene
+  each typed name was read as;
 - how many variants it returned, counted by CoGA when you marked it. The count is never made again.
   A search that leaves out variants seen in other families counted the families CoGA held then;
 - who marked it and when.

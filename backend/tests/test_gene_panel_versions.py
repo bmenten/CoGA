@@ -23,6 +23,12 @@ from backend.app.services import (
 from backend.app.services import variant_ranking_cache as vrc
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.app.services.panelapp_service import PanelAppImportContent
+from backend.tests._gene_name_fakes import serve_gene_names
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch)
 
 
 def _admin():
@@ -518,8 +524,8 @@ def test_the_gene_check_names_what_a_panel_would_get_no_coordinates_for() -> Non
 
     out = asyncio.run(panel_gene_regions.check_gene_symbols(db, [" ttn", "NOTAGENE1", "BRCA1", "TTN ", "", "ttn"]))
 
-    # Each name once, trimmed, in the order given; a gene is known in any letter case.
-    assert out.found == ["ttn", "BRCA1", "TTN"]
+    # Each name once in any letter case, trimmed, in the order given.
+    assert out.found == ["ttn", "BRCA1"]
     assert out.missing == ["NOTAGENE1"]
     assert db.writes() == []
 

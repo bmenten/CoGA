@@ -175,6 +175,7 @@ terms, no ClinVar release) is absent from the record; a lookup that failed is re
 | --- | --- |
 | `assembly` | the family's assembly, with its release date |
 | `gene_loci` | the source of the latest gene import for the assembly (GENCODE, or the UCSC table used when GENCODE could not be fetched), with its date |
+| `gene_names` | the release of HGNC's complete set the gene names are of, with the file's SHA-256 (`gene_names.loaded_gene_names`): what a typed name, a panel's gene and a region of interest were read by |
 | `clinvar_coga` | the assembly's current ClinVar release (`clinvar_releases.current_clinvar_release`): its date, with the file, its SHA-256 and its URL (`2026-11-22 (clinvar_20261122.vcf.gz, SHA-256 3f1c…); https://ftp.ncbi.nlm.nih.gov/…`). Looked up by the assembly's name: when the assembly cannot be read, it is `unavailable` too |
 | `monarch` | the loaded Monarch release |
 | `hpo` | the release of the latest HPO ontology import, with its release date and the SHA-256 of the ontology file (`2026-02-16; SHA-256 8d6c…`) |

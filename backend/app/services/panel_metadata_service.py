@@ -28,7 +28,8 @@ from .panel_catalog import (
     _PanelMember,
     get_panel_or_404,
 )
-from .panel_gene_regions import _resolve_gene_regions, _resolved_gene_count
+from .gene_names import refused_name
+from .panel_gene_regions import _GeneResolution, _resolve_gene_regions, _resolved_gene_count
 
 
 def _ensure_admin(user: CurrentUser) -> None:
@@ -218,6 +219,15 @@ async def _snapshot_panel_version(
     )
 
 
+async def _resolve_edited_genes(session: AsyncSession, genes: Sequence[str]) -> _GeneResolution:
+    """The genes a superuser saves in a panel. A name several genes have is refused (400) with those
+    genes: the panel is frozen in signed records, so a person picks the gene."""
+    resolution = (await _resolve_gene_regions(session, genes)).folded()
+    if resolution.shared:
+        raise HTTPException(status_code=400, detail=" ".join(filter(None, map(refused_name, resolution.shared))))
+    return resolution
+
+
 async def create_panel_data(
     session: AsyncSession,
     panel: GenePanelCreate,
@@ -226,7 +236,7 @@ async def create_panel_data(
     _ensure_admin(user)
     await _ensure_panel_name_available(session, panel.name)
 
-    resolution = (await _resolve_gene_regions(session, panel.genes)).folded()
+    resolution = await _resolve_edited_genes(session, panel.genes)
     members = resolution.members()
     regions = resolution.regions
     missing_genes = resolution.missing
@@ -274,7 +284,7 @@ async def create_panel_data(
         external_version=None,
         members=members,
         regions=regions,
-        source_metadata={},
+        source_metadata=resolution.name_metadata(),
         user=user,
     )
 
@@ -287,6 +297,7 @@ async def create_panel_data(
     message = f"Panel created with {_resolved_gene_count(regions)} of {len(members)} genes"
     if missing_genes:
         message += f"; missing genes: {', '.join(missing_genes)}"
+    message += resolution.said_of_names()
     return GenePanelCreateResponse(
         panel=panel_out,
         message=message,
@@ -342,7 +353,7 @@ async def update_panel_data(
             ),
         )
 
-    resolution = (await _resolve_gene_regions(session, payload.genes)).folded()
+    resolution = await _resolve_edited_genes(session, payload.genes)
     members = resolution.members()
     regions = resolution.regions
     missing_genes = resolution.missing
@@ -385,7 +396,7 @@ async def update_panel_data(
         external_version=None,
         members=members,
         regions=regions,
-        source_metadata={},
+        source_metadata=resolution.name_metadata(),
         user=user,
     )
     await session.commit()
@@ -396,6 +407,7 @@ async def update_panel_data(
     )
     if missing_genes:
         message += f"; unresolved: {', '.join(missing_genes)}"
+    message += resolution.said_of_names()
     return GenePanelCreateResponse(panel=panel_out, message=message, missing_genes=missing_genes)
 
 

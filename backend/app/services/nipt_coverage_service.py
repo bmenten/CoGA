@@ -11,6 +11,7 @@ from ..schemas import GeneNameNoteOut
 from .access_control import CurrentUser
 from .analysis_gene_panel import (
     AnalysisGenePanel,
+    captured_panel_genes,
     load_analysis_gene_panel,
     panel_gene_symbols,
     set_analysis_gene_panel,
@@ -233,12 +234,13 @@ async def get_family_nipt_coverage(
     names = await read_search_genes(session, gene=gene, accessions=True)
     if target_rows:
         # The capture targets themselves: the panel's or the queried genes', else all.
-        genes = _captured_names(names.included, {row.gene.upper() for row in target_rows})
+        captured = {row.gene.upper() for row in target_rows}
+        genes = _captured_names(names.included, captured)
         if panel_id:
             # By symbol, as the targets are named and the record reads the panel: an Ensembl
             # gene id is never listed as a gene without a target beside its own symbol.
             symbols = await panel_gene_symbols(session, require_uuid(panel_id, "Invalid panel id"))
-            genes.extend(symbols or ())
+            genes.extend(await captured_panel_genes(session, symbols or (), captured))
         filtered = bool(panel_id or names.included)
         return NiptCoverageResult(
             regions=NiptCoverageSummary(overall_median_on_target=None, target_region_count=0, min_depth=min_depth),

@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from backend.app.schemas import ClinvarCogaOut
 from backend.app.services import nipt_analysis, nipt_service
+from backend.app.services.analysis_gene_panel import captured_panel_genes
 from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import (
     SmallVariantCall,
@@ -1363,3 +1364,21 @@ async def test_the_coverage_of_a_panel_reads_the_targets_of_its_genes(monkeypatc
     assert recorded == [(panel_id, "nipt_coverage")] and asked == [panel_id]
     assert coverage.targets is not None and coverage.targets.targets == 1
     assert [(gene.gene, gene.targets, gene.weak_targets) for gene in coverage.targets.genes] == [("GENEB", 1, 0)]
+
+
+@pytest.mark.asyncio
+async def test_a_panels_gene_is_read_by_the_name_the_capture_targets_give_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The capture design is older than the panel's symbol: the gene is tested, not "without a
+    # target". A name of several genes is matched as it is written.
+    serve_gene_names(
+        monkeypatch,
+        {
+            "NEWB": [named("NEWB", former=["GENEB"])],
+            "NEWC": [named("NEWC", former=["OLDC"])],
+            "MANY": [named("GENEA", "alias"), named("GENEC", "former")],
+        },
+    )
+    session: Any = None
+    assert await captured_panel_genes(session, ["NEWB", "NEWC", "MANY"], {"GENEA", "GENEB", "GENEC"}) == [
+        "GENEB", "NEWC", "MANY",
+    ]

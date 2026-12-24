@@ -51,7 +51,7 @@ from .couple_findings import (
     small_variant_findings,
     structural_variant_findings,
 )
-from .couple_genes import ALWAYS_READ_GENES, CoupleGene, gene_reference_names, match_couple_genes
+from .couple_genes import ALWAYS_READ_GENES, CoupleGene, couple_gene_names, match_couple_genes
 from .couple_rule import CoupleFinding, GeneKey, judge_couple
 from .family_metadata_context import FamilyMetadataContext
 from .gene_coverage import _WORST_FIRST, _Coverage, _read_coverage
@@ -397,12 +397,12 @@ async def _read_couple(
     panel_genes = (await panel_version_genes(session, [version]))[version]
     asked = {symbol.upper() for symbol in panel_genes.values()} | set(ALWAYS_READ_GENES)
     together = paraphase_couple_genes()
-    reference = [*await gene_reference_names(session, context.assembly_id, asked), *together]
-    asked_genes, _ = match_couple_genes(panel_genes, reference, [])
+    one_gene = [*await couple_gene_names(session, asked), *together]
+    asked_genes, _ = match_couple_genes(panel_genes, one_gene, [])
     symbols = {symbol for gene in asked_genes.values() for symbol in gene.symbols}
 
     constraints = await _fetch_panel_constraints(session, panel.panel_id, assembly_id=context.assembly_id)
-    # By every name of the genes: an annotation may give a gene's present symbol, and the panel an earlier one.
+    # The genes read beside the panel too, by every name: an annotation may give another than the panel's.
     small = await small_variant_findings(
         session, context, partners, replace(constraints, genes=(*constraints.genes, *sorted(symbols)))
     )
@@ -412,7 +412,7 @@ async def _read_couple(
         svs = []  # Said among what was not read: no gene has a coding transcript (``_Gaps.sv_genes``).
     others, methods = await _paraphase_and_repeats(session, context, partners, scope)
     findings = [*small.findings, *svs, *others]
-    genes, matched = match_couple_genes(panel_genes, reference, findings)
+    genes, matched = match_couple_genes(panel_genes, one_gene, findings)
 
     without_calls = {member.sample_id for member in await family_members_without_calls(context, source=None)}
     small_loaded = await _family_has_small_variants(context)
@@ -424,8 +424,9 @@ async def _read_couple(
         small_variants_cut_short=small.cut_short,
         with_svs=frozenset(await samples_with_structural_calls(context, but_from=SEGMENT_CALLERS)),
         sv_genes=frozenset(await fetch_gene_places(session, assembly_id=context.assembly_id, symbols=symbols)),
+        # Each name on its own: ``_least_assessed`` weighs those of a gene together.
         coverage=await _read_coverage(
-            session, context, scope, {symbol for gene in genes.values() for symbol in gene.symbols}
+            session, context, scope, {symbol: [symbol] for gene in genes.values() for symbol in gene.symbols}
         ),
         methods=methods,
         read_together=frozenset(symbol for names in together if len(names) > 1 for _, symbol in names),

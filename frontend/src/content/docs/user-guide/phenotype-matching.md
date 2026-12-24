@@ -36,13 +36,19 @@ keeps:
 So the Mendeliome, too, keeps a variant inside one of its genes whose annotation names another gene.
 
 A panel names each gene by its HGNC symbol or by its Ensembl gene ID (`ENSG` and eleven digits), the
-gene's stable name. A gene name that no loaded assembly knows, such as a typo or an old symbol, gets no
-position. The panel's page lists it as *not imported*: a filter on the panel finds no variant in it.
-Use the current symbol or the Ensembl gene ID instead.
+gene's stable name. A former name or an alias is saved as the gene's present symbol, and the version keeps
+the name you gave. A name several genes have cannot be saved: choose the gene meant. In a panel from
+PanelApp or the Mendeliome such a name stays as given, without a position, and the import's message
+names it. A gene name that no loaded assembly knows, such as a typo, gets no position. The panel's page
+lists it as *not imported*: a filter on the panel finds no variant in it.
+
+A saved panel stays as it was saved when a gene is renamed later. A filter on it still finds the gene,
+under its present symbol and its former ones ([Gene names](#gene-names)).
 
 Superusers and administrators change a local panel's genes on its page, in three ways that can be
 combined: the bin on a gene's row, **Add to changes** for new names, and **Edit the whole list**.
-Each change is listed under **Changes for version N**, where a name no assembly knows is flagged.
+Each change is listed under **Changes for version N**, with what each name is saved as and a flag on a
+name no assembly knows.
 Nothing is saved until you press **Confirm and save version N**; the earlier version stays in the
 version history. If someone saved another version in the meantime, CoGA refuses the save, reloads the
 panel and keeps your changes listed, to confirm again.

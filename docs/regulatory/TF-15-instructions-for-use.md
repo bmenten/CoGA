@@ -115,6 +115,9 @@ professionals only**, in an ISO 15189-accredited laboratory.
 - Read the repeat loci and Paraphase regions *without an answer*, named on their pages and in the report:
   the absence of a finding there is not a normal result. A locus of the catalogue that is not listed
   has a call in every member with calls, however few reads it rests on.
+- After typing a gene in a filter, read the line above the results: it says which gene a former name
+  was read as. *No gene has this name* means that only that exact name was searched: an empty list then
+  says nothing about a gene.
 - Deal with each warning the sign-out shows. It holds the sign-out until you acknowledge it with
   a reason, which the signed record keeps: evidence drift; a failed or unverifiable Sample QC
   (for monogenic NIPT, also a failed quality check; for the conventional NIPT, a maternal plasma

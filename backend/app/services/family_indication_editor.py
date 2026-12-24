@@ -28,7 +28,7 @@ from .family_indications import (
     read_family_indications,
     takes_clear_donor,
 )
-from .roi_gene_lookup import resolve_roi
+from .roi_gene_lookup import resolve_roi, why_no_region
 from .stored_values import text_or_none
 
 FIRST_INDICATION_UNCONFIRMED = (
@@ -39,10 +39,14 @@ FIRST_INDICATION_UNCONFIRMED = (
 
 async def resolve_indication_roi(session: AsyncSession, *, assembly_id: str, query: str) -> dict[str, Any]:
     """The region of interest ``query`` names on ``assembly_id`` (``roi_gene_lookup.resolve_roi``),
-    as the indication editor and the PED upload set it: one that does not resolve is refused."""
+    as the indication editor and the PED upload set it: one that does not resolve is refused, with
+    why (``why_no_region``)."""
     roi = await resolve_roi(session, assembly_id=assembly_id, query=query)
     if roi is None:
-        raise HTTPException(status_code=404, detail="ROI gene or genomic location could not be resolved")
+        raise HTTPException(
+            status_code=404,
+            detail=f"The region of interest {visible(query)} was not found: {await why_no_region(session, query)}",
+        )
     return roi
 
 

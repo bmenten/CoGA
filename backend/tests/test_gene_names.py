@@ -46,9 +46,9 @@ def _line(text: str, *, warning: bool = False) -> GeneNameNoteOut:
     ("typed", "searched", "notes"),
     [
         # An annotation from before the renaming writes GBA: the present symbol finds it as well.
-        ("GBA1", "GBA1, ENSG00000177628, GBA", []),
+        ("GBA1", "GBA1, GBA, ENSG00000177628", []),
         ("gba", "gba, GBA1, ENSG00000177628", [_line("gba is a former name of GBA1: the search reads GBA1.")]),
-        ("GCB", "GCB, GBA1, ENSG00000177628, GBA", [_line("GCB is another name of GBA1: the search reads GBA1.")]),
+        ("GCB", "GCB, GBA1, GBA, ENSG00000177628", [_line("GCB is another name of GBA1: the search reads GBA1.")]),
         (
             "MLL2",
             "MLL2, KMT2D, ENSG00000167548, KMT2B",
@@ -96,7 +96,7 @@ def test_a_search_keeps_every_name_of_the_genes_typed(
         # A name of several genes leaves none of them out: too many variants shown is the safe side.
         (
             "MLL2, GBA1",
-            "GBA1, ENSG00000177628, GBA",
+            "GBA1, GBA, ENSG00000177628",
             [
                 _line(
                     "MLL2 is a former name of KMT2D and another name of KMT2B: the search leaves out neither. "

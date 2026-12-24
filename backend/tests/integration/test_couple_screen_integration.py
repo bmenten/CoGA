@@ -5,8 +5,8 @@ stores them. One gene per case:
 
 - NEWNAME: the woman's small variant, annotated by the gene's earlier symbol, and the man's deletion,
   read by its present one: one gene, at risk;
-- RENAMED: a variant of both, in a gene the panel lists by its earlier symbol while the gene reference and
-  the annotation give the present one: to assess;
+- RENAMED: a variant of both, in a gene the panel lists by its earlier symbol while HGNC and the
+  annotation give the present one: to assess;
 - ONLYHERS: a finding of hers alone, in a gene read in him but for the depth nobody delivered;
 - OFFPANEL: his class 5 deletion of a gene the panel does not list, for which the caller named no gene;
 - GENEX, on the X chromosome: the man's deletion alone, his one copy of the gene;
@@ -41,6 +41,7 @@ from backend.tests.integration._datastores import (
     vep_annotations,
     write_small_variants,
 )
+from backend.tests.integration._gene_names import forget_gene_names, hgnc_set, store_gene_names
 from backend.tests.integration._signed_analyses import fresh_project
 
 pytestmark = pytest.mark.integration
@@ -62,6 +63,14 @@ _GENES = {
     "OFFPANEL": ("1", 5_000_000),
 }
 _PANEL = ["EARLIER", "GENEX", "NEWNAME", "ONLYHERS", _RNA_GENE]
+# HGNC's rows of them (``_gene_names``). Two genes went by TWICE before, and ONLYHERS is a gene of its own
+# now: neither joins anything.
+_HGNC_ROWS = [
+    (f"HGNC:{number}", symbol, "synthetic gene", "Approved", "", former, "")
+    for number, (symbol, former) in enumerate(
+        {"NEWNAME": "OLDNAME|TWICE|ONLYHERS", "ONLYHERS": "", "GENEX": "TWICE", "RENAMED": "EARLIER"}.items(), 910001
+    )
+]
 
 
 def _small(gene: str, position: int, sample: str) -> Any:
@@ -98,17 +107,6 @@ async def _gene_reference(session: Any, assembly_id: str, tag: str) -> None:
                 "a": assembly_id, "id": f"TX-{gene}-{tag}", "gene": gene, "chr": chrom, "start": start,
                 "end": start + 3_000, "exons": json.dumps(exons), "extra": json.dumps({"gene_type": "lncRNA" if gene == _RNA_GENE else "protein_coding"}),
             },
-        )
-    # Two genes went by TWICE before, and ONLYHERS is a gene of its own now: neither joins anything.
-    for gene, earlier in (
-        ("NEWNAME", ["OLDNAME", "TWICE", "ONLYHERS"]), ("ONLYHERS", []), ("GENEX", ["TWICE"]), ("RENAMED", ["EARLIER"]),
-    ):
-        await session.execute(
-            text(
-                "INSERT INTO gene_info (assembly_id, hgnc_symbol, previous_symbols) "
-                "VALUES (CAST(:a AS uuid), :gene, CAST(:earlier AS jsonb))"
-            ),
-            {"a": assembly_id, "gene": gene, "earlier": json.dumps(earlier)},
         )
     await session.execute(
         text(
@@ -210,6 +208,8 @@ async def _exercise() -> dict[str, Any]:
                 await page()
             out["without_panel"] = (refused.value.status_code, refused.value.detail)
             await create_panel_data(session, GenePanelCreate(name=CARRIER_PANEL, genes=_PANEL), user)
+            # After the panel: a gene renamed since keeps in it the symbol it was saved with.
+            await store_gene_names(hgnc_set(_HGNC_ROWS))
             context = await build_family_metadata_context(session, family_identifier=label, user=user)
             for record in hers:
                 await upsert_small_variant_review(
@@ -247,6 +247,7 @@ async def _exercise() -> dict[str, Any]:
             await session.rollback()
             await session.execute(text("DELETE FROM gene_panels WHERE name = :n"), {"n": CARRIER_PANEL})
             await session.commit()
+            await forget_gene_names()
             await drop_assembly_tables(assembly)
     return out
 

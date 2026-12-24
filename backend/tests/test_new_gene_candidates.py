@@ -2,8 +2,8 @@
 owner's decisions of 2026-12-22): which genes are new for an analysis, which analyses are
 searched and with which cut-offs, and on which gene a variant is a candidate.
 
-The versions of the Mendeliome are compared by Ensembl gene ID and by symbol, so a renamed gene
-is not a new one. The cut-offs are those of the small-variant page's *Phenotype priority* preset,
+The versions of the Mendeliome are compared by every name of a gene, so a renamed gene is not a
+new one. The cut-offs are those of the small-variant page's *Phenotype priority* preset,
 read here from its source. The search itself and the inheritance fit run on real Postgres and
 ClickHouse in ``integration/test_new_gene_candidates_integration.py``. Synthetic values only.
 """
@@ -24,6 +24,7 @@ from backend.app.services import new_gene_candidates as listing
 from backend.app.services.clickhouse_variant_rows import _annotation_payload_hash
 from backend.app.services.family_people import FamilyPeople
 from backend.app.services.new_gene_candidates import _Mendeliome
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests.integration._datastores import small_variant
 
 PROJECT = "00000000-0000-4000-8000-00000000000a"
@@ -35,7 +36,9 @@ def _month(month: int) -> datetime:
 
 
 def _mendeliome(version: int, **genes: str) -> _Mendeliome:
-    return _Mendeliome(version=version, release=f"release-{version}", created_at=_month(version), genes=genes)
+    """A version of the genes ``genes``: the symbol of each, by the name the panel holds it under."""
+    by_name = {held.upper(): symbol for name, symbol in genes.items() for held in (name, symbol)}
+    return _Mendeliome(version=version, release=f"release-{version}", created_at=_month(version), genes=by_name)
 
 
 def _signed(family: str, month: int, *, analysis: str | None = None, held: tuple[str, ...] = ()) -> Any:
@@ -50,8 +53,27 @@ def _signed(family: str, month: int, *, analysis: str | None = None, held: tuple
 def test_a_gene_the_earlier_version_held_under_either_name_is_not_new() -> None:
     earlier = _mendeliome(1, ENSG1="SYNA", SYNB="SYNB", ENSG3="SYNOLD")
     current = _mendeliome(2, ENSG1="SYNA", ENSG2="synb", ENSG3="SYNRENAMED", ENSG4="SYNNEW", SYNPLAIN="SYNPLAIN")
-    assert current.added_since(earlier) == {"ENSG4": "SYNNEW", "SYNPLAIN": "SYNPLAIN"}
+    assert current.added_since(earlier) == {"ENSG4": "SYNNEW", "SYNNEW": "SYNNEW", "SYNPLAIN": "SYNPLAIN"}
     assert current.added_since(current) == {}
+
+
+def test_a_renamed_gene_is_not_new_and_a_new_one_is_searched_by_every_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The version at the sign-out holds SYNA by its former symbol. SYNNEW is new, and an annotation
+    # may still name it by its own former symbol.
+    serve_gene_names(
+        monkeypatch,
+        {
+            "OLDA": [named("SYNA", "former", former=["OLDA"])],
+            "SYNA": [named("SYNA", former=["OLDA"])],
+            "SYNNEW": [named("SYNNEW", former=["OLDNEW"], ensembl_gene_id="ENSG4")],
+        },
+    )
+    panels = [{"OLDA": "OLDA"}, {"SYNA": "SYNA", "ENSG4": "SYNNEW"}]
+    earlier, current = (
+        _Mendeliome(version=number, release=None, created_at=_month(number), genes=genes)
+        for number, genes in enumerate(asyncio.run(listing._present_symbols(None, panels)), start=1)  # type: ignore[arg-type]
+    )
+    assert current.added_since(earlier) == {"SYNNEW": "SYNNEW", "OLDNEW": "SYNNEW", "ENSG4": "SYNNEW"}
 
 
 def test_an_analysis_is_compared_with_the_version_of_its_sign_out() -> None:

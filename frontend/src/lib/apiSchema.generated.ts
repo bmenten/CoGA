@@ -2300,6 +2300,13 @@ export interface GeneMonarchAssociationOut {
   matched_phenotypes: PhenotypeTermRefOut[];
 }
 
+/** A name several genes have: what it is of each (``meaning``) and their present symbols. */
+export interface GeneNameChoiceOut {
+  name: string;
+  meaning: string;
+  symbols: string[];
+}
+
 /**
  * One sentence on what a typed gene name was read as (``services/gene_names.py``), as every
  * page, export and message shows it.
@@ -2579,13 +2586,17 @@ export interface GeneSourceReleaseOut {
 /**
  * The names a loaded assembly knows as a gene, by its symbol or its Ensembl gene ID, and
  * those none does: a panel gets no coordinates for those, so a filter on it finds no variant
- * in them. Each name once, as the panel would keep it (an Ensembl gene ID in capitals and
- * without its version, any other name trimmed), in the order given.
+ * in them. Each gene once, as the panel would keep it (an Ensembl gene ID in capitals and
+ * without its version, a former or other name as the gene's present symbol, any other name
+ * trimmed), in the order given.
  */
 export interface GeneSymbolCheckOut {
   found: string[];
   missing: string[];
   symbols: Record<string, string>;
+  saved_as: Record<string, string>;
+  to_choose: GeneNameChoiceOut[];
+  name_notes: GeneNameNoteOut[];
 }
 
 export interface GeneSymbolCheckRequest {

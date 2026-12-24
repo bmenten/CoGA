@@ -293,6 +293,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     symbol, and both where they overlap the gene's positions in the family's assembly. The
     positions are looked up by the ID, so another gene of the same symbol with an ID of its own
     adds none. An ID no loaded assembly knows keeps only the variants annotated with it.
+  - A gene typed in a filter, or listed by a gene panel, under a former HGNC symbol or an alias: read
+    as the one gene that has the name, or as each of several, and searched under every symbol the
+    gene alone has or had. Exercise it on genes renamed between the annotation's release and the
+    loaded names, in both directions; a region of interest takes the present symbol alone.
   - One definition of the small-variant filters for every view of a family's list (the owner's
     decision of 2026-11-06): the ranked list keeps the variants of the plain list, in another
     order; the compound-het and recessive lists and the expanded carrier screen apply their own
