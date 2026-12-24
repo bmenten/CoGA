@@ -7,6 +7,7 @@ import FamilyModuleNav, { type FamilyModuleKey } from './FamilyModuleNav';
 import { useFamilyDataPresence } from './familyDataPresence';
 import { isMonogenicNipt as holdsMonogenicNipt } from './niptClassification';
 import { isConventionalNipt } from './cniptResult';
+import { isCarrierScreening } from './carrierCouple';
 
 /**
  * The top card of every family page (the workspace, the analyses, the Sample QC, the report),
@@ -94,6 +95,7 @@ const FamilyCaseHeader: React.FC<{
               presence={presence}
               isMonogenicNipt={isMonogenicNipt}
               isConventionalNipt={isConventionalNipt(family?.metadata)}
+              isCarrierScreening={isCarrierScreening(family?.metadata)}
               current={current}
               views={views}
             />

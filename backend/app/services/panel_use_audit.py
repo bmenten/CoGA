@@ -53,6 +53,7 @@ PANEL_SEARCHES: dict[str, str] = {
     "nipt_diagnostic_candidates": "the NIPT diagnostic candidates",
     "tracks": "the genome tracks",
     "gene_coverage": "the gene coverage",
+    "couple_screen": "the carrier couple page",
 }
 
 PANEL_SQL = text(

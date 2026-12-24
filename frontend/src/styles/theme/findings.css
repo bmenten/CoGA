@@ -139,3 +139,17 @@ button.variant-card-resource:focus-visible {
   background: transparent;
   color: var(--color-link-hover);
 }
+
+/* The carrier couple's tables: each partner's column in the same place in every table, their findings
+   flush with the cell. */
+.couple-screen-table {
+  table-layout: fixed;
+}
+
+.couple-screen-table th:first-child {
+  width: 22%;
+}
+
+.couple-screen-table .report-signed-list {
+  padding-left: 0;
+}

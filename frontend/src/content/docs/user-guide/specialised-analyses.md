@@ -4,6 +4,7 @@ Repeat expansions | Per-sample repeat calls, scored against the STRchive catalog
 Paraphase | Genes in paralogous or duplicated regions, where standard variant calling is unreliable.
 Mitochondrial DNA | mtDNA variants and large chrM deletions and duplications, each with its heteroplasmy per member, and each sample's mtDNA coverage.
 Gene coverage | Which genes of a panel each member was read deep enough in, so you know where a negative result rules nothing out.
+Carrier couple | What the two partners of a carrier screen carry together, over every kind of data, and what was not read.
 ```
 
 ### Structural variants
@@ -559,3 +560,51 @@ For one individual you can choose another callset, give the regions of a gene pa
 include an embryo or leave the individual out.
 
 [Ancestry PCA reference](/docs/reference/ancestry-pca "further-reading")
+
+### Carrier couple
+
+A family with an **Expanded carrier screening** has the **Carrier couple** page. It puts side by side what
+the two partners carry: small variants, SVs, Paraphase results and repeats together. It is a fixed screen,
+without filters. It reads the genes of the panel *BeGECS v3* in the version CoGA holds, and *CYP21A2*,
+*DMD*, *FMR1* and *SMN1* whether the panel lists them or not. The page names that version and ends with the
+criteria it read by. Without that panel in CoGA, or without two partners, it says so and shows no result.
+
+Read it from the top:
+
+- **Not everything was read** names, per partner, a kind of data that was not loaded, the number of genes
+  without enough depth, and the genes in which Paraphase or the repeat caller gave no answer. It names the
+  genes in which no SV is read too, those without a coding transcript, such as an RNA gene. Such a gene is
+  not a gene without a finding.
+- **At risk**: both partners carry a disease-causing finding in the gene, of one kind or of two (a small
+  variant in one, a deletion in the other); or either partner, man or woman, carries one on the X
+  chromosome.
+- **To assess**: the same once an uncertain finding turns out to cause disease; or one partner carries a
+  disease-causing finding and the other was not fully read in the gene, or has an SV there that is not
+  counted.
+- **Not on the panel**: what was found in a gene the panel does not hold. Only these findings were read
+  there, not the whole gene.
+
+A finding of one partner alone, in a gene the other was fully read in without anything found, is no finding
+for the couple and is not listed.
+
+| Kind | Disease-causing | Uncertain |
+| --- | --- | --- |
+| Small variant | Class 4 or 5, or ClinVar (likely) pathogenic without a class of your own | Every other variant the *Expanded carrier screening* preset keeps |
+| SV | Class 4 or 5 | Damages the gene and is no more common than 5% in the population |
+| Paraphase | *Carrier* or *Pathogenic* | *Review* |
+| Repeat, at a recessive or X-linked locus | A pathogenic allele or a premutation (*FMR1*: from 55 repeats) | Up to 3 repeats below one (*FMR1*: 52 to 54), or a call to review |
+
+Click a finding to open it on its own page, and review it there: this page reads the review. A class 1 or
+2, or the tag *Exclude*, takes the finding out of the reading but leaves it in view, marked *Not counted*.
+The page names the genes that left the lists that way. The review of a repeat locus or a Paraphase region
+is of the family and does not say which partner it is of, so *Normal* there sets the results of both aside.
+
+An SV that was seen by depth alone, flagged by its caller or read too few times is *Not counted* either,
+with the reason. The number of other families in CoGA with an SV is shown and leaves no SV out. *HBA1* and
+*HBA2* have four copies together and are read as one gene: two partners who each miss one copy are no
+finding, so one of them must have at most two, or carry another finding there.
+
+> **What this page cannot exclude.** Two copies of *SMN1* on one chromosome read as a normal copy number
+> while the person is a carrier (2+0). A condition from one variant in each of two genes, such as *GJB2*
+> with a deletion of *GJB6*, is not read as a pair. Mitochondrial DNA is not part of the screen. The page
+> gives no residual risk.

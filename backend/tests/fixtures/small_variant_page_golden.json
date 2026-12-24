@@ -19,7 +19,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -119,7 +120,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -323,7 +325,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -434,7 +437,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -2795,7 +2799,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -3102,7 +3107,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -3354,7 +3360,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -4060,7 +4067,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ],
@@ -4380,7 +4388,8 @@
       "at_limit": false,
       "carrier": "affected person",
       "other_families": 3,
-      "population_af": 0.01
+      "population_af": 0.01,
+      "reads_single_copy": false
      }
     }
    ]

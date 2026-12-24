@@ -32,6 +32,7 @@ import {
   smallVariantListFilters,
 } from '../smallVariantFilterChips';
 import {
+  CARRIER_SCREENING_PANEL_NAME,
   buildPresetPayload,
   deserializePresetFilters,
   resolveCarrierScreeningCoupleMembers,
@@ -39,6 +40,7 @@ import {
   serializePresetFilters,
 } from '../smallVariantPresets';
 import { isFreshOpenSearch } from '../useDraftFilterSearch';
+import carrierScreenLimits from './fixtures/carrier-screen-limits.json';
 
 const members: FamilyMember[] = [
   familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' }),
@@ -617,15 +619,13 @@ describe('preset frequency ceilings bound popmax', () => {
     const draft = result.current.draftFilters;
     expect(draft.expanded_carrier_screening).toBe('true');
     expect(draft.panel_id).toBe('BEGECS');
-    // Without an impact filter a long-read genome's variants fill the candidate window long
-    // before chrX, and the partners' X-linked variants are never read.
-    expect(draft.impact).toBe('HIGH, MODERATE');
-    expect(draft.max_gnomad_af).toBe('0.05');
-    expect(draft.max_gnomad_popmax_af).toBe('0.05');
-    // A pathogenic founder allele above 5% in some population stays.
-    expect(draft.clinvar_pathogenic_override).toBe('true');
-    // A ClinVar benign or likely benign variant is no carrier finding.
-    expect(draft.exclude_clinvar).toBe('Benign, Likely benign');
+    // The limits the server reads the Carrier couple page by, which test_couple_findings.py holds to
+    // the same file. Without an impact filter a long-read genome's variants fill the candidate window
+    // long before chrX, and the partners' X-linked variants are never read; a pathogenic founder allele
+    // above 5% in some population stays; a ClinVar benign or likely benign variant is no finding.
+    const { panel_name: panelName, ...limits } = carrierScreenLimits;
+    expect(draft).toMatchObject(limits);
+    expect(CARRIER_SCREENING_PANEL_NAME).toBe(panelName);
   });
 
   it('screens every gene when there is no BeGECS panel', async () => {

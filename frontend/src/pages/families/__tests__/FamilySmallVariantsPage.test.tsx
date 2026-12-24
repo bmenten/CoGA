@@ -570,6 +570,33 @@ describe('FamilySmallVariantsPage', () => {
     );
   });
 
+  it.each([
+    [['expanded_carrier_screening'], true],
+    [['long_read_wgs'], false],
+  ])('says on a couple’s screen that the list reads small variants alone: analyses %j', async (analyses, said) => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/F1') {
+        return Promise.resolve({ data: { members: TRIO, projects: [], requests: [], metadata: { analyses } } });
+      }
+      if (url.startsWith('/families/F1/small-variants?')) return Promise.resolve({ data: { variants: [], total: 0 } });
+      return Promise.resolve({ data: [] });
+    });
+    renderPage('/families/F1/small-variants?expanded_carrier_screening=true');
+    await waitFor(() =>
+      expect(apiMock.get.mock.calls.some(([url]) => url.includes('expanded_carrier_screening=true'))).toBe(true),
+    );
+    if (!said) {
+      expect(screen.queryByRole('note', { name: 'What the couple is read on' })).not.toBeInTheDocument();
+      return;
+    }
+    const note = await screen.findByRole('note', { name: 'What the couple is read on' });
+    expect(note).toHaveTextContent('This list reads small variants only. See Carrier couple for all data types.');
+    expect(within(note).getByRole('link', { name: 'Carrier couple' })).toHaveAttribute(
+      'href',
+      '/families/F1/carrier-couple',
+    );
+  });
+
   // The search runs within the linked project; with the catalogue failed it does not wait
   // for the project for good: it says the reference failed, and retries.
   it('says the reference failed, instead of loading for good, and runs the search on retry', async () => {

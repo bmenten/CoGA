@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import replace
 from typing import Any, Iterator, Sequence
 
@@ -128,7 +129,15 @@ async def _family_has_structural_variants(context: FamilyMetadataContext) -> boo
     analysis the family's SV list reads."""
     if not context.assembly_name:
         return False
-    entries_table = _structural_table_name(context.assembly_name, "entries")
+    where, params = _structural_entries_of_the_analysis(context)
+    rows = await _execute_clickhouse(f"SELECT 1 FROM {where} LIMIT 1", params)
+    return bool(rows)
+
+
+def _structural_entries_of_the_analysis(context: FamilyMetadataContext) -> tuple[str, dict[str, Any]]:
+    """The family's SV entries of the analysis it is read for, as a FROM clause with its
+    parameters."""
+    entries_table = _structural_table_name(context.assembly_name or "", "entries")
     where_clauses = ["family_guid = %(family_guid)s", "sign = 1"]
     params: dict[str, Any] = {"family_guid": context.family_uuid}
     if context.project_ids:
@@ -137,11 +146,19 @@ async def _family_has_structural_variants(context: FamilyMetadataContext) -> boo
     where_clauses.extend(
         left_out_source_clauses(context.scope.left_out_sources("structural_variants"), params, column="source")
     )
+    return f"{entries_table} WHERE {' AND '.join(where_clauses)}", params
+
+
+async def samples_with_structural_calls(context: FamilyMetadataContext, *, but_from: Collection[str]) -> set[str]:
+    """The samples the family's SV entries hold a call of, those of the callers ``but_from`` aside."""
+    if not context.assembly_name:
+        return set()
+    where, params = _structural_entries_of_the_analysis(context)
     rows = await _execute_clickhouse(
-        f"SELECT 1 FROM {entries_table} WHERE {' AND '.join(where_clauses)} LIMIT 1",
-        params,
+        f"SELECT DISTINCT arrayJoin(`calls.sampleId`) FROM {where} AND source NOT IN %(but_from)s",
+        {**params, "but_from": tuple(sorted(but_from))},
     )
-    return bool(rows)
+    return {_stored_sample_id(sample_id) for (sample_id,) in rows}
 
 
 async def _fetch_structural_variant_summary(

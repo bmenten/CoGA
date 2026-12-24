@@ -63,9 +63,9 @@ def _repeat_row(sample_uuid: str, locus_id: str, strchive_id: str | None, counts
 
 # STRchive's loci as the catalogue query reads them, one of each group of evidence.
 _CATALOGUE = [
-    {"locus_id": "HD_HTT", "gene": "HTT", "disease": "Huntington disease", "evidence": ["Definitive"]},
-    {"locus_id": "FXS_FMR1", "gene": "FMR1", "disease": "Fragile X syndrome", "evidence": ["Definitive"]},
-    {"locus_id": "TOF_TBX1", "gene": "TBX1", "disease": "Tetralogy of Fallot", "evidence": ["Limited"]},
+    {"locus_id": "HD_HTT", "gene": "HTT", "disease": "Huntington disease", "inheritance": "AD", "evidence": ["Definitive"]},
+    {"locus_id": "FXS_FMR1", "gene": "FMR1", "disease": "Fragile X syndrome", "inheritance": "XD", "evidence": ["Definitive"]},
+    {"locus_id": "TOF_TBX1", "gene": "TBX1", "disease": "Tetralogy of Fallot", "inheritance": "AD", "evidence": ["Limited"]},
 ]
 
 

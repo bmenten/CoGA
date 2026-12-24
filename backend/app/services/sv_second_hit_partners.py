@@ -11,7 +11,8 @@ in a few words why not, and every reader shows the SV with that reason rather th
 2. **A person it is read for carries it** (``carriers``: a patient's affected family members), by a
    call of their own.
 3. **There is another copy to hit.** Mitochondrial DNA has none, nor a male's X or Y outside the
-   regions the two share: such a variant is hemizygous, not half of a pair.
+   regions the two share: such a variant is hemizygous, not half of a pair. For a couple a man's X
+   counts, as he passes it to every daughter (``SecondHitUse.reads_single_copy``).
 4. **The call is sure enough** (the owner's decisions of 2026-12-23): it passed its caller's own
    filter and has at least ``MIN_SUPPORTING_READS`` reads where the caller gives them, in one of
    those people. A loss or gain seen by depth alone (WisecondorX, QDNAseq: ``SEGMENT_CALLERS``) is a hint
@@ -86,6 +87,8 @@ class SecondHitUse:
     at_limit: bool
     # The other families in CoGA that may have the same SV, at most; None: any number.
     other_families: int | None
+    # Whether an SV on the one copy a man has of a gene (his X or Y) counts.
+    reads_single_copy: bool
 
     def too_frequent(self, population_af: float | None) -> bool:
         if population_af is None:
@@ -95,8 +98,12 @@ class SecondHitUse:
 
 # The owner's two limits of 2026-12-23: a patient's second hit is below 1 % and in at most 3 other
 # families; a couple's carriership is up to 5 %, its other families shown and not limited.
-PATIENT = SecondHitUse(carrier="affected person", population_af=0.01, at_limit=False, other_families=3)
-COUPLE = SecondHitUse(carrier="partner", population_af=0.05, at_limit=True, other_families=None)
+PATIENT = SecondHitUse(
+    carrier="affected person", population_af=0.01, at_limit=False, other_families=3, reads_single_copy=False
+)
+COUPLE = SecondHitUse(
+    carrier="partner", population_af=0.05, at_limit=True, other_families=None, reads_single_copy=True
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,8 +116,8 @@ class SecondHitSv:
     # The copy it takes from the carriers, or gives them; None for another change.
     copy_change: CopyChange | None
     population_af: float | None
-    # Conditions 1 to 3 hold: it damages the gene in a carrier who has another copy of it. Such an SV
-    # that does not count was left out for its quality or its frequency alone.
+    # Conditions 1 to 3 hold: it damages the gene in a carrier who has another copy of it, where the
+    # use asks for one. Such an SV that does not count was left out for its quality or its frequency alone.
     damages_gene: bool
     # Why it does not count, in a few words; None when it does.
     not_counted: str | None
@@ -188,10 +195,12 @@ def _spares_the_gene(overlap: SvGeneOverlapBase, sv_type: str, change: CopyChang
 
 
 def _leaves_no_other_copy(
-    record: StructuralVariantRecord, carriers: Collection[Person], pedigree: FamilyPedigree
+    record: StructuralVariantRecord, carriers: Collection[Person], pedigree: FamilyPedigree, use: SecondHitUse
 ) -> str | None:
     if is_mitochondrial_chromosome(record.chr):
         return "mitochondrial DNA has no second copy"
+    if use.reads_single_copy:
+        return None
     single_copy = [
         pedigree.single_copy_people([(locus.chrom, position)])
         for locus in sv_loci(record)
@@ -243,7 +252,7 @@ def _read_in_gene(
     )
     carrying = [person for person in carriers if any(call.sample in person for call in calls)]
     no_hit = _spares_the_gene(overlap, record.sv_type, change) or (
-        _leaves_no_other_copy(record, carrying, pedigree) if carrying else f"no {use.carrier} carries it"
+        _leaves_no_other_copy(record, carrying, pedigree, use) if carrying else f"no {use.carrier} carries it"
     )
     return SecondHitSv(
         record=record,

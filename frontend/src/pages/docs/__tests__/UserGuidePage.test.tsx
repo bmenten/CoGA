@@ -64,10 +64,10 @@ describe('UserGuidePage', () => {
 
     // A blockquote is a callout, a cards fence a card grid, a table sits in its wrapper.
     expect(container.querySelectorAll('.user-guide-section-prose blockquote')).toHaveLength(0);
-    expect(container.querySelectorAll('.user-guide-callout')).toHaveLength(17);
-    expect(container.querySelectorAll('.user-guide-mini-grid > .user-guide-mini-card')).toHaveLength(7);
+    expect(container.querySelectorAll('.user-guide-callout')).toHaveLength(18);
+    expect(container.querySelectorAll('.user-guide-mini-grid > .user-guide-mini-card')).toHaveLength(8);
     expect(container.querySelector('.user-guide-section-prose pre')).toBeNull();
-    expect(container.querySelectorAll('.user-guide-section-prose .content-table-wrap > table')).toHaveLength(3);
+    expect(container.querySelectorAll('.user-guide-section-prose .content-table-wrap > table')).toHaveLength(4);
   });
 
   // Another page links to one section (the users page to /docs#administration): the guide

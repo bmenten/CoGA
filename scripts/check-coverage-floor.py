@@ -44,6 +44,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/routers/families_chromosome_depth.py": 90.0,
     # The signed record's contract: models only, every line a field.
     "backend/app/schemas/chromosome_depth.py": 97.0,
+    # (100.0 measured locally: models only, every line a field)
+    "backend/app/schemas/couple_screen.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_base.py": 97.0,
@@ -365,6 +367,10 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: which SVs count as a second hit to a small variant, and the phase and
     # badge drawn from them)
     "backend/app/services/sv_second_hit_partners.py": 97.0,
+    # (100.0, 99.0 and 99.4 measured locally: a carrier screen's couple over every data type)
+    "backend/app/services/couple_rule.py": 97.0,
+    "backend/app/services/couple_findings.py": 96.0,
+    "backend/app/services/couple_screen.py": 96.0,
     "backend/app/services/sv_second_hit_phase.py": 97.0,
     # (100.0 measured locally: the ISCN code an SV's card names it by, its copies read from the calls)
     "backend/app/services/sv_iscn.py": 97.0,
@@ -419,6 +425,8 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/event_log_retention.py": 95.0,
     "backend/app/routers/families_gene_coverage.py": 90.0,
     "backend/app/routers/families_marked_searches.py": 97.0,  # (100.0, measured locally)
+    # (100.0 measured locally: the couple of a carrier screen, whose page the e2e job requests)
+    "backend/app/routers/families_couple_screen.py": 97.0,
     "backend/app/routers/families_submissions.py": 90.0,  # (92.0, measured locally)
     "backend/app/routers/signout_queue.py": 97.0,
     "backend/app/services/analysis_request.py": 97.0,  # (100.0 measured locally)
@@ -462,6 +470,8 @@ COMBINED_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the alleles that became pathogenic since the sign-out, whose stored
     # calls the smoke job's real ClickHouse reads)
     "backend/app/services/clinvar_new_pathogenic.py": 97.0,
+    # (100.0 measured locally: the names of a couple's genes, read from the smoke job's real Postgres)
+    "backend/app/services/couple_genes.py": 97.0,
     # (98 measured locally: the depth of the panels' genes, whose rows and carriers the e2e job's
     # real Postgres and ClickHouse read)
     "backend/app/services/gene_coverage.py": 95.0,

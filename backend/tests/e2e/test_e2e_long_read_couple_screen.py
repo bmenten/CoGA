@@ -12,6 +12,8 @@ per-sample SNV callsets. Here it goes through the front door end to end:
   has a variant, and reference-only sites are left out;
 * the couple's carrier screen keeps the gene both partners carry a variant in and each
   partner's X-linked variant, and nothing else, ranked by phenotype priority or not;
+* the *Carrier couple* page puts the partners' small variants, SVs and Paraphase results together, by the
+  genes of the BeGECS panel (REQ-CARR-005): the genes that wait for a class are to assess, *SMN1* is at risk;
 * sample-integrity QC reads the couple as a couple, sexes both partners, and says that
   the call set was made one sample at a time;
 * the sign-out asks what the screen concludes, in a couple's words, and names the class 5 variants
@@ -265,6 +267,13 @@ async def _exercise(base: Path, suffix: str) -> dict:
             params=[*screen_params, ("prioritize", "true")],
         )
         out["screen_ranked"] = {"status": ranked.status_code, "json": ranked.json()}
+        panel = await ac.post("/api/panels", json={"name": "BeGECS v3", "genes": ["GENE1", "GENE2", "GENEX", "GENEY"]})
+        assert panel.status_code in (200, 201), panel.text
+        try:
+            couple = await ac.get(f"/api/families/{family_id}/couple-screen")
+            out["couple"] = {"status": couple.status_code, "json": couple.json()}
+        finally:
+            await ac.delete(f"/api/panels/{panel.json()['panel']['id']}")
         qc = await ac.get(f"/api/families/{family_id}/qc/sample-integrity")
         out["qc"] = {"status": qc.status_code, "json": qc.json()}
         svs = await ac.get(f"/api/families/{family_id}/structural-variants", params=[("page_size", "10")])
@@ -412,6 +421,34 @@ def test_the_ranked_carrier_screen_keeps_the_same_findings(run) -> None:
     assert sorted(ranks) == [1, 2, 3, 4]
     assert not ranked["json"].get("candidates_capped")
     assert not ranked["json"].get("ranking_truncated")
+
+
+def test_the_couple_page_reads_every_data_type_of_both_partners(run) -> None:
+    couple = run["couple"]
+    assert couple["status"] == 200, couple["json"]
+    page = couple["json"]
+    assert (page["panel"]["name"], page["panel"]["version"], page["panel"]["gene_count"]) == ("BeGECS v3", 1, 4)
+    role_of = {run["samples"]["mother"]: "mother", run["samples"]["father"]: "father"}
+    roles = [role_of[partner["samples"][0]] for partner in page["partners"]]
+
+    def carried(group: str) -> dict[str, dict[str, list[str]]]:
+        return {
+            gene["gene"]: {
+                role: [finding["kind"] for finding in partner["findings"]]
+                for role, partner in zip(roles, gene["partners"], strict=True)
+            }
+            for gene in page[group]
+        }
+
+    # One copy of SMN1 in both. Nothing else has a class or a ClinVar classification yet; GENE2, which
+    # the mother alone carries, is in no list.
+    assert carried("at_risk") == {"SMN1": {"mother": ["paraphase"], "father": ["paraphase"]}}
+    assert carried("to_assess") == {
+        gene: {role: ["small_variant"] * len(partners[role]) for role in roles}
+        for gene, _, partners, _, _ in _SCREEN_GENES
+    }
+    # The assembly holds no transcripts here, so the page says that no SV was read.
+    assert "No SV was read: the assembly holds no coding transcript of the genes." in page["not_read"]
 
 
 def test_qc_reads_a_couple_from_one_file_per_partner(run) -> None:

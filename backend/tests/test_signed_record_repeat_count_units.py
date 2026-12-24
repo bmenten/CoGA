@@ -142,7 +142,15 @@ class _RepeatSession:
             ("FROM repeat_expansions", rows),
             (
                 "FROM repeat_loci",
-                [{"locus_id": "FXS_FMR1", "gene": "FMR1", "disease": "Fragile X syndrome", "source": "STRchive"}],
+                [
+                    {
+                        "locus_id": "FXS_FMR1",
+                        "gene": "FMR1",
+                        "disease": "Fragile X syndrome",
+                        "inheritance": "XD",
+                        "source": "STRchive",
+                    }
+                ],
             ),
         ]
         self.executed: list[tuple[str, Any]] = []

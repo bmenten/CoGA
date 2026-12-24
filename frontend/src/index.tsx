@@ -63,6 +63,9 @@ const FamilyRepeatExpansionsPage = lazyPage(
 const FamilyParaphasePage = lazyPage(
   () => import('./pages/families/FamilyParaphasePage')
 );
+const FamilyCouplePage = lazyPage(
+  () => import('./pages/families/FamilyCouplePage')
+);
 const FamilyGeneCoveragePage = lazyPage(
   () => import('./pages/families/FamilyGeneCoveragePage')
 );
@@ -244,6 +247,10 @@ const router = createBrowserRouter(
         <Route
           path="/families/:familyId/paraphase"
           element={routeElement(<FamilyParaphasePage />)}
+        />
+        <Route
+          path="/families/:familyId/carrier-couple"
+          element={routeElement(<FamilyCouplePage />)}
         />
         <Route
           path="/families/:familyId/gene-coverage"

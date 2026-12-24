@@ -507,6 +507,7 @@ async def delete_family_hpo(
 from . import (  # noqa: E402
     families_cnipt,
     families_chromosome_depth,
+    families_couple_screen,
     families_gene_coverage,
     families_marked_searches,
     families_nipt,
@@ -524,6 +525,7 @@ for _sub_router in (
     families_nipt.router,
     families_cnipt.router,
     families_chromosome_depth.router,
+    families_couple_screen.router,
     families_gene_coverage.router,
     families_reports.router,
     families_submissions.router,

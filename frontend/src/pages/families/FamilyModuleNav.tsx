@@ -7,6 +7,7 @@ import type { FamilyDataPresence } from './familyDataPresence';
 
 /** The family's analysis pages, each a key the page it is on passes as `current`. */
 export type FamilyModuleKey =
+  | 'carrier-couple'
   | 'small-variants'
   | 'structural-variants'
   | 'repeat-expansions'
@@ -33,12 +34,23 @@ const FamilyModuleNav: React.FC<{
   isMonogenicNipt: boolean;
   /** A conventional NIPT family (`analysis_type: conventional_nipt`): its cNIPT result page. */
   isConventionalNipt?: boolean;
+  /** A carrier screening (`expanded_carrier_screening`): its couple over every data type comes first. */
+  isCarrierScreening?: boolean;
   /** The page this is: its link is marked; a page outside the row (the report) marks none. */
   current?: string;
   /** A page's views of the genome (Genome, Circos), after the analyses of the family's own
    *  calls and coverage (Gene coverage last), before the NIPT and the variant summary. */
   views?: React.ReactNode;
-}> = ({ familyId, projectId, presence, isMonogenicNipt, isConventionalNipt = false, current, views }) => {
+}> = ({
+  familyId,
+  projectId,
+  presence,
+  isMonogenicNipt,
+  isConventionalNipt = false,
+  isCarrierScreening = false,
+  current,
+  views,
+}) => {
   // The analysis the page reads, of a family with several (the URL's `analysis`): kept on the
   // links to the pages that read one, so moving between them stays in that analysis. A page for
   // which it names none of its analyses reads its own default.
@@ -58,6 +70,13 @@ const FamilyModuleNav: React.FC<{
     withProject: boolean;
     withAnalysis: boolean;
   }[] = [
+    {
+      key: 'carrier-couple',
+      label: 'Carrier couple',
+      available: isCarrierScreening,
+      withProject: true,
+      withAnalysis: false,
+    },
     {
       key: 'small-variants',
       label: 'Small variants',

@@ -242,6 +242,8 @@ def _parse_paraphase_medical_regions(payload: Any) -> list[dict[str, Any]]:
                     if isinstance(raw_region.get("clinical"), dict)
                     else None
                 ),
+                # The genes a couple is read on here (``couple_findings``); None: not read for a couple.
+                "couple": raw_region.get("couple"),
                 "notes": [str(item) for item in raw_region.get("notes") or [] if item],
                 "disorders": [
                     {

@@ -28,6 +28,11 @@
         "smn2_del78_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "SMN1"
+        ]
+      },
       "expected_copy_number": {
         "smn1_cn": 1,
         "smn2_cn": [
@@ -101,6 +106,11 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "CYP21A2"
+        ]
+      },
       "expected_copy_number": {
         "total_cn": 2
       },
@@ -276,6 +286,11 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "TNXB"
+        ]
+      },
       "expected_copy_number": {
         "gene_cn": 1
       },
@@ -354,6 +369,11 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "STRC"
+        ]
+      },
       "expected_copy_number": {
         "total_cn": 2,
         "gene_cn": 1
@@ -406,6 +426,11 @@
         "highest_total_cn"
       ],
       "chromosome": "X",
+      "couple": {
+        "genes": [
+          "IKBKG"
+        ]
+      },
       "expected_copy_number": {
         "total_cn": 2,
         "gene_cn": 1
@@ -445,6 +470,11 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "NCF1"
+        ]
+      },
       "expected_copy_number": {
         "gene_cn": 1
       },
@@ -487,6 +517,11 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "NEB"
+        ]
+      },
       "expected_copy_number": {
         "total_cn": 3
       },
@@ -526,6 +561,11 @@
         "highest_total_cn"
       ],
       "chromosome": "X",
+      "couple": {
+        "genes": [
+          "F8"
+        ]
+      },
       "expected_copy_number": {
         "total_cn": 3
       },
@@ -654,6 +694,13 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "HBA1",
+          "HBA2"
+        ],
+        "one_partner_copies_at_most": 2
+      },
       "expected_copy_number": {
         "total_cn": 2
       },
@@ -705,6 +752,11 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "GBA1"
+        ]
+      },
       "expected_copy_number": {
         "total_cn": 2
       },
@@ -750,6 +802,11 @@
         "highest_total_cn"
       ],
       "chromosome": "autosome",
+      "couple": {
+        "genes": [
+          "CYP11B1"
+        ]
+      },
       "expected_copy_number": {
         "total_cn": 2
       },
@@ -918,5 +975,6 @@
     }
   ],
   "expected_copy_number_note": "expected_copy_number is per chromosome copy (haploid): an autosomal or female X-linked region expects twice the value, a male X-linked region once. A [min, max] pair is a normal range. Fields without an expectation are not assessed for a copy-number change.",
+  "couple_note": "couple names the genes whose recessive or X-linked condition a region's status speaks of when two partners are read together (Carrier couple); a region without it is not read there. one_partner_copies_at_most is for a gene in several copies: lost copies are a finding for the couple only when one partner has at most so many left (HBA1 and HBA2: two partners with three of the four copies leave a child at least two).",
   "field_descriptions_note": "field_descriptions at the top is what every region's field_descriptions starts from; a region's own entry for a field replaces it. guide is a region's reading guide: sections of a heading, a text and terms, shown under How to read on its card. clinical.allele_rule reads the per-allele labels Paraphase gives in field: a call reads review when a label is neither in normal nor starts with one of normal_prefixes, when there are not alleles labels, or when phasing_field is false."
 }

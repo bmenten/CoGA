@@ -25,7 +25,7 @@ import pytest
 from backend.app.schemas import FamilyRepeatExpansionTableOut, RepeatExpansionRowOut, RepeatExpansionSampleCallOut
 from backend.app.services import repeat_expansion_pg
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services.repeat_expansion_catalog import BUILTIN_REPEAT_LOCI
+from backend.app.services.repeat_expansion_catalog import BUILTIN_REPEAT_LOCI, PREMUTATION_MIN_BY_GENE
 
 
 class Result:
@@ -141,7 +141,7 @@ def stored_repeat_call(
         "benign_min": ranges.get("benign_min"),
         "benign_max": ranges.get("benign_max"),
         "pathogenic_max": ranges.get("pathogenic_max"),
-        "premutation_min": None,
+        "premutation_min": PREMUTATION_MIN_BY_GENE.get(locus["gene"]),
         "strchive_id": ranges.get("strchive_id"),
         "count_offset": count_offset,
         "status": "unknown",

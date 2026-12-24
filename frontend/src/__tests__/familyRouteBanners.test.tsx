@@ -28,6 +28,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Breadcrumbs from '../components/Breadcrumbs';
+import { coupleScreen } from '../test/coupleScreen';
 import { createTestQueryClient } from '../test/createTestQueryClient';
 import {
   INCOMPLETE_IMPORT_METADATA,
@@ -168,6 +169,7 @@ const PAGE_DATA: Record<string, PageData> = {
     },
   },
   '/families/:familyId/repeat-expansions': { api: { '/families/F1/repeat-expansions': { samples: [], loci: [] } } },
+  '/families/:familyId/carrier-couple': { api: { '/families/F1/couple-screen': coupleScreen() } },
   '/families/:familyId/gene-coverage': {
     api: {
       '/families/F1/gene-coverage': {

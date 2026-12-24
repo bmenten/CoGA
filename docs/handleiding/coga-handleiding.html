@@ -3095,6 +3095,50 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>De sign-out bevriest dezelfde lezing (<code>gene_coverage</code>, hoofdstuk 11), maar houdt niets tegen.</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/gene_depth.py</code>, <code>gene_depth_pg.py</code> en <code>gene_coverage.py</code>; de pagina <code>FamilyGeneCoveragePage.tsx</code>.</p>
+<h3>Carrier couple: twee partners over alle datatypes</h3>
+<p>Het risico van een koppel houdt zich niet aan één datatype: de ene partner draagt een small variant, de andere een deletie van hetzelfde gen, en geen van beide lijsten toont het paar. De pagina <em>Carrier couple</em> (<code>GET /families/{family_id}/couple-screen</code>) leest daarom de small variants, de SV's, de Paraphase-resultaten en de repeats van een <em>expanded carrier screening</em> samen (REQ-CARR-005). Het is een vast scherm, zonder filters, op de genen van het panel <em>BeGECS v3</em> in zijn huidige versie, plus <em>CYP21A2</em>, <em>DMD</em>, <em>FMR1</em> en <em>SMN1</em>. Zonder dat panel, of zonder twee gekende partners, weigert de pagina met de reden (409): ze toont nooit een leeg resultaat voor een koppel dat niet gelezen werd.</p>
+<p><strong>Eén regel.</strong> De regel voor het koppel is die van de <em>Expanded carrier screening</em> hierboven (<code>at_risk_for_the_couple</code>): beide partners dragen een bevinding in het gen, of een van beiden draagt er een op chrX buiten de pseudo-autosomale regio's. <code>couple_rule.py</code> past ze twee keer toe: op de bevindingen waarvan geweten is dat ze ziekte veroorzaken (<em>At risk</em>), en op die en de onzekere samen (<em>To assess</em>). Per datatype zegt <code>couple_findings.py</code> wat een bevinding waard is:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Datatype</th>
+<th>Gekend</th>
+<th>Onzeker</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small variants</td>
+<td>Klasse 4 of 5, of ClinVar (waarschijnlijk) pathogeen zonder eigen klasse</td>
+<td>Elke andere variant binnen de grenzen van het preset <em>Expanded carrier screening</em></td>
+</tr>
+<tr>
+<td>SV's</td>
+<td>Klasse 4 of 5</td>
+<td>Beschadigt het gen volgens de regel van de tweede hit, met de grenzen voor een koppel (<code>COUPLE</code>): tot 5% in de populatie, om het even hoeveel andere families in CoGA, die de pagina toont</td>
+</tr>
+<tr>
+<td>Paraphase</td>
+<td><em>carrier</em>, <em>pathogenic</em></td>
+<td><em>review</em></td>
+</tr>
+<tr>
+<td>Repeats</td>
+<td>Een pathogeen allel of een premutatie, op een locus die STRchive alleen als recessief of X-gebonden opgeeft</td>
+<td>Hoogstens 3 repeats onder zo'n allel, een call om na te kijken, of een locus met zwak bewijs</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Dezelfde grenzen als het preset.</strong> De small variants voldoen aan dezelfde grenzen als het preset op de small-variantpagina zet, dus staat elke variant van een genkaart daar ook op deze pagina; één bestand met de grenzen (<code>carrier-screen-limits.json</code>) test beide kanten.</li>
+<li><strong>Een review beslist.</strong> De eigen klasse gaat voor die van ClinVar. Klasse 1 of 2, of <em>Exclude</em>, zet een bevinding opzij: ze blijft zichtbaar, en de pagina noemt de genen die daardoor van de lijsten verdwenen. De review van een repeatlocus of een Paraphase-regio is die van de familie, dus zet <em>normal</em> de resultaten van beide partners opzij.</li>
+<li><strong>Een SV die niet telt, blijft zichtbaar.</strong> Een SV van een zwakke call staat er met de reden en telt niet. Is zijn klasse 4 of 5, dan spreken klasse en regel elkaar tegen, en is de bevinding onzeker. Of hij X-gebonden is, zegt de plaats van het gen dat hij raakt (<code>fetch_gene_places</code>), niet die van zijn eigen rij: een translocatie van chr1 naar chrX kan op chr1 staan en toch <em>DMD</em> breken.</li>
+<li><strong>Alfathalassemie.</strong> <em>HBA1</em> en <em>HBA2</em> hebben samen vier kopieën. Eén verloren kopie bij beide partners is geen bevinding: minstens één partner moet er hoogstens twee hebben, of er een andere bevinding dragen (<code>couple</code> in de Paraphase-catalogus, die ook de genen noemt van de regio's waarop een koppel gelezen wordt). De pagina leest ze altijd als één gen: een variant in <em>HBA1</em> bij de ene en in <em>HBA2</em> bij de andere tellen samen.</li>
+<li><strong>Eén gen is één rij.</strong> Een panel, een annotatie, Paraphase en STRchive kunnen een gen anders noemen. <code>couple_genes.py</code> voegt de namen samen op symbool en Ensembl-gen-ID, en op de vroegere symbolen van de genreferentie die niemand anders' naam zijn. Een bevinding in een gen dat niet op het panel staat, valt niet weg maar staat apart (<em>Not on the panel</em>), bij beide partners als niet volledig gelezen.</li>
+</ul>
+<p><strong>Niet gelezen is niet hetzelfde als niets gevonden.</strong> De pagina opent met wat ontbreekt, per partner: een datatype zonder data, genen zonder genoeg diepte, genen waarvoor Paraphase of de repeatcaller geen antwoord gaf, en genen zonder coderend transcript in de assembly (een RNA-gen, bijvoorbeeld), waarin geen SV gelezen wordt. Draagt één partner een gekende bevinding in een van de gelezen genen, en werd de andere er niet volledig gelezen of heeft die er een SV die niet telt, dan staat het gen onder <em>To assess</em>, met die reden. Alleen een gen waarin de andere partner met elke methode gelezen werd en niets gevonden werd, blijft weg. De pagina eindigt met haar criteria, als zinnen die de server schrijft uit de constanten waarmee hij leest.</p>
+<p>De pagina legt het gebruik van het panel vast zoals elke zoekopdracht (<code>record_family_panel_use</code>). Wat ze niet dekt: een restrisico, twee kopieën van <em>SMN1</em> op één chromosoom (2+0), en een aandoening door één variant in elk van twee genen (<em>GJB2</em> met een deletie van <em>GJB6</em>).</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/couple_screen.py</code> (de pagina), <code>couple_rule.py</code>, <code>couple_findings.py</code> en <code>couple_genes.py</code>; de pagina's <code>FamilyCouplePage.tsx</code> en <code>CoupleScreen.tsx</code>.</p>
 <h3>Monogene NIPT</h3>
 <p>Monogene NIPT onderzoekt een zwangerschap op enkelgenaandoeningen via <strong>celvrij DNA (cfDNA)</strong> in het bloed van de moeder, samen met een sample van de vader. Het cfDNA is een mengsel: vooral maternaal DNA met een kleine <strong>foetale fractie</strong>. De foetus wordt nooit zelf gesequenced; zijn genotype volgt uit hoe ver de allelfractie in het cfDNA afwijkt van wat de moeder alleen zou geven. Een familie is een NIPT-familie als ze een monogene NIPT houdt: een analyse van het type <code>monogenic_nipt</code> in haar analyses (<code>families.metadata.analyses</code>). Een conventionele NIPT van dezelfde zwangerschap kan er naast staan, en ook de NIPT's van andere zwangerschappen van dezelfde vrouw. Het cfDNA-sample is het sample waarvan de assays <code>nipt_cfdna</code> bevatten, anders dat van de moeder; de foetus is een lid met de rol <code>fetus</code>, zonder eigen data. De invoer is een VCF per sample (het plasma en de vader), elk met een tabel met de dekking per capture-target, of één gecombineerde VCF met een kolom voor de vader en een voor het plasma (hoofdstuk 6).</p>
 <p><strong>Eén zwangerschap tegelijk.</strong> De monogene NIPT van elke zwangerschap is een eigen analyse, met als sleutel het type en de zwangerschap (<code>monogenic_nipt:ZW1</code>, hoofdstuk 6). Houdt de familie die van meerdere zwangerschappen, dan noemt elke lezing de zwangerschap (<code>analysis</code> bij de samenvatting, de statistieken, de varianten en de dekking); zonder krijgt ze <code>422</code> (<code>AnalysisNotNamed</code>), nooit een lezing over de zwangerschappen heen. De trio van een zwangerschap is het plasma en de vader die haar pakket noemt, en haar foetussen zijn de <code>fetus</code>-leden die het noemt; haar calls en dekkingstabellen staan onder haar eigen bronnen. De NIPT-pagina, het NIPT-rapport, de cNIPT-pagina, de Sample QC en de variantsamenvatting tonen naast de familienaam een lijst van de analyses (als <code>?analysis=</code> in de URL), standaard de laatst geïmporteerde zwangerschap, en noemen de analyse zo: <em>monogenic NIPT of pregnancy ZW1</em>. De dekkingspagina opent met de zwangerschap van de NIPT-pagina.</p>
@@ -3332,6 +3376,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>frontend/src/pages/families/FamilyStructuralVariantsPage.tsx</code></td>
 <td>SV-pagina</td>
+</tr>
+<tr>
+<td><code>backend/app/services/couple_screen.py</code> · <code>couple_rule.py</code> · <code>couple_findings.py</code> · <code>couple_genes.py</code></td>
+<td>Het koppel van een dragerschapsscreening over alle datatypes</td>
 </tr>
 <tr>
 <td><code>backend/app/services/segment_calls.py</code></td>
@@ -8689,6 +8737,50 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>The sign-out freezes the same reading (<code>gene_coverage</code>, chapter 11), but holds nothing back.</p>
 <p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/gene_depth.py</code>, <code>gene_depth_pg.py</code> and <code>gene_coverage.py</code>; the page <code>FamilyGeneCoveragePage.tsx</code>.</p>
+<h3>Carrier couple: two partners over every data type</h3>
+<p>A couple's risk does not keep to one data type: one partner carries a small variant, the other a deletion of the same gene, and neither list shows the pair. The <em>Carrier couple</em> page (<code>GET /families/{family_id}/couple-screen</code>) therefore reads the small variants, the SVs, the Paraphase results and the repeats of an <em>expanded carrier screening</em> together (REQ-CARR-005). It is a fixed screen, without filters, on the genes of the panel <em>BeGECS v3</em> in its current version, plus <em>CYP21A2</em>, <em>DMD</em>, <em>FMR1</em> and <em>SMN1</em>. Without that panel, or without two known partners, the page refuses with the reason (409): it never shows an empty result for a couple that was not read.</p>
+<p><strong>One rule.</strong> The rule for the couple is that of the <em>Expanded carrier screening</em> above (<code>at_risk_for_the_couple</code>): both partners carry a finding in the gene, or either carries one on chrX outside the pseudo-autosomal regions. <code>couple_rule.py</code> applies it twice: to the findings that are known to cause disease (<em>At risk</em>), and to those and the uncertain ones together (<em>To assess</em>). Per data type, <code>couple_findings.py</code> says what a finding is worth:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Data type</th>
+<th>Known</th>
+<th>Uncertain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small variants</td>
+<td>Class 4 or 5, or ClinVar (likely) pathogenic without an own class</td>
+<td>Every other variant within the limits of the <em>Expanded carrier screening</em> preset</td>
+</tr>
+<tr>
+<td>SVs</td>
+<td>Class 4 or 5</td>
+<td>Damages the gene by the rule of the second hit, with the limits for a couple (<code>COUPLE</code>): up to 5% in the population, any number of other families in CoGA, which the page shows</td>
+</tr>
+<tr>
+<td>Paraphase</td>
+<td><em>carrier</em>, <em>pathogenic</em></td>
+<td><em>review</em></td>
+</tr>
+<tr>
+<td>Repeats</td>
+<td>A pathogenic allele or a premutation, at a locus STRchive gives as recessive or X-linked only</td>
+<td>At most 3 repeats below such an allele, a call to review, or a locus with weak evidence</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>The same limits as the preset.</strong> The small variants pass the same limits as the preset sets on the small-variant page, so every variant on a gene card there is on this page too; one file with the limits (<code>carrier-screen-limits.json</code>) tests both sides.</li>
+<li><strong>A review decides.</strong> The own class goes before ClinVar's. Class 1 or 2, or <em>Exclude</em>, sets a finding aside: it stays visible, and the page names the genes that left the lists because of it. The review of a repeat locus or a Paraphase region is the family's, so <em>normal</em> sets both partners' results aside.</li>
+<li><strong>An SV that does not count stays visible.</strong> An SV of a weak call is shown with the reason and does not count. If its class is 4 or 5, class and rule contradict each other, and the finding is uncertain. Whether it is X-linked is said by the place of the gene it hits (<code>fetch_gene_places</code>), not by that of its own row: a translocation from chr1 to chrX can stand on chr1 and still break <em>DMD</em>.</li>
+<li><strong>Alpha-thalassaemia.</strong> <em>HBA1</em> and <em>HBA2</em> have four copies together. One lost copy in both partners is no finding: at least one partner must have at most two, or carry another finding there (<code>couple</code> in the Paraphase catalogue, which also names the genes of the regions a couple is read on). The page always reads them as one gene: a variant in <em>HBA1</em> in the one and in <em>HBA2</em> in the other count together.</li>
+<li><strong>One gene is one row.</strong> A panel, an annotation, Paraphase and STRchive may name a gene differently. <code>couple_genes.py</code> joins the names by symbol and Ensembl gene ID, and by the earlier symbols of the gene reference that are nobody else's name. A finding in a gene the panel does not hold is not dropped but shown apart (<em>Not on the panel</em>), as not fully read in both partners.</li>
+</ul>
+<p><strong>Not read is not the same as nothing found.</strong> The page opens with what is missing, per partner: a data type without data, genes without enough depth, genes for which Paraphase or the repeat caller gave no answer, and genes without a coding transcript in the assembly (an RNA gene, for example), in which no SV is read. If one partner carries a known finding in one of the genes read, and the other was not fully read there or has an SV there that does not count, the gene is under <em>To assess</em>, with that reason. Only a gene in which the other partner was read by every method and nothing was found is left out. The page ends with its criteria, as sentences the server writes from the constants it reads by.</p>
+<p>The page records the use of the panel like any search (<code>record_family_panel_use</code>). It does not cover: a residual risk, two copies of <em>SMN1</em> on one chromosome (2+0), and a condition from one variant in each of two genes (<em>GJB2</em> with a deletion of <em>GJB6</em>).</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/couple_screen.py</code> (the page), <code>couple_rule.py</code>, <code>couple_findings.py</code> and <code>couple_genes.py</code>; the pages <code>FamilyCouplePage.tsx</code> and <code>CoupleScreen.tsx</code>.</p>
 <h3>Monogenic NIPT</h3>
 <p>Monogenic NIPT tests a pregnancy for single-gene disorders through <strong>cell-free DNA (cfDNA)</strong> in the mother's blood, together with a sample from the father. The cfDNA is a mixture: mostly maternal DNA with a small <strong>fetal fraction</strong>. The fetus is never sequenced itself; its genotype follows from how far the allele fraction in the cfDNA deviates from what the mother alone would give. A family is a NIPT family if it holds a monogenic NIPT: an analysis of the type <code>monogenic_nipt</code> among its analyses (<code>families.metadata.analyses</code>). A conventional NIPT of the same pregnancy can stand beside it, and so can the NIPTs of other pregnancies of the same woman. The cfDNA sample is the sample whose assays contain <code>nipt_cfdna</code>, otherwise the mother's; the fetus is a member with the role <code>fetus</code>, without data of its own. The input is one VCF per sample (the plasma and the father), each with a table of the coverage per capture target, or one combined VCF with a column for the father and one for the plasma (chapter 6).</p>
 <p><strong>One pregnancy at a time.</strong> The monogenic NIPT of each pregnancy is an analysis of its own, keyed by its type and its pregnancy (<code>monogenic_nipt:ZW1</code>, chapter 6). If the family holds those of several pregnancies, every reading names the pregnancy (<code>analysis</code> on the summary, the statistics, the variants and the coverage); without it, it gets <code>422</code> (<code>AnalysisNotNamed</code>), never a reading across the pregnancies. A pregnancy's trio is the plasma and the father its package names, and its fetuses are the <code>fetus</code> members it names; its calls and coverage tables are under its own sources. The NIPT page, the NIPT report, the cNIPT page, the Sample QC and the variant summary show a list of the analyses beside the family name (as <code>?analysis=</code> in the URL), by default the pregnancy imported last, and name the analysis thus: <em>monogenic NIPT of pregnancy ZW1</em>. The coverage page opens with the NIPT page's pregnancy.</p>
@@ -8926,6 +9018,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>frontend/src/pages/families/FamilyStructuralVariantsPage.tsx</code></td>
 <td>SV page</td>
+</tr>
+<tr>
+<td><code>backend/app/services/couple_screen.py</code> · <code>couple_rule.py</code> · <code>couple_findings.py</code> · <code>couple_genes.py</code></td>
+<td>The couple of a carrier screening over every data type</td>
 </tr>
 <tr>
 <td><code>backend/app/services/segment_calls.py</code></td>
