@@ -73,7 +73,11 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   block may name the wrong homolog there: one the disease haplotype is read from (an affected sibling, say), or
   under X-linked recessive one whose X shows that the mother's other X, or the father's, is clear. No disease
   haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the page
-  names the member and why. Read that member's phased markers at the ROI.
+  names the member and why. Read that member's phased markers at the ROI. Such a child, or another
+  relative the disease haplotype is read from (an affected grandparent, aunt or uncle, say), is not used where
+  its own markers do not bear out its block: the block changes near the ROI, or a flank has too few markers or
+  too many that disagree. The page names it and why. The calls then rest on the other members. Where they tell
+  no disease haplotype, no embryo is called.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
   is made; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold

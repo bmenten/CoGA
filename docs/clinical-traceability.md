@@ -1129,6 +1129,9 @@ analysis at each of the family's indications, the object the family page reads i
   - the members the calls rest on whose markers at the ROI, on a side they are read on for them, fail a gate
     below (`gated_members`, each with its phasing QC and the gates it fails):
     with any, no disease haplotype is resolved and no embryo is called;
+  - the couple's children and other relatives not used for the disease haplotype, as their markers at the ROI do
+    not bear out their block (`unused_relatives`, each with the parent's side, the reason, and the flank and
+    measure; a child that fails a gate is in `gated_members` alone);
   - the parents' phase corrections near the ROI;
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
     uninformative; none when the indication has no ROI or no blocks were read there); whether an
@@ -2603,6 +2606,13 @@ anchors can be deleted without trace unless a copy is kept outside the database.
     instead; or the father's, while his status is not recorded, for a carrier daughter who has the disease
     haplotype from her mother. Where one fails any, no disease haplotype is resolved and no embryo is called at
     that indication: the record names the member and why.
+  - **Gate: every reference relative.** Whoever the calls would rest on in that way, a child of the couple or
+    another relative but no parent of the embryos, is not used where its block changes or is grey in the ROI or
+    within 250 kb of it, where a flank of the ROI has fewer than 6 markers, or where more than 10 % of a flank's
+    markers (those within 250 kb, or the nearest 20) are off its block (`services/pgt_relative_markers.py`, the
+    owner's decision of 2026-12-23). A child is read by the markers the ROI marker review counts for it, another
+    relative against the embryos' parent on its side. The disease haplotype is then resolved only as the other
+    members tell it: the record names the relative and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of
     `services/pgt_embryo_qc.py` (at least 50 informative sites, a Mendelian error rate of at most
     2 %, at least 6 markers on each flank of the ROI on each parental side the call reads) carries

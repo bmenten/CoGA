@@ -37,7 +37,10 @@
  *   - diseaseHaplotypeWithheld: a member the disease haplotype is read from, or whose X shows that the
  *     mother's other one, or the father's, is clear, fails one of them, on a side it is read on (under a dominant model
  *     each side the member shows a homolog on): none is resolved, and no embryo is called at that
- *     indication (`diseaseHaplotypeWithheldWarning`).
+ *     indication. So it is where a child of the couple or another relative is not used, since its markers do
+ *     not bear out its block (`unused_relatives`, backend/app/services/pgt_relative_markers.py), and the
+ *     other members do not tell the haplotype (`diseaseHaplotypeWithheldWarning`). Where they do, the calls
+ *     rest on them alone (`unusedRelativesNote`).
  *
  * This is DERIVED FROM THE ANALYSIS — it is not entered by an analyst or user.
  */
@@ -49,6 +52,7 @@ import type {
   PgtEmbryoQcVerdictOut,
   PgtIndicationOut,
   PgtMemberOut,
+  PgtUnusedRelativeOut,
 } from './apiSchema.generated';
 import { normalizeSex } from './haplotypeBlocks';
 import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
@@ -104,8 +108,8 @@ export interface EmbryoClassification {
   /** The discordance above which a side's markers are read as mixing both homologs, or as off
    * the embryo's block. */
   maxMarkerDiscordance: number | null;
-  /** Why the indication resolved no disease haplotype though one could be read: a member it rests on
-   * fails a QC gate at the ROI (`diseaseHaplotypeWithheldWarning`); null otherwise. */
+  /** Why the indication resolved no disease haplotype though one could be read: the markers of a member it
+   * rests on do not bear out its block at the ROI (`diseaseHaplotypeWithheldWarning`); null otherwise. */
   diseaseHaplotypeWithheld: string | null;
 }
 
@@ -160,15 +164,21 @@ export const RELATIVES_UNREAD_WARNING =
  * Why the haplotype blocks read at the ROI give an uninformative embryo no call, whatever its QC
  * there, in the words the family page and the signed record share; null where they give one and
  * the QC or an unrecorded sex is in the way. Where the disease haplotype is withheld for a
- * member's QC, that is the reason to give (`diseaseHaplotypeWithheldWarning`), not this one.
+ * member's markers, that is the reason to give (`diseaseHaplotypeWithheldWarning`), not this one. Where a
+ * relative is not used, it is named too: it might have told the side left undecided.
  */
 export const noCallReason = (
   embryo: Pick<PgtEmbryoOut, 'call' | 'sex' | 'roi_not_covered' | 'undecided_sides' | 'qc_verdict'>,
   indication: Pick<
     PgtIndicationOut,
-    'disease_haplotype_resolved' | 'disease_haplotypes' | 'inheritance_model' | 'clear_donor' | 'members'
+    | 'disease_haplotype_resolved'
+    | 'disease_haplotypes'
+    | 'inheritance_model'
+    | 'clear_donor'
+    | 'members'
+    | 'unused_relatives'
   >,
-  analysis: Pick<PgtAnalysisOut, 'inputs'>,
+  analysis: Pick<PgtAnalysisOut, 'inputs' | 'rules'>,
 ): string | null => {
   if (embryo.call !== 'uninformative') return null;
   if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
@@ -189,7 +199,8 @@ export const noCallReason = (
       'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.'
     );
   }
-  return embryo.undecided_sides.map((side) => undecidedSideReason(side, embryo, { ...indication, members })).join(' ') || null;
+  const reasons = embryo.undecided_sides.map((side) => undecidedSideReason(side, embryo, { ...indication, members }));
+  return [...reasons, reasons.length && unusedRelativesNote(analysis, indication)].filter(Boolean).join(' ') || null;
 };
 
 /** Why a dominant disorder has no disease haplotype where the members who carry it may have it from the
@@ -518,10 +529,15 @@ const mixedHomologsFinding = (whoseMarkers: string, mixed: SideDiscordance[], ma
 
 /** Whose markers near the ROI name another homolog than its block: "This embryo's markers near the
  * ROI disagree with its haplotype block on the mother's side (95.5% of 88 markers off the block; …)". */
-const markersOffBlockFinding = (whoseMarkers: string, off: SideDiscordance[], maximum: number | null): string => {
+const markersOffBlockFinding = (
+  whoseMarkers: string,
+  off: SideDiscordance[],
+  maximum: number | null,
+  where = ' near the ROI',
+): string => {
   const { whose, measured } = describeGatedSides(off);
   const detail = measured ? ` (${measured} off the block${aboveText(maximum)})` : '';
-  return `${whoseMarkers} markers near the ROI disagree with its haplotype block on ${whose} side${off.length > 1 ? 's' : ''}${detail}`;
+  return `${whoseMarkers} markers${where} disagree with its haplotype block on ${whose} side${off.length > 1 ? 's' : ''}${detail}`;
 };
 
 /** Who has no marker on a side its haplotype block is read on: "This embryo has no marker on the
@@ -559,17 +575,45 @@ export const noMarkersWarning = (sides: PgtParentSide[]): string =>
   `${noMarkersFinding('This embryo', sides)}: ` +
   'nothing there bears out its haplotype block, so no call is made. Check that the phased genotypes hold this embryo and its parents at the ROI.';
 
+/** Why a relative is not used for the disease haplotype: "AUNT has 3 markers on the mother's side left of the
+ * ROI (fewer than 6)", "AUNT's markers left of the ROI disagree with its haplotype block on the mother's side
+ * (45% of 40 markers off the block; above 10%)". */
+const unusedRelativeFinding = (
+  { sample, side, reason, flank, markers, discordance }: PgtUnusedRelativeOut,
+  { qc_thresholds: thresholds, recombination_flank: recombinationFlank }: PgtAnalysisOut['rules'],
+): string => {
+  switch (reason) {
+    case 'block_changes':
+      return `${sample}'s haplotype block on ${parent(side)} side changes or is grey in the ROI or within ${(recombinationFlank / 1000).toLocaleString()} kb of it`;
+    case 'too_few_markers':
+      return `${sample} has ${count(markers ?? 0, 'marker', 'markers')} on ${parent(side)} side${flankText(flank)} (fewer than ${thresholds.min_markers_per_flank.toLocaleString()})`;
+    case 'markers_off_block':
+      return markersOffBlockFinding(
+        `${sample}'s`,
+        [{ side, discordance: discordance ?? null, markers: markers ?? null }],
+        thresholds.max_marker_discordance,
+        flankText(flank),
+      );
+  }
+};
+
+const unusedRelativeFindings = ({ rules }: Pick<PgtAnalysisOut, 'rules'>, unused: PgtUnusedRelativeOut[]): string[] =>
+  unused.map((relative) => unusedRelativeFinding(relative, rules));
+
+const sampleNames = (samples: { sample: string }[]): string => joinWithAnd([...new Set(samples.map(({ sample }) => sample))]);
+
 /**
  * Why an indication resolved no disease haplotype, in the words the family page, the haplotype
- * tracks and the signed record share, when a member it rests on (one it is read from, or whose X shows
- * that the mother's other one, or the father's, is clear) fails a QC gate at the ROI on a side it is read on
- * (`gated_members`, backend/app/services/pgt_analysis.py): "No disease haplotype is resolved at the ROI, so no
- * embryo is called: INDEX's markers near the ROI disagree with its haplotype block on the father's
- * side (…). …". Null when none fails one.
+ * tracks and the signed record share, when the markers of a member it rests on (one it is read from, or
+ * whose X shows that the mother's other one, or the father's, is clear) do not bear out its block at the ROI
+ * on a side it is read on: a child of the couple fails a QC gate (`gated_members`,
+ * backend/app/services/pgt_analysis.py), or a child or another relative is not used (`unused_relatives`): "No disease
+ * haplotype is resolved at the ROI, so no embryo is called: INDEX's markers near the ROI disagree with its
+ * haplotype block on the father's side (…). …". Null when none does, or the others tell one.
  */
 export const diseaseHaplotypeWithheldWarning = (analysis: PgtAnalysisOut, indication: PgtIndicationOut): string | null => {
-  const gated = indication.gated_members;
-  if (!gated.length) return null;
+  const { gated_members: gated, unused_relatives: unused } = indication;
+  if (indication.disease_haplotype_resolved || !(gated.length || unused.length)) return null;
   const maximum = analysis.rules.qc_thresholds.max_marker_discordance;
   const findings = gated.flatMap((member) => {
     const mixed = gatedSides(member, 'mixed_homologs');
@@ -582,11 +626,21 @@ export const diseaseHaplotypeWithheldWarning = (analysis: PgtAnalysisOut, indica
     ];
   });
   return (
-    `No disease haplotype is resolved at the ROI, so no embryo is called: ${findings.join('; ')}. ` +
-    `The calls rest on the haplotype blocks of ${joinWithAnd(gated.map((member) => member.sample))}, ` +
+    `No disease haplotype is resolved at the ROI, so no embryo is called: ${[...findings, ...unusedRelativeFindings(analysis, unused)].join('; ')}. ` +
+    `The calls rest on the haplotype blocks of ${sampleNames([...gated, ...unused])}, ` +
     'which may name the wrong homolog at the ROI. Read their phased markers at the ROI.'
   );
 };
+
+/** Which relatives the calls do not rest on, and why, where the other members tell the disease haplotype
+ * without them; null without one, or where none is resolved (`diseaseHaplotypeWithheldWarning`). */
+export const unusedRelativesNote = (
+  analysis: Pick<PgtAnalysisOut, 'rules'>,
+  { disease_haplotype_resolved: resolved, unused_relatives: unused }: Pick<PgtIndicationOut, 'disease_haplotype_resolved' | 'unused_relatives'>,
+): string | null =>
+  resolved && unused.length
+    ? `Not used for the disease haplotype: ${sampleNames(unused)}. ${unusedRelativeFindings(analysis, unused).join('; ')}. The haplotype block may name the wrong homolog at the ROI, so the calls rest on the other members alone.`
+    : null;
 
 /** The warnings of the QC gates that leave an embryo uncalled at an indication, if any. */
 export const qcGateWarnings = (

@@ -264,6 +264,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the phasing-QC thresholds and verdict of an
     # embryo call, the owner's decision of 2026-10-20)
     "backend/app/services/pgt_embryo_qc.py": 97.0,
+    # (100.0 measured locally: the marker check of the relatives a PGT disease haplotype is read from)
+    "backend/app/services/pgt_relative_markers.py": 97.0,
     "backend/app/services/phased_marker_service.py": 95.0,
     "backend/app/services/qc_threshold_service.py": 96.0,  # (99.5, 2026-11-03)
     # (97.6 measured locally: the repeat count-unit warning and QA's record)

@@ -491,9 +491,10 @@ def test_x_linked_dominant_from_the_mother_is_called_at_the_roi_not_in_par1(monk
 
 # --- A crossover too close to a stretch's end ---------------------------------------------
 
-# An ROI 6 kb from the end of the X between the PARs.
+# An ROI 16 kb from the end of the X between the PARs: behind it lie the six markers of the index that its
+# haplotype is read by, and no more than a few.
 END_ROI = {"roi_query": "GENE_END", "roi_label": "GENE_END", "roi_source": "gene", "roi_chr": "X",
-           "roi_start": 155_685_000, "roi_end": 155_695_000}
+           "roi_start": 155_682_000, "roi_end": 155_685_000}
 END_SITES = list(range(154_600_000, PAR2_FIRST, 1_000))
 
 

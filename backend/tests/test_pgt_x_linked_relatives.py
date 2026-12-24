@@ -643,13 +643,14 @@ def test_a_son_s_x_clears_the_mother_s_other_only_where_his_markers_bear_it_out(
     ids=["with it at the ROI", "his markers name the son's X", "he has no marker"],
 )
 def test_a_brother_of_the_mother_s_who_is_no_carrier_clears_her_other_x(monkeypatch, markers, expected) -> None:
-    # He is no child of the couple's and has no phasing QC: his markers tell which X of her mother's he has.
+    # He is no child of the couple's: his block is read from his markers at the ROI, which tell the X of her
+    # mother's he has.
     indication = _indication(
         monkeypatch, {**M0_FROM_HER_MOTHER, "BROTHER": ("M0",), "DAUGHTER": ("F0", "M0")},
         {**HER_PARENTS, "BROTHER": ("GRANDFATHER", "GRANDMOTHER"), "DAUGHTER": COUPLE},
         affected=["SON", "DAUGHTER"], unaffected=["FATHER"], clear=["BROTHER"], **markers,
     )
-    assert indication.gated_members == []
+    assert (indication.gated_members, indication.unused_relatives) == ([], [])
     assert _calls(indication) == expected
 
 

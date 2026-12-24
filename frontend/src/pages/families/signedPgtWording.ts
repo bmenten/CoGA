@@ -177,17 +177,19 @@ export const describeQcThresholds = (thresholds: PgtQcThresholdsOut): string =>
  * one homolog (or two either side of one crossover), over at least 20 of them, was not called: …
  * Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its
  * haplotype block there, over at least 20 of them: … Nor was one without a marker at the ROI or
- * its flanks on such a side: … The members the calls rested on were held to the
- * same: …"
+ * its flanks on such a side: … The couple's children the calls rested on were held to the same: … A child or
+ * another relative the calls would rest on was not used where …"
  */
 export const describeQcGateRules = ({ qc_thresholds: thresholds, recombination_flank: flank }: PgtRulesOut): string => {
   const maximum = formatQcRate(thresholds.max_marker_discordance);
   const markers = thresholds.min_discordance_markers.toLocaleString();
+  const near = `${(flank / 1000).toLocaleString()} kb`;
   return (
     `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${maximum} off one homolog (or two either side of one crossover), over at least ${markers} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. ` +
-    `Nor was one whose markers within ${(flank / 1000).toLocaleString()} kb of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI. ` +
+    `Nor was one whose markers within ${near} of the ROI, on such a side, were more than ${maximum} off its haplotype block there, over at least ${markers} of them: its block may name the wrong homolog at the ROI. ` +
     "Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. " +
-    'The members the calls rested on were held to the same, on each side they were read on for them (under a dominant model, each side where they had a haplotype): where one failed, no disease haplotype was resolved and no embryo was called.'
+    "The couple's children the calls rested on were held to the same, on each side they were read on for them (under a dominant model, each side where they had a haplotype): where one failed, no disease haplotype was resolved and no embryo was called. " +
+    `A child or another relative the calls would rest on was not used where its block changed or was grey in the ROI or within ${near} of it, where a flank of the ROI had fewer than ${thresholds.min_markers_per_flank.toLocaleString()} markers, or where more than ${maximum} of a flank's (those within ${near} of the ROI, or the nearest ${markers}) were off its block: the calls then rested on what the other members told. A child was read by its own markers, another relative against the embryos' parent on its side.`
   );
 };
 

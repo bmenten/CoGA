@@ -2164,6 +2164,13 @@
           "title": "Gated Members",
           "type": "array"
         },
+        "unused_relatives": {
+          "items": {
+            "$ref": "#/$defs/PgtUnusedRelativeOut"
+          },
+          "title": "Unused Relatives",
+          "type": "array"
+        },
         "phase_corrections": {
           "items": {
             "$ref": "#/$defs/PgtPhaseCorrectionOut"
@@ -2809,6 +2816,79 @@
         "if_female"
       ],
       "title": "PgtSexDependentCallOut",
+      "type": "object"
+    },
+    "PgtUnusedRelativeOut": {
+      "description": "A child of the couple or another relative the calls would rest on (one the disease haplotype would be read\nfrom, or whose X would tell that another one is clear) who is not used: its markers do not bear out its\nhaplotype block at the ROI (``pgt_relative_markers``).",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "paternal",
+            "maternal"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "block_changes",
+            "too_few_markers",
+            "markers_off_block"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "flank": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flank"
+        },
+        "markers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Markers"
+        },
+        "discordance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discordance"
+        }
+      },
+      "required": [
+        "sample",
+        "side",
+        "reason"
+      ],
+      "title": "PgtUnusedRelativeOut",
       "type": "object"
     },
     "PgtWindowOut": {

@@ -4450,6 +4450,7 @@ _PGT_ANALYSIS = {
             "disease_haplotype_resolved": True,
             "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "dominant"}],
             "gated_members": [],
+            "unused_relatives": [],
             "phase_corrections": [],
             "embryos": [
                 {

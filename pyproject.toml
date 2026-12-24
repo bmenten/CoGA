@@ -262,6 +262,7 @@ files = [
     "backend/app/services/pgt_embryo_calls.py",
     "backend/app/services/pgt_embryo_qc.py",
     "backend/app/services/pgt_haplotype_blocks.py",
+    "backend/app/services/pgt_relative_markers.py",
     "backend/app/services/phased_marker_service.py",
     "backend/app/services/project_metadata_service.py",
     "backend/app/services/qc_threshold_service.py",

@@ -331,7 +331,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     measure, its value and its threshold; or not counted. The thresholds are recorded with it;
   - where a check of its markers holds an embryo's call back, the parent's side: markers that mix both
     homologs, are off its block or are missing. And the members the disease haplotype is read from that
-    fail such a check;
+    fail such a check, and the relatives not used for it, with the reason;
   - for each embryo, its calls read together, the worst winning (*Combined (indications only)*), with
     the indications whose call it is;
   - for each embryo, its gains and losses of more than 10 Mb (*Copy number*), with each caller's call,
