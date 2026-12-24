@@ -69,7 +69,12 @@ from .family_package_registration import (
     _merge_validation_metadata,
     _normalized_conflict_mode,
 )
-from .family_package_roi import manifest_indication_issues, package_assembly
+from .family_package_roi import (
+    CAUSAL_VARIANT_MISPLACED,
+    causal_variant_issues,
+    manifest_indication_issues,
+    package_assembly,
+)
 from .family_package_source import package_folder_path
 from .family_project_variants import copy_variants_to_linked_projects
 from .family_variant_write_lock import (
@@ -239,15 +244,22 @@ async def execute_family_package_import(
         # The import looks each indication's region of interest up when it registers the family,
         # and leaves the indication without one if it is not found, and it removes an indication of
         # the family's the manifest does not name (a family that holds another analysis keeps its
-        # own): the dry run says so.
+        # own): the dry run says so. It refuses a causal variant as the import does.
+        family_id = _package_family_id(validation, bundle)
         indication_issues = await manifest_indication_issues(
-            session,
-            bundle=bundle,
-            project_id=project_id,
-            family_id=_package_family_id(validation, bundle),
+            session, bundle=bundle, project_id=project_id, family_id=family_id
         )
-        if indication_issues:
-            validation = validation.model_copy(update={"warnings": [*validation.warnings, *indication_issues]})
+        misplaced, beside_region = await causal_variant_issues(
+            session, bundle=bundle, project_id=project_id, family_id=family_id
+        )
+        refused = [_issue(CAUSAL_VARIANT_MISPLACED, misplaced)] if misplaced is not None else []
+        validation = validation.model_copy(
+            update={
+                "valid": validation.valid and not refused,
+                "errors": [*validation.errors, *refused],
+                "warnings": [*validation.warnings, *indication_issues, *beside_region],
+            }
+        )
     datasets = [summary.model_copy() for summary in validation.datasets]
     if progress is not None:
         await progress(validation, datasets, logs, validation.family_id)

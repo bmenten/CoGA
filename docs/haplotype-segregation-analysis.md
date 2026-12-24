@@ -247,11 +247,13 @@ QC (not a child of the couple, or a window with more sites than the marker read 
 either.
 
 The members the disease haplotype is read from (`pgt_disease_haplotype.reference_members`: under a dominant
-model the affected members, the obligate carriers and those recorded as not carriers; under a recessive one the
-affected members; under X-linked recessive the affected males whose X is of the side, where none has one the
-affected females; none on the side of an affected parent whose homologs all carry the disease) are held to
+model the affected members, the obligate carriers and those recorded as not carriers, an affected grandparent who
+was not sequenced by its record alone; under X-linked recessive
+the affected males whose X is of the side, where none has one the affected females, and none on the side of an
+affected parent whose homologs all carry the disease; `pgt_recessive_haplotype.read_sides`: under a recessive
+model the affected members and the relatives who were tested) are held to
 these gates too, with their phasing QC counted as an embryo's, each on the sides `sides_read` gives: under a
-recessive model those where the disease haplotype is read from them; under a dominant one each side where they
+recessive model those where the disease haplotype is read from them, or where they contradict each other; under a dominant one each side where they
 show a homolog (the owner's decision of 2026-12-23), as the one homolog they share is looked for on both. Under
 X-linked recessive so is one who is not read, on the mother's side, where the X they show is why another one is
 clear (`_clearing_an_x`): the mother's other one, for a relative who is not a carrier and has it, or a child
@@ -286,7 +288,8 @@ as in the blocks. The relative is not used where
 
 `pgt_disease_haplotype.infer_from_checked` then reads the disease haplotype without the blocks of the relatives
 not used, and a failure only takes away. A disease haplotype stands where the others tell the same one without
-them; a side is undecided where it is with them or without them; and under X-linked recessive so is the side of
+them; a side is undecided, and one whose members contradict each other is not told, where it is so with them or
+without them; and under X-linked recessive so is the side of
 each of them, for they may have the disease on the other X, or tell which X came from whom, unless a relative who
 is not a carrier has the mother's other X. To that end it counts whoever's block, naming another X, would leave a
 side open: also the mother's own parents, whatever their status (`_clearing_an_x`).
@@ -298,6 +301,55 @@ haplotype is resolved without them. Nothing is checked in a family without an em
 (and, for a parent's markers, the `flank`); or `not_counted` when no QC was counted. `pgt_analysis`
 adds it to each called embryo and serves the thresholds in `rules.qc_thresholds`; a sign-out freezes
 both.
+
+## The analyst's conclusion per embryo
+
+An analyst says of each embryo what they conclude: a genetic result at each indication and a result for the
+chromosomes (REQ-PGT-017). It stands beside CoGA's calls and never changes them; CoGA proposes none. Which one may
+follow which call is one table on the server, `MAY_CONCLUDE` in `backend/app/services/pgt_conclusion_rules.py`: the
+page gets the choices with the analysis (`conclusion_choices`), and a save is checked against the same ones.
+
+| CoGA at the indication | May be concluded |
+| --- | --- |
+| Affected / at risk | Affected / at risk; Inconclusive; No result |
+| Carrier | Affected / at risk; Carrier; Not affected, carrier status unknown; Carrier or affected; Inconclusive; No result |
+| Unaffected | each choice |
+| Uninformative or not called | each choice |
+| Uninformative, one side telling *Not affected, carrier status unknown* | Carrier; Unaffected; Not affected, carrier status unknown; Inconclusive; No result |
+| Uninformative, one side telling *Carrier or affected* | Affected / at risk; Carrier; Carrier or affected; Inconclusive; No result |
+
+An embryo that cannot be a carrier is offered none of *Carrier*, *Not affected, carrier status unknown* and *Carrier or
+affected* (`can_be_carrier`): each embryo under a dominant model, and a son under an X-linked recessive one. With the
+disease haplotype it is at risk, as its call would say, and *Carrier* would read as cleared.
+
+- **The chromosomes** (`chromosome_choices`): *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of
+  mosaicism, low range* (below 50% of the cells) or *high range* (from 50%), *Not part of this request*. Each may be
+  chosen, as CoGA gives no verdict on them. *No abnormality seen* stands beside the limits it was read under: more than
+  10 Mb, the bounds of the calls, and that a biopsy is not the whole embryo.
+- **The note** says why. It is asked where the genetic result differs from the call; where CoGA made no call, unless
+  the result is *Inconclusive* or *No result*; for each chromosome choice but *No abnormality seen* and *Not part of
+  this request*; and for *No abnormality seen* where CoGA lists a gain or loss of more than 10 Mb in the embryo, could
+  not read its copy number, or did not read each chromosome.
+- **What it was made of** (`embryo_reading`) is kept with it: at each indication the region, the model, the stated donor,
+  the disease haplotypes, the embryo's sex, its call and its warnings, and, of an embryo that was not called, the
+  parental homologs it carries, which the analyst reads in place of a call; and the embryo's copy number. When CoGA
+  reads the embryo otherwise now, the conclusion is no longer `current`: the page says so, the sign-out asks for the
+  embryo again, and a record signed with it tells it beside CoGA's call, not as the embryo's conclusion. It
+  holds nothing of another embryo, so the embryos of a later cycle leave the conclusions of earlier ones standing unless
+  they change an earlier embryo's reading. A count behind a warning is not part of it, nor is another member's status
+  that changes none of these.
+- **A save** (`PUT /api/families/{family_id}/pgt-analysis/conclusion`, `pgt_conclusion_pg.py`, table
+  `pgt_embryo_conclusions`) names the `reading` the form was opened with and the version it replaces. It is refused
+  (`409`) when a colleague concluded meanwhile or CoGA reads the embryo otherwise by then. A null `conclusion` removes the
+  one there is. Each change is a clinical audit event (action `pgt_embryo_conclusion`, `variant_id` `pgt:<sample>`).
+- **At sign-out** three kinds of embryo are listed among the unfinished reviews (gate 8 of
+  [clinical-traceability.md](clinical-traceability.md)): one without a conclusion, one whose conclusion was made of an
+  earlier result, and one of which the analyst concluded a genetic result where CoGA made no call. One reason
+  acknowledges them.
+- Nothing here says whether an embryo is transferred: that is the clinical report's.
+
+`EmbryoConclusion.tsx` and `EmbryoConclusionDialog.tsx` show and make it in the *Embryo results* table,
+`SignedEmbryoConclusions.tsx` opens the signed embryo results with it, and `pgtConclusionWording.ts` words it for all.
 
 ## Where this lives
 
@@ -356,9 +408,12 @@ both.
 - **Disease haplotype and embryo call** — the backend finds the disease haplotype in
   `backend/app/services/pgt_disease_haplotype.py`: `infer_disease_haplotypes` (under a dominant model an
   affected member or obligate carrier with a lane at the ROI of `unknown` lineage or without a homolog read
-  is not counted, as it may carry the haplotype there: `_tells_each_lane`; the PGT pipeline's own reading is
-  served beside the calls as `PgtAnalysisOut.pipeline_reading` and never read here), called by
-  `infer_from_checked`, which leaves out whoever's markers do not bear out their block
+  is not counted, as it may carry the haplotype there: `pgt_haplotype_blocks.tells_each_lane`; a grandparent without
+  blocks may count by the record, *Dominant: an affected grandparent who was not sequenced*, below; the PGT pipeline's own
+  reading is served beside the calls as `PgtAnalysisOut.pipeline_reading` and never read here), called by
+  `infer_from_checked`. The recessive rule is `pgt_recessive_haplotype.read_sides` (*Recessive: the relatives who
+  were tested*, below), and `pgt_rule_members.py` holds what the models share: what is recorded of a person, and
+  who is whose parent. `infer_from_checked` leaves out whoever's markers do not bear out their block
   (`pgt_relative_markers.py`). It makes the embryo
   calls against it in `backend/app/services/pgt_embryo_calls.py`: `assess_member` (the call
   and, when it is uninformative or depends on the sex, why); `call_embryos` (each embryo's call with
@@ -372,11 +427,12 @@ both.
   the phase corrections) and each embryo's phasing QC at its ROI (`phased_marker_service`). It checks
   that QC against the thresholds (`pgt_embryo_qc.py`), reads each embryo's calls together, the worst
   winning (`combined_call`), puts each embryo's gains and losses of more than 10 Mb beside them, which no
-  call reads (`pgt_copy_number.py`, REQ-PGT-015), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
+  call reads (`pgt_copy_number.py`, REQ-PGT-015), puts the analyst's conclusion of each embryo beside them
+  ([below](#the-analysts-conclusion-per-embryo)), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
   family page and the live report show it in the *Embryo results* table (`EmbryoResultsCard.tsx`, through
   `frontend/src/lib/usePgtAnalysis.ts`; `embryoSegregation.ts` reads and words them), and a
   sign-out freezes the same analysis (`pgt_analysis` in `signed_record_sections.py`), without
-  `blocks_version` and `relatives_unread` (below), which are for the pages; while a relative is unread
+  `blocks_version`, `relatives_unread` (below) and `conclusion_choices`, which are for the pages; while a relative is unread
   it is refused.
   The haplotype tracks show the same answer, and hold no rule of their own: the disease haplotypes it found
   at each indication's ROI, and each member's state there, an embryo's call or what `assess_member` read of a
@@ -456,13 +512,84 @@ both.
   and siblings recorded with their father alone as having their mother's X in common too; and an X-linked
   dominant son of related parents as undecided like a daughter: an affected daughter may have the disease on
   her father's X, and the haplotype read as the mother's disease haplotype then be another one than the
-  disease's. The recessive model needs no such rule: it reads each parent's side from the affected members
-  and calls none without a disease haplotype on both. Without a disease haplotype,
+  disease's. The recessive model needs no such rule: it reads each parent's side from the affected members and
+  the relatives who were tested, and calls none without a disease haplotype on both. Without a disease haplotype,
   `DiseaseModel.undecided_sides` names the side that keeps one from being told, and `unseenHomologReason` in
   `embryoSegregation.ts` what to record. `test_pgt_open_pedigree.py` goes from the genotypes to the calls;
   the shared cases hold each rule.
-- **A parent's status** — under the recessive models each parent's side is read apart (`_recessive`,
-  `_recessive_side`). The owner decided on 2026-12-22:
+- **Dominant: an affected grandparent who was not sequenced** — two people with the disease are needed, for a variant
+  may be new in the embryos' affected parent, on either homolog. Under an autosomal dominant model that parent's own
+  parent may be the second one by the record alone (`_gave_it_unread`; the owner's decision of 2026-12-23). What the
+  healthy grandparent has is clear, so the parent's other homolog carries the disease. All of this has to hold:
+  - the embryos' parent, affected or an obligate carrier, is the only person whose homologs are compared;
+  - one grandparent on that side is recorded as affected or as an obligate carrier, and has no block at the ROI.
+    A carrier of another type or of none does not count, nor does one who was sequenced and is grey there;
+  - the other one is recorded as not a carrier, which *unaffected* is not, and shows one of the parent's homologs all
+    over the ROI (`homologs_throughout`);
+  - the embryos' other parent is not recorded as affected or as a carrier, of whatever type: the calls read the one
+    side alone, and an embryo clear there may have the disease from the other.
+
+  Without such a record of the one grandparent the variant may be new, and every embryo stays *Uninformative*:
+  `dominantRemedy` in `pgtRelativeReadings.ts` says so and what to record, or whom to sequence. A brother or sister
+  who is not a carrier does not tell it in the healthy grandparent's place; as in every dominant family, the homolog of
+  anyone recorded as not a carrier is taken away, so one with the parent's other homolog leaves none. The healthy
+  grandparent passes the marker check, and its test is asked for at the sign-out (`whose_tests_count`). Both are named
+  with the disease haplotype, the affected one without a homolog. An affected grandparent who was sequenced and whose
+  markers do not bear out its block is read, and named, as one without blocks. The X-linked dominant model has no
+  such rule. `test_pgt_healthy_grandparent.py` goes from the genotypes to the calls; the shared cases hold each
+  condition.
+- **Recessive: the relatives who were tested** — `pgt_recessive_haplotype.py` reads each parent's side by one
+  sentence (the owner's decision of 2026-12-23): what a relative tested as not a carrier has is clear, and a
+  tested carrier has the variant on exactly one of its two homologs. So a carrier couple without an affected child
+  can be read from the partners' parents, brothers and sisters and from a healthy child of the couple's.
+  - *Not a carrier* is a test's result, and so is *carrier* of type *proven* or *obligate* (`carrier_type`). A
+    carrier of another type or of none, and *unaffected*, count for nothing. An embryo is no reference.
+  - The disease haplotype of a side is the one homolog left (`_read_side`) of those each affected member seen there
+    has or, where none is, the two of the embryos' parent, when that parent is a tested carrier and shows both; of
+    these, the one a grandparent has who is a tested carrier, where the other grandparent was tested and is not a
+    carrier; without those a relative who is not a carrier has. Any other carrier grandparent tells nothing: the
+    parent may have the variant from either.
+  - A tested relative counts where it shows one homolog, or two, all over the ROI (`homologs_throughout`).
+  - The record and the haplotypes may contradict each other:
+    - no homolog is left;
+    - an affected member shows, all over the ROI, another homolog than the disease haplotype, or both of a parent's
+      who is not affected;
+    - a parent or a child of an affected member is recorded as not a carrier, and one of the two is read on the side,
+      also where the other is not in the phased file (`_at_odds_by_descent`);
+    - the embryos' parent, who is not affected, cannot have the disease on the haplotype that is left as its own
+      parents are recorded (`_may_be_from`): both are recorded as not a carrier; one is and gave it; or one is
+      affected and the other gave it. Who gave it the blocks of either show, those of one who was not tested too;
+    - a relative who is a tested carrier (a grandparent, a brother or sister of a partner's, a child of the couple)
+      has none of the disease haplotypes or two (`_contradicts`).
+
+    Then no disease haplotype is told on that side, no embryo is called, and the analysis, the family page and the
+    record name the members with their statuses and homologs (`PgtIndicationOut.contradictions`).
+  - A tested carrier with the partner's other homolog alone contradicts nobody where the record leaves the variant
+    on a homolog the partner has not got (`_may_have_it_on_another`): the child of someone affected; a grandparent,
+    where the other one has the disease or an affected brother or sister of the partner's shows that both have it;
+    and one with other parents than the partner's, such as a cousin or a half-sister, of whom one may be a carrier.
+    Otherwise it does, also where a grandparent who was not tested may be a carrier too: that one's test settles it.
+  - A grandparent whose status does not count tells nothing, and is no reference named in `read_from`. Where the
+    side is held against that one's block (`_may_be_from`), the block passes the marker check like the others'.
+  - Where one side alone is told, the calls stay *Uninformative*. An embryo that passes the marker gates on that
+    side gets a line beside its call (`PgtEmbryoOut.one_side`, `pgt_embryo_calls._one_side`): *Not affected, carrier
+    status unknown* with that parent's homolog without the disease all over the ROI, *Carrier or affected* with the
+    disease haplotype. No embryo gets it where the members contradict each other on either side. It is no call:
+    `combined_call` does not read it, and an embryo with it counts as uninformative at that indication.
+  - Each disease haplotype, under every model, comes with the members it is read from, their statuses and their
+    homologs there (`PgtDiseaseHaplotypeOut.read_from`), by the blocks that were read in the end: a relative not used
+    is named, if at all, as one who was not sequenced is, by its status alone. `frontend/src/lib/pgtRelativeReadings.ts` words them for
+    the family page, the live report, the signed view and the tracks (*M1 (recessive, the mother's side): MGF is not
+    a carrier and has M2*), and says what would tell a side that is not told (`recessiveRemedies`).
+  - The package import gives an index a status under a recessive model only where none was recorded for the
+    disorder: one recorded as a carrier or as not a carrier is not made affected, and the import says so
+    (`pgt_index_tested_relative`).
+
+  CoGA cannot see a status that is wrong, a relative tested for another variant than the partner's, or two samples
+  exchanged, unless two of the members contradict each other. `test_pgt_carrier_relatives.py` goes from the
+  genotypes to the calls; the shared cases hold each rule.
+- **A parent's status** — under the recessive models each parent's side is read apart (`_read_side` in
+  `pgt_recessive_haplotype.py`; `_x_linked_side`). The owner decided on 2026-12-22:
   - recessive: both homologs of an affected parent carry the disease, so `DiseaseModel.signatures`
     holds each one a member shows on that side;
   - X-linked recessive: the one X of a father recorded as affected tells his side alone, and the
@@ -558,7 +685,8 @@ both.
     homolog there is not seen has missing data (`roi_not_covered`);
   - the embryo says which sides held its call back (`PgtEmbryoOut.undecided_sides`,
     `undecidedSideReason` in `frontend/src/lib/embryoSegregation.ts`);
-  - under recessive inheritance a parent not recorded as affected is read as unaffected.
+  - under recessive inheritance a parent not recorded as affected is read as unaffected, and as a carrier where a
+    test's result is recorded (above).
 
   Two samples of one person are read as that person, under every model: a status or a sex recorded for one
   holds for both (`rule_members`), the disease over a status without it, and what
@@ -591,6 +719,24 @@ both.
     `embryoSegregation.ts` says that the call rests on his recorded sex and the statement
     (`restsOnDonor`, `DONOR_SON_WARNING`).
   - `test_pgt_donor_status.py` goes from the genotypes to the calls; the shared cases hold the rule.
+- **The carrier tests the calls rest on** — `backend/app/services/pgt_carrier_tests.py`
+  (`whose_tests_count`; REQ-PGT-016, the owner's decision of 2026-12-23). A member recorded as not a carrier or
+  as a proven carrier was tested; an obligate carrier follows from the pedigree, and a reported or inferred
+  status is no test. The module reads the members again by the rules above with the tests of some alone, and names
+  everyone of whom this holds: some of the tests give the same `DiseaseModel` as all of them (the same haplotypes and
+  the same sides left open), and no longer do once that person's is taken away. So nobody is named where the affected
+  relatives tell them whatever is recorded of the others, and both are of whom either would do. Named too is the one
+  whose test only takes away the doubt another's brings, such as a grandmother whose record as a carrier keeps the
+  grandfather's from contradicting an affected child. It adds no rule: the calls are those of `infer_from_checked`. It
+  tries every set, so a family with more than `MOST_TESTED` tested people has all of them named.
+  - `PgtIndicationOut.carrier_tests_of` gives them by sample. A sign-out is refused until each one's test is
+    recorded (`services/signout_indications.py`); the calls are made and shown without it.
+  - The indication's causal variants (`family_indications.causal_variants`,
+    `backend/app/schemas/causal_variants.py`) are named beside them, and no rule reads them. **Reads** beside an
+    embryo's call opens that embryo's reads at one (`EmbryoReadsLinks.tsx`, the read viewer's `sample`); CoGA
+    gives no genotype of an embryo there, imputed or read.
+  - `test_pgt_carrier_tests.py` holds whose tests count, over the families of
+    `test_pgt_carrier_relatives.py`.
 - **Phase switches in a parent** — `backend/app/services/haplotype_phase_correction.py`
   (`find_phase_switches`: the densest clusters of the couple's children switching on one parent's
   side, one switch per child; `find_phase_swaps`: the short swaps the children's blocks read through

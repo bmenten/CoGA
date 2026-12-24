@@ -386,7 +386,9 @@ def _analysis() -> PgtAnalysisOut:
                 ),
                 inheritance_model="AD",
                 disease_haplotype_resolved=True,
-                disease_haplotypes=[PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant")],
+                disease_haplotypes=[
+                    PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant", read_from=[])
+                ],
                 embryos=[
                     PgtEmbryoOut(
                         sample="E1",
@@ -399,7 +401,11 @@ def _analysis() -> PgtAnalysisOut:
                 ],
             )
         ],
-        combined=[PgtCombinedCallOut(sample="E1", sex="female", call="affected_or_at_risk", indications=[1])],
+        combined=[
+            PgtCombinedCallOut(
+                sample="E1", sex="female", call="affected_or_at_risk", indications=[1], conclusion=None
+            )
+        ],
         copy_number=PgtCopyNumberOut(
             longer_than=10_000_000,
             embryos=[PgtEmbryoCopyNumberOut(sample="E1", callers=[], changes=[], shorter_calls=0)],

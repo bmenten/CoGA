@@ -110,8 +110,8 @@ logger = logging.getLogger(__name__)
 
 # The section the check reads at every view, never kept: the package folders, which it walks.
 PACKAGE_SOURCE_SECTION = "package_source_changes"
-# The PGT embryo calls: each indication's part of them, and the embryos' gains and losses beside them,
-# are compared on their own too, so the check names what changed.
+# The PGT embryo calls: each indication's part of them, the embryos' gains and losses beside them and the
+# analyst's conclusions are compared on their own too, so the check names what changed.
 PGT_SECTION = "pgt_analysis"
 _KEPT_SECTIONS = tuple(section for section in REPORT_CONTENT_SECTIONS if section != PACKAGE_SOURCE_SECTION)
 
@@ -198,15 +198,32 @@ def copy_number_fingerprint(record: ReportSnapshotBody) -> str | None:
     return canonical_hash(pgt.copy_number.model_dump(mode="json")) if isinstance(pgt, PgtAnalysisOut) else None
 
 
+def conclusions_fingerprint(record: ReportSnapshotBody) -> str | None:
+    """The fingerprint of what the analyst concluded of the embryos in the record's PGT embryo calls: None
+    in a record without them. A changed result, which the check names by itself, changes no conclusion."""
+    pgt = record.pgt_analysis
+    if not isinstance(pgt, PgtAnalysisOut):
+        return None
+    return canonical_hash(
+        {
+            embryo.sample: embryo.conclusion.model_dump(mode="json", exclude={"current"})
+            for embryo in pgt.combined
+            if embryo.conclusion
+        }
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _RecordPrints:
     """What the check compares of a record: the fingerprint of each section
-    (``section_fingerprint``), of each indication's PGT results (``indication_fingerprints``) and of
-    the embryos' gains and losses (``copy_number_fingerprint``)."""
+    (``section_fingerprint``), of each indication's PGT results (``indication_fingerprints``), of
+    the embryos' gains and losses (``copy_number_fingerprint``) and of their conclusions
+    (``conclusions_fingerprint``)."""
 
     sections: Mapping[str, str | None]
     indications: Mapping[int, str]
     copy_number: str | None
+    conclusions: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +340,7 @@ async def _record_fingerprints(
         sections={section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS},
         indications=indication_fingerprints(record),
         copy_number=copy_number_fingerprint(record),
+        conclusions=conclusions_fingerprint(record),
     )
 
 
@@ -412,6 +430,7 @@ async def compare_report_with_latest_signout(
             "changed_sections": [],
             "changed_indications": [],
             "changed_copy_number": False,
+            "changed_conclusions": False,
             "not_captured": [],
             "checked_at": checked_at,
         }
@@ -446,6 +465,7 @@ async def compare_report_with_latest_signout(
             changed_indications(indication_fingerprints(signed), prints.indications) if PGT_SECTION in changed else []
         ),
         "changed_copy_number": PGT_SECTION in changed and copy_number_fingerprint(signed) != prints.copy_number,
+        "changed_conclusions": PGT_SECTION in changed and conclusions_fingerprint(signed) != prints.conclusions,
         "not_captured": snapshot_gaps(signed),
         "checked_at": checked_at,
     }

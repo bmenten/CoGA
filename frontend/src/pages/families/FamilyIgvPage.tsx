@@ -117,7 +117,12 @@ const FamilyIgvPage: React.FC = () => {
     );
   }
 
-  const sampleIds = sortFamilyMembersProbandFirst(data.members).map((m) => m.sample_id);
+  // A link may open one member's reads (an embryo's, at a causal variant): the others are a click away.
+  const sampleParam = searchParams.get('sample');
+  const members = sortFamilyMembersProbandFirst(data.members).map((m) => m.sample_id);
+  const shown = members.filter((sampleId) => sampleId === sampleParam);
+  const allMembers = new URLSearchParams(searchParams);
+  allMembers.delete('sample');
 
   return (
     <div className="page-shell analysis-shell">
@@ -129,14 +134,22 @@ const FamilyIgvPage: React.FC = () => {
             <p className="catalog-card-copy">
               {referenceLabel}
               {initialLocus ? ` • ${initialLocus}` : ''}
+              {shown.length ? ` • the reads of ${shown[0]}` : ''}
             </p>
           </div>
-          <Link
-            to={backPathParam || routePath`/families/${familyId}/small-variants${raw(backSearch ? `?${backSearch}` : '')}`}
-            className="button-secondary hover:no-underline"
-          >
-            Back
-          </Link>
+          <div className="inline-actions">
+            {shown.length ? (
+              <Link to={`?${allMembers}`} className="button-secondary hover:no-underline">
+                Show every member
+              </Link>
+            ) : null}
+            <Link
+              to={backPathParam || routePath`/families/${familyId}/small-variants${raw(backSearch ? `?${backSearch}` : '')}`}
+              className="button-secondary hover:no-underline"
+            >
+              Back
+            </Link>
+          </div>
         </div>
         <FamilyPageBanners
           metadata={data.metadata}
@@ -148,7 +161,7 @@ const FamilyIgvPage: React.FC = () => {
       <section className="viz-panel">
         <IgvViewer
           familyId={familyId}
-          sampleIds={sampleIds}
+          sampleIds={shown.length ? shown : members}
           genome={resolvedGenome}
           locus={initialLocus}
           severalAnalyses={familyAnalysisTypes(data.metadata).length > 1}

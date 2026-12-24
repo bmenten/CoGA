@@ -1,5 +1,7 @@
 import type {
+  PgtConclusionChoicesOut,
   PgtCopyNumberChangeOut,
+  PgtEmbryoConclusionOut,
   PgtEmbryoCopyNumberOut,
   PgtEmbryoOut,
   PgtIndicationOut,
@@ -22,6 +24,7 @@ export const pgtEmbryo = (overrides: Partial<PgtEmbryoOut>): PgtEmbryoOut => ({
   roi_not_covered: false,
   undecided_sides: [],
   sex_dependent: null,
+  one_side: null,
   inherited: [],
   recombinations: [],
   qc: null,
@@ -45,6 +48,7 @@ export const pgtMember = (overrides: Partial<PgtMemberOut> & Pick<PgtMemberOut, 
   clinical_status: null,
   carrier_status: null,
   carrier_type: null,
+  carrier_test: null,
   risk_state: null,
   ...overrides,
 });
@@ -57,11 +61,14 @@ export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtInd
   window: { chrom: '7', start: 29_500_000, end: 31_600_000 },
   inheritance_model: 'AD',
   clear_donor: null,
+  causal_variants: [],
   members: [],
   disease_haplotype_resolved: true,
-  disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+  disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant', read_from: [] }],
+  contradictions: [],
   gated_members: [],
   unused_relatives: [],
+  carrier_tests_of: [],
   phase_corrections: [],
   embryos,
   blocks_read: 0,
@@ -107,6 +114,40 @@ export const pgtEmbryoCopyNumber = (overrides: Partial<PgtEmbryoCopyNumberOut> =
   ...overrides,
 });
 
+/** An embryo concluded as CoGA calls it, with nothing seen of its chromosomes, unless overridden. */
+export const pgtConclusion = (overrides: Partial<PgtEmbryoConclusionOut> = {}): PgtEmbryoConclusionOut => ({
+  results: [
+    { position: 1, label: 'GENE1', call: 'unaffected_non_carrier', one_side: null, result: 'unaffected_non_carrier' },
+  ],
+  chromosomes: 'no_abnormality_seen',
+  note: null,
+  current: true,
+  updated_by: 'lab-analyst',
+  updated_at: '2026-10-02T09:30:00+00:00',
+  ...overrides,
+});
+
+/** What the backend offers of an embryo it calls unaffected, with no gain or loss listed, unless overridden. */
+export const pgtConclusionChoices = (overrides: Partial<PgtConclusionChoicesOut> = {}): PgtConclusionChoicesOut => ({
+  sample: 'E1',
+  reading: 'reading-1',
+  indications: [
+    {
+      position: 1,
+      results: [
+        { result: 'unaffected_non_carrier', needs_note: false },
+        { result: 'inconclusive', needs_note: true },
+      ],
+    },
+  ],
+  chromosomes: [
+    { chromosomes: 'no_abnormality_seen', needs_note: false },
+    { chromosomes: 'abnormal', needs_note: true },
+    { chromosomes: 'not_requested', needs_note: false },
+  ],
+  ...overrides,
+});
+
 /**
  * An analysis of the one indication `pgtIndication(embryos, indication)`: each embryo's combined
  * call is its call there, and no large gain or loss was called. Read from the blocks of version `v1`,
@@ -123,6 +164,7 @@ export const pgtAnalysis = (
     sex: embryo.sex ?? null,
     call: embryo.call ?? null,
     indications: embryo.call ? [1] : [],
+    conclusion: null,
   })),
   copy_number: {
     longer_than: 10_000_000,
@@ -144,5 +186,6 @@ export const pgtAnalysis = (
   },
   blocks_version: 'v1',
   relatives_unread: false,
+  conclusion_choices: embryos.map(({ sample }) => pgtConclusionChoices({ sample })),
   ...overrides,
 });

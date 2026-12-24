@@ -11,7 +11,8 @@ family page:
   has no genome for, the page says so and opens none, rather than another assembly's genome. A sample
   sequenced short-read and then long-read shows a track of each, named with its analysis. In a family
   of several analyses every track names its analysis. A recorded alignment whose file is gone shows no
-  track: CoGA never shows another analysis's reads in its place.
+  track: CoGA never shows another analysis's reads in its place. Opened with **Reads** beside an embryo's
+  call, it shows that embryo's reads alone; **Show every member** adds the others.
 
 In the genome view and the chromosome view each indication's ROI is shaded across the tracks, and a
 button per indication at the top, with its name and its ROI, takes you there. The haplotype tracks mark
@@ -85,7 +86,8 @@ Coverage is drawn as one track per CNV caller, on the axis of what the track hol
 In a PGT family, judge each embryo's aneuploidy and large (>10 Mb) structural variants yourself, on its
 segment, copy-number (coverage) and APCAD tracks. CoGA shows the tracks and lists the gains and losses
 it calls from the QDNAseq segments among the structural variants, and those of more than 10 Mb beside each
-embryo's calls in the family page's **Embryo results**, but gives no aneuploidy or mosaicism verdict.
+embryo's calls in the family page's **Embryo results**, but gives no aneuploidy or mosaicism verdict:
+record there what you conclude (**Conclude**).
 
 For an aneuploidy, tick **Parental origin (aneuploidy)** under *Tracks* in the genome and chromosome
 views. It is offered for an embryo whose PGT pipeline run wrote its segregation table, and is

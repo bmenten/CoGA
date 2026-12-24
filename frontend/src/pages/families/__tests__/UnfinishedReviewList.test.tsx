@@ -13,6 +13,7 @@ const finding = (fields: Partial<SnapshotUnreviewedFinding>): SnapshotUnreviewed
   status: null,
   samples: [],
   known_pathogenic: [],
+  conclusion: null,
   ...fields,
 });
 
@@ -49,6 +50,7 @@ describe('unfinishedReviewPath', () => {
       null,
       '/families/FAM1/small-variants?prioritize=false&clinvar_pathogenic_override=false',
     ],
+    ['the embryo results', { kind: 'pgt_embryo', key: 'E1', reasons: ['no_conclusion'] }, null, '/families/FAM1'],
     ['the repeats', { kind: 'repeat', key: 'HD_HTT', reasons: ['no_review'] }, null, '/families/FAM1/repeat-expansions'],
     ['Paraphase', { kind: 'paraphase', key: null, reasons: ['unreadable'] }, null, '/families/FAM1/paraphase'],
     [
@@ -94,11 +96,12 @@ it('lists each finding with why, opening its review in a new tab', () => {
       findings={[
         finding({}),
         finding({ kind: 'paraphase', key: null, reasons: ['unreadable'] }),
-        finding({ key: '1-200-A-G', gene: 'SYNG1', reasons: ['clinvar_pathogenic'], known_pathogenic: [knownPathogenic()] }),
+        finding({ key: '1-200-A-G', gene: 'SYNG1', reasons: ['clinvar_pathogenic'], known_pathogenic: [knownPathogenic()], conclusion: null }),
         finding({
           key: '1-300-A-G,T',
           reasons: ['clinvar_pathogenic'],
           known_pathogenic: [knownPathogenic({ name: 'c.3A>G' }), knownPathogenic({ name: 'c.3A>T' })],
+          conclusion: null,
         }),
         finding({ key: null, reasons: ['clinvar_not_checked'], status: 'no_clinvar_release' }),
       ]}

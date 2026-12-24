@@ -12,10 +12,12 @@ change to the signed-record format, which freezes at the release candidate.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
+from .causal_variants import CarrierTest, CausalVariant
 from .common import CopyChange
 from .families import ClearDonor, InheritanceModel
 from .signed_record_base import Unavailable
@@ -27,6 +29,22 @@ PgtQcMeasure = Literal["informative_sites", "mendel_rate", "paternal_markers", "
 # The side of the ROI a marker count was read on: left, below its start; right, above its end.
 PgtQcFlank = Literal["left", "right"]
 PgtUnusedRelativeReason = Literal["block_changes", "too_few_markers", "markers_off_block"]
+PgtOneSideTold = Literal["not_affected_carrier_unknown", "carrier_or_affected"]
+# What an analyst concludes of an embryo at one indication: a call's or a one-sided line's own code, that its
+# results give no diagnosis (``inconclusive``), or that it has none, as after a failed amplification.
+PgtConcludedResult = Literal[
+    "affected_or_at_risk",
+    "carrier",
+    "unaffected_non_carrier",
+    "not_affected_carrier_unknown",
+    "carrier_or_affected",
+    "inconclusive",
+    "no_result",
+]
+# What an analyst read of an embryo's chromosomes on its tracks. A mosaic's range is split at 50 % of the cells.
+PgtConcludedChromosomes = Literal[
+    "no_abnormality_seen", "abnormal", "not_assessable", "mosaic_low", "mosaic_high", "not_requested"
+]
 
 
 class PgtRegionOfInterestOut(BaseModel):
@@ -74,11 +92,27 @@ class PgtMemberOut(BaseModel):
     clinical_status: Optional[str] = None
     carrier_status: Optional[str] = None
     carrier_type: Optional[str] = None
+    # The test its carrier status rests on, as the indication holds it.
+    carrier_test: Optional[CarrierTest] = None
     # Its state at the ROI against the indication's disease haplotypes, read as an embryo's call is:
     # what the haplotype tracks show of a parent or another relative. None for an embryo, whose call
     # stands in ``PgtIndicationOut.embryos``, and where no disease haplotype was looked for (no ROI,
     # no model the haplotypes trace, no haplotypes read, or outdated blocks).
     risk_state: Optional[PgtRiskState] = None
+
+
+class PgtReadMemberOut(BaseModel):
+    """A member read for the disease haplotype on one side: its status for the indication's disorder, over
+    every sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the
+    status counts alone, as that of a grandparent who is not a carrier beside one who is or, under a dominant
+    model, that of an affected one beside one who is not a carrier: one who was not sequenced, or whose
+    block is not used (``PgtIndicationOut.unused_relatives``)."""
+
+    sample: str
+    # None: only what its blocks show counts, as those of the mother's own parents under X-linked recessive or, where
+    # members contradict each other, of a grandparent who was not tested.
+    status: Optional[Literal["affected", "carrier", "not_carrier"]]
+    homologs: List[str]
 
 
 class PgtDiseaseHaplotypeOut(BaseModel):
@@ -88,6 +122,17 @@ class PgtDiseaseHaplotypeOut(BaseModel):
     origin: Literal["paternal", "maternal"]
     homolog: str
     kind: PgtDiseaseHaplotypeKind
+    # The members it rests on on that side. No block of a relative not used (``PgtIndicationOut.unused_relatives``) was
+    # read: one is named, if at all, as a member who was not sequenced is, by its status alone.
+    read_from: List[PgtReadMemberOut]
+
+
+class PgtContradictionOut(BaseModel):
+    """Recessive: what is recorded of the members read on one side and the homologs they show there cannot all be
+    right, so no disease haplotype is told on it and no embryo is called (``pgt_recessive_haplotype``)."""
+
+    side: PgtParentSide
+    members: List[PgtReadMemberOut]
 
 
 class PgtInheritedHaplotypeOut(BaseModel):
@@ -191,6 +236,11 @@ class PgtEmbryoOut(BaseModel):
     # disease haplotype, under a dominant model: the sides that keep one from being told.
     undecided_sides: List[PgtParentSide] = Field(default_factory=list)
     sex_dependent: Optional[PgtSexDependentCallOut] = None
+    # Recessive, the disease haplotype told on one parent's side alone: what that side tells of the embryo,
+    # which stays uninformative (the owner's decision of 2026-12-23). It has that parent's other homolog all over
+    # the ROI (not affected, carrier status unknown), or the disease haplotype (carrier or affected). None where
+    # it fails a marker gate, or members contradict each other. No call and no combined call reads it.
+    one_side: Optional[PgtOneSideTold] = None
     inherited: List[PgtInheritedHaplotypeOut] = Field(default_factory=list)
     # Where the embryo's blocks change inside the ROI or within the recombination flank.
     recombinations: List[int] = Field(default_factory=list)
@@ -317,12 +367,16 @@ class PgtIndicationOut(BaseModel):
     # The embryos' donor the indication states to be without its disease, as the calls read it: none
     # where the parent on that side is recorded.
     clear_donor: Optional[ClearDonor] = None
+    # The indication's causal variants (none: not recorded). No call reads them, and CoGA states no
+    # genotype of an embryo at one.
+    causal_variants: List[CausalVariant] = Field(default_factory=list)
     # The members with their statuses for this indication's disorder, as its calls read them.
     members: List[PgtMemberOut] = Field(default_factory=list)
     # Whether a disease haplotype was resolved at the ROI; without one every call is
     # uninformative.
     disease_haplotype_resolved: bool = False
     disease_haplotypes: List[PgtDiseaseHaplotypeOut] = Field(default_factory=list)
+    contradictions: List[PgtContradictionOut] = Field(default_factory=list)
     # The members the disease haplotype is read from, and those whose X from the mother clears her other
     # one or the father's, whose markers at the ROI fail a QC gate: with any, none is resolved
     # (``disease_haplotype_resolved`` false, ``disease_haplotypes`` empty) and no embryo is called.
@@ -330,6 +384,9 @@ class PgtIndicationOut(BaseModel):
     # The couple's children and the other relatives not used for the disease haplotype, and why, but for a child in
     # ``gated_members``. It is resolved only as the other members tell it without them.
     unused_relatives: List[PgtUnusedRelativeOut] = Field(default_factory=list)
+    # Whose carrier tests the calls rest on, one sample of each person (``pgt_carrier_tests``): a sign-out
+    # asks which causal variant each was tested for, and the report's number.
+    carrier_tests_of: List[str] = Field(default_factory=list)
     phase_corrections: List[PgtPhaseCorrectionOut] = Field(default_factory=list)
     embryos: List[PgtEmbryoOut] = Field(default_factory=list)
     # The blocks read over the window, every member's, and a SHA-256 digest of them as read
@@ -338,6 +395,32 @@ class PgtIndicationOut(BaseModel):
     blocks_digest: Optional[str] = None
     # The window held more sites than the marker review reads, so no embryo QC was counted.
     markers_truncated: bool = False
+
+
+class PgtConcludedIndicationOut(BaseModel):
+    """What the analyst concluded of an embryo at one indication, beside what CoGA said of it then."""
+
+    position: int
+    label: str
+    # CoGA's call (None: not called) and, of an uninformative embryo, what one parent's side told.
+    call: Optional[PgtRiskState]
+    one_side: Optional[PgtOneSideTold]
+    result: PgtConcludedResult
+
+
+class PgtEmbryoConclusionOut(BaseModel):
+    """The analyst's conclusion of one embryo (``services/pgt_conclusion_pg.py``): its genetic result at each
+    indication and what they saw of its chromosomes. It stands beside CoGA's calls and changes none; whether
+    to transfer the embryo stays the clinical report's decision."""
+
+    # One per indication, in their order.
+    results: List[PgtConcludedIndicationOut]
+    chromosomes: PgtConcludedChromosomes
+    note: Optional[str]
+    # False: CoGA reads the embryo otherwise now than when it was concluded (``pgt_conclusion_rules``).
+    current: bool
+    updated_by: str
+    updated_at: datetime
 
 
 class PgtCombinedCallOut(BaseModel):
@@ -354,6 +437,8 @@ class PgtCombinedCallOut(BaseModel):
     # The positions of the indications whose call it is: each one at risk, uninformative or not
     # called, or a carrier; every indication for unaffected.
     indications: List[int]
+    # The analyst's conclusion of the embryo; None: none was made.
+    conclusion: Optional[PgtEmbryoConclusionOut]
 
 
 class PgtPipelineHaplotypeOut(BaseModel):
@@ -455,10 +540,40 @@ class PgtAnalysisOut(BaseModel):
     rules: PgtRulesOut
 
 
+class PgtResultChoiceOut(BaseModel):
+    """A genetic result an analyst may conclude, and whether it needs a note that says why."""
+
+    result: PgtConcludedResult
+    needs_note: bool
+
+
+class PgtChromosomesChoiceOut(BaseModel):
+    """What an analyst may conclude of the chromosomes, and whether it needs a note."""
+
+    chromosomes: PgtConcludedChromosomes
+    needs_note: bool
+
+
+class PgtIndicationChoicesOut(BaseModel):
+    position: int
+    results: List[PgtResultChoiceOut]
+
+
+class PgtConclusionChoicesOut(BaseModel):
+    """What an analyst may conclude of one embryo as CoGA reads it now (``services/pgt_conclusion_rules.py``)."""
+
+    sample: str
+    # A digest of that reading: a save sends it, and is refused when CoGA reads the embryo otherwise by then.
+    reading: str
+    indications: List[PgtIndicationChoicesOut]
+    chromosomes: List[PgtChromosomesChoiceOut]
+
+
 class ServedPgtAnalysisOut(PgtAnalysisOut):
     """The PGT analysis as ``GET /families/{family_id}/pgt-analysis`` serves it, with the state of the
-    haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``). The signed
-    record does not hold these two: each indication's ``blocks_digest`` names the blocks it read."""
+    haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``) and what may be
+    concluded of each embryo. The signed record does not hold these: each indication's ``blocks_digest`` names
+    the blocks it read."""
 
     # As ``HaplotypeResponse.blocks_version``: the haplotype tracks show this answer on blocks of the
     # same version alone. None: the family has no assembly, so no blocks.
@@ -466,3 +581,5 @@ class ServedPgtAnalysisOut(PgtAnalysisOut):
     # A relative of unknown degree is not read on these blocks yet, so the calls may change: the pages
     # say so and ask again.
     relatives_unread: bool
+    # One per embryo, in the order of ``combined``.
+    conclusion_choices: List[PgtConclusionChoicesOut]

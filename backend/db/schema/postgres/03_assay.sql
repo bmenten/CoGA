@@ -105,9 +105,10 @@ CREATE INDEX idx_family_members_sample_id ON family_members USING btree (sample_
 -- ---------------------------------------------------------------------------
 -- family_indications: what the family is analysed for, each with its own region of interest
 -- (resolved on the assembly when the query names a gene or a region; the locus stays empty while
--- it does not resolve), and in a PGT family its inheritance model and, of an X-linked recessive
--- disorder, the embryos' egg or sperm donor stated to be without the disease. The embryo calls read
--- the indication and its members' statuses (family_indication_members), never family_members'.
+-- it does not resolve), and in a PGT family its inheritance model, of an X-linked recessive
+-- disorder the embryos' egg or sperm donor stated to be without the disease, and its causal
+-- variants (at most two; none: not recorded). The embryo calls read the indication and its members'
+-- statuses (family_indication_members), never family_members', and never a causal variant.
 -- ---------------------------------------------------------------------------
 CREATE TABLE family_indications (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -123,6 +124,7 @@ CREATE TABLE family_indications (
     roi_end bigint,
     inheritance_model text,
     clear_donor text,
+    causal_variants jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT family_indications_pkey PRIMARY KEY (id),
     CONSTRAINT family_indications_family_position_key UNIQUE (family_id, position),
     CONSTRAINT family_indications_id_family_key UNIQUE (id, family_id),
@@ -131,6 +133,7 @@ CREATE TABLE family_indications (
     CONSTRAINT family_indications_inheritance_model_check CHECK ((inheritance_model = ANY (ARRAY['AD'::text, 'AR'::text, 'XLD'::text, 'XLR'::text, 'mitochondrial'::text]))),
     CONSTRAINT family_indications_clear_donor_check CHECK ((clear_donor = ANY (ARRAY['egg'::text, 'sperm'::text]))),
     CONSTRAINT family_indications_clear_donor_model_check CHECK (((clear_donor IS NULL) OR (inheritance_model IS NOT DISTINCT FROM 'XLR'::text))),
+    CONSTRAINT family_indications_causal_variants_check CHECK ((jsonb_array_length(causal_variants) <= 2)),
     CONSTRAINT family_indications_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
     CONSTRAINT family_indications_roi_assembly_id_fkey FOREIGN KEY (roi_assembly_id) REFERENCES assemblies(id) ON DELETE SET NULL
 );
@@ -140,6 +143,8 @@ CREATE INDEX idx_family_indications_roi_assembly_id ON family_indications USING 
 -- ---------------------------------------------------------------------------
 -- family_indication_members: a member's statuses for one indication's disorder, and its role in
 -- that indication's PGT analysis (the affected parent, or an index). No row is unknown.
+-- carrier_evidence: what an import derived the carrier status from and, under a key of its own
+-- (test), the test it rests on: the causal variants looked for and the report's number.
 -- ---------------------------------------------------------------------------
 CREATE TABLE family_indication_members (
     indication_id uuid NOT NULL,
@@ -855,6 +860,32 @@ CREATE TABLE cnipt_target_assessments (
 );
 
 CREATE INDEX idx_cnipt_target_assessments_family ON cnipt_target_assessments USING btree (family_id);
+
+-- ---------------------------------------------------------------------------
+-- pgt_embryo_conclusions
+-- ---------------------------------------------------------------------------
+-- The analyst's conclusion of a PGT embryo, one per embryo sample, beside CoGA's calls, which it
+-- never changes: results holds the genetic result concluded at each indication with the call it
+-- was made beside, chromosomes what was read on the embryo's tracks. made_of is what CoGA read of
+-- the embryo then: an embryo it reads otherwise now is asked for again at sign-out
+-- (pgt_conclusion_pg.py). Each change is a clinical audit event (modality "pgt").
+CREATE TABLE pgt_embryo_conclusions (
+    family_id uuid NOT NULL,
+    sample_id uuid NOT NULL,
+    results jsonb NOT NULL,
+    chromosomes text NOT NULL,
+    note text,
+    made_of jsonb NOT NULL,
+    updated_by text NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT pgt_embryo_conclusions_pkey PRIMARY KEY (sample_id),
+    CONSTRAINT pgt_embryo_conclusions_chromosomes_check CHECK ((chromosomes = ANY (ARRAY['no_abnormality_seen'::text, 'abnormal'::text, 'not_assessable'::text, 'mosaic_low'::text, 'mosaic_high'::text, 'not_requested'::text]))),
+    CONSTRAINT pgt_embryo_conclusions_note_check CHECK (((chromosomes = ANY (ARRAY['no_abnormality_seen'::text, 'not_requested'::text])) OR (note IS NOT NULL))),
+    CONSTRAINT pgt_embryo_conclusions_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+    CONSTRAINT pgt_embryo_conclusions_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_pgt_embryo_conclusions_family ON pgt_embryo_conclusions USING btree (family_id);
 
 -- ---------------------------------------------------------------------------
 -- structural_variant_filter_presets

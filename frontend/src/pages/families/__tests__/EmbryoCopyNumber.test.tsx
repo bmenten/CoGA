@@ -174,6 +174,7 @@ describe('the gains and losses in the signed view', () => {
           } as SignedReport
         }
         version={2}
+        signedBy="lab-signer"
       />,
     );
 

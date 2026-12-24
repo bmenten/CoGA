@@ -3535,6 +3535,7 @@ _UNREVIEWED = [
         "status": "premutation",
         "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
         "known_pathogenic": [],
+        "conclusion": None,
     },
     {
         "kind": "paraphase",
@@ -3544,6 +3545,7 @@ _UNREVIEWED = [
         "status": None,
         "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
         "known_pathogenic": [],
+        "conclusion": None,
     },
     {
         "kind": "small_variant",
@@ -3553,6 +3555,7 @@ _UNREVIEWED = [
         "status": None,
         "samples": [],
         "known_pathogenic": [],
+        "conclusion": None,
     },
 ]
 _UNREVIEWED_REASON = "Both calls are outside the referral question; reviewed with the lab director."
@@ -3662,6 +3665,7 @@ def test_a_possible_uniparental_disomy_is_on_the_trail_by_its_kind_alone(monkeyp
         "status": None,
         "samples": [{"sample": "PROBAND", "status": None, "near_boundary": False}],
         "known_pathogenic": [],
+        "conclusion": None,
     }
     _patch_unreviewed(monkeypatch, [*_UNREVIEWED, upd])
     captured = _capture_audit(monkeypatch)
@@ -4496,9 +4500,19 @@ _PGT_ANALYSIS = {
             "window": {"chrom": "7", "start": 0, "end": 1_000_020},
             "inheritance_model": "AD",
             "clear_donor": None,
+            "causal_variants": [],
+            "carrier_tests_of": [],
             "members": [],
             "disease_haplotype_resolved": True,
-            "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "dominant"}],
+            "disease_haplotypes": [
+                {
+                    "origin": "paternal",
+                    "homolog": "1",
+                    "kind": "dominant",
+                    "read_from": [{"sample": "FATHER", "status": "affected", "homologs": ["0", "1"]}],
+                }
+            ],
+            "contradictions": [],
             "gated_members": [],
             "unused_relatives": [],
             "phase_corrections": [],
@@ -4510,6 +4524,7 @@ _PGT_ANALYSIS = {
                     "roi_not_covered": False,
                     "undecided_sides": [],
                     "sex_dependent": None,
+                    "one_side": None,
                     "inherited": [{"origin": "paternal", "homolog": "1", "start": 0, "end": 30}],
                     "recombinations": [],
                     "qc": {
@@ -4540,7 +4555,30 @@ _PGT_ANALYSIS = {
             "markers_truncated": False,
         }
     ],
-    "combined": [{"sample": "E1", "sex": "female", "call": "affected_or_at_risk", "indications": [1]}],
+    "combined": [
+        {
+            "sample": "E1",
+            "sex": "female",
+            "call": "affected_or_at_risk",
+            "indications": [1],
+            "conclusion": {
+                "results": [
+                    {
+                        "position": 1,
+                        "label": "GENE1",
+                        "call": "affected_or_at_risk",
+                        "one_side": None,
+                        "result": "affected_or_at_risk",
+                    }
+                ],
+                "chromosomes": "not_requested",
+                "note": None,
+                "current": True,
+                "updated_by": "analyst",
+                "updated_at": "2026-11-18T10:00:00Z",
+            },
+        }
+    ],
     "copy_number": {
         "longer_than": 10_000_000,
         "embryos": [{"sample": "E1", "callers": [], "changes": [], "shorter_calls": 0}],
@@ -4692,6 +4730,26 @@ def test_signout_check_names_a_gain_called_since_whether_or_not_an_embryo_call_c
     )
     assert out["changed_sections"] == ["pgt_analysis"]
     assert (out["changed_indications"], out["changed_copy_number"]) == ([1] if call_changed else [], True)
+
+
+def test_signout_check_names_a_conclusion_changed_since_and_not_one_whose_result_did(monkeypatch) -> None:
+    _patch_check(monkeypatch, reviews=[_REVIEW])
+    _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
+
+    def named(**change: Any) -> tuple[list[str], bool]:
+        changed = copy.deepcopy(_PGT_ANALYSIS)
+        changed["combined"][0]["conclusion"].update(change)
+        _with_sections(monkeypatch, pgt_analysis=changed)
+        out = asyncio.run(
+            check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        )
+        return out["changed_sections"], out["changed_conclusions"]
+
+    assert named() == ([], False)
+    assert named(chromosomes="abnormal", note="Trisomy 21.") == (["pgt_analysis"], True)
+    # CoGA reads the embryo otherwise: its results changed, not what was concluded.
+    assert named(current=False) == (["pgt_analysis"], False)
 
 
 def test_signout_check_names_the_indications_whose_embryo_calls_changed(monkeypatch) -> None:

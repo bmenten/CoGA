@@ -211,10 +211,14 @@ const IntakeDeliveryLines: React.FC<{ delivery: SnapshotIntakeDelivery }> = ({ d
  * Paraphase results of the family's samples, what each of their coverage tracks held, and the
  * reference-data releases.
  */
-export const AnalysisSections: React.FC<{ record: SignedReport; version: number }> = ({ record, version }) => (
+export const AnalysisSections: React.FC<{ record: SignedReport; version: number; signedBy: string }> = ({
+  record,
+  version,
+  signedBy,
+}) => (
   <>
     <SignedCoupleSection record={record} version={version} />
-    <PgtAnalysisSection record={record} version={version} />
+    <PgtAnalysisSection record={record} version={version} signedBy={signedBy} />
 
     <RecordSectionBlock
       title="Gene panels applied"

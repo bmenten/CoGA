@@ -56,6 +56,9 @@ export const unfinishedReviewPath = (
     case 'uniparental_disomy':
       // No review in CoGA finishes it: the panel it is shown on.
       return routePath`/families/${familyId}/qc${query}`;
+    case 'pgt_embryo':
+      // The embryo results, where an embryo is concluded.
+      return routePath`/families/${familyId}`;
     case 'structural_variant':
       return taggedVariantsPath(familyId, 'structural-variants', tag, analysis, undefined);
     case 'small_variant':

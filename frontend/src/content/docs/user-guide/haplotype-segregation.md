@@ -4,8 +4,8 @@ disease allele, and calls each embryo from it.
 
 CoGA does PGT for a **monogenic disorder**. It does not test an embryo for the family's variant itself:
 *Unaffected* means that the embryo did not inherit a disease haplotype, not that the variant was looked
-for. Where an embryo's alignment was imported, you can look at its reads at the variant: open the
-**IGV viewer** and go to its position. An embryo is sequenced at a low depth: few reads, or none with
+for. Where an embryo's alignment was imported, you can look at its reads at the variant: **Reads** beside
+its call opens them (below). An embryo is sequenced at a low depth: few reads, or none with
 the variant, do not show that it is free of it. Outside CoGA's intended purpose are aneuploidy
 screening, a translocation or another structural rearrangement as the request itself, and a disorder of
 the mitochondrial DNA.
@@ -26,11 +26,15 @@ the mitochondrial DNA.
   phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
   *Update* skips them.
 - Affected and carrier status on the members that define the disease haplotype, and on both parents.
-  Under a recessive model a parent not recorded as affected is read as unaffected; under X-linked
-  recessive a missing status can leave embryos *Uninformative*.
+  For a recessive disorder without an affected relative: the carrier test of each partner and of a parent of each
+  (below). For a dominant disorder where one of the embryos' parents is the only affected member sequenced: that
+  parent's healthy parent, tested as not a carrier (below). Under a recessive model a parent not recorded as affected
+  is read as unaffected; under X-linked recessive a missing status can leave embryos *Uninformative*.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
   and no risk lane.
+- The family's **causal variants** on the indication, when they are known, and of each member who was tested the
+  report (below). The calls do not wait for them; the sign-out waits for the tests the calls rest on.
 
 ### Reading the track
 
@@ -82,10 +86,10 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   under X-linked recessive one whose X shows that the mother's other X, or the father's, is clear. No disease
   haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the page
   names the member and why. Read that member's phased markers at the ROI. Such a child, or another
-  relative the disease haplotype is read from (an affected grandparent, aunt or uncle, say), is not used where
+  relative the disease haplotype is read from (an affected or tested grandparent, aunt or uncle, say), is not used where
   its own markers do not bear out its block: the block changes near the ROI, or a flank has too few markers or
-  too many that disagree. The page names it and why. The calls then rest on the other members. Where they tell
-  no disease haplotype, no embryo is called.
+  too many that disagree. The page names it and why. The calls then rest on the blocks of the other members. Where
+  they tell no disease haplotype, no embryo is called.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
   is made; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold
@@ -102,21 +106,66 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
   for a daughter. Record the sex and import the phased genotypes again to know which applies.
 
-The table's last row names the disease haplotype at each indication. Below it stands the PGT pipeline's
-own reading of the affected parent's haplotypes, where its package held one. It is a second reading of
+Under the embryos, the row *Disease haplotype* names it at each indication, with the members it was read from, their
+status and their haplotypes: *M1 (recessive, the mother's side): MGF is not a carrier and has M2*. Below the table stands
+the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one. It is a second reading of
 the same genotypes, not independent proof, and no call reads it.
+
+### Causal variants and carrier tests
+
+An administrator enters both in the indication's **Edit** on the family page:
+
+- **Causal variants**, at most two: the chromosome, position, reference and alternate allele as in a VCF, the HGVS name
+  and the parent who carries it, when known. Name a variant without a single position, such as a large deletion or a
+  repeat expansion, in words alone. A variant on another chromosome than the region of interest is refused; one
+  outside the region gets **⚠**: check both.
+- **Tested for** and **Report number** of each member with a carrier status: which of the variants was looked for, and
+  the number of the report. A healthy child can have been tested for both.
+
+The **Embryo results** table then shows:
+
+- **Reads** (or **Reads 1** and **Reads 2**) beside an embryo's call: that embryo's reads at the variant, in the read
+  viewer. **CoGA gives no genotype of an embryo at a causal variant**, and no call reads one: what you see in the reads
+  is yours to judge. A variant named in words has no link.
+- *Carrier tests*: the members whose test the calls rest on, each with the variant tested and the report. **⚠** marks
+  what is not recorded yet. The calls stand, but the analysis cannot be signed out until it is entered. Where the
+  affected relatives tell the haplotypes whatever the tests say, no test is asked for.
+- *Causal variants*, or *not recorded*. Nothing waits for these.
+
+An import takes the variants and tests of a package only where the indication holds none: it never puts its own over
+what you entered. It removes what you entered only where the package gives a region on another chromosome or another
+carrier status, or no longer lists the member. A warning says what it did not take, what it removed, and to check the
+rest where the package gives another region.
 
 **Combined** reads the indications only. Beside it, **Copy number** lists each embryo's gains and losses
 of more than 10 Mb, called from its QDNAseq and WisecondorX segments, each by its ISCN code: an embryo that
 is *Unaffected* can still have a trisomy. *None of more than 10 Mb called* does not mean normal
 chromosomes: read the limits under the table, open the *shorter calls* (a trisomy may be cut into pieces),
 and judge the embryo's tracks in its **genome view**. *No copy-number data* and *Could not be read* say
-that nothing is known of them.
+that nothing is known of them. The last column is for [your conclusion](#conclude-on-each-embryo).
 
 **Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
 neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong
 pedigree.
+
+Under a recessive model relatives who were tested can tell a carrier partner's disease haplotype, so no affected
+child is needed. What a relative who is not a carrier has is clear, and a tested carrier has the variant on exactly
+one of its two haplotypes:
+
+- **Whom to sequence**: a parent of each partner; a brother or sister who is not a carrier, or a healthy child of
+  the couple who is not, may tell it too. Record on the indication each one's test: *not a carrier*, or *carrier* of
+  type *proven* or *obligate*, the partners' own too. *Reported*, *inferred* and *unaffected* count for nothing.
+- **A parent of a partner who is a carrier** tells the haplotype only where the partner's other parent was tested and
+  is not a carrier.
+- **Before you rely on the calls**, check in each relative's report that the partner's own variant was tested, and
+  not found or found as recorded. CoGA cannot see a wrong status or two samples exchanged: it then takes the healthy
+  haplotype for the disease haplotype.
+- **A note that the statuses and the haplotypes contradict each other** names the members who cannot all be right. No
+  embryo is called: check their statuses, tests and samples.
+- **One partner's haplotype told, the other's not**: every embryo stays *Uninformative*. A line beside the badge
+  says what the one side tells: *Not affected, carrier status unknown* or *Carrier or affected*. It is no call, and
+  **Combined** does not read it. The tooltip of **⚠ uninformative** says what would tell the other side.
 
 A parent recorded as affected changes what an embryo's homologs mean:
 
@@ -128,6 +177,19 @@ A parent recorded as affected changes what an embryo's homologs mean:
 - **X-linked recessive, an affected mother**: her affected son tells one of her disease haplotypes. An
   embryo that has her other X reads *Uninformative*, unless a relative who is not a carrier clears that X
   (see below).
+
+Under a dominant model that is not X-linked, a healthy grandparent can stand in for an affected one who cannot be
+sequenced. What the healthy one has is clear, so the affected parent's other haplotype carries the disease:
+
+- **Whom to sequence**: the healthy parent of the embryos' affected parent. Record that one as *not a carrier*, with
+  the test; *unaffected* is not enough.
+- **What to record of the other grandparent**: *affected*, or *carrier* of type *obligate*. Without it the variant may be
+  new in the embryos' parent, on either haplotype, and every embryo stays *Uninformative*. The tooltip of
+  **⚠ uninformative** says what is missing.
+- **The embryos' other parent**: with that one recorded as affected or as a carrier too, no embryo is called, since it
+  may have the disease from either.
+- **Before you rely on the calls**, check both records and the healthy grandparent's report. CoGA cannot see a wrong
+  status or two samples exchanged: it then takes the healthy haplotype for the disease haplotype.
 
 Under a dominant model, X-linked or not, the pedigree must tell which parent the disease comes from:
 
@@ -194,7 +256,7 @@ without a recorded sex who has the mother's other X is read as one who may be a 
 his only one.
 
 In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative
-because the donor side is unknown. Under X-linked recessive, state on the indication what is known of the
+because the donor side is unknown; a line may say what the known parent's side tells (above). Under X-linked recessive, state on the indication what is known of the
 donor (**Egg or sperm donor**):
 
 - **Egg donor: not a carrier**: with an affected father the sons read *Unaffected* and the daughters
@@ -206,5 +268,31 @@ donor (**Egg or sperm donor**):
 
 State it only when you know it of this donor. CoGA does not read an egg donor's where the embryos' mother
 is among the members, nor a sperm donor's where their father is: record that parent's status instead.
+
+### Conclude on each embryo
+
+In the last column, **Conclusion (analyst)**, click **Conclude** (or **Change**) and choose a genetic result at each
+indication and a result for the chromosomes. CoGA proposes nothing. Your conclusion stands beside its calls and never
+changes them.
+
+- **The genetic result** can be the same as CoGA's call or more cautious; the list offers no other. An embryo called
+  *Affected / at risk* can only stay so or become *Inconclusive* (results, but no diagnosis) or *No result* (such as a
+  failed amplification). Where CoGA made no call you may conclude one, but none that contradicts the line beside the
+  badge (*Not affected, carrier status unknown* or *Carrier or affected*). For a dominant disorder, and for a son in an
+  X-linked recessive one, the list names no carrier: with the disease haplotype such an embryo is at risk.
+- **The chromosomes**: *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of mosaicism, low range*
+  (below 50% of the cells) or *high range* (from 50%), or *Not part of this request*. *No abnormality seen* means that
+  you saw no gain or loss of more than 10 Mb on the tracks, within the limits under the table. It does not mean normal
+  chromosomes, and a biopsy is not the whole embryo.
+- **The note** says why. It is needed where your result differs from CoGA's or CoGA made no call, for what you saw of
+  the chromosomes, and for *No abnormality seen* while CoGA lists a large gain or loss or did not read them all.
+
+**⚠ made of an earlier result** means that CoGA reads the embryo otherwise since: conclude again. New embryos of a
+later cycle leave your earlier conclusions standing, unless they change how CoGA reads an earlier embryo. A save is
+refused when a colleague changed the conclusion, or CoGA's results changed, while your dialog was open.
+
+The live report shows the conclusions, and the signed version opens its embryo results with them, naming who concluded
+and who signed. One made of an earlier result is told there beside CoGA's call, not as the embryo's conclusion. The sign-out lists each embryo without a conclusion, each one concluded on an earlier result, and each
+one concluded where CoGA made no call.
 
 [Haplotype segregation reference (colours, inference rules, embryo calls)](/docs/reference/haplotype-segregation "further-reading")

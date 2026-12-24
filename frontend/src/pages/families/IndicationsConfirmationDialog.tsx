@@ -1,14 +1,27 @@
 import React from 'react';
 import ModalDialog from '../../components/ModalDialog';
 import type { PgtIndicationOut } from '../../lib/apiSchema.generated';
-import { describeClearDonor, describePgtMembers, describeRoiSpan, type StatedMember } from './signedPgtWording';
+import { describeCausalVariants } from '../../lib/causalVariants';
+import {
+  describeClearDonor,
+  describePgtMembers,
+  describeRoiSpan,
+  describeWhoseTests,
+  type StatedMember,
+} from './signedPgtWording';
 import SignOutFailure from './SignOutFailure';
 
 /** An indication as the sign-out's confirmation lists it: what its embryo calls were made for, not what
  * the analysis found (`signout_indications.py`). */
 export type ConfirmedIndication = Pick<
   PgtIndicationOut,
-  'position' | 'label' | 'region_of_interest' | 'inheritance_model' | 'clear_donor'
+  | 'position'
+  | 'label'
+  | 'region_of_interest'
+  | 'inheritance_model'
+  | 'clear_donor'
+  | 'causal_variants'
+  | 'carrier_tests_of'
 > & { members: StatedMember[] };
 
 export const INDICATIONS_CHANGED =
@@ -16,9 +29,10 @@ export const INDICATIONS_CHANGED =
 
 /**
  * The signer confirms the indications a PGT family's embryo calls were made for as exactly those
- * of the request, each with its region, model and members' statuses: CoGA cannot know whether one
- * is missing (the owner's decision of 2026-12-17). The sign-out carries the fingerprint of the
- * indications listed here, so it covers these and no others.
+ * of the request, each with its region, model, causal variants and members' statuses and carrier tests, and
+ * whose tests the calls rest on: CoGA cannot know whether one is missing (the owner's decision of
+ * 2026-12-17). The sign-out carries the fingerprint of the indications listed here, so it covers these and
+ * no others.
  */
 const IndicationsConfirmationDialog: React.FC<{
   indications: readonly ConfirmedIndication[];
@@ -58,7 +72,9 @@ const IndicationsConfirmationDialog: React.FC<{
             {roi ? ` — region of interest ${roi.label} (${describeRoiSpan(roi)})` : ''}
             , inheritance model {indication.inheritance_model}.
             {indication.clear_donor ? ` ${describeClearDonor(indication.clear_donor)}` : ''}
+            {` ${describeCausalVariants(indication.causal_variants)}.`}
             {members ? ` Members and their statuses for it: ${members}.` : ' It lists no member’s status.'}
+            {indication.carrier_tests_of.length ? ` ${describeWhoseTests(indication.carrier_tests_of)}` : ''}
           </li>
         );
       })}

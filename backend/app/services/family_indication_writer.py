@@ -16,7 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import FamilyIndicationOut
 from .clinical_audit_service import record_clinical_event
-from .family_indications import MAX_INDICATIONS, Indication, read_family_indications
+from .family_indications import (
+    CARRIER_TEST_KEY,
+    MAX_INDICATIONS,
+    Indication,
+    IndicationMember,
+    read_family_indications,
+)
 from .hash_chain import canonical_json
 
 # The clinical audit event of a change of a family's indications.
@@ -80,11 +86,12 @@ _INSERT_INDICATION = text(
     """
     INSERT INTO family_indications (
         family_id, position, label, roi_query, roi_label, roi_source, roi_assembly_id,
-        roi_chr, roi_start, roi_end, inheritance_model, clear_donor
+        roi_chr, roi_start, roi_end, inheritance_model, clear_donor, causal_variants
     )
     VALUES (
         CAST(:family_uuid AS uuid), :position, :label, :roi_query, :roi_label, :roi_source,
-        CAST(:roi_assembly_id AS uuid), :roi_chr, :roi_start, :roi_end, :inheritance_model, :clear_donor
+        CAST(:roi_assembly_id AS uuid), :roi_chr, :roi_start, :roi_end, :inheritance_model, :clear_donor,
+        CAST(:causal_variants AS jsonb)
     )
     RETURNING id::text
     """
@@ -104,6 +111,15 @@ _INSERT_MEMBER = text(
     WHERE fm.family_id = CAST(:family_uuid AS uuid) AND s.sample_id = :sample_id
     """
 )
+
+
+def _carrier_evidence(member: IndicationMember) -> str:
+    """What the member's carrier status rests on, as it is stored: what the status was derived from, and
+    the test as a key of its own."""
+    evidence = {key: value for key, value in member.carrier_evidence.items() if key != CARRIER_TEST_KEY}
+    if member.carrier_test is not None:
+        evidence[CARRIER_TEST_KEY] = member.carrier_test.model_dump(mode="json")
+    return canonical_json(evidence)
 
 
 async def _write_indications(session: AsyncSession, family_uuid: str, indications: Sequence[Indication]) -> None:
@@ -130,6 +146,9 @@ async def _write_indications(session: AsyncSession, family_uuid: str, indication
                     "roi_end": roi.get("end"),
                     "inheritance_model": indication.inheritance_model,
                     "clear_donor": indication.clear_donor,
+                    "causal_variants": canonical_json(
+                        [variant.model_dump(mode="json") for variant in indication.causal_variants]
+                    ),
                 },
             )
         ).scalar_one()
@@ -144,7 +163,7 @@ async def _write_indications(session: AsyncSession, family_uuid: str, indication
                         "clinical_status": member.clinical_status,
                         "carrier_status": member.carrier_status,
                         "carrier_type": member.carrier_type,
-                        "carrier_evidence": canonical_json(dict(member.carrier_evidence)),
+                        "carrier_evidence": _carrier_evidence(member),
                         "pgt_role": member.pgt_role,
                     }
                     for member in indication.members

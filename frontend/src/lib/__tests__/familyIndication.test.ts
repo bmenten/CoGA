@@ -9,6 +9,7 @@ import {
   newIndicationDraft,
 } from '../familyIndication';
 import type { ApiFamilyIndication } from '../apiTypes';
+import { causalVariantDrafts } from '../causalVariants';
 import { familyMember } from '../../test/familyMember';
 import { indicationsAt } from '../../test/familyIndication';
 
@@ -33,6 +34,7 @@ const [INDICATION] = indicationsAt(ROI, 'AD', [
     carrier_status: 'unknown',
     carrier_type: null,
     carrier_evidence: { source: 'pedigree' },
+    carrier_test: null,
     pgt_role: 'affected_parent',
   },
   {
@@ -41,6 +43,7 @@ const [INDICATION] = indicationsAt(ROI, 'AD', [
     carrier_status: 'not_carrier',
     carrier_type: null,
     carrier_evidence: {},
+    carrier_test: null,
     pgt_role: null,
   },
 ]);
@@ -53,6 +56,7 @@ const [SECOND] = indicationsAt({ ...ROI, chr: 'X', label: 'GENEY', query: 'GENEY
     carrier_status: 'unknown',
     carrier_type: null,
     carrier_evidence: {},
+    carrier_test: null,
     pgt_role: 'affected_parent',
   },
 ]).map((indication) => ({ ...indication, position: 2 }));
@@ -67,11 +71,13 @@ const kept = (indication: typeof INDICATION) => ({
   roi_query: indication.roi_query,
   inheritance_model: indication.inheritance_model,
   clear_donor: indication.clear_donor,
-  members: indication.members.map(({ sample_id, clinical_status, carrier_status, carrier_type, pgt_role }) => ({
+  causal_variants: indication.causal_variants,
+  members: indication.members.map(({ sample_id, clinical_status, carrier_status, carrier_type, carrier_test, pgt_role }) => ({
     sample_id,
     clinical_status,
     carrier_status,
     carrier_type,
+    carrier_test,
     pgt_role,
   })),
 });
@@ -93,9 +99,10 @@ describe('familyIndication', () => {
       roiQuery: '',
       inheritanceModel: '',
       clearDonor: '',
+      causalVariants: causalVariantDrafts([]),
       members: {
-        MOTHER: { clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, pgt_role: null },
-        FATHER: { clinical_status: 'unaffected', carrier_status: 'carrier', carrier_type: 'reported', pgt_role: null },
+        MOTHER: { clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, carrier_test: null, pgt_role: null },
+        FATHER: { clinical_status: 'unaffected', carrier_status: 'carrier', carrier_type: 'reported', carrier_test: null, pgt_role: null },
       },
     });
     expect(indicationDraft([MOTHER, FATHER, EMB1], INDICATION)).toMatchObject({
@@ -142,7 +149,7 @@ describe('familyIndication', () => {
   });
 
   it('starts an indication beside others with every member unknown', () => {
-    const unknown = { clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, pgt_role: null };
+    const unknown = { clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, pgt_role: null };
     expect(newIndicationDraft([MOTHER, FATHER], 1).members).toEqual({ MOTHER: unknown, FATHER: unknown });
   });
 
@@ -161,12 +168,14 @@ describe('familyIndication', () => {
           roi_query: 'GENEX',
           inheritance_model: null,
           clear_donor: null,
+          causal_variants: [],
           members: [
             {
               sample_id: 'FATHER',
               clinical_status: 'unaffected',
               carrier_status: 'not_carrier',
               carrier_type: null,
+              carrier_test: null,
               pgt_role: null,
             },
           ],
@@ -213,6 +222,39 @@ describe('familyIndication', () => {
     expect(indicationsWith(held(INDICATION, stated), other, 'p1').indications).toEqual([expect.anything(), kept(stated)]);
   });
 
+  it('keeps the causal variants and carrier tests it holds, and numbers a test’s variants as they are saved', () => {
+    const named = {
+      ...INDICATION,
+      causal_variants: [{ name: 'A deletion' }, { name: 'A repeat expansion' }],
+      members: INDICATION.members.map((member) =>
+        member.sample_id === 'FATHER' ? { ...member, carrier_test: { variants: [1, 2], report: 'R-1' } } : member,
+      ),
+    };
+    const saved = (changes: Partial<ReturnType<typeof indicationDraft>>) => {
+      const [indication] =
+        indicationsWith(held(named), { ...indicationDraft([MOTHER, FATHER], named), ...changes }, 'p1').indications ?? [];
+      return [
+        indication.causal_variants?.map(({ name }) => name),
+        indication.members?.find(({ sample_id }) => sample_id === 'FATHER')?.carrier_test,
+      ];
+    };
+    const draft = indicationDraft([MOTHER, FATHER], named);
+    expect(saved({})).toEqual([['A deletion', 'A repeat expansion'], { variants: [1, 2], report: 'R-1' }]);
+    // The first cleared: the second is variant 1 now, and the test names it by that number.
+    const [first, second] = draft.causalVariants;
+    expect(saved({ causalVariants: [{ ...first, name: ' ' }, second] })).toEqual([
+      ['A repeat expansion'],
+      { variants: [1], report: 'R-1' },
+    ]);
+    // A member without a carrier status has no test.
+    const father = { ...draft.members.FATHER, carrier_status: 'unknown' as const };
+    expect(saved({ members: { ...draft.members, FATHER: father } })[1]).toBeNull();
+    // Another indication's edit leaves both as they are.
+    expect(indicationsWith(held(named, SECOND), indicationDraft([MOTHER, FATHER], SECOND), 'p1').indications?.[0]).toEqual(
+      kept(named),
+    );
+  });
+
   it('removes an indication: the later ones move up, each with the position it had', () => {
     expect(indicationsWithout(held(INDICATION, SECOND), 1, undefined)).toEqual({
       project_id: null,
@@ -228,6 +270,7 @@ describe('familyIndication', () => {
       carrier_status: 'unknown' as const,
       carrier_type: null,
       carrier_evidence: {},
+      carrier_test: null,
       pgt_role: null,
       ...statuses,
     });

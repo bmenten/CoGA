@@ -6,8 +6,8 @@ analysis and an indication with a region keeps its indications, and a package gi
 family without. A package whose indication states otherwise is refused before anything is written
 (the owner's decision of 2026-12-21), in the delivery's check and in the registration: a region of
 interest that resolves to another locus, another inheritance model, a donor without the disorder, a
-member's status, carrier status or role that the indication states or its model derives otherwise,
-or an indication the family does not hold. What the package does not state is not compared, so a
+member's status, carrier status or role that the indication states or its model derives otherwise, causal
+variants or a carrier test the family's indication does not hold (REQ-PGT-016), or an indication the family does not hold. What the package does not state is not compared, so a
 package of a new cycle that lists new embryos imports; the check names a donor the family states and
 the package does not. All values are synthetic.
 """
@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyIndicationMemberOut, FamilyIndicationOut, FamilyRegionOfInterestOut
+from backend.app.schemas.causal_variants import CarrierTest, CausalVariant
 from backend.app.schemas.families import ClearDonor
 from backend.app.services import family_package_members, family_package_roi
 from backend.tests._gene_name_fakes import serve_gene_names
@@ -173,6 +174,33 @@ def test_a_package_that_states_another_indication_is_refused(family: _Family) ->
     family.indications = _Family().indications
     # An indication the family does not hold.
     assert "an indication 2, which the family does not hold" in (_conflict(_SAME, ManifestIndication(roi="GENEA")) or "")
+
+
+def test_a_package_that_states_other_causal_variants_or_another_carrier_test_is_refused(family: _Family) -> None:
+    variants = [CausalVariant(chr="7", pos=150, ref="G", alt="A")]
+    test = CarrierTest(variants=[1], report="R-1")
+    stated = _SAME.model_copy(
+        update={
+            "causal_variants": variants,
+            "members": {
+                "MOTHER": ManifestIndicationStatuses(carrier_status="carrier", carrier_type="proven", carrier_test=test)
+            },
+        }
+    )
+    refused = _conflict(stated) or ""
+    assert "other causal variants than the family's; " in refused
+    assert "MOTHER another carrier test than the family's" in refused
+    # The refusal names no variant and no report.
+    assert "150" not in refused and "R-1" not in refused
+
+    held = family.indications[0]
+    held.causal_variants = list(variants)
+    held.members.append(
+        FamilyIndicationMemberOut(sample_id="MOTHER", carrier_status="carrier", carrier_type="proven", carrier_test=test)
+    )
+    assert _conflict(stated) is None
+    # What the package does not state is not compared.
+    assert _conflict(_SAME) is None
 
 
 def test_the_delivery_check_says_what_the_import_does_with_a_region_it_does_not_find(

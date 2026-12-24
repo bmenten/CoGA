@@ -7,7 +7,8 @@ and it is signed only once the signer confirmed the indications, with their regi
 members' statuses, as exactly those of the request. The confirmation covers the indications its
 dialog listed: one that changed since is refused with them as they are now. It is refused too, by
 the owner's decision of 2026-12-24, while a relative of unknown degree is not read yet, and the
-refusal has the relatives read again. A record without the PGT embryo calls passes all three.
+refusal has the relatives read again. And, by the owner's decision of 2026-12-23, while a carrier test
+the calls rest on is not recorded (REQ-PGT-016). A record without the PGT embryo calls passes all of them.
 """
 
 from __future__ import annotations
@@ -210,6 +211,76 @@ def test_an_incomplete_indication_is_refused_and_named_and_no_confirmation_lets_
         assert "concerns_fingerprint" not in detail
 
 
+_DELETION = {"chr": "7", "pos": 15, "ref": "G", "alt": "A", "name": "c.10G>A", "carried_by": "mother"}
+
+
+def _rests_on_tests(position: int, label: str, *, variants: list[dict] | None = None, **tests: dict | None) -> dict:
+    """An indication whose calls rest on the carrier tests of the members in ``tests``, each recorded as given."""
+    indication = _indication(position, label, model="AR")
+    mother = indication["members"][0]
+    return {
+        **indication,
+        "causal_variants": variants or [],
+        "carrier_tests_of": list(tests),
+        "members": [
+            *indication["members"],
+            *({**mother, "sample": name, "person_id": name, "carrier_status": "not_carrier", "carrier_test": test}
+              for name, test in tests.items()),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("indication", "named"),
+    [
+        # The report's number is asked for, and which variant where the indication names its causal ones.
+        (_rests_on_tests(1, "Disorder A", MGF=None, PGF={"report": "R-1"}), "indication 1 (Disorder A): MGF."),
+        (
+            _rests_on_tests(1, "Disorder A", variants=[_DELETION], MGF={"report": "R-1"}, PGF={"variants": [1], "report": "R-2"}),
+            "indication 1 (Disorder A): MGF.",
+        ),
+        (_rests_on_tests(1, "Disorder A", variants=[_DELETION], MGF=None, PGF=None), "indication 1 (Disorder A): MGF, PGF."),
+    ],
+    ids=["no report", "no variant", "neither"],
+)
+def test_calls_that_rest_on_a_carrier_test_wait_for_its_report_and_the_variant_it_looked_for(
+    indication: dict, named: str
+) -> None:
+    analysis = _analysis(indication, _indication(2, "Disorder B"))
+    for confirmation in (None, "f" * 64):
+        detail = _refusal(analysis, confirmation)
+        assert detail["gate"] == INDICATIONS_INCOMPLETE_GATE
+        assert named in detail["message"]
+        assert "On the family page an administrator opens the indication with Edit" in detail["message"]
+        # The message names people and indications, no report and no variant.
+        assert "R-1" not in detail["message"] and "c.10G" not in detail["message"]
+        assert "indication 2" not in detail["message"] and "concerns_fingerprint" not in detail
+
+
+def test_calls_whose_tests_are_recorded_go_to_the_confirmation_that_lists_them() -> None:
+    recorded = _rests_on_tests(1, "Disorder A", variants=[_DELETION], MGF={"variants": [1], "report": "R-1"})
+    detail = _refusal(_analysis(recorded))
+    assert detail["gate"] == INDICATIONS_CONFIRMATION_GATE
+    [listed] = detail["indications"]
+    assert (listed["causal_variants"], listed["carrier_tests_of"]) == ([_DELETION], ["MGF"])
+    assert listed["members"][-1]["carrier_test"] == {"variants": [1], "report": "R-1"}
+
+    # The variant corrected, or another report entered, while the dialog was open.
+    shown = detail["concerns_fingerprint"]
+    for changed in (
+        {**recorded, "causal_variants": [{**_DELETION, "pos": 16}]},
+        _rests_on_tests(1, "Disorder A", variants=[_DELETION], MGF={"variants": [1], "report": "R-2"}),
+    ):
+        assert _refusal(_analysis(changed), shown)["concerns_changed"] is True
+
+
+def test_nothing_is_asked_of_a_member_no_call_rests_on() -> None:
+    # A causal variant that is not recorded, and a carrier status without its test, do not block.
+    indication = _indication(1, "Disorder A", model="AR")
+    indication["members"][0]["carrier_status"] = "carrier"
+    assert _refusal(_analysis(indication))["gate"] == INDICATIONS_CONFIRMATION_GATE
+
+
 def test_the_signer_confirms_the_indications_listed_with_their_regions_models_and_statuses() -> None:
     analysis = _analysis(_indication(1, "Disorder A"), _indication(2, "Disorder B", model="AR"))
     detail = _refusal(analysis)
@@ -221,7 +292,10 @@ def test_the_signer_confirms_the_indications_listed_with_their_regions_models_an
         del member["risk_state"]
     assert detail["indications"][1] == {
         key: expected[key]
-        for key in ("position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members")
+        for key in (
+            "position", "label", "region_of_interest", "inheritance_model", "clear_donor", "causal_variants",
+            "members", "carrier_tests_of",
+        )
     }
 
     assert confirm_pgt_indications(analysis, detail["concerns_fingerprint"]) == detail["concerns_fingerprint"]

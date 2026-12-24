@@ -197,7 +197,13 @@ def test_what_discover_proposes_is_written_into_the_package() -> None:
     assert document["family"] == {
         "family_id": "FAM001",
         "indications": [
-            {"roi": "chr7:1000-2000", "affected_parents": ["MOTHER"], "indexes": ["INDEX1"], "members": {}}
+            {
+                "roi": "chr7:1000-2000",
+                "causal_variants": [],
+                "affected_parents": ["MOTHER"],
+                "indexes": ["INDEX1"],
+                "members": {},
+            }
         ],
     }
     assert document["members"] == [

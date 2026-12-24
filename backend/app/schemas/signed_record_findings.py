@@ -16,6 +16,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import JsonValue
 
+from .pgt import PgtEmbryoConclusionOut
 from .signed_record_base import Number, SnapshotModel
 from .signed_record_known_pathogenic import SnapshotKnownPathogenicVariant
 from .tracks import (
@@ -30,7 +31,14 @@ from .tracks import (
 FindingKind = Literal["repeat", "paraphase"]
 # The findings a sign-out lists as not finished, and why (``services/unfinished_reviews.py``).
 UnfinishedKind = Literal[
-    "small_variant", "structural_variant", "repeat", "paraphase", "nipt_candidate", "cnipt_target", "uniparental_disomy"
+    "small_variant",
+    "structural_variant",
+    "repeat",
+    "paraphase",
+    "nipt_candidate",
+    "cnipt_target",
+    "uniparental_disomy",
+    "pgt_embryo",
 ]
 UnfinishedReason = Literal[
     "clinvar_pathogenic",
@@ -42,6 +50,8 @@ UnfinishedReason = Literal[
     "awaiting_validation",
     "validation_not_confirmed",
     "to_confirm",
+    "no_conclusion",
+    "concluded_without_call",
 ]
 
 
@@ -271,7 +281,8 @@ class SnapshotUnreviewedFinding(SnapshotModel):
     is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
     plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
     per allele of its record. A possible uniparental disomy's key is its region
-    (``chromosome:start-end``), and its sample the child."""
+    (``chromosome:start-end``), and its sample the child. A PGT embryo's key is its sample, its ``status``
+    CoGA's combined call, and ``conclusion`` what the analyst concluded of it, when they did."""
 
     kind: UnfinishedKind
     key: Optional[str]
@@ -280,3 +291,4 @@ class SnapshotUnreviewedFinding(SnapshotModel):
     status: Optional[str]
     samples: List[SnapshotUnreviewedSample]
     known_pathogenic: List[SnapshotKnownPathogenicVariant]
+    conclusion: Optional[PgtEmbryoConclusionOut]

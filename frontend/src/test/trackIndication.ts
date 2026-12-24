@@ -5,6 +5,7 @@ import type { IndicationReading, TrackIndication } from '../lib/haplotypeIndicat
 export const indicationReading = (overrides: Partial<IndicationReading> = {}): IndicationReading => ({
   diseaseHaplotypes: [],
   states: new Map(),
+  oneSides: new Map(),
   uncalled: new Map(),
   withheld: null,
   blocksVersion: 'v1',

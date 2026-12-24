@@ -120,3 +120,31 @@ it('asks again while a relative of unknown degree is not read yet, showing the a
   await act(async () => void (await vi.advanceTimersByTimeAsync(3 * RELATIVES_UNREAD_POLL_MS)));
   expect(apiMock.get).toHaveBeenCalledTimes(2);
 });
+
+// A colleague may conclude on an embryo while this browser holds the answer.
+it('asks again when a page opens, showing the answer it holds meanwhile', async () => {
+  apiMock.get.mockResolvedValueOnce(answerOf('carrier'));
+  const { result, unmount, client } = renderAnalysis(FAMILY);
+  await waitFor(() => expect(result.current.analysis).toBeDefined());
+  unmount();
+
+  apiMock.get.mockResolvedValueOnce(answerOf('uninformative'));
+  const { result: reopened } = renderHook(() => usePgtAnalysis(FAMILY), {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  expect(reopened.current).toMatchObject({ analysis: { combined: [{ call: 'carrier' }] }, isLoading: false });
+  await waitFor(() => expect(reopened.current.analysis?.combined[0].call).toBe('uninformative'));
+});
+
+it('keeps the answer to a save over one still on its way, which was made before it', async () => {
+  apiMock.get.mockResolvedValueOnce(answerOf('carrier'));
+  const { result } = renderAnalysis(FAMILY);
+  await waitFor(() => expect(result.current.analysis).toBeDefined());
+
+  let answer: (served: unknown) => void = () => undefined;
+  apiMock.get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  act(() => void result.current.refetch());
+  await act(async () => result.current.replace(answerOf('uninformative').data));
+  await act(async () => answer(answerOf('carrier')));
+  expect(result.current.analysis?.combined[0].call).toBe('uninformative');
+});

@@ -20,6 +20,7 @@ from backend.app.services import pgt_disease_haplotype as disease
 from backend.app.services import pgt_embryo_calls as calls
 from backend.app.services.pgt_analysis import _with_indication_statuses
 from backend.app.services.pgt_haplotype_blocks import Homolog, Origin, Region, Signature, segment_map
+from backend.app.services.pgt_rule_members import rule_members
 
 CASES_FILE = Path(__file__).parent / "fixtures" / "pgt_embryo_call_cases.json"
 
@@ -114,11 +115,14 @@ def _assert_answers(samples: list[dict[str, Any]], members: list[dict[str, Any]]
             model=model, samples=samples, member=by_sample[sample], region=_region(entry["region"])
         )
         assert _call_json(assessment) == _stated(expected), sample
+    assert list(model.contradicting_sides) == entry.get("contradicting_sides", [])
+    embryos = calls.call_embryos(model=model, members=members, samples=samples, region=_region(entry["region"]))
+    assert {embryo.sample: embryo.one_side for embryo in embryos if embryo.one_side} == entry.get("one_side", {})
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_each_case_gives_its_disease_haplotypes_and_calls(case: dict[str, Any]) -> None:
-    _assert_answers(case["samples"], disease.rule_members(case["members"], case.get("clear_donor")), case)
+    _assert_answers(case["samples"], rule_members(case["members"], case.get("clear_donor")), case)
 
 
 def _indication_members(case: dict[str, Any], indication: dict[str, Any]) -> list[dict[str, Any]]:
@@ -199,8 +203,6 @@ def test_the_disease_haplotype_is_read_from_the_members_each_model_names() -> No
     assert _named(members, "dominant", {**read, "FATHER": ("?", "?"), "DAUGHTER": ("0", "?")}) == _alike(["MOTHER", "SIBLING"])
     assert _named(members, "x_linked_dominant", read) == _named(members, "dominant", read)
     assert _named(members, "unknown") == _alike([])
-    # An affected parent's homologs each carry a recessive disease: nobody tells them apart.
-    assert _named(members, "recessive") == {"paternal": [], "maternal": ["FATHER", "DAUGHTER"]}
     # X-linked recessive: the affected males on their mother's side, else the affected females.
     blocks = {"SON": ("?", "1")}
     assert _named(members, "x_linked_recessive") == {"paternal": [], "maternal": ["DAUGHTER"]}

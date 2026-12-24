@@ -30,7 +30,7 @@ It refers to exactly one signed version: the one it rests on.
   names the repeat loci and Paraphase regions **without an answer**, and in whom, as their pages do:
   such a locus is not a normal result. A family without repeat calls or Paraphase results is said to have none.
 - In a PGT family, the **Embryo results** as the family page shows them, read only: each embryo's calls,
-  and its gains and losses of more than 10 Mb.
+  its gains and losses of more than 10 Mb, and what the analyst concluded of it.
 - A **provenance footer**, printed with the report: the CoGA version that produced the page, the
   in-house IVD statement and the manufacturer, and the versions behind the data: the pipeline tools,
   the *Reference assembly* (the genome the pipeline aligned to, where it names one), the gene loci,
@@ -109,8 +109,8 @@ version also holds what the analysis looked at:
   package loaded it;
 - which genes of the panels applied each member was not, or only partly, read deep enough in;
 - in a PGT family, each embryo's call at the region of interest as the family page shows it, with its
-  phasing QC and that QC's verdict against the thresholds, and its gains and losses of more than 10 Mb with
-  the limits they were called with;
+  phasing QC and that QC's verdict against the thresholds, its gains and losses of more than 10 Mb with
+  the limits they were called with, and the analyst's conclusion on it;
 - in a monogenic NIPT family, the NIPT results of the pregnancy signed out (the NIPT report uses this
   same sign-out; see the NIPT chapter).
 
@@ -126,8 +126,11 @@ stops for eight things:
    unknown degree is not read yet, an embryo's result may still change, so the report cannot be signed
    out: CoGA starts reading when it refuses, so try again in a moment. An indication without
    a region of interest or without an inheritance model the haplotypes trace, or a family without an
-   indication, cannot be signed out: complete it on the family page first. Otherwise the dialog lists
-   each indication with its region, model, what it states of a donor where the calls read it, and its members' statuses, and you
+   indication, cannot be signed out: complete it on the family page first. Nor can one whose calls rest on a
+   carrier test that is not recorded: the message names the members, and an administrator enters the report number,
+   and which causal variant was tested, in the indication's **Edit**. Otherwise the dialog lists
+   each indication with its region, model, causal variants, what it states of a donor where the calls read it, and its
+   members' statuses and carrier tests, and you
    confirm that these are exactly the indications of the request: CoGA cannot know whether one is missing. **Confirm and sign
    out** goes on; the signed version records that you confirmed them.
 4. **Evidence drift** of a small variant, a structural variant or a CNV, including a reported variant
@@ -172,6 +175,8 @@ stops for eight things:
      reviewed;
    - a conventional NIPT's target that is high risk, inconclusive or without a result, not assessed
      yet or assessed on an earlier result;
+   - a PGT embryo without a conclusion, concluded on an earlier result, or concluded where CoGA made no
+     call, with what was concluded, why and by whom. One reason covers them all;
    - in a rare-disease analysis, a small variant ClinVar calls pathogenic or likely pathogenic, with two
      stars or more, that nobody reviewed. It names those in the genes of the marked searches, on the
      mtDNA, and in every gene when no search is marked. A tag, a note or a classification finishes
@@ -286,8 +291,9 @@ was signed:
   and the condition it was given for;
 - two reported variants of one gene, one of them an SV, that lie on different copies of it, or may
   (*Second hits*), with their phase and the cut-offs both passed;
-- in a PGT family, the embryo calls (*PGT embryo results*, with each call's QC verdict and the
-  thresholds) and each embryo's large gains and losses;
+- in a PGT family, the embryo results (*PGT embryo results*): the conclusion on each embryo, with who
+  concluded and who signed, then its calls, with each call's QC verdict and the thresholds, and its large
+  gains and losses;
 - in a monogenic NIPT family, the pregnancy's NIPT results (*NIPT results*), with the
   multiple-pregnancy note when it has two or more fetuses;
 - the gene panels applied;

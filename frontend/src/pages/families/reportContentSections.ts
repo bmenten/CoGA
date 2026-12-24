@@ -72,16 +72,21 @@ export const REPORT_CONTENT_SECTIONS = Object.keys(REPORT_SECTION_LABELS) as Rep
 
 type ReportChanges = Pick<
   ReportSignoutCheckOut,
-  'changed_sections' | 'changed_indications' | 'changed_copy_number'
+  'changed_sections' | 'changed_indications' | 'changed_copy_number' | 'changed_conclusions'
 >;
 
-/** The parts of the PGT embryo results that changed: "at indication 2; copy number". */
-const changedPgtParts = ({ changed_indications: indications, changed_copy_number: copyNumber }: ReportChanges): string =>
+/** The parts of the PGT embryo results that changed: "at indication 2; copy number; conclusions". */
+const changedPgtParts = ({
+  changed_indications: indications,
+  changed_copy_number: copyNumber,
+  changed_conclusions: conclusions,
+}: ReportChanges): string =>
   [
     ...(indications.length
       ? [`at indication${indications.length === 1 ? '' : 's'} ${joinWithAnd(indications.map(String))}`]
       : []),
     ...(copyNumber ? ['copy number'] : []),
+    ...(conclusions ? ['conclusions'] : []),
   ].join('; ');
 
 /** The sections the sign-out check names as changed: "reported small variants and …", with the

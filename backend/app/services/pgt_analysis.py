@@ -5,8 +5,9 @@ own, in their order. For each it reads what the embryo calls rest on: its ROI, i
 model and its members' statuses for its disorder (never the members' own, nor another
 indication's), the members' roles and sexes, the haplotype blocks over the ROI and 1 Mb on each
 side as ``GET /families/{family_id}/haplotypes`` serves them (lineage-tagged, each block marked
-one-copy in males or not), and the parents' phase corrections. It calls each embryo with
-``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
+one-copy in males or not), and the parents' phase corrections. It names the members each disease
+haplotype is read from, or who contradict each other (``contradictions``), and those whose carrier
+tests the calls rest on (``carrier_tests_of``), calls each embryo with ``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
 Mendelian errors and markers the ROI marker review counts over the same window, the markers left
 and right of the ROI apart, REQ-PGT-004), that QC's verdict against the thresholds of
 ``pgt_embryo_qc`` (a warning beside the call, never a gate), and the QC gates that leave an embryo
@@ -24,8 +25,9 @@ without an embryo has none to hold, and its markers are not read. Each other mem
 the disease haplotype too (``PgtMemberOut.risk_state``). It then reads each embryo's calls
 at the indications together, the worst winning (``combined_call``), and names the haplotype files
 each member's blocks were built from. No call reads what stands beside the calls: each embryo's large
-gains and losses (``pgt_copy_number``; an embryo unaffected at each indication can have a trisomy), and
-the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one.
+gains and losses (``pgt_copy_number``; an embryo unaffected at each indication can have a trisomy),
+the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one, and
+what the analyst concluded of the embryo (``pgt_conclusion_pg``).
 
 The family page shows these calls (``GET /families/{family_id}/pgt-analysis``), the haplotype tracks
 draw the disease haplotypes and the members' states from the same answer, and a sign-out
@@ -61,12 +63,16 @@ from ..schemas import (
 )
 from ..schemas.pgt import (
     PgtCombinedCallOut,
+    PgtContradictionOut,
     PgtGatedMemberOut,
     PgtIndicationOut,
     PgtPipelineReadingOut,
+    PgtReadMemberOut,
     PgtRiskState,
     ServedPgtAnalysisOut,
 )
+from ..schemas.pgt_conclusion import PgtEmbryoConclusionUpdate
+from .access_control import CurrentUser
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
@@ -76,12 +82,15 @@ from .family_metadata_context import FamilyMetadataContext
 from .haplotype_pedigree import build_pedigree, member_places
 from .haplotype_view_service import haplotype_blocks_state
 from .hash_chain import canonical_hash, canonical_json
+from .pgt_carrier_tests import whose_tests_count
+from .pgt_conclusion_pg import attach_pgt_conclusions, save_pgt_conclusion
+from .pgt_conclusion_rules import conclusion_choices
 from .pgt_copy_number import embryo_copy_number
 from .pgt_disease_haplotype import (
     DiseaseModel,
     infer_from_checked,
     normalize_inheritance,
-    rule_members,
+    sides_read,
 )
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
@@ -93,7 +102,16 @@ from .pgt_embryo_calls import (
     is_embryo,
     phase_corrections_near,
 )
-from .pgt_haplotype_blocks import SIDES, Origin, Region, SegmentMap, homologs_in_region, segment_map
+from .pgt_haplotype_blocks import (
+    SIDES,
+    Member,
+    Origin,
+    Region,
+    SegmentMap,
+    carried_signatures,
+    homologs_in_region,
+    segment_map,
+)
 from .pgt_embryo_qc import (
     QC_THRESHOLDS,
     block_discordance,
@@ -101,7 +119,9 @@ from .pgt_embryo_qc import (
     marker_discordance,
     qc_gates,
 )
+from .pgt_recessive_haplotype import counts_by_status
 from .pgt_relative_markers import failing_relatives
+from .pgt_rule_members import recorded_status, rule_members
 from .phased_marker_service import get_family_phased_markers_response
 from .sex_chromosomes import hemizygous_interval
 from .stored_values import text_or_none
@@ -158,7 +178,7 @@ def indication_lacks(
 
 
 # What an indication says of a member, in place of the member's own statuses.
-_INDICATION_STATUS_FIELDS = {"clinical_status", "carrier_status", "carrier_type", "carrier_evidence"}
+_INDICATION_STATUS_FIELDS = {"clinical_status", "carrier_status", "carrier_type", "carrier_evidence", "carrier_test"}
 
 
 def _with_indication_statuses(
@@ -202,7 +222,18 @@ def _member(row: Mapping[str, Any]) -> PgtMemberOut:
         clinical_status=text_or_none(row.get("clinical_status")),
         carrier_status=text_or_none(row.get("carrier_status")),
         carrier_type=text_or_none(row.get("carrier_type")),
+        carrier_test=row["carrier_test"],
     )
+
+
+def _tested_samples(people: Collection[str], members: Sequence[PgtMemberOut]) -> list[str]:
+    """One sample of each of these people (``whose_tests_count``): the one that holds the test, else the
+    first with a carrier status of its own."""
+    named: dict[str, str] = {}
+    for member in sorted(members, key=lambda one: (one.carrier_test is None, one.sample)):
+        if member.person_id in people and member.carrier_status in ("carrier", "not_carrier"):
+            named.setdefault(member.person_id, member.sample)
+    return sorted(named.values())
 
 
 def _haplotype_sources(rows: Sequence[Mapping[str, Any]]) -> list[PgtHaplotypeSourceOut]:
@@ -287,6 +318,7 @@ def _embryo(
             if assessment.sex_dependent is not None and not abstain
             else None
         ),
+        one_side=None if abstain else call.one_side,
         inherited=sorted(
             (
                 PgtInheritedHaplotypeOut(
@@ -333,6 +365,24 @@ def _gated_members(
         if any(gates):
             gated.append(PgtGatedMemberOut(sample=sample, qc=qc, **gates._asdict()))
     return gated
+
+
+def _read_on(
+    side: Origin, samples: Collection[tuple[str, Origin]], members: Sequence[Member], segments: SegmentMap, region: Region
+) -> list[PgtReadMemberOut]:
+    """Those of ``samples``, each with the sides it is read on (``sides_read``), read on this side: with a homolog
+    there, or by their status alone, as a grandparent who is not a carrier, or an affected member who shows no
+    homolog on either side: a grandparent under a dominant model, or one who contradicts another."""
+    on_side: list[PgtReadMemberOut] = []
+    for member in sorted(members, key=lambda one: str(one["sample_id"])):
+        if (member["sample_id"], side) not in samples:
+            continue
+        shown = carried_signatures(member, segments, region)
+        homologs = sorted(one.value for one in shown if one.origin == side)
+        status = recorded_status(member)
+        if homologs or status == "not_carrier" or (status and not shown):
+            on_side.append(PgtReadMemberOut(sample=member["sample_id"], status=status, homologs=homologs))
+    return on_side
 
 
 def _embryo_qc(
@@ -387,7 +437,7 @@ def _embryo_qc(
 
 async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
     """Each of the family's indications analysed at its ROI, in their order, each embryo's calls at
-    them read together, and each embryo's large gains and losses."""
+    them read together with the analyst's conclusion of it, and each embryo's large gains and losses."""
     source_rows = await haplotype_source_rows(session, context)
     inputs = PgtInputsOut(
         haplotype_sources=_haplotype_sources(source_rows), blocks_outdated=blocks_outdated(context, source_rows)
@@ -401,7 +451,7 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         for indication in await read_family_indications(session, context.family_uuid)
     ]
     reading = context.family_metadata.get(PIPELINE_READING_KEY)
-    return PgtAnalysisOut(
+    analysis = PgtAnalysisOut(
         indications=indications,
         combined=_combined_calls(embryo_rows, indications),
         copy_number=await embryo_copy_number(session, context, [str(row.get("sample_id")) for row in embryo_rows]),
@@ -409,16 +459,32 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         inputs=inputs,
         rules=RULES,
     )
+    await attach_pgt_conclusions(session, context, analysis)
+    return analysis
 
 
 async def served_pgt_analysis(session: AsyncSession, context: FamilyMetadataContext) -> ServedPgtAnalysisOut:
     """``family_pgt_analysis`` with the state of the haplotype blocks it read, for the pages: they show
-    it beside tracks they asked for apart, and keep it."""
+    it beside tracks they asked for apart, and keep it. And with what may be concluded of each embryo."""
     blocks = await haplotype_blocks_state(context)
     analysis = await family_pgt_analysis(session, context)
     return ServedPgtAnalysisOut(
-        **dict(analysis), blocks_version=blocks.version, relatives_unread=blocks.relatives_unread
+        **dict(analysis),
+        blocks_version=blocks.version,
+        relatives_unread=blocks.relatives_unread,
+        conclusion_choices=conclusion_choices(analysis),
     )
+
+
+async def conclude_pgt_embryo(
+    session: AsyncSession, context: FamilyMetadataContext, payload: PgtEmbryoConclusionUpdate, user: CurrentUser
+) -> ServedPgtAnalysisOut:
+    """Save the analyst's conclusion of an embryo, or remove it, and answer the analysis with it."""
+    analysis = await served_pgt_analysis(session, context)
+    await save_pgt_conclusion(session, context=context, analysis=analysis, payload=payload, user=user)
+    await session.commit()
+    await attach_pgt_conclusions(session, context, analysis)
+    return analysis
 
 
 async def _indication_analysis(
@@ -440,6 +506,7 @@ async def _indication_analysis(
         region_of_interest=roi,
         inheritance_model=indication.inheritance_model,
         clear_donor=indication.clear_donor if len(members) > len(rows) else None,
+        causal_variants=indication.causal_variants,
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
     )
@@ -495,13 +562,46 @@ async def _indication_analysis(
     if gated:
         # The disease haplotype is read from a block its member's markers bear out no better than an
         # uncalled embryo's: none is resolved, so no embryo is called.
-        model = DiseaseModel(model.mode, (), False)
+        model = DiseaseModel(model.mode, (), False, contradicting_sides=model.contradicting_sides)
     calls = call_embryos(model=model, members=rows, samples=read, region=region)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
+    if model.informative and embryo_rows:
+        analysis.carrier_tests_of = _tested_samples(
+            whose_tests_count(
+                members,
+                lambda read_as: infer_from_checked(
+                    samples=samples,
+                    members=read_as,
+                    inheritance_model=indication.inheritance_model,
+                    region=region,
+                    failing=failing,
+                )[0],
+            ),
+            analysis.members,
+        )
+    # Of a recessive disorder a haplotype is only held against the block of a grandparent whose status does not count.
+    telling = {member["sample_id"] for member in members if model.mode != "recessive" or counts_by_status(member)}
+    # Whom it was read from in the end, by the blocks that were read: of a relative not used none was, but what is
+    # recorded of one may count still, as of a grandparent who was not sequenced.
+    used = segment_map(read)
+    read_on = {(sample, side) for sample, sides in sides_read(model, members, used, region).items() for side in sides}
     analysis.disease_haplotypes = [
-        PgtDiseaseHaplotypeOut(origin=signature.origin, homolog=signature.value, kind=signature.kind)
+        PgtDiseaseHaplotypeOut(
+            origin=signature.origin,
+            homolog=signature.value,
+            kind=signature.kind,
+            read_from=[
+                one
+                for one in _read_on(signature.origin, read_on, members, used, region)
+                if one.sample in telling
+            ],
+        )
         for signature in model.signatures
+    ]
+    analysis.contradictions = [
+        PgtContradictionOut(side=side, members=_read_on(side, rests_on, members, blocks, region))
+        for side in model.contradicting_sides
     ]
     analysis.phase_corrections = sorted(
         (PgtPhaseCorrectionOut(**correction) for correction in phase_corrections_near(context.phase_corrections, region)),
@@ -560,6 +660,8 @@ def _combined_calls(
         sample = str(row.get("sample_id"))
         call, positions = combined_call({position: by_sample[sample] for position, by_sample in calls.items()})
         combined.append(
-            PgtCombinedCallOut(sample=sample, sex=text_or_none(row.get("sex")), call=call, indications=positions)
+            PgtCombinedCallOut(
+                sample=sample, sex=text_or_none(row.get("sex")), call=call, indications=positions, conclusion=None
+            )
         )
     return combined

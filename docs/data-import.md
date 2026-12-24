@@ -1393,9 +1393,9 @@ SHA-256. The import reads the latest.
   the member it is related to (`related_to`), role, clinical status, carrier fields and HPO terms,
   the members added or removed, and which datasets are in the import. The corrections so far are
   listed with it, and the package as `coga-package.json` (**Download coga-package.json** saves it).
-  An indication is added there, or removed with its label and its members' statuses; a sample an
-  indication names that is no member is shown with it, to be removed. The other fields (an
-  indication's label and its members' statuses, assays, couples, `same_individual_as` and a
+  An indication is added there, or removed with its label, its causal variants and its members' statuses; a
+  sample an indication names that is no member is shown with it, to be removed. The other fields (an
+  indication's label, its causal variants and its members' statuses, assays, couples, `same_individual_as` and a
   dataset's options) change through the API, and for a folder added by hand also with
   **Edit as JSON**.
   **Package…** shows, with its corrections, the package of any other delivery but an `incomplete`
@@ -2055,10 +2055,13 @@ indications:               # optional: what the family is analysed for, at most 
     roi: CFTR              # optional region of interest
     inheritance_model: AR  # AD, AR, XLD, XLR or mitochondrial
     # clear_donor: egg     # under XLR only: the egg donor is not a carrier (sperm: the donor is unaffected)
+    causal_variants:       # optional, at most two: as in a VCF, or a name in words alone
+      - {chr: chr7, pos: 117480100, ref: G, alt: A, name: c.10G>A, carried_by: father}
+      - {name: Deletion of exons 2 and 3, carried_by: mother}
     affected_parents: [MOTHER]   # the parent(s) whose condition the PGT tests for
     indexes: [INDEX1]            # the relative(s) the risk haplotype is read from
     members:                     # a member's statuses for this indication
-      FATHER: {carrier_status: carrier, carrier_type: proven}
+      FATHER: {carrier_status: carrier, carrier_type: proven, carrier_test: {variants: [1], report: R-1}}
 
 family:                    # optional: member states, extra members and relationships
   members:
@@ -2117,9 +2120,10 @@ up in the assembly of the import's project, or else of the existing family, on i
 before a copy on an ALT contig, as the family page does. A manifest that names indications makes
 them the family's (`family_indications`): each with its label (without one, its region's name: its
 gene, or the genes a region lies in), its
-region, its inheritance model and the donor it states to be without the disorder, and each member of
-the package's PED with its statuses for the
-indication and its role as the affected parent or the index (`family_indication_members`). A
+region, its inheritance model, the donor it states to be without the disorder and its causal variants, and
+each member of the package's PED with its statuses for the
+indication, the carrier test they rest on and its role as the affected parent or the index
+(`family_indication_members`). A
 manifest's only indication starts from the members' own statuses; beside another, none does: each
 holds only what it states and what its model derives (the owner's decision of 2026-12-18). The PGT
 embryo calls and the NIPT coverage check read the indications' regions, so after such an import
@@ -2146,8 +2150,9 @@ each indication has the region the manifest names or none:
   whose indication states what the family's indication of the same number does not hold is refused
   before anything is written (`package_indication_conflict`), in the delivery's check too, and no
   choice approves it: a `roi` that resolves to another locus, another `inheritance_model` or
-  `clear_donor`, or a member's status, carrier status or role (the affected parent, an index) that the indication
-  states or its model derives otherwise; or an indication the family does not hold. What the
+  `clear_donor`, other causal variants, or a member's status, carrier status, carrier test or role (the affected
+  parent, an index) that the indication states or its model derives otherwise; or an indication the family does
+  not hold. What the
   package does not state is not compared. Correct the package's indication, or change the
   indication on the family page first. Where an indication the family keeps states a donor to be
   without the disorder and the package, which has an embryo, does not state it, the import warns, as the
@@ -2175,6 +2180,9 @@ its inheritance model asks, which the haplotype analysis reads to find the risk 
 - A status recorded for the parent or the index wins: under the indication's `members`, and for a
   manifest's only indication also under `family.members` or in the PED (for the index also a
   `clinical_status` given in `family.add_members`). Where it contradicts the model, validation warns.
+- Under AR an index recorded with a carrier status, as a carrier or as not a carrier, is not recorded as affected
+  unless its clinical status says so: it is a relative who was tested, and read as affected it would name the
+  haplotype it has as the disease haplotype. Validation says so (`pgt_index_tested_relative`).
 - Without an inheritance model the indication derives no status, and validation says the model is
   missing.
 - `clear_donor` gives no member a status: a donor is no member. Validation refuses it under a model other
@@ -2262,6 +2270,32 @@ without `content` imports as `unknown`, and validation warns (`coverage_content_
 track is drawn on its own range without an axis, with a note, and never read as depth. Any other
 `content` is an error (`coverage_content_invalid`). A per-target coverage table (`target_table:`)
 declares nothing: it holds each target's depth.
+
+#### Causal variants and carrier tests
+
+An indication names at most two `causal_variants` (REQ-PGT-016;
+[causal_variants.py](../backend/app/schemas/causal_variants.py)). Each has its chromosome, position,
+reference and alternate allele together, as in a VCF, or a `name` in words alone where it has no single
+position; with the first, the `name` is its HGVS name. `carried_by` names the embryos' parent who carries it.
+The alleles are held in their minimal form, as a variant's key is, so two spellings are one variant. A
+member's `carrier_test` gives the `variants` its test looked for, by their number, and the `report`'s number.
+No embryo call reads either, and CoGA gives no genotype of an embryo at a causal variant.
+
+- A variant on another chromosome than the indication's region of interest, one beyond the end of its
+  chromosome, or the same variant twice refuses the package before anything is written
+  (`package_causal_variant_misplaced`), in the dry run and the delivery's check too. Where no region resolves,
+  the chromosome is not compared. One on that chromosome outside the region is imported with a warning
+  (`package_causal_variant_outside`): a causal variant may lie beside the region the haplotypes are read at.
+- **An import never writes over what the family holds.** It replaces the family's indications and their members'
+  statuses, but fills in causal variants and carrier tests only where the family's indication of that number
+  holds none ([family_package_causal_variants.py](../backend/app/services/family_package_causal_variants.py)).
+  Where the package states others, the family's stay and the import warns which it did not take
+  (`manifest_causal_variants_kept`): change them on the family page if the package is right. Neither can stay
+  where the package makes it wrong: the variants when its region is on another chromosome, a member's test when
+  it gives the member another carrier status or does not list it, or when the variants it names go. The import
+  then removes them and says so (`manifest_causal_variants_removed`). Where the package gives another region and
+  they stay (another gene of the same chromosome, or a variant named in words), the import warns to check that they
+  belong to it (`manifest_causal_variants_region`). The indications before and after are on the clinical audit trail.
 
 ### Small-variant callsets
 
@@ -3638,10 +3672,15 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `package_project_folder_differs` | The package lies in the folder of another project than its package file names. Correct the project in **Deliveries**, or move the package into the folder of its project. |
 | `package_members_differ_from_family` | The family exists, and the package changes or lacks one of its members (another sex, other parents). In a family that holds another analysis, only a member that only this analysis's package listed can be lacking. An update changes no member the family holds: correct the package (**Correct…**) to the family's members, or have an administrator approve it with overwrite, which makes the package's members the pedigree of its analysis and keeps the other analyses' members. |
 | `package_member_values_conflict` | The family holds another analysis, and the package gives a member the family holds a known value (sex, a parent, clinical or carrier status, carrier type or evidence) other than the family's known one; the message names the member and both values. No choice approves it: the family keeps every value it knows. Correct the package (**Correct…**), or the member in the family's members editor, then check the delivery again. |
-| `package_indication_conflict` | The family holds another analysis and a region of interest, and one of the package's indications states what the family's indication of the same number does not hold: a `roi` that resolves to another locus, another inheritance model or donor without the disorder, or a member's status, carrier status or role (stated, or derived from its model) otherwise; or the family holds no indication of that number. No choice approves it: the family keeps its indications. Correct the package's indication ([Correcting a delivery](#correcting-a-delivery)), or change the indication on the family page first. |
+| `package_indication_conflict` | The family holds another analysis and a region of interest, and one of the package's indications states what the family's indication of the same number does not hold: a `roi` that resolves to another locus, another inheritance model or donor without the disorder, other causal variants, or a member's status, carrier status, carrier test or role (stated, or derived from its model) otherwise; or the family holds no indication of that number. No choice approves it: the family keeps its indications. Correct the package's indication ([Correcting a delivery](#correcting-a-delivery)), or change the indication on the family page first. |
 | `package_purpose_conflict` | The package states another purpose (`family.purpose`) than the family has in CoGA. An import never changes whether a family counts among the patients: change the purpose on the family page, or correct the package's (**Correct…**). |
 | `manifest_indication_removed` (warning) | The family holds an indication beyond those the package names, and the import removes it: the family's indications are the package's. Set it again on the family page if the family is still analysed for it, or add it to the package (**Correct…**). |
 | `manifest_clear_donor_kept` (warning) | The family keeps its indications (it holds another analysis and a region of interest, or the package names no indication), and one of them states that the egg donor is not a carrier or the sperm donor is unaffected, which the package's indication of that number does not, or the package has none of that number. The embryo calls read the statement for this package's embryos too. Where they have another donor, change the indication on the family page. |
+| `package_causal_variant_misplaced` | A causal variant of an indication is on another chromosome than its region of interest, lies beyond the end of its chromosome, or is named twice. Correct the region in **Correct…**, or the variant: in the pipeline, through the API, or for a folder added by hand with **Edit as JSON**. |
+| `package_causal_variant_outside` (warning) | A causal variant of an indication lies on the chromosome of its region of interest, outside the region. The import takes it: check the variant and the region. |
+| `manifest_causal_variants_kept` (warning) | The package states other causal variants or another carrier test than the family's indication holds. The family's are kept: change them on the family page if the package is right. |
+| `manifest_causal_variants_removed` (warning) | The import removed causal variants or a carrier test the family's indication held: the package gives another region of interest or carrier status, to which they do not belong, or does not list the member. Enter them again on the family page where they still hold. |
+| `manifest_causal_variants_region` (warning) | The package gives the family's indication another region of interest, and the causal variants or carrier tests it holds stay, as they are not on another chromosome. Check on the family page that they belong to the disorder of that region: the sign-out takes the tests as recorded. |
 | `package_same_individual_outside` | The package links a member to a sample as the same individual (`same_individual_as`), and that sample is neither in the package nor an active member of the family (its ID written as the family holds it, case included), or, for an overwrite, a member the overwrite makes inactive. Import the package that lists it first, or take the link out of the package ([Correcting a delivery](#correcting-a-delivery)) and link the samples in the family's members editor once both are in the family. |
 | `package_same_individual_not_made` (warning) | The package links two samples the family holds already as the same individual, and the family does not link them. An update does not make the link: link them in the family's members editor, or overwrite, which makes the package's links the family's. |
 | `package_adds_members` (warning) | The package adds members to a family that exists. Update and overwrite add them to the family's pedigree: check that they belong to it. |
@@ -3657,6 +3696,7 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `manifest_relationship_unknown_member` | A `family.relationships` entry names someone in neither the PED nor `family.add_members`. |
 | `manifest_indications_too_many` | The manifest names more indications than a family has (five). |
 | `manifest_clear_donor_model` | An indication states that a donor is without the disorder (`clear_donor`) under a model other than XLR, or without one. Only an X-linked recessive call reads it: correct the model, or leave `clear_donor` out. |
+| `manifest_carrier_test` | An indication gives a member a `carrier_test` without a carrier status the test gave, or for a causal variant the indication does not name. Give the carrier status, or correct the test's `variants`. |
 | `manifest_indication_member_unknown` | An indication's `members` names someone in neither the PED nor `family.add_members`. |
 | `dataset_vcf_sample_unknown` | The phased family VCF has a sample column no member is, such as an affected relative or a PGT index the PED lacks: add it as a member with **Correct…** in Deliveries, or leave the haplotypes out of the import. |
 | `ped_file_missing` | The package folder holds no PED at its top (`<family>.ped`). A PGT folder whose only PED is the pipeline's `ped/combined.ped` needs the family's PED put at its top: the couple, the embryos (`role=embryo`) and the index ([PGT package](#4-package-layout-and-manifest)). |

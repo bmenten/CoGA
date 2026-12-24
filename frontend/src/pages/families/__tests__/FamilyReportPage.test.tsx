@@ -2554,7 +2554,7 @@ describe('FamilyReportPage', () => {
       expect(within(await question()).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
         'PROBAND — Intellectual disability (HP:0001249) and Seizure (HP:0001250); absent: Hypotonia (HP:0001252); ' +
           'not known: Short stature (HP:0004322)',
-        'Cystic fibrosis — CFTR, 7:117,480,025–117,668,665; AR; MOTHER proven carrier; PROBAND affected, index',
+        'Cystic fibrosis — CFTR, 7:117,480,025–117,668,665; AR; Causal variant: c.1521_1523del, 7:117,559,590 ATCT>A, carried by both parents; MOTHER proven carrier, carrier test: causal variant 1, report R-1001; PROBAND affected, index',
         'Haemophilia A — F8, not found on the assembly; XLR; Sperm donor: unaffected',
         'NOGENE — NOGENE, not found on the assembly; no inheritance model',
       ]);
@@ -3012,10 +3012,10 @@ describe('FamilyReportPage', () => {
       expect(within(pgt).getByRole('heading', { name: 'Indication 1: GENE1' })).toBeInTheDocument();
       // The signer confirmed the indications as the request's (signout_indications.py).
       expect(pgt).toHaveTextContent(
-        'The signer of version 2 confirmed these indications, with their regions, models, stated donors and members’ statuses, as exactly those of the request.',
+        'The signer of version 2 confirmed these indications, with their regions, models, causal variants, stated donors and members’ statuses and tests, as exactly those of the request.',
       );
       expect(pgt).toHaveTextContent(
-        'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: AD. Disease haplotype at the ROI: P2 (dominant).',
+        'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: AD. Disease haplotype at the ROI: P2 (dominant): FATHER is affected and has P1 and P2; INDEX is affected and has P2.',
       );
       expect(pgt).toHaveTextContent(
         "⚠ Phase corrected: 3 of 3 children switched together on the father's side between 30.40 Mb and 30.45 Mb, a switch in the father's phasing rather than crossovers. The father's two haplotypes are swapped from 30.40 Mb. This is inside or close to the ROI",
@@ -3137,7 +3137,7 @@ describe('FamilyReportPage', () => {
       renderPage();
 
       expect(await pgtSection()).toHaveTextContent(
-        "⚠ Not used for the disease haplotype: AUNT. AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it.",
+        "⚠ Haplotype block not used for the disease haplotype: AUNT. AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it.",
       );
     });
 
@@ -3185,10 +3185,10 @@ describe('FamilyReportPage', () => {
                 disease_haplotype_resolved: false,
                 disease_haplotypes: [],
                 phase_corrections: [],
-                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, undecided_sides: [], sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
+                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, undecided_sides: [], sex_dependent: null, one_side: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
               },
             ],
-            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],
+            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [], conclusion: null }],
           },
         },
       });
@@ -3211,7 +3211,7 @@ describe('FamilyReportPage', () => {
           pgt_analysis: {
             ...SIGNED_PGT_ANALYSIS,
             indications: [],
-            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],
+            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [], conclusion: null }],
           },
         },
       });
@@ -3390,6 +3390,7 @@ describe('FamilyReportPage', () => {
               status: 'carrier',
               samples: [{ sample: 'PROBAND', status: 'carrier', near_boundary: false }],
               known_pathogenic: [],
+              conclusion: null,
             },
           ],
           acknowledged_drift: true,
@@ -5644,7 +5645,7 @@ describe('FamilyReportPage', () => {
             message:
               'The review of 2 finding(s) is not finished: 2 without a review. Finish them, or acknowledge with a reason to sign out anyway.',
             unreviewed_findings: [
-              { kind: 'paraphase', key: 'GBA', gene: 'GBA', reasons: ['no_review'], samples: [{ sample: 'PROBAND', status: 'review' }], known_pathogenic: [] },
+              { kind: 'paraphase', key: 'GBA', gene: 'GBA', reasons: ['no_review'], samples: [{ sample: 'PROBAND', status: 'review' }], known_pathogenic: [], conclusion: null },
               {
                 kind: 'repeat',
                 key: 'FXS_FMR1',
@@ -5653,6 +5654,7 @@ describe('FamilyReportPage', () => {
                 status: 'intermediate',
                 samples: [{ sample: 'MOTHER', status: 'intermediate', near_boundary: true }],
                 known_pathogenic: [],
+                conclusion: null,
               },
             ],
             concerns_fingerprint: UNREVIEWED_FINGERPRINT,
@@ -5717,7 +5719,7 @@ describe('FamilyReportPage', () => {
               ...detail,
               unreviewed_findings: [
                 ...detail.unreviewed_findings,
-                { kind: 'small_variant', key: '1-100-A-G', gene: null, reasons: ['to_review'], status: null, samples: [], known_pathogenic: [] },
+                { kind: 'small_variant', key: '1-100-A-G', gene: null, reasons: ['to_review'], status: null, samples: [], known_pathogenic: [], conclusion: null },
               ],
               concerns_fingerprint: changedFingerprint,
               concerns_changed: true,

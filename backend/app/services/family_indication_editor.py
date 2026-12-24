@@ -18,6 +18,7 @@ from ..schemas import (
     FamilyIndicationOut,
     FamilyIndicationsUpdate,
 )
+from .causal_variants import carrier_test_refusal, misplaced_variant
 from .family_identifiers import visible
 from .family_indication_writer import set_family_indications
 from .family_indications import (
@@ -92,6 +93,7 @@ def _edited_member(member: FamilyIndicationMemberUpdate, held: FamilyIndicationM
         carrier_status=member.carrier_status,
         carrier_type=carrier_type,
         carrier_evidence=held.carrier_evidence if unchanged and held is not None else {},
+        carrier_test=member.carrier_test,
         pgt_role=member.pgt_role,
     )
 
@@ -103,6 +105,7 @@ async def save_family_indications(
     family_identifier: str,
     member_ids: Sequence[str],
     assembly_id: str | None,
+    assembly_name: str | None,
     update: FamilyIndicationsUpdate,
     actor: str,
     actor_id: str | None,
@@ -115,7 +118,8 @@ async def save_family_indications(
     that indication 1's statuses are those of its disorder
     (``_require_first_indication_confirmed``). An indication saved without a label is named by its region
     (``indication_label``). Only an X-linked recessive one states a donor to be without the disease
-    (``takes_clear_donor``). Each member is one of ``member_ids``, the family's members; one whose statuses
+    (``takes_clear_donor``). Its causal variants, and each member's test for them, are those the save
+    gives, refused where they do not agree with it (``causal_variants``). Each member is one of ``member_ids``, the family's members; one whose statuses
     and role the save leaves as they were in that indication keeps the evidence recorded for them
     (what the import derived them from). A save made from another version of the family's
     indications than it holds (``indications_version``: another save or an import changed them
@@ -145,6 +149,9 @@ async def save_family_indications(
             roi = await resolve_indication_roi(session, assembly_id=assembly_id, query=query)
         if entry.clear_donor is not None and not takes_clear_donor(entry.inheritance_model):
             raise HTTPException(status_code=400, detail="Only an XLR indication states a donor's status")
+        misplaced = misplaced_variant(entry.causal_variants, roi, assembly_name)
+        if misplaced is not None:
+            raise HTTPException(status_code=400, detail=f"{misplaced[0].upper()}{misplaced[1:]}.")
         seen: set[str] = set()
         for member in entry.members:
             if member.sample_id not in known:
@@ -152,6 +159,10 @@ async def save_family_indications(
             if member.sample_id in seen:
                 raise HTTPException(status_code=400, detail=f"{visible(member.sample_id)} is listed twice")
             seen.add(member.sample_id)
+            if member.carrier_test is not None and (
+                refused := carrier_test_refusal(member.carrier_test, member.carrier_status, len(entry.causal_variants))
+            ):
+                raise HTTPException(status_code=400, detail=f"{visible(member.sample_id)} has {refused}")
         indications.append(
             Indication(
                 label=entry.label.strip() or indication_label(query, roi),
@@ -159,6 +170,7 @@ async def save_family_indications(
                 roi=roi,
                 inheritance_model=entry.inheritance_model,
                 clear_donor=entry.clear_donor,
+                causal_variants=tuple(entry.causal_variants),
                 members=tuple(_edited_member(member, held.get(member.sample_id)) for member in entry.members),
             )
         )

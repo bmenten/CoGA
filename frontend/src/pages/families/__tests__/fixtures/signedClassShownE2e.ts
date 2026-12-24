@@ -715,7 +715,8 @@ const SIGNED_SNAPSHOT = {
         }
       ],
       status: null,
-      known_pathogenic: []
+      known_pathogenic: [],
+      conclusion: null
     },
     {
       key: "HD_HTT",
@@ -730,7 +731,8 @@ const SIGNED_SNAPSHOT = {
           near_boundary: false
         }
       ],
-      known_pathogenic: []
+      known_pathogenic: [],
+      conclusion: null
     },
     {
       key: null,
@@ -739,7 +741,8 @@ const SIGNED_SNAPSHOT = {
       reasons: ["clinvar_not_checked"],
       status: "no_clinvar_release",
       samples: [],
-      known_pathogenic: []
+      known_pathogenic: [],
+      conclusion: null
     }
   ],
   finding_review_drift: {
@@ -1886,7 +1889,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
         }
       ],
       status: null,
-      known_pathogenic: []
+      known_pathogenic: [],
+      conclusion: null
     },
     {
       key: "HD_HTT",
@@ -1901,7 +1905,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
           near_boundary: false
         }
       ],
-      known_pathogenic: []
+      known_pathogenic: [],
+      conclusion: null
     },
     {
       key: null,
@@ -1910,7 +1915,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       reasons: ["clinvar_not_checked"],
       status: "no_clinvar_release",
       samples: [],
-      known_pathogenic: []
+      known_pathogenic: [],
+      conclusion: null
     }
   ],
   finding_review_drift: {

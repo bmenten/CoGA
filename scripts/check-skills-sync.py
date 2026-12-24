@@ -192,6 +192,10 @@ def _check_package_skill_matches_schema(root: Path) -> list[str]:
             "PackageIndication.clear_donor",
             _schema_enum_values(defs.get("PackageIndication", {}).get("properties", {}).get("clear_donor", {})),
         ),
+        (
+            "CausalVariant.carried_by",
+            _schema_enum_values(defs.get("CausalVariant", {}).get("properties", {}).get("carried_by", {})),
+        ),
     ]
 
     for field_name, values in checks:

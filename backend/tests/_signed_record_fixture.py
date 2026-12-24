@@ -556,6 +556,16 @@ _CNIPT_SAMPLE = {
     },
 }
 
+# Concluded where CoGA called a carrier, the chromosomes with the note they need.
+_PGT_CONCLUSION = {
+    "results": [{"position": 1, "label": "CFTR", "call": "carrier", "one_side": None, "result": "carrier"}],
+    "chromosomes": "abnormal",
+    "note": "Trisomy 21.",
+    "current": True,
+    "updated_by": "analyst",
+    "updated_at": "2026-11-18T10:00:00Z",
+}
+
 _PGT = {
     "indications": [
         {
@@ -565,7 +575,27 @@ _PGT = {
             "window": {"chrom": "7", "start": 116480025, "end": 118668665},
             "inheritance_model": "AR",
             "clear_donor": None,
+            "causal_variants": [
+                {"chr": "7", "pos": 117559590, "ref": "ATCT", "alt": "A", "name": "c.1521_1523del", "carried_by": "both"}
+            ],
+            "carrier_tests_of": ["GRANDFATHER1"],
             "members": [
+                {
+                    "sample": "GRANDFATHER1",
+                    "person_id": "GRANDFATHER1",
+                    "role": "relative",
+                    "parent_side": None,
+                    "parents": [],
+                    "open_sides": [],
+                    "parents_related": None,
+                    "sex": "male",
+                    "affected": False,
+                    "clinical_status": "unaffected",
+                    "carrier_status": "not_carrier",
+                    "carrier_type": None,
+                    "carrier_test": {"variants": [1], "report": "R-1001"},
+                    "risk_state": None,
+                },
                 {
                     "sample": "EMB1",
                     "person_id": "EMB1",
@@ -579,11 +609,22 @@ _PGT = {
                     "clinical_status": None,
                     "carrier_status": None,
                     "carrier_type": None,
+                    "carrier_test": None,
                     "risk_state": None,
                 }
             ],
             "disease_haplotype_resolved": True,
-            "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "recessive-paternal"}],
+            "disease_haplotypes": [
+                {
+                    "origin": "paternal",
+                    "homolog": "1",
+                    "kind": "recessive-paternal",
+                    "read_from": [{"sample": "GRANDFATHER1", "status": "not_carrier", "homologs": ["0"]}],
+                }
+            ],
+            "contradictions": [
+                {"side": "maternal", "members": [{"sample": "AUNT", "status": "carrier", "homologs": ["1"]}]}
+            ],
             "gated_members": [],
             "unused_relatives": [
                 {"sample": "AUNT", "side": "maternal", "reason": "markers_off_block", "flank": "left", "markers": 40, "discordance": 0.45}
@@ -597,6 +638,7 @@ _PGT = {
                     "roi_not_covered": False,
                     "undecided_sides": [],
                     "sex_dependent": None,
+                    "one_side": None,
                     "inherited": [{"origin": "paternal", "homolog": "1", "start": 117480025, "end": 117668665}],
                     "recombinations": [],
                     "qc": {
@@ -627,7 +669,9 @@ _PGT = {
             "markers_truncated": False,
         }
     ],
-    "combined": [{"sample": "EMB1", "sex": "female", "call": "carrier", "indications": [1]}],
+    "combined": [
+        {"sample": "EMB1", "sex": "female", "call": "carrier", "indications": [1], "conclusion": _PGT_CONCLUSION}
+    ],
     "copy_number": {
         "longer_than": 10000000,
         "embryos": [
@@ -1134,14 +1178,26 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "roi": {"label": "CFTR", "chrom": "7", "start": 117480025, "end": 117668665},
                 "inheritance_model": "AR",
                 "clear_donor": None,
+                "causal_variants": [
+                    {"chr": "7", "pos": 117559590, "ref": "ATCT", "alt": "A", "name": "c.1521_1523del", "carried_by": "both"}
+                ],
                 "members": [
                     {
                         "sample_id": "PROBAND",
                         "clinical_status": "affected",
                         "carrier_status": "unknown",
                         "carrier_type": None,
+                        "carrier_test": None,
                         "pgt_role": None,
-                    }
+                    },
+                    {
+                        "sample_id": "MOTHER",
+                        "clinical_status": "unaffected",
+                        "carrier_status": "carrier",
+                        "carrier_type": "proven",
+                        "carrier_test": {"variants": [1], "report": "R-1002"},
+                        "pgt_role": None,
+                    },
                 ],
             },
             {
@@ -1150,6 +1206,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "roi": None,
                 "inheritance_model": "XLR",
                 "clear_donor": "egg",
+                "causal_variants": [],
                 "members": [],
             },
         ],
@@ -1752,6 +1809,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": "pathogenic",
             "samples": [{"sample": "PROBAND", "status": "pathogenic", "near_boundary": True}],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "paraphase",
@@ -1761,6 +1819,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": None,
             "samples": [{"sample": "PROBAND", "status": "review", "near_boundary": False}],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "small_variant",
@@ -1770,6 +1829,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": None,
             "samples": [],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "small_variant",
@@ -1779,6 +1839,17 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": None,
             "samples": [],
             "known_pathogenic": [_KNOWN_PATHOGENIC_VARIANT],
+            "conclusion": None,
+        },
+        {
+            "kind": "pgt_embryo",
+            "key": "EMB1",
+            "gene": None,
+            "reasons": ["result_changed"],
+            "status": "carrier",
+            "samples": [],
+            "known_pathogenic": [],
+            "conclusion": {**_PGT_CONCLUSION, "current": False},
         },
     ],
 }
@@ -2026,6 +2097,11 @@ def couple_section(**overrides: Any) -> dict[str, Any]:
 def cnipt_section(**overrides: Any) -> dict[str, Any]:
     """A conventional NIPT family's ``cnipt`` section (``signed_record_cnipt.cnipt_results``)."""
     return {**copy.deepcopy(SNAPSHOT_BODY["cnipt"]), **overrides}
+
+
+def pgt_section() -> dict[str, Any]:
+    """A PGT family's ``pgt_analysis`` section (``pgt_analysis.family_pgt_analysis``)."""
+    return copy.deepcopy(_PGT)
 
 
 def import_incomplete(failed: list[str], **overrides: Any) -> dict[str, Any]:

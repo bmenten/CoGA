@@ -159,6 +159,12 @@ _TABLES: dict[str, _Writes] = {
         "UPDATE cnipt_target_assessments SET note = 'n' WHERE family_id = :fam",
         "DELETE FROM cnipt_target_assessments WHERE family_id = :fam",
     ),
+    "pgt_embryo_conclusions": _Writes(
+        "INSERT INTO pgt_embryo_conclusions (family_id, sample_id, results, chromosomes, made_of, updated_by, updated_at) "
+        "VALUES (:fam, :s1, '[]', 'not_requested', '{}', 'u', now())",
+        "UPDATE pgt_embryo_conclusions SET note = 'n' WHERE family_id = :fam",
+        "DELETE FROM pgt_embryo_conclusions WHERE family_id = :fam",
+    ),
     "paraphase_reviews": _Writes(
         "INSERT INTO paraphase_reviews (family_id, assembly_id, gene_symbol, updated_by) VALUES (:fam, :asm, 'SMN1', 'u')",
         "UPDATE paraphase_reviews SET note = 'n', note_updated_by = 'u', note_updated_at = now() WHERE family_id = :fam",

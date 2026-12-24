@@ -1,8 +1,8 @@
 """The indications of a PGT sign-out (REQ-PGT-014): what the embryo calls were made for.
 
 A sign-out whose record holds the PGT embryo calls (``pgt_analysis``) freezes them at each of the
-family's indications. One rule guards what they were read from, two what they were made for (the
-owner's decisions of 2026-12-17 and 2026-12-24):
+family's indications. One rule guards what they were read from, the others what they were made
+for (the owner's decisions of 2026-12-17, 2026-12-23 and 2026-12-24):
 
 - **A relative of unknown degree is read first.** After an import or an edit of the family the
   lineage precompute works out which parental haplotype such a relative has, and until then an
@@ -13,14 +13,19 @@ owner's decisions of 2026-12-17 and 2026-12-24):
   without an indication, an indication without a region of interest or without a model the
   haplotypes trace (``pgt_analysis.indication_lacks``), or a PGT analysis that could not be built.
   The analysis is then not the one of the request.
+- **The carrier tests the calls rest on are recorded** (``PgtIndicationOut.carrier_tests_of``; the
+  owner's decision of 2026-12-23): of each of those people the report's number and, where the
+  indication names its causal variants, which one was tested for. The calls show without them; the
+  sign-out is refused until they are filled in, naming the people. Nothing is asked of a family whose
+  calls rest on affected relatives alone.
 - **The signer confirms the indications** as exactly those of the request, each with its region,
-  model, stated donor and members' statuses as the calls read them: CoGA cannot know whether one is
-  missing.
+  model, stated donor, causal variants and members' statuses and tests as the calls read them: CoGA
+  cannot know whether one is missing. A causal variant that is not recorded is said, never refused.
   The confirmation carries the fingerprint of the indications its dialog listed
   (``concerns_fingerprint``); a sign-out whose indications are no longer those is refused with
   them as they are now.
 
-A record without the PGT embryo calls passes all three.
+A record without the PGT embryo calls passes all of them.
 """
 
 from __future__ import annotations
@@ -54,8 +59,8 @@ _NO_INDICATION = (
 )
 _CONFIRM = (
     "Sign-out freezes the PGT embryo calls at these indications. Confirm that they are exactly "
-    "the indications of the request, with their regions, models, stated donors and members' "
-    "statuses: CoGA cannot know whether one is missing."
+    "the indications of the request, with their regions, models, causal variants, stated donors "
+    "and members' statuses and tests: CoGA cannot know whether one is missing."
 )
 
 
@@ -100,38 +105,73 @@ def _incomplete_message(lacking: list[tuple[PgtIndicationOut, tuple[str, ...]]])
     return f"Not signed out: {named}. Complete it on the family page first."
 
 
+def _tests_not_recorded(indication: PgtIndicationOut) -> list[str]:
+    """The members whose carrier test the calls rest on, without its report's number or, where the
+    indication names its causal variants, the one it looked for."""
+    tests = {member.sample: member.carrier_test for member in indication.members}
+    return [
+        sample
+        for sample in indication.carrier_tests_of
+        if (test := tests[sample]) is None or (indication.causal_variants and not test.variants)
+    ]
+
+
+def _tests_message(lacking: list[tuple[PgtIndicationOut, list[str]]]) -> str:
+    named = "; ".join(
+        f"indication {indication.position} ({indication.label}): {', '.join(samples)}" for indication, samples in lacking
+    )
+    return (
+        f"Not signed out: the embryo calls rest on carrier tests that are not recorded in full, at {named}. "
+        "On the family page an administrator opens the indication with Edit and gives each of them the "
+        "report number and, where the indication names its causal variants, which one was tested."
+    )
+
+
 def _confirmed_item(indication: PgtIndicationOut) -> dict[str, Any]:
     """An indication as the confirmation lists it: what its calls were made for, and nothing the
     analysis found (``risk_state``), which is no part of the request the signer confirms."""
     return indication.model_dump(
         mode="json",
-        include={"position", "label", "region_of_interest", "inheritance_model", "clear_donor", "members"},
+        include={
+            "position",
+            "label",
+            "region_of_interest",
+            "inheritance_model",
+            "clear_donor",
+            "causal_variants",
+            "members",
+            "carrier_tests_of",
+        },
         exclude={"members": {"__all__": {"risk_state"}}},
     )
 
 
+def _incomplete(message: str) -> HTTPException:
+    return HTTPException(status_code=409, detail={"gate": INDICATIONS_INCOMPLETE_GATE, "message": message})
+
+
 def complete_pgt_indications(pgt_analysis: PgtAnalysisOut | Unavailable | None) -> list[PgtIndicationOut]:
     """The indications the PGT embryo calls were made for; none for a record without those calls.
-    Refuses (409) incomplete ones, which no acknowledgement lets through."""
+    Refuses (409) incomplete ones, and calls that rest on a carrier test that is not recorded, which no
+    acknowledgement lets through."""
     if pgt_analysis is None:
         return []
     if isinstance(pgt_analysis, Unavailable):
-        raise HTTPException(
-            status_code=409, detail={"gate": INDICATIONS_INCOMPLETE_GATE, "message": _ANALYSIS_UNAVAILABLE}
-        )
-    if not pgt_analysis.indications:
-        raise HTTPException(status_code=409, detail={"gate": INDICATIONS_INCOMPLETE_GATE, "message": _NO_INDICATION})
+        raise _incomplete(_ANALYSIS_UNAVAILABLE)
+    indications = pgt_analysis.indications
+    if not indications:
+        raise _incomplete(_NO_INDICATION)
     lacking = [
         (indication, lacks)
-        for indication in pgt_analysis.indications
+        for indication in indications
         if (lacks := indication_lacks(indication.region_of_interest, indication.inheritance_model))
     ]
     if lacking:
-        raise HTTPException(
-            status_code=409,
-            detail={"gate": INDICATIONS_INCOMPLETE_GATE, "message": _incomplete_message(lacking)},
-        )
-    return pgt_analysis.indications
+        raise _incomplete(_incomplete_message(lacking))
+    untested = [(indication, samples) for indication in indications if (samples := _tests_not_recorded(indication))]
+    if untested:
+        raise _incomplete(_tests_message(untested))
+    return indications
 
 
 def confirm_pgt_indications(

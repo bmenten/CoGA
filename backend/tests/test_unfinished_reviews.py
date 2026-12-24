@@ -32,6 +32,7 @@ from backend.tests._signed_record_fixture import (
     couple_section,
     json_of,
     nipt_section,
+    pgt_section,
     record_sections,
 )
 
@@ -149,6 +150,7 @@ def test_every_kind_of_review_is_read_for_its_open_tags() -> None:
     assert listed[0] == {
         "kind": "paraphase", "key": "smn1", "gene": None, "reasons": ["to_review"], "status": None, "samples": [],
         "known_pathogenic": [],
+        "conclusion": None,
     }
 
 
@@ -182,6 +184,7 @@ def test_each_abnormal_call_without_a_review_is_listed() -> None:
             "status": None,
             "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "repeat",
@@ -191,6 +194,7 @@ def test_each_abnormal_call_without_a_review_is_listed() -> None:
             "status": "normal",
             "samples": [{"sample": "MOTHER", "status": "normal", "near_boundary": True}],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "repeat",
@@ -200,6 +204,7 @@ def test_each_abnormal_call_without_a_review_is_listed() -> None:
             "status": "premutation",
             "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
             "known_pathogenic": [],
+            "conclusion": None,
         },
     ]
 
@@ -522,3 +527,69 @@ def test_a_reading_that_could_not_be_made_asks_for_a_reason_without_a_key() -> N
 def test_a_plasma_without_any_result_is_a_quality_concern_and_no_list_of_targets() -> None:
     plasma = _plasma(status="no_result", chr21=("no_result", None), chr18=("no_result", None))
     assert _listed(sections_with(cnipt=cnipt_section(samples=[plasma]))) == []
+
+
+# --- A PGT's embryos ----------------------------------------------------------------------------
+
+
+def _embryos(*conclusions: dict[str, Any] | None) -> RecordSections:
+    """A PGT whose embryos EMB1, EMB2, … hold these conclusions, each CoGA's call "carrier"."""
+    analysis = pgt_section()
+    [embryo] = analysis["combined"]
+    analysis["combined"] = [
+        {**embryo, "sample": f"EMB{number}", "conclusion": conclusion} for number, conclusion in enumerate(conclusions, 1)
+    ]
+    return sections_with(pgt_analysis=analysis)
+
+
+def _conclusion(*results: tuple[str | None, str], current: bool = True) -> dict[str, Any]:
+    """A conclusion whose result at each indication stands beside the call given with it."""
+    [embryo] = pgt_section()["combined"]
+    return {
+        **embryo["conclusion"],
+        "results": [
+            {"position": position, "label": f"GENE{position}", "call": call, "one_side": None, "result": result}
+            for position, (call, result) in enumerate(results, 1)
+        ],
+        "current": current,
+    }
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "reasons"),
+    [
+        (None, ["no_conclusion"]),
+        (_conclusion(("carrier", "carrier")), None),
+        # More cautious than the call: the analyst says why, and the signer is not asked.
+        (_conclusion(("carrier", "inconclusive")), None),
+        (_conclusion(("carrier", "carrier"), current=False), ["result_changed"]),
+        (_conclusion(("uninformative", "inconclusive"), (None, "no_result")), None),
+        (_conclusion(("carrier", "carrier"), ("uninformative", "unaffected_non_carrier")), ["concluded_without_call"]),
+        (_conclusion((None, "carrier")), ["concluded_without_call"]),
+        (_conclusion((None, "carrier"), current=False), ["result_changed", "concluded_without_call"]),
+    ],
+)
+def test_which_embryos_a_signer_has_to_look_at(conclusion: dict[str, Any] | None, reasons: list[str] | None) -> None:
+    listed = _listed(_embryos(conclusion))
+    assert _reasons(listed) == ({} if reasons is None else {("pgt_embryo", "EMB1"): reasons})
+
+
+def test_an_embryo_is_listed_with_its_call_and_what_was_concluded_by_whom() -> None:
+    sections = _embryos(None, _conclusion(("uninformative", "carrier")), _conclusion(("carrier", "carrier")))
+    without, concluded = _listed(sections)
+    assert (without["key"], without["status"], without["conclusion"]) == ("EMB1", "carrier", None)
+    assert (concluded["key"], concluded["conclusion"]["updated_by"], concluded["conclusion"]["note"]) == (
+        "EMB2",
+        "analyst",
+        "Trisomy 21.",
+    )
+    assert unfinished_reviews_message(
+        unfinished_reviews(SignoutReviews(small=[], structural=[], findings={}), sections), None
+    ).startswith(
+        "The review of 2 finding(s) is not finished: 1 without a conclusion, 1 concluded where CoGA made no call."
+    )
+
+
+def test_embryo_calls_that_could_not_be_read_ask_nothing_here() -> None:
+    # The sign-out refuses them on its own (signout_indications).
+    assert _listed(sections_with(pgt_analysis={"unavailable": "The PGT analysis could not be read."})) == []

@@ -65,6 +65,23 @@ const renderPage = (url = '/families/F1/igv') =>
   renderFamilyRoute('/families/:familyId/igv', url, <FamilyIgvPage />);
 
 describe('FamilyIgvPage', () => {
+  it('opens one member’s reads alone for a link that names it, with the others a click away', async () => {
+    renderPage('/families/F1/igv?locus=chr1:10-20&project_id=p1&sample=DAD');
+
+    expect(await screen.findByTestId('igv-viewer')).toHaveTextContent('hg38|DAD|chr1:10-20');
+    expect(screen.getByText(/chr1:10-20 • the reads of DAD/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Show every member' }));
+    await waitFor(() => expect(screen.getByTestId('igv-viewer')).toHaveTextContent('hg38|PROBAND,DAD|chr1:10-20'));
+    expect(screen.queryByRole('link', { name: 'Show every member' })).not.toBeInTheDocument();
+  });
+
+  it('opens every member’s reads for a name that is no member', async () => {
+    renderPage('/families/F1/igv?project_id=p1&sample=STRANGER');
+
+    expect(await screen.findByTestId('igv-viewer')).toHaveTextContent('hg38|PROBAND,DAD|');
+    expect(screen.queryByText(/STRANGER/)).not.toBeInTheDocument();
+  });
+
   it('uses project reference labels directly from /projects and resolves the IGV genome without extra metadata requests', async () => {
     renderPage('/families/F1/igv?locus=chr1:10-20&project_id=p1');
 

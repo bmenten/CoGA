@@ -5,6 +5,12 @@ import type {
   FamilyIndicationUpdate,
 } from './apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyMember, ApiFamilyRecord, ApiFamilyRegionOfInterest } from './apiTypes';
+import {
+  causalVariantDrafts,
+  causalVariantProblem,
+  savedCausalVariants,
+  type CausalVariantDraft,
+} from './causalVariants';
 
 export type InheritanceModel = NonNullable<FamilyIndicationOut['inheritance_model']>;
 export type IndicationMemberStatuses = Required<Omit<FamilyIndicationMemberUpdate, 'sample_id'>>;
@@ -96,31 +102,35 @@ const describeMemberStatuses = (indication: ApiFamilyIndication): string =>
     : 'no member listed';
 
 /** The indication editor's form: the indication it edits (`position`, null for a new one), its
- * label, region, model, the donor's status and each member's. The donor's is kept while the model
- * takes none (`takesClearDonor`): the save leaves it out. */
+ * label, region, model, the donor's status, a row for each causal variant it may have, and each
+ * member's statuses and carrier test. The donor's status is kept while the model takes none
+ * (`takesClearDonor`), and a test while its member has no carrier status: the save leaves them out. */
 export interface IndicationDraft {
   position: number | null;
   label: string;
   roiQuery: string;
   inheritanceModel: InheritanceModel | '';
   clearDonor: ClearDonor | '';
+  causalVariants: CausalVariantDraft[];
   members: Record<string, IndicationMemberStatuses>;
 }
 
 const statusesOf = (
   member: Pick<ApiFamilyMember, 'clinical_status' | 'carrier_status' | 'carrier_type'>,
-  pgtRole: IndicationMemberStatuses['pgt_role'],
+  listed?: Pick<IndicationMemberStatuses, 'pgt_role' | 'carrier_test'>,
 ): IndicationMemberStatuses => ({
   clinical_status: member.clinical_status,
   carrier_status: member.carrier_status,
   carrier_type: member.carrier_type,
-  pgt_role: pgtRole,
+  carrier_test: listed?.carrier_test ?? null,
+  pgt_role: listed?.pgt_role ?? null,
 });
 
 const UNKNOWN_STATUSES: IndicationMemberStatuses = {
   clinical_status: 'unknown',
   carrier_status: 'unknown',
   carrier_type: null,
+  carrier_test: null,
   pgt_role: null,
 };
 
@@ -138,13 +148,11 @@ export const indicationDraft = (members: ApiFamilyMember[], indication: ApiFamil
   roiQuery: indication.roi_query ?? '',
   inheritanceModel: indication.inheritance_model ?? '',
   clearDonor: indication.clear_donor ?? '',
+  causalVariants: causalVariantDrafts(indication.causal_variants),
   members: Object.fromEntries(
     membersForIndication(members, indication).map((member) => [
       member.sample_id,
-      statusesOf(
-        member,
-        indication.members.find((listed) => listed.sample_id === member.sample_id)?.pgt_role ?? null,
-      ),
+      statusesOf(member, indication.members.find((listed) => listed.sample_id === member.sample_id)),
     ]),
   ),
 });
@@ -161,10 +169,25 @@ export const newIndicationDraft = (members: ApiFamilyMember[], held: number): In
   roiQuery: '',
   inheritanceModel: '',
   clearDonor: '',
+  causalVariants: causalVariantDrafts([]),
   members: Object.fromEntries(
-    members.map((member) => [member.sample_id, held ? UNKNOWN_STATUSES : statusesOf(member, null)]),
+    members.map((member) => [member.sample_id, held ? UNKNOWN_STATUSES : statusesOf(member)]),
   ),
 });
+
+/** What to do before the form can be saved, or null: a causal variant without its whole place or a
+ * name, or a carrier test without its report's number. */
+export const indicationDraftProblem = (draft: IndicationDraft): string | null => {
+  for (const [index, variant] of draft.causalVariants.entries()) {
+    const problem = causalVariantProblem(variant);
+    if (problem) return `Causal variant ${index + 1}: ${problem}.`;
+  }
+  const [unreported] =
+    Object.entries(draft.members).find(
+      ([, { carrier_status: status, carrier_test: test }]) => status !== 'unknown' && test && !test.report.trim(),
+    ) ?? [];
+  return unreported ? `${unreported}: give the report number of the carrier test.` : null;
+};
 
 /** An indication of the family as a save keeps it, unchanged. */
 const heldEntry = (indication: ApiFamilyIndication): FamilyIndicationUpdate => ({
@@ -173,30 +196,45 @@ const heldEntry = (indication: ApiFamilyIndication): FamilyIndicationUpdate => (
   roi_query: indication.roi_query,
   inheritance_model: indication.inheritance_model,
   clear_donor: indication.clear_donor,
-  members: indication.members.map(({ sample_id, clinical_status, carrier_status, carrier_type, pgt_role }) => ({
-    sample_id,
-    clinical_status,
-    carrier_status,
-    carrier_type,
-    pgt_role,
-  })),
+  causal_variants: indication.causal_variants,
+  members: indication.members.map(
+    ({ sample_id, clinical_status, carrier_status, carrier_type, carrier_test, pgt_role }) => ({
+      sample_id,
+      clinical_status,
+      carrier_status,
+      carrier_type,
+      carrier_test,
+      pgt_role,
+    }),
+  ),
 });
 
 /** The draft as a save gives it: the trimmed label and region (an unlabelled indication is named
  * by its region's name when it is saved, `indication_label`), no donor's status under a model that
- * takes none, and no carrier type for a member who is no carrier. */
+ * takes none, the causal variants without the blank rows, no carrier type for a member who is no
+ * carrier, and no carrier test for one without a carrier status. A test names each variant by the
+ * number it is saved under, and none that is taken away. */
 const draftEntry = (draft: IndicationDraft): FamilyIndicationUpdate => {
   const roiQuery = draft.roiQuery.trim();
+  const { variants, numberOf } = savedCausalVariants(draft.causalVariants);
   return {
     position: draft.position,
     label: draft.label.trim(),
     roi_query: roiQuery || null,
     inheritance_model: draft.inheritanceModel || null,
     clear_donor: (takesClearDonor(draft.inheritanceModel) && draft.clearDonor) || null,
+    causal_variants: variants,
     members: Object.entries(draft.members).map(([sampleId, statuses]) => ({
       sample_id: sampleId,
       ...statuses,
       carrier_type: statuses.carrier_status === 'carrier' ? statuses.carrier_type : null,
+      carrier_test:
+        statuses.carrier_status !== 'unknown' && statuses.carrier_test
+          ? {
+              variants: (statuses.carrier_test.variants ?? []).flatMap((row) => numberOf.get(row) ?? []),
+              report: statuses.carrier_test.report.trim(),
+            }
+          : null,
     })),
   };
 };

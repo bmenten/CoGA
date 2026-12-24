@@ -104,7 +104,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | `families_cnipt.py` | `/families` (part) | Conventional NIPT: the automatic result of each maternal plasma, one pregnancy at a time (`analysis`), and the analyst's assessment of a target (chapter 8) |
 | `families_reports.py` | `/families` (part) | Annotation manifest, drift, clinical audit, sample QC, report and sign-out (chapter 11) |
 | `families_submissions.py` | `/families` (part) | Handing an analysis over for sign-out: the preview of the gates, the submission and the return (chapter 11) |
-| `families_tracks.py` | `/families` (part) | Tracks: haplotypes, phased markers, repeats, mtDNA, Paraphase (chapter 9); for the variant summary, the SV lengths and the SV counts per member and per pair of members (chapter 8) |
+| `families_tracks.py` | `/families` (part) | Tracks: haplotypes, phased markers, repeats, mtDNA, Paraphase (chapter 9); the PGT analysis and the analyst's conclusion per embryo (chapter 8); for the variant summary, the SV lengths and the SV counts per member and per pair of members (chapter 8) |
 | `family_qc_reports.py` | `/families` | The pipeline's QC report, through a short-lived link and isolated (chapter 2) |
 | `ancestry.py` | `/families/{family_id}/ancestry` | The exploratory ancestry PCA of a family, from its stored callsets; not clinical, outside the sign-out |
 | `report_codes.py` | `/report-codes` | Look up a signed analysis record with the report code that the EPD report cites (chapter 11) |

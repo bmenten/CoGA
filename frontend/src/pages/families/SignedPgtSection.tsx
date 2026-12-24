@@ -6,6 +6,9 @@ import {
   unusedRelativesNote,
 } from '../../lib/embryoSegregation';
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
+import { NO_GENOTYPE_NOTE, describeCausalVariants } from '../../lib/causalVariants';
+import { contradictionWarning, describeDiseaseHaplotypes } from '../../lib/pgtRelativeReadings';
+import SignedEmbryoConclusions from './SignedEmbryoConclusions';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
 import {
@@ -13,10 +16,10 @@ import {
   describeCallWarning,
   describeClearDonor,
   describeCombinedCall,
-  describeDiseaseHaplotypes,
   describeEmbryoCall,
   describeEmbryoQc,
   describeInherited,
+  describeOneSide,
   describeQcGateRules,
   describePgtInputs,
   describePgtMembers,
@@ -25,11 +28,13 @@ import {
   describeQcThresholds,
   describeSignedPhaseCorrections,
   describeSignedQcVerdict,
+  describeWhoseTests,
 } from './signedPgtWording';
 import { COPY_NUMBER_LIMITS_NOTE, copyNumberLimits, describeEmbryoCopyNumber, listedLength } from './pgtCopyNumberWording';
 
 /** One indication's calls as the record froze them: its ROI, model and disease haplotype, each
- * embryo's call there with what it rests on, the members' statuses it read and the blocks read. */
+ * embryo's call there with what it rests on, the members' statuses and tests it read, the causal variants,
+ * which no call read, and the blocks read. */
 const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtAnalysisOut; version: number }> = ({
   indication,
   analysis,
@@ -38,7 +43,9 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
   const roi = indication.region_of_interest;
   const notCalled = indicationNotCalledReason(indication);
   const disease = describeDiseaseHaplotypes(indication);
-  const unusedRelatives = unusedRelativesNote(analysis, indication);
+  const warnings = [unusedRelativesNote(analysis, indication), contradictionWarning(indication)].filter(
+    (warning) => warning !== null,
+  );
   const phaseCorrections = describeSignedPhaseCorrections(indication);
   const members = describePgtMembers(indication.members);
   return (
@@ -54,8 +61,8 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
           {indication.clear_donor ? `${describeClearDonor(indication.clear_donor)} ` : ''}
           {analysis.inputs.blocks_outdated
             ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
-            : disease
-              ? `Disease haplotype at the ROI: ${disease}.`
+            : disease.length
+              ? `Disease haplotype at the ROI: ${disease.join('. ')}.`
               : (diseaseHaplotypeWithheldWarning(analysis, indication) ??
                 'No disease haplotype could be resolved at the ROI, so no embryo could be called.')}
         </p>
@@ -64,11 +71,11 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
           The indication had {notCalled} when version {version} was signed, so no embryo was called at it.
         </p>
       )}
-      {unusedRelatives ? (
-        <p className="report-paragraph" role="note">
-          ⚠ {unusedRelatives}
+      {warnings.map((warning) => (
+        <p className="report-paragraph" role="note" key={warning}>
+          ⚠ {warning}
         </p>
-      ) : null}
+      ))}
       {phaseCorrections ? (
         <p className="report-paragraph" role="note">
           {phaseCorrections}
@@ -78,11 +85,13 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
         <ul className="report-signed-list">
           {indication.embryos.map((embryo, index) => {
             const inherited = describeInherited(embryo.inherited);
+            const oneSide = describeOneSide(embryo, indication);
             const warning = describeCallWarning(embryo, indication, analysis);
             return (
               <li key={`${embryo.sample}-${index}`}>
                 <strong>{embryo.sample}</strong>
                 {embryo.sex ? ` (${embryo.sex})` : ''}: <strong>{describeEmbryoCall(embryo)}</strong>.
+                {oneSide ? ` ${oneSide}` : ''}
                 {inherited ? ` Inherited at the ROI: ${inherited}.` : ''}
                 {warning ? ` ${warning}` : ''}
                 {embryo.recombinations.length
@@ -106,8 +115,12 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
       {members ? (
         <p className="report-paragraph">
           The members’ roles and statuses for this indication, as its calls read them: {members}.
+          {indication.carrier_tests_of.length ? ` ${describeWhoseTests(indication.carrier_tests_of)}` : ''}
         </p>
       ) : null}
+      <p className="report-paragraph">
+        {describeCausalVariants(indication.causal_variants)}. {NO_GENOTYPE_NOTE}
+      </p>
       {roi ? <p className="report-paragraph">{describeBlocksRead(indication)}.</p> : null}
     </>
   );
@@ -140,12 +153,16 @@ const CopyNumberResults: React.FC<{ copyNumber: PgtAnalysisOut['copy_number'] }>
   );
 
 /**
- * A PGT family's embryo results, as the record froze them: each embryo's call at each of the
- * family's indications, as the family page showed it, each with what it rests on, and its calls
- * read together, the worst winning, and its large gains and losses. The record of any other family has
- * no such section.
+ * A PGT family's embryo results, as the record froze them: what the analyst concluded of each embryo;
+ * then its call at each of the family's indications, as the family page showed it, each with what it
+ * rests on, its calls read together, the worst winning, and its large gains and losses. The record of any
+ * other family has no such section.
  */
-export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = ({ record, version }) => {
+export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number; signedBy: string }> = ({
+  record,
+  version,
+  signedBy,
+}) => {
   const section = record.pgtAnalysis;
   if (section.state === 'absent') return null;
   return (
@@ -157,6 +174,9 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
     >
       {(analysis) => (
         <>
+          {analysis.combined.length ? (
+            <SignedEmbryoConclusions analysis={analysis} version={version} signedBy={signedBy} />
+          ) : null}
           {analysis.indications.length ? null : (
             <p className="report-paragraph">
               The family had no indication when version {version} was signed, so no embryo was called.
@@ -164,8 +184,8 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
           )}
           {record.indicationsConfirmed ? (
             <p className="report-paragraph">
-              The signer of version {version} confirmed these indications, with their regions, models, stated donors and
-              members’ statuses, as exactly those of the request.
+              The signer of version {version} confirmed these indications, with their regions, models, causal variants,
+              stated donors and members’ statuses and tests, as exactly those of the request.
             </p>
           ) : null}
           {analysis.indications.some((indication) => indication.embryos.some((embryo) => embryo.qc_verdict)) ? (

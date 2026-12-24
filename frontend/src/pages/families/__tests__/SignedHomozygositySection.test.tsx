@@ -40,7 +40,7 @@ describe('the signed homozygosity section', () => {
     expect(screen.getByRole('note')).toHaveTextContent(
       'Not captured: the homozygous stretches and the parental origin could not be read when version 2 was signed',
     );
-    expect(describeReportSections({ changed_sections: ['homozygosity'], changed_indications: [], changed_copy_number: false })).toBe(
+    expect(describeReportSections({ changed_sections: ['homozygosity'], changed_indications: [], changed_copy_number: false, changed_conclusions: false })).toBe(
       'homozygous stretches and parental origin',
     );
   });

@@ -488,6 +488,8 @@ class ReportSignoutCheckOut(BaseModel):
     changed_indications: List[int] = Field(default_factory=list)
     # Whether the embryos' gains and losses beside those calls (``PgtAnalysisOut.copy_number``) did.
     changed_copy_number: bool = False
+    # Whether what the analyst concluded of the embryos (``PgtCombinedCallOut.conclusion``) did.
+    changed_conclusions: bool = False
     not_captured: List[ReportSnapshotGapOut] = Field(default_factory=list)
     checked_at: datetime
 

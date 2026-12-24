@@ -306,7 +306,12 @@ def test_an_edited_package_is_the_changes_that_differ_field_by_field() -> None:
         (["datasets", "apcad"], edited["datasets"]["apcad"]),
         (
             ["family", "indications"],
-            [{"roi": "CFTR", "inheritance_model": "AR", "affected_parents": [], "indexes": ["REL1"], "members": {}}],
+            [
+                {
+                    "roi": "CFTR", "inheritance_model": "AR", "causal_variants": [], "affected_parents": [],
+                    "indexes": ["REL1"], "members": {},
+                }
+            ],
         ),
         (["members", "EMB1", "clinical_status"], "affected"),
         (["members", "REL1"], _RELATIVE),

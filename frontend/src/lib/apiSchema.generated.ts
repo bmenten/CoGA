@@ -414,6 +414,16 @@ export interface CarrierPartnerOut {
 }
 
 /**
+ * The test a member's carrier status for an indication rests on: which of the indication's causal
+ * variants it looked for, by their number (1, 2), and its report's number. No variant where the
+ * indication names none.
+ */
+export interface CarrierTest {
+  variants?: number[];
+  report: string;
+}
+
+/**
  * Where the browser signs a user in through the organisation's CAS server, and signs out
  * of it: none of it is secret. ``renew_login_url`` asks for the credentials also while the
  * user's session at the CAS server is open: the sign-in after an idle lock.
@@ -432,6 +442,23 @@ export interface CasSignInOut {
 export interface CasTicketIn {
   ticket: string;
   renew?: boolean;
+}
+
+/**
+ * One causal variant of an indication: its place and alleles as in a VCF, its name, or both.
+ *
+ * ``chr``, ``pos``, ``ref`` and ``alt`` are given together and held in their minimal form
+ * (``minimal_allele_id``), so that two spellings of an allele are one variant. ``name`` is its
+ * HGVS name; a variant without a single position (a large deletion, a repeat expansion) has a
+ * name in words alone.
+ */
+export interface CausalVariant {
+  chr?: string | null;
+  pos?: number | null;
+  ref?: string | null;
+  alt?: string | null;
+  name?: string | null;
+  carried_by?: "father" | "mother" | "both" | null;
 }
 
 /**
@@ -1568,6 +1595,7 @@ export interface FamilyIndicationMemberOut {
   carrier_status: "unknown" | "not_carrier" | "carrier";
   carrier_type: "obligate" | "proven" | "reported" | "inferred" | null;
   carrier_evidence: Record<string, unknown>;
+  carrier_test: CarrierTest | null;
   pgt_role: "affected_parent" | "index" | null;
 }
 
@@ -1577,6 +1605,7 @@ export interface FamilyIndicationMemberUpdate {
   clinical_status?: "unknown" | "unaffected" | "affected";
   carrier_status?: "unknown" | "not_carrier" | "carrier";
   carrier_type?: "obligate" | "proven" | "reported" | "inferred" | null;
+  carrier_test?: CarrierTest | null;
   pgt_role?: "affected_parent" | "index" | null;
 }
 
@@ -1584,8 +1613,8 @@ export interface FamilyIndicationMemberUpdate {
  * What the family is analysed for (``family_indications``): its label, its region of
  * interest (``roi_query`` as given; ``roi`` the locus it resolved to on the family's assembly,
  * None while it does not resolve), its inheritance model, the donor it states to be without its
- * disease (``ClearDonor``), and each member's statuses for its disorder (a member it does not list
- * is unknown).
+ * disease (``ClearDonor``), its causal variants (none: not recorded), and each member's statuses for
+ * its disorder (a member it does not list is unknown).
  */
 export interface FamilyIndicationOut {
   position: number;
@@ -1594,6 +1623,8 @@ export interface FamilyIndicationOut {
   roi: FamilyRegionOfInterestOut | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor: "egg" | "sperm" | null;
+  causal_variants: CausalVariant[];
+  causal_variants_outside: number[];
   members: FamilyIndicationMemberOut[];
 }
 
@@ -1607,6 +1638,7 @@ export interface FamilyIndicationUpdate {
   roi_query?: string | null;
   inheritance_model?: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor?: "egg" | "sperm" | null;
+  causal_variants?: CausalVariant[];
   members?: FamilyIndicationMemberUpdate[];
 }
 
@@ -4536,6 +4568,12 @@ export interface PgtAnalysisOut {
   rules: PgtRulesOut;
 }
 
+/** What an analyst may conclude of the chromosomes, and whether it needs a note. */
+export interface PgtChromosomesChoiceOut {
+  chromosomes: "no_abnormality_seen" | "abnormal" | "not_assessable" | "mosaic_low" | "mosaic_high" | "not_requested";
+  needs_note: boolean;
+}
+
 /**
  * An embryo's calls at every indication read together, the worst winning: at risk at one
  * of them, else uninformative (or not called) at one, else a carrier at one, else unaffected
@@ -4547,6 +4585,33 @@ export interface PgtCombinedCallOut {
   sex: string | null;
   call: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
   indications: number[];
+  conclusion: PgtEmbryoConclusionOut | null;
+}
+
+/** What the analyst concluded of an embryo at one indication, beside what CoGA said of it then. */
+export interface PgtConcludedIndicationOut {
+  position: number;
+  label: string;
+  call: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
+  one_side: "not_affected_carrier_unknown" | "carrier_or_affected" | null;
+  result: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "not_affected_carrier_unknown" | "carrier_or_affected" | "inconclusive" | "no_result";
+}
+
+/** What an analyst may conclude of one embryo as CoGA reads it now (``services/pgt_conclusion_rules.py``). */
+export interface PgtConclusionChoicesOut {
+  sample: string;
+  reading: string;
+  indications: PgtIndicationChoicesOut[];
+  chromosomes: PgtChromosomesChoiceOut[];
+}
+
+/**
+ * Recessive: what is recorded of the members read on one side and the homologs they show there cannot all be
+ * right, so no disease haplotype is told on it and no embryo is called (``pgt_recessive_haplotype``).
+ */
+export interface PgtContradictionOut {
+  side: "paternal" | "maternal";
+  members: PgtReadMemberOut[];
 }
 
 /** A large gain or loss of an embryo, with the call of each caller that calls it. */
@@ -4573,6 +4638,36 @@ export interface PgtDiseaseHaplotypeOut {
   origin: "paternal" | "maternal";
   homolog: string;
   kind: "dominant" | "recessive-paternal" | "recessive-maternal" | "x-linked";
+  read_from: PgtReadMemberOut[];
+}
+
+/** What the analyst concludes of one embryo: a result at each indication, and the chromosomes. */
+export interface PgtEmbryoConclusionIn {
+  results: PgtIndicationConclusionIn[];
+  chromosomes: "no_abnormality_seen" | "abnormal" | "not_assessable" | "mosaic_low" | "mosaic_high" | "not_requested";
+  note: string | null;
+}
+
+/**
+ * The analyst's conclusion of one embryo (``services/pgt_conclusion_pg.py``): its genetic result at each
+ * indication and what they saw of its chromosomes. It stands beside CoGA's calls and changes none; whether
+ * to transfer the embryo stays the clinical report's decision.
+ */
+export interface PgtEmbryoConclusionOut {
+  results: PgtConcludedIndicationOut[];
+  chromosomes: "no_abnormality_seen" | "abnormal" | "not_assessable" | "mosaic_low" | "mosaic_high" | "not_requested";
+  note: string | null;
+  current: boolean;
+  updated_by: string;
+  updated_at: string;
+}
+
+/** The conclusion of the embryo ``sample``; null removes the one it has. */
+export interface PgtEmbryoConclusionUpdate {
+  sample: string;
+  conclusion: PgtEmbryoConclusionIn | null;
+  reading: string;
+  expected_updated_at: string | null;
 }
 
 /**
@@ -4593,6 +4688,7 @@ export interface PgtEmbryoOut {
   roi_not_covered: boolean;
   undecided_sides: ("paternal" | "maternal")[];
   sex_dependent: PgtSexDependentCallOut | null;
+  one_side: "not_affected_carrier_unknown" | "carrier_or_affected" | null;
   inherited: PgtInheritedHaplotypeOut[];
   recombinations: number[];
   qc: PgtEmbryoQcOut | null;
@@ -4671,6 +4767,16 @@ export interface PgtHaplotypeSourceOut {
   loaded_at: string | null;
 }
 
+export interface PgtIndicationChoicesOut {
+  position: number;
+  results: PgtResultChoiceOut[];
+}
+
+export interface PgtIndicationConclusionIn {
+  position: number;
+  result: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "not_affected_carrier_unknown" | "carrier_or_affected" | "inconclusive" | "no_result";
+}
+
 /**
  * The analysis at one of the family's indications (``family_indications``): the disease
  * haplotype at its ROI and each embryo's call against it, read from its members' statuses for
@@ -4683,11 +4789,14 @@ export interface PgtIndicationOut {
   window: PgtWindowOut | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor: "egg" | "sperm" | null;
+  causal_variants: CausalVariant[];
   members: PgtMemberOut[];
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
+  contradictions: PgtContradictionOut[];
   gated_members: PgtGatedMemberOut[];
   unused_relatives: PgtUnusedRelativeOut[];
+  carrier_tests_of: string[];
   phase_corrections: PgtPhaseCorrectionOut[];
   embryos: PgtEmbryoOut[];
   blocks_read: number;
@@ -4726,6 +4835,7 @@ export interface PgtMemberOut {
   clinical_status: string | null;
   carrier_status: string | null;
   carrier_type: string | null;
+  carrier_test: CarrierTest | null;
   risk_state: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
 }
 
@@ -4775,6 +4885,19 @@ export interface PgtQcThresholdsOut {
   min_discordance_markers: number;
 }
 
+/**
+ * A member read for the disease haplotype on one side: its status for the indication's disorder, over
+ * every sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the
+ * status counts alone, as that of a grandparent who is not a carrier beside one who is or, under a dominant
+ * model, that of an affected one beside one who is not a carrier: one who was not sequenced, or whose
+ * block is not used (``PgtIndicationOut.unused_relatives``).
+ */
+export interface PgtReadMemberOut {
+  sample: string;
+  status: "affected" | "carrier" | "not_carrier" | null;
+  homologs: string[];
+}
+
 /** The indication's region of interest, as set on the family page: the embryos are called there. */
 export interface PgtRegionOfInterestOut {
   query: string;
@@ -4783,6 +4906,12 @@ export interface PgtRegionOfInterestOut {
   chrom: string;
   start: number;
   end: number;
+}
+
+/** A genetic result an analyst may conclude, and whether it needs a note that says why. */
+export interface PgtResultChoiceOut {
+  result: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "not_affected_carrier_unknown" | "carrier_or_affected" | "inconclusive" | "no_result";
+  needs_note: boolean;
 }
 
 /**
@@ -5545,6 +5674,7 @@ export interface ReportSignoutCheckOut {
   changed_sections: string[];
   changed_indications: number[];
   changed_copy_number: boolean;
+  changed_conclusions: boolean;
   not_captured: ReportSnapshotGapOut[];
   checked_at: string;
 }
@@ -5963,8 +6093,9 @@ export interface SegmentalDuplicationOut {
 
 /**
  * The PGT analysis as ``GET /families/{family_id}/pgt-analysis`` serves it, with the state of the
- * haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``). The signed
- * record does not hold these two: each indication's ``blocks_digest`` names the blocks it read.
+ * haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``) and what may be
+ * concluded of each embryo. The signed record does not hold these: each indication's ``blocks_digest`` names
+ * the blocks it read.
  */
 export interface ServedPgtAnalysisOut {
   indications: PgtIndicationOut[];
@@ -5975,6 +6106,7 @@ export interface ServedPgtAnalysisOut {
   rules: PgtRulesOut;
   blocks_version: string | null;
   relatives_unread: boolean;
+  conclusion_choices: PgtConclusionChoicesOut[];
 }
 
 /**
@@ -6660,6 +6792,7 @@ export interface SnapshotIndication {
   roi: SnapshotIndicationRegion | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor: "egg" | "sperm" | null;
+  causal_variants: CausalVariant[];
   members: SnapshotIndicationMember[];
 }
 
@@ -6669,6 +6802,7 @@ export interface SnapshotIndicationMember {
   clinical_status: "unknown" | "unaffected" | "affected";
   carrier_status: "unknown" | "not_carrier" | "carrier";
   carrier_type: "obligate" | "proven" | "reported" | "inferred" | null;
+  carrier_test: CarrierTest | null;
   pgt_role: "affected_parent" | "index" | null;
 }
 
@@ -8004,16 +8138,18 @@ export interface SnapshotUnreportedVariant {
  * is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
  * plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
  * per allele of its record. A possible uniparental disomy's key is its region
- * (``chromosome:start-end``), and its sample the child.
+ * (``chromosome:start-end``), and its sample the child. A PGT embryo's key is its sample, its ``status``
+ * CoGA's combined call, and ``conclusion`` what the analyst concluded of it, when they did.
  */
 export interface SnapshotUnreviewedFinding {
-  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target" | "uniparental_disomy";
+  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target" | "uniparental_disomy" | "pgt_embryo";
   key: string | null;
   gene: string | null;
-  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed" | "to_confirm")[];
+  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed" | "to_confirm" | "no_conclusion" | "concluded_without_call")[];
   status: string | null;
   samples: SnapshotUnreviewedSample[];
   known_pathogenic: SnapshotKnownPathogenicVariant[];
+  conclusion: PgtEmbryoConclusionOut | null;
 }
 
 export interface SnapshotUnreviewedSample {

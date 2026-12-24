@@ -54,6 +54,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
 | CLIN-99 | P2 | Confirm on the laboratory's known recurrent CNVs the share of a ClinGen region from which CoGA suggests 2A: 90 %, provisional | lab director, QA | validation |
+| CLIN-100 | P2 | Confirm the choices of the conclusion per embryo: which may follow which call, and when a note is asked | lab director, QA | validation |
 | CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
 | CLIN-95 | P2 | Bring the list of an embryo's gains and losses in line with the analyst's review of mosaicism: set the bounds of the segment calls, or the review's limit, from the TF-10 study | lab director, QA | validation |
 | CLIN-94 | P2 | Settle what the validated populations of the two NIPTs leave open, and what ccnv writes when it suspects a malignancy of the mother | lab director, owner | validation |
@@ -82,8 +83,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
   CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-97, CLIN-99, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70; with the DPO, CLIN-98.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, CLIN-100, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-97, CLIN-99, CLIN-100, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70; with the DPO, CLIN-98.
 
 ## P1
 
@@ -216,6 +217,17 @@ The CNV classification suggests 2A, the points of Pathogenic, from 90 % of a reg
 - **Partial CNVs.** Check that a CNV known to spare the critical region does not reach 90 %.
 - The SV search keeps a known CNV from half of a region (`KNOWN_CNV_SHARE`, REQ-DIAG-014): that limit only keeps a row in the list and is not part of this check.
 - Done when: QA and the lab director record the share, per caller if they differ, and TF-10 §8 names it.
+
+### CLIN-100 · The choices of the conclusion per embryo
+
+An analyst's conclusion is the same as CoGA's call or more cautious (REQ-PGT-017). `MAY_CONCLUDE` in `pgt_conclusion_rules.py` holds every pair, listed in [haplotype-segregation-analysis.md](haplotype-segregation-analysis.md#the-analysts-conclusion-per-embryo). These are to be confirmed:
+
+- An embryo called at risk becomes *Inconclusive* or *No result* only, not *Carrier or affected*, although that does not clear it either.
+- An embryo called a carrier may become *Not affected, carrier status unknown*, for an analyst who doubts the carrier side alone.
+- A result that repeats what one parent's side tells is still one CoGA did not call: it asks for a note and is listed at sign-out. *Inconclusive* and *No result* without a call are neither.
+- The three results that speak of a carrier are not offered for an embryo that cannot be one: under a dominant model, and for a son under an X-linked recessive one. CoGA never calls such an embryo a carrier either.
+- A conclusion made where CoGA made no call is asked for again when the homologs the embryo carries change, not when only the recorded status of a family member does.
+- Done when: the lab director and QA record each choice.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 

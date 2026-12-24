@@ -78,6 +78,6 @@ describe('the signed mitochondrial section', () => {
   });
 
   it('is named by the sign-out check when it changed', () => {
-    expect(describeReportSections({ changed_sections: ['mitochondrial'], changed_indications: [], changed_copy_number: false })).toBe('mitochondrial DNA');
+    expect(describeReportSections({ changed_sections: ['mitochondrial'], changed_indications: [], changed_copy_number: false, changed_conclusions: false })).toBe('mitochondrial DNA');
   });
 });

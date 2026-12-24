@@ -116,7 +116,7 @@ async def _donor_rows_refused() -> list[str]:
 
 def _saved(family: dict[str, Any]) -> dict[str, Any]:
     """The family's indications as the editor saves them unchanged (``heldEntry``)."""
-    keys = ("sample_id", "clinical_status", "carrier_status", "carrier_type", "pgt_role")
+    keys = ("sample_id", "clinical_status", "carrier_status", "carrier_type", "carrier_test", "pgt_role")
     return {
         "indications_version": family["indications_version"],
         "indications": [
@@ -126,6 +126,7 @@ def _saved(family: dict[str, Any]) -> dict[str, Any]:
                 "roi_query": indication["roi_query"],
                 "inheritance_model": indication["inheritance_model"],
                 "clear_donor": indication["clear_donor"],
+                "causal_variants": indication["causal_variants"],
                 "members": [{key: member[key] for key in keys} for member in indication["members"]],
             }
             for indication in family["indications"]

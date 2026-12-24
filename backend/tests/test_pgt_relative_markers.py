@@ -24,6 +24,7 @@ from backend.app.services.haplotype_pedigree import build_pedigree, member_place
 from backend.app.services.pgt_embryo_calls import assess_member
 from backend.app.services.pgt_haplotype_blocks import SIDES, Member, Origin, Region, SegmentMap, segment_map
 from backend.app.services.pgt_relative_markers import failing_relatives
+from backend.app.services.pgt_rule_members import rule_members
 from backend.app.services.phased_marker_service import compute_phased_markers
 from backend.tests._pgt_haplotype_pipeline import (
     Genotypes,
@@ -459,7 +460,7 @@ def _without(case: Mapping[str, Any], *failing: tuple[str, Origin]) -> tuple[dis
     """The disease haplotype of a shared case where these relatives fail the check, each embryo's call against
     it, and whom it rests on."""
     region = _region(case["region"])
-    members = disease.rule_members(case["members"], case.get("clear_donor"))
+    members = rule_members(case["members"], case.get("clear_donor"))
     model, samples, rests_on = disease.infer_from_checked(
         samples=case["samples"], members=members, inheritance_model=case["inheritance_model"], region=region, failing=failing
     )
@@ -473,7 +474,7 @@ def _without(case: Mapping[str, Any], *failing: tuple[str, Origin]) -> tuple[dis
 
 def _read(case: Mapping[str, Any]) -> list[tuple[str, Origin]]:
     """The relatives the case's disease haplotype is read from, with the sides."""
-    members = disease.rule_members(case["members"], case.get("clear_donor"))
+    members = rule_members(case["members"], case.get("clear_donor"))
     parents = {member["sample_id"] for member in members if member["parent_side"]}
     return sorted((sample, side) for sample, side in _without(case)[2] if sample not in parents)
 
@@ -498,7 +499,7 @@ def _misread(case: Mapping[str, Any]) -> Iterator[tuple[tuple[str, Origin], dict
     """The shared case with one lane of one member, no parent and no embryo, naming another homolog, or one where it
     named none, with that member and the side. A child of the couple can only have the other homolog of the lane's
     parent, and a relative one of the parents it shares a homolog with or, of the mother's family alone, of hers."""
-    members = {member["sample_id"]: member for member in disease.rule_members(case["members"], case.get("clear_donor"))}
+    members = {member["sample_id"]: member for member in rule_members(case["members"], case.get("clear_donor"))}
     for place, sample in enumerate(case["samples"]):
         member = members.get(sample["sample"])
         if member is None or member["parent_side"] or member["role"] == "embryo":

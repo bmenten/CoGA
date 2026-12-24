@@ -32,7 +32,7 @@ import type {
   SnapshotStructuralEvidence,
   SnapshotVariantDescriptions,
 } from '../lib/apiSchema.generated';
-import { TRISOMY_21, pgtEmbryoCopyNumber, pgtSegmentCaller } from './pgtAnalysis';
+import { pgtConclusion, pgtEmbryoCopyNumber, pgtSegmentCaller, TRISOMY_21 } from './pgtAnalysis';
 
 export const SIGNED_STATEMENT =
   'This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to this record by its report code.';
@@ -566,14 +566,17 @@ export const SIGNED_QUESTION: SnapshotClinicalQuestion = {
       roi: { label: 'CFTR', chrom: '7', start: 117480025, end: 117668665 },
       inheritance_model: 'AR',
       clear_donor: null,
+      causal_variants: [
+        { chr: '7', pos: 117559590, ref: 'ATCT', alt: 'A', name: 'c.1521_1523del', carried_by: 'both' },
+      ],
       members: [
-        { sample_id: 'MOTHER', clinical_status: 'unknown', carrier_status: 'carrier', carrier_type: 'proven', pgt_role: null },
-        { sample_id: 'PROBAND', clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, pgt_role: 'index' },
-        { sample_id: 'PROBAND_M', clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, pgt_role: null },
+        { sample_id: 'MOTHER', clinical_status: 'unknown', carrier_status: 'carrier', carrier_type: 'proven', carrier_test: { variants: [1], report: 'R-1001' }, pgt_role: null },
+        { sample_id: 'PROBAND', clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, carrier_test: null, pgt_role: 'index' },
+        { sample_id: 'PROBAND_M', clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, pgt_role: null },
       ],
     },
-    { label: 'Haemophilia A', roi_query: 'F8', roi: null, inheritance_model: 'XLR', clear_donor: 'sperm', members: [] },
-    { label: 'NOGENE', roi_query: 'NOGENE', roi: null, inheritance_model: null, clear_donor: null, members: [] },
+    { label: 'Haemophilia A', roi_query: 'F8', roi: null, inheritance_model: 'XLR', clear_donor: 'sperm', causal_variants: [], members: [] },
+    { label: 'NOGENE', roi_query: 'NOGENE', roi: null, inheritance_model: null, clear_donor: null, causal_variants: [], members: [] },
   ],
 };
 
@@ -814,18 +817,31 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
   window: { chrom: '7', start: 29500000, end: 31600000 },
   inheritance_model: 'AD',
   clear_donor: null,
+  causal_variants: [{ chr: '7', pos: 30550000, ref: 'G', alt: 'A', name: 'c.10G>A', carried_by: 'father' }],
   members: [
-    { sample: 'E1', person_id: 'E1', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, risk_state: null },
-    { sample: 'E2', person_id: 'E2', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'und', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, risk_state: null },
-    { sample: 'E3', person_id: 'E3', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, risk_state: null },
-    { sample: 'FATHER', person_id: 'FATHER', role: 'father', parent_side: 'paternal', parents: [], open_sides: [], parents_related: null, sex: 'male', affected: true, clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, risk_state: 'affected_or_at_risk' },
-    { sample: 'INDEX', person_id: 'INDEX', role: 'proband', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'female', affected: true, clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, risk_state: 'affected_or_at_risk' },
-    { sample: 'MOTHER', person_id: 'MOTHER', role: 'mother', parent_side: 'maternal', parents: [], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unaffected', carrier_status: 'not_carrier', carrier_type: null, risk_state: 'uninformative' },
+    { sample: 'E1', person_id: 'E1', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: null },
+    { sample: 'E2', person_id: 'E2', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'und', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: null },
+    { sample: 'E3', person_id: 'E3', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: null },
+    { sample: 'FATHER', person_id: 'FATHER', role: 'father', parent_side: 'paternal', parents: [], open_sides: [], parents_related: null, sex: 'male', affected: true, clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: 'affected_or_at_risk' },
+    { sample: 'INDEX', person_id: 'INDEX', role: 'proband', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'female', affected: true, clinical_status: 'affected', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: 'affected_or_at_risk' },
+    { sample: 'MOTHER', person_id: 'MOTHER', role: 'mother', parent_side: 'maternal', parents: [], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unaffected', carrier_status: 'not_carrier', carrier_type: null, carrier_test: null, risk_state: 'uninformative' },
   ],
   disease_haplotype_resolved: true,
-  disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+  disease_haplotypes: [
+    {
+      origin: 'paternal',
+      homolog: '1',
+      kind: 'dominant',
+      read_from: [
+        { sample: 'FATHER', status: 'affected', homologs: ['0', '1'] },
+        { sample: 'INDEX', status: 'affected', homologs: ['1'] },
+      ],
+    },
+  ],
+  contradictions: [],
   gated_members: [],
   unused_relatives: [],
+  carrier_tests_of: [],
   phase_corrections: [
     { parent: 'FATHER', side: 'father', chr: '7', position: 30400000, end: 30450000, children_switching: 3, children: 3 },
   ],
@@ -837,6 +853,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       roi_not_covered: false,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [
         { origin: 'maternal', homolog: '0', start: 29000000, end: 32000000 },
         { origin: 'paternal', homolog: '1', start: 29000000, end: 32000000 },
@@ -878,6 +895,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       roi_not_covered: true,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [],
       recombinations: [30550000],
       qc: null,
@@ -893,6 +911,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       roi_not_covered: false,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [
         { origin: 'maternal', homolog: '1', start: 29000000, end: 32000000 },
         { origin: 'paternal', homolog: '0', start: 29000000, end: 32000000 },
@@ -930,9 +949,27 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
 export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
   indications: [SIGNED_PGT_INDICATION],
   combined: [
-    { sample: 'E1', sex: 'female', call: 'affected_or_at_risk', indications: [1] },
-    { sample: 'E2', sex: 'und', call: 'uninformative', indications: [1] },
-    { sample: 'E3', sex: 'female', call: 'unaffected_non_carrier', indications: [1] },
+    {
+      sample: 'E1',
+      sex: 'female',
+      call: 'affected_or_at_risk',
+      indications: [1],
+      conclusion: pgtConclusion({
+        results: [
+          { position: 1, label: 'GENE1', call: 'affected_or_at_risk', one_side: null, result: 'affected_or_at_risk' },
+        ],
+        chromosomes: 'abnormal',
+        note: 'Trisomy 21.',
+      }),
+    },
+    { sample: 'E2', sex: 'und', call: 'uninformative', indications: [1], conclusion: null },
+    {
+      sample: 'E3',
+      sex: 'female',
+      call: 'unaffected_non_carrier',
+      indications: [1],
+      conclusion: pgtConclusion({ updated_by: 'lab-signer' }),
+    },
   ],
   // A trisomy both callers call, an embryo without a large gain or loss, and one without segments.
   copy_number: {

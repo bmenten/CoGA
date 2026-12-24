@@ -308,6 +308,16 @@ const changedCopyNumber = (from: ReportSnapshot, to: ReportSnapshot): boolean =>
   return !same(before, after);
 };
 
+/** Whether what the analyst concluded of the embryos differs, whatever the results it was made of. */
+const changedConclusions = (from: ReportSnapshot, to: ReportSnapshot): boolean => {
+  const [before, after] = [from, to].map(({ pgt_analysis }) =>
+    pgt_analysis && 'combined' in pgt_analysis
+      ? pgt_analysis.combined.flatMap(({ sample, conclusion }) => (conclusion ? [{ sample, conclusion }] : []))
+      : null,
+  );
+  return !same(before, after, ['current']);
+};
+
 /** What the signed version `to` holds otherwise than the earlier one `from` of its analysis. */
 export const signedVersionChanges = (from: ReportSnapshot, to: ReportSnapshot): SignedVersionChanges => ({
   outcome: same(from.outcome, to.outcome)
@@ -329,6 +339,7 @@ export const signedVersionChanges = (from: ReportSnapshot, to: ReportSnapshot): 
     ),
     changed_indications: changedIndications(from, to),
     changed_copy_number: changedCopyNumber(from, to),
+    changed_conclusions: changedConclusions(from, to),
   }),
 });
 

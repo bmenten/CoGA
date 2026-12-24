@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
 import type { FamilyIndicationsUpdate } from '../../lib/apiSchema.generated';
 import type { ApiFamilyIndication, ApiFamilyRecord } from '../../lib/apiTypes';
+import { describeCausalVariants } from '../../lib/causalVariants';
 import { getErrorMessage } from '../../lib/errorMessage';
 import {
   CLEAR_DONOR_LABELS,
@@ -35,16 +36,18 @@ export const firstIndicationConfirmation = (indication: ApiFamilyIndication) =>
   `Indication 1’s statuses are those of its disorder, ${indication.label}: ${describeIndicationStatuses(indication)}.`;
 
 /** What the administrator confirms before an indication is removed: the save takes its region,
- * its model and its members' statuses off the family, which the embryo calls then no longer read. */
+ * its model, its causal variants and its members' statuses and tests off the family, and the embryo calls
+ * then no longer read it. */
 export const indicationRemovalConfirmation = (indication: ApiFamilyIndication) =>
-  `Remove indication ${indication.position}, ${indication.label}? Its region, its inheritance model and its members’ statuses go with it.`;
+  `Remove indication ${indication.position}, ${indication.label}? Its region, its inheritance model, its causal variants and its members’ statuses and carrier tests go with it.`;
 
 /**
  * What the family is analysed for: its indications (label, region of interest and inheritance
  * model, at most `MAX_INDICATIONS`), each region a link to the chromosome view and, in a PGT
- * family, to the ROI marker review of that indication. An administrator edits them one at a time:
- * the region, the model and each member's statuses for its disorder, which the embryo calls and
- * the haplotype colours read. Each save sends the family's whole list
+ * family, to the ROI marker review of that indication; its causal variants on a line of their own,
+ * and in a PGT family that none is recorded. An administrator edits them one at a time: the region,
+ * the model and each member's statuses for its disorder, which the embryo calls and the haplotype
+ * colours read, the causal variants and the carrier tests. Each save sends the family's whole list
  * (`PUT /families/{id}/indications`), each indication with the position it had.
  */
 export default function FamilyIndicationCard({
@@ -177,6 +180,18 @@ export default function FamilyIndicationCard({
           >
             Review ROI markers →
           </Link>
+        )}
+        {(hasEmbryos || indication.causal_variants.length > 0) && (
+          <span className="family-workspace-card-subtitle family-causal-variants">
+            {describeCausalVariants(indication.causal_variants)}
+            {indication.causal_variants_outside.length > 0 && (
+              <strong>
+                {' '}
+                ⚠ Causal variant {indication.causal_variants_outside.join(' and ')} outside the region of interest:
+                check the variant and the region.
+              </strong>
+            )}
+          </span>
         )}
       </>
     );

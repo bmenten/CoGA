@@ -29,6 +29,7 @@ import {
   type HaplotypeSegmentLike,
 } from './haplotypeBlocks';
 import type { DiseaseHaplotypeKind } from './haplotypeCanvas';
+import { ONE_SIDE_LABELS } from './pgtRelativeReadings';
 
 export const ANALYSIS_LOADING_WARNING =
   'The PGT analysis is being read: no risk state is shown until it is, so that the tracks give no ' +
@@ -46,11 +47,16 @@ export const OTHER_BLOCKS_WARNING =
  * the family's pedigree or sexes have changed since they were built. */
 export type HaplotypeBlocks = Pick<HaplotypeResponse, 'blocks_version' | 'blocks_outdated'>;
 
+/** A disease haplotype as a track marks it on a lane. */
+type MarkedHaplotype = Pick<PgtDiseaseHaplotypeOut, 'origin' | 'homolog' | 'kind'>;
+
 /** What the PGT analysis read at an indication, as the tracks show it. */
 export interface IndicationReading {
-  diseaseHaplotypes: readonly PgtDiseaseHaplotypeOut[];
+  diseaseHaplotypes: readonly MarkedHaplotype[];
   /** Each member's state at the indication's region of interest, by sample; an embryo's is its call. */
   states: ReadonlyMap<string, HaplotypeRiskState | null>;
+  /** The family page's line of each embryo of whom one parent's side alone tells something, by sample. */
+  oneSides: ReadonlyMap<string, string>;
   /** The embryos left uncalled for their phasing QC there, with the family page's warnings, by sample. */
   uncalled: ReadonlyMap<string, string>;
   /** Why no disease haplotype is shown: a member it is read from fails a QC gate there, or a relative is not
@@ -64,6 +70,7 @@ export interface IndicationReading {
 export const unreadIndication = (why: string): IndicationReading => ({
   diseaseHaplotypes: [],
   states: new Map(),
+  oneSides: new Map(),
   uncalled: new Map(),
   withheld: why,
   blocksVersion: null,
@@ -76,6 +83,9 @@ export const readingOf = (analysis: ServedPgtAnalysisOut, indication: PgtIndicat
     ...indication.members.map(({ sample, risk_state }) => [sample, risk_state] as const),
     ...indication.embryos.map(({ sample, call }) => [sample, call] as const),
   ]),
+  oneSides: new Map(
+    indication.embryos.flatMap(({ sample, one_side }) => (one_side ? [[sample, ONE_SIDE_LABELS[one_side]] as const] : [])),
+  ),
   uncalled: new Map(
     [...embryoClassificationsAt(analysis, indication)].flatMap(([sample, embryo]) => {
       const warnings = qcHoldWarnings(embryo);
@@ -110,8 +120,9 @@ export interface TrackIndication {
 export interface IndicationRisk {
   indication: TrackIndication;
   region: HaplotypeRiskRegion;
-  diseaseHaplotypes: readonly PgtDiseaseHaplotypeOut[];
+  diseaseHaplotypes: readonly MarkedHaplotype[];
   state: HaplotypeRiskState;
+  oneSide: string | null;
   uncalledWarning: string | null;
 }
 
@@ -144,7 +155,7 @@ export const readIndicationRisks = ({
   return indications.flatMap((indication) => {
     const region = riskLocus(indication);
     if (!region || !drawn.has(normalizeHaplotypeChrom(region.chr))) return [];
-    const { diseaseHaplotypes, states, uncalled, withheld: held, blocksVersion } = indication.reading;
+    const { diseaseHaplotypes, states, oneSides, uncalled, withheld: held, blocksVersion } = indication.reading;
     const withheld = held ?? (blocks.every(({ blocks_version }) => blocks_version === blocksVersion) ? null : OTHER_BLOCKS_WARNING);
     const shown = current && withheld === null;
     return [
@@ -153,6 +164,7 @@ export const readIndicationRisks = ({
         region,
         diseaseHaplotypes: shown ? diseaseHaplotypes : [],
         state: (shown && states.get(sampleId)) || 'uninformative',
+        oneSide: (shown && oneSides.get(sampleId)) || null,
         uncalledWarning: withheld ?? uncalled.get(sampleId) ?? null,
       },
     ];
@@ -220,10 +232,11 @@ export const describeIndicationRisks = (
   risks.length
     ? [
         ...risks.map(
-          ({ indication, region, state }) =>
+          ({ indication, region, state, oneSide }) =>
             `risk state at ${indication.label} (${formatChromosomeLabel(region.chr)}:` +
             `${region.start.toLocaleString()}–${region.end.toLocaleString()}): ` +
-            segregationStateLabel(state).toLowerCase(),
+            segregationStateLabel(state).toLowerCase() +
+            (oneSide ? ` (${oneSide})` : ''),
         ),
         ...notCalled(indications).map(
           ({ label }) => `${label}: not called (no region of interest or inheritance model), read as uninformative`,

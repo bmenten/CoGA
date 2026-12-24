@@ -42,6 +42,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/routers/admin_clinical.py": 84.0,
     "backend/app/routers/admin_references.py": 80.0,
     "backend/app/routers/families_chromosome_depth.py": 90.0,
+    "backend/app/schemas/causal_variants.py": 97.0,
     # The signed record's contract: models only, every line a field.
     "backend/app/schemas/chromosome_depth.py": 97.0,
     "backend/app/schemas/cnv_dosage.py": 97.0,
@@ -49,6 +50,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/couple_screen.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
     # (100.0 measured locally: models only, every line a field)
+    "backend/app/schemas/pgt_conclusion.py": 97.0,
     "backend/app/schemas/pregnancy.py": 97.0,
     "backend/app/schemas/homozygosity.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
@@ -75,6 +77,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/assembly_lengths.py": 97.0,
     "backend/app/services/assembly_scope.py": 97.0,  # (100.0)
     "backend/app/services/auth_rate_limit_pg.py": 89.0,
+    "backend/app/services/causal_variants.py": 97.0,
     # (89.4 measured locally: a conventional NIPT's ccnv output, read strictly)
     "backend/app/services/ccnv_output.py": 86.0,
     "backend/app/services/chromosome_depth.py": 97.0,
@@ -145,6 +148,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (95.2 measured locally: a package's APCAD files stored as the samples' apcad tracks)
     "backend/app/services/family_package_apcad.py": 92.0,
     "backend/app/services/family_package_availability.py": 95.0,  # (98.4, measured locally)
+    "backend/app/services/family_package_causal_variants.py": 97.0,
     # (84.5 measured locally: a conventional NIPT package's ccnv entry, its checks and
     # Discover's draft)
     "backend/app/services/family_package_ccnv.py": 81.0,
@@ -267,6 +271,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the PGT embryo calls the family page
     # shows and a sign-out freezes)
     "backend/app/services/pgt_analysis.py": 97.0,
+    "backend/app/services/pgt_carrier_tests.py": 97.0,
+    # (100.0 measured locally: which conclusion of an analyst may follow which PGT embryo call)
+    "backend/app/services/pgt_conclusion_rules.py": 97.0,
     "backend/app/services/pgt_copy_number.py": 97.0,
     "backend/app/services/pgt_disease_haplotype.py": 97.0,
     "backend/app/services/pgt_embryo_calls.py": 97.0,
@@ -274,8 +281,12 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the phasing-QC thresholds and verdict of an
     # embryo call, the owner's decision of 2026-10-20)
     "backend/app/services/pgt_embryo_qc.py": 97.0,
+    # (100.0 measured locally: a recessive disorder's haplotypes, from the affected and the tested relatives)
+    "backend/app/services/pgt_recessive_haplotype.py": 97.0,
     # (100.0 measured locally: the marker check of the relatives a PGT disease haplotype is read from)
     "backend/app/services/pgt_relative_markers.py": 97.0,
+    # (100.0 measured locally: the members of a PGT family as the rules read them)
+    "backend/app/services/pgt_rule_members.py": 97.0,
     "backend/app/services/phased_marker_service.py": 95.0,
     # (100.0 measured locally)
     "backend/app/services/pregnancy_population.py": 97.0,
@@ -531,6 +542,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # (96.8 measured locally: the gene panels as stored and shown, whose list, detail and versions
     # the smoke and e2e jobs' real Postgres reads)
     "backend/app/services/panel_catalog.py": 93.0,
+    # (100.0 measured locally: the analyst's conclusion of a PGT embryo, whose saves the smoke job's
+    # real Postgres runs)
+    "backend/app/services/pgt_conclusion_pg.py": 97.0,
     # (100.0 measured locally: the reviewed variants an overwrite import changed, whose stored
     # calls the smoke job's real Postgres and ClickHouse read)
     "backend/app/services/reviewed_variant_changes.py": 97.0,

@@ -2,7 +2,7 @@
  * What the statuses recorded for an indication's members say, as the sentences that explain an
  * uninformative embryo name it (`embryoSegregation.ts`). It chooses among sentences, from the members
  * the PGT analysis serves or a signed record froze; which haplotypes carry the disease and every call
- * are the analysis's (backend/app/services/pgt_disease_haplotype.py, pgt_embryo_calls.py).
+ * are the analysis's (backend/app/services/pgt_rule_members.py, pgt_disease_haplotype.py, pgt_embryo_calls.py).
  */
 import type { PgtMemberOut } from './apiSchema.generated';
 import { isAffectedMember, isCarrierStatus } from './familyMembers';
@@ -12,7 +12,7 @@ import { normalizeSex, type HaplotypeOrigin } from './haplotypeBlocks';
 const PERSON_RECORD = {
   clinical_status: ['affected', 'unaffected'],
   carrier_status: ['carrier', 'not_carrier'],
-  carrier_type: ['obligate'],
+  carrier_type: ['obligate', 'proven'],
   sex: ['male', 'female'],
 } as const;
 

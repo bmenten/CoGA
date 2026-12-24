@@ -137,6 +137,7 @@ async def update_family_indications_for_admin(
         family_identifier=context.family_id,
         member_ids=[str(row["sample_id"]) for row in context.sample_rows],
         assembly_id=context.assembly_id,
+        assembly_name=context.assembly_name,
         update=update,
         actor=audit_actor(user),
         actor_id=getattr(user, "id", None),

@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import JsonValue
 
 from ..services.sample_tissue import Tissue
+from .causal_variants import CarrierTest, CausalVariant
 from .cnv_dosage import CnvDosageOut
 from .common import CopyChange
 from .couple_screen import CoupleScreenOut
@@ -584,6 +585,8 @@ class SnapshotIndicationMember(SnapshotModel):
     clinical_status: ClinicalStatus
     carrier_status: CarrierStatus
     carrier_type: Optional[CarrierType]
+    # The test the carrier status rests on: which causal variant of the indication, and its report.
+    carrier_test: Optional[CarrierTest]
     pgt_role: Optional[PgtRole]
 
 
@@ -596,6 +599,8 @@ class SnapshotIndication(SnapshotModel):
     inheritance_model: Optional[InheritanceModel]
     # The embryos' donor it states to be without the disorder.
     clear_donor: Optional[ClearDonor]
+    # None: not recorded.
+    causal_variants: List[CausalVariant]
     # The members the analysis read that the indication names.
     members: List[SnapshotIndicationMember]
 

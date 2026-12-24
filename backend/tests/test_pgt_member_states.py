@@ -18,6 +18,7 @@ from backend.app.services.haplotype_view_service import (
     get_family_haplotypes_batch_response,
     get_family_haplotypes_response,
 )
+from backend.app.services.pgt_conclusion_rules import conclusion_choices
 from backend.tests.test_pgt_analysis import MEMBERS, _context, _interleaved, _patch_reads, _session, _with_markers
 
 AT_RISK, WITHHELD = "affected_or_at_risk", "uninformative"
@@ -91,6 +92,8 @@ def test_the_tracks_blocks_and_the_served_analysis_name_the_same_version(
     genome = asyncio.run(get_family_haplotypes_batch_response(_session(), context=_context(), chromosomes=["7"]))
     assert served.blocks_version == region.blocks_version == genome.blocks_version == "v1"
     assert served.relatives_unread is unread
-    # The analysis itself is the one a sign-out freezes.
+    # The analysis itself is the one a sign-out freezes, and what may be concluded is read from it.
     analysis = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
-    assert served.model_dump(exclude={"blocks_version", "relatives_unread"}) == analysis.model_dump()
+    beside = {"blocks_version", "relatives_unread", "conclusion_choices"}
+    assert served.model_dump(exclude=beside) == analysis.model_dump()
+    assert served.conclusion_choices == conclusion_choices(analysis)

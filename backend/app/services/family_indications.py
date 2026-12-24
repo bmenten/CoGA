@@ -2,9 +2,10 @@
 
 Each indication has a label, a region of interest (the query as given and, when it resolves on
 the family's assembly, the locus: a gene's or a region's), its inheritance model, of an X-linked
-recessive disorder the embryos' donor stated to be without it (``takes_clear_donor``), and each
-member's statuses for its disorder with the member's role in its PGT analysis, the
-affected parent or an index (``family_indication_members``; a member without a row is unknown).
+recessive disorder the embryos' donor stated to be without it (``takes_clear_donor``), its causal
+variants (``causal_variants``; none: not recorded), and each member's statuses for its disorder with the
+test its carrier status rests on and the member's role in its PGT analysis, the affected parent or an
+index (``family_indication_members``; a member without a row is unknown).
 The embryo calls read the indication and its members' statuses (``pgt_analysis``), never the
 members' own (``family_members``); the monogenic NIPT coverage check reads the regions
 (``nipt_coverage_service``); the family page shows them and an administrator edits them
@@ -32,10 +33,16 @@ from ..schemas import (
     FamilyIndicationOut,
     FamilyRegionOfInterestOut,
 )
+from ..schemas.causal_variants import CarrierTest, CausalVariant
+from .causal_variants import variants_outside
 from .stored_values import dict_or_empty, text_or_none
 
 # The indications a family may have (the owner's decision of 2026-12-18).
 MAX_INDICATIONS = 5
+
+# The key of ``family_indication_members.carrier_evidence`` that holds the test a carrier status rests
+# on, beside what an import derived the status from.
+CARRIER_TEST_KEY = "test"
 
 
 def takes_members_own_statuses(count: int) -> bool:
@@ -65,6 +72,7 @@ class IndicationMember:
     carrier_type: str | None = None
     carrier_evidence: Mapping[str, Any] = field(default_factory=dict)
     pgt_role: str | None = None
+    carrier_test: CarrierTest | None = None
 
 
 @dataclass(frozen=True)
@@ -77,13 +85,15 @@ class Indication:
     roi: Mapping[str, Any] | None = None
     inheritance_model: str | None = None
     clear_donor: str | None = None
+    causal_variants: tuple[CausalVariant, ...] = ()
     members: tuple[IndicationMember, ...] = ()
 
 
 _READ_INDICATIONS = text(
     """
     SELECT id::text AS id, position, label, roi_query, roi_label, roi_source,
-           roi_assembly_id::text AS roi_assembly_id, roi_chr, roi_start, roi_end, inheritance_model, clear_donor
+           roi_assembly_id::text AS roi_assembly_id, roi_chr, roi_start, roi_end, inheritance_model, clear_donor,
+           causal_variants
     FROM family_indications
     WHERE family_id = CAST(:family_uuid AS uuid)
     ORDER BY position
@@ -128,28 +138,36 @@ async def read_family_indications(session: AsyncSession, family_uuid: str) -> li
         return []
     members: dict[str, list[FamilyIndicationMemberOut]] = {}
     for member in (await session.execute(_READ_MEMBERS, params)).mappings().all():
+        evidence = dict(dict_or_empty(member["carrier_evidence"]))
+        test = evidence.pop(CARRIER_TEST_KEY, None)
         members.setdefault(str(member["indication_id"]), []).append(
             FamilyIndicationMemberOut(
                 sample_id=str(member["sample_id"]),
                 clinical_status=member["clinical_status"],
                 carrier_status=member["carrier_status"],
                 carrier_type=member["carrier_type"],
-                carrier_evidence=dict_or_empty(member["carrier_evidence"]),
+                carrier_evidence=evidence,
+                carrier_test=CarrierTest.model_validate(test) if test else None,
                 pgt_role=member["pgt_role"],
             )
         )
-    return [
-        FamilyIndicationOut(
-            position=int(row["position"]),
-            label=str(row["label"]),
-            roi_query=text_or_none(row["roi_query"]),
-            roi=_region(row),
-            inheritance_model=row["inheritance_model"],
-            clear_donor=row["clear_donor"],
-            members=members.get(str(row["id"]), []),
-        )
-        for row in rows
-    ]
+    return [_indication(row, members.get(str(row["id"]), [])) for row in rows]
+
+
+def _indication(row: RowMapping, members: list[FamilyIndicationMemberOut]) -> FamilyIndicationOut:
+    roi = _region(row)
+    variants = [CausalVariant.model_validate(variant) for variant in row["causal_variants"]]
+    return FamilyIndicationOut(
+        position=int(row["position"]),
+        label=str(row["label"]),
+        roi_query=text_or_none(row["roi_query"]),
+        roi=roi,
+        inheritance_model=row["inheritance_model"],
+        clear_donor=row["clear_donor"],
+        causal_variants=variants,
+        causal_variants_outside=variants_outside(variants, roi.model_dump() if roi is not None else None),
+        members=members,
+    )
 
 
 def indication_label(roi_query: str | None, roi: Mapping[str, Any] | None) -> str:

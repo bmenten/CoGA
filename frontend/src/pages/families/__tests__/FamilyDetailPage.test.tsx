@@ -825,6 +825,7 @@ describe('FamilyDetailPage', () => {
       roi_not_covered: false,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [],
       recombinations: [],
       qc: null,
@@ -843,11 +844,14 @@ describe('FamilyDetailPage', () => {
           window: { chrom: '17', start: 42044295, end: 44125482 },
           inheritance_model: 'AD',
           clear_donor: null,
+          causal_variants: [],
           members: [],
           disease_haplotype_resolved: true,
-          disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+          disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant', read_from: [] }],
+          contradictions: [],
           gated_members: [],
           unused_relatives: [],
+          carrier_tests_of: [],
           phase_corrections: [],
           embryos: called,
           blocks_read: 0,
@@ -1032,7 +1036,7 @@ describe('FamilyDetailPage', () => {
   });
 
   it.each([
-    { resolved: true, said: /^⚠ GENE1: Not used for the disease haplotype: AUNT\. AUNT has 3 markers/, chips: 0 },
+    { resolved: true, said: /^⚠ GENE1: Haplotype block not used for the disease haplotype: AUNT\. AUNT has 3 markers/, chips: 0 },
     { resolved: false, said: /^⚠ GENE1: No disease haplotype is resolved at the ROI, .*: AUNT has 3 markers/, chips: 1 },
   ])('names a relative the calls do not rest on (resolved without her: $resolved)', async ({ resolved, said, chips }) => {
     localStorage.setItem('role', 'viewer');
@@ -1171,6 +1175,7 @@ describe('FamilyDetailPage', () => {
         'GENE1 AD',
         'Combined (indications only)',
         'Copy number',
+        'Conclusion (analyst)',
       ]);
       const [, e1Combined] = within(await embryoRow('E1')).getAllByRole('cell');
       expect(within(e1Combined).getByText('Carrier')).toHaveClass('segregation-badge--carrier');
@@ -1389,7 +1394,7 @@ describe('FamilyDetailPage', () => {
         ],
         {
           inheritance_model: 'XLR',
-          disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked' }],
+          disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked', read_from: [] }],
         },
       ),
     );
@@ -1542,7 +1547,7 @@ describe('FamilyDetailPage', () => {
       },
       {
         inheritance_model: 'AR',
-        disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'recessive-paternal' }],
+        disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'recessive-paternal', read_from: [] }],
       },
       /resolved at the ROI on the father's side only, and a recessive call needs both parents'/,
     ],
@@ -2408,12 +2413,14 @@ describe('FamilyDetailPage', () => {
           roi_query: 'BRCA2',
           inheritance_model: 'AR',
           clear_donor: null,
+          causal_variants: [],
           members: [
             {
               sample_id: 'S1',
               clinical_status: 'unknown',
               carrier_status: 'carrier',
               carrier_type: 'proven',
+              carrier_test: null,
               pgt_role: 'affected_parent',
             },
           ],

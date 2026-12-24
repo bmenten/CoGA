@@ -113,6 +113,127 @@
       "title": "AcmgCriterionSelection",
       "type": "object"
     },
+    "CarrierTest": {
+      "additionalProperties": false,
+      "description": "The test a member's carrier status for an indication rests on: which of the indication's causal\nvariants it looked for, by their number (1, 2), and its report's number. No variant where the\nindication names none.",
+      "properties": {
+        "variants": {
+          "items": {
+            "maximum": 2,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "title": "Variants",
+          "type": "array"
+        },
+        "report": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Report",
+          "type": "string"
+        }
+      },
+      "required": [
+        "report"
+      ],
+      "title": "CarrierTest",
+      "type": "object"
+    },
+    "CausalVariant": {
+      "additionalProperties": false,
+      "description": "One causal variant of an indication: its place and alleles as in a VCF, its name, or both.\n\n``chr``, ``pos``, ``ref`` and ``alt`` are given together and held in their minimal form\n(``minimal_allele_id``), so that two spellings of an allele are one variant. ``name`` is its\nHGVS name; a variant without a single position (a large deletion, a repeat expansion) has a\nname in words alone.",
+      "properties": {
+        "chr": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chr"
+        },
+        "pos": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pos"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "alt": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alt"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "carried_by": {
+          "anyOf": [
+            {
+              "enum": [
+                "father",
+                "mother",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Carried By"
+        }
+      },
+      "title": "CausalVariant",
+      "type": "object"
+    },
     "ClassifiedFor": {
       "description": "The condition a variant's classification is for, and how that condition is inherited.",
       "properties": {
@@ -2146,15 +2267,119 @@
           },
           "title": "Indications",
           "type": "array"
+        },
+        "conclusion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PgtEmbryoConclusionOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "sample",
         "sex",
         "call",
-        "indications"
+        "indications",
+        "conclusion"
       ],
       "title": "PgtCombinedCallOut",
+      "type": "object"
+    },
+    "PgtConcludedIndicationOut": {
+      "description": "What the analyst concluded of an embryo at one indication, beside what CoGA said of it then.",
+      "properties": {
+        "position": {
+          "title": "Position",
+          "type": "integer"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "enum": [
+                "affected_or_at_risk",
+                "carrier",
+                "unaffected_non_carrier",
+                "uninformative"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Call"
+        },
+        "one_side": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_affected_carrier_unknown",
+                "carrier_or_affected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "One Side"
+        },
+        "result": {
+          "enum": [
+            "affected_or_at_risk",
+            "carrier",
+            "unaffected_non_carrier",
+            "not_affected_carrier_unknown",
+            "carrier_or_affected",
+            "inconclusive",
+            "no_result"
+          ],
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "position",
+        "label",
+        "call",
+        "one_side",
+        "result"
+      ],
+      "title": "PgtConcludedIndicationOut",
+      "type": "object"
+    },
+    "PgtContradictionOut": {
+      "description": "Recessive: what is recorded of the members read on one side and the homologs they show there cannot all be\nright, so no disease haplotype is told on it and no embryo is called (``pgt_recessive_haplotype``).",
+      "properties": {
+        "side": {
+          "enum": [
+            "paternal",
+            "maternal"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/PgtReadMemberOut"
+          },
+          "title": "Members",
+          "type": "array"
+        }
+      },
+      "required": [
+        "side",
+        "members"
+      ],
+      "title": "PgtContradictionOut",
       "type": "object"
     },
     "PgtCopyNumberChangeOut": {
@@ -2234,14 +2459,80 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "read_from": {
+          "items": {
+            "$ref": "#/$defs/PgtReadMemberOut"
+          },
+          "title": "Read From",
+          "type": "array"
         }
       },
       "required": [
         "origin",
         "homolog",
-        "kind"
+        "kind",
+        "read_from"
       ],
       "title": "PgtDiseaseHaplotypeOut",
+      "type": "object"
+    },
+    "PgtEmbryoConclusionOut": {
+      "description": "The analyst's conclusion of one embryo (``services/pgt_conclusion_pg.py``): its genetic result at each\nindication and what they saw of its chromosomes. It stands beside CoGA's calls and changes none; whether\nto transfer the embryo stays the clinical report's decision.",
+      "properties": {
+        "results": {
+          "items": {
+            "$ref": "#/$defs/PgtConcludedIndicationOut"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "chromosomes": {
+          "enum": [
+            "no_abnormality_seen",
+            "abnormal",
+            "not_assessable",
+            "mosaic_low",
+            "mosaic_high",
+            "not_requested"
+          ],
+          "title": "Chromosomes",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        },
+        "current": {
+          "title": "Current",
+          "type": "boolean"
+        },
+        "updated_by": {
+          "title": "Updated By",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "results",
+        "chromosomes",
+        "note",
+        "current",
+        "updated_by",
+        "updated_at"
+      ],
+      "title": "PgtEmbryoConclusionOut",
       "type": "object"
     },
     "PgtEmbryoCopyNumberOut": {
@@ -2341,6 +2632,22 @@
             }
           ],
           "default": null
+        },
+        "one_side": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_affected_carrier_unknown",
+                "carrier_or_affected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "One Side"
         },
         "inherited": {
           "items": {
@@ -2757,6 +3064,13 @@
           "default": null,
           "title": "Clear Donor"
         },
+        "causal_variants": {
+          "items": {
+            "$ref": "#/$defs/CausalVariant"
+          },
+          "title": "Causal Variants",
+          "type": "array"
+        },
         "members": {
           "items": {
             "$ref": "#/$defs/PgtMemberOut"
@@ -2776,6 +3090,13 @@
           "title": "Disease Haplotypes",
           "type": "array"
         },
+        "contradictions": {
+          "items": {
+            "$ref": "#/$defs/PgtContradictionOut"
+          },
+          "title": "Contradictions",
+          "type": "array"
+        },
         "gated_members": {
           "items": {
             "$ref": "#/$defs/PgtGatedMemberOut"
@@ -2788,6 +3109,13 @@
             "$ref": "#/$defs/PgtUnusedRelativeOut"
           },
           "title": "Unused Relatives",
+          "type": "array"
+        },
+        "carrier_tests_of": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Carrier Tests Of",
           "type": "array"
         },
         "phase_corrections": {
@@ -3010,6 +3338,17 @@
           "default": null,
           "title": "Carrier Type"
         },
+        "carrier_test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CarrierTest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "risk_state": {
           "anyOf": [
             {
@@ -3199,6 +3538,45 @@
         "min_discordance_markers"
       ],
       "title": "PgtQcThresholdsOut",
+      "type": "object"
+    },
+    "PgtReadMemberOut": {
+      "description": "A member read for the disease haplotype on one side: its status for the indication's disorder, over\nevery sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the\nstatus counts alone, as that of a grandparent who is not a carrier beside one who is or, under a dominant\nmodel, that of an affected one beside one who is not a carrier: one who was not sequenced, or whose\nblock is not used (``PgtIndicationOut.unused_relatives``).",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "affected",
+                "carrier",
+                "not_carrier"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status"
+        },
+        "homologs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Homologs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sample",
+        "status",
+        "homologs"
+      ],
+      "title": "PgtReadMemberOut",
       "type": "object"
     },
     "PgtRegionOfInterestOut": {
@@ -5592,6 +5970,13 @@
           ],
           "title": "Clear Donor"
         },
+        "causal_variants": {
+          "items": {
+            "$ref": "#/$defs/CausalVariant"
+          },
+          "title": "Causal Variants",
+          "type": "array"
+        },
         "members": {
           "items": {
             "$ref": "#/$defs/SnapshotIndicationMember"
@@ -5606,6 +5991,7 @@
         "roi",
         "inheritance_model",
         "clear_donor",
+        "causal_variants",
         "members"
       ],
       "title": "SnapshotIndication",
@@ -5654,6 +6040,16 @@
           ],
           "title": "Carrier Type"
         },
+        "carrier_test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CarrierTest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "pgt_role": {
           "anyOf": [
             {
@@ -5675,6 +6071,7 @@
         "clinical_status",
         "carrier_status",
         "carrier_type",
+        "carrier_test",
         "pgt_role"
       ],
       "title": "SnapshotIndicationMember",
@@ -14341,7 +14738,7 @@
     },
     "SnapshotUnreviewedFinding": {
       "additionalProperties": false,
-      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record. A possible uniparental disomy's key is its region\n(``chromosome:start-end``), and its sample the child.",
+      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record. A possible uniparental disomy's key is its region\n(``chromosome:start-end``), and its sample the child. A PGT embryo's key is its sample, its ``status``\nCoGA's combined call, and ``conclusion`` what the analyst concluded of it, when they did.",
       "properties": {
         "kind": {
           "enum": [
@@ -14351,7 +14748,8 @@
             "paraphase",
             "nipt_candidate",
             "cnipt_target",
-            "uniparental_disomy"
+            "uniparental_disomy",
+            "pgt_embryo"
           ],
           "title": "Kind",
           "type": "string"
@@ -14389,7 +14787,9 @@
               "to_review",
               "awaiting_validation",
               "validation_not_confirmed",
-              "to_confirm"
+              "to_confirm",
+              "no_conclusion",
+              "concluded_without_call"
             ],
             "type": "string"
           },
@@ -14420,6 +14820,16 @@
           },
           "title": "Known Pathogenic",
           "type": "array"
+        },
+        "conclusion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PgtEmbryoConclusionOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -14429,7 +14839,8 @@
         "reasons",
         "status",
         "samples",
-        "known_pathogenic"
+        "known_pathogenic",
+        "conclusion"
       ],
       "title": "SnapshotUnreviewedFinding",
       "type": "object"

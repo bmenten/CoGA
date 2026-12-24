@@ -1,4 +1,4 @@
-import type { ImportDeliveryChange, PregnancyFacts } from '../../lib/apiSchema.generated';
+import type { CausalVariant, ImportDeliveryChange, PregnancyFacts } from '../../lib/apiSchema.generated';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import { saveBlob } from '../../lib/saveBlob';
 import { ANALYSIS_TYPES } from './analysisTypes';
@@ -28,15 +28,16 @@ interface PackageMember {
 
 // One indication: what the family is analysed for (backend coga_package.PackageIndication). The
 // form adds and removes one, and edits its region, model, donor, affected parents and indexes; its
-// label and its members' statuses are kept.
+// label, its causal variants and its members' statuses and carrier tests are kept.
 interface PackageIndication {
   label?: string | null;
   roi?: string | null;
   inheritance_model?: string | null;
   clear_donor?: string | null;
+  causal_variants?: CausalVariant[];
   affected_parents?: string[];
   indexes?: string[];
-  members?: Record<string, Record<string, string>>;
+  members?: Record<string, object>;
 }
 
 export interface PackageDocument {
@@ -181,12 +182,16 @@ export const packagePregnancyFacts = ({ gestational_age, circumstances }: Pregna
       };
 
 /** An indication of the form as the package holds it: the fields it leaves unset left out, its lists
- * sorted. */
+ * of members sorted (its causal variants are numbered by their order). */
 const packageIndication = (edited: IndicationForm): PackageIndication =>
   Object.fromEntries(
-    Object.entries({ ...edited, key: null, roi: edited.roi.trim() })
-      .filter(([, value]) => !isUnset(value))
-      .map(([name, value]) => [name, Array.isArray(value) ? sorted(value) : value])
+    Object.entries({
+      ...edited,
+      key: null,
+      roi: edited.roi.trim(),
+      affected_parents: sorted(edited.affected_parents),
+      indexes: sorted(edited.indexes),
+    }).filter(([, value]) => !isUnset(value))
   );
 
 /** An indication that no longer names a sample, in its lists or with a status. */
