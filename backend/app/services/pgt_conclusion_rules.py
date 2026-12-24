@@ -2,8 +2,8 @@
 
 A conclusion stands beside CoGA's calls and never changes them (``pgt_conclusion_pg`` keeps it). It may be the
 same as a call or more cautious; "at risk" is never cleared by hand. Where CoGA made no call the analyst may
-conclude one and says why, but never one that contradicts what one parent's side tells of the embryo
-(``PgtEmbryoOut.one_side``). ``MAY_CONCLUDE`` holds every pair, and a result that speaks of a carrier is left out
+conclude one and says why, but never one that contradicts what CoGA tells of the embryo all the same
+(``_told_without_call``). ``MAY_CONCLUDE`` holds every pair, and a result that speaks of a carrier is left out
 for an embryo that cannot be one (``can_be_carrier``). The page reads the choices from here
 (``conclusion_choices``), and a save is checked against the same ones.
 
@@ -43,6 +43,7 @@ from ..schemas.signed_record_base import Unavailable
 from .hash_chain import canonical_hash
 from .pgt_disease_haplotype import normalize_inheritance
 from .pgt_embryo_calls import needs_both_haplotypes
+from .pgt_haplotype_blocks import normalize_sex
 
 _NO_DIAGNOSIS: tuple[PgtConcludedResult, ...] = ("inconclusive", "no_result")
 # The results that speak of a carrier: one copy of the disease haplotype, without the disorder.
@@ -50,8 +51,8 @@ _OF_A_CARRIER: frozenset[PgtConcludedResult] = frozenset(
     {"carrier", "not_affected_carrier_unknown", "carrier_or_affected"}
 )
 
-# What may be concluded of an embryo, by what CoGA says of it at the indication: its call, or, uninformative,
-# what one parent's side tells. An embryo it did not call reads as uninformative.
+# What may be concluded of an embryo, by what CoGA says of it at the indication: its call, or, without one,
+# what it tells all the same. An embryo it did not call reads as uninformative.
 MAY_CONCLUDE: Mapping[PgtRiskState | PgtOneSideTold, Sequence[PgtConcludedResult]] = {
     "affected_or_at_risk": ("affected_or_at_risk", *_NO_DIAGNOSIS),
     "carrier": (
@@ -91,17 +92,33 @@ def can_be_carrier(inheritance_model: InheritanceModel | None, sex: str | None) 
     return mode == "unknown" or needs_both_haplotypes(mode, sex)
 
 
+def _told_without_call(indication: PgtIndicationOut, embryo: PgtEmbryoOut) -> PgtOneSideTold | None:
+    """What CoGA tells of an embryo it did not call: what one parent's side tells (``PgtEmbryoOut.one_side``), and
+    with a disease haplotype seen in it, the other side open, that it is a carrier or affected. Nothing where
+    members of the family contradict each other or no marker was counted, and no haplotype on a side whose markers
+    do not bear out the embryo's block: it may then be another."""
+    if called(embryo.call) or embryo.one_side is not None:
+        return embryo.one_side
+    if indication.contradictions or embryo.qc is None:
+        return None
+    doubted = {*embryo.mixed_homologs, *embryo.markers_off_block, *embryo.sides_without_markers}
+    if indication.inheritance_model == "XLR" and normalize_sex(embryo.sex) == "unknown":
+        doubted.add("paternal")  # It may be a son, who has no X of his father's.
+    disease = {(one.origin, one.homolog) for one in indication.disease_haplotypes if one.origin not in doubted}
+    return "carrier_or_affected" if any((one.origin, one.homolog) in disease for one in embryo.inherited) else None
+
+
 def result_choices(
-    call: PgtRiskState | None, one_side: PgtOneSideTold | None, *, carrier: bool
+    call: PgtRiskState | None, told: PgtOneSideTold | None, *, carrier: bool
 ) -> list[PgtResultChoiceOut]:
-    """What may be concluded of an embryo with this call at an indication, ``carrier`` where it can be one; a note
-    says why the result differs."""
+    """What may be concluded of an embryo with this call at an indication, or, without one, ``told`` this
+    (``_told_without_call``); ``carrier`` where it can be one. A note says why the result differs."""
     return [
         PgtResultChoiceOut(
             result=result,
             needs_note=result != call if called(call) else concluded_without_call(call, result),
         )
-        for result in MAY_CONCLUDE[one_side or call or "uninformative"]
+        for result in MAY_CONCLUDE[told or call or "uninformative"]
         if carrier or result not in _OF_A_CARRIER
     ]
 
@@ -137,6 +154,9 @@ _INDICATION_PARTS: dict[str, Any] = {
     "clear_donor": True,
     "disease_haplotypes": {"__all__": {"origin", "homolog", "kind"}},
 }
+# The number of a parent's haplotype follows the order a phased file writes the two in, and may be the other one
+# once the family is phased again with new embryos. Beside a call it tells nothing.
+_HOMOLOG_NUMBERS: dict[str, Any] = {"disease_haplotypes": {"__all__": {"homolog"}}}
 _EMBRYO_PARTS: dict[str, Any] = {
     "sex": True,
     "call": True,
@@ -162,8 +182,8 @@ def _embryo_at(indication: PgtIndicationOut, sample: str) -> PgtEmbryoOut:
 
 def _homologs_read(embryo: PgtEmbryoOut) -> list[list[str]] | None:
     """The parental homologs an embryo that was not called carries at the ROI: what the analyst reads in place of a
-    call. None for a called one: its call and the disease haplotypes tell those that matter, and the names of the
-    others may change when the family is phased again with new embryos."""
+    call, beside the disease haplotypes' own. None for a called one, whose call says what matters of them
+    (``_HOMOLOG_NUMBERS``)."""
     if called(embryo.call):
         return None
     return [list(homolog) for homolog in sorted({(one.origin, one.homolog) for one in embryo.inherited})]
@@ -172,7 +192,9 @@ def _homologs_read(embryo: PgtEmbryoOut) -> list[list[str]] | None:
 def _indication_reading(indication: PgtIndicationOut, sample: str) -> dict[str, Any]:
     embryo = _embryo_at(indication, sample)
     return {
-        **indication.model_dump(mode="json", include=_INDICATION_PARTS),
+        **indication.model_dump(
+            mode="json", include=_INDICATION_PARTS, exclude=_HOMOLOG_NUMBERS if called(embryo.call) else None
+        ),
         "contradicting_sides": [contradiction.side for contradiction in indication.contradictions],
         "disease_haplotype_withheld": bool(indication.gated_members),
         "phase_corrected": sorted({correction.side for correction in indication.phase_corrections}),
@@ -211,7 +233,9 @@ def conclusion_choices(analysis: PgtAnalysisOut) -> list[PgtConclusionChoicesOut
                 PgtIndicationChoicesOut(
                     position=indication.position,
                     results=result_choices(
-                        at.call, at.one_side, carrier=can_be_carrier(indication.inheritance_model, at.sex)
+                        at.call,
+                        _told_without_call(indication, at),
+                        carrier=can_be_carrier(indication.inheritance_model, at.sex),
                     ),
                 )
                 for indication in analysis.indications

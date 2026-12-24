@@ -1,4 +1,4 @@
-"""The indications of a PGT sign-out (REQ-PGT-014): what the embryo calls were made for.
+"""The indications of a PGT sign-out (REQ-PGT-014): what the embryo calls were made for, and what was concluded.
 
 A sign-out whose record holds the PGT embryo calls (``pgt_analysis``) freezes them at each of the
 family's indications. One rule guards what they were read from, the others what they were made
@@ -20,10 +20,16 @@ for (the owner's decisions of 2026-12-17, 2026-12-23 and 2026-12-24):
   calls rest on affected relatives alone.
 - **The signer confirms the indications** as exactly those of the request, each with its region,
   model, stated donor, causal variants and members' statuses and tests as the calls read them: CoGA
-  cannot know whether one is missing. A causal variant that is not recorded is said, never refused.
-  The confirmation carries the fingerprint of the indications its dialog listed
-  (``concerns_fingerprint``); a sign-out whose indications are no longer those is refused with
-  them as they are now.
+  cannot know whether one is missing. A causal variant that is not recorded, or lies outside the region,
+  is said, never refused.
+- **The signer sees what the analyst concluded of each embryo** (REQ-PGT-017): the same dialog lists the
+  conclusions the record will hold, as one may have been replaced since the signer's page read it. CoGA's
+  own calls are not listed: a conclusion CoGA reads otherwise since, and an embryo without one, are
+  findings whose review is not finished (``unfinished_reviews``).
+
+The confirmation carries the fingerprint of the indications and the conclusions its dialog listed
+(``concerns_fingerprint``); a sign-out in which one of them is no longer the same is refused with them as
+they are now.
 
 A record without the PGT embryo calls passes all of them.
 """
@@ -139,6 +145,7 @@ def _confirmed_item(indication: PgtIndicationOut) -> dict[str, Any]:
             "inheritance_model",
             "clear_donor",
             "causal_variants",
+            "causal_variants_outside",
             "members",
             "carrier_tests_of",
         },
@@ -150,12 +157,12 @@ def _incomplete(message: str) -> HTTPException:
     return HTTPException(status_code=409, detail={"gate": INDICATIONS_INCOMPLETE_GATE, "message": message})
 
 
-def complete_pgt_indications(pgt_analysis: PgtAnalysisOut | Unavailable | None) -> list[PgtIndicationOut]:
-    """The indications the PGT embryo calls were made for; none for a record without those calls.
-    Refuses (409) incomplete ones, and calls that rest on a carrier test that is not recorded, which no
-    acknowledgement lets through."""
+def complete_pgt_analysis(pgt_analysis: PgtAnalysisOut | Unavailable | None) -> PgtAnalysisOut | None:
+    """The PGT analysis the record freezes; None for a record without the PGT embryo calls.
+    Refuses (409) incomplete indications, and calls that rest on a carrier test that is not recorded, which
+    no acknowledgement lets through."""
     if pgt_analysis is None:
-        return []
+        return None
     if isinstance(pgt_analysis, Unavailable):
         raise _incomplete(_ANALYSIS_UNAVAILABLE)
     indications = pgt_analysis.indications
@@ -171,19 +178,27 @@ def complete_pgt_indications(pgt_analysis: PgtAnalysisOut | Unavailable | None) 
     untested = [(indication, samples) for indication in indications if (samples := _tests_not_recorded(indication))]
     if untested:
         raise _incomplete(_tests_message(untested))
-    return indications
+    return pgt_analysis
 
 
 def confirm_pgt_indications(
     pgt_analysis: PgtAnalysisOut | Unavailable | None, confirmation: str | None
 ) -> str | None:
-    """The fingerprint of the indications the signer confirmed, or None for a record without the
-    PGT embryo calls. Refuses (409) incomplete indications, and indications the signer has not
-    confirmed as they are now (``confirmation``, the fingerprint of the refusal that listed them)."""
-    indications = complete_pgt_indications(pgt_analysis)
-    if not indications:
+    """The fingerprint of the indications the signer confirmed and of the conclusions listed with them, or
+    None for a record without the PGT embryo calls. Refuses (409) incomplete indications, and indications
+    or conclusions the signer has not seen as they are now (``confirmation``, the fingerprint of the
+    refusal that listed them)."""
+    analysis = complete_pgt_analysis(pgt_analysis)
+    if analysis is None:
         return None
-    concerns = {"indications": [_confirmed_item(indication) for indication in indications]}
+    concerns = {
+        "indications": [_confirmed_item(indication) for indication in analysis.indications],
+        "conclusions": [
+            embryo.model_dump(mode="json", include={"sample", "conclusion"})
+            for embryo in analysis.combined
+            if embryo.conclusion is not None
+        ],
+    }
     detail = {"message": _CONFIRM, **concerns}
     if confirmation is None:
         raise gate_refusal(INDICATIONS_CONFIRMATION_GATE, detail, concerns)

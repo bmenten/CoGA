@@ -20,7 +20,7 @@ from .signout_gates import (
 )
 
 
-def _on_the_trail(finding: Mapping[str, Any]) -> dict[str, Any]:
+def on_the_trail(finding: Mapping[str, Any]) -> dict[str, Any]:
     """An unfinished finding as the trail names it. A possible uniparental disomy is a sensitive
     finding: the trail says that one was acknowledged, and the record alone which."""
     if finding["kind"] != "uniparental_disomy":
@@ -114,7 +114,7 @@ def sign_out_event(
         "acknowledged_package_source_change": snapshot["acknowledged_package_source_change"],
         "package_source_change_acknowledgement_reason": snapshot["package_source_change_acknowledgement_reason"],
         # The findings whose review is not finished, as the gate listed them, and its override.
-        "unreviewed_findings": [_on_the_trail(finding) for finding in snapshot["unreviewed_findings"]],
+        "unreviewed_findings": [on_the_trail(finding) for finding in snapshot["unreviewed_findings"]],
         "acknowledged_unreviewed_findings": snapshot["acknowledged_unreviewed_findings"],
         "unreviewed_findings_acknowledgement_reason": snapshot["unreviewed_findings_acknowledgement_reason"],
         # The fingerprint of the concerns each acknowledgement covered, which its dialog
@@ -125,8 +125,8 @@ def sign_out_event(
         "import_incomplete_concerns_fingerprint": outcomes[IMPORT_GATE].fingerprint,
         "package_source_change_concerns_fingerprint": outcomes[PACKAGE_SOURCE_GATE].fingerprint,
         "unreviewed_findings_concerns_fingerprint": outcomes[UNREVIEWED_GATE].fingerprint,
-        # The fingerprint of the PGT indications the signer confirmed as the request's, as
-        # the confirmation listed them (None: the record holds no PGT embryo calls).
+        # The fingerprint of the PGT indications the signer confirmed as the request's, and of the
+        # conclusions, as the confirmation listed them (None: the record holds no PGT embryo calls).
         "indications_confirmation_fingerprint": indications_confirmation,
         # What the signed record could not capture (a failed lookup), so the trail
         # says the record is incomplete rather than leaving it to be noticed.

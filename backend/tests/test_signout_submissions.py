@@ -205,6 +205,21 @@ def test_a_submission_holds_its_concerns_and_tells_the_reviewer(monkeypatch: pyt
     assert (notice.returned, notice.email, notice.name, notice.actor) == (False, REVIEWER["email"], "Super Visor", "analyst")
 
 
+def test_a_submission_keeps_a_possible_uniparental_disomy_off_the_trail(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sensitive finding: the reviewer's queue holds it whole, the trail its kind alone (TF-14)."""
+    repeat = unreviewed_finding(conclusion=None)
+    upd = unreviewed_finding(
+        kind="uniparental_disomy", key="15:1-101991189", gene=None, reasons=["to_confirm"], conclusion=None
+    )
+    world = _World(monkeypatch, _body(unreviewed_findings=[repeat, upd]))
+    world.submit(_user())
+    [concern] = world.written["concerns"]
+    assert json_of(concern.findings) == [repeat, upd]
+    [audited] = world.audited["after"]["concerns"]
+    assert audited["findings"] == [repeat, {"kind": "uniparental_disomy", "reasons": ["to_confirm"]}]
+    assert "101991189" not in str(world.audited)
+
+
 def test_a_submission_of_a_family_without_analyses_names_none(monkeypatch: pytest.MonkeyPatch) -> None:
     world = _World(monkeypatch, _body())
     world.submit(_user())

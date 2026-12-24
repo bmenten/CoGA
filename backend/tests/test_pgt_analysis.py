@@ -172,12 +172,25 @@ async def _copy_number(_session, _context, embryos) -> PgtCopyNumberOut:
 
 
 def _session(
-    roi: dict[str, Any] | None = ROI, model: str | None = "AD", members: list[dict[str, Any]] = MEMBERS
+    roi: dict[str, Any] | None = ROI,
+    model: str | None = "AD",
+    members: list[dict[str, Any]] = MEMBERS,
+    causal_variants: list[dict[str, Any]] | None = None,
 ) -> AnsweringSession:
-    """The family's indication: its ``roi``, its ``model`` and its ``members``' statuses."""
-    return AnsweringSession(
-        {**indication_answers(roi, model=model, members=members), "FROM sample_interval_track_sources": SOURCES}
-    )
+    """The family's indication: its ``roi``, its ``model``, its ``members``' statuses and its ``causal_variants``."""
+    indication = indication_answers(roi, model=model, members=members, causal_variants=causal_variants or [])
+    return AnsweringSession({**indication, "FROM sample_interval_track_sources": SOURCES})
+
+
+def test_a_causal_variant_outside_the_region_the_embryos_are_called_at_is_marked(monkeypatch) -> None:
+    # The calls are read at the region: a crossover between it and the variant is not warned of beyond its flank.
+    _patch_reads(monkeypatch)
+    inside, outside = ({"chr": "7", "pos": pos, "ref": "G", "alt": "A"} for pos in (30_550_000, 36_550_000))
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(causal_variants=[inside, outside]), _context()))
+    at = _only(out)
+    assert [variant.pos for variant in at.causal_variants] == [30_550_000, 36_550_000]
+    assert at.causal_variants_outside == [2]
+    assert [embryo.call for embryo in at.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
 
 
 def test_the_embryos_large_gains_and_losses_stand_beside_their_calls(monkeypatch) -> None:

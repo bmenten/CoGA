@@ -219,9 +219,9 @@ describe('FamilyIndicationCard with several indications', () => {
   it('shows the causal variants on the indication’s line, and warns of one outside the region', () => {
     const named = { chr: '7', pos: 9_000, ref: 'G', alt: 'A', name: 'c.10G>A', carried_by: 'both' as const };
     const { unmount } = renderCard([{ ...indication(1, 'GENE1', '7'), causal_variants: [named], causal_variants_outside: [1] }]);
-    expect(screen.getByText(/^Causal variant: c\.10G>A, 7:9,000 G>A, carried by both parents/)).toHaveTextContent(
-      '⚠ Causal variant 1 outside the region of interest: check the variant and the region.',
-    );
+    expect(
+      screen.getByText('Causal variant: c.10G>A, 7:9,000 G>A (⚠ outside the region of interest), carried by both parents'),
+    ).toBeInTheDocument();
     unmount();
 
     // A family without embryos is not told that none is recorded.

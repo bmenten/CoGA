@@ -578,6 +578,7 @@ _PGT = {
             "causal_variants": [
                 {"chr": "7", "pos": 117559590, "ref": "ATCT", "alt": "A", "name": "c.1521_1523del", "carried_by": "both"}
             ],
+            "causal_variants_outside": [],
             "carrier_tests_of": ["GRANDFATHER1"],
             "members": [
                 {

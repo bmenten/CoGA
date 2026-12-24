@@ -130,7 +130,7 @@ class FamilyIndicationOut(BaseModel):
     inheritance_model: Optional[InheritanceModel] = None
     clear_donor: Optional[ClearDonor] = None
     causal_variants: List[CausalVariant] = Field(default_factory=list)
-    # The numbers of those that lie outside ``roi``, which the family page warns of.
+    # The numbers of those that lie outside ``roi``, which the pages that show the indication warn of.
     causal_variants_outside: List[int] = Field(default_factory=list)
     members: List[FamilyIndicationMemberOut] = Field(default_factory=list)
 

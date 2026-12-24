@@ -8,7 +8,7 @@ affected relatives tell them whatever the tests say; each of two relatives' does
 and so does one's that only takes away the doubt another's brings.
 
 It adds no rule on relatives: it reads the members again by the rules the calls were made with
-(``pgt_disease_haplotype.infer_from_checked``), without the tests of some. Pure: no I/O.
+(``pgt_disease_haplotype``), without the tests of some. Pure: no I/O.
 """
 
 from __future__ import annotations
@@ -21,8 +21,9 @@ from .pgt_haplotype_blocks import Member
 from .pgt_rule_members import person, recorded_status
 
 # Every set of the tested people is tried, twice as many for each person more: a family with more of them
-# than this (thousands of readings of the rules, a second) is asked for all.
-MOST_TESTED = 12
+# than this is asked for all. So the rules are read at most 257 times: a fraction of a second, or up to a few
+# seconds where a relative's block is left out and who the calls rest on is worked out at each reading.
+MOST_TESTED = 8
 
 
 def _was_tested(member: Member) -> bool:

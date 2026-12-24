@@ -42,9 +42,10 @@ _LOCI = {"GENEA": ("7", 100, 200), "GENEB": ("chr9", 500, 900)}
 class _Family:
     """What the stubs read of family F1: the analysis it holds beside the package's, and its
     indication 1, GENEA at chr7:100-200, dominant, the father its affected parent and the proband
-    its index, both affected."""
+    its index, both affected. ``own``: the members' own statuses it knows."""
 
     others: tuple[str, ...] = ("pgt:cycle1",)
+    own: dict[str, dict[str, Any]] = field(default_factory=dict)
     indications: list[FamilyIndicationOut] = field(
         default_factory=lambda: [
             FamilyIndicationOut(
@@ -86,6 +87,10 @@ def family(monkeypatch: pytest.MonkeyPatch) -> _Family:
         chrom, start, end = _LOCI[query]
         return {"query": query, "label": query, "chr": chrom, "start": start, "end": end}
 
+    async def own(_session: Any, *, family_id: str, bundle: Any) -> dict[str, dict[str, Any]]:
+        return state.own
+
+    monkeypatch.setattr(family_package_roi, "_member_statuses", own)
     monkeypatch.setattr(family_package_roi, "other_analyses_of", others)
     monkeypatch.setattr(family_package_roi, "_fetch_existing_family", existing)
     monkeypatch.setattr(family_package_roi, "read_family_indications", held)
@@ -300,3 +305,18 @@ def test_the_delivery_check_names_an_indication_of_the_family_s_the_import_remov
             "removes it. Set it again on the family page if the family is still analysed for it.",
         )
     ]
+
+
+@pytest.mark.parametrize("carrier_status", ["carrier", "not_carrier"])
+def test_a_package_is_compared_with_what_its_own_import_stored(family: _Family, carrier_status: str) -> None:
+    # The family knows its index as tested, which the package leaves out: the import recorded no affected index, so
+    # the next delivery of the same package states nothing else.
+    family.own = {"PROBAND": {"clinical_status": "unknown", "carrier_status": carrier_status}}
+    family.indications[0].members[1] = FamilyIndicationMemberOut(
+        sample_id="PROBAND", clinical_status="unknown", carrier_status=carrier_status, pgt_role="index"
+    )
+    assert _conflict(_SAME) is None
+    # An index of whom the family knows nothing is still stated as affected.
+    family.own = {}
+    refused = _conflict(_SAME)
+    assert refused is not None and "PROBAND affected, the family's unknown" in refused

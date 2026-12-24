@@ -131,7 +131,7 @@ describe('embryoClassificationsAt', () => {
     const reason = (inheritance_model: 'AD' | 'AR') =>
       classify(analysis([embryo({ call: 'uninformative' })], { ...unresolved, inheritance_model })).get('E1')?.noCallReason;
     expect(reason('AR')).toBe(
-      "No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made. The father's disease haplotype is not told. Sequence one of his parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too. The mother's disease haplotype is not told. Sequence one of her parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too.",
+      "No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made. The father's disease haplotype is not told. Sequence one of his parents, and record the carrier test of both, a carrier as proven or obligate; that one's alone is enough where it is not a carrier. A brother or sister who is not a carrier may tell it too. The mother's disease haplotype is not told. Sequence one of her parents, and record the carrier test of both, a carrier as proven or obligate; that one's alone is enough where it is not a carrier. A brother or sister who is not a carrier may tell it too.",
     );
     // Of a dominant disorder two carriers are both ill, or may be: a child of theirs may have it from either.
     expect(reason('AD')).toMatch(/so no call can be made\. Both of the embryos' parents are recorded as affected or as a carrier/);

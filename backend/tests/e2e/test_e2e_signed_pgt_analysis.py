@@ -478,11 +478,20 @@ def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_rec
     # The calls rest on the affected father and index alone, so no carrier test is asked for.
     assert at["carrier_tests_of"] == []
     confirmed = (
-        "position", "label", "region_of_interest", "inheritance_model", "clear_donor", "causal_variants", "carrier_tests_of"
+        "position", "label", "region_of_interest", "inheritance_model", "clear_donor", "causal_variants",
+        "causal_variants_outside", "carrier_tests_of",
     )
     # The members with their statuses, not the state the analysis read of them.
     members = [{key: value for key, value in member.items() if key != "risk_state"} for member in at["members"]]
     assert listed == {**{key: at[key] for key in confirmed}, "members": members}
+    # What the analyst concluded, as the record will hold it; the embryo without a conclusion is not among them.
+    concluded = [
+        {"sample": embryo["sample"], "conclusion": embryo["conclusion"]}
+        for embryo in _ok(pgt, "analysis")["combined"]
+        if embryo["conclusion"]
+    ]
+    assert [one["sample"] for one in concluded] == [pgt["names"]["E_RISK"]]
+    assert refusal["conclusions"] == concluded
     assert len(refusal["concerns_fingerprint"]) == 64 and refusal["concerns_changed"] is False
     signed = _ok(pgt, "detail")["snapshot"]
     # The indications are confirmed; what the analysis concludes is not asked of a PGT (REQ-TRACE-031).

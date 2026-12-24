@@ -693,6 +693,22 @@ NO_SON = {name: held for name, held in X.items() if name != "SON"}
 BY_AN_EGG_DONOR = {name: held for name, held in NO_SON.items() if name != "MOTHER"}
 
 
+@pytest.mark.parametrize(
+    ("unread", "hers"), [([], [("SISTER", "affected", ["1"])]), (["SISTER"], [])], ids=["sequenced", "not sequenced"]
+)
+def test_the_disease_haplotypes_name_no_affected_sister_who_was_not_sequenced(monkeypatch, unread, hers) -> None:
+    # The mother's affected sister has M1 too; of her status alone nothing tells which X has the disease.
+    indication = _indication(
+        monkeypatch, {"DAUGHTER": ("F0", "M1"), "GRANDMOTHER": ("M1", "N1"), "SISTER": ("M1", "N2")},
+        {"DAUGHTER": COUPLE, "MOTHER": (None, "GRANDMOTHER"), "SISTER": (None, "GRANDMOTHER")},
+        couple=NO_SON, affected=["DAUGHTER", "SISTER"], unaffected=["FATHER"], unread=unread,
+    )
+    assert {
+        one.origin: [(member.sample, member.status, member.homologs) for member in one.read_from]
+        for one in indication.disease_haplotypes
+    } == {"paternal": [("DAUGHTER", "affected", ["0"])], "maternal": [("DAUGHTER", "affected", ["1"]), *hers]}
+
+
 @pytest.mark.parametrize("couple", [NO_SON, BY_AN_EGG_DONOR], ids=["the mother", "an egg donor"])
 @pytest.mark.parametrize(
     ("relatives", "options", "expected"),

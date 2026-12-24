@@ -26,10 +26,11 @@ the mitochondrial DNA.
   phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
   *Update* skips them.
 - Affected and carrier status on the members that define the disease haplotype, and on both parents.
-  For a recessive disorder without an affected relative: the carrier test of each partner and of a parent of each
-  (below). For a dominant disorder where one of the embryos' parents is the only affected member sequenced: that
-  parent's healthy parent, tested as not a carrier (below). Under a recessive model a parent not recorded as affected
-  is read as unaffected; under X-linked recessive a missing status can leave embryos *Uninformative*.
+  For a recessive disorder without an affected relative: the carrier test of each partner and of both parents of each,
+  or of the sequenced one alone where not a carrier (below). For a dominant disorder where one of the embryos' parents
+  is the only affected member sequenced: that parent's healthy parent, tested as not a carrier (below). Under a
+  recessive model a parent not recorded as affected is read as unaffected; under X-linked recessive a missing status
+  can leave embryos *Uninformative*.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
   and no risk lane.
@@ -117,8 +118,9 @@ An administrator enters both in the indication's **Edit** on the family page:
 
 - **Causal variants**, at most two: the chromosome, position, reference and alternate allele as in a VCF, the HGVS name
   and the parent who carries it, when known. Name a variant without a single position, such as a large deletion or a
-  repeat expansion, in words alone. A variant on another chromosome than the region of interest is refused; one
-  outside the region gets **⚠**: check both.
+  repeat expansion, in words alone. A variant on another chromosome than the region of interest is refused. One
+  outside the region gets **⚠** here, on the report, at sign-out and in the signed version: the embryos are called at
+  the region, so check the variant and the region.
 - **Tested for** and **Report number** of each member with a carrier status: which of the variants was looked for, and
   the number of the report. A healthy child can have been tested for both.
 
@@ -278,7 +280,10 @@ changes them.
 - **The genetic result** can be the same as CoGA's call or more cautious; the list offers no other. An embryo called
   *Affected / at risk* can only stay so or become *Inconclusive* (results, but no diagnosis) or *No result* (such as a
   failed amplification). Where CoGA made no call you may conclude one, but none that contradicts the line beside the
-  badge (*Not affected, carrier status unknown* or *Carrier or affected*). For a dominant disorder, and for a son in an
+  badge (*Not affected, carrier status unknown* or *Carrier or affected*). An embryo in which CoGA sees a disease
+  haplotype while the other parent's side is open has no such line, but it is a carrier or affected: the list offers
+  neither *Unaffected* nor *Not affected, carrier status unknown*, unless the family's members contradict each other
+  or that side's markers do not bear the haplotype out. For a dominant disorder, and for a son in an
   X-linked recessive one, the list names no carrier: with the disease haplotype such an embryo is at risk.
 - **The chromosomes**: *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of mosaicism, low range*
   (below 50% of the cells) or *high range* (from 50%), or *Not part of this request*. *No abnormality seen* means that
@@ -292,7 +297,8 @@ later cycle leave your earlier conclusions standing, unless they change how CoGA
 refused when a colleague changed the conclusion, or CoGA's results changed, while your dialog was open.
 
 The live report shows the conclusions, and the signed version opens its embryo results with them, naming who concluded
-and who signed. One made of an earlier result is told there beside CoGA's call, not as the embryo's conclusion. The sign-out lists each embryo without a conclusion, each one concluded on an earlier result, and each
-one concluded where CoGA made no call.
+and who signed. One made of an earlier result is told there beside CoGA's call, not as the embryo's conclusion. The
+sign-out first lists every conclusion the record will hold, then asks a reason for each embryo without a conclusion, each
+one concluded on an earlier result, and each one concluded where CoGA made no call.
 
 [Haplotype segregation reference (colours, inference rules, embryo calls)](/docs/reference/haplotype-segregation "further-reading")

@@ -4501,6 +4501,7 @@ _PGT_ANALYSIS = {
             "inheritance_model": "AD",
             "clear_donor": None,
             "causal_variants": [],
+            "causal_variants_outside": [],
             "carrier_tests_of": [],
             "members": [],
             "disease_haplotype_resolved": True,

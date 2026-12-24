@@ -346,14 +346,16 @@ async def indication_conflict_message(
     inheritance model, a donor without the disorder, causal variants, and each member's status, carrier
     status, carrier test and role (``_member_differences``); a region that does not resolve is left to the delivery's check and
     a dry run (``manifest_indication_issues``), and a member the package names no status for is not
-    compared. None when there is no such difference."""
+    compared. What a model derives is derived over what the family knows of its members, as the import
+    that gave the family its indications derived it. None when there is no such difference."""
     if not family_id or identifier_problem(family_id) is not None:
         return None
     if not await _keeps_family_roi(session, family_id=family_id, bundle=bundle):
         return None
     held = {item.position: item for item in await _held_indications(session, family_id)}
     assembly_id, _assembly_name = await package_assembly(session, project_id=project_id, family_id=family_id)
-    derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
+    own = await _member_statuses(session, family_id=family_id, bundle=bundle)
+    derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped, own=own)
     for number, (indication, statuses) in enumerate(zip(bundle.manifest.indications, derived, strict=True), start=1):
         ours = held.get(number)
         if ours is None:
@@ -373,11 +375,11 @@ async def indication_conflict_message(
 
 
 async def _member_statuses(
-    session: AsyncSession, *, family_uuid: str, bundle: FamilyPackageBundle
+    session: AsyncSession, *, family_id: str, bundle: FamilyPackageBundle
 ) -> dict[str, dict[str, Any]]:
-    """The package's members' own statuses, as the import left them (``family_members``, written
-    before): every member an indication lists, and the statuses the manifest's only indication
-    takes (``takes_members_own_statuses``)."""
+    """The own statuses the family holds of the package's members (``family_members``): in an import,
+    which writes them first, every member an indication lists, and the statuses the manifest's only
+    indication takes (``takes_members_own_statuses``)."""
     rows = (
         await session.execute(
             text(
@@ -385,11 +387,12 @@ async def _member_statuses(
                 SELECT s.sample_id, fm.clinical_status, fm.carrier_status, fm.carrier_type, fm.carrier_evidence
                 FROM family_members fm
                 JOIN samples s ON s.id = fm.sample_id
-                WHERE fm.family_id = CAST(:family_uuid AS uuid) AND s.sample_id IN :sample_ids
+                JOIN families f ON f.id = fm.family_id
+                WHERE f.family_id = :family_id AND s.sample_id IN :sample_ids
                 ORDER BY s.sample_id
                 """
             ).bindparams(bindparam("sample_ids", expanding=True)),
-            {"family_uuid": family_uuid, "sample_ids": sorted({member.iid for member in bundle.ped.members})},
+            {"family_id": family_id, "sample_ids": sorted({member.iid for member in bundle.ped.members})},
         )
     ).mappings().all()
     return {
@@ -401,6 +404,23 @@ async def _member_statuses(
         }
         for row in rows
     }
+
+
+async def warnings_as_imported(
+    session: AsyncSession, *, family_id: str, bundle: FamilyPackageBundle, warnings: list[FamilyImportValidationIssue]
+) -> list[FamilyImportValidationIssue]:
+    """The validation's ``warnings`` with what the import derived of the members' statuses in place of what
+    the validation announced: it read the package alone, and the family may know more of a member
+    (``merge_member_values``)."""
+    if not bundle.manifest.indications:
+        return warnings
+    own = await _member_statuses(session, family_id=family_id, bundle=bundle)
+    _derived, _errors, announced = _manifest_indication_statuses(bundle.manifest, bundle.ped)
+    _derived, _errors, given = _manifest_indication_statuses(bundle.manifest, bundle.ped, own=own)
+    return [
+        *(warning for warning in warnings if warning not in announced or warning in given),
+        *(warning for warning in given if warning not in announced),
+    ]
 
 
 def _indication_members(
@@ -494,7 +514,8 @@ async def _apply_manifest_indications(
     members with its statuses for it and its role (``_indication_members``). The manifest's only
     indication takes the members' own statuses, and none does beside another
     (``takes_members_own_statuses``); the statuses an indication's model derives
-    (``_manifest_indication_statuses``) go into the indication only, never into the members' own. The
+    (``_manifest_indication_statuses``, over the members' own as the import left them) go into the
+    indication only, never into the members' own. The
     causal variants and carrier tests the family's indication of that number holds stay in place of the
     manifest's (``with_the_familys``).
     The indications are the manifest's whole: one whose region does not resolve, or that names
@@ -515,8 +536,8 @@ async def _apply_manifest_indications(
     await lock_family_pedigree(session, context.family_id)
     before = await read_family_indications(session, context.family_uuid)
     earlier = {item.position: item for item in before}
-    own = await _member_statuses(session, family_uuid=context.family_uuid, bundle=bundle)
-    derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
+    own = await _member_statuses(session, family_id=context.family_id, bundle=bundle)
+    derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped, own=own)
     base = own if takes_members_own_statuses(len(bundle.manifest.indications)) else {sample_id: {} for sample_id in own}
     indications: list[Indication] = []
     issues: list[FamilyImportValidationIssue] = []

@@ -35,6 +35,7 @@ from backend.app.services import family_indication_writer, family_package_roi
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_package_common import PackageManifest
 from backend.app.services.family_package_manifest import _parse_ped_text_strict
+from backend.app.services.family_package_pgt_metadata import _manifest_indication_statuses
 from backend.tests._family_import_fakes import admin_user, no_family_import_hold, no_interrupted_overwrites
 from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._kept_manifest import kept_manifest
@@ -376,6 +377,74 @@ def test_an_indication_names_its_label_and_its_members_statuses_for_the_indicati
         ("MOTHER1", "unaffected", None),
     ]
     assert not any(sql.startswith("UPDATE family_members") for sql, _params in session.statements)
+
+
+@pytest.mark.parametrize(("carrier_status", "clinical_status"), [("not_carrier", "unknown"), ("unknown", "affected")])
+def test_an_index_the_family_knows_as_tested_is_not_made_affected(carrier_status: str, clinical_status: str) -> None:
+    # The package of a second analysis states no status of the grandmother; the family holds her test, which the
+    # import kept (``merge_member_values``).
+    session = _Session(
+        {
+            "FROM family_members": [
+                {"sample_id": "PGM", "clinical_status": "unknown", "carrier_status": carrier_status,
+                 "carrier_type": None, "carrier_evidence": {}},
+            ],
+        }
+    )
+
+    issues = _apply(
+        session,
+        None,
+        indication={"inheritance_model": "AD", "indexes": ["PGM"]},
+        ped=(
+            "FAM001 PGM 0 0 2 -9\nFAM001 FATHER1 0 PGM 1 -9\nFAM001 MOTHER1 0 0 2 -9\n"
+            "FAM001 EMB1 FATHER1 MOTHER1 1 -9\n"
+        ),
+    )
+
+    [members] = [params for sql, params in session.statements if sql.startswith("INSERT INTO family_indication_members")]
+    assert [(member["sample_id"], member["clinical_status"], member["carrier_status"]) for member in members] == [
+        ("PGM", clinical_status, carrier_status)
+    ]
+    assert issues == []
+
+
+_AR_CHILD = f"{_COUPLE}FAM001 CHILD FATHER1 MOTHER1 1 -9\nFAM001 EMB1 FATHER1 MOTHER1 1 -9\n"
+
+
+@pytest.mark.parametrize(
+    ("known", "told"),
+    [
+        ({}, ["pgt_index_status", "pgt_index_parent_status", "pgt_index_parent_status"]),
+        ({"clinical_status": "unaffected", "carrier_status": "carrier", "carrier_type": "proven"}, ["pgt_index_tested_relative"]),
+    ],
+    ids=["nothing known", "an unaffected carrier"],
+)
+def test_the_result_tells_the_statuses_the_import_derived(known: dict[str, Any], told: list[str]) -> None:
+    # The validation read the package alone, and announced the index as affected and both parents as proven carriers.
+    row = {"clinical_status": "unknown", "carrier_status": "unknown", "carrier_type": None, "carrier_evidence": {}}
+    session = _Session({"FROM family_members": [{"sample_id": "CHILD", **row, **known}]})
+    ped, _errors = _parse_ped_text_strict(_AR_CHILD)
+    assert ped is not None
+    manifest = PackageManifest.model_validate(
+        {
+            "indications": [{"inheritance_model": "AR", "indexes": ["CHILD"]}],
+            "family": {"members": {"EMB1": {"role": "embryo"}}},
+        }
+    )
+    _derived, _errors, announced = _manifest_indication_statuses(manifest, ped)
+    other = FamilyImportValidationIssue(code="other", message="Another warning.")
+
+    warnings = asyncio.run(
+        family_package_roi.warnings_as_imported(
+            session,  # type: ignore[arg-type]
+            family_id="FAM001",
+            bundle=types.SimpleNamespace(manifest=manifest, ped=ped),  # type: ignore[arg-type]
+            warnings=[other, *announced],
+        )
+    )
+
+    assert [warning.code for warning in warnings] == ["other", *told]
 
 
 def test_beside_another_indication_none_takes_the_members_own_statuses() -> None:

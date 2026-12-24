@@ -230,7 +230,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord; readOnly: boolean }
                   <th scope="row">Causal variants</th>
                   {indications.map((indication) => (
                     <td key={indication.position}>
-                      {causalVariantLines(indication.causal_variants).map((line) => (
+                      {causalVariantLines(indication).map((line) => (
                         <div key={line}>{line}</div>
                       ))}
                     </td>

@@ -363,8 +363,9 @@ class ReportSignoutRequest(BaseModel):
     unreviewed_findings_concerns_fingerprint: Optional[str] = Field(
         default=None, pattern=_CONCERNS_FINGERPRINT
     )
-    # The PGT indications the signer confirmed as exactly those of the request: the
-    # ``concerns_fingerprint`` of the refusal that listed them (signout_indications.py).
+    # The PGT indications the signer confirmed as exactly those of the request, with the analyst's
+    # conclusions listed below them: the ``concerns_fingerprint`` of the refusal that listed them
+    # (signout_indications.py).
     indications_confirmation_fingerprint: Optional[str] = Field(default=None, pattern=_CONCERNS_FINGERPRINT)
     # The analysis to sign out: each is signed out on its own (the owner's decision of
     # 2026-11-19). Required when the family holds two or more; without one, the family's only

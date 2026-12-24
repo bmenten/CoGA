@@ -38,6 +38,7 @@ Deterministic: every list is sorted, and nothing reads the clock.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Any, Collection, Mapping, Sequence
 
@@ -88,6 +89,7 @@ from .pgt_conclusion_rules import conclusion_choices
 from .pgt_copy_number import embryo_copy_number
 from .pgt_disease_haplotype import (
     DiseaseModel,
+    infer_disease_haplotypes,
     infer_from_checked,
     normalize_inheritance,
     sides_read,
@@ -507,6 +509,7 @@ async def _indication_analysis(
         inheritance_model=indication.inheritance_model,
         clear_donor=indication.clear_donor if len(members) > len(rows) else None,
         causal_variants=indication.causal_variants,
+        causal_variants_outside=indication.causal_variants_outside,
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
     )
@@ -567,19 +570,24 @@ async def _indication_analysis(
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
     if model.informative and embryo_rows:
-        analysis.carrier_tests_of = _tested_samples(
-            whose_tests_count(
-                members,
-                lambda read_as: infer_from_checked(
+
+        def told(read_as: Sequence[Member]) -> DiseaseModel:
+            if failing:
+                return infer_from_checked(
                     samples=samples,
                     members=read_as,
                     inheritance_model=indication.inheritance_model,
                     region=region,
                     failing=failing,
-                )[0],
-            ),
-            analysis.members,
-        )
+                )[0]
+            # Then the rules alone tell the same, much faster: whom the calls rest on is not worked out here.
+            return infer_disease_haplotypes(
+                samples=samples, members=read_as, inheritance_model=indication.inheritance_model, region=region
+            )
+
+        # In a thread, as it may take seconds in which this process would answer no other request.
+        counting = await asyncio.to_thread(whose_tests_count, members, told)
+        analysis.carrier_tests_of = _tested_samples(counting, analysis.members)
     # Of a recessive disorder a haplotype is only held against the block of a grandparent whose status does not count.
     telling = {member["sample_id"] for member in members if model.mode != "recessive" or counts_by_status(member)}
     # Whom it was read from in the end, by the blocks that were read: of a relative not used none was, but what is

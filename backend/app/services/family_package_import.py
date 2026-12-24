@@ -74,6 +74,7 @@ from .family_package_roi import (
     causal_variant_issues,
     manifest_indication_issues,
     package_assembly,
+    warnings_as_imported,
 )
 from .family_package_source import package_folder_path
 from .family_project_variants import copy_variants_to_linked_projects
@@ -343,12 +344,13 @@ async def execute_family_package_import(
         logs.append(
             f"Family {family_context.family_id} is registered with {len(sample_contexts)} sample(s)."
         )
-        if registration_warnings:
+        warnings = await warnings_as_imported(
+            session, family_id=family_context.family_id, bundle=bundle, warnings=validation.warnings
+        )
+        if registration_warnings or warnings != validation.warnings:
             # What the import did, or did not do, to the family's indications
             # (``_apply_manifest_indications``): in the import's result, with the package's warnings.
-            validation = validation.model_copy(
-                update={"warnings": [*validation.warnings, *registration_warnings]}
-            )
+            validation = validation.model_copy(update={"warnings": [*warnings, *registration_warnings]})
             logs.append("The family's indications need checking: see the warnings.")
         if progress is not None:
             await progress(validation, datasets, logs, family_context.family_id)

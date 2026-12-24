@@ -119,7 +119,7 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
         </p>
       ) : null}
       <p className="report-paragraph">
-        {describeCausalVariants(indication.causal_variants)}. {NO_GENOTYPE_NOTE}
+        {describeCausalVariants(indication)}. {NO_GENOTYPE_NOTE}
       </p>
       {roi ? <p className="report-paragraph">{describeBlocksRead(indication)}.</p> : null}
     </>

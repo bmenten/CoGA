@@ -4790,6 +4790,7 @@ export interface PgtIndicationOut {
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor: "egg" | "sperm" | null;
   causal_variants: CausalVariant[];
+  causal_variants_outside: number[];
   members: PgtMemberOut[];
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];

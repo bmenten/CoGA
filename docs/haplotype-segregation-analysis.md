@@ -317,10 +317,18 @@ page gets the choices with the analysis (`conclusion_choices`), and a save is ch
 | Uninformative or not called | each choice |
 | Uninformative, one side telling *Not affected, carrier status unknown* | Carrier; Unaffected; Not affected, carrier status unknown; Inconclusive; No result |
 | Uninformative, one side telling *Carrier or affected* | Affected / at risk; Carrier; Carrier or affected; Inconclusive; No result |
+| Uninformative, a disease haplotype seen in the embryo and the other side open | the same as under *Carrier or affected* |
 
 An embryo that cannot be a carrier is offered none of *Carrier*, *Not affected, carrier status unknown* and *Carrier or
 affected* (`can_be_carrier`): each embryo under a dominant model, and a son under an X-linked recessive one. With the
 disease haplotype it is at risk, as its call would say, and *Carrier* would read as cleared.
+
+An embryo may stay uninformative with a disease haplotype seen in it, where its own haplotype from the other parent
+does not cover the ROI or that parent's side is undecided. The page gives it no line, but it is a carrier or affected,
+so *Unaffected* and *Not affected, carrier status unknown* are not offered (`_told_without_call`). Every choice stays
+where the haplotype may not be the embryo's: the family's members contradict each other, no marker was counted, or the
+markers of that side do not bear out the embryo's block. The same holds for the father's X in an embryo whose sex is
+not recorded, who may be a son.
 
 - **The chromosomes** (`chromosome_choices`): *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of
   mosaicism, low range* (below 50% of the cells) or *high range* (from 50%), *Not part of this request*. Each may be
@@ -331,8 +339,10 @@ disease haplotype it is at risk, as its call would say, and *Carrier* would read
   this request*; and for *No abnormality seen* where CoGA lists a gain or loss of more than 10 Mb in the embryo, could
   not read its copy number, or did not read each chromosome.
 - **What it was made of** (`embryo_reading`) is kept with it: at each indication the region, the model, the stated donor,
-  the disease haplotypes, the embryo's sex, its call and its warnings, and, of an embryo that was not called, the
-  parental homologs it carries, which the analyst reads in place of a call; and the embryo's copy number. When CoGA
+  the parent each disease haplotype comes from, the embryo's sex, its call and its warnings, and, of an embryo that was
+  not called, which homologs the disease haplotypes are and which it carries, which the analyst reads in place of a
+  call; and the embryo's copy number. The number of a homolog follows the order a phased file writes a parent's two
+  haplotypes in, so one that writes them in the other order leaves a called embryo's conclusion standing. When CoGA
   reads the embryo otherwise now, the conclusion is no longer `current`: the page says so, the sign-out asks for the
   embryo again, and a record signed with it tells it beside CoGA's call, not as the embryo's conclusion. It
   holds nothing of another embryo, so the embryos of a later cycle leave the conclusions of earlier ones standing unless
@@ -345,7 +355,8 @@ disease haplotype it is at risk, as its call would say, and *Carrier* would read
 - **At sign-out** three kinds of embryo are listed among the unfinished reviews (gate 8 of
   [clinical-traceability.md](clinical-traceability.md)): one without a conclusion, one whose conclusion was made of an
   earlier result, and one of which the analyst concluded a genetic result where CoGA made no call. One reason
-  acknowledges them.
+  acknowledges them. Before that, the confirmation of the indications (gate 3) lists every conclusion the record will
+  hold, and the sign-out is refused when one was replaced after the signer saw it.
 - Nothing here says whether an embryo is transferred: that is the clinical report's.
 
 `EmbryoConclusion.tsx` and `EmbryoConclusionDialog.tsx` show and make it in the *Embryo results* table,
@@ -578,11 +589,12 @@ disease haplotype it is at risk, as its call would say, and *Carrier* would read
     `combined_call` does not read it, and an embryo with it counts as uninformative at that indication.
   - Each disease haplotype, under every model, comes with the members it is read from, their statuses and their
     homologs there (`PgtDiseaseHaplotypeOut.read_from`), by the blocks that were read in the end: a relative not used
-    is named, if at all, as one who was not sequenced is, by its status alone. `frontend/src/lib/pgtRelativeReadings.ts` words them for
+    is named, if at all, as one who was not sequenced is, by its status alone. Nor is an affected female who was not
+    sequenced named under an X-linked recessive model, as her status does not tell which X has the disease. `frontend/src/lib/pgtRelativeReadings.ts` words them for
     the family page, the live report, the signed view and the tracks (*M1 (recessive, the mother's side): MGF is not
     a carrier and has M2*), and says what would tell a side that is not told (`recessiveRemedies`).
-  - The package import gives an index a status under a recessive model only where none was recorded for the
-    disorder: one recorded as a carrier or as not a carrier is not made affected, and the import says so
+  - The package import makes an index affected, under this model or another, only where no status was recorded for
+    the disorder: one recorded as a carrier or as not a carrier is not made affected, and the import says so
     (`pgt_index_tested_relative`).
 
   CoGA cannot see a status that is wrong, a relative tested for another variant than the partner's, or two samples
@@ -727,12 +739,17 @@ disease haplotype it is at risk, as its call would say, and *Carrier* would read
   the same sides left open), and no longer do once that person's is taken away. So nobody is named where the affected
   relatives tell them whatever is recorded of the others, and both are of whom either would do. Named too is the one
   whose test only takes away the doubt another's brings, such as a grandmother whose record as a carrier keeps the
-  grandfather's from contradicting an affected child. It adds no rule: the calls are those of `infer_from_checked`. It
-  tries every set, so a family with more than `MOST_TESTED` tested people has all of them named.
+  grandfather's from contradicting an affected child. It adds no rule: the calls are those of `infer_from_checked`,
+  and where no relative fails the marker check `infer_disease_haplotypes` tells the same without working out whom
+  they rest on. It tries every set, so a family with more than `MOST_TESTED` tested people has all of them named, and
+  it runs in a thread, as it may take seconds.
   - `PgtIndicationOut.carrier_tests_of` gives them by sample. A sign-out is refused until each one's test is
     recorded (`services/signout_indications.py`); the calls are made and shown without it.
   - The indication's causal variants (`family_indications.causal_variants`,
-    `backend/app/schemas/causal_variants.py`) are named beside them, and no rule reads them. **Reads** beside an
+    `backend/app/schemas/causal_variants.py`) are named beside them, and no rule reads them. One outside the region
+    of interest (`causal_variants.variants_outside`, `PgtIndicationOut.causal_variants_outside`) is marked **⚠**
+    on the family page, the live report, the sign-out's confirmation and the signed record: the calls hold at the
+    region, and a crossover is warned of only within `ROI_RECOMBINATION_FLANK` of it. **Reads** beside an
     embryo's call opens that embryo's reads at one (`EmbryoReadsLinks.tsx`, the read viewer's `sample`); CoGA
     gives no genotype of an embryo there, imputed or read.
   - `test_pgt_carrier_tests.py` holds whose tests count, over the families of

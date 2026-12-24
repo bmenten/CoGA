@@ -145,6 +145,11 @@ it('keeps the answer to a save over one still on its way, which was made before 
   apiMock.get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   act(() => void result.current.refetch());
   await act(async () => result.current.replace(answerOf('uninformative').data));
-  await act(async () => answer(answerOf('carrier')));
+  await waitFor(() => expect(result.current.analysis?.combined[0].call).toBe('uninformative'));
+  await act(async () => {
+    answer(answerOf('carrier'));
+    // The hook hears of a new answer a tick later.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
   expect(result.current.analysis?.combined[0].call).toBe('uninformative');
 });

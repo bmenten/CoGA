@@ -131,8 +131,11 @@ stops for eight things:
    and which causal variant was tested, in the indication's **Edit**. Otherwise the dialog lists
    each indication with its region, model, causal variants, what it states of a donor where the calls read it, and its
    members' statuses and carrier tests, and you
-   confirm that these are exactly the indications of the request: CoGA cannot know whether one is missing. **Confirm and sign
-   out** goes on; the signed version records that you confirmed them.
+   confirm that these are exactly the indications of the request: CoGA cannot know whether one is missing. **⚠** marks a
+   causal variant outside the region. Below them stand the conclusions on the embryos the record will hold: read them, as
+   a colleague may have changed one since you opened the page. **Confirm and sign out** goes on; the signed version
+   records that you confirmed the indications. When an indication or a conclusion changed after the dialog listed it,
+   nothing is signed and the dialog lists them again.
 4. **Evidence drift** of a small variant, a structural variant or a CNV, including a reported variant
    never saved through **ACMG classify** or **ACMG (CNV)** (its evidence cannot be checked), and of a
    repeat or Paraphase review with a classification or the **Report** tag whose calls changed since.
