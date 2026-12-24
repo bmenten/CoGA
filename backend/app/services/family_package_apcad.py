@@ -394,7 +394,7 @@ def _apcad_vcf_samples_with_values(
             if len(fields) < 8 or field_int(fields[1]) is None:
                 continue
             any_record = True
-            info = parse_info(fields[7], flags=True)
+            info = parse_info(fields[7])
             for sample_id, _context, fmt_vals in _apcad_vcf_targets(
                 fields,
                 sample_names=sample_names,
@@ -473,7 +473,7 @@ def _apcad_vcf_steps(
         pos = _coordinate(pos_raw)
         if pos is None:
             continue
-        info = parse_info(info_raw, flags=True)
+        info = parse_info(info_raw)
         fmt_keys = fields[8].split(":") if len(fields) > 8 else []
         sample_fields = fields[9:] if len(fields) > 9 else []
         targets = _apcad_vcf_targets(

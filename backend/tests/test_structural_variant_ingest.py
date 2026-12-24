@@ -78,6 +78,15 @@ def test_sniffles_records_skip_bad_pos_and_tolerate_qual() -> None:
     assert records[0].qual == 60.0
 
 
+@pytest.mark.parametrize("record_format", ["sniffles", "spectre"])
+def test_an_uploaded_record_keeps_the_flags_of_its_info(record_format: str) -> None:
+    # As a package's SV files keep them: whether the breakpoints are exact, and the regions the
+    # region filter reads (``sv_annotation_info``).
+    row = "chr1\t100\tSV1\tN\t<DEL>\t60\tPASS\tIMPRECISE;SVTYPE=DEL;END=200;Segdup\tGT\t0/1"
+    (record,) = iter_structural_variant_records(row, record_format)
+    assert record.info == {"IMPRECISE": "true", "SVTYPE": "DEL", "END": "200", "Segdup": "true"}
+
+
 def test_a_sniffles_phase_set_that_is_no_number_keeps_the_record_without_one() -> None:
     rows = [
         "chr1\t100\tSV1\tN\t<DEL>\t60\tPASS\tSVTYPE=DEL;END=200\tGT:PS\t0|1:7001",

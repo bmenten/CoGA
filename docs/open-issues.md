@@ -61,9 +61,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm the gene count and the section 2 rows CoGA suggests, and that one of 4F–4H applies | QA, owner | |
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
-| CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-87 | P3 | Calibrate the contamination estimate (REQ-QC-011) per caller, depth and application on known mixtures; then decide on a cut-off | lab director, QA | |
-| CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
 | TRACE-21 | P3 | Decide whether a family that loses a project link gets a clinical audit event | owner | |
 | TRACE-22 | P3 | Decide what deleting a status or a user's account does to the families that name it: the field is emptied with no clinical audit event | owner | |
@@ -76,7 +74,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-83, CLIN-88, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-83, CLIN-88, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, CLIN-100, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
@@ -412,10 +410,6 @@ An analyst's conclusion is the same as CoGA's call or more cautious (REQ-PGT-017
 - **The wording of the rows.** The labels of `cnv_acmg_points.py` and the questions under a suggested row (`lib/cnvAcmg/dosage.ts`) are CoGA's own short wording, not quotations. QA compares them with the published rows.
 - **One of 4F–4H.** CoGA reads the segregation rows 4F–4H as the tiers of one segregation count, of which one applies, as it reads 1A and 1B and the gene-count tiers 3A–3C: it refuses a save that accepts two of them, 4F with 4G included, which together score the 0.45 the tables print for the segregations. QA confirms this reading of the tables.
 
-### CLIN-72 · INFO flags
-
-- The small-variant upload and the per-sample callsets drop an INFO flag (an item without `=`); the family-package readers keep it as `true` (`vcf_fields.parse_info`'s `flags`). So an INFO-level `CANONICAL` or `MANE_SELECT` sets the canonical or MANE transcript in a package import, not in an upload. Keeping flags everywhere changes stored annotations: a PR of its own.
-
 ### OPS-12 · What Dependabot cannot update
 
 - Workflow edits: install `ci/requirements-*.txt` in `ci.yml` and `security.yml`; drop the smoke job's own fake-gcs `docker run`; move `build.yml`'s `terraform_version` with each Terraform bump. CI's Postgres and ClickHouse service images still follow compose by hand. Until the workflows match, Dependabot's `/ci` PRs fail `test_pinned_images.py`, which names the file to move.
@@ -435,8 +429,3 @@ An analyst's conclusion is the same as CoGA's call or more cautious (REQ-PGT-017
 - The laboratory writes who may see such a finding, who tells whom, and what is reported, for the relatedness as well as for a region marked a possible uniparental disomy. CoGA shows it to whoever may read the family's Sample QC and keeps it off every list page, log and audit text.
 - Until the policy exists the finding is not used clinically (TF-15 §3 item 15).
 - Done when: the policy is written and TF-15 names it.
-
-### CLIN-73 · Multi-allelic records
-
-- A multi-allelic record (ALT `G,T`) is stored as one variant. Each annotation entry names its ALT, but the filters read the record's entries together: one allele's value keeps the record. A `Number=A` INFO value differs per allele, so it reads as no value.
-- `data-import.md` asks the pipeline to split such records (`bcftools norm -m -any`). The owner decides whether that stays a pipeline requirement, checked at import, or CoGA splits them; either is a change of its own.

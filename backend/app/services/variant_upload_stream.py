@@ -31,7 +31,7 @@ from .variant_upload_files import (
     no_small_variant_records_detail,
     small_variant_call,
 )
-from .vcf_fields import parse_format, parse_info
+from .vcf_fields import info_rsid, parse_format, parse_info
 
 SmallVariantRecordFilter = Callable[[str, int, int, Sequence[SmallVariantCall]], bool]
 InsertBatchFn = Callable[[list[SmallVariantRecord], int | None], Awaitable[None]]
@@ -238,7 +238,7 @@ class VcfRecordStreamParser:
             ref=ref,
             alt=alt,
             source=self._config.resolved_format,
-            rsid=info.get("RS") or info.get("dbSNP") or None,
+            rsid=info_rsid(info),
             filters=[] if filt in {"", "."} else [filt],
             gene_symbols=[],
             annotations=annotations,

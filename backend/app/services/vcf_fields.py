@@ -58,12 +58,16 @@ def field_float(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def parse_info(info_field: str, *, flags: bool = False) -> dict[str, str]:
-    """The INFO column as key -> value: each ``KEY=VALUE`` item, split at its first ``=``.
+# What ``parse_info`` gives a flag, an INFO item without a value.
+INFO_FLAG = "true"
 
-    A flag (an item without ``=``) is left out, or with ``flags`` read as ``"true"``: the
-    family-package readers keep flags, the other readers leave them out. An empty item, and a
-    missing INFO (``""`` or ``"."``), give nothing. A key given twice keeps its last value.
+
+def parse_info(info_field: str) -> dict[str, str]:
+    """The INFO column as key -> value: each ``KEY=VALUE`` item, split at its first ``=``, and
+    each flag (an item without ``=``) as ``INFO_FLAG``.
+
+    An empty item, and a missing INFO (``""`` or ``"."``), give nothing. A key given twice
+    keeps its last value, and a flag never takes the place of a value.
     """
     info: dict[str, str] = {}
     if not info_field or info_field == ".":
@@ -72,9 +76,15 @@ def parse_info(info_field: str, *, flags: bool = False) -> dict[str, str]:
         key, separator, value = item.partition("=")
         if separator:
             info[key] = value
-        elif flags and item:
-            info[item] = "true"
+        elif item:
+            info.setdefault(item, INFO_FLAG)
     return info
+
+
+def info_rsid(info: dict[str, str]) -> str | None:
+    """The rsID a record's INFO names (``RS``, else ``dbSNP``). None without one: a flag says
+    that dbSNP lists the variant, not under which name."""
+    return next((info[key] for key in ("RS", "dbSNP") if info.get(key, "") not in ("", INFO_FLAG)), None)
 
 
 def parse_format(format_field: str, sample_field: str) -> dict[str, str]:

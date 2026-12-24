@@ -3131,6 +3131,8 @@ the same way:
 - A record's annotation is read from its VEP `CSQ` (or snpEff `ANN`) entries, and from its INFO
   where an entry has no value (`variant_annotation_parser.py`). `-`, how a VEP table writes an
   empty value, is read as no value.
+- A flag of the INFO, an item without a value, marks a transcript (`CANONICAL`, `MANE_SELECT`) and
+  is read as no text or number: a flag `dbSNP` gives no rsID.
 - **Population frequencies and counts** are read only from a field that names its source:
   gnomAD's (`gnomAD_AF`, `gnomADe_AF`, `gnomADg_AF`, `gnomAD_AF_POPMAX`, `gnomAD_AC`,
   `gnomAD_nhomalt`, `gnomAD_Hom`, `gnomAD_Hemi`, and the exome and genome counts `gnomADe_…` and
@@ -3395,7 +3397,7 @@ that type.
 
 **Structural variants.** An upload loads one sample's calls from one caller, and checks and
 replaces only that caller's calls. Every rule below for reading a record (end, type, length, mate,
-copy number, values a column cannot hold) holds for a package's NeedlR, HiFiCNV and chrM
+copy number, flags, values a column cannot hold) holds for a package's NeedlR, HiFiCNV and chrM
 Sniffles2 files too.
 
 - `source_format` is `sniffles`, `spectre`, `manual` (a TSV, stored as source `manual_upload`) or
@@ -3407,6 +3409,8 @@ Sniffles2 files too.
   so the SV length filters measure a TSV call by its alleles when its REF and ALT are sequences
   (below), and otherwise by its END minus POS: an insertion written `N`, `<INS>` with its END at
   its POS is 0 bp to them.
+- **Flags.** An INFO item without a value (`IMPRECISE`, `Segdup`) is kept as `true` among the
+  call's annotation (`vcf_fields.parse_info`), so the region filter finds a region written as a flag.
 - **End.** A record without END, or with END `.`, ends where VCF 4.4 puts it: at POS + SVLEN (its
   sign dropped) for a `<DEL>`, `<DUP>`, `<INV>` or `<CNV>` allele, subtypes included, and at POS +
   the length of REF − 1 for any other allele (an `<INS>`, a breakend, a sequence allele).
