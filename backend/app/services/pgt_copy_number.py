@@ -6,7 +6,8 @@ WisecondorX segments (``segment_calls``), whatever an analyst tagged them and ho
 carry them, on the autosomes and on chrX and chrY, each with its ISCN code (``sv_iscn``). The family
 page, the live report and the signed record show the one answer (``pgt_analysis``).
 
-* It gives no verdict. It reads no indication, and no embryo call reads it.
+* It gives no verdict. It reads no indication, and no embryo call reads it. The embryo's sex check
+  warns of a listed change on chrX or chrY (``sex_chromosome_findings``).
 * An embryo without a listed change is one in which none was called, not one with normal chromosomes:
   the bounds its calls were made with stand beside it, with the share of mosaic cells they call from
   (``mosaic_percent``) and the chromosomes no call could be made on. An embryo whose segments were
@@ -85,6 +86,34 @@ async def embryo_copy_number(
     except Exception as exc:  # noqa: BLE001 - the page and the record say that the calls could not be read
         logger.warning("The embryos' copy-number calls could not be read: %s", describe_error(exc))
         return Unavailable(unavailable=UNAVAILABLE)
+
+
+async def sex_chromosome_findings(
+    session: AsyncSession, context: FamilyMetadataContext, embryos: Sequence[str]
+) -> dict[str, str] | None:
+    """What the sex check adds of each of ``embryos`` with a listed change on chrX or chrY: neither the
+    genotypes nor the reads' chrY/chrX ratio tells X0 from XX, or XXY from XY. None when the calls
+    could not be read."""
+    if not embryos:
+        return {}
+    copy_number = await embryo_copy_number(session, context, embryos)
+    if isinstance(copy_number, Unavailable):
+        return None
+    changes = {
+        embryo.sample: [_describe_change(change) for change in embryo.changes if change.chr in ("X", "Y")]
+        for embryo in copy_number.embryos
+    }
+    return {
+        embryo: f"Its copy-number calls hold {' and '.join(described)}; judge its sex chromosomes on its tracks."
+        for embryo, described in changes.items()
+        if described
+    }
+
+
+def _describe_change(change: PgtCopyNumberChangeOut) -> str:
+    """The change as the finding names it, as long as its longest call: "a loss of 155.7 Mb on chrX"."""
+    length = max(call.end - call.start for call in change.calls)
+    return f"a {change.change} of {length / 1_000_000:.1f} Mb on chr{change.chr}"
 
 
 async def _read_copy_number(

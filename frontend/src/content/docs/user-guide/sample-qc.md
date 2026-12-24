@@ -40,12 +40,14 @@ of sites). A genotype with a quality (GQ) below 20 counts as a no-call.
   when it could not be confirmed and grey ? when it was not checked. Hover a cell for the reason. A
   sample without X genotypes (for example in a PGT family) is sexed from its reads by the pipeline's
   ngs-bits; the reason says so. An embryo has sex `0` (unknown) in the family's PED: its genetic sex
-  shows the sex its data indicate, with ✓ (*Embryo's sex not recorded*), and amber ! only when the
-  data tell no sex. *Contamination (estimate)* is the share of the sample's DNA estimated to be someone
-  else's. It counts read errors too, so compare it with samples of the same sequencing, depth and caller. A
-  low estimate does not rule contamination out: with much foreign DNA, or few reads a site, the sites that
-  show it do not count, and the DNA of a parent or child reads about half. *Not estimated* means that the
-  sample has fewer than 500 usable sites. The sample's status leaves it out.
+  shows the sex its data indicate, with ✓ (*Embryo's sex not recorded*), and amber ! when the
+  data tell no sex or when a gain or loss of more than 10 Mb was called on its X or Y (X0 and XXY read
+  as an ordinary female and male otherwise): judge its sex chromosomes on its tracks. *Contamination
+  (estimate)* is the share of the sample's DNA estimated to be someone else's. It counts read errors too,
+  so compare it with samples of the same sequencing, depth and caller. A low estimate does not rule
+  contamination out: with much foreign DNA, or few reads a site, the sites that show it do not count, and
+  the DNA of a parent or child reads about half. *Not estimated* means that the sample has fewer than 500
+  usable sites. The sample's status leaves it out.
 - **Relatedness vs pedigree** (**Parentage (embryos ↔ parents)** in a PGT family) — each pair's
   inferred relationship, kinship and IBS0. A pair that contradicts the pedigree, including parents who
   look related, is outlined: red for a fail, amber for a warning. A first-degree pair reads as

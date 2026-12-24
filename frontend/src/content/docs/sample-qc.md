@@ -97,6 +97,14 @@ embryo **passes** with the sex its data indicate: *Embryo's sex not recorded; th
 Data that tell no sex still **warn**. An embryo whose PED does record a sex is compared with it, as the
 parents and the index are.
 
+Neither the reads' ratio nor the genotypes tell one X from two, or XXY from XY. So an embryo with a gain
+or loss of more than 10 Mb called on its X or Y **warns**, whatever sex was read, and the message names
+the change: *Its copy-number calls hold a loss of 152.0 Mb on chrX; judge its sex chromosomes on its
+tracks.* The calls are those listed beside the embryo's result (see *Each embryo's copy number* in
+[Haplotype segregation](/docs/haplotype-segregation#each-embryos-copy-number)). CoGA gives no verdict on
+the sex chromosomes. No warning does not mean that they are normal: an embryo without QDNAseq or
+WisecondorX segments, a low mosaic and a change called in pieces of 10 Mb or less get none.
+
 ### Relatedness against the pedigree
 
 Relatedness uses the **KING-robust kinship** coefficient (φ) with the **IBS0 rate** (the share of sites

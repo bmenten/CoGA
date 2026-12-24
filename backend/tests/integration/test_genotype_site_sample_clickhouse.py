@@ -248,6 +248,10 @@ def test_genotype_site_sample_against_clickhouse(monkeypatch: pytest.MonkeyPatch
         async def _fake_get_family(session, family_id, user):
             return types.SimpleNamespace(metadata={})
 
+        async def _none_called(session, context, embryos):
+            return {}
+
+        monkeypatch.setattr(sample_integrity_service, "sex_chromosome_findings", _none_called)
         monkeypatch.setattr(sample_integrity_service, "build_family_metadata_context", _fake_context)
         monkeypatch.setattr(sample_integrity_service, "get_family_record", _fake_get_family)
         monkeypatch.setattr(sample_integrity_service, "QC_AUTOSOMAL_SITES", 5_000)

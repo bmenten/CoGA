@@ -311,6 +311,45 @@ def test_the_sex_chromosomes_are_listed_against_the_level_their_copies_read_at(m
     ]
 
 
+def _findings(monkeypatch: pytest.MonkeyPatch, answer: PgtCopyNumberOut | Unavailable) -> dict[str, str] | None:
+    async def read(*_args: Any) -> PgtCopyNumberOut | Unavailable:
+        return answer
+
+    monkeypatch.setattr(pgt_copy_number, "embryo_copy_number", read)
+    return asyncio.run(
+        pgt_copy_number.sex_chromosome_findings(AnsweringSession({}), _context(), list(UUIDS))  # type: ignore[arg-type]
+    )
+
+
+def test_the_sex_check_is_told_of_the_listed_changes_on_x_and_y_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    # EMB1 lost an X, which one caller calls longer than the other; EMB2 has a gain on X and one on Y, and
+    # FATHER1 stands in for an embryo with a change on an autosome and one on X too short to be listed.
+    stored = [
+        _call("X", 3 * MB, 150 * MB, -1.0),
+        _call("X", 3 * MB, 155 * MB, -0.9, source="wisecondorx"),
+        _call("X", 1, 155 * MB, 0.0, expected=-1.0, samples=["EMB2"]),
+        _call("Y", 3 * MB, 26 * MB, 0.0, expected=-1.0, samples=["EMB2"]),
+        _call("21", 14 * MB, 46 * MB, 0.58, samples=["FATHER1"]),
+        _call("X", 30 * MB, 39 * MB, -1.0, samples=["FATHER1"]),
+    ]
+    kept = {
+        ("EMB1", "qdnaseq"): _kept(1),
+        ("EMB1", "wisecondorx"): _kept(1, karyotype=None),
+        ("EMB2", "qdnaseq"): _kept(2, karyotype="XY"),
+        ("FATHER1", "qdnaseq"): _kept(2),
+    }
+    listed = _read(monkeypatch, kept=kept, stored=stored, embryos=list(UUIDS))
+    judge = "judge its sex chromosomes on its tracks."
+    assert _findings(monkeypatch, listed) == {
+        "EMB1": f"Its copy-number calls hold a loss of 152.0 Mb on chrX; {judge}",
+        "EMB2": f"Its copy-number calls hold a gain of 155.0 Mb on chrX and a gain of 23.0 Mb on chrY; {judge}",
+    }
+
+
+def test_calls_that_could_not_be_read_are_not_an_embryo_without_a_change(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _findings(monkeypatch, Unavailable(unavailable=pgt_copy_number.UNAVAILABLE)) is None
+
+
 def test_a_change_without_named_bands_has_no_code(monkeypatch: pytest.MonkeyPatch) -> None:
     answer = _read(monkeypatch, kept={("EMB1", "qdnaseq"): _kept(1)}, stored=[_call("4", MB, 90 * MB, -1.0)])
     assert _embryo(answer).changes[0].calls[0].iscn is None

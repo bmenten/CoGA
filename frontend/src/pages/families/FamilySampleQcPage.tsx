@@ -68,9 +68,9 @@ const formatSex = (sex?: string | null): string => {
 // The genetic-sex cell's mark for each sex-check verdict. The sex is read from the chrX
 // genotypes or, for a sample without them, from the pipeline's ngs-bits read ratio; the
 // check's message says which. Only a pass confirms the recorded sex. A warn did not (the
-// sex stayed indeterminate, or no sex was recorded to compare with), nor did a skip (no
-// chrX genotypes and no ngs-bits call), so neither may look like a match: this is a
-// sample-identity check (TF-06 H4).
+// sex stayed indeterminate, no sex was recorded to compare with, or an embryo has a large
+// gain or loss on chrX or chrY), nor did a skip (no chrX genotypes and no ngs-bits call), so
+// neither may look like a match: this is a sample-identity check (TF-06 H4).
 const SEX_CHECK_MARK: Record<QcStatus, { tone: string; glyph: string }> = {
   pass: { tone: 'match', glyph: '✓' },
   warn: { tone: 'unconfirmed', glyph: '!' },

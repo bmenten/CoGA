@@ -14,7 +14,9 @@ import pytest
 from clickhouse_connect.driver.exceptions import DatabaseError
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
-from backend.app.services import sample_integrity_service
+from backend.app.schemas.pgt import PgtCopyNumberOut
+from backend.app.schemas.signed_record_base import Unavailable
+from backend.app.services import pgt_copy_number, sample_integrity_service
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.contamination_estimate import SampleSiteDepths
 from backend.app.services.nipt_analysis import PaternalTransmissionEvidence
@@ -102,9 +104,22 @@ async def _no_common_sites(context, *, limit, source):
     return []
 
 
-def _stub_reads(monkeypatch, *, context: FamilyMetadataContext, sources: list[str], sample, metadata: dict | None = None):
-    """The QC's reads: the family's metadata context and record, its callsets, and the
-    genotype sample ``sample(scope, limit, source)`` of a callset, which holds no read depths."""
+# The large gains and losses of the embryos of a family in which none was called.
+NONE_CALLED = PgtCopyNumberOut(longer_than=pgt_copy_number.LONGER_THAN, embryos=[])
+
+
+def _stub_reads(
+    monkeypatch,
+    *,
+    context: FamilyMetadataContext,
+    sources: list[str],
+    sample,
+    metadata: dict | None = None,
+    copy_number: PgtCopyNumberOut | Unavailable = NONE_CALLED,
+):
+    """The QC's reads: the family's metadata context and record, its callsets, the genotype sample
+    ``sample(scope, limit, source)`` of a callset, which holds no read depths, and its embryos'
+    large gains and losses."""
 
     async def _fake_context(session, *, family_identifier, user, project_id=None, analysis=None):
         return context
@@ -118,6 +133,10 @@ def _stub_reads(monkeypatch, *, context: FamilyMetadataContext, sources: list[st
     async def _fake_sample(context, *, scope, limit, source):
         return sample(scope, limit, source)
 
+    async def _fake_copy_number(session, context, embryos):
+        return copy_number
+
+    monkeypatch.setattr(pgt_copy_number, "embryo_copy_number", _fake_copy_number)
     monkeypatch.setattr(sample_integrity_service, "build_family_metadata_context", _fake_context)
     monkeypatch.setattr(sample_integrity_service, "get_family_record", _fake_get_family)
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", _fake_sources)
@@ -956,13 +975,16 @@ def _imputed_autosome_rows(n: int):
     return rows
 
 
-def _copgtm_qc(monkeypatch, context: FamilyMetadataContext):
+def _copgtm_qc(
+    monkeypatch, context: FamilyMetadataContext, copy_number: PgtCopyNumberOut | Unavailable = NONE_CALLED
+):
     _stub_reads(
         monkeypatch,
         context=context,
         sources=["glimpse2"],
         sample=lambda scope, limit, source: [] if scope == "chrX" else _imputed_autosome_rows(2_400),
         metadata={"analyses": ["pgt"]},
+        copy_number=copy_number,
     )
     return asyncio.run(
         sample_integrity_service.get_family_sample_integrity_qc(session=_Session(), family_id="PGT2", user=None)

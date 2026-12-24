@@ -18,8 +18,10 @@ chr1, the inheritance model AD and an ROI on chr1), through the API, this:
   with the analysis's rules;
 * reads each embryo's gains and losses of more than 10 Mb beside its calls (REQ-PGT-015), from the
   calls CoGA made of its imported QDNAseq segments, with the bounds they were made with: the
-  trisomy 21 of one embryo and its one shorter loss, and an embryo in which nothing was called,
-  whose file holds no chromosome 22;
+  trisomy 21 of one embryo, its lost X and its one shorter loss, and an embryo in which nothing was
+  called, whose file holds no chromosome 22;
+* reads that the Sample QC's sex check of the first embryo warns of its lost X (REQ-QC-001), and the
+  record signs that warning;
 * concludes on the embryo at risk (REQ-PGT-017): refused as unaffected, whatever the note, and to a user
   outside the family's projects; then as called with its trisomy named. The conclusion stands beside the
   calls, is frozen with them, and still stands after the package is imported again. The other embryo is
@@ -195,11 +197,11 @@ def _add_kinship_table(root: Path, names: dict[str, str]) -> None:
 
 
 def _add_copy_number(root: Path, names: dict[str, str]) -> None:
-    """QDNAseq's bins and segments of the two embryos, eight bins of 5 Mb per chromosome: E_RISK is a
-    female with a trisomy 21 and a loss of 5 Mb on chr13, E_CLEAR a male whose files hold no chr22."""
+    """QDNAseq's bins and segments of the two embryos, eight bins of 5 Mb per chromosome: E_RISK has
+    one X and no Y, a trisomy 21 and a loss of 5 Mb on chr13, E_CLEAR is a male whose files hold no chr22."""
     chromosomes = [*map(str, range(1, 23)), "X", "Y"]
     ratios = {
-        "E_RISK": {**dict.fromkeys(chromosomes, 0.0), "21": 0.58, "Y": -6.0},
+        "E_RISK": {**dict.fromkeys(chromosomes, 0.0), "21": 0.58, "X": -1.0, "Y": -6.0},
         "E_CLEAR": {**dict.fromkeys(chromosomes, 0.0), "X": -1.0, "Y": -1.0},
     }
     del ratios["E_CLEAR"]["22"]
@@ -379,13 +381,36 @@ def test_each_embryos_large_gains_and_losses_stand_beside_its_calls_and_in_the_r
                         "iscn": None,
                     }
                 ],
-            }
+            },
+            {
+                "chr": "X",
+                "change": "loss",
+                "calls": [
+                    {
+                        "source": "qdnaseq",
+                        "start": 1,
+                        "end": 40_000_000,
+                        "log2_ratio": -1.0,
+                        "expected_log2": 0.0,
+                        "iscn": None,
+                    }
+                ],
+            },
         ],
         1,
     )
     assert (read[names["E_CLEAR"]]["changes"], read[names["E_CLEAR"]]["shorter_calls"]) == ([], 0)
     # The trisomy changes no call, and the record froze what the page showed.
     assert _ok(pgt, "detail")["snapshot"]["pgt_analysis"]["copy_number"] == copy_number
+
+
+def test_the_sex_check_warns_of_the_embryos_lost_x_and_the_record_signs_it(pgt) -> None:
+    lost_x = "Its copy-number calls hold a loss of 40.0 Mb on chrX; judge its sex chromosomes on its tracks."
+    for report in (_ok(pgt, "qc"), _ok(pgt, "detail")["snapshot"]["sample_qc"]):
+        checks = {check["sample_id"]: check for check in report["sex_checks"]}
+        warned = {sample for sample, check in checks.items() if lost_x in check["message"]}
+        assert warned == {pgt["names"]["E_RISK"]}
+        assert checks[pgt["names"]["E_RISK"]]["status"] == "warn"
 
 
 def test_the_analysts_conclusion_stands_beside_the_calls_and_in_the_record(pgt) -> None:
