@@ -441,6 +441,7 @@ async def _import_ccnv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumm
     )
     await _update_sv_file_metadata(
         session,
+        family_uuid=family_context.family_uuid,
         sample_contexts=sample_contexts,
         source=source,
         filename=", ".join(str(result["filename"]) for result in sample_results.values()),

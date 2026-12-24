@@ -541,6 +541,7 @@ async def _import_mito_structural_variants(
         ) from exc
     await _update_sv_file_metadata(
         session,
+        family_uuid=family_context.family_uuid,
         sample_contexts={sample_id: sample_contexts[sample_id] for sample_id in per_sample},
         source=MITO_SV_SOURCE,
         filename=", ".join(str(entry["filename"]) for entry in per_sample.values()),

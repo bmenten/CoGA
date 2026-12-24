@@ -451,10 +451,13 @@ def test_a_restore_records_the_phenotypes_it_puts_back(events: list[dict[str, An
     assert event["after"] == {"sample_id": "S1", "phenotypes": [_state("S1", "HP:0001250", note="since birth")]}
     assert event["metadata"]["change"] == "put_back"
     # What the restore replaces is read under the lock before its first delete, and the
-    # event is written in the restore's transaction, before its commit.
+    # event is written in the restore's transaction, before its commit. The family's row and its
+    # manifests are held before anything is put back (family_lock_order).
     statements = event["statements_before"]
     assert statements[:2] == [f"lock hpo:{FAMILY_UUID}", "read"]
-    assert statements[2].startswith("DELETE FROM individual_hpo")
+    assert statements[2] == "SELECT 1 FROM families"
+    assert statements[3] == f"lock fam-manifest:{FAMILY_UUID}"
+    assert statements[4].startswith("DELETE FROM individual_hpo")
     assert statements[-1] == "read"
     assert session.statements[-1] == "commit" and session.commits == 1
 

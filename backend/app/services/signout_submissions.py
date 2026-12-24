@@ -28,6 +28,7 @@ from ..schemas import SignoutConcernOut, SignoutPreviewOut, SignoutQueueOut
 from ..schemas.signed_record import ReportSnapshotBody
 from .access_control import CurrentUser, has_superuser_rights, require_sign_out_authority, user_metadata_project_ids
 from .clinical_audit_service import audit_actor, record_clinical_event
+from .family_lock_order import share_family_row
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .family_package_records import analysis_label
 from .report_signout_service import read_signable_report
@@ -169,6 +170,7 @@ async def submit_for_signout(
     )
     preview = await _preview(session, context, user=user, project_id=project_id, analysis_type=analysis_type)
     concerns = preview.concerns
+    await share_family_row(session, context.family_uuid)
     await write_submission(
         session,
         context.family_uuid,
@@ -213,6 +215,7 @@ async def return_submission(
     if not stated:
         raise HTTPException(status_code=422, detail="A reason is required to send an analysis back.")
     at = datetime.now(timezone.utc)
+    await share_family_row(session, context.family_uuid)
     returned = await write_return(
         session, context.family_uuid, analysis_type, actor=audit_actor(user), at=at, reason=stated
     )

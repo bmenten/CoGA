@@ -170,6 +170,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/family_package_variant_checks.py": 95.0,  # (98.7, measured locally)
     # (100.0 measured locally: a family's variants following it between projects)
     "backend/app/services/family_project_variants.py": 97.0,
+    # (100.0 measured locally: the one order of a family's Postgres locks)
+    "backend/app/services/family_lock_order.py": 97.0,
     "backend/app/services/family_structure_audit.py": 95.0,  # (98.6, 2026-11-03)
     "backend/app/services/family_structure_package_merge.py": 91.0,
     "backend/app/services/family_structure_service.py": 76.0,

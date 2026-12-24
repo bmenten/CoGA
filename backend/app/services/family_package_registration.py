@@ -32,6 +32,7 @@ from .family_metadata_context import (
     SampleMetadataContext,
     build_family_metadata_context,
 )
+from .family_lock_order import lock_family_for_deletion
 from .family_project_variants import refuse_project_on_other_assembly
 from .family_purpose import PATIENT, purpose_conflict_message
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
@@ -363,6 +364,9 @@ async def _delete_family_shell(
     family_uuid = family_context.family_uuid
     # The import that calls this holds the lock already; any other caller takes it here.
     await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES)
+    await lock_family_for_deletion(
+        session, family_uuid=family_uuid, family_identifier=family_context.family_id
+    )
     # Before anything of the family goes, in the transaction that deletes it: the
     # phenotypes it goes with, then its deletion, the last event of its chain.
     await record_phenotypes_deleted_with_family(

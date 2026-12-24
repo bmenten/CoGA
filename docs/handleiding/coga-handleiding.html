@@ -894,6 +894,7 @@ python docs/handleiding/build_site.py
 <li><strong>Hash-keten.</strong> <code>clinical_audit_events</code>, <code>report_signouts</code> en <code>family_structure_versions</code> dragen <code>row_hash</code> en <code>prev_hash</code>: elke rij bindt haar inhoud aan de vorige rij van dezelfde familie. Wijzigen, wissen of herschikken wordt zo zichtbaar. <code>report_signouts</code> draagt daarnaast een hash van het bevroren rapport. De HTTP-toegangslog <code>audit_log_events</code> en het logboek van de UI-gebeurtenissen <code>ui_events</code> zijn append-only via hun trigger, maar niet hash-geketend.</li>
 <li><strong>Integriteitsankers.</strong> Telkens wanneer een beheerder <code>POST /api/admin/integrity/anchor</code> aanroept, legt <code>integrity_anchors</code> de koppen van alle ketens vast, ondertekend met een Ed25519-sleutel die buiten de databank staat. Buiten ontwikkeling wordt een niet-ondertekend anker geweigerd. CoGA plant dit niet zelf in: hoe vaak het gebeurt, is een procedureafspraak (hoofdstuk 11).</li>
 <li><strong>Rechtenscheiding.</strong> <code>05_grants.sql</code> maakt de rol <code>coga_app</code> aan zonder login en trekt <code>UPDATE</code>, <code>DELETE</code> en <code>TRUNCATE</code> in op de append-only tabellen. Ze ontneemt <code>coga_app</code> ook het recht om tijdelijke tabellen of types te maken (<code>TEMPORARY</code> op de databank) en om iets te maken in het schema <code>public</code> (<code>CREATE</code>). De migratiestap zet die login aan met <code>POSTGRES_APP_PASSWORD</code> (op Google Cloud met <code>db_runtime_role = "coga_app"</code>). Standaard draait de app nog als eigenaar (hoofdstuk 2).</li>
+<li><strong>Eén volgorde van sloten.</strong> Wie iets van een familie schrijft, houdt daarvoor sloten in Postgres tot het einde van zijn transactie. Elke schrijver neemt ze in dezelfde volgorde: eerst de schrijfsloten van de varianten, dan het slot van de fenotypes en dat van de stamboom, dan de rij van de familie in <code>families</code>, dan de rijen van haar stalen, en als laatste de keten van de klinische audittrail. Zo wacht een schrijver hoogstens op een andere, en wachten er nooit twee op elkaar (een <em>deadlock</em>, waarbij Postgres een van beide afbreekt). De volledige lijst staat in <code>docs/database.md</code> (<em>The order of a family's locks</em>).</li>
 <li><strong>Toegangsregels in het schema.</strong> De <code>CHECK</code> op <code>users.role</code> laat alleen de vijf rollen toe, van laag naar hoog <code>viewer</code>, <code>analyst</code>, <code>supervisor</code>, <code>superuser</code> en <code>admin</code> (hoofdstuk 2). Foreign keys met <code>ON DELETE CASCADE</code> ruimen bij het verwijderen van een familie of sample de bijbehorende rijen mee op.</li>
 <li><strong>Herkomst.</strong> Drie tabellen leggen vast welke bestanden en versies een resultaat produceerden: <code>raw_import_files</code> (de SHA-256 van elk bronbestand), <code>family_annotation_manifest</code> (de tool- en databankversies per analyse van een familie) en <code>reference_dataset_imports</code> (elke import van referentiedata). Dat is de basis voor de traceerbaarheid in <a href="#nl-hs-11">hoofdstuk 11</a>.</li>
 </ul>
@@ -941,6 +942,10 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>backend/app/services/clickhouse_interval_tracks.py</code></td>
 <td>Maakt de interval-tabel per assembly aan</td>
+</tr>
+<tr>
+<td><code>backend/app/services/family_lock_order.py</code></td>
+<td>De volgorde waarin elke schrijver de sloten van een familie neemt</td>
 </tr>
 <tr>
 <td><code>backend/app/services/variant_carrier_summary.py</code></td>
@@ -6688,6 +6693,7 @@ python docs/handleiding/build_site.py
 <li><strong>Hash chain.</strong> <code>clinical_audit_events</code>, <code>report_signouts</code> and <code>family_structure_versions</code> carry <code>row_hash</code> and <code>prev_hash</code>: each row binds its content to the previous row of the same family. Changing, erasing or reordering rows thus becomes visible. <code>report_signouts</code> also carries a hash of the frozen report. The HTTP access log <code>audit_log_events</code> and the log of UI events <code>ui_events</code> are append-only through their trigger, but not hash-chained.</li>
 <li><strong>Integrity anchors.</strong> Each time an administrator calls <code>POST /api/admin/integrity/anchor</code>, <code>integrity_anchors</code> records the heads of all chains, signed with an Ed25519 key kept outside the database. Outside development an unsigned anchor is refused. CoGA does not schedule this itself: how often it happens is a procedural agreement (chapter 11).</li>
 <li><strong>Separation of privileges.</strong> <code>05_grants.sql</code> creates the role <code>coga_app</code> without login and revokes <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> on the append-only tables. It also takes from <code>coga_app</code> the right to make temporary tables or types (<code>TEMPORARY</code> on the database) and to make anything in the schema <code>public</code> (<code>CREATE</code>). The migration step enables that login with <code>POSTGRES_APP_PASSWORD</code> (on Google Cloud with <code>db_runtime_role = "coga_app"</code>). By default the app still runs as owner (chapter 2).</li>
+<li><strong>One order of locks.</strong> Whoever writes something of a family holds locks in Postgres for it until the end of the transaction. Every writer takes them in the same order: first the write locks of the variants, then the lock of the phenotypes and that of the pedigree, then the family's row in <code>families</code>, then the rows of its samples, and last the chain of the clinical audit trail. So a writer at most waits for another, and two never wait for each other (a <em>deadlock</em>, in which Postgres breaks off one of the two). The full list is in <code>docs/database.md</code> (<em>The order of a family's locks</em>).</li>
 <li><strong>Access rules in the schema.</strong> The <code>CHECK</code> on <code>users.role</code> allows only the five roles, from low to high <code>viewer</code>, <code>analyst</code>, <code>supervisor</code>, <code>superuser</code> and <code>admin</code> (chapter 2). Foreign keys with <code>ON DELETE CASCADE</code> clean up the associated rows when a family or sample is deleted.</li>
 <li><strong>Provenance.</strong> Three tables record which files and versions produced a result: <code>raw_import_files</code> (the SHA-256 of each source file), <code>family_annotation_manifest</code> (the tool and database versions per analysis of a family) and <code>reference_dataset_imports</code> (each import of reference data). That is the basis for the traceability in <a href="#en-hs-11">chapter 11</a>.</li>
 </ul>
@@ -6735,6 +6741,10 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>backend/app/services/clickhouse_interval_tracks.py</code></td>
 <td>Creates the interval table per assembly</td>
+</tr>
+<tr>
+<td><code>backend/app/services/family_lock_order.py</code></td>
+<td>The order in which every writer takes a family's locks</td>
 </tr>
 <tr>
 <td><code>backend/app/services/variant_carrier_summary.py</code></td>

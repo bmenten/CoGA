@@ -425,9 +425,10 @@ async def read_signable_report(
     await refuse_while_family_is_written(session, context)
     # Lock the sign-out chain and hold the pedigree chain shared BEFORE building the
     # snapshot, so neither a concurrent sign-out nor a concurrent pedigree edit can change
-    # the family between snapshot assembly and the signed insert. Global lock order:
-    # family-variant-writes -> rs:<family_id> -> fsv:<family_id> -> clinvar-current-release
-    # -> sv_gene_index:<family_uuid> -> report-code -> cae:<family_id>.
+    # the family between snapshot assembly and the signed insert. Global lock order
+    # (family_lock_order): family-variant-writes -> rs:<family_id> -> fsv:<family_id> ->
+    # clinvar-current-release -> sv_gene_index:<family_uuid> -> report-code -> the families row,
+    # shared -> cae:<family_id>.
     # Partition the chain on the IMMUTABLE family_identifier (not the mutable family_id,
     # which an ON DELETE SET NULL cascade nulls), so a deleted family's signed history
     # stays verifiable. One family ID can name several family rows over time (a family

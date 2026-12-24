@@ -405,6 +405,8 @@ class _ChainDatabase:
         if "pg_advisory_xact_lock" in sql:
             self.locks.append(params["k"])
             return _Result()
+        if sql.endswith("FOR KEY SHARE"):  # the family's row, shared before the audit chain's lock
+            return _Result()
         if "FROM family_members" in sql:
             return _Result(self.snapshot["members"])
         if "FROM family_relationships" in sql:
@@ -969,6 +971,8 @@ async def test_deleting_a_sample_with_its_data_records_the_pedigree_change(monke
                 trace.append(("delete", dict(params)))
             if "pg_advisory_xact_lock" in str(statement):
                 trace.append(("lock", params["k"]))
+            if str(statement).endswith("FOR UPDATE"):
+                trace.append(("family row", dict(params)))
             return SimpleNamespace(fetchall=lambda: [])
 
         async def commit(self) -> None:
@@ -992,17 +996,21 @@ async def test_deleting_a_sample_with_its_data_records_the_pedigree_change(monke
 
     await admin_service.delete_sample_with_data(_Session(), "P1", True, user=_admin())  # type: ignore[arg-type]
 
-    # The sample's phenotypes are recorded as removed first, before the pedigree lock.
-    assert [step for step, _detail in trace] == ["phenotypes", "lock", "snapshot", "delete", "change", "commit"]
-    phenotypes = trace[0][1]
+    # Every lock first, in the one order (family_lock_order), then the phenotypes recorded as removed.
+    assert trace[:3] == [
+        ("lock", "hpo:fam-uuid"),
+        ("lock", f"fsv:{FAMILY}"),
+        ("family row", {"family_uuid": "fam-uuid"}),
+    ]
+    assert [step for step, _detail in trace[3:]] == ["phenotypes", "snapshot", "delete", "change", "commit"]
+    phenotypes = trace[3][1]
     assert (phenotypes["family_identifier"], phenotypes["sample_id"], phenotypes["change"]) == (
         FAMILY,
         "P1",
         "deleted_with_sample",
     )
     assert (phenotypes["origin"].via, phenotypes["origin"].user.username) == ("admin_deletion", "analyst-a")
-    assert trace[1] == ("lock", f"fsv:{FAMILY}")
-    change = trace[4][1]
+    change = trace[6][1]
     assert change["before_snapshot"] is before
     assert (change["family_identifier"], change["source"], change["metadata"]) == (
         FAMILY,
@@ -1210,6 +1218,7 @@ def _admin_family_delete(monkeypatch, steps: list[str], *, failing: str | None =
         "_sample_rows_by_family": sample_rows,
         "_family_assembly_contexts": contexts,
         "lock_family_variant_writes": step("lock"),
+        "lock_family_for_deletion": step("lock for deletion"),
         "count_family_small_variants": counted,
         "count_family_structural_variants": counted,
         "record_phenotypes_deleted_with_family": phenotypes_deleted,
@@ -1250,9 +1259,11 @@ async def test_the_admins_family_delete_records_its_event_before_it_deletes_anyt
     await admin_service.delete_family_with_data(_DeleteSession(steps), FAMILY, True, user=_admin(), reason="duplicate")  # type: ignore[arg-type]
 
     event = f"audit: family deleted {FAMILY} {{'small_variants': 7, 'structural_variants': 7}}"
-    # The phenotypes that go with the family are recorded as removed just before.
+    # The phenotypes that go with the family are recorded as removed just before, once every lock
+    # of the deletion is held (family_lock_order).
     phenotypes = "audit: phenotypes deleted_with_family by admin_deletion as analyst-a"
-    assert steps[: steps.index(event) + 1] == ["lock", "count", "count", phenotypes, event]
+    before = ["lock", "count", "count", "lock for deletion", phenotypes, event]
+    assert steps[: steps.index(event) + 1] == before
     assert steps.index(event) < steps.index("ClickHouse: delete small variants")
     assert steps.index(event) < steps.index("DELETE FROM families")
     assert steps[-1] == "commit"

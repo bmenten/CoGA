@@ -13,6 +13,7 @@ from ..schemas import (
 )
 from .coga_package import PACKAGE_FILE_NAME
 from .family_identifiers import visible
+from .family_lock_order import lock_family_row
 from .family_structure_audit import (
     PACKAGE_IMPORT,
     lock_family_pedigree,
@@ -258,6 +259,7 @@ async def _register_package_provenance(
     an import undone puts back (``put_back_family_package_record``)."""
     now = datetime.now(timezone.utc).isoformat()
     await lock_family_pedigree(session, family_identifier)
+    await lock_family_row(session, family_uuid)
     pedigree_before = await read_structure_snapshot(session, family_uuid)
     # The keys this writes are merged into the family's metadata as it is stored rather than
     # written back whole from a copy read here first: that copy would put back what another

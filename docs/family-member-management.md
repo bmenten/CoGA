@@ -60,7 +60,8 @@ Changes to one family's pedigree run one at a time:
 
 - Each writer holds the family's pedigree lock from before it reads the pedigree until it
   commits. A writer that also holds the family's variant-write locks (such as a structure edit
-  that clears the imported data) takes those first.
+  that clears the imported data) takes those first; the family's row comes after it
+  ("The order of a family's locks" in [database.md](database.md)).
 - A second change waits for the first, so its `expected_structure_version` check sees the first
   one's version, and its event records the pedigree the first one left, never the first one's
   change as its own.

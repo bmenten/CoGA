@@ -25,6 +25,7 @@ from .clickhouse_variant_storage import (
     count_family_small_variants_by_sample,
     count_family_structural_variants_by_sample,
 )
+from .family_lock_order import lock_family_row
 from .family_project_variants import family_clickhouse_assemblies
 from .family_structure_audit import lock_family_pedigree
 from .family_structure_service import (
@@ -32,6 +33,7 @@ from .family_structure_service import (
     _sample_key,
     update_family_structure_for_admin,
 )
+from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .family_identifiers import visible
 from .hpo_service import list_family_hpo_annotations
 from .metadata_service import get_accessible_family_mapping, get_family_record
@@ -586,6 +588,7 @@ async def update_family_member_for_admin(
     family_uuid = str(family_row["id"])
     # Before the rename: the pedigree this change records as before is the one it replaces.
     await lock_family_pedigree(session, str(family_row["family_id"]))
+    await lock_family_row(session, family_uuid)
     sample_uuid, resolved_sample_id = await _sample_uuid_for_member(
         session,
         family_uuid=family_uuid,
@@ -744,7 +747,14 @@ async def update_family_structure_with_renames_for_admin(
     family_row = await get_accessible_family_mapping(session, family_id, user)
     family_uuid = str(family_row["id"])
     # Before the renames: the pedigree this change records as before is the one it replaces.
-    await lock_family_pedigree(session, str(family_row["family_id"]))
+    if update.clear_existing_genomic_data:
+        # The clear marks the family on a connection of its own (``FamilyDeletion``), so its row stays
+        # free until then: these locks keep out the writers that hold it and wait for a sample's.
+        await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples=())
+        await lock_family_pedigree(session, str(family_row["family_id"]))
+    else:
+        await lock_family_pedigree(session, str(family_row["family_id"]))
+        await lock_family_row(session, family_uuid)
     renames: dict[str, str] = {}
     # Each renamed member's new ID and its old one, for the change's audit event.
     renamed: dict[str, str] = {}

@@ -22,6 +22,7 @@ from .clickhouse_variant_storage import (
     count_family_small_variants,
     count_family_structural_variants,
 )
+from .family_lock_order import lock_family_row
 from .family_metadata_context import fetch_family_relationship_rows
 from .family_package_deletions import DataReach, FamilyDeletion, end_failed_deletions
 from .family_package_flags import INTERVAL_TRACK_DATA, SMALL_VARIANT_DATA, STRUCTURAL_VARIANT_DATA
@@ -708,8 +709,7 @@ async def _update_family_structure(
                 session, family_uuid=family_uuid
             )
     if cleared_assemblies:
-        # Before the change locks the family row (its pedigree's update below): the mark is
-        # committed on a connection of its own.
+        # Before the change locks the family row: the mark is committed on a connection of its own.
         deletion = await FamilyDeletion.begin(
             session,
             family_uuid=family_uuid,
@@ -722,6 +722,7 @@ async def _update_family_structure(
         )
         deletions.append(deletion)
 
+    await lock_family_row(session, family_uuid)
     for member in true_new_members:
         await _insert_new_member(session, family_uuid=family_uuid, member=member)
     for key, member in target_members.items():

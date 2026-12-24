@@ -47,6 +47,7 @@ CoGA is in development with test data only; every instance starts from an empty 
    - Acquire the lock **before** the first read of rows to be replaced, and hold it until the transaction commits or rolls back.
    - When a writer needs both locks, always acquire `small_variants` **before** `structural_variants` to prevent deadlocks.
    - Package imports also take `hold_family_import` (keyed by family identifier) before every other family lock.
+   - Take a family's other Postgres locks in the one order of `backend/app/services/family_lock_order.py` (`docs/database.md`, "The order of a family's locks"): variant-write → sign-out chain → phenotypes → pedigree → the `families` row → `samples` rows, manifest or review lock → clinical audit chain. Call `lock_family_row` before writing the row or more than one sample, `share_family_row` before writing another row of the family's that the transaction then records as an event, and `lock_family_for_deletion` before a deletion's first event. A new pair of writers gets a case in `backend/tests/integration/test_family_lock_order_integration.py`.
    - Once the lock is held, re-verify that the family and samples still exist; answer `404` if a concurrent delete removed them.
 2. **Deletes are synchronous — never write `sign = -1` rows.**
    - Even though `entries` tables use `CollapsingMergeTree(sign)`, CoGA never stores cancel rows because readers filter `sign = 1` without `FINAL`.

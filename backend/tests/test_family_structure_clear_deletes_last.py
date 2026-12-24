@@ -121,7 +121,8 @@ async def test_a_structure_change_deletes_the_familys_clickhouse_data_last_befor
     # The Postgres-held data and every write of the change first, under the locks the clear
     # took; then the variants and tracks in ClickHouse; then the commit. The change takes the
     # variant-write locks and then the family's pedigree lock (the SELECT) before it reads the
-    # pedigree; the clear takes the variant-write locks again, granted at once.
+    # pedigree; the clear takes the variant-write locks again, granted at once. It holds the
+    # family's row (the second SELECT) once its mark is written, before it writes a member.
     assert events == [
         "lock",
         "SELECT",
@@ -132,6 +133,7 @@ async def test_a_structure_change_deletes_the_familys_clickhouse_data_last_befor
         "DELETE FROM sample_gene_depths",
         "DELETE FROM small_variant_reviews",
         "DELETE FROM structural_variant_reviews",
+        "SELECT",
         "update member",
         "UPDATE",
         "record structure version",

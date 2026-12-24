@@ -81,6 +81,9 @@ class _Session:
 
     async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> _Result:
         sql = " ".join(str(statement).split())
+        if sql.startswith("SELECT 1 FROM families") and sql.endswith("FOR NO KEY UPDATE"):
+            self.log(f"lock_family_row {params['family_uuid']}")
+            return _Result(None)
         if sql.startswith("SELECT metadata FROM samples"):
             self.log(f"select_metadata {params['sample_id']}")
             return _Result(json.loads(json.dumps(self.metadata)) if self.metadata is not None else None)
@@ -467,8 +470,9 @@ def _files(source: str, name_of: dict[str, str]) -> list[str]:
 
 _N_REPLACE = "replace GRCh38 family-uuid ['project-uuid'] needlr 1-20000-20000-INS---:S1=0/1; 1-30000-30800-DEL---:S2=1/1"
 _N_FILES = _files("needlr", {"S1": "family.needlr.vcf", "S2": "family.needlr.vcf"})
+_ROW = "lock_family_row family-uuid"  # before the samples' rows (family_lock_order)
 _N_PROVENANCE = 'provenance family-uuid assembly-uuid unspecified sv {"gencode": {"version": "v45"}}'
-_NEEDLR_RUN = [_P_LOCK, _N_REPLACE, *_N_FILES, "commit", _N_PROVENANCE]
+_NEEDLR_RUN = [_P_LOCK, _N_REPLACE, _ROW, *_N_FILES, "commit", _N_PROVENANCE]
 
 
 async def test_a_needlr_family_vcf(monkeypatch, tmp_path) -> None:
@@ -484,9 +488,9 @@ async def test_a_needlr_family_vcf(monkeypatch, tmp_path) -> None:
     [
         ("lock", _NEEDLR_RUN[:1]),
         ("replace", _NEEDLR_RUN[:2]),
-        ("select_metadata#2", _NEEDLR_RUN[:5]),
-        ("update_metadata", _NEEDLR_RUN[:4]),
-        ("commit", _NEEDLR_RUN[:7]),
+        ("select_metadata#2", _NEEDLR_RUN[:6]),
+        ("update_metadata", _NEEDLR_RUN[:5]),
+        ("commit", _NEEDLR_RUN[:8]),
         ("provenance", _NEEDLR_RUN),
     ],
 )
@@ -510,7 +514,7 @@ _C_PROVENANCE = (
     'provenance family-uuid assembly-uuid unspecified cnv {"hificnv": {"detail": "cnv caller", '
     '"version": "v1.0.1-1ad3ef5"}}'
 )
-_CNV_RUN = [*_C_KNOWN, _P_LOCK, _C_REPLACE, *_C_FILES, "commit", _C_PROVENANCE]
+_CNV_RUN = [*_C_KNOWN, _P_LOCK, _C_REPLACE, _ROW, *_C_FILES, "commit", _C_PROVENANCE]
 
 
 async def test_a_hificnv_dataset(monkeypatch, tmp_path) -> None:
@@ -528,8 +532,8 @@ async def test_a_hificnv_dataset(monkeypatch, tmp_path) -> None:
     [
         ("known_samples#2", _CNV_RUN[:2]),
         ("replace", _CNV_RUN[:4]),
-        ("update_metadata#2", _CNV_RUN[:8]),
-        ("commit", _CNV_RUN[:9]),
+        ("update_metadata#2", _CNV_RUN[:9]),
+        ("commit", _CNV_RUN[:10]),
         ("provenance", _CNV_RUN),
     ],
 )
