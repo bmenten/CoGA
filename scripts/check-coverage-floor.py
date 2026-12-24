@@ -49,6 +49,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/gene_coverage.py": 97.0,
     # (100.0 measured locally: models only, every line a field)
     "backend/app/schemas/pregnancy.py": 97.0,
+    "backend/app/schemas/homozygosity.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_base.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
@@ -129,6 +130,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/coverage_read_depth.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/event_pipeline.py": 95.0,
     "backend/app/services/family_analysis_types.py": 97.0,  # (100.0, measured locally)
+    "backend/app/services/family_homozygosity.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_identifiers.py": 97.0,  # (100.0)
     # (100.0, 100.0 and 100.0 measured locally: what a family is analysed for, its region and model
     # and each member's statuses for it, the editor that sets it, and the writer that records each
@@ -190,6 +192,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (89.6 measured locally: haplotype block view assembly, phasing summary, and tracks)
     "backend/app/services/haplotype_view_service.py": 86.0,
     "backend/app/services/hash_chain.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/homozygosity.py": 97.0,  # (99.4, measured locally)
     "backend/app/services/hpo_admin_service.py": 71.0,
     "backend/app/services/hpo_ontology_parser.py": 83.0,
     "backend/app/services/hpo_phenotype_audit.py": 89.0,
@@ -449,6 +452,7 @@ COMBINED_FLOORS: dict[str, float] = {
     # job's real Postgres runs)
     "backend/app/event_log_retention.py": 95.0,
     "backend/app/routers/families_gene_coverage.py": 90.0,
+    "backend/app/routers/families_homozygosity.py": 97.0,  # (100.0, measured locally)
     "backend/app/routers/families_marked_searches.py": 97.0,  # (100.0, measured locally)
     # (100.0 measured locally: the couple of a carrier screen, whose page the e2e job requests)
     "backend/app/routers/families_couple_screen.py": 97.0,
@@ -460,6 +464,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/clickhouse_family_annotations.py": 90.0,
     "backend/app/services/clickhouse_family_cfdna.py": 90.0,
     "backend/app/services/clickhouse_family_genotypes.py": 90.0,
+    "backend/app/services/clickhouse_family_homozygosity.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/clickhouse_family_panels.py": 90.0,
     "backend/app/services/clickhouse_family_phenotype.py": 90.0,
     "backend/app/services/clickhouse_family_ranking.py": 90.0,

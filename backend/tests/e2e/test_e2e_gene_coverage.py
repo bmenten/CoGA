@@ -18,6 +18,8 @@ ClickHouse, on a gene reference of six synthetic genes, and through the API this
   changed, and the page names her as without a depth per gene;
 * reads the depth of each chromosome from the child's mosdepth summary, over the median of the
   autosomes (REQ-QC-010);
+* reads the homozygous stretches and the parental origin of the same package's genotypes, which are
+  too few for any (REQ-QC-012), and finds them in the signed record;
 * answers a panel CoGA does not hold, and a family outside the caller's projects, 404.
 
 Everything runs in one event loop, with an in-process ``httpx.ASGITransport`` client (see
@@ -271,6 +273,8 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
 
         r["depth"] = capture(await ac.get(f"/api/families/{family_id}/qc/chromosome-depth"))
         r["depth_of_no_family"] = capture(await ac.get(f"/api/families/{family_id}_X/qc/chromosome-depth"))
+        r["homozygosity"] = capture(await ac.get(f"/api/families/{family_id}/qc/homozygosity"))
+        r["homozygosity_of_no_family"] = capture(await ac.get(f"/api/families/{family_id}_X/qc/homozygosity"))
         await read("no_such_panel", panel_id=str(uuid4()))
         await read("no_uuid", panel_id="not-a-uuid")
         r["no_such_family"] = capture(await ac.get(f"/api/families/{family_id}_X/gene-coverage"))
@@ -436,3 +440,32 @@ def test_a_panel_or_a_family_coga_does_not_show_the_caller_is_unknown(run: dict[
     assert (responses["no_such_panel"]["status"], responses["no_such_panel"]["json"]) == (404, {"detail": "Panel not found"})
     assert (responses["no_uuid"]["status"], responses["no_uuid"]["json"]) == (404, {"detail": "Panel not found"})
     assert responses["no_such_family"]["status"] == 404
+
+
+def test_the_homozygous_stretches_are_read_and_too_few_genotypes_are_told_apart(run: dict[str, Any]) -> None:
+    body = ok_json(run, "homozygosity")
+    child, mother = run["samples"]["CHILD"], run["samples"]["MOTHER"]
+
+    # The package's genotypes are too few to read any chromosome: said per member, never as a
+    # member without a finding.
+    assert body["status"] == "assessed"
+    assert {member["sample_id"]: member["message"] for member in body["members"]} == {
+        child: "Not read: the callset holds too few calls of this sample.",
+        mother: "Not read: the callset holds too few calls of this sample.",
+    }
+    assert all(member["relationships"] == [] and member["warning"] is None for member in body["members"])
+    assert body["not_shown"].startswith("Not shown:")
+    # The mother is the child's only sampled parent: no trio is read.
+    assert body["trios"] == []
+    # A family outside the caller's projects answers as an unknown one.
+    assert run["responses"]["homozygosity_of_no_family"]["status"] == 404
+
+
+def test_the_signed_record_freezes_the_homozygous_stretches(run: dict[str, Any]) -> None:
+    section = ok_json(run, "detail")["snapshot"]["homozygosity"]
+
+    assert section["callset"] == ok_json(run, "homozygosity")["callset"]
+    assert [member["sample_id"] for member in section["members"]] == [
+        member["sample_id"] for member in ok_json(run, "homozygosity")["members"]
+    ]
+    assert section["limits"]["min_length"] == 5_000_000

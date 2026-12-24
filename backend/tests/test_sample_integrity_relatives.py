@@ -263,7 +263,7 @@ def test_parents_recorded_as_relatives_are_no_unrelated_baseline_for_the_parent_
     trio = PedigreeSpec(recorded_sex={}, parents_of={"CHILD": _COUSIN_PARENTS.parents_of["CHILD"]})
     unrelated = _evaluate({"FATHER1": father, "MOTHER": mother, "CHILD": child(rng, father, mother)}, trio)
     assert "an eighth of the parents'" in _pair(unrelated, "CHILD", "FATHER1").message
-    assert _pair(unrelated, "FATHER1", "MOTHER").message.startswith("Parents are unrelated — no consanguinity (")
+    assert _pair(unrelated, "FATHER1", "MOTHER").message.startswith("Parents look unrelated (")
 
 
 # --- A member joined by a link of unknown degree ------------------------------

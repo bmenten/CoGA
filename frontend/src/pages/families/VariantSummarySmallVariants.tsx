@@ -1,7 +1,10 @@
 import React from 'react';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
+import { analysisQuery } from '../../lib/familyAnalyses';
+import { raw, routePath } from '../../lib/routePath';
 import { formatCount } from '../../lib/format';
 import Histogram from '../../components/visualizations/Histogram';
 import type {
@@ -574,6 +577,9 @@ const VariantSummarySmallVariants: React.FC<{
     },
   });
   const stats = query.data;
+  // The Sample QC's panel reads the genotypes for homozygous stretches and parental origin: the
+  // one reading of them, which this page points to, of the analysis counted here.
+  const qcPath = routePath`/families/${familyId}/qc${raw(analysisQuery(analysis))}`;
   const niptSamples = new Set(stats?.nipt_samples ?? []);
   // The per-chromosome table counts genotypes: a NIPT family's plasma and father are left out.
   const genotypedSamples = (stats?.samples ?? []).filter(
@@ -620,7 +626,7 @@ const VariantSummarySmallVariants: React.FC<{
           <ConsequenceTable samples={stats.samples} />
 
           <h3 className="font-semibold">Per chromosome</h3>
-          <PerChromosomeNote />
+          <PerChromosomeNote qcPath={qcPath} />
           {genotypedSamples.length ? (
             <ChromosomeTable samples={genotypedSamples} />
           ) : (
@@ -642,10 +648,14 @@ const VariantSummarySmallVariants: React.FC<{
           <p className="analysis-count">
             Per child with both parents in the family, per callset and autosome:
             the sites where all three have a biallelic diploid call and one
-            carries the ALT allele, and those no transmission explains. A
-            chromosome where most inconsistencies miss one parent’s allele can
-            point to uniparental disomy or a deletion in the child. These counts
-            describe the calls; CoGA does not call UPD.
+            carries the ALT allele, and those no transmission explains. These
+            counts describe the calls. Sample QC reads the genotypes themselves
+            for <Link to={qcPath}>homozygous stretches and parental origin</Link>.
+          </p>
+          <p className="analysis-count">
+            In a callset of one file per sample, a site where one member’s file
+            holds no record is not counted here: the table counts the sites
+            where all three have a call of their own.
           </p>
           {stats.trios.length ? (
             stats.trios.map((trio) => (
@@ -678,11 +688,11 @@ const NiptSamplesNote: React.FC<{ names: string[] }> = ({ names }) => (
   </p>
 );
 
-const PerChromosomeNote: React.FC = () => (
+const PerChromosomeNote: React.FC<{ qcPath: string }> = ({ qcPath }) => (
   <p className="analysis-count">
-    A sample’s variants per chromosome, heterozygous and homozygous. A
-    chromosome with an unusually high share of homozygous calls can point to a
-    long run of homozygosity.
+    A sample’s variants per chromosome, heterozygous and homozygous. Sample QC
+    lists the <Link to={qcPath}>homozygous stretches</Link> themselves, read
+    from the genotypes.
   </p>
 );
 

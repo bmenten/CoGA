@@ -22,6 +22,7 @@ import type { ApiRepeatInheritanceReading, QcStatus } from '../../lib/apiTypes';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import type {
   CoupleScreenOut,
+  FamilyHomozygosityOut,
   PgtAnalysisOut,
   PregnancyOut,
   ReportSnapshot,
@@ -385,6 +386,8 @@ export interface SignedReport {
   repeatExpansions: SignedRecordSection<SnapshotRepeatExpansions>;
   paraphase: SignedRecordSection<SnapshotParaphase>;
   mitochondrial: SignedRecordSection<SnapshotMitochondrial>;
+  /** Each member's long homozygous stretches and each child's regions of one parent's alleles. */
+  homozygosity: SignedRecordSection<FamilyHomozygosityOut>;
   /** What each coverage track of the family's samples held. */
   coverageTracks: SignedRecordSection<SnapshotCoverageTracks>;
   /** How deep each member was read over the genes of the panels the analysis applied. */
@@ -459,6 +462,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   repeatExpansions: recordSection(snapshot.repeat_expansions),
   paraphase: recordSection(snapshot.paraphase),
   mitochondrial: recordSection(snapshot.mitochondrial),
+  homozygosity: recordSection(snapshot.homozygosity),
   coverageTracks: recordSection(snapshot.coverage_tracks),
   geneCoverage: recordSection(snapshot.gene_coverage),
   members: recordSection(snapshot.members),

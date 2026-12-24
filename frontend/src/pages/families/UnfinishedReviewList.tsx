@@ -53,6 +53,9 @@ export const unfinishedReviewPath = (
       return routePath`/families/${familyId}/nipt/report${query}`;
     case 'cnipt_target':
       return routePath`/families/${familyId}/cnipt${query}`;
+    case 'uniparental_disomy':
+      // No review in CoGA finishes it: the panel it is shown on.
+      return routePath`/families/${familyId}/qc${query}`;
     case 'structural_variant':
       return taggedVariantsPath(familyId, 'structural-variants', tag, analysis, undefined);
     case 'small_variant':
@@ -80,7 +83,12 @@ const UnfinishedReviewList: React.FC<{
   <ul className="report-drift-list" aria-label="Unfinished reviews">
     {findings.map((finding) => (
       <li key={[finding.kind, finding.key, ...finding.samples.map((sample) => sample.sample)].join(':')}>
-        <a href={unfinishedReviewPath(familyId, finding, analysis)} target="_blank" rel="noreferrer">
+        <a
+          href={unfinishedReviewPath(familyId, finding, analysis)}
+          target="_blank"
+          rel="noreferrer"
+          data-audit-label={finding.kind === 'uniparental_disomy' ? 'Region to confirm in the Sample QC' : undefined}
+        >
           {describeUnreviewedFinding(finding)}
         </a>
       </li>

@@ -295,6 +295,7 @@ async def _report_snapshot(
     sections = await build_record_sections(
         session,
         context=context,
+        qc_report=qc_report,
         reported_ids=[entry.variant_id for entry in reported],
         structural_ids=[entry.variant_id for entry in reported_structural],
         pathogenic_small=pathogenic_reviews(reviews.small),
@@ -372,6 +373,7 @@ async def _report_snapshot(
         repeat_expansions=sections.repeat_expansions,
         paraphase=sections.paraphase,
         mitochondrial=sections.mitochondrial,
+        homozygosity=sections.homozygosity,
         coverage_tracks=sections.coverage_tracks,
         gene_coverage=sections.gene_coverage,
         package_intake=sections.package_intake,

@@ -540,13 +540,16 @@ sign-out reads them.
     groups of the small-variant filter, with the total in the coding sequence. The small-variant
     search may name another transcript of the same variant.
   - *Per chromosome*: each member's heterozygous and homozygous variants, and the homozygous share.
+    The [Sample QC](/docs/user-guide/sample-qc) lists the homozygous stretches themselves, read from
+    the genotypes.
   - *Call quality*: histograms of each member's genotype quality, depth and, for heterozygous calls,
     allele balance. These count calls, so a variant two callsets hold counts twice.
   - *Mendelian inconsistencies*: for each child with both parents in the family, per callset and
     autosome. It counts the sites where all three have a biallelic diploid call, and those no
-    transmission explains: the father's allele missing, the mother's, or from neither parent. Many
-    inconsistencies on one chromosome that all miss one parent's allele can point to uniparental
-    disomy or a deletion. CoGA does not call UPD: confirm it by another method.
+    transmission explains: the father's allele missing, the mother's, or from neither parent. These
+    counts describe the calls; the [Sample QC](/docs/user-guide/sample-qc) reads the genotypes
+    themselves for homozygous stretches and parental origin. In a callset of one file per sample a
+    site where one member's file holds no record is not counted here.
 - **Structural variants**, from every caller, HiFiCNV's copy-number calls included: per member and
   type, per chromosome and type, sharing between members, and length histograms. WisecondorX's
   and QDNAseq's segments count by the gains and losses CoGA calls from them.

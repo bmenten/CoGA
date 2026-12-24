@@ -16,6 +16,7 @@ from backend.app.schemas.signed_record_base import SnapshotModel
 from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.schemas.signed_record_mito import SnapshotMitochondrial
 from backend.app.services import signed_record_sections
+from backend.app.services.sample_integrity_qc import SampleIntegrityReport
 
 STATEMENT = (
     "This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the "
@@ -747,6 +748,35 @@ _KNOWN_PATHOGENIC_VARIANT: dict[str, Any] = {
     "reviewed": False,
 }
 
+_HOMOZYGOSITY_LIMITS = {
+    "window": 100_000,
+    "min_length": 5_000_000,
+    "max_gap": 10_000_000,
+    "min_genotype_quality": 20,
+    "min_depth": 8,
+    "min_window_snvs": 10,
+    "min_homozygous_share": 0.88,
+    "min_one_parent_share": 0.9,
+    "min_one_parent_sites": 20,
+    "max_deletion_depth": 0.75,
+    "min_named_share": 0.015625,
+    "max_one_chromosome_share": 0.5,
+    "warning_share": 0.125,
+}
+
+# What a family the homozygosity reading does not cover holds.
+_HOMOZYGOSITY_NOT_ASSESSED = {
+    "status": "not_assessed",
+    "message": "Not assessed: only the small variants of a whole-genome analysis are read.",
+    "callset": None,
+    "members": [],
+    "trios": [],
+    "expected": "Expected share of the autosomes: 6.25% for a child of first cousins.",
+    "not_shown": "Not shown: mosaic uniparental disomy.",
+    "chromosome_lengths": {},
+    "limits": _HOMOZYGOSITY_LIMITS,
+}
+
 SNAPSHOT_BODY: dict[str, Any] = {
     "record_format": "coga-signed-record/1",
     "record_statement": STATEMENT,
@@ -1464,6 +1494,77 @@ SNAPSHOT_BODY: dict[str, Any] = {
             }
         ],
     },
+    "homozygosity": {
+        **_HOMOZYGOSITY_NOT_ASSESSED,
+        "status": "assessed",
+        "message": None,
+        "callset": "haplotypecaller",
+        "members": [
+            {
+                "sample_id": "PROBAND",
+                "message": "1 homozygous stretch of 5 Mb or more: 102.0 Mb, 3.5% of the 2,875.0 Mb read.",
+                "stretches": [
+                    {"chromosome": "15", "start": 1, "end": 101_991_189, "het_share": 0.004, "depth_ratio": 1.01}
+                ],
+                "total_length": 101_991_189,
+                "read_length": 2_875_000_000,
+                "share": 0.0355,
+                "not_read": [],
+                "relationships": [],
+                "relatedness": "No relationship of the parents is named, because half of the length or more lies on one chromosome.",
+                "warning": None,
+            },
+            {
+                "sample_id": "FATHER1",
+                "message": "Not read: the callset holds no call of this sample.",
+                "stretches": [],
+                "total_length": 0,
+                "read_length": 0,
+                "share": None,
+                "not_read": ["1", "2"],
+                "relationships": [],
+                "relatedness": None,
+                "warning": None,
+            },
+            {
+                "sample_id": "MOTHER",
+                "message": "4 homozygous stretches of 5 Mb or more: 400.0 Mb, 13.9% of the 2,875.0 Mb read.",
+                "stretches": [],
+                "total_length": 400_000_000,
+                "read_length": 2_875_000_000,
+                "share": 0.1391,
+                "not_read": [],
+                "relationships": ["first-degree relatives", "second-degree relatives"],
+                "relatedness": "This share fits a child whose parents are first-degree relatives, or second-degree relatives.",
+                "warning": "Sensitive finding: follow the laboratory's written policy before you discuss or report it.",
+            },
+        ],
+        "trios": [
+            {
+                "child": "PROBAND",
+                "father": "FATHER1",
+                "mother": "MOTHER",
+                "read": True,
+                "message": "Both parents' alleles are seen on the other 21 autosomes read.",
+                "regions": [
+                    {
+                        "chromosome": "15",
+                        "start": 1,
+                        "end": 101_991_189,
+                        "parent": "mother",
+                        "sites": 1200,
+                        "supporting": 1190,
+                        "depth_ratio": 1.01,
+                        "reading": "possible_upd",
+                        "deletions": ["DEL 15:22,000,000-29,000,000 (manta)"],
+                        "message": "Chromosome 15: PROBAND shows only MOTHER's allele.",
+                    }
+                ],
+                "not_read": [],
+            }
+        ],
+        "chromosome_lengths": {"15": 101_991_189},
+    },
     "coverage_tracks": {
         "tracks": [
             {
@@ -1815,6 +1916,7 @@ def record_sections() -> dict[str, Any]:
             "reported_variants": [],
             "structural_variants": [],
         },
+        "homozygosity": copy.deepcopy(_HOMOZYGOSITY_NOT_ASSESSED),
         "coverage_tracks": {"tracks": []},
         "gene_coverage": {
             "limits": {
@@ -2090,8 +2192,9 @@ def sample_qc(**overrides: Any) -> dict[str, Any]:
 
 
 # What ``build_record_sections`` is given for an analysis that reports nothing and classified
-# nothing as class 4 or 5.
+# nothing as class 4 or 5, of a family whose Sample QC read no genotypes.
 NOTHING_REPORTED: dict[str, Any] = {
+    "qc_report": SampleIntegrityReport(overall_status="skip"),
     "reported_ids": [],
     "structural_ids": [],
     "pathogenic_small": {},

@@ -147,6 +147,7 @@ def _record_sections(monkeypatch):
         session,
         *,
         context,
+        qc_report,
         reported_ids,
         structural_ids,
         pathogenic_small,
@@ -3635,6 +3636,37 @@ def test_acknowledged_findings_without_a_review_are_frozen_and_audited(monkeypat
     assert ", unfinished reviews acknowledged" in captured["summary"]
 
 
+def test_a_possible_uniparental_disomy_is_on_the_trail_by_its_kind_alone(monkeypatch) -> None:
+    """A sensitive finding: the trail says that one was acknowledged, the record alone which
+    chromosome of which child (TF-14)."""
+    upd = {
+        "kind": "uniparental_disomy",
+        "key": "15:1-101991189",
+        "gene": None,
+        "reasons": ["to_confirm"],
+        "status": None,
+        "samples": [{"sample": "PROBAND", "status": None, "near_boundary": False}],
+        "known_pathogenic": [],
+    }
+    _patch_unreviewed(monkeypatch, [*_UNREVIEWED, upd])
+    captured = _capture_audit(monkeypatch)
+    out = asyncio.run(
+        _through_the_dialogs(
+            _Session(),
+            family_id="FAM1",
+            user=_user(),
+            acknowledge_unreviewed_findings=True,
+            unreviewed_findings_acknowledgement_reason=_UNREVIEWED_REASON,
+        )
+    )
+
+    assert out["snapshot"]["unreviewed_findings"][-1] == upd
+    assert captured["after"]["unreviewed_findings"] == [
+        *_UNREVIEWED, {"kind": "uniparental_disomy", "reasons": ["to_confirm"]}
+    ]
+    assert "15:1-101991189" not in str(captured)
+
+
 def test_without_findings_to_review_an_acknowledgement_records_nothing(monkeypatch) -> None:
     _patch_unreviewed(monkeypatch, [])
     captured = _capture_audit(monkeypatch)
@@ -3972,6 +4004,7 @@ def _with_sections(monkeypatch, **overrides) -> None:
         session,
         *,
         context,
+        qc_report,
         reported_ids,
         structural_ids,
         pathogenic_small,
@@ -5438,6 +5471,7 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
         session,
         *,
         context,
+        qc_report,
         reported_ids,
         structural_ids,
         pathogenic_small,

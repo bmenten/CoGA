@@ -82,12 +82,33 @@ professionals only**, in an ISO 15189-accredited laboratory.
     - An embryo's result is derived from the family's haplotypes and pedigree. CoGA does not test the embryo for the family's variant: *Unaffected* says that the embryo did not inherit a disease haplotype, not that the variant was looked for and not found. Where the embryo's alignment was imported, you can look at its reads at the variant: open the **IGV viewer** and go to its position. An embryo is sequenced at a low depth: few reads, or none with the variant, do not show that it is free of it.
     - CoGA gives no result for a mitochondrial DNA disorder in an embryo. The level of a variant that the mtDNA page or the signed record shows for an embryo is not one.
 
+15. **Homozygous stretches and parental origin are a pointer** (TF-01 §3.4, §3.6) — for an
+    analysis of a whole genome the Sample QC shows each member's long homozygous stretches, the
+    relationships of that member's parents their share can fit, and the regions where a child
+    shows one parent's alleles alone. Read it as a pointer and nothing more:
+    - CoGA names a **range** of relationships, never one, and never says that parents are
+      unrelated. From the share expected of second-degree relatives (about 12.5% of the
+      autosomes) the reading is marked a **sensitive finding**: follow the laboratory's written
+      policy on who may see it, who is told and what is reported. **Until that policy is written,
+      do not use the finding clinically** (TF-14).
+    - A region marked **possible uniparental disomy** is confirmed by another method; CoGA asks
+      you for a reason at sign-out because no review in CoGA finishes it. The audit trail keeps the
+      reason as you write it, so name neither the region nor the child in it. Where the depth is low
+      the same region fits a **deletion** of the other parent's copy, and CoGA says so.
+    - An empty result rules out neither uniparental disomy nor related parents. Mosaic uniparental
+      disomy is not seen, stretches and regions under 5 Mb and chromosome X are not read, and a reading that
+      was **not read** (with its reason) or **not assessed** is not the same as one that marked
+      nothing. The sentence beside each result says which it is.
+    - The limits are **provisional** until the study of known cases confirms them (TF-10 §3.8).
+      They change no QC verdict and no status.
+
 ## 4. Instructions for safe use (per application)
 
 **Every application, before you sign out** (*Sample-integrity QC*, `/docs/reference/sample-qc`;
 *Report traceability & sign-out*, `/docs/reference/clinical-traceability`):
 
-- Review the Sample QC (§3 item 7).
+- Review the Sample QC (§3 item 7). For a whole genome it also holds the homozygous stretches and
+  the parental origin, a pointer the laboratory's policy governs (§3 item 15).
 - Where the package delivered a depth per gene, read *Gene coverage*: a negative result in a gene
   that was partly or not assessed does not rule a variant out there. The depths are means per region,
   so a drop within a region does not show. Until the laboratory sets the limits, they are provisional.

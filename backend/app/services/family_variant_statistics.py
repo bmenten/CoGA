@@ -23,9 +23,10 @@ What is counted:
   class their sites by allele fraction (``nipt_variant_statistics``).
 * Per child with both parents in the family, per callset and autosome, the sites where all
   three have a biallelic diploid call, and those whose genotypes no transmission explains:
-  the child lacks the father's allele, the mother's, or neither parent explains it. A
-  chromosome whose inconsistencies lack one parent's allele can point to uniparental disomy
-  or a deletion; the counts are not a UPD call.
+  the child lacks the father's allele, the mother's, or neither parent explains it. The
+  counts describe the calls; the genotypes themselves are read for homozygous stretches and
+  parental origin by ``family_homozygosity``. In a callset of one file per sample a site a
+  member's file holds no record at is not counted here.
 
 Every statement reads the family's rows only (``family_guid``, ``sign = 1``, its projects),
 with bound parameters: the per-variant counts, the call histograms and the Mendelian tables of

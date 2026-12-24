@@ -382,6 +382,54 @@
   stroke-linejoin: round;
 }
 
+/* Homozygous stretches (HomozygosityReading): the autosomes side by side, one line per member. */
+.homozygosity-members {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.homozygosity-strip {
+  display: flex;
+  gap: 2px;
+  margin: 0.25rem 0;
+}
+
+.homozygosity-strip-chromosome {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.homozygosity-strip-bar {
+  position: relative;
+  height: 0.625rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 2px;
+}
+
+.homozygosity-strip-bar--not-read {
+  background: repeating-linear-gradient(135deg, var(--color-border) 0 2px, transparent 2px 5px);
+}
+
+.homozygosity-strip-bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--color-secondary);
+}
+
+.homozygosity-strip-name {
+  display: block;
+  overflow: hidden;
+  text-align: center;
+  font-size: var(--fs-2xs);
+  color: var(--color-text-muted);
+}
+
 .report-paragraph {
   margin: 0;
   font-size: var(--fs-sm);

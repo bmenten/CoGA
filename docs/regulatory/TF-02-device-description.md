@@ -139,6 +139,9 @@ and 2026-11-21).
   repeat-expansion and Paraphase calls with their status; the mtDNA analysis (each sample's depth,
   contamination and QC, the heteroplasmy of the reported variants, the chrM structural variants);
   what each coverage track held;
+  the homozygous stretches of each member, what their share says of that member's parents and the
+  regions where a child shows one parent's alleles alone, with the provisional limits they were read
+  with (REQ-QC-012);
   the evidence drift; the Sample QC; the sequencing QC with its cut-offs; and the import state
   ([clinical-traceability.md](../clinical-traceability.md)).
 - **A PGT family's record** also holds the embryo calls (REQ-PGT-005). The backend makes them

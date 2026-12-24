@@ -11,6 +11,7 @@ import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
 import { ANALYSIS_PARAM, pregnancyAnalyses, pregnancyAnalysisOf } from '../../lib/familyAnalyses';
 import FamilyAncestryPanel from './FamilyAncestryPanel';
 import FamilyChromosomeDepthPanel from './FamilyChromosomeDepthPanel';
+import FamilyHomozygosityPanel from './FamilyHomozygosityPanel';
 import InfoTip from '../../components/InfoTip';
 import Pedigree, { type PedigreeQcStatus } from '../../components/visualizations/Pedigree';
 import type {
@@ -738,6 +739,13 @@ const FamilySampleQcPage: React.FC = () => {
       ) : null}
 
       <FamilyChromosomeDepthPanel familyId={familyId} members={members} />
+
+      <FamilyHomozygosityPanel
+        familyId={familyId}
+        projectId={projectId ?? undefined}
+        metadata={family.metadata}
+        qcAnalysis={qcAnalysis}
+      />
 
       {/* Exploratory, outside the intended purpose: the individuals' genetic similarity to
           public reference populations, read from the same stored genotypes. Last, after the

@@ -2331,6 +2331,203 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <h2
         class="report-audit-heading"
       >
+        Homozygous stretches and parental origin
+      </h2>
+      <h3
+        class="font-semibold"
+      >
+        Homozygous stretches
+      </h3>
+      <ul
+        class="homozygosity-members"
+      >
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+          : 
+          1 homozygous stretch of 5 Mb or more: 102.0 Mb, 3.5% of the 2,875.0 Mb read.
+          <div
+            aria-label="Homozygous stretches of PROBAND along the autosomes: 1 homozygous stretch of 5 Mb or more: 102.0 Mb, 3.5% of the 2,875.0 Mb read."
+            class="homozygosity-strip"
+            role="img"
+          >
+            <div
+              class="homozygosity-strip-chromosome"
+              style="flex-grow: 101991000;"
+            >
+              <div
+                class="homozygosity-strip-bar"
+              >
+                <span
+                  style="left: 0%; width: 100%;"
+                />
+              </div>
+              <span
+                class="homozygosity-strip-name"
+              >
+                15
+              </span>
+            </div>
+          </div>
+          <p
+            class="table-subtle"
+          >
+            No relationship of the parents is named, because half of the length or more lies on one chromosome: related parents usually leave stretches on several, uniparental disomy on one.
+          </p>
+          <details>
+            <summary
+              data-audit-label="Homozygous stretches of a member"
+            >
+              PROBAND
+              : 
+              1
+               stretch
+            </summary>
+            <div
+              class="data-table-shell overflow-x-auto"
+            >
+              <table
+                aria-label="Homozygous stretches of PROBAND"
+                class="depth-table"
+              >
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                    >
+                      Region
+                    </th>
+                    <th
+                      scope="col"
+                    >
+                      Size
+                    </th>
+                    <th
+                      scope="col"
+                    >
+                      Heterozygous SNVs
+                    </th>
+                    <th
+                      scope="col"
+                    >
+                      Depth, genome = 1
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th
+                      scope="row"
+                    >
+                      15:1-101,991,189
+                    </th>
+                    <td>
+                      101.99 Mb
+                    </td>
+                    <td>
+                      0.4%
+                    </td>
+                    <td>
+                      1.01
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </li>
+        <li>
+          <strong>
+            FATHER1
+          </strong>
+          : 
+          No homozygous stretch of 5 Mb or more.
+          <div
+            aria-label="Homozygous stretches of FATHER1 along the autosomes: No homozygous stretch of 5 Mb or more."
+            class="homozygosity-strip"
+            role="img"
+          >
+            <div
+              class="homozygosity-strip-chromosome"
+              style="flex-grow: 101991000;"
+            >
+              <div
+                class="homozygosity-strip-bar"
+              />
+              <span
+                class="homozygosity-strip-name"
+              >
+                15
+              </span>
+            </div>
+          </div>
+          <p
+            class="table-subtle"
+          >
+            Too little to name a relationship of the parents, which does not show that they are unrelated.
+          </p>
+        </li>
+        <li>
+          <strong>
+            MOTHER
+          </strong>
+          : 
+          Not read: the callset holds no call of this sample.
+        </li>
+      </ul>
+      <p
+        class="table-subtle"
+      >
+        Expected share of the autosomes: 6.25% for a child of first cousins.
+      </p>
+      <h3
+        class="font-semibold"
+      >
+        Parental origin
+      </h3>
+      <ul
+        class="homozygosity-members"
+      >
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+          , child of 
+          FATHER1
+           and 
+          MOTHER
+          : 
+          Both parents' alleles are seen on the other 21 autosomes read.
+          <p
+            class="status-note status-note--warning"
+            role="note"
+          >
+            <strong>
+              Possible uniparental disomy.
+            </strong>
+             
+            Chromosome 15, 0.0 to 102.0 Mb: at 1,190 of the 1,200 sites that can tell, PROBAND shows only MOTHER’s allele. Confirm it by another method.
+          </p>
+        </li>
+      </ul>
+      <p
+        class="status-note"
+      >
+        Not shown: mosaic uniparental disomy, stretches and regions shorter than 5 Mb, chromosome X.
+      </p>
+      <p
+        class="table-subtle"
+      >
+        Provisional limits: SNVs that passed the caller’s filter, with genotype quality 20 and 8 reads or more; a stretch where at least 5.00 Mb was read and 88.0% of the SNVs are homozygous; one parent’s alleles alone at 90.0% of at least 20 sites over the same length; a deletion below 0.75 of the genome’s depth.
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
         Coverage tracks
       </h2>
       <p

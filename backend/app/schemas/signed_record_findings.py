@@ -29,7 +29,9 @@ from .tracks import (
 
 FindingKind = Literal["repeat", "paraphase"]
 # The findings a sign-out lists as not finished, and why (``services/unfinished_reviews.py``).
-UnfinishedKind = Literal["small_variant", "structural_variant", "repeat", "paraphase", "nipt_candidate", "cnipt_target"]
+UnfinishedKind = Literal[
+    "small_variant", "structural_variant", "repeat", "paraphase", "nipt_candidate", "cnipt_target", "uniparental_disomy"
+]
 UnfinishedReason = Literal[
     "clinvar_pathogenic",
     "clinvar_not_checked",
@@ -39,6 +41,7 @@ UnfinishedReason = Literal[
     "to_review",
     "awaiting_validation",
     "validation_not_confirmed",
+    "to_confirm",
 ]
 
 
@@ -267,7 +270,8 @@ class SnapshotUnreviewedFinding(SnapshotModel):
     says why). An abnormal repeat or Paraphase call without a review names the members it
     is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
     plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
-    per allele of its record."""
+    per allele of its record. A possible uniparental disomy's key is its region
+    (``chromosome:start-end``), and its sample the child."""
 
     kind: UnfinishedKind
     key: Optional[str]

@@ -1451,6 +1451,22 @@ export interface FamilyGenePhenotypeScoreOut {
 }
 
 /**
+ * ``not_assessed`` for a family the reading does not cover, which ``message`` explains: not the
+ * same as a family read without a finding.
+ */
+export interface FamilyHomozygosityOut {
+  status: "assessed" | "not_assessed";
+  message: string | null;
+  callset: string | null;
+  members: MemberHomozygosityOut[];
+  trios: TrioOriginOut[];
+  expected: string;
+  not_shown: string;
+  chromosome_lengths: Record<string, number>;
+  limits: HomozygosityLimitsOut;
+}
+
+/**
  * When a dataset's import ran and how far it got. ``fraction_read`` is the share of
  * its input files' bytes read (of a gzip file, the compressed bytes), measured at
  * ``measured_at``, by an importer that reports it; ``seconds_left`` is the time it should
@@ -2703,6 +2719,31 @@ export interface HistogramBinOut {
   count: number;
 }
 
+/** The limits the genotypes were read with (``services/homozygosity.py``). */
+export interface HomozygosityLimitsOut {
+  window: number;
+  min_length: number;
+  max_gap: number;
+  min_genotype_quality: number;
+  min_depth: number;
+  min_window_snvs: number;
+  min_homozygous_share: number;
+  min_one_parent_share: number;
+  min_one_parent_sites: number;
+  max_deletion_depth: number;
+  min_named_share: number;
+  max_one_chromosome_share: number;
+  warning_share: number;
+}
+
+export interface HomozygousStretchOut {
+  chromosome: string;
+  start: number;
+  end: number;
+  het_share: number;
+  depth_ratio: number | null;
+}
+
 export interface HpoAdminSummaryOut {
   total_terms: number;
   active_terms: number;
@@ -3093,6 +3134,23 @@ export interface MarkedSearchOut {
   variants_changed: boolean;
   pedigree_changed: boolean;
   id: string;
+}
+
+/**
+ * One sample's homozygous stretches. ``read_length`` is the length of the autosomes that could
+ * be read, 0 when the callset holds no call of the sample; ``share`` is ``total_length`` over it.
+ */
+export interface MemberHomozygosityOut {
+  sample_id: string;
+  message: string;
+  stretches: HomozygousStretchOut[];
+  total_length: number;
+  read_length: number;
+  share: number | null;
+  not_read: string[];
+  relationships: string[];
+  relatedness: string | null;
+  warning: string | null;
 }
 
 /**
@@ -4130,6 +4188,20 @@ export interface OneOfTwoAllelesOut {
   genes: RecessiveGeneOut[];
   second_small_variant: "not_sought" | "none_found" | "search_cut_short";
   svs_not_read: boolean;
+}
+
+/** A region where a child shows one parent's alleles alone. */
+export interface OneParentRegionOut {
+  chromosome: string;
+  start: number;
+  end: number;
+  parent: "father" | "mother";
+  sites: number;
+  supporting: number;
+  depth_ratio: number | null;
+  reading: "possible_upd" | "deletion";
+  deletions: string[];
+  message: string;
 }
 
 /**
@@ -5511,6 +5583,7 @@ export interface ReportSnapshot {
   repeat_expansions: Unavailable | SnapshotRepeatExpansions;
   paraphase: Unavailable | SnapshotParaphase;
   mitochondrial: Unavailable | SnapshotMitochondrial;
+  homozygosity: Unavailable | FamilyHomozygosityOut;
   coverage_tracks: Unavailable | SnapshotCoverageTracks;
   gene_coverage: Unavailable | SnapshotGeneCoverage;
   package_intake: Unavailable | SnapshotPackageIntake;
@@ -7742,13 +7815,14 @@ export interface SnapshotUnreportedVariant {
  * says why). An abnormal repeat or Paraphase call without a review names the members it
  * is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
  * plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
- * per allele of its record.
+ * per allele of its record. A possible uniparental disomy's key is its region
+ * (``chromosome:start-end``), and its sample the child.
  */
 export interface SnapshotUnreviewedFinding {
-  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target";
+  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target" | "uniparental_disomy";
   key: string | null;
   gene: string | null;
-  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed")[];
+  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed" | "to_confirm")[];
   status: string | null;
   samples: SnapshotUnreviewedSample[];
   known_pathogenic: SnapshotKnownPathogenicVariant[];
@@ -8056,6 +8130,20 @@ export interface TrackAvailabilityOut {
   haplotypes: boolean;
   repeat_expansions: boolean;
   ccnv: CcnvTrackSummaryOut | null;
+}
+
+/**
+ * Whether a child shows both parents' alleles, by the samples read of the three. ``read`` is
+ * false when the samples do not fit the pedigree or could not be checked, which ``message`` says.
+ */
+export interface TrioOriginOut {
+  child: string;
+  father: string;
+  mother: string;
+  read: boolean;
+  message: string;
+  regions: OneParentRegionOut[];
+  not_read: string[];
 }
 
 export interface UiEventBatchIn {

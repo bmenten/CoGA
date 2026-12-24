@@ -18,6 +18,8 @@ import {
   structuralVariantAnalysisOf,
   variantAnalysisOf,
   soleAnalysis,
+  wholeGenomeAnalyses,
+  wholeGenomeAnalysisOf,
   withAnalysisParam,
 } from '../familyAnalyses';
 import { sourceBase } from '../pregnancySources';
@@ -198,6 +200,19 @@ describe('the analysis a page or view of the family’s structural variants read
     );
     // And the other way round: the small-variant analysis ignores an SV analysis in the URL.
     expect(variantAnalysisOf(TWO_PREGNANCIES_BOTH_NIPTS, `?analysis=${encodeURIComponent(CNIPT1)}`)).toBe(MNIPT2);
+  });
+
+  // The homozygous stretches: each whole-genome analysis is signed out with those of its own genotypes.
+  it('reads a whole-genome analysis beside any other, and none of a family read whole', () => {
+    const wgsAndNipt = { ...TWO_WGS, analyses: [...TWO_WGS.analyses, CNIPT1] };
+    expect(wholeGenomeAnalyses(wgsAndNipt)).toEqual(['short_read_wgs', 'long_read_wgs']);
+    expect(wholeGenomeAnalysisOf(wgsAndNipt, '?analysis=short_read_wgs')).toBe('short_read_wgs');
+    expect(wholeGenomeAnalysisOf(wgsAndNipt, `?analysis=${encodeURIComponent(CNIPT1)}`)).toBe('long_read_wgs');
+    expect(wholeGenomeAnalysisOf({ analyses: ['short_read_wgs', 'long_read_adaptive_sampling'] }, '')).toBe(
+      'short_read_wgs',
+    );
+    expect(wholeGenomeAnalysisOf({ analyses: ['short_read_wgs'] }, '')).toBeNull();
+    expect(wholeGenomeAnalysisOf(TWO_PREGNANCIES, '')).toBeNull();
   });
 
   it('names none for a family with at most one analysis with structural variants', () => {

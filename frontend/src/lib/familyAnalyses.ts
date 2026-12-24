@@ -163,12 +163,15 @@ export const structuralVariantAnalyses = (metadata: unknown): string[] =>
 /** The URL search parameter, and API query parameter, that names the analysis a page reads. */
 export const ANALYSIS_PARAM = 'analysis';
 
-/** Of `analyses`, two or more, the one the URL names, else the one imported last; else null. */
-const analysisNamedOrLast = (analyses: string[], search: string): string | null => {
-  if (analyses.length < 2) return null;
+/** Of `analyses`, the one the URL names, else the one imported last; null for none. */
+const namedOrLast = (analyses: string[], search: string): string | null => {
   const asked = new URLSearchParams(search).get(ANALYSIS_PARAM);
-  return asked && analyses.includes(asked) ? asked : analyses[analyses.length - 1];
+  return asked && analyses.includes(asked) ? asked : (analyses[analyses.length - 1] ?? null);
 };
+
+/** Of `analyses`, two or more, the one the URL names, else the one imported last; else null. */
+const analysisNamedOrLast = (analyses: string[], search: string): string | null =>
+  analyses.length < 2 ? null : namedOrLast(analyses, search);
 
 /**
  * The analysis a page of the family's small variants reads: of a family with two or more analyses
@@ -212,9 +215,23 @@ export const pregnancyAnalyses = (metadata: unknown, type: string): string[] =>
  * family's analyses of that type, one per pregnancy, the one the URL names, else the one imported
  * last; null for a family that holds none. A family's pregnancies are read one at a time.
  */
-export const pregnancyAnalysisOf = (metadata: unknown, type: string, search: string): string | null => {
-  const analyses = pregnancyAnalyses(metadata, type);
-  if (!analyses.length) return null;
-  const asked = new URLSearchParams(search).get(ANALYSIS_PARAM);
-  return asked && analyses.includes(asked) ? asked : analyses[analyses.length - 1];
-};
+export const pregnancyAnalysisOf = (metadata: unknown, type: string, search: string): string | null =>
+  namedOrLast(pregnancyAnalyses(metadata, type), search);
+
+/** The analysis types that call a whole genome (backend `WHOLE_GENOME_ANALYSIS_TYPES`). */
+const WHOLE_GENOME_ANALYSIS_TYPES = ['long_read_wgs', 'short_read_wgs'];
+
+/**
+ * The whole-genome analyses of a family that holds several analyses, in the order they were
+ * imported: each is signed out with the homozygous stretches of its own genotypes. None for a
+ * family of one analysis, which is read whole.
+ */
+export const wholeGenomeAnalyses = (metadata: unknown): string[] =>
+  inImportOrder(
+    metadata,
+    separatelySignedAnalyses(metadata).filter((key) => WHOLE_GENOME_ANALYSIS_TYPES.includes(analysisTypeOf(key))),
+  );
+
+/** Of those, the one whose homozygous stretches a page reads: the one the URL names, else the last imported. */
+export const wholeGenomeAnalysisOf = (metadata: unknown, search: string): string | null =>
+  namedOrLast(wholeGenomeAnalyses(metadata), search);

@@ -28,8 +28,10 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | REG-14 | P2 | Decide which browser journeys back a TF-09d claim | owner, QA | RC |
 | REG-16 | P2 | Confirm the clinical behaviour added to TF-10 §8; validate the Major filter changes with it | QA | RC |
 | REG-17 | P2 | Confirm the short-read WGS application's population and SNV/indel scope (TF-01 §3.6); define its TF-10 §3.6 study | owner, QA | validation |
-| REG-15 | P2 | Decide whether the variant summary's figures belong in the validation scope: no rule reads them, but its Mendelian table can point to UPD | QA | RC |
+| REG-15 | P2 | Decide whether the variant summary's figures belong in the validation scope: no rule reads them | QA | RC |
 | CLIN-9 | P2 | Confirm the carrier-screening preset, the chrM exclusion, and a male partner's X-linked finding as one on its own: a small variant, an SV, a Paraphase result, and an *FMR1* premutation | QA | RC |
+| CLIN-97 | P2 | Confirm the provisional limits of the homozygous stretches and the parental origin on a study of known cases, UPDio and AutoMap as yardstick (TF-10 §3.8) | lab director, QA | validation |
+| CLIN-98 | P2 | Write the laboratory's policy for the relatedness of a child's parents read from the genotypes: who may see it, who is told, what is reported. Needed before the finding is used clinically | lab director, DPO | validation |
 | CLIN-10 | P2 | Check the Sample QC's relationship reading on real families: parent–embryo IBS0 on an imputed PGT family, the GQ 20 floor and the parent–child cut on a raw joint callset, and the kinship of grandparents, aunts or uncles and cousins against the second- and third-degree bands (an embryo with a grandparent on an imputed PGT family, and pairs near the 1,000 shared sites the check needs, included) | owner, lab director | validation |
 | CLIN-18 | P2 | Fill in what APCAD stands for (`user-guide/glossary.md`) | lab director | RC |
 | OPS-15 | P2 | Fix the clinical build's GitHub links (`build.yml` passes no `VITE_GITHUB_*`) | owner | RC |
@@ -80,8 +82,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
   CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-97, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70; with the DPO, CLIN-98.
 
 ## P1
 
@@ -294,8 +296,8 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 ### REG-15 · The variant summary's figures (PROD-1)
 
 - The *Variant summary* counts each kind of variant data a family holds, per member: for small variants the genotypes, types, Ti/Tv, consequences and call quality, and for each child with both parents the Mendelian inconsistencies per autosome and callset. No filter, classification or sign-out reads them, so TF-10 §8 has no line for them.
-- The Mendelian table names which parent's allele is missing. Many such inconsistencies on one chromosome can point to uniparental disomy or a deletion; the page says CoGA does not call UPD.
-- QA decides whether TF-10 §8 lists the summary, and whether TF-09a needs a requirement or TF-06 a hazard for a count read as a UPD finding.
+- The Mendelian table names which parent's allele is missing, and in a callset of one file per sample a site where one member's file holds no record is left out of it, which the page says. For uniparental disomy the summary links to the Sample QC, which reads the genotypes themselves (REQ-QC-012, TF-10 §3.8).
+- QA decides whether TF-10 §8 lists the summary's own counts.
 - Done when: QA records the decision.
 
 ### REG-17 · The short-read WGS application
@@ -398,6 +400,20 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 ### CLIN-93 · PM2 and a gnomAD field with several values
 
 - A gnomAD field that lists several different values counts as no frequency. Where the callset was annotated with gnomAD's genomes, PM2 is then applied as *absent from gnomAD*, although gnomAD holds the position. The owner decides whether it is offered for review instead.
+
+### CLIN-97 · The limits of the homozygous stretches and the parental origin
+
+- The Sample QC reads the stretches and the regions of one parent's alleles with limits fixed in the code (`services/homozygosity.py`), not with an acceptance limit an administrator sets: the window and its SNVs, the homozygous share, the shortest stretch, the gap that may be bridged, the depth a window needs, the sites that must tell a parent apart and their share, the depth below which a region fits a deletion, the share of the length on one chromosome from which no relationship is named, and the shares at which a relationship is named and the finding marked sensitive.
+- They are provisional. The study of TF-10 §3.8 reads known cases of uniparental isodisomy, heterodisomy, a deletion of one parent's copy and a child of related parents, with UPDio and AutoMap on the same data, and the lab director and QA confirm each limit or set another.
+- Uniparental isodisomy of a large chromosome can make the trio's own relatedness check fail, and the parental origin is then not read for that trio; the child's stretches still show. Whether that is the right behaviour is part of the study.
+- Done when: the limits are confirmed or changed, with the study's result behind them.
+
+### CLIN-98 · The laboratory's policy for the parents' relatedness
+
+- The share of the autosomes a child's homozygous stretches cover says that its parents are related, and from the share expected of second-degree relatives CoGA marks the reading a sensitive finding (REQ-QC-012, TF-14).
+- The laboratory writes who may see such a finding, who tells whom, and what is reported, for the relatedness as well as for a region marked a possible uniparental disomy. CoGA shows it to whoever may read the family's Sample QC and keeps it off every list page, log and audit text.
+- Until the policy exists the finding is not used clinically (TF-15 §3 item 15).
+- Done when: the policy is written and TF-15 names it.
 
 ### TRACE-23 · Sign-out after a refused delivery
 

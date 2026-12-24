@@ -312,6 +312,33 @@ const SIGNED_SNAPSHOT = {
     reported_variants: [],
     structural_variants: [],
   },
+  homozygosity: {
+    status: "not_assessed",
+    message: "Not assessed: only the small variants of a whole-genome analysis are read.",
+    callset: null,
+    members: [],
+    trios: [],
+    expected:
+      "Expected share of the autosomes: 6.25% for a child of first cousins, 12.5% of second-degree relatives (half-siblings, uncle and niece, aunt and nephew, or grandparent and grandchild), and 25% of first-degree relatives (parent and child, or brother and sister). A relationship is named when the measured share lies between half and twice its own.",
+    not_shown:
+      "Not shown: mosaic uniparental disomy, stretches and regions shorter than 5 Mb, chromosome X, and, without both parents, uniparental disomy that leaves no homozygous stretch. An empty result excludes neither uniparental disomy nor related parents.",
+    chromosome_lengths: {},
+    limits: {
+      window: 100000,
+      min_length: 5000000,
+      max_gap: 10000000,
+      min_genotype_quality: 20,
+      min_depth: 8,
+      min_window_snvs: 10,
+      min_homozygous_share: 0.88,
+      min_one_parent_share: 0.9,
+      min_one_parent_sites: 20,
+      max_deletion_depth: 0.75,
+      min_named_share: 0.015625,
+      max_one_chromosome_share: 0.5,
+      warning_share: 0.125
+    }
+  },
   coverage_tracks: {
     tracks: [
       {
@@ -1444,6 +1471,33 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     small_variant_count: 0,
     reported_variants: [],
     structural_variants: [],
+  },
+  homozygosity: {
+    status: "not_assessed",
+    message: "Not assessed: only the small variants of a whole-genome analysis are read.",
+    callset: null,
+    members: [],
+    trios: [],
+    expected:
+      "Expected share of the autosomes: 6.25% for a child of first cousins, 12.5% of second-degree relatives (half-siblings, uncle and niece, aunt and nephew, or grandparent and grandchild), and 25% of first-degree relatives (parent and child, or brother and sister). A relationship is named when the measured share lies between half and twice its own.",
+    not_shown:
+      "Not shown: mosaic uniparental disomy, stretches and regions shorter than 5 Mb, chromosome X, and, without both parents, uniparental disomy that leaves no homozygous stretch. An empty result excludes neither uniparental disomy nor related parents.",
+    chromosome_lengths: {},
+    limits: {
+      window: 100000,
+      min_length: 5000000,
+      max_gap: 10000000,
+      min_genotype_quality: 20,
+      min_depth: 8,
+      min_window_snvs: 10,
+      min_homozygous_share: 0.88,
+      min_one_parent_share: 0.9,
+      min_one_parent_sites: 20,
+      max_deletion_depth: 0.75,
+      min_named_share: 0.015625,
+      max_one_chromosome_share: 0.5,
+      warning_share: 0.125
+    }
   },
   coverage_tracks: {
     tracks: [

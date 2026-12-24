@@ -75,6 +75,12 @@ describe('unfinishedReviewPath', () => {
       'conventional_nipt:ZW1',
       '/families/FAM1/cnipt?analysis=conventional_nipt%3AZW1',
     ],
+    [
+      'the Sample QC for a region that fits uniparental disomy, which no review finishes',
+      { kind: 'uniparental_disomy', key: '15:1-101991189', reasons: ['to_confirm'] },
+      'short_read_wgs',
+      '/families/FAM1/qc?analysis=short_read_wgs',
+    ],
   ])('opens %s', (_, fields, analysis, path) => {
     expect(unfinishedReviewPath('FAM1', finding(fields), analysis)).toBe(path);
   });
@@ -108,4 +114,28 @@ it('lists each finding with why, opening its review in a new tab', () => {
     `1-300-A-G,T (small variant): c.3A>G: ${found}; c.3A>T: ${found}; not reviewed`,
     'The small variants could not be checked for ClinVar pathogenic ones: CoGA holds no ClinVar release for this assembly',
   ]);
+});
+
+it('names a region of one parent’s alleles by its place and the child it is of', () => {
+  render(
+    <UnfinishedReviewList
+      familyId="FAM1"
+      analysis={null}
+      findings={[
+        finding({
+          kind: 'uniparental_disomy',
+          key: '15:1-101991189',
+          reasons: ['to_confirm'],
+          samples: [{ sample: 'PROBAND', status: 'possible_uniparental_disomy', near_boundary: false }],
+        }),
+      ]}
+    />,
+  );
+
+  // A click on it is recorded by a fixed name: the finding is in no log.
+  expect(
+    screen.getByRole('link', {
+      name: '15:1-101991189 (region of one parent’s alleles): PROBAND possible uniparental disomy; to confirm by another method',
+    }),
+  ).toHaveAttribute('data-audit-label', 'Region to confirm in the Sample QC');
 });

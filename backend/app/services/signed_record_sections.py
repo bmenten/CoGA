@@ -46,6 +46,10 @@ of its own:
   chrM depth and contamination with the verdict and its limits, each reported chrM variant's level
   per sample, and chrM's structural variants (``signed_record_mito``). Without a sample for a
   family that holds no mtDNA data;
+* ``homozygosity`` — each member's long homozygous stretches with what they say of its parents'
+  relatedness, and each child's regions that show one parent's alleles alone, as the Sample QC page
+  shows them, with the limits they were read with (``family_homozygosity``, REQ-QC-012). A family it
+  does not cover holds why it was not assessed;
 * ``coverage_tracks`` — each coverage track of the family's samples, per sample and caller:
   what it holds as the depth readers read it (read depth, a log2 ratio or unknown: a coverage
   BED what it declared), and the file(s) it was loaded from, from where and when
@@ -122,6 +126,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import FamilyParaphaseTableOut, FamilyRepeatExpansionTableOut
 from ..schemas.couple_screen import CoupleScreenOut
+from ..schemas.homozygosity import FamilyHomozygosityOut
 from ..schemas.pgt import PgtAnalysisOut
 from ..schemas.pregnancy import PregnancyOut
 from ..schemas.signed_record import (
@@ -160,6 +165,7 @@ from .coverage_content import COVERAGE_CONTENT_KEY
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, coverage_track_content
 from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_type_of
 from .family_analysis_types import pregnancy_of
+from .family_homozygosity import family_homozygosity
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
 from .gene_coverage import gene_coverage_record
@@ -169,6 +175,7 @@ from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
 from .pgt_copy_number import UNAVAILABLE as COPY_NUMBER_UNAVAILABLE
+from .sample_integrity_qc import SampleIntegrityReport
 from .signed_record_cnipt import cnipt_results, holds_ccnv_output
 from .signed_record_known_pathogenic import known_pathogenic_variants
 from .signed_record_mito import mitochondrial_results
@@ -266,6 +273,12 @@ PARAPHASE = RecordSection(
 MITOCHONDRIAL = RecordSection(
     "mitochondrial", "Mitochondrial DNA", "The mitochondrial analysis could not be read."
 )
+# Every family's: one the reading does not cover holds why it was not assessed.
+HOMOZYGOSITY = RecordSection(
+    "homozygosity",
+    "Homozygous stretches and parental origin",
+    "The homozygous stretches and the parental origin could not be read.",
+)
 # Every family's: one without a coverage track holds none, so a track loaded after sign-out
 # reads as a change.
 COVERAGE_TRACKS = RecordSection(
@@ -333,6 +346,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     REPEAT_EXPANSIONS,
     PARAPHASE,
     MITOCHONDRIAL,
+    HOMOZYGOSITY,
     COVERAGE_TRACKS,
     GENE_COVERAGE,
     PACKAGE_INTAKE,
@@ -706,6 +720,7 @@ class RecordSections:
     repeat_expansions: SnapshotRepeatExpansions | Unavailable
     paraphase: SnapshotParaphase | Unavailable
     mitochondrial: SnapshotMitochondrial | Unavailable
+    homozygosity: FamilyHomozygosityOut | Unavailable
     coverage_tracks: SnapshotCoverageTracks | Unavailable
     gene_coverage: SnapshotGeneCoverage | Unavailable
     package_intake: SnapshotPackageIntake | Unavailable
@@ -720,6 +735,7 @@ async def build_record_sections(
     session: AsyncSession,
     *,
     context: FamilyMetadataContext,
+    qc_report: SampleIntegrityReport,
     reported_ids: Sequence[str],
     structural_ids: Sequence[str],
     pathogenic_small: Mapping[str, str],
@@ -736,7 +752,8 @@ async def build_record_sections(
     section of a PGT family (of a monogenic NIPT family, only where an embryo has haplotype blocks of
     its own), the NIPT section of a monogenic NIPT family (from ``shared_nipt``'s analysis, when the
     sign-out's Sample QC has read it) and the conventional NIPT section of a family that holds a ccnv
-    output. ``reported_ids`` names every small variant the report tag selects, by the variant's own
+    output. ``qc_report`` is the sign-out's Sample QC, whose callset and checks the homozygosity section
+    rests on. ``reported_ids`` names every small variant the report tag selects, by the variant's own
     review or its compound-het pair's (``signout_reviews.reported_variants``), ``structural_ids`` every
     reported SV;
     ``pathogenic_small`` and ``pathogenic_structural`` hold the class of each variant and SV whose
@@ -840,6 +857,9 @@ async def build_record_sections(
             session,
             MITOCHONDRIAL.unavailable,
             lambda: mitochondrial_results(session, context, reported_ids=reported_ids),
+        ),
+        homozygosity=await _guarded(
+            session, HOMOZYGOSITY.unavailable, lambda: family_homozygosity(context, qc_report)
         ),
         coverage_tracks=await _guarded(
             session, COVERAGE_TRACKS.unavailable, lambda: coverage_tracks(session, context, scope)

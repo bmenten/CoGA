@@ -51,6 +51,7 @@ from .families import (
     MemberSex,
     PgtRole,
 )
+from .homozygosity import FamilyHomozygosityOut
 from .pgt import PgtAnalysisOut
 from .pregnancy import PregnancyOut
 from .reviews import AcmgClassificationPayload, ClassifiedFor, CnvAcmgClassificationPayload
@@ -696,6 +697,8 @@ class ReportSnapshotBody(SnapshotModel):
     repeat_expansions: Union[Unavailable, SnapshotRepeatExpansions]
     paraphase: Union[Unavailable, SnapshotParaphase]
     mitochondrial: Union[Unavailable, SnapshotMitochondrial]
+    # As the Sample QC page shows it: the same model.
+    homozygosity: Union[Unavailable, FamilyHomozygosityOut]
     coverage_tracks: Union[Unavailable, SnapshotCoverageTracks]
     gene_coverage: Union[Unavailable, SnapshotGeneCoverage]
     package_intake: Union[Unavailable, SnapshotPackageIntake]
