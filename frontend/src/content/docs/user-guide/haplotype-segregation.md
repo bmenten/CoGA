@@ -26,10 +26,11 @@ the mitochondrial DNA.
   phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
   *Update* skips them.
 - Affected and carrier status on the members that define the disease haplotype, and on both parents.
-  For a recessive disorder without an affected relative: the carrier test of each partner and of a parent of each
-  (below). For a dominant disorder where one of the embryos' parents is the only affected member sequenced: that
-  parent's healthy parent, tested as not a carrier (below). Under a recessive model a parent not recorded as affected
-  is read as unaffected; under X-linked recessive a missing status can leave embryos *Uninformative*.
+  For a recessive disorder without an affected relative: the carrier test of each partner and of both parents of each,
+  or of the sequenced one alone where not a carrier (below). For a dominant disorder where one of the embryos' parents
+  is the only affected member sequenced: that parent's healthy parent, tested as not a carrier (below). Under a
+  recessive model a parent not recorded as affected is read as unaffected; under X-linked recessive a missing status
+  can leave embryos *Uninformative*.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
   and no risk lane.

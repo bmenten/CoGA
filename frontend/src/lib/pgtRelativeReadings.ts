@@ -93,7 +93,7 @@ export const recessiveRemedies = ({
         (one) => isCarrierStatus(one.carrier_status) && ['proven', 'obligate'].includes(one.carrier_type ?? ''),
       );
       const status = tested ? '' : ` Record that ${she} is a carrier, proven or obligate, if so.`;
-      return `${notTold}.${status} Sequence one of ${her} parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too.`;
+      return `${notTold}.${status} Sequence one of ${her} parents, and record the carrier test of both; that one's alone is enough where it is not a carrier. A brother or sister who is not a carrier may tell it too.`;
     })
     .join(' ');
 

@@ -98,7 +98,7 @@ describe('what would tell a recessive disorder’s haplotype', () => {
 
   it('asks for a parent of each partner whose haplotype is not told', () => {
     expect(recessiveRemedies(indicationWith({ disease_haplotypes: [PATERNAL], members: BOTH }))).toBe(
-      "The mother's disease haplotype is not told. Sequence one of her parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too.",
+      "The mother's disease haplotype is not told. Sequence one of her parents, and record the carrier test of both; that one's alone is enough where it is not a carrier. A brother or sister who is not a carrier may tell it too.",
     );
     expect(recessiveRemedies(indicationWith({ members: BOTH }))).toMatch(
       /^The father's disease haplotype is not told\. Sequence one of his parents.* The mother's disease haplotype is not told\./,
@@ -111,7 +111,7 @@ describe('what would tell a recessive disorder’s haplotype', () => {
   ])('asks for the status too of a partner with %s', (_status, recorded) => {
     const members = [parent('paternal'), parent('maternal', recorded)];
     expect(recessiveRemedies(indicationWith({ disease_haplotypes: [PATERNAL], members }))).toBe(
-      "The mother's disease haplotype is not told. Record that she is a carrier, proven or obligate, if so. Sequence one of her parents, and record which of the two was tested as not a carrier. A brother or sister who is not a carrier may tell it too.",
+      "The mother's disease haplotype is not told. Record that she is a carrier, proven or obligate, if so. Sequence one of her parents, and record the carrier test of both; that one's alone is enough where it is not a carrier. A brother or sister who is not a carrier may tell it too.",
     );
   });
 
