@@ -350,12 +350,15 @@ async def seed_hpo_term(session, hpo_id: str, label: str) -> None:
 
 async def set_coding_gene(session, assembly_id: str, symbol: str, exons: Sequence[tuple[int, int]] = ()) -> None:
     """Put the protein-coding gene ``symbol`` in the assembly's transcripts, with ``exons`` on chromosome
-    1, in place of the one held; without exons, take it out."""
+    1, in place of the one held; without exons, take it out. A gene put in has every family's SV gene index
+    built again, as a new gene reference does: a module before this one may have left other transcripts, and
+    a page opened on those an index without this gene."""
     gene = {"assembly": assembly_id, "id": f"TX_E2E_{symbol}"}
     await session.execute(
         text("DELETE FROM genes WHERE assembly_id = CAST(:assembly AS uuid) AND gene_id = :id"), gene
     )
     if exons:
+        await session.execute(text("DELETE FROM family_sv_gene_index_status"))
         await session.execute(
             text(
                 """
