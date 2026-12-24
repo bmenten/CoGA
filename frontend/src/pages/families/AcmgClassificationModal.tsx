@@ -12,6 +12,7 @@ import {
   exclusivePartners,
   earlierCriteriaOf,
   fitCappedCriteria,
+  markSuggestions,
   offerEarlierCriteria,
   parentageFromSampleQc,
   type AcmgCriterionCode,
@@ -184,6 +185,9 @@ function savedSelections(payload: AcmgReviewPayload | null | undefined): AcmgSel
     }));
 }
 
+const selectionsByCode = (selections: AcmgSelection[]): Record<string, AcmgSelection> =>
+  Object.fromEntries(selections.map((selection) => [selection.code, selection]));
+
 export default function AcmgClassificationModal({
   familyId,
   projectId,
@@ -245,6 +249,7 @@ export default function AcmgClassificationModal({
   const geneSymbol = variant.gene?.trim();
   const {
     data: geneProfile,
+    isLoading: geneProfileLoading,
     isError: geneProfileFailed,
     error: geneProfileError,
     refetch: refetchGeneProfile,
@@ -269,6 +274,7 @@ export default function AcmgClassificationModal({
   // Patient HPO terms (proband's "present" annotations) for PP4 and the PubMed link.
   const {
     data: hpoData,
+    isLoading: hpoLoading,
     isError: hpoFailed,
     error: hpoError,
     refetch: refetchHpo,
@@ -291,6 +297,7 @@ export default function AcmgClassificationModal({
   const qcPregnancy = pregnancyOf(pageAnalysis) !== null ? pageAnalysis : null;
   const {
     data: sampleQc,
+    isLoading: sampleQcLoading,
     isError: sampleQcFailed,
     error: sampleQcError,
     refetch: refetchSampleQc,
@@ -310,6 +317,7 @@ export default function AcmgClassificationModal({
   const rankedPhenotypeScore = variant.priority?.phenotype_score ?? null;
   const {
     data: genePhenotypeScore,
+    isLoading: genePhenotypeScoreLoading,
     isError: genePhenotypeScoreFailed,
     error: genePhenotypeScoreError,
     refetch: refetchGenePhenotypeScore,
@@ -323,6 +331,10 @@ export default function AcmgClassificationModal({
       return response.data as FamilyGenePhenotypeScoreOut;
     },
   });
+
+  // Until each lookup has loaded or failed, CoGA does not know what it suggests: a de novo variant
+  // is PM6 while the Sample QC loads, and PS2 once it confirms the parents.
+  const lookupsLoading = geneProfileLoading || hpoLoading || sampleQcLoading || genePhenotypeScoreLoading;
 
   const probandSampleId = useMemo(() => {
     const proband =
@@ -390,17 +402,8 @@ export default function AcmgClassificationModal({
     [variant.earlier_classifications],
   );
 
-  // (Re)seed selections when the variant changes or gene/HPO context arrives — but only
-  // until the analyst edits this variant (see the refs above), so late-resolving
-  // gene/HPO queries refine the suggestions without discarding in-progress work.
-  useEffect(() => {
-    if (variant.id !== seededVariantKey.current) {
-      // A different variant is being classified: reset the edit guard and (re)seed.
-      seededVariantKey.current = variant.id;
-      analystEdited.current = false;
-    } else if (analystEdited.current) {
-      return;
-    }
+  // What CoGA suggests now, from what has loaded.
+  const suggestions = useMemo(() => {
     // PP4 and the de novo points read the gene's phenotype score: the ranking's where
     // prioritisation scored the variant, else the family's score for the gene (otherwise PP4
     // falls back to HPO overlap and the de novo strength is left to the analyst).
@@ -412,18 +415,35 @@ export default function AcmgClassificationModal({
         rankedPhenotypeScore !== null ? variant.priority?.phenotype_matches : genePhenotypeScore?.matched,
     };
     // Mitochondrial variants use the mt-specific evaluator (McCormick 2020).
-    const suggestions =
-      variant.chr === 'MT' && variant.mito
-        ? evaluateMitoAcmg(variant, variant.mito, geneContext, phenotypeContext)
-        : evaluateAcmg(variant, geneContext, phenotypeContext, familyContext);
-    const saved = savedSelections(variant.review?.acmg);
-    const initial = offerEarlierCriteria(buildInitialSelections(suggestions, saved), usedBefore, saved);
-    setSelections(Object.fromEntries(initial.map((s) => [s.code, s])));
+    return variant.chr === 'MT' && variant.mito
+      ? evaluateMitoAcmg(variant, variant.mito, geneContext, phenotypeContext)
+      : evaluateAcmg(variant, geneContext, phenotypeContext, familyContext);
+  }, [variant, geneContext, familyContext, probandHpo, rankedPhenotypeScore, genePhenotypeScore]);
+  const saved = useMemo(() => savedSelections(variant.review?.acmg), [variant.review?.acmg]);
+
+  // (Re)seed selections when the variant changes or gene/HPO context arrives — but only
+  // until the analyst edits this variant (see the refs above), so late-resolving
+  // gene/HPO queries refine the suggestions without discarding in-progress work.
+  // A saved classification keeps the marks it was saved with until every lookup has settled, and
+  // is then marked by what CoGA suggests now. That changes no decision, so an edit does not stop it.
+  useEffect(() => {
+    if (variant.id !== seededVariantKey.current) {
+      // A different variant is being classified: reset the edit guard and (re)seed.
+      seededVariantKey.current = variant.id;
+      analystEdited.current = false;
+    } else if (analystEdited.current) {
+      if (saved.length && !lookupsLoading) {
+        setSelections((current) => selectionsByCode(markSuggestions(Object.values(current), suggestions)));
+      }
+      return;
+    }
+    const initial = saved.length && lookupsLoading ? saved : buildInitialSelections(suggestions, saved);
+    setSelections(selectionsByCode(offerEarlierCriteria(initial, usedBefore, saved)));
     setNote(variant.review?.note ?? '');
     setClassifiedFor(variant.review?.classified_for ?? null);
     const autoKeys = ACMG_AUTO_MANAGED_TAG_KEYS as readonly string[];
     setReviewTags((variant.review?.tags ?? []).filter((tag) => !autoKeys.includes(tag)));
-  }, [variant, geneContext, familyContext, probandHpo, rankedPhenotypeScore, genePhenotypeScore, usedBefore]);
+  }, [variant, saved, suggestions, lookupsLoading, usedBefore]);
 
   const selectionList = useMemo(() => Object.values(selections), [selections]);
   const classification = useMemo(() => computeClassification(selectionList), [selectionList]);
@@ -454,15 +474,16 @@ export default function AcmgClassificationModal({
         }
       }
       if (!next[code].accepted) return next;
-      return Object.fromEntries(
-        fitCappedCriteria(Object.values(next), code).map((selection) => [selection.code, selection]),
-      );
+      return selectionsByCode(fitCappedCriteria(Object.values(next), code));
     });
   };
 
   const handleSave = async () => {
+    // A criterion the saved classification holds stays in it: one the analyst left or unchecked is
+    // their decision, whether or not CoGA still suggests it.
+    const savedCodes = new Set(saved.map((s) => s.code));
     const criteria = selectionList
-      .filter((s) => s.accepted || s.autoSuggested)
+      .filter((s) => s.accepted || s.autoSuggested || savedCodes.has(s.code))
       .map((s) => ({
         code: s.code,
         strength: s.strength,

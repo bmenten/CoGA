@@ -70,16 +70,14 @@ server refuses a classification that applies both.
 | PP5 / BP6 | A reputable source reports one classification. |
 
 Where the pre-evaluation would check both, it keeps the one listed first, unless the other scores
-more; a saved criterion is kept over a fresh suggestion. PP1 and BS4 can be combined (they may come
-from different relatives), and so can PP4 and a de novo criterion, though the de novo points read the
-same phenotype: weigh that yourself.
+more. PP1 and BS4 can be combined (they may come from different relatives), and so can PP4 and a de
+novo criterion, though the de novo points read the same phenotype: weigh that yourself.
 
 **PM1 and PP3 together count at most Strong** (4 points; ClinGen SVI, Pejaver et al. 2022): a hotspot
 or critical domain and the in silico predictors read overlapping evidence. Checking or strengthening
 one lowers the other to the strongest strength that fits, or unchecks it (⊘) where none does: PM1
 Moderate takes PP3 Strong down to Moderate, PM1 Strong leaves no room for PP3. Either alone keeps any
-strength it allows. The pre-evaluation keeps a saved criterion over a fresh suggestion, and the server
-refuses a save over the cap.
+strength it allows. The server refuses a save over the cap.
 
 **What a criterion rests on.** Under the criteria, each checked one takes a short note and the PubMed
 IDs of its publications, both optional. They are saved with the criterion, shown in the report as links
@@ -138,8 +136,13 @@ filter on it. A variant that leaves the VUS band loses its tier tag.
 Hover a criterion to see the evidence behind its state. You can change every state and every strength.
 
 **A classified variant opens as you saved it.** **ACMG classify**, from any list, shows each saved
-criterion with its state, strength and evidence. The pre-evaluation only fills in evidence you left
-empty and sets the criteria you never saved. Saving again without changes keeps your criteria.
+criterion checked or unchecked as you left it, with its strength and evidence. The pre-evaluation
+checks and unchecks nothing in it, so saving again without changes keeps your criteria and the class
+they give. It fills in evidence that is missing, and it marks every criterion (●, ✕, n/a) by what CoGA
+suggests **now**, not by what it suggested when you saved. A criterion that applies since then
+therefore shows ● and stays unchecked until you check it. The save stores the marks of now, and a mark
+that moved goes into the audit trail. While the gene profile, the HPO terms, the Sample QC or the
+phenotype score still load, the marks are those you saved.
 
 **When a lookup fails.** If the gene profile or the family's HPO terms cannot be loaded, the dialog
 says so and offers **Retry**. PVS1, BS2 and PP4 then read *not assessed* and are offered as Consider,

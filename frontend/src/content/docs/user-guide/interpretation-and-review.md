@@ -115,7 +115,8 @@ the family genotypes, and scores them on the ClinGen points scale.
   read — each ALT's ClinVar in CoGA's release, the consequence and LoF call, the population
   frequencies, the in-silico scores and, for a missense variant, the gene's missense Z — so the report
   can later tell whether it changed, and what.
-- Opening a classified variant again shows the criteria as you saved them.
+- Opening a classified variant again shows the criteria as you saved them, marked by what CoGA suggests
+  now. A criterion that applies since then shows ● and stays unchecked until you check it.
 
 > **Decision support, not an autoclassifier.** The dialog pre-positions the criteria; you confirm them,
 > adjust the strengths and add a note.

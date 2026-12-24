@@ -108,7 +108,7 @@ From a variant, **ACMG classify** opens a dialog that:
 
 All four can be adjusted: a click on a criterion always switches it on or off. An unticked criterion that never applies together with a ticked criterion gets **⊘** and a dotted border; ticking it swaps the two (see *Criteria that never apply together*).
 
-**Reopening a classified variant.** The dialog shows each stored criterion with its state, strength and evidence. The evaluator only fills in missing evidence, and gives criteria that were never stored their own state. Saving again without a change therefore leaves the criteria as they were. Every list of small variants (the table and the cards, the report, the NIPT candidates, the mtDNA analysis) delivers the review with the same ACMG record as reading that single review (`_fetch_review_rows_for_variants` in `small_variant_review_repository.py`).
+**Reopening a classified variant.** The dialog shows each stored criterion ticked or unticked as the analyst left it, with its strength and evidence. The evaluator ticks and unticks nothing in it: saving again without a change leaves the criteria, and the class they give, as they were. It only fills in missing evidence, and marks each criterion by what CoGA proposes **now**, not by what it proposed at the save. A criterion that applies since then therefore gets the orange dot and stays unticked until the analyst ticks it. The save stores the mark of now (`auto_suggested`); a mark that moved goes into the clinical audit trail. While the gene profile, the HPO terms, the Sample QC or the phenotype score still loads, the marks stay as they were stored. Every list of small variants (the table and the cards, the report, the NIPT candidates, the mtDNA analysis) delivers the review with the same ACMG record as reading that single review (`_fetch_review_rows_for_variants` in `small_variant_review_repository.py`).
 
 ### What the evaluator pre-assesses
 
@@ -168,7 +168,7 @@ The dot is a display: the evaluator does not compute with it. The **ACMG classif
 - PVS1/PM4: the length change of a null allele already counts in PVS1;
 - PS1/PM5, PS3/BS3, BA1/BS1, BA1/PM2, BS1/PM2, PM4/BP3, PP2/BP1, PP3/BP4 and PP5/BP6.
 
-If the evaluator would tick both, it keeps the first-named, unless the other gives more points; a stored criterion takes precedence over a new proposal. PP1 and BS4 may go together (they can come from different family members), as may PP4 and a de novo criterion, even though the de novo points read the same phenotype.
+If the evaluator would tick both, it keeps the first-named, unless the other gives more points. PP1 and BS4 may go together (they can come from different family members), as may PP4 and a de novo criterion, even though the de novo points read the same phenotype.
 
 **PM1 and PP3 together count at most *strong*** (4 points; ClinGen SVI, Pejaver et al. 2022), because a hotspot or critical domain and the in-silico predictors read overlapping evidence. Ticking one or making it stronger lowers the other to the strongest strength that still fits, or unticks it (⊘) if none fits: PM1 *moderate* brings PP3 *strong* down to *moderate*, PM1 *strong* leaves no room for PP3. Each on its own keeps its strength. The server refuses a save above the cap.
 

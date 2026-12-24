@@ -79,9 +79,10 @@ export interface AcmgSuggestion {
 }
 
 // A criterion selection in the working classification. `accepted` gates whether
-// it contributes points. `autoSuggested` marks an evaluator-surfaced positive,
-// `contraindicated` marks a negative (data argues against), `notApplicable`
-// marks a criterion the variant class rules out.
+// it contributes points. The marks say what the evaluator says of it now, never what
+// it said when a classification was saved: `autoSuggested` an evaluator-surfaced
+// positive, `contraindicated` a negative (data argues against), `notApplicable` a
+// criterion the variant class rules out.
 export interface AcmgSelection {
   code: AcmgCriterionCode;
   accepted: boolean;

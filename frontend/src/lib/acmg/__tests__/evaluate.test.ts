@@ -1162,10 +1162,13 @@ describe('buildInitialSelections', () => {
   // PM1 and PP3 together count at most Strong (4 points); either alone keeps its strength.
   it('keeps PM1 and PP3 within Strong together, lowering or unchecking the one not kept', () => {
     const pp3 = (selections: ReturnType<typeof buildInitialSelections>) => selections.find((selection) => selection.code === 'PP3');
-    // A saved PM1 Moderate beside a fresh PP3 Strong: PP3 lowered to Moderate (2 + 2 = 4).
-    const lowered = buildInitialSelections(
-      [{ code: 'PP3', strength: 'strong', evidence: 'REVEL 0.95', disposition: 'applies' }],
-      [{ code: 'PM1', strength: 'moderate', accepted: true, autoSuggested: false }],
+    // PM1 set to Moderate beside a checked PP3 Strong: PP3 lowered to Moderate (2 + 2 = 4).
+    const lowered = fitCappedCriteria(
+      [
+        { code: 'PM1', strength: 'moderate', accepted: true, autoSuggested: false },
+        { code: 'PP3', strength: 'strong', accepted: true, autoSuggested: true },
+      ],
+      'PM1',
     );
     expect(pp3(lowered)).toMatchObject({ accepted: true, strength: 'moderate' });
 
@@ -1192,6 +1195,45 @@ describe('buildInitialSelections', () => {
     );
     expect(selections).toHaveLength(1);
     expect(selections[0]).toMatchObject({ accepted: true, strength: 'very_strong' });
+  });
+
+  // The annotation moved under a saved classification: what the analyst decided stays as it was
+  // saved, and each criterion is marked by what CoGA suggests now.
+  it('marks a saved classification by what CoGA suggests now, and checks nothing of its own', () => {
+    const selections = buildInitialSelections(
+      [
+        { code: 'PM1', strength: 'moderate', evidence: 'In a domain.', disposition: 'consider' },
+        { code: 'BP4', strength: 'supporting', evidence: 'REVEL 0.80.', disposition: 'contraindicated' },
+        { code: 'PVS1', strength: 'very_strong', evidence: 'Null variant.', disposition: 'applies' },
+      ],
+      [
+        { code: 'PM2', strength: 'supporting', accepted: true, evidence: 'Rare.', autoSuggested: true },
+        { code: 'PM1', strength: 'strong', accepted: true, note: 'Hotspot.', autoSuggested: false },
+        { code: 'BP4', strength: 'moderate', accepted: false, evidence: 'REVEL 0.10.', autoSuggested: true },
+      ],
+    );
+    const byCode = Object.fromEntries(selections.map((selection) => [selection.code, selection]));
+
+    // Suggested when it was saved, not any more.
+    expect(byCode.PM2).toMatchObject({ accepted: true, strength: 'supporting', evidence: 'Rare.', autoSuggested: false });
+    // The analyst's own, which CoGA suggests now: its missing evidence is filled in.
+    expect(byCode.PM1).toMatchObject({
+      accepted: true,
+      strength: 'strong',
+      note: 'Hotspot.',
+      evidence: 'In a domain.',
+      autoSuggested: true,
+    });
+    // A suggestion the analyst left, which the data argue against now.
+    expect(byCode.BP4).toMatchObject({
+      accepted: false,
+      strength: 'moderate',
+      evidence: 'REVEL 0.10.',
+      autoSuggested: false,
+      contraindicated: true,
+    });
+    // One the saved classification does not hold: offered, never checked for the analyst.
+    expect(byCode.PVS1).toMatchObject({ accepted: false, strength: 'very_strong', autoSuggested: true });
   });
 });
 

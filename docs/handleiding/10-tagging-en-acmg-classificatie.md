@@ -108,7 +108,7 @@ Vanuit een variant opent **ACMG classify** een dialoog die:
 
 Alle vier zijn aan te passen: een klik op een criterium zet het altijd aan of uit. Een niet aangevinkt criterium waarvan een criterium aangevinkt is waarmee het nooit samen geldt, krijgt **⊘** en een gestippelde rand; aanvinken wisselt de twee om (zie *Criteria die nooit samen gelden*).
 
-**Een geclassificeerde variant opnieuw openen.** De dialoog toont elk opgeslagen criterium met zijn toestand, sterkte en bewijs. De evaluator vult alleen ontbrekend bewijs aan, en geeft criteria die nooit werden opgeslagen hun eigen toestand. Opnieuw opslaan zonder wijziging laat de criteria dus zoals ze waren. Elke lijst van small variants (de tabel en de kaarten, het rapport, de NIPT-kandidaten, de mtDNA-analyse) levert de review met hetzelfde ACMG-record als het lezen van die ene review (`_fetch_review_rows_for_variants` in `small_variant_review_repository.py`).
+**Een geclassificeerde variant opnieuw openen.** De dialoog toont elk opgeslagen criterium aan- of uitgevinkt zoals de analist het achterliet, met zijn sterkte en bewijs. De evaluator vinkt er niets aan of uit: opnieuw opslaan zonder wijziging laat de criteria, en de klasse die ze geven, zoals ze waren. Hij vult alleen ontbrekend bewijs aan, en markeert elk criterium volgens wat CoGA **nu** voorstelt, niet volgens wat het bij het opslaan voorstelde. Een criterium dat sindsdien geldt, krijgt dus de oranje stip en blijft uitgevinkt tot de analist het aanvinkt. De opslag bewaart de markering van nu (`auto_suggested`); een markering die verschoof, komt in het klinische auditspoor. Zolang het genprofiel, de HPO-termen, de Sample QC of de fenotypescore nog laadt, blijven de markeringen zoals ze opgeslagen waren. Elke lijst van small variants (de tabel en de kaarten, het rapport, de NIPT-kandidaten, de mtDNA-analyse) levert de review met hetzelfde ACMG-record als het lezen van die ene review (`_fetch_review_rows_for_variants` in `small_variant_review_repository.py`).
 
 ### Wat de evaluator vooraf beoordeelt
 
@@ -168,7 +168,7 @@ Het punt is een weergave: de evaluator rekent er niet mee. De dialoog **ACMG cla
 - PVS1/PM4: de lengteverandering van een nulallel telt al in PVS1;
 - PS1/PM5, PS3/BS3, BA1/BS1, BA1/PM2, BS1/PM2, PM4/BP3, PP2/BP1, PP3/BP4 en PP5/BP6.
 
-Zou de evaluator beide aanvinken, dan houdt hij het eerstgenoemde, tenzij het andere meer punten geeft; een opgeslagen criterium gaat voor op een nieuw voorstel. PP1 en BS4 mogen samen (ze kunnen van verschillende familieleden komen), net als PP4 en een de-novocriterium, al lezen de de-novopunten hetzelfde fenotype.
+Zou de evaluator beide aanvinken, dan houdt hij het eerstgenoemde, tenzij het andere meer punten geeft. PP1 en BS4 mogen samen (ze kunnen van verschillende familieleden komen), net als PP4 en een de-novocriterium, al lezen de de-novopunten hetzelfde fenotype.
 
 **PM1 en PP3 samen tellen hooguit *strong*** (4 punten; ClinGen SVI, Pejaver et al. 2022), want een hotspot of kritisch domein en de in-silicovoorspellers lezen overlappend bewijs. Wie er één aanvinkt of sterker zet, verlaagt het andere tot de sterkste sterkte die nog past, of vinkt het uit (⊘) als er geen past: PM1 *moderate* brengt PP3 *strong* naar *moderate*, PM1 *strong* laat geen ruimte voor PP3. Elk afzonderlijk houdt zijn sterkte. De server weigert een opslag boven de grens.
 

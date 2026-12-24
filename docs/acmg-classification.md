@@ -18,7 +18,7 @@ This note covers the implementation.
 
 | Part | Files |
 | --- | --- |
-| Small-variant engine (pure, unit-tested) | `frontend/src/lib/acmg/` — `criteria.ts` (criterion catalogue, `EXCLUSIVE_CRITERIA`, `CAPPED_CRITERIA`), `evaluate.ts` (nuclear pre-evaluation, the de novo points), `evaluateMito.ts` (mtDNA rules), `pedigree.ts` (the proband's parents from the pedigree links, their parentage from the Sample QC), `score.ts` (points, class, VUS tier), `index.ts` (initial selections, one criterion of each exclusive pair, `fitCappedCriteria`, `criteriaBlocking`); `frontend/src/lib/clinvar.ts` (the ClinVar reading for PP5 / BP6) |
+| Small-variant engine (pure, unit-tested) | `frontend/src/lib/acmg/` — `criteria.ts` (criterion catalogue, `EXCLUSIVE_CRITERIA`, `CAPPED_CRITERIA`), `evaluate.ts` (nuclear pre-evaluation, the de novo points), `evaluateMito.ts` (mtDNA rules), `pedigree.ts` (the proband's parents from the pedigree links, their parentage from the Sample QC), `score.ts` (points, class, VUS tier), `index.ts` (`buildInitialSelections`, `markSuggestions`, one criterion of each exclusive pair, `fitCappedCriteria`, `criteriaBlocking`); `frontend/src/lib/clinvar.ts` (the ClinVar reading for PP5 / BP6) |
 | Small-variant dialog | `frontend/src/pages/families/AcmgClassificationModal.tsx`, `AcmgEvidencePanel.tsx`, `AcmgScaleBar.tsx`; `PredictorMark.tsx` and `inSilicoTones.ts` (the in silico dots it shares with the variant card) |
 | Small-variant server scoring | `backend/app/services/acmg_points.py` (codes, strengths, the strengths each criterion takes, `EXCLUSIVE_CRITERIA`, `CAPPED_CRITERIA`, class bands, `vus_tier_for_points`), `small_variant_review_acmg.py` (payload normalisation, evidence snapshot) |
 | The gene's phenotype score in a family | `GET /families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score` in `clickhouse_family_phenotype.py`): the score the phenotype-prioritised ranking gives the gene, for a variant no ranking scored |
@@ -168,6 +168,14 @@ so a point value changes only together with it.
   included. The dialog opened from a list is seeded from that record. Without it, a classified
   variant would reopen with the pre-evaluation alone, and saving would replace the stored criteria
   with it.
+- Both dialogs reopen a saved classification as the analyst decided it, and read what CoGA suggests
+  afresh: `auto_suggested` says what CoGA suggested at the save that stored it, the save that freezes
+  the evidence. For a small variant (`markSuggestions`), a criterion the record does not hold is never
+  checked for the analyst, whatever its disposition, and a criterion the record holds stays in it when
+  CoGA no longer suggests it. The dialog's lookups (gene profile, HPO terms, Sample QC, phenotype
+  score) load after it opens: until each has loaded or failed, the marks stay as saved, so a save in
+  between records no change of a suggestion. A mark that moved is a change of the stored record, which
+  the clinical audit names (*now suggested*, *no longer suggested*).
 - The class and VUS-tier tags (`acmg_class_*`, `acmg_vus_*`) are built-in tags defined in
   `DEFAULT_SMALL_VARIANT_TAGS` (`backend/app/services/small_variant_review_tags.py`). The dialog sets
   them from the selected criteria; the analyst cannot toggle them by hand.
