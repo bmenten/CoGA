@@ -79,6 +79,7 @@ import {
   structuralDriftEntry,
   structuralEvidence,
 } from '../../../test/signedAnalysisFixture';
+import { requestedPanel } from '../../../test/requestedPanel';
 import { COUPLE } from './fixtures/completeSnapshot';
 
 // The evidence a small-variant classification freezes: the annotation identity,
@@ -1185,6 +1186,11 @@ describe('what the analysis looked at', () => {
         'Epilepsy, version 2, 120 genes; PanelApp panel 402, version 3.1 (confidence levels 3), imported 2026-09-01 08:00 UTC; first applied 2026-10-10 09:00 UTC by analyst',
       );
     }
+
+    // A local panel is named with the quality handbook's document that lays it down, once it has one.
+    expect(describeGenePanel(requestedPanel())).toBe('Epilepsy, version 3, 4 genes; document P-12, version 2');
+    expect(describeGenePanel(requestedPanel({ external_version: null }))).toBe('Epilepsy, version 3, 4 genes; document P-12');
+    expect(describeGenePanel(requestedPanel({ external_id: null }))).toBe('Epilepsy, version 3, 4 genes');
 
     const { geneReference, clinicalCnvs, clinvarCoga } = record.referenceData;
     expect(geneReference.state).toBe('recorded');

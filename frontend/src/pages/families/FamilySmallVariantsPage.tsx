@@ -3,9 +3,11 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { usePanels } from '../../lib/panels';
+import { panelsRequestedToRead } from '../../lib/requestedPanels';
 import { getErrorMessage } from '../../lib/errorMessage';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
 import FilterCollapseToggle from './FilterCollapseToggle';
+import RequestedPanelButtons from './RequestedPanelButtons';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
@@ -44,7 +46,6 @@ import {
 } from './smallVariantFilterChips';
 import {
   BUILT_IN_SMALL_PRESETS,
-  CARRIER_SCREENING_PANEL_NAME,
   buildPresetPayload,
   buildPresetState,
   deserializePresetFilters,
@@ -115,22 +116,27 @@ const FamilySmallVariantsPage: React.FC = () => {
     error: panelsError,
     refetch: refetchPanels,
   } = usePanels(Boolean(familyId));
-  // The generated Mendeliome panel scopes the default small-variant search.
   const mendeliomePanelId = useMemo(
     () => panels.find((panel) => panel.source === 'mendeliome')?.id,
     [panels],
   );
-  // The panel the Expanded carrier screening preset scopes its screen to.
-  const carrierScreeningPanelId = useMemo(
-    () => panels.find((panel) => panel.name === CARRIER_SCREENING_PANEL_NAME)?.id,
-    [panels],
+  // The default search reads the first panel requested for the analysis, else the generated
+  // Mendeliome panel.
+  const requestedPanels = useMemo(
+    () => panelsRequestedToRead(family, 'small_variants', location.search),
+    [family, location.search],
   );
+  const openingPanelId = requestedPanels[0]?.panel_id ?? mendeliomePanelId;
+  // The panel the Expanded carrier screening preset scopes its screen to: the server's choice, as
+  // the Carrier couple page reads it.
+  const carrierScreeningPanelId = family?.carrier_panel?.panel_id;
 
   const {
     activeFilterChips,
     activeFilterCount,
     analyses,
     analysis,
+    applyPanel,
     applyPreset,
     applySavedPreset,
     draftFilters,
@@ -159,7 +165,7 @@ const FamilySmallVariantsPage: React.FC = () => {
     locationSearch: location.search,
     navigate,
     resolvedProjectId: projectId,
-    mendeliomePanelId,
+    openingPanelId,
     carrierScreeningPanelId,
     panelsLoaded: !panelsLoading,
   });
@@ -194,24 +200,23 @@ const FamilySmallVariantsPage: React.FC = () => {
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   const filterPanelId = useId();
   // Opened without a search in the URL, the page loads the Phenotype-priority preset scoped
-  // to the Mendeliome panel (useSmallVariantSearchState): the form names it as the active
+  // to the opening panel (useSmallVariantSearchState): the form names it as the active
   // filter once that draft is in place.
   const [openedOnDefault] = useState(() => isFreshOpenSearch(location.search));
   const defaultPresetLabel =
     BUILT_IN_SMALL_PRESETS.find((preset) => preset.value === 'phenotype_priority')?.label ??
     'Phenotype priority';
+  const openingPanelName = requestedPanels[0]?.name ?? (mendeliomePanelId ? 'Mendeliome' : null);
   const initialPreset = useMemo(
     () =>
       openedOnDefault && searchReady && members.length
         ? {
             value: 'built-in:phenotype_priority',
-            label: mendeliomePanelId
-              ? `${defaultPresetLabel}, Mendeliome panel`
-              : defaultPresetLabel,
-            overrides: { panel_id: mendeliomePanelId ?? '' },
+            label: openingPanelName ? `${defaultPresetLabel}, ${openingPanelName} panel` : defaultPresetLabel,
+            overrides: { panel_id: openingPanelId ?? '' },
           }
         : null,
-    [openedOnDefault, searchReady, members.length, mendeliomePanelId, defaultPresetLabel],
+    [openedOnDefault, searchReady, members.length, openingPanelId, openingPanelName, defaultPresetLabel],
   );
 
   const { data: presets = [] } = useQuery<SmallVariantFilterPreset[]>({
@@ -441,6 +446,12 @@ const FamilySmallVariantsPage: React.FC = () => {
         }
         footer={
           <>
+        <RequestedPanelButtons
+          requested={requestedPanels}
+          mendeliomePanelId={mendeliomePanelId}
+          applied={filters.panel_id}
+          onApply={applyPanel}
+        />
         <FilterCollapseToggle
           collapsed={filtersCollapsed}
           controls={filterPanelId}

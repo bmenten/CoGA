@@ -441,11 +441,12 @@ The fetal fraction is always CoGA's own estimate; it takes no external value.
 ## The diagnostic gene panel
 
 Each monogenic NIPT analysis (one per pregnancy) has a diagnostic gene panel (REQ-NIPT-019), stored in
-`family_analysis_gene_panels` (one row per family and analysis key; `nipt_service.nipt_analysis_key`,
-the analysis type for a Family Builder family that names no pregnancy). `analysis_gene_panel.py`
+`family_analysis_gene_panels` (at most one row per NIPT analysis key, which the service keeps to;
+`nipt_service.nipt_analysis_key`, the analysis type for a Family Builder family that names no
+pregnancy). `analysis_gene_panel.py`
 reads it (`load_analysis_gene_panel`: the panel's `panel_use_audit.panel_identity`, its genes as
 stored and each gene's symbol) and writes it (`set_analysis_gene_panel`): under the family's
-audit-chain lock it upserts or deletes the row and records a `diagnostic_panel_set` clinical audit
+audit-chain lock it replaces or deletes the row and records a `diagnostic_panel_set` clinical audit
 event with the panel before and after (`AnalysisGenePanel.frozen`: identity plus `genes_digest`);
 setting the panel the analysis already has records nothing. `GET`/`PUT
 /families/{id}/nipt/diagnostic-panel` (`families_nipt.py`) serve it; the family checkpoint refuses a

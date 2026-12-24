@@ -111,7 +111,7 @@ export const reportPageAnalyses = (metadata: unknown): string[] =>
   separatelySignedAnalyses(metadata).filter((key) => analysisTypeOf(key) !== 'monogenic_nipt');
 
 /** The kinds of variants whose sources a package record lists, each read one analysis at a time. */
-type VariantKind = 'small_variants' | 'structural_variants';
+export type VariantKind = 'small_variants' | 'structural_variants';
 
 type PackageRecordLike = { sources?: Partial<Record<VariantKind, unknown>>; registered_at?: unknown };
 
@@ -159,6 +159,16 @@ export const smallVariantAnalyses = (metadata: unknown): string[] => analysesWit
  */
 export const structuralVariantAnalyses = (metadata: unknown): string[] =>
   analysesWith(metadata, 'structural_variants');
+
+/**
+ * The analysis whose variants of `kind` a page of the family reads, by its key: the one it names
+ * (`variantAnalysisOf`, `structuralVariantAnalysisOf`), else the only one with such variants, else the
+ * family's only one; null for a family that holds none.
+ */
+export const analysisRead = (metadata: unknown, kind: VariantKind, search: string): string | null => {
+  const analyses = analysesWith(metadata, kind);
+  return analysisNamedOrLast(analyses, search) ?? (analyses.length === 1 ? analyses[0] : soleAnalysis(metadata));
+};
 
 /** The URL search parameter, and API query parameter, that names the analysis a page reads. */
 export const ANALYSIS_PARAM = 'analysis';

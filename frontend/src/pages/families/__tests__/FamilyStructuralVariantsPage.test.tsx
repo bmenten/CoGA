@@ -5,6 +5,7 @@ import api from '../../../lib/api';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { findAssemblyScopeBanner, offScopeProject } from '../../../test/familyPageBanners';
 import { listedSearch } from '../../../test/markedSearch';
+import { requestedFor } from '../../../test/requestedPanel';
 import { held, settle } from '../../../test/settle';
 import { factText } from '../../../test/factText';
 
@@ -55,7 +56,7 @@ vi.mock('../../../lib/api', () => ({
               },
             ],
             projects: [],
-            requests: [],
+            requests: [], requested_panels: [],
           },
         });
       }
@@ -641,6 +642,25 @@ describe('FamilyStructuralVariantsPage', () => {
         await screen.findByText(/Could not load the structural variants — this is not an empty result\. Location 'chr1:100-' is not a gene or chr:start-end/),
       ).toBeInTheDocument();
       expect(get.mock.calls.some(([url]) => String(url).includes('gene=chr1'))).toBe(false);
+    });
+
+    // The page opens on the panel requested for the analysis, where one is set (REQ-DIAG-018).
+    it('opens on the requested panel, with the Mendeliome one press away', async () => {
+      get.mockImplementation(async (url: string) => {
+        if (url === '/panels') {
+          return { data: [{ id: 'epilepsy-1', name: 'Epilepsy' }, { id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' }] };
+        }
+        const answer = (await workingGet!(url)) as { data: object };
+        return url === '/families/F1' ? { data: { ...answer.data, requested_panels: [requestedFor(null)] } } : answer;
+      });
+      const searches = () =>
+        get.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/structural-variants?page=1&page_size=100'));
+      renderPage();
+      expect(await screen.findByText('Gene panel: Epilepsy')).toBeInTheDocument();
+      expect(searches().at(-1)).toContain('panel_id=epilepsy-1');
+      fireEvent.click(screen.getByRole('button', { name: 'Mendeliome' }));
+      expect(await screen.findByText('Gene panel: Mendeliome')).toBeInTheDocument();
+      await waitFor(() => expect(searches().at(-1)).toContain('panel_id=MENDEL'));
     });
 
     it('keeps an applied panel visible when the panel list could not be loaded', async () => {

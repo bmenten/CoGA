@@ -18,7 +18,7 @@ vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const familyOf = (analyses: string[]) => ({
   family_id: 'F1',
-  requests: [],
+  requests: [], requested_panels: [],
   pedigree: '',
   members: [{ sample_id: 'WOMAN' }, { sample_id: 'MAN' }],
   projects: [],

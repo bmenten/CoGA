@@ -51,6 +51,13 @@ It refers to exactly one signed version: the one it rests on.
   version), by whom and when, and whether the family's variants or pedigree changed since. Without one
   it says *No search is marked for this analysis.* CoGA does not know which of the returned variants
   were looked at. **Open** runs a search again; whoever may review the family can **Remove** one.
+- The **Requested gene panels** of the analysis: each with its version, who requested it, the marked
+  searches that read it and the genes none of them reads, or that no marked search covers it. A search of a
+  region, of one variant or of a review tag does not count as reading a gene, nor does one that stopped at
+  its first candidates; a search by the *X-linked recessive* pattern counts for the genes on chrX only, one
+  by *Recessive (homozygous)* for all others. It also names the genes not read deep enough, and those
+  without coordinates in the assembly: a search of the panel can miss a variant there. Without a panel it
+  says *No gene panel was requested for this analysis in CoGA.* The sign-out asks nothing about it.
 - The **Clinical audit trail**: who classified, tagged or annotated what, who reviewed a
   compound-heterozygous pair, who changed the pedigree, the family's phenotypes, its purpose or the
   case's status, assignee or reviewer, and when. Entries can never be changed or deleted. Only analysts, superusers and administrators see it; a viewer, or a
@@ -92,6 +99,7 @@ version also holds what the analysis looked at:
 - the HPO terms of those members, and the family's indications;
 - each reported variant's description as you reviewed it, and who classified it last and when;
 - which reported variants are each other's second hit, one of them an SV, with the phase and the cut-offs;
+- the gene panels requested for the analysis, with what the marked searches read of each;
 - the gene panels this analysis's searches applied;
 - the reference-data releases;
 - the repeat-expansion and Paraphase results, with each repeat count near a boundary marked, TRGT's own
@@ -292,6 +300,7 @@ was signed:
 - the mtDNA (*Mitochondrial DNA*): each sample's tissue, haplogroup, depth and QC with its limits, the
   heteroplasmy of each reported mtDNA variant in every sample, and the structural variants of chrM;
 - the coverage tracks (*Coverage tracks*: what each held, and from which file);
+- the gene panels requested for the analysis (*Requested gene panels*), as on the live report;
 - the genes of the panels applied that were partly or not assessed, per member, with the depths they
   were judged by (*Gene coverage*);
 - the reference-data releases and the checks at sign-out.

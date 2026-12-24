@@ -46,6 +46,7 @@ const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
   second_hits: 'second hits',
   unreported_pathogenic: 'class 4 and 5 variants not on the report',
   marked_searches: 'marked searches',
+  requested_panels: 'requested gene panels',
   known_pathogenic: 'ClinVar pathogenic variants',
   gene_panels: 'gene panels applied',
   reference_data: 'reference-data releases',

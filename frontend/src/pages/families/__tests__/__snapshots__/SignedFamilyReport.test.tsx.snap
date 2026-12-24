@@ -1477,6 +1477,115 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <h2
         class="report-audit-heading"
       >
+        Requested gene panels
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        A gene that was searched was read with the filters of that search: this does not say that it holds no pathogenic variant.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            Epilepsy, version 3, 4 genes; document P-12, version 2
+          </strong>
+           
+          <span
+            class="report-drift-meta"
+          >
+            Requested by 
+            analyst
+            , 
+            2026-12-23 09:00 UTC
+          </span>
+          <p>
+            Small
+             variants: searched by 
+            Rare, high impact
+            .
+          </p>
+          <details
+            open=""
+          >
+            <summary>
+              Genes no marked small-variant search reads
+               (
+              2
+              )
+            </summary>
+            <p>
+              SYNG3, SYNG4
+            </p>
+          </details>
+          <p>
+            No marked 
+            structural
+            -variant search covers this panel.
+          </p>
+          <details
+            open=""
+          >
+            <summary>
+              Partly assessed in PROBAND
+               (
+              1
+              )
+            </summary>
+            <p>
+              SYNG2
+            </p>
+          </details>
+          <details
+            open=""
+          >
+            <summary>
+              Not assessed in PROBAND
+               (
+              1
+              )
+            </summary>
+            <p>
+              SYNG4
+            </p>
+          </details>
+          <details
+            open=""
+          >
+            <summary>
+              Without coordinates in this assembly, so a panel search can miss their variants
+               (
+              1
+              )
+            </summary>
+            <p>
+              SYNG4
+            </p>
+          </details>
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        What 
+        Earlier panel
+         read is not known: CoGA no longer holds the genes of the panel version searched.
+      </p>
+      <p
+        class="report-paragraph"
+      >
+        No depth per gene was delivered for 
+        FATHER
+        .
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
         ClinVar pathogenic variants
       </h2>
       <p

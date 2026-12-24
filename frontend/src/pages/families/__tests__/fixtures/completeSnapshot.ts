@@ -10,6 +10,7 @@ import {
 } from '../../../../test/signedAnalysisFixture';
 import { knownPathogenic } from '../../../../test/knownPathogenic';
 import { markedSearch } from '../../../../test/markedSearch';
+import { requestedPanel } from '../../../../test/requestedPanel';
 import { coupleFinding, coupleGene, coupleScreen } from '../../../../test/coupleScreen';
 import { NOT_STATED, aPregnancy } from '../../../../test/pregnancy';
 import type {
@@ -177,6 +178,17 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
         variants_changed: true,
       }),
     ],
+  },
+  requested_panels: {
+    panels: [
+      requestedPanel({
+        genes_without_coordinates: ['SYNG4'],
+        small_variants: { searches: ['Rare, high impact'], genes_not_read: ['SYNG3', 'SYNG4'] },
+        coverage: [{ sample: 'PROBAND', partly: ['SYNG2'], not_assessed: ['SYNG4'] }],
+      }),
+    ],
+    searches_not_told: ['Earlier panel'],
+    without_depth: ['FATHER'],
   },
   known_pathogenic: {
     status: 'checked',

@@ -10,6 +10,7 @@ import SignedQuestionSection from './SignedQuestionSection';
 import SignedVersionChanges from './SignedVersionChanges';
 import { describeAmendment } from './amendment';
 import SignedKnownPathogenicSection from './SignedKnownPathogenicSection';
+import SignedRequestedPanelsSection from './SignedRequestedPanelsSection';
 import SignedSearchesSection from './SignedSearchesSection';
 import SignedSecondHitsSection from './SignedSecondHitsSection';
 import SignedUnreportedSection from './SignedUnreportedSection';
@@ -645,6 +646,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
 
           <SignedUnreportedSection record={record} version={version} />
           <SignedSearchesSection record={record} version={version} />
+          <SignedRequestedPanelsSection record={record} version={version} />
           <SignedKnownPathogenicSection record={record} version={version} />
 
           {otherFindingReviews.length ? (

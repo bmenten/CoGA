@@ -236,7 +236,7 @@ class _Session:
         sql = str(statement)
         self.executed.append((sql, params))
         if "FROM family_analysis_gene_panels" in sql:
-            return _Result([{"panel_id": _PANEL_ID, "set_at": _LOADED}] if self.panel else [])
+            return _Result([{"panel_id": _PANEL_ID, "set_by": "analyst", "set_at": _LOADED}] if self.panel else [])
         if "FROM gene_panel_genes" in sql and "count(*)" not in sql:
             return _Result([{"gene": gene, "symbol": symbol} for gene, symbol in _PANEL_GENES])
         if "FROM gene_panels gp" in sql:

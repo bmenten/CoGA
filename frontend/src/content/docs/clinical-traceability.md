@@ -149,10 +149,35 @@ What it says, and what it does not:
   analysis.*
 - **They choose the genes of a sign-out check.** The sign-out of a rare-disease analysis names the ClinVar
   pathogenic variants nobody reviewed in the genes of the marked small-variant searches, and in every
-  gene when none is marked (*ClinVar pathogenic variants nobody reviewed*, below).
+  gene when none is marked (*ClinVar pathogenic variants nobody reviewed*, below). A search on a small
+  requested panel covers fewer genes than one on the Mendeliome, so the check then names fewer variants and
+  counts more as *outside the marked searches*.
 
 Marking and removing are on the audit trail, and so is the mark that a new one of the same search
 replaces. The NIPT, PGT, repeat, Paraphase and mtDNA pages and the Variant Explorer mark no search.
+
+### The gene panels requested for an analysis
+
+Whoever may change the family sets the gene panels a request asks for, per analysis, in the top card of the
+family's pages (**Requested panels**). The change is on the audit trail with the panels before and after.
+A panel requested before the family's first import is that of each analysis imported since. The variant
+pages open on the first one. A carrier screening has one at most: its preset, the **Carrier couple** page
+and the signed version all read that one, else *BeGECS v3*.
+
+The live report and the signed version state, of each requested panel:
+
+- its version, its source or the quality handbook's document that lays it down, who requested it and when;
+- for small variants and for SVs, the marked searches that read a gene of it, and the genes none of them
+  reads; or *No marked small-variant search covers this panel.* A search of a region, of one variant or
+  transcript, of a review tag or of a phenotype does not count as reading a gene, nor does one that stopped
+  at its first candidates. A search by the *X-linked recessive* pattern counts for the genes on chrX only,
+  one by *Recessive (homozygous)* for all others;
+- per member, the genes that were partly or not assessed (*Gene coverage*);
+- the genes without coordinates in the family's assembly: a search of the panel can miss their variants.
+
+A gene that was searched was read with the filters of that search: this does not say that it holds no
+pathogenic variant. These are facts, not a check: a sign-out asks nothing about a panel nobody searched.
+A panel that is requested for an analysis cannot be deleted.
 
 ### Reviewed variants an import changed
 
@@ -276,6 +301,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   with its phase, what the phase rests on and the cut-offs both passed;
 - the class 4 and 5 variants that are not on the report;
 - the **searches marked** for the analysis (*Marked searches*, below), as they read at the sign-out;
+- the **gene panels requested** for a rare-disease analysis or a carrier screening, with what those searches
+  read of each (*The gene panels requested for an analysis*, above);
 - for a rare-disease analysis, the check for **ClinVar pathogenic variants** (below): what was read, each
   variant it named with whether it was reviewed, and how many it left out;
 - every finding whose review was not finished when the version was signed, with why (*Unfinished
@@ -815,6 +842,8 @@ It shows what the record holds (section 4):
 - the class 4 and 5 variants that were not on the report (*Class 4 and 5 variants not on the report*);
 - the searches that were marked for the analysis (*Marked searches*), each with its filters, what it
   returned and what it read, or *No search was marked for this analysis.*;
+- the gene panels that were requested (*Requested gene panels*) and what was read of each, or *No gene panel
+  was requested for this analysis in CoGA.*;
 - in a rare-disease analysis, the check for *ClinVar pathogenic variants*: the release, the stars and the
   genes it read, each variant it named and whether it was reviewed, and how many it left out and why;
 - the repeat loci and Paraphase regions tagged **Report** (*Reported repeat expansions and Paraphase

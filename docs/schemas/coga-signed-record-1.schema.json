@@ -1100,35 +1100,6 @@
       "title": "CoupleGeneOut",
       "type": "object"
     },
-    "CouplePanelOut": {
-      "additionalProperties": false,
-      "properties": {
-        "panel_id": {
-          "title": "Panel Id",
-          "type": "string"
-        },
-        "name": {
-          "title": "Name",
-          "type": "string"
-        },
-        "version": {
-          "title": "Version",
-          "type": "integer"
-        },
-        "gene_count": {
-          "title": "Gene Count",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "panel_id",
-        "name",
-        "version",
-        "gene_count"
-      ],
-      "title": "CouplePanelOut",
-      "type": "object"
-    },
     "CouplePartnerOut": {
       "additionalProperties": false,
       "description": "A partner, by the samples the analysis read of them.",
@@ -1190,7 +1161,7 @@
       "description": "The genes that put the couple's children at risk, and those still to assess.",
       "properties": {
         "panel": {
-          "$ref": "#/$defs/CouplePanelOut"
+          "$ref": "#/$defs/PanelVersionOut"
         },
         "partners": {
           "items": {
@@ -1788,6 +1759,36 @@
         "message"
       ],
       "title": "OneParentRegionOut",
+      "type": "object"
+    },
+    "PanelVersionOut": {
+      "additionalProperties": false,
+      "description": "A gene panel as a page names it: the version it has now and how many genes that holds.",
+      "properties": {
+        "panel_id": {
+          "title": "Panel Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "gene_count": {
+          "title": "Gene Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "panel_id",
+        "name",
+        "version",
+        "gene_count"
+      ],
+      "title": "PanelVersionOut",
       "type": "object"
     },
     "PgtAnalysisOut": {
@@ -9666,6 +9667,63 @@
       "title": "SnapshotPackageSourceChange",
       "type": "object"
     },
+    "SnapshotPanelMemberCoverage": {
+      "additionalProperties": false,
+      "description": "The panel's genes a member was not read deep enough in, by the limits of ``gene_coverage``.",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "partly": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Partly",
+          "type": "array"
+        },
+        "not_assessed": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Assessed",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sample",
+        "partly",
+        "not_assessed"
+      ],
+      "title": "SnapshotPanelMemberCoverage",
+      "type": "object"
+    },
+    "SnapshotPanelSearches": {
+      "additionalProperties": false,
+      "description": "The marked searches of one kind of variants that read a gene of the panel whole.",
+      "properties": {
+        "searches": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Searches",
+          "type": "array"
+        },
+        "genes_not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Genes Not Read",
+          "type": "array"
+        }
+      },
+      "required": [
+        "searches",
+        "genes_not_read"
+      ],
+      "title": "SnapshotPanelSearches",
+      "type": "object"
+    },
     "SnapshotParaphase": {
       "additionalProperties": false,
       "properties": {
@@ -11692,6 +11750,191 @@
         "classified_at"
       ],
       "title": "SnapshotReportedVariant",
+      "type": "object"
+    },
+    "SnapshotRequestedPanel": {
+      "additionalProperties": false,
+      "description": "A requested panel at the version it had, by whom and when it was requested, and what is not\nread of its genes, each by its symbol.",
+      "properties": {
+        "panel_id": {
+          "title": "Panel Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source"
+        },
+        "gene_count": {
+          "title": "Gene Count",
+          "type": "integer"
+        },
+        "external_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Id"
+        },
+        "external_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Version"
+        },
+        "external_version_created": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Version Created"
+        },
+        "confidence_levels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence Levels"
+        },
+        "source_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Updated At"
+        },
+        "genes_digest": {
+          "title": "Genes Digest",
+          "type": "string"
+        },
+        "set_by": {
+          "title": "Set By",
+          "type": "string"
+        },
+        "set_at": {
+          "title": "Set At",
+          "type": "string"
+        },
+        "genes_without_coordinates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Genes Without Coordinates",
+          "type": "array"
+        },
+        "small_variants": {
+          "$ref": "#/$defs/SnapshotPanelSearches"
+        },
+        "structural_variants": {
+          "$ref": "#/$defs/SnapshotPanelSearches"
+        },
+        "coverage": {
+          "items": {
+            "$ref": "#/$defs/SnapshotPanelMemberCoverage"
+          },
+          "title": "Coverage",
+          "type": "array"
+        }
+      },
+      "required": [
+        "panel_id",
+        "name",
+        "version",
+        "source",
+        "gene_count",
+        "external_id",
+        "external_version",
+        "external_version_created",
+        "confidence_levels",
+        "source_updated_at",
+        "genes_digest",
+        "set_by",
+        "set_at",
+        "genes_without_coordinates",
+        "small_variants",
+        "structural_variants",
+        "coverage"
+      ],
+      "title": "SnapshotRequestedPanel",
+      "type": "object"
+    },
+    "SnapshotRequestedPanels": {
+      "additionalProperties": false,
+      "description": "The requested panels, in the order they were set; none is its own statement.",
+      "properties": {
+        "panels": {
+          "items": {
+            "$ref": "#/$defs/SnapshotRequestedPanel"
+          },
+          "title": "Panels",
+          "type": "array"
+        },
+        "searches_not_told": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Searches Not Told",
+          "type": "array"
+        },
+        "without_depth": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Without Depth",
+          "type": "array"
+        }
+      },
+      "required": [
+        "panels",
+        "searches_not_told",
+        "without_depth"
+      ],
+      "title": "SnapshotRequestedPanels",
       "type": "object"
     },
     "SnapshotSampleQc": {
@@ -14428,6 +14671,20 @@
       ],
       "title": "Marked Searches"
     },
+    "requested_panels": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/SnapshotRequestedPanels"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requested Panels"
+    },
     "known_pathogenic": {
       "anyOf": [
         {
@@ -14764,6 +15021,7 @@
     "second_hits",
     "unreported_pathogenic",
     "marked_searches",
+    "requested_panels",
     "known_pathogenic",
     "gene_panels",
     "reference_data",

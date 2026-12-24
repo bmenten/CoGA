@@ -37,6 +37,8 @@ SAMPLE_ASSAY_PANELS_KEY = "assay_panels"
 # The analysis types whose analyses are each one pregnancy's: a family holds one of each type per
 # pregnancy, named by the pregnancy its package gives (the owner's decision of 2026-11-21).
 PREGNANCY_ANALYSIS_TYPES: tuple[str, ...] = ("monogenic_nipt", "conventional_nipt")
+# The analysis type of a couple's carrier screen.
+CARRIER_SCREENING_ANALYSIS_TYPE = "expanded_carrier_screening"
 # The analysis types whose reads are enriched on a set of targets: LR-AS, ONT adaptive sampling
 # over the targeted genes and chrM. Their depth is read over the targets, never genome-wide
 # (``family_package_qc.parse_mosdepth_summary_text``).

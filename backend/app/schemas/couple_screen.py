@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import List, Literal, Optional
 
-from .signed_record_base import SnapshotModel
+from .signed_record_base import PanelVersionOut, SnapshotModel
 
 CoupleFindingKind = Literal["small_variant", "structural_variant", "paraphase", "repeat"]
 # ``known``: disease-causing by the analysis's class, by ClinVar where it has none, or by the
@@ -44,13 +44,6 @@ class CoupleGeneOut(SnapshotModel):
     partners: List[CouplePartnerReadingOut]
 
 
-class CouplePanelOut(SnapshotModel):
-    panel_id: str
-    name: str
-    version: int
-    gene_count: int
-
-
 class CouplePartnerOut(SnapshotModel):
     """A partner, by the samples the analysis read of them."""
 
@@ -61,7 +54,7 @@ class CouplePartnerOut(SnapshotModel):
 class CoupleScreenOut(SnapshotModel):
     """The genes that put the couple's children at risk, and those still to assess."""
 
-    panel: CouplePanelOut
+    panel: PanelVersionOut
     partners: List[CouplePartnerOut]
     # How the couple was read, and what was not read at all: whole sentences.
     criteria: List[str]

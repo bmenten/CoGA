@@ -120,7 +120,7 @@ const serve = (
       return Promise.resolve({
         data: {
           family_id: 'F1',
-          requests: [],
+          requests: [], requested_panels: [],
           members: [{ sample_id: 'CFDNA1', role: 'mother', affected: false, sex: 'female' }],
           projects: [],
           metadata: { analyses: ['conventional_nipt'] },

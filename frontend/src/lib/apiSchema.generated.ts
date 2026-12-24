@@ -1077,13 +1077,6 @@ export interface CoupleGeneOut {
   partners: CouplePartnerReadingOut[];
 }
 
-export interface CouplePanelOut {
-  panel_id: string;
-  name: string;
-  version: number;
-  gene_count: number;
-}
-
 /** A partner, by the samples the analysis read of them. */
 export interface CouplePartnerOut {
   samples: string[];
@@ -1098,7 +1091,7 @@ export interface CouplePartnerReadingOut {
 
 /** The genes that put the couple's children at risk, and those still to assess. */
 export interface CoupleScreenOut {
-  panel: CouplePanelOut;
+  panel: PanelVersionOut;
   partners: CouplePartnerOut[];
   criteria: string[];
   not_read: string[];
@@ -1704,6 +1697,8 @@ export interface FamilyOut {
   projects: string[];
   purpose: "patient" | "control" | "eqa" | "training";
   requests: AnalysisRequestOut[];
+  requested_panels: RequestedPanelOut[];
+  carrier_panel: PanelVersionOut | null;
   status: FamilyStatusRef | null;
   assigned_to: UserRefOut | null;
   reviewed_by: UserRefOut | null;
@@ -2339,6 +2334,8 @@ export interface GenePanelCreate {
   name: string;
   genes?: string[];
   description?: string | null;
+  external_id?: string | null;
+  external_version?: string | null;
 }
 
 export interface GenePanelCreateResponse {
@@ -2405,6 +2402,8 @@ export interface GenePanelSummaryOut {
 export interface GenePanelUpdate {
   genes?: string[];
   description?: string | null;
+  external_id?: string | null;
+  external_version?: string | null;
   expected_version?: number | null;
 }
 
@@ -4340,6 +4339,14 @@ export interface PanelAppPanelSummaryOut {
   url: string;
 }
 
+/** A gene panel as a page names it: the version it has now and how many genes that holds. */
+export interface PanelVersionOut {
+  panel_id: string;
+  name: string;
+  version: number;
+  gene_count: number;
+}
+
 export interface ParaphaseClinicalOut {
   interpretation: string | null;
   normal: string | null;
@@ -5616,6 +5623,7 @@ export interface ReportSnapshot {
   second_hits: Unavailable | SnapshotSecondHits;
   unreported_pathogenic: Unavailable | SnapshotUnreportedPathogenic;
   marked_searches: Unavailable | SnapshotMarkedSearches;
+  requested_panels: Unavailable | SnapshotRequestedPanels | null;
   known_pathogenic: Unavailable | SnapshotKnownPathogenic | null;
   gene_panels: Unavailable | SnapshotGenePanels;
   reference_data: SnapshotReferenceData;
@@ -5658,6 +5666,26 @@ export interface ReportSnapshotGapOut {
   section: string;
   item: string;
   reason: string;
+}
+
+/** A gene panel one of the family's analyses is asked to be read on. */
+export interface RequestedPanelOut {
+  panel_id: string;
+  name: string;
+  version: number;
+  gene_count: number;
+  analysis: string | null;
+}
+
+/**
+ * The gene panels one of the family's analyses is asked to be read on, by their IDs: every one it
+ * keeps or gets. ``replaces`` holds those the change was made from, in any order: a change made from
+ * others is refused.
+ */
+export interface RequestedPanelsUpdate {
+  analysis: string | null;
+  panel_ids: string[];
+  replaces: string[];
 }
 
 /**
@@ -7213,6 +7241,19 @@ export interface SnapshotPackageSourceChange {
   analysis_type: string;
 }
 
+/** The panel's genes a member was not read deep enough in, by the limits of ``gene_coverage``. */
+export interface SnapshotPanelMemberCoverage {
+  sample: string;
+  partly: string[];
+  not_assessed: string[];
+}
+
+/** The marked searches of one kind of variants that read a gene of the panel whole. */
+export interface SnapshotPanelSearches {
+  searches: string[];
+  genes_not_read: string[];
+}
+
 export interface SnapshotParaphase {
   catalogue: SnapshotParaphaseCatalogue;
   genes: SnapshotParaphaseGene[];
@@ -7494,6 +7535,37 @@ export interface SnapshotReportedVariant {
   classified_for: ClassifiedFor | null;
   classified_by: string | null;
   classified_at: string | null;
+}
+
+/**
+ * A requested panel at the version it had, by whom and when it was requested, and what is not
+ * read of its genes, each by its symbol.
+ */
+export interface SnapshotRequestedPanel {
+  panel_id: string;
+  name: string | null;
+  version: number;
+  source: string | null;
+  gene_count: number;
+  external_id: string | null;
+  external_version: string | null;
+  external_version_created: string | null;
+  confidence_levels: string[] | null;
+  source_updated_at: string | null;
+  genes_digest: string;
+  set_by: string;
+  set_at: string;
+  genes_without_coordinates: string[];
+  small_variants: SnapshotPanelSearches;
+  structural_variants: SnapshotPanelSearches;
+  coverage: SnapshotPanelMemberCoverage[];
+}
+
+/** The requested panels, in the order they were set; none is its own statement. */
+export interface SnapshotRequestedPanels {
+  panels: SnapshotRequestedPanel[];
+  searches_not_told: string[];
+  without_depth: string[];
 }
 
 export interface SnapshotSampleQc {

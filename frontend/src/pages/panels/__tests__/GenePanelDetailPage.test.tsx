@@ -421,6 +421,38 @@ describe('GenePanelDetailPage', () => {
       expect(within(changes()).getByText('Remove (1)')).toBeInTheDocument();
     });
 
+    it('names the quality handbook’s document, and saves another as the next version', async () => {
+      const documented = { ...panelData, external_id: 'P-12', external_version: '2' };
+      const versions = {
+        ...versionsPayload,
+        versions: versionsPayload.versions.map((version, at) => ({ ...version, external_version: String(2 - at) })),
+      };
+      vi.mocked(api.get).mockImplementation((url: string) =>
+        Promise.resolve({ data: url.endsWith('/versions') ? versions : documented }),
+      );
+      vi.mocked(api.put).mockResolvedValue({ data: {} });
+      renderPage();
+      expect(await screen.findByText(/^Local · document P-12, version 2/)).toBeInTheDocument();
+      expect(await screen.findByRole('columnheader', { name: 'Document version' })).toBeInTheDocument();
+      const form = screen.getByRole('form', { name: 'Quality handbook document' });
+      const save = within(form).getByRole('button', { name: 'Save the document as version 3' });
+      expect(save).toBeDisabled();
+      await userEvent.clear(within(form).getByLabelText('Document version (optional)'));
+      await userEvent.type(within(form).getByLabelText('Document version (optional)'), '3');
+      await userEvent.click(save);
+      expect(api.put).toHaveBeenCalledWith('/panels/1', {
+        genes: ['BRCA1', 'BRCA2'],
+        external_id: 'P-12',
+        external_version: '3',
+        expected_version: 2,
+      });
+
+      vi.mocked(api.put).mockRejectedValue({ response: { status: 409, data: { detail: 'The panel has changed.' } } });
+      await userEvent.type(within(form).getByLabelText('Document number (optional)'), 'b');
+      await userEvent.click(save);
+      expect(await within(form).findByRole('alert')).toHaveTextContent('The panel has changed.');
+    });
+
     it('offers no edits on a generated or imported panel', async () => {
       vi.mocked(api.get).mockImplementation((url: string) =>
         url.endsWith('/versions')

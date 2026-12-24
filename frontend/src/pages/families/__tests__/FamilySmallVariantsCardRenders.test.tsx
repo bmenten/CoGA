@@ -49,7 +49,7 @@ describe('FamilySmallVariantsPage card renders', () => {
     served = variants();
     for (const mock of Object.values(apiMock)) mock.mockReset();
     apiMock.get.mockImplementation((url: string, config?: { params?: { symbol?: string[] } }) => {
-      if (url === '/families/F1') return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+      if (url === '/families/F1') return Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
       if (url === '/panels') return Promise.resolve({ data: [] });
       if (url === '/families/F1/small-variant-filter-presets') return Promise.resolve({ data: [] });
       if (url === '/families/F1/small-variant-tags') return Promise.resolve({ data: [] });

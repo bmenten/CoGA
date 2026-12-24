@@ -7,6 +7,7 @@ import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { markedSearch } from '../../../test/markedSearch';
 import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
+import { NO_REQUESTED_PANELS, requestedPanel } from '../../../test/requestedPanel';
 import { COMPLETE_SNAPSHOT, COUPLE } from './fixtures/completeSnapshot';
 import { SIGNED_GENE_PANELS } from '../../../test/signedAnalysisFixture';
 
@@ -205,6 +206,45 @@ describe('SignedFamilyReport', () => {
     ],
   ])('says which searches were marked for the analysis, and when none was', async (marked_searches, words) => {
     expect(await signedSection({ marked_searches }, 'Marked searches')).toHaveTextContent(words);
+  });
+
+  it.each([
+    [NO_REQUESTED_PANELS, 'Requested gene panelsNo gene panel was requested for this analysis in CoGA.'],
+    [{ unavailable: 'ClickHouse did not answer' }, 'could not be read when version 2 was signed (ClickHouse did not answer).'],
+    [
+      { ...NO_REQUESTED_PANELS, panels: [requestedPanel()] },
+      'Epilepsy, version 3, 4 genes; document P-12, version 2 Requested by analyst, 2026-12-23 09:00 UTC' +
+        'No marked small-variant search covers this panel.No marked structural-variant search covers this panel.',
+    ],
+    [
+      {
+        panels: [
+          requestedPanel({
+            genes_without_coordinates: ['SYNG4'],
+            small_variants: { searches: ['Rare', 'High impact'], genes_not_read: ['SYNG3'] },
+            coverage: [
+              { sample: 'PROBAND', partly: ['SYNG2'], not_assessed: [] },
+              { sample: 'MOTHER', partly: [], not_assessed: [] },
+            ],
+          }),
+        ],
+        searches_not_told: ['Earlier panel'],
+        without_depth: ['FATHER'],
+      },
+      'Small variants: searched by Rare and High impact.Genes no marked small-variant search reads (1)SYNG3' +
+        'No marked structural-variant search covers this panel.Partly assessed in PROBAND (1)SYNG2' +
+        'Every gene was assessed in MOTHER.' +
+        'Without coordinates in this assembly, so a panel search can miss their variants (1)SYNG4' +
+        'What Earlier panel read is not known: CoGA no longer holds the genes of the panel version searched.' +
+        'No depth per gene was delivered for FATHER.',
+    ],
+  ])('says which gene panels were requested and what was read of each', async (requested_panels, words) => {
+    expect(await signedSection({ requested_panels }, 'Requested gene panels')).toHaveTextContent(words);
+  });
+
+  it('says nothing of requested panels in the record of a NIPT or a PGT', async () => {
+    await signedSection({ requested_panels: null }, 'Marked searches');
+    expect(screen.queryByRole('heading', { name: 'Requested gene panels' })).not.toBeInTheDocument();
   });
 
   it.each([

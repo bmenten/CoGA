@@ -1,9 +1,9 @@
 """Genes, Monarch associations, gene panels, clinical CNVs and DGV."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from .common import (
     ApiDocumentModel,
@@ -563,11 +563,20 @@ class GenePanelsByGeneOut(BaseModel):
     panels_by_gene: Dict[str, List[str]] = Field(default_factory=dict)
 
 
+# The number or the version of a quality-handbook document: one line of text.
+DocumentReference = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+
+
 class GenePanelCreate(BaseModel):
     name: str = Field(min_length=1)
     # HGNC symbols or Ensembl gene IDs (``ensembl_gene_ids``), in any mix.
     genes: List[str] = Field(default_factory=list)
     description: Optional[str] = None
+    # The document of the quality handbook that lays the panel down, and its version.
+    external_id: Optional[DocumentReference] = None
+    external_version: Optional[DocumentReference] = None
 
 
 class GenePanelUpdate(BaseModel):
@@ -576,6 +585,9 @@ class GenePanelUpdate(BaseModel):
     # HGNC symbols or Ensembl gene IDs, as ``GenePanelCreate.genes``.
     genes: List[str] = Field(default_factory=list)
     description: Optional[str] = None
+    # As ``GenePanelCreate``'s; one that is left out stays as it is, null removes it.
+    external_id: Optional[DocumentReference] = None
+    external_version: Optional[DocumentReference] = None
     # The version the edit was made on. When given, the edit is refused (409) if the panel
     # has a newer version: the genes sent replace the panel's whole list, so saving them
     # over a newer version would undo its changes unseen.

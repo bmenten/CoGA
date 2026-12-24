@@ -87,7 +87,7 @@ agreement estimates.
 
 ### 3.1 Expanded carrier screening — BeGECS (50 couples)
 - **Unit of analysis:** per-variant carrier calls and the **couple-level at-risk** conclusion (both partners carrying a variant in the same recessive gene / X-linked finding).
-- **Inputs:** validated long-read annotated VCFs over the BeGECS gene set; CoGA carrier-screening workflow. The couple-level conclusion is read from the *Carrier couple* page (REQ-CARR-005).
+- **Inputs:** validated long-read annotated VCFs over the BeGECS gene set, the panel requested for the screening or, without one, *BeGECS v3* (REQ-CARR-001); state the panel and its version per couple. CoGA carrier-screening workflow. The couple-level conclusion is read from the *Carrier couple* page (REQ-CARR-005).
 - **Metrics:** variant-level PPA/NPA/OPA of carrier calls vs comparator; couple-level at-risk concordance (the clinically actionable output); concordance of the reported ACMG class for reportable variants.
 - **Proposed acceptance (confirm):** ≥99% OPA on carrier variant detection; **100% agreement on couple-level at-risk conclusions** (any discordance investigated and resolved); all clinically reportable (P/LP) carrier variants concordant.
 - **Edge cases:** technically difficult genes/regions on long-read; pseudogene/Paraphase-relevant loci; CNV/SV-mediated carrier findings; a couple whose two findings are of different data types; a partner in whom a data type or a locus was not read, which must never read as no finding; FMR1 near 55 repeats.
@@ -495,6 +495,11 @@ pull request updates this list only when it adds clinical behaviour that no area
     the genes of the marked searches or on the mtDNA; one copy in a recessive gene without a possible
     second hit, the one-star variants and those outside the marked searches counted. Before the
     validation, count the variants it names per analysis on the laboratory's own data.
+  - The gene panels requested for an analysis (the owner's decisions of 2026-12-23, REQ-DIAG-018): the
+    page's opening search on the first requested panel; the statement, per panel, of which marked
+    searches read which of its genes, against the filters of those searches; the genes named without
+    coordinates, against the variants a search of the panel misses; and the one panel of a carrier
+    screening in the preset, on the couple page and in the record.
 - **Application logic**
   - Monogenic NIPT:
     - **The model:** one fetal fraction; paternally allowed fetal states; the R NIPT-M v0.7.3

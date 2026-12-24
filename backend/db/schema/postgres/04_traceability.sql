@@ -368,19 +368,21 @@ CREATE INDEX idx_family_annotation_manifest_assembly_id
     ON family_annotation_manifest (assembly_id) WHERE (assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
--- family_analysis_gene_panels — the diagnostic gene panel of an analysis
+-- family_analysis_gene_panels — the gene panels an analysis is asked to be read on
 -- ---------------------------------------------------------------------------
--- The gene panel a family's analysis is read and reported within: a monogenic NIPT's
--- diagnostic scope (`analysis`: the analysis key, `monogenic_nipt:<pregnancy>`). One row per
--- family and analysis, the current choice; who set it and every change are on the family's
--- clinical audit trail (`diagnostic_panel_set`), and a sign-out freezes the panel's version
--- and gene list. A panel that is an analysis's scope cannot be deleted (RESTRICT).
+-- The gene panels requested for a family's analysis (`analysis`: its key, '' for a family that
+-- holds none), in the order they were set: any number, one for a carrier screen, and one for a
+-- monogenic NIPT (`monogenic_nipt:<pregnancy>`), its diagnostic scope. The current choice; every
+-- change is on the family's clinical audit trail (`requested_panels_set`, `diagnostic_panel_set`),
+-- and a sign-out freezes each panel's version and gene list. A panel an analysis is asked to be
+-- read on cannot be deleted (RESTRICT).
 CREATE TABLE family_analysis_gene_panels (
     family_id   UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     analysis    TEXT NOT NULL,
     panel_id    UUID NOT NULL REFERENCES gene_panels(id) ON DELETE RESTRICT,
+    set_by      TEXT NOT NULL,         -- denormalised actor identity (survives account removal)
     set_at      TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
-    PRIMARY KEY (family_id, analysis)
+    PRIMARY KEY (family_id, analysis, panel_id)
 );
 
 CREATE INDEX idx_family_analysis_gene_panels_panel ON family_analysis_gene_panels (panel_id);

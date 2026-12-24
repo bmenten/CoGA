@@ -25,6 +25,15 @@ class Unavailable(SnapshotModel):
     unavailable: str
 
 
+class PanelVersionOut(SnapshotModel):
+    """A gene panel as a page names it: the version it has now and how many genes that holds."""
+
+    panel_id: str
+    name: str
+    version: int
+    gene_count: int
+
+
 class SnapshotGenePanel(SnapshotModel):
     """What identifies a panel version and the release it was read from
     (``panel_use_audit.panel_identity``)."""

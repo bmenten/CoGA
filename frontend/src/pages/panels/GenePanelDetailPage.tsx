@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import { usePanel } from '../../lib/panels';
+import { panelDocumentWords, usePanel } from '../../lib/panels';
 import { hasSuperuserRights } from '../../lib/auth';
 import GeneNameNotes from '../../components/GeneNameNotes';
 import PageState from '../../components/PageState';
@@ -16,6 +16,7 @@ import type { GenePanelCreateResponse, GeneSymbolCheckOut } from '../../lib/apiS
 import { apiPath } from '../../lib/apiPath';
 import { formatDateTime } from '../../lib/format';
 import { useUnsavedWork } from '../../lib/unsavedWork';
+import PanelDocumentForm from './PanelDocumentForm';
 import { panelAppSelectionLabel } from './panelAppConfidence';
 
 // The region table's columns: the field each sorts and filters on, and its heading.
@@ -421,6 +422,7 @@ const GenePanelDetailPage: React.FC = () => {
   const currentVersion = panel.version ?? 1;
   const nextVersion = currentVersion + 1;
   const unresolvedCount = unresolvedGenes.length;
+  const document = panelDocumentWords(panel);
 
   const removeButton = (gene: string) => (
     <button
@@ -454,8 +456,9 @@ const GenePanelDetailPage: React.FC = () => {
             </p>
             <p className="catalog-card-copy">
               {sourceLabel}
-              {panel.external_id ? ` ${panel.external_id}` : ''}
-              {panel.external_version ? ` · version ${panel.external_version}` : ''}
+              {document ? ` · ${document}` : ''}
+              {!isLocal && panel.external_id ? ` ${panel.external_id}` : ''}
+              {!isLocal && panel.external_version ? ` · version ${panel.external_version}` : ''}
               {panel.external_selection ? ` · ${panelAppSelectionLabel(panel.external_selection)}` : ''}
               {panel.source_updated_at ? ` · updated ${formatDateTime(panel.source_updated_at)}` : ''}
             </p>
@@ -471,6 +474,7 @@ const GenePanelDetailPage: React.FC = () => {
                 (regenerate / re-import), not by editing genes here.
               </p>
             )}
+            {canEdit ? <PanelDocumentForm key={`${panel.id} ${currentVersion}`} panel={panel} onSaved={refreshPanel} /> : null}
             {editStatus ? (
               editStatus.tone === 'success' ? (
                 <p className="form-status">{editStatus.text}</p>
@@ -531,7 +535,7 @@ const GenePanelDetailPage: React.FC = () => {
                 <tr>
                   <th>Version</th>
                   <th># Genes</th>
-                  <th>Source release</th>
+                  <th>{isLocal ? 'Document version' : 'Source release'}</th>
                   <th>Created</th>
                   <th>By</th>
                 </tr>

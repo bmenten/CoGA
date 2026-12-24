@@ -22,7 +22,8 @@ The **Panel catalog** holds reusable gene lists. Superusers and administrators c
 them from PanelApp. To limit a search to a panel's genes, choose the panel in the **Locations** filter of the
 small-variant or structural-variant page.
 
-The **Mendeliome** is the default scope of both pages: every gene that Monarch says causes a disease
+The **Mendeliome** is the default scope of both pages, unless a gene panel was requested for the analysis
+([Family workspace](#family-workspace)): every gene that Monarch says causes a disease
 or is associated with one. A gene that Monarch links to a disease only as contributing to it or
 raising its likelihood is not in it.
 
@@ -52,6 +53,11 @@ name no assembly knows.
 Nothing is saved until you press **Confirm and save version N**; the earlier version stays in the
 version history. If someone saved another version in the meantime, CoGA refuses the save, reloads the
 panel and keeps your changes listed, to confirm again.
+
+A local panel can name the quality handbook's document that lays it down: its number and version, when you
+create the panel or on its page. Saving another document makes a new version of the panel. The report and
+the signed version name the document with the panel. A panel that is requested for an analysis cannot be
+deleted.
 
 ### Phenotype matching
 

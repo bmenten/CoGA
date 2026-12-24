@@ -749,6 +749,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'second_hits'
   | 'unreported_pathogenic'
   | 'marked_searches'
+  | 'requested_panels'
   | 'known_pathogenic'
   | 'gene_panels'
   | 'reference_data'
@@ -768,6 +769,7 @@ export const SIGNED_ANALYSIS: Pick<
   second_hits: { cut_offs: null, pairs: [] },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
+  requested_panels: null,
   known_pathogenic: null,
   gene_panels: SIGNED_GENE_PANELS,
   reference_data: SIGNED_REFERENCE_DATA,

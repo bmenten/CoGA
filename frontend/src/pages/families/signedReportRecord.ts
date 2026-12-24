@@ -54,6 +54,7 @@ import type {
   SnapshotRepeatExpansions,
   SnapshotRepeatLocus,
   SnapshotRepeatReview,
+  SnapshotRequestedPanels,
   SnapshotSampleQc,
   SnapshotSecondHits,
   SnapshotSequencingQc,
@@ -85,9 +86,10 @@ import {
 export type SignedRecordSection<T> = { state: 'unavailable'; reason: string } | { state: 'recorded'; value: T };
 
 /**
- * A section of one application (the carrier couple, the PGT embryo calls, the NIPT results, the check
- * for ClinVar pathogenic variants of a rare-disease analysis): `absent` from the record
- * of a family of any other application, which holds it as null.
+ * A section of one or two applications (the carrier couple, the PGT embryo calls, the NIPT results, the
+ * check for ClinVar pathogenic variants of a rare-disease analysis, the gene panels requested for it or
+ * for a carrier screen): `absent` from the record of a family of any other application, which holds it
+ * as null.
  */
 export type SignedApplicationSection<T> = SignedRecordSection<T> | { state: 'absent' };
 
@@ -374,6 +376,8 @@ export interface SignedReport {
   /** The class 4 and 5 variants without the Report tag. */
   unreportedPathogenic: SignedRecordSection<SnapshotUnreportedPathogenic>;
   markedSearches: SignedRecordSection<SnapshotMarkedSearches>;
+  /** The gene panels requested for the analysis; `absent` from the record of a NIPT and a PGT. */
+  requestedPanels: SignedApplicationSection<SnapshotRequestedPanels>;
   /** The check for ClinVar pathogenic variants; `absent` from the record of a carrier screen, a NIPT and
    * a PGT. */
   knownPathogenic: SignedApplicationSection<SnapshotKnownPathogenic>;
@@ -452,6 +456,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   secondHits: recordSection(snapshot.second_hits),
   unreportedPathogenic: recordSection(snapshot.unreported_pathogenic),
   markedSearches: recordSection(snapshot.marked_searches),
+  requestedPanels: applicationSection(snapshot.requested_panels),
   knownPathogenic: applicationSection(snapshot.known_pathogenic),
   genePanels: recordSection(snapshot.gene_panels),
   referenceData: {
