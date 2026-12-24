@@ -4549,6 +4549,15 @@ export interface PgtCombinedCallOut {
   indications: number[];
 }
 
+/**
+ * Recessive: what is recorded of the members read on one side and the homologs they show there cannot all be
+ * right, so no disease haplotype is told on it and no embryo is called (``pgt_recessive_haplotype``).
+ */
+export interface PgtContradictionOut {
+  side: "paternal" | "maternal";
+  members: PgtReadMemberOut[];
+}
+
 /** A large gain or loss of an embryo, with the call of each caller that calls it. */
 export interface PgtCopyNumberChangeOut {
   chr: string;
@@ -4573,6 +4582,7 @@ export interface PgtDiseaseHaplotypeOut {
   origin: "paternal" | "maternal";
   homolog: string;
   kind: "dominant" | "recessive-paternal" | "recessive-maternal" | "x-linked";
+  read_from: PgtReadMemberOut[];
 }
 
 /**
@@ -4593,6 +4603,7 @@ export interface PgtEmbryoOut {
   roi_not_covered: boolean;
   undecided_sides: ("paternal" | "maternal")[];
   sex_dependent: PgtSexDependentCallOut | null;
+  one_side: "not_affected_carrier_unknown" | "carrier_or_affected" | null;
   inherited: PgtInheritedHaplotypeOut[];
   recombinations: number[];
   qc: PgtEmbryoQcOut | null;
@@ -4686,6 +4697,7 @@ export interface PgtIndicationOut {
   members: PgtMemberOut[];
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
+  contradictions: PgtContradictionOut[];
   gated_members: PgtGatedMemberOut[];
   unused_relatives: PgtUnusedRelativeOut[];
   phase_corrections: PgtPhaseCorrectionOut[];
@@ -4773,6 +4785,17 @@ export interface PgtQcThresholdsOut {
   min_markers_per_flank: number;
   max_marker_discordance: number;
   min_discordance_markers: number;
+}
+
+/**
+ * A member read for the disease haplotype on one side: its status for the indication's disorder, over
+ * every sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the
+ * status counts alone, as that of a grandparent who is not a carrier beside one who is.
+ */
+export interface PgtReadMemberOut {
+  sample: string;
+  status: "affected" | "carrier" | "not_carrier" | null;
+  homologs: string[];
 }
 
 /** The indication's region of interest, as set on the family page: the embryos are called there. */

@@ -2157,6 +2157,32 @@
       "title": "PgtCombinedCallOut",
       "type": "object"
     },
+    "PgtContradictionOut": {
+      "description": "Recessive: what is recorded of the members read on one side and the homologs they show there cannot all be\nright, so no disease haplotype is told on it and no embryo is called (``pgt_recessive_haplotype``).",
+      "properties": {
+        "side": {
+          "enum": [
+            "paternal",
+            "maternal"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/PgtReadMemberOut"
+          },
+          "title": "Members",
+          "type": "array"
+        }
+      },
+      "required": [
+        "side",
+        "members"
+      ],
+      "title": "PgtContradictionOut",
+      "type": "object"
+    },
     "PgtCopyNumberChangeOut": {
       "description": "A large gain or loss of an embryo, with the call of each caller that calls it.",
       "properties": {
@@ -2234,12 +2260,20 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "read_from": {
+          "items": {
+            "$ref": "#/$defs/PgtReadMemberOut"
+          },
+          "title": "Read From",
+          "type": "array"
         }
       },
       "required": [
         "origin",
         "homolog",
-        "kind"
+        "kind",
+        "read_from"
       ],
       "title": "PgtDiseaseHaplotypeOut",
       "type": "object"
@@ -2341,6 +2375,22 @@
             }
           ],
           "default": null
+        },
+        "one_side": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_affected_carrier_unknown",
+                "carrier_or_affected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "One Side"
         },
         "inherited": {
           "items": {
@@ -2776,6 +2826,13 @@
           "title": "Disease Haplotypes",
           "type": "array"
         },
+        "contradictions": {
+          "items": {
+            "$ref": "#/$defs/PgtContradictionOut"
+          },
+          "title": "Contradictions",
+          "type": "array"
+        },
         "gated_members": {
           "items": {
             "$ref": "#/$defs/PgtGatedMemberOut"
@@ -3199,6 +3256,45 @@
         "min_discordance_markers"
       ],
       "title": "PgtQcThresholdsOut",
+      "type": "object"
+    },
+    "PgtReadMemberOut": {
+      "description": "A member read for the disease haplotype on one side: its status for the indication's disorder, over\nevery sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the\nstatus counts alone, as that of a grandparent who is not a carrier beside one who is.",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "affected",
+                "carrier",
+                "not_carrier"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status"
+        },
+        "homologs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Homologs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sample",
+        "status",
+        "homologs"
+      ],
+      "title": "PgtReadMemberOut",
       "type": "object"
     },
     "PgtRegionOfInterestOut": {

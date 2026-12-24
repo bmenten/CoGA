@@ -260,7 +260,7 @@ GRCh38, GRCh37 and T2T-CHM13v2.0.
 | Model | How CoGA finds it | Needs |
 | --- | --- | --- |
 | Dominant, X-linked dominant | The one haplotype that every affected member and obligate carrier shares at the ROI. | At least 2 people, each affected or an obligate carrier, with a haplotype read at the ROI. |
-| Recessive | On each parent's side, the haplotype shared by the affected members at the ROI. Of an affected parent, both homologs. | At least 1 affected member. Carriers are not used. |
+| Recessive | On each parent's side, the haplotype shared by the affected members at the ROI. Of an affected parent, both homologs. Without an affected member, the one haplotype of a carrier partner that the relatives who were tested leave ([Relatives who were tested](#relatives-who-were-tested)). | At least 1 affected member, or two partners tested as carriers and a tested relative of each. |
 | X-linked recessive | On each parent's side: of a father recorded as affected or as a carrier, his X; else the haplotype shared by the affected males whose X is of that side; where no affected male has one, the haplotype the affected females share. | At least 1 affected member, or a father recorded as a carrier, and the sex of each affected member. |
 
 Two samples linked as the same individual are one person: they count once, and a status or a sex recorded
@@ -316,8 +316,43 @@ it is where that child or another relative is not used, as its markers do not be
 else tells the disease haplotype (see [Markers of a member the disease haplotype is read
 from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
-The last row of the **Embryo results** table names the disease haplotype of each indication (P1, P2, M1
-or M2) or says that none was resolved.
+The last row of the **Embryo results** table, signed too, names the disease haplotype of each indication (P1, P2,
+M1 or M2) with the members it was read from, their status and their haplotypes, or says that none was resolved.
+
+### Relatives who were tested
+
+A couple found by carrier screening often has no affected child. Under a recessive model CoGA can then read
+each partner's disease haplotype from relatives who were tested, by one rule (the owner's decision of
+2026-12-23): **what a relative tested as not a carrier has is clear, and a tested carrier has the variant on
+exactly one of its two haplotypes.** Example: the mother is a proven carrier, and her father, MGF, is not a
+carrier and has M2. Her disease haplotype is then M1.
+
+- The relatives are the partners' parents, brothers and sisters, and a healthy child of the couple. No embryo is one.
+- Record each on the indication as *not a carrier*, or as a *carrier* of type *proven* or *obligate*: the partner too,
+  unless an affected relative tells that side. *Reported*, *inferred*, no type and *unaffected* count for nothing.
+- A grandparent who is a carrier tells the haplotype only where the other grandparent was tested and is not a
+  carrier. Otherwise the partner may have the variant from either.
+- A carrier brother, sister or child tells nothing alone: CoGA only checks them against what the others tell.
+- A relative counts where its haplotype is read all over the ROI and its markers bear it out ([Markers of a member
+  the disease haplotype is read from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
+
+Where the statuses and the haplotypes cannot all be right, no embryo is called, and a note above the table names the
+members read on that side, each with its status and its haplotype:
+
+- none of the partner's haplotypes is left, or none the partner's parents can have given, as where neither is a carrier;
+- a parent or a child of an affected member is recorded as not a carrier;
+- an affected relative has both haplotypes of a partner who is not affected, or another one than the disease haplotype;
+- a tested carrier has two of the disease haplotypes, or none and, by the pedigree, nobody else to have the variant
+  from (a cousin may have it from a parent outside the family).
+
+**CoGA cannot see that a status is wrong, that a relative was tested for another variant than the partner's, or that
+two samples were exchanged**, unless two members contradict each other. It then takes the healthy haplotype for the
+disease haplotype, for every embryo. Check each relative's report before you rely on the calls.
+
+**Only one partner's haplotype told.** Every embryo stays *Uninformative*. Beside the badge of one that passes the
+marker checks on that side a line says *Not affected, carrier status unknown* where it has that partner's haplotype
+without the disease, and *Carrier or affected* where it has the disease haplotype. The line is no call, and **Combined**
+does not read it. The tooltip of **⚠ uninformative** says whom to sequence and test to tell the other side.
 
 ### The PGT pipeline's own reading
 
@@ -402,7 +437,8 @@ the ⚠ warning says why:
   every other one *Uninformative*, until the indication records the other parent as *not a carrier*;
   *unaffected* is not enough, as a carrier of a dominant disorder may be without symptoms (the owner's
   decision of 2026-12-23). See [Related parents](#related-parents).
-- **Recessive, one parent's disease haplotype not found.** No embryo is called.
+- **Recessive, one parent's disease haplotype not found.** No embryo is called ([Relatives who were
+  tested](#relatives-who-were-tested) says what a line may tell).
 - **X-linked recessive, the mother's not found.** She may carry the disease on either X. So with an
   affected father and no affected relative of hers, no embryo is called until the indication records her
   as *not a carrier* (the owner's decision of 2026-12-22). A carrier status that is not recorded counts
@@ -810,7 +846,7 @@ carries. There her informative sites, checked against his allele, count instead.
 
 ### Markers of a member the disease haplotype is read from
 
-The disease haplotype is read from the blocks of the affected members, the obligate carriers and those recorded
+The disease haplotype is read from the blocks of the affected members, the carriers that count and those recorded
 as not carriers (see [Finding the disease haplotype](#finding-the-disease-haplotype)). A child's block among
 them can name the wrong homolog at the ROI just as an embryo's can, and then every call reads against the wrong
 haplotype. So each child the haplotype is read from is held to the same three checks as the embryos: its markers
@@ -911,6 +947,8 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   chromosome view show *Outdated blocks: no risk state* and draw no risk haplotype, and a sign-out
   records why. A change of affected status does not outdate them, as the calls read it when they are
   made; nor does a member added who is not in the phased file.
+- For a recessive disorder without an affected relative: of each partner **one parent in the phased file**, and both
+  parents' carrier tests, or that one's alone where not a carrier ([Relatives who were tested](#relatives-who-were-tested)).
 - The **affected and carrier status** of the members that define the disease haplotype, and of both
   parents: an affected parent, and under X-linked recessive inheritance a mother who is no carrier,
   change what an embryo's homolog means (see [Finding the disease
@@ -923,7 +961,9 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
 
 - **Recessive single-parent families are uninformative at the ROI.** A recessive call needs both
   parental risk haplotypes, and the donor side is unknown. The known parent's risk haplotype is still
-  coloured.
+  coloured, and a line says what it tells of an embryo.
+- **Recessive, relatives who were tested.** CoGA names the wrong haplotype where the partner's variant arose new on that
+  of a parent who is not a carrier, or a test cannot show it, as a copy count with both copies on one chromosome.
 - **An egg donor's son, X-linked recessive.** CoGA cannot check his call: it rests on his recorded sex
   and on the statement that the donor is not a carrier (see [A donor without the
   disease](#a-donor-without-the-disease)).
@@ -944,8 +984,8 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   hers too: where his mother is her aunt, for example that mother, his brother or sister, or his
   grandparent, aunt, uncle or cousin. CoGA does not see that X. It calls the embryos with it although
   that relative has the disease on it, and does not compare the X of an affected man among them with the
-  son's. Under a recessive model CoGA reads each parent's side from the affected members, whether the
-  parents are related or not: record the status of both parents.
+  son's. Under a recessive model CoGA reads each parent's side from the affected members and the relatives who were
+  tested, whether the parents are related or not: record the status of both parents.
 - **X-linked recessive, relatives who hold back no call.** Beside an affected son, an embryo with the mother's
   other X is called although one of these may have the disease on that X:
   - a second affected son of hers who is not in the phased file;

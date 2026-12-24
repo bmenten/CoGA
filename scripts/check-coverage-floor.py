@@ -274,8 +274,12 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the phasing-QC thresholds and verdict of an
     # embryo call, the owner's decision of 2026-10-20)
     "backend/app/services/pgt_embryo_qc.py": 97.0,
+    # (100.0 measured locally: a recessive disorder's haplotypes, from the affected and the tested relatives)
+    "backend/app/services/pgt_recessive_haplotype.py": 97.0,
     # (100.0 measured locally: the marker check of the relatives a PGT disease haplotype is read from)
     "backend/app/services/pgt_relative_markers.py": 97.0,
+    # (100.0 measured locally: the members of a PGT family as the rules read them)
+    "backend/app/services/pgt_rule_members.py": 97.0,
     "backend/app/services/phased_marker_service.py": 95.0,
     # (100.0 measured locally)
     "backend/app/services/pregnancy_population.py": 97.0,

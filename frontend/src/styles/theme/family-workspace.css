@@ -546,6 +546,7 @@ a.family-review-summary-chip:hover {
 }
 
 .embryo-results-model,
+.embryo-one-side,
 .embryo-combined-basis {
   font-size: var(--fs-2xs);
   font-weight: 500;

@@ -1887,7 +1887,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         AD
         .
          
-        Disease haplotype at the ROI: P2 (dominant).
+        Disease haplotype at the ROI: P2 (dominant): FATHER is affected and has P1 and P2; INDEX is affected and has P2.
       </p>
       <p
         class="report-paragraph"

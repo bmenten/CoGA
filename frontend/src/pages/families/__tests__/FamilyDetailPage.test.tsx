@@ -825,6 +825,7 @@ describe('FamilyDetailPage', () => {
       roi_not_covered: false,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [],
       recombinations: [],
       qc: null,
@@ -845,7 +846,8 @@ describe('FamilyDetailPage', () => {
           clear_donor: null,
           members: [],
           disease_haplotype_resolved: true,
-          disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+          disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant', read_from: [] }],
+          contradictions: [],
           gated_members: [],
           unused_relatives: [],
           phase_corrections: [],
@@ -1389,7 +1391,7 @@ describe('FamilyDetailPage', () => {
         ],
         {
           inheritance_model: 'XLR',
-          disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked' }],
+          disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked', read_from: [] }],
         },
       ),
     );
@@ -1542,7 +1544,7 @@ describe('FamilyDetailPage', () => {
       },
       {
         inheritance_model: 'AR',
-        disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'recessive-paternal' }],
+        disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'recessive-paternal', read_from: [] }],
       },
       /resolved at the ROI on the father's side only, and a recessive call needs both parents'/,
     ],

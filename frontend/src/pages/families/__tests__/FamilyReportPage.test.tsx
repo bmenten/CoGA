@@ -3015,7 +3015,7 @@ describe('FamilyReportPage', () => {
         'The signer of version 2 confirmed these indications, with their regions, models, stated donors and members’ statuses, as exactly those of the request.',
       );
       expect(pgt).toHaveTextContent(
-        'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: AD. Disease haplotype at the ROI: P2 (dominant).',
+        'Each embryo’s call at the region of interest GENE1 (7:30,500,000–30,600,000), as the family page showed it when version 2 was signed. Inheritance model: AD. Disease haplotype at the ROI: P2 (dominant): FATHER is affected and has P1 and P2; INDEX is affected and has P2.',
       );
       expect(pgt).toHaveTextContent(
         "⚠ Phase corrected: 3 of 3 children switched together on the father's side between 30.40 Mb and 30.45 Mb, a switch in the father's phasing rather than crossovers. The father's two haplotypes are swapped from 30.40 Mb. This is inside or close to the ROI",
@@ -3185,7 +3185,7 @@ describe('FamilyReportPage', () => {
                 disease_haplotype_resolved: false,
                 disease_haplotypes: [],
                 phase_corrections: [],
-                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, undecided_sides: [], sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
+                embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, undecided_sides: [], sex_dependent: null, one_side: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
               },
             ],
             combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],

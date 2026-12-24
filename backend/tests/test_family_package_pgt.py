@@ -1328,6 +1328,47 @@ def test_a_status_recorded_for_the_index_wins_over_the_derived_one(
     assert [warning.code for warning in warnings] == (["pgt_index_status_conflict"] if conflict else [])
 
 
+@pytest.mark.parametrize(
+    ("recorded", "said"),
+    [
+        ({"carrier_status": "not_carrier"}, "not a carrier"),
+        ({"carrier_status": "carrier", "carrier_type": "proven"}, "a carrier"),
+        ({"carrier_status": "not_carrier", "clinical_status": "unaffected"}, "not a carrier"),
+    ],
+)
+def test_under_ar_an_index_recorded_with_a_carrier_status_is_a_tested_relative_and_not_affected(
+    recorded: dict[str, str], said: str
+) -> None:
+    # The couple's healthy child: affected, it would name the haplotypes it has as the disease haplotypes, and
+    # both its parents as carriers.
+    manifest = _pgt_manifest(
+        {"inheritance_model": "AR", "indexes": [INDEX], "members": {INDEX: recorded}}, EMBRYO_ROLES
+    )
+
+    derived, errors, warnings = _first_indication_statuses(manifest, _sibling_index_ped())
+
+    assert (derived, errors) == ({}, [])
+    assert [(warning.code, warning.sample_id) for warning in warnings] == [("pgt_index_tested_relative", INDEX)]
+    assert warnings[0].message == (
+        f"{INDEX}, the index of indication 1, is recorded as {said}, so it is not recorded as affected. If it has the "
+        "disorder, record it as affected under indications[0].members."
+    )
+    assert _listed_in_indication(manifest, _sibling_index_ped())[INDEX].clinical_status != "affected"
+
+
+def test_under_ar_an_affected_index_stays_affected_whatever_its_carrier_status() -> None:
+    manifest = _pgt_manifest(
+        {"inheritance_model": "AR", "indexes": [INDEX],
+         "members": {INDEX: {"clinical_status": "affected", "carrier_status": "carrier"}}},
+        EMBRYO_ROLES,
+    )
+
+    derived, _errors, warnings = _first_indication_statuses(manifest, _sibling_index_ped())
+
+    assert (derived[FATHER], derived[MOTHER]) == (CARRIER_OF_AN_AFFECTED_INDEX, CARRIER_OF_AN_AFFECTED_INDEX)
+    assert "pgt_index_tested_relative" not in {warning.code for warning in warnings}
+
+
 def test_a_status_given_where_the_index_is_added_wins_over_the_derived_one() -> None:
     manifest = _pgt_manifest(
         {"inheritance_model": "AD", "indexes": [INDEX]},

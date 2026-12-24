@@ -39,11 +39,12 @@ def pgt_context(
     *,
     affected: Collection[str],
     carrier_status: Mapping[str, str] | None = None,
+    carrier_type: Mapping[str, str] | None = None,
 ) -> FamilyMetadataContext:
     """A family of ``members`` (each one's role and sex), its relationship rows ``links``, the
-    members recorded as affected, and the ``carrier_status`` recorded of some; every other status
-    is unknown."""
-    carriers = carrier_status or {}
+    members recorded as affected, and the ``carrier_status`` and ``carrier_type`` recorded of some;
+    every other status is unknown."""
+    carriers, types = carrier_status or {}, carrier_type or {}
     return FamilyMetadataContext(
         family_uuid="11111111-1111-1111-1111-111111111111",
         family_id="FAM_PGT",
@@ -51,7 +52,7 @@ def pgt_context(
         sample_rows=[
             {"sample_id": name, "role": role, "sex": sex,
              "clinical_status": "affected" if name in affected else "unknown",
-             "carrier_status": carriers.get(name, "unknown"), "carrier_type": None}
+             "carrier_status": carriers.get(name, "unknown"), "carrier_type": types.get(name)}
             for name, (role, sex) in members.items()
         ],
         sample_uuid_to_name={f"u-{name}": name for name in members},

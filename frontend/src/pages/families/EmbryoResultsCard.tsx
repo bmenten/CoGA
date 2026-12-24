@@ -21,14 +21,23 @@ import {
   unusedRelativesNote,
   type EmbryoClassification,
 } from '../../lib/embryoSegregation';
+import {
+  ONE_SIDE_LABELS,
+  contradictionWarning,
+  describeDiseaseHaplotypes,
+  oneSideNote,
+} from '../../lib/pgtRelativeReadings';
 import { usePgtAnalysis } from '../../lib/usePgtAnalysis';
 import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import EmbryoCopyNumber, { CopyNumberLimits } from './EmbryoCopyNumber';
-import { describeDiseaseHaplotypes, describePipelineReading } from './signedPgtWording';
+import { describePipelineReading } from './signedPgtWording';
 
 /** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
-const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embryoClass }) => {
+const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification; indication: PgtIndicationOut }> = ({
+  embryoClass,
+  indication,
+}) => {
   const qcWarning = qcVerdictWarning(embryoClass);
   const notCounted = embryoClass.qcVerdict?.status === 'not_counted';
   // A chip of its own already says why the embryo is not called: a QC gate holds it back, or the
@@ -42,6 +51,12 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
       >
         {segregationStateLabel(embryoClass.state)}
       </InfoTip>
+      {/* Recessive, one parent's side told: what it tells of the embryo, which is not called. */}
+      {embryoClass.oneSide && (
+        <InfoTip className="embryo-one-side" staticChild label={oneSideNote(embryoClass.oneSide, indication)}>
+          {ONE_SIDE_LABELS[embryoClass.oneSide]}
+        </InfoTip>
+      )}
       {/* The markers at the ROI mix both homologs of a parent the call reads: the embryo may
           carry both (a trisomy), so it is not called. */}
       {embryoClass.mixedHomologs.length > 0 && (
@@ -215,17 +230,21 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
         </p>
       ) : null}
       {/* The markers of a member an indication's disease haplotype is read from do not bear out its
-          block at the ROI: no embryo is called there, or the calls rest on the other members. */}
-      {indications.map((indication) => {
-        const warning =
+          block at the ROI: no embryo is called there, or the calls rest on the other members. And
+          who among the members contradicts whom: no embryo is called there. */}
+      {indications.flatMap((indication) =>
+        [
           analysis &&
-          (diseaseHaplotypeWithheldWarning(analysis, indication) ?? unusedRelativesNote(analysis, indication));
-        return warning ? (
-          <p className="status-note status-note--warning" role="note" key={indication.position}>
-            ⚠ {indication.label}: {warning}
-          </p>
-        ) : null;
-      })}
+            (diseaseHaplotypeWithheldWarning(analysis, indication) ?? unusedRelativesNote(analysis, indication)),
+          contradictionWarning(indication),
+        ].map((warning) =>
+          warning ? (
+            <p className="status-note status-note--warning" role="note" key={`${indication.position} ${warning}`}>
+              ⚠ {indication.label}: {warning}
+            </p>
+          ) : null,
+        ),
+      )}
       {indications.map((indication) => {
         const stated = family.indications.find(({ position }) => position === indication.position)?.clear_donor;
         const note = donorNotReadNote(stated, indication);
@@ -266,7 +285,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                       <td key={indication.position}>
                         <div className="family-member-status-chips">
                           {embryoClass ? (
-                            <EmbryoCallChips embryoClass={embryoClass} />
+                            <EmbryoCallChips embryoClass={embryoClass} indication={indication} />
                           ) : (
                             <NotCalled indication={indication} />
                           )}
@@ -283,14 +302,19 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                 </tr>
               ))}
             </tbody>
-            {/* The haplotype each column's calls were made against. */}
+            {/* The haplotype each column's calls were made against, and whom it was read from. */}
             {indications.length ? (
               <tfoot>
                 <tr>
                   <th scope="row">Disease haplotype</th>
-                  {indications.map((indication) => (
-                    <td key={indication.position}>{describeDiseaseHaplotypes(indication) ?? 'none resolved'}</td>
-                  ))}
+                  {indications.map((indication) => {
+                    const haplotypes = describeDiseaseHaplotypes(indication);
+                    return (
+                      <td key={indication.position}>
+                        {haplotypes.length ? haplotypes.map((side) => <div key={side}>{side}</div>) : 'none resolved'}
+                      </td>
+                    );
+                  })}
                   <td colSpan={2} />
                 </tr>
               </tfoot>

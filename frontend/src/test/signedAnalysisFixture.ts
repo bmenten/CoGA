@@ -823,7 +823,18 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
     { sample: 'MOTHER', person_id: 'MOTHER', role: 'mother', parent_side: 'maternal', parents: [], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unaffected', carrier_status: 'not_carrier', carrier_type: null, risk_state: 'uninformative' },
   ],
   disease_haplotype_resolved: true,
-  disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
+  disease_haplotypes: [
+    {
+      origin: 'paternal',
+      homolog: '1',
+      kind: 'dominant',
+      read_from: [
+        { sample: 'FATHER', status: 'affected', homologs: ['0', '1'] },
+        { sample: 'INDEX', status: 'affected', homologs: ['1'] },
+      ],
+    },
+  ],
+  contradictions: [],
   gated_members: [],
   unused_relatives: [],
   phase_corrections: [
@@ -837,6 +848,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       roi_not_covered: false,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [
         { origin: 'maternal', homolog: '0', start: 29000000, end: 32000000 },
         { origin: 'paternal', homolog: '1', start: 29000000, end: 32000000 },
@@ -878,6 +890,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       roi_not_covered: true,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [],
       recombinations: [30550000],
       qc: null,
@@ -893,6 +906,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       roi_not_covered: false,
       undecided_sides: [],
       sex_dependent: null,
+      one_side: null,
       inherited: [
         { origin: 'maternal', homolog: '1', start: 29000000, end: 32000000 },
         { origin: 'paternal', homolog: '0', start: 29000000, end: 32000000 },

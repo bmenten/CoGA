@@ -45,8 +45,9 @@ def _affected_parent_status(inheritance_model: str, *, is_father: bool) -> dict[
 def _index_status(inheritance_model: str, *, sex: str) -> dict[str, str] | None:
     """The status an index has under an inheritance model: affected, as the relative whose
     haplotypes the risk haplotype is read from (under a recessive model, the affected child
-    or relative); under X-linked recessive inheritance affected if male and a proven carrier
-    if female, and none while its sex is not recorded. Mitochondrial inheritance gives none."""
+    or relative; one recorded with a carrier status is not affected, and gets none); under X-linked
+    recessive inheritance affected if male and a proven carrier if female, and none while its sex is
+    not recorded. Mitochondrial inheritance gives none."""
     if inheritance_model in {"AD", "XLD", "AR"}:
         return {"clinical_status": "affected"}
     if inheritance_model == "XLR":
@@ -256,6 +257,19 @@ def _indication_derived_statuses(
                     "pgt_index_no_status",
                     f"No status is derived for the index {sample_id}: {reason}. Record it under "
                     f"{where}.members.",
+                    sample_id=sample_id,
+                )
+            )
+            continue
+        clinical, carrier = _recorded_statuses(manifest, member, position=position, overrides=overrides)
+        tested = {"carrier": "a carrier", "not_carrier": "not a carrier"}.get(carrier or "")
+        if inheritance_model == "AR" and tested and not is_affected(clinical):
+            # Read as affected, a relative who was tested would name the haplotype it shares as the disease haplotype.
+            warnings.append(
+                _issue(
+                    "pgt_index_tested_relative",
+                    f"{sample_id}, the index of indication {number}, is recorded as {tested}, so it is not recorded as "
+                    f"affected. If it has the disorder, record it as affected under {where}.members.",
                     sample_id=sample_id,
                 )
             )

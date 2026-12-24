@@ -244,6 +244,9 @@ def test_the_family_page_reads_each_embryo_call_from_the_stored_blocks(pgt) -> N
     assert at["disease_haplotype_resolved"] is True
     [disease] = at["disease_haplotypes"]
     assert (disease["origin"], disease["kind"]) == ("paternal", "dominant")
+    read_from = {one["sample"]: (one["status"], disease["homolog"] in one["homologs"]) for one in disease["read_from"]}
+    assert read_from == {names["FATHER"]: ("affected", True), names["INDEX"]: ("affected", True)}
+    assert at["contradictions"] == [] and all(embryo["one_side"] is None for embryo in at["embryos"])
 
     embryos = _embryos(analysis)
     assert set(embryos) == {names["E_RISK"], names["E_CLEAR"]}

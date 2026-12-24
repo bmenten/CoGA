@@ -23,6 +23,9 @@ side every call is uninformative; else:
 * X-linked recessive, a member whose sex is not recorded is called as a son and as a daughter,
   and where the two calls differ, as neither: at risk when either is, else uninformative, with
   both calls (``sex_dependent``);
+* recessive, with the disease haplotype told on one parent's side alone, no embryo is called, and what that
+  side tells stands beside (``one_side``, the owner's decision of 2026-12-23): an embryo seen with that parent's
+  other homolog all over the ROI is not affected, one with the disease haplotype is a carrier or affected;
 * an embryo's block boundary within ``ROI_RECOMBINATION_FLANK`` of the ROI is a
   recombination near it, and a parent's phase correction whose switch may lie that close
   (``PHASE_SWITCH_UNCERTAINTY`` before it to its children's last switch) is one too.
@@ -33,6 +36,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
+from ..schemas.pgt import PgtOneSideTold
 from .pgt_disease_haplotype import DOMINANT_MODES, DiseaseModel
 from .pgt_haplotype_blocks import (
     SIDES,
@@ -99,6 +103,8 @@ class EmbryoCall:
     recombinations: tuple[int, ...]
     # The parental sides the call reads (``call_sides``): its phasing QC is checked there.
     sides: tuple[Origin, ...] = ()
+    # Recessive: what the one side told tells of an embryo that is not called (:func:`_one_side`).
+    one_side: PgtOneSideTold | None = None
 
 
 # --- A member's call --------------------------------------------------------------
@@ -250,6 +256,20 @@ def is_embryo(member: Member) -> bool:
     return str(member.get("role") or "").lower() == "embryo"
 
 
+def _one_side(model: DiseaseModel, inherited: Sequence[Homolog], region: Region) -> PgtOneSideTold | None:
+    """Recessive: what the disease haplotype told on one parent's side alone tells of an embryo with these
+    homologs at the region. Nothing where members contradict each other on either side: something recorded of the
+    family is then wrong."""
+    told = {signature.origin for signature in model.signatures}
+    if model.mode != "recessive" or len(told) != 1 or model.contradicting_sides:
+        return None
+    of_side = [homolog for homolog in inherited if homolog.signature.origin in told]
+    if {homolog.signature for homolog in of_side}.intersection(one.signature for one in model.signatures):
+        return "carrier_or_affected"
+    covered = covers_region(((homolog.start, homolog.end) for homolog in of_side), region)
+    return "not_affected_carrier_unknown" if covered else None
+
+
 def recombinations_near(
     segments: Sequence[Segment], region: Region, flank: int = ROI_RECOMBINATION_FLANK
 ) -> list[int]:
@@ -347,13 +367,15 @@ def call_embryos(
         sample = str(member.get("sample_id"))
         # The embryo's own blocks, as the first entry for it lists them.
         own = next((entry.get("segments") or [] for entry in sample_list if entry.get("sample") == sample), [])
+        inherited = tuple(homologs_in_region(member, segments, region))
         calls.append(
             EmbryoCall(
                 sample=sample,
                 assessment=assess_member(model=model, samples=sample_list, member=member, region=region),
-                inherited=tuple(homologs_in_region(member, segments, region)),
+                inherited=inherited,
                 recombinations=tuple(recombinations_near(own, region)),
                 sides=call_sides(model=model, samples=sample_list, member=member, region=region),
+                one_side=_one_side(model, inherited, region),
             )
         )
     return calls

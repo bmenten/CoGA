@@ -4498,7 +4498,15 @@ _PGT_ANALYSIS = {
             "clear_donor": None,
             "members": [],
             "disease_haplotype_resolved": True,
-            "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "dominant"}],
+            "disease_haplotypes": [
+                {
+                    "origin": "paternal",
+                    "homolog": "1",
+                    "kind": "dominant",
+                    "read_from": [{"sample": "FATHER", "status": "affected", "homologs": ["0", "1"]}],
+                }
+            ],
+            "contradictions": [],
             "gated_members": [],
             "unused_relatives": [],
             "phase_corrections": [],
@@ -4510,6 +4518,7 @@ _PGT_ANALYSIS = {
                     "roi_not_covered": False,
                     "undecided_sides": [],
                     "sex_dependent": None,
+                    "one_side": None,
                     "inherited": [{"origin": "paternal", "homolog": "1", "start": 0, "end": 30}],
                     "recombinations": [],
                     "qc": {

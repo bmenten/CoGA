@@ -15,6 +15,8 @@
  *     recessive disorder, both parents' ones, or the embryo's own haplotype does not cover the ROI
  *     on the parental side the call needs (missing data is never read as "does not carry the risk
  *     haplotype"), or the blocks are outdated;
+ *   - oneSide: a recessive disorder whose haplotype is told on one parent's side alone, an embryo that stays
+ *     uninformative: whether it is not affected, or a carrier or affected (`pgtRelativeReadings.ts`);
  *   - sexDependent: X-linked recessive, the embryo's sex is not recorded and its call would
  *     differ between a son and a daughter, so the call assumes neither sex;
  *   - restsOnDonor: X-linked recessive, a son whose egg donor the indication states not to be a
@@ -59,6 +61,7 @@ import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
 import { CLEAR_DONOR_LABELS, tracedByHaplotypes, type ClearDonor } from './familyIndication';
 import { isAffectedMember } from './familyMembers';
 import { joinWithAnd } from './format';
+import { recessiveRemedies } from './pgtRelativeReadings';
 import {
   affectedOfSex,
   byPerson,
@@ -88,6 +91,9 @@ export interface EmbryoClassification {
   /** X-linked recessive with the sex not recorded: the call a son and a daughter would each get,
    * when they differ. The state is then Affected / at risk, or uninformative. */
   sexDependent: { ifMale: HaplotypeRiskState; ifFemale: HaplotypeRiskState } | null;
+  /** Recessive, the disease haplotype told on one parent's side alone: what that side tells of the embryo,
+   * which is not called (`ONE_SIDE_LABELS`). */
+  oneSide: PgtEmbryoOut['one_side'] | null;
   /** The call rests on the statement of the embryo's egg donor and its recorded sex alone. */
   restsOnDonor: boolean;
   /** The parents' phase corrections inside or close to the ROI (see the module comment). */
@@ -177,6 +183,7 @@ export const noCallReason = (
     | 'clear_donor'
     | 'members'
     | 'unused_relatives'
+    | 'contradictions'
   >,
   analysis: Pick<PgtAnalysisOut, 'inputs' | 'rules'>,
 ): string | null => {
@@ -194,10 +201,10 @@ export const noCallReason = (
     if (unknownSex.length && indication.inheritance_model === 'XLR') {
       return `The sex of an affected member is not recorded (${unknownSex.map(({ sample }) => sample).join(', ')}). An affected son and an affected daughter tell different things of an X-linked disease haplotype, so no call can be made. Record the sex and import the phased genotypes again.`;
     }
-    return (
-      embryo.undecided_sides.map((side) => unseenHomologReason(side, members)).join(' ') ||
-      'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.'
-    );
+    const unseen = embryo.undecided_sides.map((side) => unseenHomologReason(side, members)).join(' ');
+    if (unseen) return unseen;
+    const remedies = indication.inheritance_model === 'AR' ? ` ${recessiveRemedies(indication)}` : '';
+    return `No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.${remedies}`;
   }
   const reasons = embryo.undecided_sides.map((side) => undecidedSideReason(side, embryo, { ...indication, members }));
   return [...reasons, reasons.length && unusedRelativesNote(analysis, indication)].filter(Boolean).join(' ') || null;
@@ -248,8 +255,9 @@ const undecidedSideReason = (
     disease_haplotypes: diseaseHaplotypes,
     inheritance_model: inheritanceModel,
     clear_donor: clearDonor,
+    contradictions,
     members,
-  }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'inheritance_model' | 'clear_donor' | 'members'>,
+  }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'inheritance_model' | 'clear_donor' | 'contradictions' | 'members'>,
 ): string => {
   if (inheritanceModel === 'AD' || inheritanceModel === 'XLD') {
     const [open, other] = side === 'paternal' ? ['father', 'mother'] : ['mother', 'father'];
@@ -259,7 +267,7 @@ const undecidedSideReason = (
   }
   if (diseaseHaplotypes.some(({ kind }) => kind.startsWith('recessive-'))) {
     const other = side === 'paternal' ? 'maternal' : 'paternal';
-    return `A disease haplotype was resolved at the ROI on ${parent(other)} side only, and a recessive call needs both parents', so no call can be made.`;
+    return `A disease haplotype was resolved at the ROI on ${parent(other)} side only, and a recessive call needs both parents', so no call can be made. ${recessiveRemedies({ disease_haplotypes: diseaseHaplotypes, contradictions, members })}`;
   }
   const parents = members.filter((member) => member.parent_side === side);
   if (diseaseHaplotypes.some(({ origin }) => origin === side)) {
@@ -386,6 +394,7 @@ export const embryoClassificationsAt = (
                 sexDependent: embryo.sex_dependent
                   ? { ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female }
                   : null,
+                oneSide: embryo.one_side,
                 restsOnDonor: restsOnDonor(embryo, indication),
                 phaseCorrectionsNearRoi: indication.phase_corrections,
                 qcVerdict: embryo.qc_verdict ?? null,

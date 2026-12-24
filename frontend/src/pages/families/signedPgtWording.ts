@@ -1,5 +1,6 @@
 // A PGT family's embryo results in a signed record (REQ-TRACE-007), worded for the signed view as
-// the family page and the haplotype track word them. At each indication: the disease haplotypes,
+// the family page and the haplotype track word them (`pgtRelativeReadings.ts` words the disease
+// haplotypes and whom each was read from). At each indication: the disease haplotypes,
 // the members they were inferred from and the inheritance model the calls used, the parents' phase
 // corrections near the ROI, each embryo's call, the homologs it carries, its phasing QC and verdict
 // and why it was not called, and the blocks read; then each embryo's calls read together, and what
@@ -37,29 +38,7 @@ import {
 import { CLEAR_DONOR_LABELS, type ClearDonor } from '../../lib/familyIndication';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
-
-/** A homolog as the haplotype track's legend names it: P1/P2 the father's, M1/M2 the mother's. */
-export const homologLabel = (haplotype: { origin: 'paternal' | 'maternal'; homolog: string }): string => {
-  const side = haplotype.origin === 'paternal' ? 'P' : 'M';
-  return /^[0-9]+$/.test(haplotype.homolog) ? `${side}${Number(haplotype.homolog) + 1}` : `${side}?`;
-};
-
-const DISEASE_KIND_WORDS: Record<string, string> = {
-  dominant: 'dominant',
-  'recessive-paternal': 'recessive, the father’s side',
-  'recessive-maternal': 'recessive, the mother’s side',
-  'x-linked': 'X-linked',
-};
-
-/** The disease haplotype(s) an indication's calls were made against: "P2 (dominant)"; null: none resolved. */
-export const describeDiseaseHaplotypes = (indication: PgtIndicationOut): string | null =>
-  indication.disease_haplotype_resolved && indication.disease_haplotypes.length
-    ? joinWithAnd(
-        indication.disease_haplotypes.map(
-          (haplotype) => `${homologLabel(haplotype)} (${DISEASE_KIND_WORDS[haplotype.kind] ?? haplotype.kind})`,
-        ),
-      )
-    : null;
+import { ONE_SIDE_LABELS, homologLabel, oneSideNote } from '../../lib/pgtRelativeReadings';
 
 /**
  * The PGT pipeline's own reading of the affected parent's haplotypes, for the analyst to hold
@@ -203,6 +182,11 @@ export const describeSignedQcVerdict = (verdict: PgtEmbryoQcVerdictOut): string 
   const findings = verdict.findings.length ? `: ${describeQcFindings(verdict)}` : '';
   return `⚠ The phasing QC at the ROI did not meet its thresholds (${describeQcSides(verdict.sides)})${findings}.`;
 };
+
+/** What the one side told of a recessive disorder told of an embryo, and what that rests on: "Not affected,
+ * carrier status unknown. This embryo has the mother's haplotype without the disease, …"; null without such a line. */
+export const describeOneSide = ({ one_side: oneSide }: PgtEmbryoOut, indication: PgtIndicationOut): string | null =>
+  oneSide ? `${ONE_SIDE_LABELS[oneSide]}. ${oneSideNote(oneSide, indication)}` : null;
 
 /** An embryo's call as signed: its badge's words, or that it was not assessed. */
 export const describeEmbryoCall = (embryo: Pick<PgtEmbryoOut, 'call'>): string =>

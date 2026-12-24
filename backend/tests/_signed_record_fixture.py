@@ -583,7 +583,17 @@ _PGT = {
                 }
             ],
             "disease_haplotype_resolved": True,
-            "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "recessive-paternal"}],
+            "disease_haplotypes": [
+                {
+                    "origin": "paternal",
+                    "homolog": "1",
+                    "kind": "recessive-paternal",
+                    "read_from": [{"sample": "GRANDFATHER1", "status": "not_carrier", "homologs": ["0"]}],
+                }
+            ],
+            "contradictions": [
+                {"side": "maternal", "members": [{"sample": "AUNT", "status": "carrier", "homologs": ["1"]}]}
+            ],
             "gated_members": [],
             "unused_relatives": [
                 {"sample": "AUNT", "side": "maternal", "reason": "markers_off_block", "flank": "left", "markers": 40, "discordance": 0.45}
@@ -597,6 +607,7 @@ _PGT = {
                     "roi_not_covered": False,
                     "undecided_sides": [],
                     "sex_dependent": None,
+                    "one_side": None,
                     "inherited": [{"origin": "paternal", "homolog": "1", "start": 117480025, "end": 117668665}],
                     "recombinations": [],
                     "qc": {

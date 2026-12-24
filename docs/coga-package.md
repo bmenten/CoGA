@@ -199,7 +199,8 @@ A family has at most five indications. Each gives, all optional except the model
 The import makes them the family's indications. A package's only indication starts from the
 members' own statuses; beside another, none does, since a member's own statuses need not be those
 of any one disorder. Each takes the statuses it states, and fills what is still unknown with those
-its model derives for its affected parents and indexes, for that indication alone: the members' own
+its model derives for its affected parents and indexes (none under `AR` for an index recorded with a
+carrier status), for that indication alone: the members' own
 statuses stay as the package gives them ([data-import.md](data-import.md#the-manifest)).
 
 ### Datasets

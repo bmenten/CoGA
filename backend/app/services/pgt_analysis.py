@@ -5,7 +5,8 @@ own, in their order. For each it reads what the embryo calls rest on: its ROI, i
 model and its members' statuses for its disorder (never the members' own, nor another
 indication's), the members' roles and sexes, the haplotype blocks over the ROI and 1 Mb on each
 side as ``GET /families/{family_id}/haplotypes`` serves them (lineage-tagged, each block marked
-one-copy in males or not), and the parents' phase corrections. It calls each embryo with
+one-copy in males or not), and the parents' phase corrections. It names the members each disease
+haplotype is read from, or who contradict each other (``contradictions``), calls each embryo with
 ``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
 Mendelian errors and markers the ROI marker review counts over the same window, the markers left
 and right of the ROI apart, REQ-PGT-004), that QC's verdict against the thresholds of
@@ -61,9 +62,11 @@ from ..schemas import (
 )
 from ..schemas.pgt import (
     PgtCombinedCallOut,
+    PgtContradictionOut,
     PgtGatedMemberOut,
     PgtIndicationOut,
     PgtPipelineReadingOut,
+    PgtReadMemberOut,
     PgtRiskState,
     ServedPgtAnalysisOut,
 )
@@ -81,7 +84,6 @@ from .pgt_disease_haplotype import (
     DiseaseModel,
     infer_from_checked,
     normalize_inheritance,
-    rule_members,
 )
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
@@ -93,7 +95,16 @@ from .pgt_embryo_calls import (
     is_embryo,
     phase_corrections_near,
 )
-from .pgt_haplotype_blocks import SIDES, Origin, Region, SegmentMap, homologs_in_region, segment_map
+from .pgt_haplotype_blocks import (
+    SIDES,
+    Member,
+    Origin,
+    Region,
+    SegmentMap,
+    carried_signatures,
+    homologs_in_region,
+    segment_map,
+)
 from .pgt_embryo_qc import (
     QC_THRESHOLDS,
     block_discordance,
@@ -101,7 +112,9 @@ from .pgt_embryo_qc import (
     marker_discordance,
     qc_gates,
 )
+from .pgt_recessive_haplotype import counts_by_status
 from .pgt_relative_markers import failing_relatives
+from .pgt_rule_members import recorded_status, rule_members
 from .phased_marker_service import get_family_phased_markers_response
 from .sex_chromosomes import hemizygous_interval
 from .stored_values import text_or_none
@@ -287,6 +300,7 @@ def _embryo(
             if assessment.sex_dependent is not None and not abstain
             else None
         ),
+        one_side=None if abstain else call.one_side,
         inherited=sorted(
             (
                 PgtInheritedHaplotypeOut(
@@ -333,6 +347,24 @@ def _gated_members(
         if any(gates):
             gated.append(PgtGatedMemberOut(sample=sample, qc=qc, **gates._asdict()))
     return gated
+
+
+def _read_on(
+    side: Origin, samples: Collection[tuple[str, Origin]], members: Sequence[Member], segments: SegmentMap, region: Region
+) -> list[PgtReadMemberOut]:
+    """Those of ``samples``, each with the sides it is read on (``infer_from_checked``), read on this side: with a
+    homolog there, or by their status alone, as a grandparent who is not a carrier, or an affected member who shows
+    no homolog on either side and contradicts another."""
+    on_side: list[PgtReadMemberOut] = []
+    for member in sorted(members, key=lambda one: str(one["sample_id"])):
+        if (member["sample_id"], side) not in samples:
+            continue
+        shown = carried_signatures(member, segments, region)
+        homologs = sorted(one.value for one in shown if one.origin == side)
+        status = recorded_status(member)
+        if homologs or status == "not_carrier" or (status and not shown):
+            on_side.append(PgtReadMemberOut(sample=member["sample_id"], status=status, homologs=homologs))
+    return on_side
 
 
 def _embryo_qc(
@@ -495,13 +527,28 @@ async def _indication_analysis(
     if gated:
         # The disease haplotype is read from a block its member's markers bear out no better than an
         # uncalled embryo's: none is resolved, so no embryo is called.
-        model = DiseaseModel(model.mode, (), False)
+        model = DiseaseModel(model.mode, (), False, contradicting_sides=model.contradicting_sides)
     calls = call_embryos(model=model, members=rows, samples=read, region=region)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
+    # Of a recessive disorder a haplotype is only held against the block of a grandparent whose status does not count.
+    telling = {member["sample_id"] for member in members if model.mode != "recessive" or counts_by_status(member)}
     analysis.disease_haplotypes = [
-        PgtDiseaseHaplotypeOut(origin=signature.origin, homolog=signature.value, kind=signature.kind)
+        PgtDiseaseHaplotypeOut(
+            origin=signature.origin,
+            homolog=signature.value,
+            kind=signature.kind,
+            read_from=[
+                one
+                for one in _read_on(signature.origin, rests_on.difference(failing), members, blocks, region)
+                if one.sample in telling
+            ],
+        )
         for signature in model.signatures
+    ]
+    analysis.contradictions = [
+        PgtContradictionOut(side=side, members=_read_on(side, rests_on, members, blocks, region))
+        for side in model.contradicting_sides
     ]
     analysis.phase_corrections = sorted(
         (PgtPhaseCorrectionOut(**correction) for correction in phase_corrections_near(context.phase_corrections, region)),

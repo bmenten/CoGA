@@ -27,6 +27,7 @@ PgtQcMeasure = Literal["informative_sites", "mendel_rate", "paternal_markers", "
 # The side of the ROI a marker count was read on: left, below its start; right, above its end.
 PgtQcFlank = Literal["left", "right"]
 PgtUnusedRelativeReason = Literal["block_changes", "too_few_markers", "markers_off_block"]
+PgtOneSideTold = Literal["not_affected_carrier_unknown", "carrier_or_affected"]
 
 
 class PgtRegionOfInterestOut(BaseModel):
@@ -81,6 +82,18 @@ class PgtMemberOut(BaseModel):
     risk_state: Optional[PgtRiskState] = None
 
 
+class PgtReadMemberOut(BaseModel):
+    """A member read for the disease haplotype on one side: its status for the indication's disorder, over
+    every sample of its person, and the homologs of that side its blocks show at the ROI. None shown: the
+    status counts alone, as that of a grandparent who is not a carrier beside one who is."""
+
+    sample: str
+    # None: only what its blocks show counts, as those of the mother's own parents under X-linked recessive or, where
+    # members contradict each other, of a grandparent who was not tested.
+    status: Optional[Literal["affected", "carrier", "not_carrier"]]
+    homologs: List[str]
+
+
 class PgtDiseaseHaplotypeOut(BaseModel):
     """A disease haplotype at the ROI: one parental homolog (the track's P1/P2, M1/M2 for
     labels 0/1) and the kind of risk it carries."""
@@ -88,6 +101,16 @@ class PgtDiseaseHaplotypeOut(BaseModel):
     origin: Literal["paternal", "maternal"]
     homolog: str
     kind: PgtDiseaseHaplotypeKind
+    # The members it rests on on that side, but for the relatives not used (``PgtIndicationOut.unused_relatives``).
+    read_from: List[PgtReadMemberOut]
+
+
+class PgtContradictionOut(BaseModel):
+    """Recessive: what is recorded of the members read on one side and the homologs they show there cannot all be
+    right, so no disease haplotype is told on it and no embryo is called (``pgt_recessive_haplotype``)."""
+
+    side: PgtParentSide
+    members: List[PgtReadMemberOut]
 
 
 class PgtInheritedHaplotypeOut(BaseModel):
@@ -191,6 +214,11 @@ class PgtEmbryoOut(BaseModel):
     # disease haplotype, under a dominant model: the sides that keep one from being told.
     undecided_sides: List[PgtParentSide] = Field(default_factory=list)
     sex_dependent: Optional[PgtSexDependentCallOut] = None
+    # Recessive, the disease haplotype told on one parent's side alone: what that side tells of the embryo,
+    # which stays uninformative (the owner's decision of 2026-12-23). It has that parent's other homolog all over
+    # the ROI (not affected, carrier status unknown), or the disease haplotype (carrier or affected). None where
+    # it fails a marker gate, or members contradict each other. No call and no combined call reads it.
+    one_side: Optional[PgtOneSideTold] = None
     inherited: List[PgtInheritedHaplotypeOut] = Field(default_factory=list)
     # Where the embryo's blocks change inside the ROI or within the recombination flank.
     recombinations: List[int] = Field(default_factory=list)
@@ -323,6 +351,7 @@ class PgtIndicationOut(BaseModel):
     # uninformative.
     disease_haplotype_resolved: bool = False
     disease_haplotypes: List[PgtDiseaseHaplotypeOut] = Field(default_factory=list)
+    contradictions: List[PgtContradictionOut] = Field(default_factory=list)
     # The members the disease haplotype is read from, and those whose X from the mother clears her other
     # one or the father's, whose markers at the ROI fail a QC gate: with any, none is resolved
     # (``disease_haplotype_resolved`` false, ``disease_haplotypes`` empty) and no embryo is called.

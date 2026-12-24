@@ -29,8 +29,8 @@ import {
 } from '../haplotypeIndicationRisk';
 
 const BLOCKS: HaplotypeBlocks = { blocks_outdated: false, blocks_version: 'v1' };
-const PATERNAL_1: PgtDiseaseHaplotypeOut = { origin: 'paternal', homolog: '1', kind: 'dominant' };
-const MATERNAL_0: PgtDiseaseHaplotypeOut = { origin: 'maternal', homolog: '0', kind: 'recessive-maternal' };
+const PATERNAL_1: PgtDiseaseHaplotypeOut = { origin: 'paternal', homolog: '1', kind: 'dominant', read_from: [] };
+const MATERNAL_0: PgtDiseaseHaplotypeOut = { origin: 'maternal', homolog: '0', kind: 'recessive-maternal', read_from: [] };
 
 const TRI_QC = {
   informative_sites: 200,
@@ -74,10 +74,25 @@ describe('readingOf', () => {
         ['FATHER', 'uninformative'],
         ['MOTHER', 'carrier'],
       ]),
+      oneSides: new Map(),
       uncalled: new Map(),
       withheld: null,
       blocksVersion: 'v2',
     });
+  });
+
+  it('gives the line of each embryo of whom one parent’s side alone tells something', () => {
+    const analysis = pgtAnalysis([
+      pgtEmbryo({ sample: 'E1', call: 'uninformative', one_side: 'not_affected_carrier_unknown' }),
+      pgtEmbryo({ sample: 'E2', call: 'uninformative', one_side: 'carrier_or_affected' }),
+      pgtEmbryo({ sample: 'E3', call: 'uninformative' }),
+    ]);
+    expect(reading(analysis).oneSides).toEqual(
+      new Map([
+        ['E1', 'Not affected, carrier status unknown'],
+        ['E2', 'Carrier or affected'],
+      ]),
+    );
   });
 
   it("names each embryo its phasing QC holds back, with the family page's warnings, one for each gate, and no other", () => {
@@ -225,6 +240,14 @@ describe('readIndicationRisks', () => {
     ]);
   });
 
+  it('gives the one-sided line of an embryo, and none where no state is shown', () => {
+    const [first] = INDICATIONS;
+    const reading = { ...first.reading, states: new Map([['E1', 'uninformative' as const]]), oneSides: new Map([['E1', 'Carrier or affected']]) };
+    expect(risksOf([{ ...first, reading }])[0]).toMatchObject({ state: 'uninformative', oneSide: 'Carrier or affected' });
+    expect(risksOf([{ ...first, reading: { ...reading, withheld: 'withheld' } }])[0].oneSide).toBeNull();
+    expect(risksOf([{ ...first, reading }], { blocks: [{ ...BLOCKS, blocks_version: 'v0' }] })[0].oneSide).toBeNull();
+  });
+
   it('is uninformative for a member the analysis does not name or gives no state', () => {
     const [first] = INDICATIONS;
     const reading = { ...first.reading, states: new Map([['E1', null]]) };
@@ -269,6 +292,7 @@ const risk = (overrides: Partial<IndicationRisk>): IndicationRisk => ({
   region: { chr: '1', start: 400, end: 600 },
   diseaseHaplotypes: [],
   state: 'uninformative',
+  oneSide: null,
   uncalledWarning: null,
   ...overrides,
 });
@@ -320,5 +344,8 @@ describe('describeIndicationRisks', () => {
         'Disorder C: not called (no region of interest or inheritance model), read as uninformative',
     );
     expect(describeIndicationRisks([], [trackIndication({ region: null })])).toBe('risk state: not assessed');
+    expect(describeIndicationRisks([risk({ oneSide: 'Carrier or affected' })], [])).toBe(
+      'risk state at Disorder A (chr1:400–600): uninformative (Carrier or affected)',
+    );
   });
 });

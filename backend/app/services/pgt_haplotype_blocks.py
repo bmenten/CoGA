@@ -1,8 +1,8 @@
 """What the haplotype blocks show of a PGT family's members at a region: which homologs of the embryos'
 parents each one carries, and where a block leaves that open (REQ-PGT-005).
 
-The reading ``pgt_disease_haplotype`` (which homologs carry the disease) and ``pgt_embryo_calls`` (each
-embryo's call) share.
+The reading ``pgt_disease_haplotype`` and ``pgt_recessive_haplotype`` (which homologs carry the disease) and
+``pgt_embryo_calls`` (each embryo's call) share.
 """
 
 from __future__ import annotations
@@ -199,6 +199,18 @@ def has_lane_of(
     )
 
 
+def tells_each_lane(member: Member, segments: SegmentMap, region: Region) -> bool:
+    """Whether each lane of the member's blocks over the region names a homolog, or is told to hold none
+    of the parents' (untransmitted). One of unknown lineage, or not read ('?'), may hold any of them: that the
+    member does not have the disease haplotype cannot be said."""
+    return all(
+        lane_lineage(segment, lane) == "untransmitted"
+        or ((homolog := lane_signature(member, segment, lane, region.chr)) and is_homolog_label(homolog.value))
+        for segment, lanes in blocks_in_region(member, segments, region)
+        for lane in lanes
+    )
+
+
 def carried_signatures(
     member: Member, segments: SegmentMap, region: Region, origin: Origin | None = None
 ) -> set[Signature]:
@@ -222,3 +234,13 @@ def covers_region(spans: Iterable[tuple[int, int]], region: Region) -> bool:
         if covered_to >= region.end:
             return True
     return False
+
+
+def homologs_throughout(member: Member, segments: SegmentMap, region: Region, origin: Origin) -> set[Signature]:
+    """The homologs of one side the member shows at every position of the region."""
+    homologs = [one for one in homologs_in_region(member, segments, region) if one.signature.origin == origin]
+    return {
+        signature
+        for signature in {one.signature for one in homologs}
+        if covers_region(((one.start, one.end) for one in homologs if one.signature == signature), region)
+    }

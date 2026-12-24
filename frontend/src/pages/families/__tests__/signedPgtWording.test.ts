@@ -6,7 +6,6 @@ import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signed
 import {
   describeBlocksRead,
   describeCombinedCall,
-  describeDiseaseHaplotypes,
   describeEmbryoCall,
   describeEmbryoQc,
   describeInherited,
@@ -18,7 +17,6 @@ import {
   describeQcThresholds,
   describeSignedPhaseCorrections,
   describeSignedQcVerdict,
-  homologLabel,
 } from '../signedPgtWording';
 
 // A PGT family's embryo calls at each indication's ROI as the signed view words them
@@ -36,7 +34,6 @@ describe('the PGT embryo results as worded', () => {
   it('words the calls as the family page and the haplotype track do', () => {
     const [e1, e2, e3] = indication.embryos;
 
-    expect(describeDiseaseHaplotypes(indication)).toBe('P2 (dominant)');
     expect(describeEmbryoCall(e1)).toBe('Affected / at risk');
     expect(describeEmbryoCall({ ...e1, call: null })).toBe('Not assessed');
     expect(describeInherited(e1.inherited)).toBe('M1 and P2 (29,000,000–32,000,000)');
@@ -174,7 +171,6 @@ describe('the PGT embryo results as worded', () => {
   it('says why an embryo is not called: no disease haplotype, or its unrecorded sex', () => {
     const [unresolved, withUnresolved] = withIndication({ disease_haplotype_resolved: false, disease_haplotypes: [] });
     const [, , e3] = unresolved.embryos;
-    expect(describeDiseaseHaplotypes(unresolved)).toBeNull();
     expect(describeCallWarning({ ...e3, call: 'uninformative' }, unresolved, withUnresolved)).toBe(
       'No disease haplotype could be resolved at the ROI: the recorded statuses and the haplotypes read there do not single one out, so no call can be made.',
     );
@@ -195,7 +191,7 @@ describe('the PGT embryo results as worded', () => {
     };
     const [xLinked, withXLinked] = withIndication({
       inheritance_model: 'XLR',
-      disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked' }],
+      disease_haplotypes: [{ origin: 'maternal', homolog: '1', kind: 'x-linked', read_from: [] }],
       members: indication.members.map((member) =>
         member.parent_side === 'paternal' ? { ...member, affected: false, clinical_status: 'unknown' } : member,
       ),
@@ -203,7 +199,6 @@ describe('the PGT embryo results as worded', () => {
     expect(describeCallWarning(heldOpen, xLinked, withXLinked)).toMatch(
       /^This embryo's sex is not recorded, .*unaffected if male, uninformative if female\. Record the sex .+ to know which applies\. The recorded statuses do not say whether the embryos' father is affected, .+ so no call can be made for a female embryo\. Record his status\./,
     );
-    expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
     expect(describePgtInputs({ ...analysis, inputs: { ...analysis.inputs, haplotype_sources: [] } })).toBe(
       'no recorded haplotype file',
     );

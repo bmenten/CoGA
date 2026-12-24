@@ -26,7 +26,8 @@ the mitochondrial DNA.
   phased VCF on the **Upload family and sample data** page, replacing the stored calls. A package's
   *Update* skips them.
 - Affected and carrier status on the members that define the disease haplotype, and on both parents.
-  Under a recessive model a parent not recorded as affected is read as unaffected; under X-linked
+  For a recessive disorder without an affected relative: the carrier test of each partner and of a parent of each
+  (below). Under a recessive model a parent not recorded as affected is read as unaffected; under X-linked
   recessive a missing status can leave embryos *Uninformative*.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
@@ -82,7 +83,7 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   under X-linked recessive one whose X shows that the mother's other X, or the father's, is clear. No disease
   haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the page
   names the member and why. Read that member's phased markers at the ROI. Such a child, or another
-  relative the disease haplotype is read from (an affected grandparent, aunt or uncle, say), is not used where
+  relative the disease haplotype is read from (an affected or tested grandparent, aunt or uncle, say), is not used where
   its own markers do not bear out its block: the block changes near the ROI, or a flank has too few markers or
   too many that disagree. The page names it and why. The calls then rest on the other members. Where they tell
   no disease haplotype, no embryo is called.
@@ -102,7 +103,8 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
   for a daughter. Record the sex and import the phased genotypes again to know which applies.
 
-The table's last row names the disease haplotype at each indication. Below it stands the PGT pipeline's
+The table's last row names the disease haplotype at each indication, with the members it was read from, their
+status and their haplotypes: *M1 (recessive, the mother's side): MGF is not a carrier and has M2*. Below it stands the PGT pipeline's
 own reading of the affected parent's haplotypes, where its package held one. It is a second reading of
 the same genotypes, not independent proof, and no call reads it.
 
@@ -117,6 +119,24 @@ that nothing is known of them.
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
 neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong
 pedigree.
+
+Under a recessive model relatives who were tested can tell a carrier partner's disease haplotype, so no affected
+child is needed. What a relative who is not a carrier has is clear, and a tested carrier has the variant on exactly
+one of its two haplotypes:
+
+- **Whom to sequence**: a parent of each partner; a brother or sister who is not a carrier, or a healthy child of
+  the couple who is not, may tell it too. Record on the indication each one's test: *not a carrier*, or *carrier* of
+  type *proven* or *obligate*, the partners' own too. *Reported*, *inferred* and *unaffected* count for nothing.
+- **A parent of a partner who is a carrier** tells the haplotype only where the partner's other parent was tested and
+  is not a carrier.
+- **Before you rely on the calls**, check in each relative's report that the partner's own variant was tested, and
+  not found or found as recorded. CoGA cannot see a wrong status or two samples exchanged: it then takes the healthy
+  haplotype for the disease haplotype.
+- **A note that the statuses and the haplotypes contradict each other** names the members who cannot all be right. No
+  embryo is called: check their statuses, tests and samples.
+- **One partner's haplotype told, the other's not**: every embryo stays *Uninformative*. A line beside the badge
+  says what the one side tells: *Not affected, carrier status unknown* or *Carrier or affected*. It is no call, and
+  **Combined** does not read it. The tooltip of **⚠ uninformative** says what would tell the other side.
 
 A parent recorded as affected changes what an embryo's homologs mean:
 
@@ -194,7 +214,7 @@ without a recorded sex who has the mother's other X is read as one who may be a 
 his only one.
 
 In a single-parent (donor) family the donor lane stays grey, and a recessive call is uninformative
-because the donor side is unknown. Under X-linked recessive, state on the indication what is known of the
+because the donor side is unknown; a line may say what the known parent's side tells (above). Under X-linked recessive, state on the indication what is known of the
 donor (**Egg or sperm donor**):
 
 - **Egg donor: not a carrier**: with an affected father the sons read *Unaffected* and the daughters

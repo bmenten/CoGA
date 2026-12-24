@@ -6,6 +6,7 @@ import {
   unusedRelativesNote,
 } from '../../lib/embryoSegregation';
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
+import { contradictionWarning, describeDiseaseHaplotypes } from '../../lib/pgtRelativeReadings';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
 import {
@@ -13,10 +14,10 @@ import {
   describeCallWarning,
   describeClearDonor,
   describeCombinedCall,
-  describeDiseaseHaplotypes,
   describeEmbryoCall,
   describeEmbryoQc,
   describeInherited,
+  describeOneSide,
   describeQcGateRules,
   describePgtInputs,
   describePgtMembers,
@@ -38,7 +39,9 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
   const roi = indication.region_of_interest;
   const notCalled = indicationNotCalledReason(indication);
   const disease = describeDiseaseHaplotypes(indication);
-  const unusedRelatives = unusedRelativesNote(analysis, indication);
+  const warnings = [unusedRelativesNote(analysis, indication), contradictionWarning(indication)].filter(
+    (warning) => warning !== null,
+  );
   const phaseCorrections = describeSignedPhaseCorrections(indication);
   const members = describePgtMembers(indication.members);
   return (
@@ -54,8 +57,8 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
           {indication.clear_donor ? `${describeClearDonor(indication.clear_donor)} ` : ''}
           {analysis.inputs.blocks_outdated
             ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
-            : disease
-              ? `Disease haplotype at the ROI: ${disease}.`
+            : disease.length
+              ? `Disease haplotype at the ROI: ${disease.join('. ')}.`
               : (diseaseHaplotypeWithheldWarning(analysis, indication) ??
                 'No disease haplotype could be resolved at the ROI, so no embryo could be called.')}
         </p>
@@ -64,11 +67,11 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
           The indication had {notCalled} when version {version} was signed, so no embryo was called at it.
         </p>
       )}
-      {unusedRelatives ? (
-        <p className="report-paragraph" role="note">
-          ⚠ {unusedRelatives}
+      {warnings.map((warning) => (
+        <p className="report-paragraph" role="note" key={warning}>
+          ⚠ {warning}
         </p>
-      ) : null}
+      ))}
       {phaseCorrections ? (
         <p className="report-paragraph" role="note">
           {phaseCorrections}
@@ -78,11 +81,13 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
         <ul className="report-signed-list">
           {indication.embryos.map((embryo, index) => {
             const inherited = describeInherited(embryo.inherited);
+            const oneSide = describeOneSide(embryo, indication);
             const warning = describeCallWarning(embryo, indication, analysis);
             return (
               <li key={`${embryo.sample}-${index}`}>
                 <strong>{embryo.sample}</strong>
                 {embryo.sex ? ` (${embryo.sex})` : ''}: <strong>{describeEmbryoCall(embryo)}</strong>.
+                {oneSide ? ` ${oneSide}` : ''}
                 {inherited ? ` Inherited at the ROI: ${inherited}.` : ''}
                 {warning ? ` ${warning}` : ''}
                 {embryo.recombinations.length

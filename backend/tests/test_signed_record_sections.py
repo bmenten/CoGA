@@ -386,7 +386,9 @@ def _analysis() -> PgtAnalysisOut:
                 ),
                 inheritance_model="AD",
                 disease_haplotype_resolved=True,
-                disease_haplotypes=[PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant")],
+                disease_haplotypes=[
+                    PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant", read_from=[])
+                ],
                 embryos=[
                     PgtEmbryoOut(
                         sample="E1",
