@@ -737,8 +737,10 @@ not recorded, who may be a son.
   the same sides left open), and no longer do once that person's is taken away. So nobody is named where the affected
   relatives tell them whatever is recorded of the others, and both are of whom either would do. Named too is the one
   whose test only takes away the doubt another's brings, such as a grandmother whose record as a carrier keeps the
-  grandfather's from contradicting an affected child. It adds no rule: the calls are those of `infer_from_checked`. It
-  tries every set, so a family with more than `MOST_TESTED` tested people has all of them named.
+  grandfather's from contradicting an affected child. It adds no rule: the calls are those of `infer_from_checked`,
+  and where no relative fails the marker check `infer_disease_haplotypes` tells the same without working out whom
+  they rest on. It tries every set, so a family with more than `MOST_TESTED` tested people has all of them named, and
+  it runs in a thread, as it may take seconds.
   - `PgtIndicationOut.carrier_tests_of` gives them by sample. A sign-out is refused until each one's test is
     recorded (`services/signout_indications.py`); the calls are made and shown without it.
   - The indication's causal variants (`family_indications.causal_variants`,

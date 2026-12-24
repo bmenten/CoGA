@@ -8,11 +8,14 @@ from its phased genotypes to the calls (``_pgt_haplotype_pipeline``, the couple 
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
+from backend.app.services import pgt_analysis, pgt_disease_haplotype
 from backend.app.services.pgt_carrier_tests import MOST_TESTED, whose_tests_count
 from backend.app.services.pgt_disease_haplotype import DiseaseModel
 from backend.tests.test_pgt_carrier_relatives import (
@@ -21,8 +24,10 @@ from backend.tests.test_pgt_carrier_relatives import (
     EMBRYOS,
     GRANDFATHERS,
     NEITHER_GRANDFATHER,
+    _misread_grandfather,
     analysis,
 )
+from backend.tests.test_pgt_x_linked_relatives import _indication as _x_linked
 
 TOLD = DiseaseModel(mode="recessive", signatures=(), informative=True)
 UNTOLD = DiseaseModel(mode="recessive", signatures=(), informative=False)
@@ -105,6 +110,43 @@ def test_a_family_with_very_many_tested_relatives_is_asked_for_all_of_them() -> 
         raise AssertionError("trying each set of them would take seconds")
 
     assert whose_tests_count([_member(name) for name in names], never) == set(names)
+
+
+def test_the_analysis_works_out_whose_tests_count_without_holding_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An X-linked recessive family with as many tested people as are tried: the father, and the mother's father and
+    # sisters. Whom the calls rest on is worked out for the calls, not again at each set of the tested, and the sets
+    # are tried beside the event loop, which answers everybody's requests.
+    rests_on = Mock(wraps=pgt_disease_haplotype.sides_read)
+    monkeypatch.setattr(pgt_disease_haplotype, "sides_read", rests_on)
+    threads: list[threading.Thread] = []
+
+    def counting(*read: Any) -> set[str]:
+        threads.append(threading.current_thread())
+        return whose_tests_count(*read)
+
+    monkeypatch.setattr(pgt_analysis, "whose_tests_count", counting)
+    sisters = [f"SISTER{number}" for number in range(MOST_TESTED - 2)]
+    indication = _x_linked(
+        monkeypatch, {"GRANDMOTHER": ("M1", "G1"), "GRANDFATHER": ("M0",), **dict.fromkeys(sisters, ("M0", "G1"))},
+        dict.fromkeys(["MOTHER", *sisters], ("GRANDFATHER", "GRANDMOTHER")),
+        affected=["SON"], clear=["GRANDFATHER", "FATHER", *sisters],
+    )
+
+    assert indication.disease_haplotype_resolved is True and indication.carrier_tests_of == []
+    assert rests_on.call_count <= 3
+    [thread] = threads
+    assert thread is not threading.main_thread()
+
+
+def test_a_test_is_asked_for_where_a_relative_whose_block_is_not_used_leaves_the_calls_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    family = {"MGF": GRANDFATHERS["MGF"], "MGM": ("GM0", "GM1"), **COUPLE, **EMBRYOS}
+    carriers = {**COUPLE_CARRIERS, "MGF": "not_carrier", "MGM": "carrier"}
+    # The mother's father tells the haplotype without her mother; with his markers off his block, only with her.
+    assert analysis(monkeypatch, family, carriers).carrier_tests_of == ["MGF", "MOTHER"]
+    misread = analysis(monkeypatch, family, carriers, genotypes=_misread_grandfather(family))
+    assert misread.carrier_tests_of == ["MGF", "MGM", "MOTHER"]
 
 
 def test_the_analysis_names_those_a_couples_calls_rest_on(monkeypatch: pytest.MonkeyPatch) -> None:
