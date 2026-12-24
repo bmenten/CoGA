@@ -45,6 +45,7 @@ from backend.tests._segregation_flags import flag, members_of
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._gene_total_fakes import gene_total_from
 from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.tests._second_hit_fakes import NO_SVS, no_second_hit_svs
 
 
 
@@ -392,6 +393,7 @@ def family_search(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", no_hpo)
     patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", version)
+    patch_family_variant_name(monkeypatch, "read_second_hit_svs", no_second_hit_svs)
     patch_family_variant_name(monkeypatch, "compute_ranking_hashes", hashes)
     patch_family_variant_name(monkeypatch, "canonical_filters", lambda *_a, **_k: {})
     patch_family_variant_name(monkeypatch, "get_cached_ranking", get_cached)
@@ -546,6 +548,7 @@ async def test_a_panel_served_from_a_broader_ranking_names_the_transcript(monkey
         page_size=50,
         rank_by="combined_score",
         small_variant_summary=None,
+        second_hits=NO_SVS,
     )
 
     assert page is not None and page.ranking_cached

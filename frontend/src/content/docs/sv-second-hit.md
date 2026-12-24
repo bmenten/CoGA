@@ -6,7 +6,7 @@ case is a **heterozygous SNV plus a deletion**: the deletion removes the other c
 fact on the only copy left.
 
 Small and structural variants are filtered on separate pages, so these pairs are easy to miss. CoGA
-flags them on the small-variant page. How to use the filter is in the [user guide](/docs), section
+flags them on the small-variant page and lists them there as compound-het pairs. How to use the filter is in the [user guide](/docs), section
 *Small-variant prioritisation*.
 
 ---
@@ -26,6 +26,41 @@ Hover or focus the badge for the explanation: the SV zygosity in the affected me
 `mixed`) and how the phase was decided. When several SVs overlap the gene, it lists up to five, each
 with its position, zygosity, phase and, where it does not count, the reason; the most telling first.
 The badge links to the family's structural variants over the same span, in a new tab.
+
+---
+
+## The pair in the list
+
+*Compound heterozygous*, *Recessive* and *All, compound het grouped* list a small variant and an SV as a
+pair, in the frame of their gene, beside the pairs of two small variants. The presets *Phenotype priority*,
+*Compound het*, *Recessive broad* and *Any affected* set one of these. The frame shows the small variant's
+card, the SV with a link to it, how common the SV is, and a line for each pair with its phase:
+
+- *Variant 1 + deletion of exons 3–5 of 27 · In trans · by segregation* (or *read-backed*);
+- *… · Only copy: the other copy is deleted*, for a small variant called homozygous inside the deletion;
+- *… · Not resolved by reads or segregation*, when neither can tell. The two may then sit on one copy, which
+  leaves the gene a working copy. This is the usual answer without both parents.
+
+A pair needs an SV that counts as a second hit (below), in the gene that the small variant's card names. Every
+affected person has both, and no unaffected person has both. An affected person without a call of one of the
+two, as when their SV file is not loaded, counts as not having it, and there is no pair. These are no pair
+either:
+
+- the two in **cis**;
+- **one change that both callers found**, such as a deletion of 60 bases (below);
+- a small variant called **heterozygous inside the deletion**: the calls contradict each other;
+- a small variant or an SV on **both copies**, but for the only copy above;
+- a male's variant on chrX or chrY outside the pseudo-autosomal regions.
+
+A variant without a pair keeps its SV badge. In the ranking a variant of such a pair weighs
+as compound heterozygous.
+
+The pair has no review of its own. Review the small variant here and the SV on the structural-variant page; the
+signed analysis holds each reviewed variant, not the pair.
+
+When the SVs cannot be read, the page says that pairs with an SV are missing, and so do the name and the
+warning of a CSV export of *Compound heterozygous* or *Recessive*. The CSV column *SVs in the gene* gives
+each SV with its phase, or the reason it does not count.
 
 ---
 
@@ -66,14 +101,19 @@ person were left out for their quality or frequency. When the SVs cannot be read
 and says so; it never shows an empty list as if no SV hit a gene.
 
 The filter reads genes. A variant it keeps can still have a grey badge, when its own call contradicts the
-deletion (below).
+deletion or the SV is the variant itself (below).
 
 ---
 
 ## trans or cis
 
+An insertion or deletion of about 50 bases or more can be in both lists: the small-variant caller and the SV
+caller each found it. That is **one hit, not two**. The SV then does not count for this variant, and the badge
+says *the same change as this small variant*. CoGA reads them as one change by the rule for one SV called
+twice: two deletions that overlap by 80 %, or two gains of a like length within 1 kb.
+
 A second hit completes a recessive genotype only if the two variants are on opposite alleles (in
-trans). Each SV that damages the gene gets its own phase, from the first of these that gives one.
+trans). Every other SV that damages the gene gets its own phase, from the first of these that gives one.
 
 **1. By the place**, for a small variant that lies inside a deletion. One copy is left there.
 
@@ -140,18 +180,19 @@ same way.
 ## How matching works
 
 - A small variant is matched against **every gene it overlaps**, not only its main annotation, so the
-  badge and the filter agree. The badge names the first of them in which an SV counts.
+  badge and the filter agree. The badge names the first of them in which an SV counts. A pair reads only
+  the gene the variant's card names.
 - CoGA works out *which genes the family's SVs hit* the first time you open the family's small variants.
   Any change to the family's SVs (a package import, an SV file uploaded for one sample, a deletion) or to
   the gene reference makes the next open work it out again.
 - Reviews and the number of other families are read at every open, so a class 4 or 5 or a new family
-  changes the badge at once.
+  changes the badge and the pair at once.
 
 ---
 
 ## Caveats
 
-- A badge that counts is a lead, not a conclusion. Review the SV itself (type, size, quality,
+- A badge that counts, or a pair, is a lead, not a conclusion. Review the SV itself (type, size, quality,
   breakpoints) on the structural-variant page before acting.
 - Only protein-coding genes are read. An SV over a non-coding RNA gene gives no badge.
 - An `unknown` verdict does not rule a pair out: it reflects the evidence available, which is limited

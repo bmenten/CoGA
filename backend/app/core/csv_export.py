@@ -115,9 +115,11 @@ EXPORT_LIMIT_HEADER = "X-CoGA-Export-Limit"
 # Why a truncated export is incomplete: it hit its own row cap ("row-limit": the file is
 # the first ``limit`` rows), the search behind it read a capped candidate window
 # ("candidate-limit": a match beyond the window is missing, however few rows the file has),
-# or its tag / classification filter matched more variants than the search takes
+# its tag / classification filter matched more variants than the search takes
 # ("review-filter-limit": the Variant Explorer searched only part of them, so a match can
-# be missing however few rows the file has).
+# be missing however few rows the file has), or a search that lists pairs could not read the
+# family's structural variants ("svs-not-read": a small variant whose only partner is an SV is
+# missing).
 EXPORT_TRUNCATED_REASON_HEADER = "X-CoGA-Export-Truncated-Reason"
 # The Variant Explorer's export: how many families of its scope the carrier summary did not
 # hold as they were (being written, or changed moments before), whose variants the file may
@@ -135,6 +137,7 @@ EXPORT_HEADERS = (
 TRUNCATED_BY_ROW_LIMIT = "row-limit"
 TRUNCATED_BY_CANDIDATE_LIMIT = "candidate-limit"
 TRUNCATED_BY_REVIEW_FILTER_LIMIT = "review-filter-limit"
+TRUNCATED_BY_UNREAD_SVS = "svs-not-read"
 
 
 def export_response_headers(

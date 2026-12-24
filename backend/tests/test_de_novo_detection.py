@@ -35,6 +35,7 @@ from backend.app.services.variant_prioritization import (
     MODE_DOMINANT_INCOMPLETE_PENETRANCE,
     MODE_X_LINKED,
 )
+from backend.tests._second_hit_fakes import NO_SVS
 from backend.tests._segregation_flags import flag, members_of, one_sample_people
 
 X_NON_PAR = 31_500_000
@@ -230,6 +231,7 @@ def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:
         inheritance="de_novo_dominant",
         records=[flagged],
         people=one_sample_people(["SON"], ["MOTHER", "FATHER"]),
+        sv_pairs=[],
     )
     assert [(kind, payload.variant_id) for kind, payload in items] == [("variant", record.variant_id)]
     # A record read without its flags is refused, never taken for one that fits no mode.
@@ -238,6 +240,7 @@ def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:
             inheritance="de_novo_dominant",
             records=[record],
             people=one_sample_people(["SON"], ["MOTHER", "FATHER"]),
+            sv_pairs=[],
         )
 
 
@@ -256,6 +259,7 @@ def test_incomplete_penetrance_keeps_a_variant_an_unaffected_parent_passed_on() 
             inheritance=inheritance,
             records=records,
             people=one_sample_people(["SON"], ["MOTHER", "FATHER"]),
+            sv_pairs=[],
         )
         return [payload.variant_id for _kind, payload in items]
 
@@ -355,7 +359,7 @@ def test_the_segregation_modes_call_a_sons_hemizygous_x_variant_de_novo() -> Non
     from_mother = _record("chr2", 2_000, _call("SON", "0/1"), _call("MOTHER", "0/1"), _call("FATHER", "0/0"))
     # As the ranking fetches them: with the modes the SQL finds each to fit.
     modes = _segregation_modes_by_variant(
-        flag([de_novo, inherited, from_mother], **members_of(context)), context=context
+        flag([de_novo, inherited, from_mother], **members_of(context)), context=context, second_hits=NO_SVS
     )
 
     assert MODE_DE_NOVO in modes[de_novo.variant_id]

@@ -45,6 +45,7 @@ Each row is keyed by `inputs_hash`, a SHA-256 over everything that changes the r
 | The loaded HPO ontology: its release and import time | the most recently written `hpo_term` row (`release_version`, `updated_at`), read as the signed record reads it ([annotation-provenance.md](annotation-provenance.md#the-reference-modules)) |
 | Gene constraint (pLI, missense-Z) | the latest `gene_info.updated_at` for the assembly |
 | The genes known for incomplete penetrance, which the segregation weight reads | the current list's id (`gene_penetrance_lists`, the newest): a new list moves every key |
+| The SVs that count as a second hit, by gene: a variant that pairs with one weighs as compound heterozygous | `counted_second_hits`: a digest of those SVs with their place, copy change and calls, as the search read them ([snv-sv-compound-het.md](snv-sv-compound-het.md)). A new import of SVs, a gene reference, a review of an SV or another family with the same SV moves the key only where it changes which SVs count. When the SVs cannot be read the key says so: a ranking made without them is served only while they cannot be read |
 | The review-filter state | the query's review-tag and excluded-variant sets |
 | The assembly and the scoring version | the family, and `_ALGORITHM_VERSION` in `variant_ranking_cache.py` |
 
@@ -429,8 +430,8 @@ is listed in: a gene's pairs, a couple's gene or the variant alone. The page pla
 in the cached order, each where its best-ranked variant ranks, as a computed page places them
 (`_item_placement`), and fetches only its own variants, by id. It then works out its results again
 from them (`_ranked_search_items`, the rules a computed ranking applies to its candidates): a pair,
-or a couple's gene, depends on its own variants and the pedigree only, whatever else the search
-kept. A result that does not come out with the variants the row recorded sends the search to be
+or a couple's gene, depends on its own variants, the SVs the key holds and the pedigree only, whatever
+else the search kept. A result that does not come out with the variants the row recorded sends the search to be
 computed again; no page is served without it (`_serve_ranking_from_cache`).
 
 Measured on the benchmark's synthetic whole-genome trio (6.3 M rows) and singleton (4.8 M rows),
@@ -483,7 +484,7 @@ compute its ranking; both store the same row. It runs after:
 The replay prepares the query as a live request does (`_resolve_small_variant_scope`): its panel,
 gene filter and other filters; its intervals, excluded intervals and excluded genes; and, for a
 search that asks for a structural-variant second hit, the genes with an SV that counts as one now
-(`resolve_sv_hit_genes`). Its ranking thus goes under the key the query's next open reads.
+(`resolve_sv_hit_genes`), from the SVs it reads again. Its ranking thus goes under the key the query's next open reads.
 
 ## When the cache misses
 
@@ -496,6 +497,7 @@ search that asks for a structural-variant second hit, the genes with an SV that 
 | The gene reference reloaded, moving a gene | the regions of the panels and excluded genes that hold the gene change, so their keys change |
 | Monarch, HPO or gene constraint refreshed | every ranking that reads it misses |
 | Review tags or exclusions changed | the review signature changes |
+| The family's SVs, a review of an SV, or the other families with the same SV | the key changes when another SV counts as a second hit, or one that counts has another call or place |
 | Scoring code changed, or which variants a filter keeps | bump `_ALGORITHM_VERSION`; every ranking misses |
 
 A change to an input the key covers needs no bump: the hashed input changes, so no earlier row can

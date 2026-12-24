@@ -2013,7 +2013,10 @@ disease since:
 - **The inheritance.** The variant fits a mode the gene is curated with (GenCC, ClinGen), as the
   ranking reads the modes: one copy no unaffected member carries for a dominant gene, both copies or
   a compound-heterozygous pair for a recessive one, and for an X-linked gene either of these or a
-  hemizygous copy in an affected male. A gene without a curated mode is met by any of them.
+  hemizygous copy in an affected male. A gene without a curated mode is met by any of them. A pair
+  is also one with an SV that counts as a second hit
+  ([snv-sv-compound-het.md](snv-sv-compound-het.md)); `svs_not_read` names the families whose SVs
+  could not be read.
 - **The review.** A variant the record reports is left out, and so is one whose review, or whose
   pair's, holds a class or a tag in the analysis. Tagging a candidate *Excluded*, with a note, is
   how it is dismissed.

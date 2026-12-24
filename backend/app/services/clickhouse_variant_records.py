@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 
 from .variant_annotation_parser import _spliceai_delta
 from .vcf_fields import field_int
+
+if TYPE_CHECKING:
+    from .sv_second_hit_partners import SecondHitSv
 
 
 _KNOWN_ANNOTATION_KEYS = {
@@ -172,17 +175,41 @@ class SmallVariantCompoundHetPair:
     # parents); None while the phase is unknown.
     phase_evidence: str | None = None
 
+    @property
+    def records(self) -> tuple[SmallVariantRecord, ...]:
+        return self.left, self.right
+
+
+@dataclass(slots=True)
+class SmallVariantSvPair:
+    """A small variant and an SV of the family that can be the recessive cause together
+    (``small_variant_sv_pairs``)."""
+
+    gene: str | None
+    gene_id: str | None
+    record: SmallVariantRecord
+    sv: SecondHitSv
+    # "trans" or "unknown", as for a pair of small variants; "only_copy" is one more evidence for
+    # trans: the small variant lies on the only copy the deletion leaves.
+    phase: str
+    phase_evidence: str | None
+
+    @property
+    def records(self) -> tuple[SmallVariantRecord, ...]:
+        return (self.record,)
+
 
 @dataclass(slots=True)
 class SmallVariantCompoundHetGene:
-    """A gene's compound-het candidates, served as one result: every variant of its pairs, in
-    genomic order, and each pair the search keeps among them."""
+    """A gene's compound-het candidates, served as one result: every small variant of its pairs, in
+    genomic order, and each pair the search keeps, of two of them or of one and an SV."""
 
     group_key: str
     gene: str | None
     gene_id: str | None
     records: tuple[SmallVariantRecord, ...]
     pairs: tuple[SmallVariantCompoundHetPair, ...]
+    sv_pairs: tuple[SmallVariantSvPair, ...]
     # Per variant id, the parent sample it traces to in every affected individual
     # (``compound_het_phase.hit_origin``); a variant not in it is not traced.
     inherited_from: dict[str, str]

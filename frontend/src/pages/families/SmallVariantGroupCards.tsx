@@ -1,6 +1,8 @@
 import { Link } from 'react-router';
+import { countOf } from '../../lib/countOf';
 import type {
   CompoundHetPair,
+  CompoundHetSv,
   FamilyMember,
   SmallVariant,
   SmallVariantCarrierGene,
@@ -9,7 +11,10 @@ import type {
 } from './smallVariantTypes';
 import {
   buildSmallVariantGeneInfoHref,
+  buildSvSecondHitHref,
   formatCompoundHetPhaseStatus,
+  formatFrequency,
+  formatLocus,
   formatVariantChange,
   reviewClassChips,
   sortReviewTagKeys,
@@ -26,7 +31,9 @@ import {
 import { geneDiseaseStateOf } from './variantCardList';
 import { GeneCurationLine, GeneDiseaseSummaryLine } from './VariantGeneDiseases';
 import { niptRecessiveGeneView } from './NiptRecessiveGeneView';
-import { namedVariants, type GroupView, type MemberView } from './smallVariantGroupView';
+import { structuralTypeLabel } from './reportNarrative';
+import { listInWords, namedVariants, type GroupView, type MemberView } from './smallVariantGroupView';
+import { svGeneExonText } from './svGeneLocation';
 
 interface SmallVariantGroupCardsProps extends SmallVariantCardListProps {
   groups: SmallVariantResultGroup[];
@@ -35,8 +42,10 @@ interface SmallVariantGroupCardsProps extends SmallVariantCardListProps {
 }
 
 // Read-backed phasing sees both alts on opposite haplotypes; segregation traces one hit
-// to each parent. Say which, and claim neither when the payload does not.
-const transPhaseLabel = (evidence: CompoundHetPair['phase_evidence']): string => {
+// to each parent; a small variant called homozygous inside a deletion has no other copy. Say
+// which, and claim none when the payload does not.
+const transPhaseLabel = (evidence: CompoundHetSv['pairs'][number]['phase_evidence']): string => {
+  if (evidence === 'only_copy') return 'Only copy: the other copy is deleted';
   if (evidence === 'read') return 'In trans · read-backed';
   if (evidence === 'segregation') return 'In trans · by segregation';
   return 'In trans';
@@ -54,11 +63,40 @@ const personName = (samples: string[], members: FamilyMember[]) =>
     })
     .join(' + ') || 'Unnamed';
 
+// What the reads or the family's genotypes say of a pair, with a small variant or with an SV. A
+// cis pair never reaches the client: it is dropped as a candidate.
+const PairPhase = ({ phase, phase_evidence: evidence }: Pick<CompoundHetSv['pairs'][number], 'phase' | 'phase_evidence'>) =>
+  phase === 'trans' ? (
+    <span className="variant-card-chip variant-card-chip--success">{transPhaseLabel(evidence)}</span>
+  ) : (
+    <span className="variant-card-chip variant-card-chip--neutral">Not resolved by reads or segregation</span>
+  );
+
+// The gene's SV at `index`, as its lines name it: "deletion of exons 3–5 of 27", "inversion in intron 4
+// of 26", with its place where the gene has several ("(SV 2)").
+const svName = (svs: CompoundHetSv[], index: number) => {
+  const { sv_type: type, copy_change: copyChange, overlap } = svs[index];
+  const where = overlap.whole_transcript ? 'the whole gene' : svGeneExonText(overlap);
+  return `${structuralTypeLabel(type)} ${copyChange ? 'of' : 'in'} ${where}${svs.length > 1 ? ` (SV ${index + 1})` : ''}`;
+};
+
 // A pair of a gene, as its line names it: "Variants 1 + 3" over cards, the two changes in a table.
 const pairName = (variants: SmallVariant[], pair: CompoundHetPair, memberView: MemberView) => {
   const places = pair.variant_ids.map((id) => variants.findIndex((variant) => variant.id === id));
   if (memberView === 'table') return places.map((place) => formatVariantChange(variants[place])).join(' + ');
   return `Variants ${places.map((place) => place + 1).join(' + ')}`;
+};
+
+// A pair of a variant and the gene's SV at `index`: "Variant 1 + deletion of exons 3–5 of 27".
+const svPairName = (
+  { variants, svs }: SmallVariantCompoundHetGene,
+  index: number,
+  variantId: string,
+  memberView: MemberView,
+) => {
+  const place = variants.findIndex((variant) => variant.id === variantId);
+  const variant = memberView === 'table' ? formatVariantChange(variants[place]) : `Variant ${place + 1}`;
+  return `${variant} + ${svName(svs, index)}`;
 };
 
 // Why a gene only one partner carries a variant in is a finding (REQ-CARR-002). A gene both
@@ -68,12 +106,13 @@ const SINGLE_CARRIER_BASIS =
 
 // The parents a compound-het gene's variants trace to, father first, then mother: their order
 // gives each its colour, on the lines and on the cards.
-const tracedParents = (group: SmallVariantCompoundHetGene, members: FamilyMember[]) => {
+const tracedParents = ({ inherited_from: origins, svs }: SmallVariantCompoundHetGene, members: FamilyMember[]) => {
   const rank = (sample: string) => {
     const role = roleOf(sample, members);
     return role === 'father' ? 0 : role === 'mother' ? 1 : 2;
   };
-  return [...new Set(Object.values(group.inherited_from))].sort(
+  const parents = [...Object.values(origins), ...svs.flatMap((sv) => sv.inherited_from ?? [])];
+  return [...new Set(parents)].sort(
     (left, right) => rank(left) - rank(right) || left.localeCompare(right),
   );
 };
@@ -109,13 +148,7 @@ function PairLine({
   return (
     <div className="variant-group-pair">
       <span className="variant-group-pair-name">{pairName(group.variants, pair, memberView)}</span>
-      {/* What the reads or the parents' genotypes say. Cis pairs never reach the client:
-          they are dropped as candidates. */}
-      {pair.phase === 'trans' ? (
-        <span className="variant-card-chip variant-card-chip--success">{transPhaseLabel(pair.phase_evidence)}</span>
-      ) : (
-        <span className="variant-card-chip variant-card-chip--neutral">Not resolved by reads or segregation</span>
-      )}
+      <PairPhase {...pair} />
       {review ? (
         <>
           {/* The curator's own call, apart from what the reads or the parents say. */}
@@ -143,22 +176,81 @@ function PairLine({
 }
 
 /**
- * A compound-het gene's lines: its variants by the parent each traces to, then each pair the
- * search keeps among them. Plain lines under the gene's, not a box: the cards are boxed already.
+ * An SV of a compound-het gene: where it lies, a link to it in the family's SV list, and how often it
+ * is seen. It is reviewed there, as any SV: the pair has no review of its own.
+ */
+function SvRow({
+  sv,
+  place,
+  familyId,
+  projectId,
+}: {
+  sv: CompoundHetSv;
+  place: string;
+  familyId?: string;
+  projectId?: string;
+}) {
+  const href = buildSvSecondHitHref(sv, familyId, projectId);
+  const name = `${sv.sv_type} ${formatLocus(sv)}`;
+  const facts = [
+    sv.population_af === null ? 'no population AF' : `population AF ${formatFrequency(sv.population_af)}`,
+    sv.other_families === null
+      ? 'other families not counted'
+      : `${sv.other_families === 0 ? 'no other family' : countOf(sv.other_families, 'other family', 'other families')} in CoGA`,
+    sv.source,
+  ];
+  return (
+    <div className="variant-compound-het-summary-row">
+      <span className="variant-card-chip variant-card-chip--neutral">{place}</span>
+      <span>
+        {href ? (
+          // A new tab, as the SV badge's link, so the filtered variant list survives.
+          <a className="table-link" href={href} target="_blank" rel="noreferrer">
+            {name}
+          </a>
+        ) : (
+          name
+        )}{' '}
+        · {facts.filter(Boolean).join(' · ')}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A compound-het gene's lines: its variants and SVs by the parent each traces to, its SVs, then each
+ * pair the search keeps among them. Plain lines under the gene's, not a box: the cards are boxed
+ * already.
  */
 function CompoundHetLines({
   group,
   list,
   members,
   memberView,
+  familyId,
+  projectId,
 }: {
   group: SmallVariantCompoundHetGene;
   list: SmallVariantCardList;
   members: FamilyMember[];
   memberView: MemberView;
+  familyId?: string;
+  projectId?: string;
 }) {
   const parents = tracedParents(group, members);
-  const untraced = group.variants.map((variant) => variant.id).filter((id) => !(id in group.inherited_from));
+  // The variants and SVs that trace to `parent` (null: to none), as the lines name them.
+  const traced = (parent: string | null) => {
+    const variants = namedVariants(
+      group.variants,
+      group.variants.map(({ id }) => id).filter((id) => (group.inherited_from[id] ?? null) === parent),
+      memberView,
+    );
+    const svs = group.svs.flatMap((sv, index) =>
+      sv.inherited_from === parent ? [`the ${svName(group.svs, index)}`] : [],
+    );
+    return variants === null ? svs : [variants, ...svs];
+  };
+  const untraced = traced(null);
   return (
     <div className="variant-group-lines">
       <div className="variant-group-summary">
@@ -168,26 +260,38 @@ function CompoundHetLines({
               {parentChipLabel(parent, members)}
             </span>
             <span>
-              {personName([parent], members)} gave{' '}
-              {namedVariants(
-                group.variants,
-                Object.keys(group.inherited_from).filter((id) => group.inherited_from[id] === parent),
-                memberView,
-              )}
+              {personName([parent], members)} gave {listInWords(traced(parent))}
             </span>
           </div>
         ))}
         {untraced.length ? (
           <div className="variant-compound-het-summary-row">
             <span className="variant-card-chip variant-card-chip--neutral">Parent not traced</span>
-            <span>{namedVariants(group.variants, untraced, memberView)}</span>
+            <span>{listInWords(untraced)}</span>
           </div>
         ) : null}
+        {group.svs.map((sv, index) => (
+          <SvRow
+            key={`${sv.source}:${sv.sv_id}`}
+            sv={sv}
+            place={group.svs.length > 1 ? `SV ${index + 1} of ${group.svs.length}` : 'SV'}
+            familyId={familyId}
+            projectId={projectId}
+          />
+        ))}
       </div>
       <div className="variant-group-pairs">
         {group.pairs.map((pair) => (
           <PairLine key={pair.pair_key} group={group} pair={pair} list={list} memberView={memberView} />
         ))}
+        {group.svs.flatMap((sv, index) =>
+          sv.pairs.map((pair) => (
+            <div key={`${sv.source}:${sv.sv_id}:${pair.variant_id}`} className="variant-group-pair">
+              <span className="variant-group-pair-name">{svPairName(group, index, pair.variant_id, memberView)}</span>
+              <PairPhase {...pair} />
+            </div>
+          )),
+        )}
       </div>
     </div>
   );
@@ -233,21 +337,37 @@ interface GroupContext {
   list: SmallVariantCardList;
   members: FamilyMember[];
   memberView: MemberView;
+  familyId?: string;
+  projectId?: string;
 }
 
 const compoundHetView = (
   group: SmallVariantCompoundHetGene,
-  { list, members, memberView }: GroupContext,
+  { list, members, memberView, familyId, projectId }: GroupContext,
 ): GroupView => ({
   label: 'Compound het',
   subject: 'compound het gene',
   aria: 'Compound het gene',
   chips: (
-    <span className="variant-card-chip variant-card-chip--neutral">
-      {group.pairs.length} pair{group.pairs.length === 1 ? '' : 's'}
-    </span>
+    <>
+      {group.svs.length ? (
+        <span className="variant-card-chip variant-card-chip--neutral">{countOf(group.svs.length, 'SV')}</span>
+      ) : null}
+      <span className="variant-card-chip variant-card-chip--neutral">
+        {countOf(group.svs.reduce((pairs, sv) => pairs + sv.pairs.length, group.pairs.length), 'pair')}
+      </span>
+    </>
   ),
-  lines: <CompoundHetLines group={group} list={list} members={members} memberView={memberView} />,
+  lines: (
+    <CompoundHetLines
+      group={group}
+      list={list}
+      members={members}
+      memberView={memberView}
+      familyId={familyId}
+      projectId={projectId}
+    />
+  ),
 });
 
 const carrierGeneView = (
@@ -281,12 +401,12 @@ const groupView = (group: SmallVariantResultGroup, context: GroupContext): Group
 };
 
 /**
- * A search's grouped results: each gene with compound-het pairs, with every variant of its pairs
- * and the pairs among them, and each gene of an expanded carrier screen with every variant the
- * couple carries there, however many, and each recessive gene of the monogenic NIPT with every
- * carrier variant and the fetal status. A group is headed by its gene, once with the gene's
- * diseases and curated inheritance, and holds its variants as the single-variant list shows
- * them: each as its full card, or as the rows of a table.
+ * A search's grouped results: each gene with compound-het pairs, with every variant of its pairs,
+ * the SVs a variant pairs with and the pairs among them, and each gene of an expanded carrier
+ * screen with every variant the couple carries there, however many, and each recessive gene of the
+ * monogenic NIPT with every carrier variant and the fetal status. A group is headed by its gene,
+ * once with the gene's diseases and curated inheritance, and holds its variants as the
+ * single-variant list shows them: each as its full card, or as the rows of a table.
  */
 export default function SmallVariantGroupCards({ groups, memberView, ...props }: SmallVariantGroupCardsProps) {
   const { members, familyId, projectId } = props;
@@ -317,7 +437,7 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
         const geneDiseaseState = geneDiseaseStateOf(list, group.gene || anchorVariant?.gene);
         const firstCardKey = anchorVariant ? `${group.group_key}:${anchorVariant.id}` : group.group_key;
         const count = group.variants.length;
-        const view = groupView(group, { gene: geneName, list, members, memberView });
+        const view = groupView(group, { gene: geneName, list, members, memberView, familyId, projectId });
 
         return (
           <article

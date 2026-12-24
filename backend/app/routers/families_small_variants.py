@@ -17,6 +17,7 @@ from ..schemas import (
     SmallVariantReviewUpdate,
     SmallVariantTagDefinitionOut,
     SmallVariantUploadResult,
+    SvSecondHitOut,
     VariantOut,
     VariantPage,
 )
@@ -174,6 +175,7 @@ def _family_small_variant_filters(
     review_tags: List[str] = Query(default_factory=list, alias="review_tag"),
     exclude_review_tags: List[str] = Query(default_factory=list, alias="exclude_review_tag"),
     has_notes: bool = False,
+    require_sv_second_hit: bool = False,
     salient_only: bool = False,
 ) -> Dict[str, Any]:
     """Parse the shared family small-variant filter query params.
@@ -230,6 +232,7 @@ def _family_small_variant_filters(
         review_tags=review_tags,
         exclude_review_tags=exclude_review_tags,
         has_notes=has_notes,
+        require_sv_second_hit=require_sv_second_hit,
         salient_only=salient_only,
     )
 
@@ -241,7 +244,6 @@ async def get_family_small_variants(
     page_size: int = Query(default=100, ge=0, le=MAX_VARIANT_PAGE_SIZE),
     project_id: str | None = None,
     overlap: bool = False,
-    require_sv_second_hit: bool = False,
     prioritize: bool = False,
     # The ranking's order, when prioritized: by the combined score, or by the variant score
     # alone (novel-gene candidates rank with phenotype-matched genes).
@@ -274,7 +276,6 @@ async def get_family_small_variants(
         page=page,
         page_size=page_size,
         overlap=overlap,
-        require_sv_second_hit=require_sv_second_hit,
         prioritize=prioritize,
         rank_by=rank_by,
         track_mode=track_mode,
@@ -380,6 +381,9 @@ _FAMILY_EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("kept_by_spliceai", "Kept by SpliceAI"),
     # One copy in a gene known for recessive disease alone: the card's label, in its words.
     ("one_of_two_alleles", "One of two alleles (recessive disease)"),
+    # The SVs in the variant's gene, as its badge lists them: the file names no pairs, so a variant
+    # listed for its pair with an SV says so here.
+    ("sv_second_hit", "SVs in the gene"),
     # The members of the analysis read whose samples hold no call in the callsets the file is
     # read from (family_members_without_calls), the same on every row: an inheritance filter
     # read their missing calls as no ALT allele, so the file says so wherever it is sent.
@@ -397,11 +401,37 @@ PRIORITY_EXPORT_COLUMNS: list[tuple[str, str]] = [
 ]
 
 
-def _family_export_cell(variant: VariantOut, field: str, members_without_calls: str = "") -> str:
+# What a phase of a small variant and an SV rests on (``SvSecondHitSvOut.phase_evidence``).
+_PHASE_EVIDENCE_TEXT = {
+    "only_copy": "on the only copy left",
+    "read": "by read phasing",
+    "segregation": "by segregation",
+}
+
+
+def _second_hit_text(hit: SvSecondHitOut) -> str:
+    """Each SV in the small variant's gene with its phase against the variant, or why it is no second
+    hit: "GENEA: DEL 1:100-900 in trans by segregation"."""
+    listed: list[str] = []
+    for sv in hit.svs:
+        phase = f"in {sv.phase} {_PHASE_EVIDENCE_TEXT[sv.phase_evidence]}" if sv.phase_evidence else "phase unknown"
+        verdict = f"not counted: {sv.not_counted}" if sv.not_counted else phase
+        listed.append(f"{hit.gene}: {sv.sv_type} {sv.chr}:{sv.start}-{sv.end} {verdict}")
+    return "; ".join(listed)
+
+
+def _family_export_cell(
+    variant: VariantOut, field: str, members_without_calls: str = "", svs_not_read: bool = False
+) -> str:
     """The text of ``variant``'s cell of the export column ``field``; the column of the members
-    without calls holds ``members_without_calls``, the same on every row."""
+    without calls holds ``members_without_calls``, the same on every row, and the column of the SVs
+    in the gene says so on every row when they could not be read (``svs_not_read``)."""
     if field == _MEMBERS_WITHOUT_CALLS_FIELD:
         return members_without_calls
+    if field == "sv_second_hit":
+        if svs_not_read:
+            return "not read"
+        return _second_hit_text(variant.sv_second_hit) if variant.sv_second_hit else ""
     if field.startswith(_FILTER_TRANSCRIPT_FIELD):
         transcript = variant.filter_transcript
         value = (
@@ -463,7 +493,8 @@ async def export_family_small_variants_csv(
     Up to the export cap (50,000 rows). A larger result is not cut silently: the
     file name says TRUNCATED and the X-CoGA-Export-* headers report it. So is a
     result drawn from a capped candidate read (X-CoGA-Export-Truncated-Reason:
-    candidate-limit), which can miss matches however few rows it holds.
+    candidate-limit), which can miss matches however few rows it holds, and one that
+    lacks the pairs with a structural variant because those could not be read (svs-not-read).
     """
 
     context = await build_family_metadata_context(
@@ -506,7 +537,11 @@ async def export_family_small_variants_csv(
         else _FAMILY_EXPORT_COLUMNS
     )
     return StreamingResponse(
-        csv_stream(columns, export.rows, partial(_family_export_cell, members_without_calls=without_calls)),
+        csv_stream(
+            columns,
+            export.rows,
+            partial(_family_export_cell, members_without_calls=without_calls, svs_not_read=export.svs_not_read),
+        ),
         media_type="text/csv",
         headers=export_response_headers(
             f"family-{family_id}-small-variants",

@@ -83,6 +83,25 @@ describe('describeCsvExport', () => {
     expect(message).not.toMatch(/capped at 50,000|a region, a gene panel/);
   });
 
+  it('names and describes an export without the pairs with an SV as a partial search', () => {
+    const info = describeCsvExport(
+      {
+        headers: {
+          'x-coga-export-truncated': 'true',
+          'x-coga-export-truncated-reason': 'svs-not-read',
+          'x-coga-export-rows': '4',
+          'x-coga-export-limit': '50000',
+        },
+      },
+      'family-F1-small-variants',
+    );
+    expect(info.filename).toBe('family-F1-small-variants-TRUNCATED-partial-search.csv');
+    expect(info.reason).toBe('svs-not-read');
+    expect(truncatedExportMessage(info)).toMatch(
+      /structural variants could not be read, so the pairs of a small variant with one are missing from the file \(4 rows\) — it is incomplete/,
+    );
+  });
+
   it('reads a reason this page does not know as the row cap, so the file is still named and announced as cut', () => {
     const unknown = describeCsvExport(
       {

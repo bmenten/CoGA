@@ -101,6 +101,17 @@ def test_snv_sv_compound_het_second_hit(facts, expected) -> None:
     assert hit["deletion_unmasked"] == exp["deletion_unmasked"], hit
 
 
+def test_the_small_variant_and_the_paternal_deletion_are_listed_as_a_pair(facts, expected) -> None:
+    exp = expected["sv_second_hit"]
+    pair = {
+        "variant_id": exp["pair_variant"], "phase": exp["phase"], "phase_evidence": exp["phase_evidence"],
+    }
+    listed = (exp["gene"], [exp["pair_variant"]], exp["pair_sv"], exp["pair_sv_inherited_from"], [pair])
+    assert facts["brca2_sv_pairs"] == {
+        (search, ranked): (1, [listed]) for search in exp["pair_searches"] for ranked in (False, True)
+    }
+
+
 def test_repeat_expansion_pathogenic(facts, expected) -> None:
     proband = [r for r in facts["repeat_rows"] if r["sample_id"] == "PROBAND"]
     assert proband, facts["repeat_rows"]

@@ -1033,6 +1033,32 @@ export interface CompoundHetPairOut {
 }
 
 /**
+ * An SV that counts as a second hit in a compound-het gene (``sv_second_hit_partners``), with the
+ * gene's small variants that can be the recessive cause together with it.
+ */
+export interface CompoundHetSvOut {
+  sv_id: string;
+  source: string | null;
+  sv_type: string;
+  chr: string;
+  start: number;
+  end: number;
+  copy_change: "loss" | "gain" | null;
+  overlap: SvGeneOverlapBase;
+  population_af: number | null;
+  other_families: number | null;
+  inherited_from: string | null;
+  pairs: CompoundHetSvPairOut[];
+}
+
+/** A small variant of a compound-het gene and the SV that lists it. */
+export interface CompoundHetSvPairOut {
+  variant_id: string;
+  phase: "trans" | "unknown";
+  phase_evidence: "only_copy" | "read" | "segregation" | null;
+}
+
+/**
  * What deleting one kind of a sample's or a family's data removed: the number of tracks
  * of a track type, of repeat calls, or of variants.
  */
@@ -3291,7 +3317,8 @@ export interface NewGeneCandidateOut {
  * A batch of a project's signed analyses searched for variants in genes linked to a disease
  * since their sign-out; read only. ``mendeliome``: the current one (None: none built).
  * ``analyses``: how many there are to search in all. ``next``: the ``offset`` the following
- * batch starts at (None: this was the last). ``genes``: those of ``items``.
+ * batch starts at (None: this was the last). ``genes``: those of ``items``. ``svs_not_read``: the
+ * families whose structural variants could not be read, whose pairs with one are missing.
  */
 export interface NewGeneCandidatesOut {
   project_id: string;
@@ -3300,6 +3327,7 @@ export interface NewGeneCandidatesOut {
   next: number | null;
   genes: NewGeneOut[];
   items: NewGeneCandidateOut[];
+  svs_not_read: string[];
 }
 
 /**
@@ -5720,9 +5748,9 @@ export interface SmallVariantChromosomeCountsOut {
 }
 
 /**
- * A gene's compound-het candidates as one result: every variant of its pairs, and each
- * pair the search keeps among them. Two variants from the father and three from the
- * mother are one gene with five variants and six pairs.
+ * A gene's compound-het candidates as one result: every small variant of its pairs, each
+ * pair the search keeps among them, and the SVs that pair with one of them. Two variants from the
+ * father and three from the mother are one gene with five variants and six pairs.
  */
 export interface SmallVariantCompoundHetGeneOut {
   group_type: "compound_het";
@@ -5731,6 +5759,7 @@ export interface SmallVariantCompoundHetGeneOut {
   gene_id: string | null;
   variants: VariantOut[];
   pairs: CompoundHetPairOut[];
+  svs: CompoundHetSvOut[];
   inherited_from: Record<string, string>;
 }
 
@@ -7548,6 +7577,21 @@ export interface StructuralVariantUploadResult {
 export interface SvGeneLocationOut {
   location: "exonic" | "intronic" | "intergenic";
   genes: SvGeneOverlapOut[];
+}
+
+/**
+ * One gene a structural variant overlaps, read on one of its transcripts
+ * (``sv_gene_location``).
+ */
+export interface SvGeneOverlapBase {
+  gene: string;
+  transcript_id: string;
+  mane_select: boolean;
+  exon_count: number;
+  exons: number[];
+  introns: number[];
+  whole_transcript: boolean;
+  within_transcript: boolean;
 }
 
 /**

@@ -241,6 +241,12 @@ there. Two variants from the father and three from the mother are one gene with 
 pairs: each paternal variant with each maternal one. Two variants from one parent are in cis and form
 no pair.
 
+A pair can also be a small variant and a structural variant, such as a deletion. The SV has a line of its
+own with a link to it, and the pair reads for example *Variant 1 + deletion of exons 3–5 of 27 · In trans ·
+by segregation*. *Not resolved by reads or segregation* means the two may sit on one copy. *Only copy: the
+other copy is deleted* is a variant called homozygous inside the deletion. The pair has no review of its
+own: review the variant here and the SV on its own page.
+
 A card takes its colour from ClinVar, here and on the monogenic NIPT page: light red when ClinVar calls
 the variant pathogenic or likely pathogenic, light green when it calls it benign or likely benign.
 Classifications that disagree, such as *uncertain significance & likely pathogenic*, are a conflict:
@@ -393,9 +399,9 @@ boxes of the ClinVar chip and of an AF.
 **Why the ranking can be instant.** CoGA stores a ranking once computed; a later open shows
 *⚡ Prioritised ranking served from cache* and when it was computed. It is recomputed automatically
 when anything it depends on changes: the phenotypes, the pedigree, the panel's genes and regions, the
-filters (including review-tag filters), the family's variant data, or the reference data (the Monarch
-release, each import of the HPO ontology, gene constraint, and the gene positions a panel or an
-excluded gene uses).
+filters (including review-tag filters), the family's variant data, the structural variants that count
+as a second hit, or the reference data (the Monarch release, each import of the HPO ontology, gene
+constraint, and the gene positions a panel or an excluded gene uses).
 
 Narrowing from the Mendeliome to a smaller panel reuses the broader ranking, ranked from 1 within the
 smaller panel, as long as the Mendeliome's genes and regions have not changed since that ranking was
@@ -444,6 +450,9 @@ A small variant whose gene an SV overlaps carries an **SV badge** (for example `
 *effectively biallelic*, whatever the other SVs are. The badge's explanation lists each SV of the gene
 with its own phase.
 
+When an SV counts and the family's genotypes allow it, the inheritance models *Compound heterozygous*,
+*Recessive* and *All, compound het grouped* list the two as a pair in the gene's frame.
+
 The badge is grey, with **not counted**, when no SV can be a second hit, and its explanation says why.
 An SV counts when it damages the gene in an affected person and is:
 
@@ -459,7 +468,9 @@ the results says how many SVs that is and how many were left out, or the search 
 not be read.
 
 The phase comes from the SNV's place inside a deletion, from read phasing or from the parents. A small
-variant called heterozygous inside a deletion contradicts it: the badge then says so and does not count
-the deletion. The reference gives every rule.
+variant called heterozygous inside a deletion contradicts it: the badge then says so, does not count
+the deletion, and there is no pair. Nor does an SV that is the small variant itself, found by both callers.
+When the SVs could not be read, a warning says that the badges and the
+pairs with an SV are missing. The reference gives every rule.
 
 [SNV + SV compound heterozygosity reference (the badge, trans or cis)](/docs/reference/sv-second-hit "further-reading")

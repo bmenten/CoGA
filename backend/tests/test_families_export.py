@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -25,6 +26,8 @@ from backend.app.schemas import (
     RecessiveGeneOut,
     SmallVariantFilterTranscriptOut,
     SmallVariantReviewOut,
+    SvSecondHitOut,
+    SvSecondHitSvOut,
     VariantOut,
     VariantPriorityOut,
 )
@@ -171,7 +174,7 @@ def test_family_export_names_the_transcript_the_filters_held_on() -> None:
         "gnomAD hom", "CADD", "REVEL", "SpliceAI", "SIFT", "PolyPhen", "Classification",
         "Classification text", "Tags", "Genotypes",
     ]
-    assert {label: cells[label] for label in labels[labels.index("Genotypes") + 1 : -1]} == {
+    assert {label: cells[label] for label in labels[labels.index("Genotypes") + 1 : -2]} == {
         "Filter-matched transcript": "ENST_SYN51_2",
         "Filter-matched gene": "BRCA1",
         "Filter-matched impact": "MODERATE",
@@ -187,6 +190,38 @@ def test_family_export_names_the_transcript_the_filters_held_on() -> None:
         "Kept by SpliceAI": "yes",
         "One of two alleles (recessive disease)": "",
     }
+
+
+def _second_hit_sv(sv_type: str, start: int, end: int, **fields: Any) -> SvSecondHitSvOut:
+    return SvSecondHitSvOut(
+        **{"sv_id": "sv", "sv_type": sv_type, "chr": "17", "start": start, "end": end, "copy_loss": True,
+           "phase": "unknown", **fields}
+    )
+
+
+def test_family_export_names_each_sv_in_the_gene_with_its_phase_or_why_it_does_not_count() -> None:
+    # The file lists variants, not pairs: one listed for its pair with an SV names it on its row.
+    svs = [
+        _second_hit_sv("DEL", 1_000, 2_000, phase="trans", phase_evidence="segregation"),
+        _second_hit_sv("DEL", 90, 110, phase="trans", phase_evidence="only_copy"),
+        _second_hit_sv("INV", 3_000, 4_000),
+        _second_hit_sv("DUP", 1, 9_000, not_counted="the gain holds the whole gene"),
+    ]
+    row = _variant().model_copy(
+        update={
+            "sv_second_hit": SvSecondHitOut(
+                gene="BRCA1", counted=True, sv_count=3, sv_types=["DEL", "INV"], chr="17", start=90, end=4_000,
+                has_deletion=True, phase="trans", deletion_unmasked=True, svs=svs,
+            )
+        }
+    )
+    assert _family_export_cell(row, "sv_second_hit") == (
+        "BRCA1: DEL 17:1000-2000 in trans by segregation; BRCA1: DEL 17:90-110 in trans on the only copy left; "
+        "BRCA1: INV 17:3000-4000 phase unknown; BRCA1: DUP 17:1-9000 not counted: the gain holds the whole gene"
+    )
+    assert _family_export_cell(_variant(), "sv_second_hit") == ""
+    # An empty cell would read as a gene without an SV.
+    assert _family_export_cell(_variant(), "sv_second_hit", svs_not_read=True) == "not read"
 
 
 def test_family_export_writes_the_variants_clinvar_and_its_stars() -> None:

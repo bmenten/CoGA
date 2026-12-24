@@ -421,23 +421,23 @@ exports[`the small-variant filter form: requests and URLs > applies each quick i
   {
     "active_preset": "Active filter: custom (no preset loaded)",
     "navigated": [
-      "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+      "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     ],
-    "request": "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     "step": "apply",
   },
   {
     "active_preset": "Active filter: custom (no preset loaded)",
     "navigated": [],
-    "request": "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     "step": "inheritance x_linked",
   },
   {
     "active_preset": "Active filter: custom (no preset loaded)",
     "navigated": [
-      "page=1&page_size=100&gene=GENE1&inheritance=x_linked&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+      "page=1&page_size=100&gene=GENE1&inheritance=x_linked&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     ],
-    "request": "page=1&page_size=100&gene=GENE1&inheritance=x_linked&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=x_linked&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
     "step": "apply",
   },
 ]
@@ -510,9 +510,9 @@ exports[`the small-variant filter form: requests and URLs > applies the built-in
   {
     "active_preset": "Active filter: Compound het",
     "navigated": [
-      "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+      "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
     ],
-    "request": "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "request": "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&keep_spliceai=0.2&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
     "step": "apply",
   },
 ]

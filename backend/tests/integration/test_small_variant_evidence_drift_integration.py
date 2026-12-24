@@ -167,7 +167,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
     async def _sequencing_qc(session, context, scope=None):
         return sequencing_qc()
 
-    async def _no_hydration(session, *, context, variants):
+    async def _no_hydration(session, *, context, variants, second_hits=None):
         return None
 
     # One authorised view of the family, wherever a service builds it.
@@ -469,7 +469,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
     async def _sequencing_qc(session, context, scope=None):
         return sequencing_qc()
 
-    async def _no_hydration(session, *, context, variants):
+    async def _no_hydration(session, *, context, variants, second_hits=None):
         return None
 
     from backend.app.services import signout_queries
@@ -791,7 +791,7 @@ def test_a_classification_freezes_the_vcfs_missense_z_when_the_genes_profile_hol
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
         return _ctx_now()
 
-    async def _no_hydration(session, *, context, variants):
+    async def _no_hydration(session, *, context, variants, second_hits=None):
         return None
 
     monkeypatch.setattr(cds, "build_family_metadata_context", _ctx)

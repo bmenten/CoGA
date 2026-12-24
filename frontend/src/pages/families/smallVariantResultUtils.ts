@@ -641,16 +641,21 @@ export const buildSmallVariantGeneInfoHref = (
 ) => geneInfoHref(variant.gene || variant.gene_id, familyId, projectId);
 
 /**
- * Where a second-hit badge goes: the family's SV list over the span of the gene's SVs.
+ * Where a second-hit badge goes, and an SV of a compound-het gene: the family's SV list over the span
+ * of the gene's SVs, or of that SV.
  *
  * A gene can be hit by several SVs, each with its own phase (the badge's tooltip lists
  * them), so there is no single SV to jump to. The SV list over their span shows all of
  * them with the type, size, frequency and review state needed to judge whether one
  * completes a recessive genotype, and links on to IGV per SV from there.
  */
-export const buildSvSecondHitHref = (hit: SvSecondHit, familyId?: string, projectId?: string) => {
+export const buildSvSecondHitHref = (
+  span: Pick<SvSecondHit, 'chr' | 'start' | 'end'>,
+  familyId?: string,
+  projectId?: string,
+) => {
   if (!familyId) return null;
-  const params = new URLSearchParams({ locus: `${hit.chr}:${hit.start}-${hit.end}` });
+  const params = new URLSearchParams({ locus: `${span.chr}:${span.start}-${span.end}` });
   if (projectId) params.set('project_id', projectId);
   return routePath`/families/${familyId}/structural-variants${raw(`?${params.toString()}`)}`;
 };

@@ -343,7 +343,6 @@ async def mark_small_variant_search(
     user: CurrentUser,
     name: str,
     filters: Mapping[str, Any],
-    require_sv_second_hit: bool,
     prioritize: bool,
     rank_by: RankBy,
     sort: ListSort[SmallVariantSortColumn] | None,
@@ -357,7 +356,6 @@ async def mark_small_variant_search(
             context=context,
             page=1,
             page_size=_LIST_PAGE_SIZE,
-            require_sv_second_hit=require_sv_second_hit,
             prioritize=prioritize,
             rank_by=rank_by,
             clinvar_coga_release=clinvar.release,
@@ -365,8 +363,8 @@ async def mark_small_variant_search(
             **filters,
         )
 
-    read = {**filters, "require_sv_second_hit": require_sv_second_hit, **_order(prioritize, rank_by, sort)}
-    return await _mark(session, context, user, "small_variants", name, search_filters(read), search)
+    read = search_filters({**filters, **_order(prioritize, rank_by, sort)})
+    return await _mark(session, context, user, "small_variants", name, read, search)
 
 
 async def mark_structural_variant_search(

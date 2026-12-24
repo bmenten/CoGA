@@ -11,10 +11,10 @@ In those genes each analysis is searched by the family search itself, with the c
 *Phenotype priority* preset (``_preset_filters``), in the pedigree as it is now. A variant is a
 candidate when it also fits a mode of inheritance its gene is curated with
 (``gene_inheritance_fit``), as the family's ranking reads the modes (``_segregation_modes_by_variant``):
-one copy no unaffected member carries for a dominant gene, both copies or a compound-het pair for
-a recessive one. A gene without a curated mode is met by either. One an unaffected member carries
-too (dominant with incomplete penetrance) is no candidate, and neither is one whose effect lies in
-another gene that overlaps the new one (``_effects_in``).
+one copy no unaffected member carries for a dominant gene, both copies or a compound-het pair,
+with an SV too, for a recessive one. A gene without a curated mode is met by either. One an
+unaffected member carries too (dominant with incomplete penetrance) is no candidate, and neither is
+one whose effect lies in another gene that overlaps the new one (``_effects_in``).
 
 A variant the analysis reported, or whose review classifies or tags it or its pair (*Excluded*
 too), is off the list: that is how a candidate is dismissed. It still counts as the partner of a
@@ -66,6 +66,7 @@ from .gene_metadata_service import list_gene_disease_links
 from .genotypes import genotype_has_alt
 from .panel_panelapp_mendeliome import MENDELIOME_SOURCE
 from .signed_analyses import SignedAnalysis, latest_signed_analyses, require_visible_project
+from .sv_second_hit_partners import read_patient_second_hits
 from .variant_query_common import _select_primary_annotation
 
 # The signed analyses one request searches.
@@ -185,9 +186,10 @@ def _effects_in(
 
 async def _candidates(
     session: AsyncSession, user: CurrentUser, project: str, signed: SignedAnalysis, genes: Mapping[str, NewGeneOut]
-) -> list[NewGeneCandidateOut]:
+) -> tuple[list[NewGeneCandidateOut], bool]:
     """The analysis's candidates in ``genes``, its newly linked ones, each by its Ensembl gene ID
-    and its symbol (in capitals)."""
+    and its symbol (in capitals), and whether the pairs with an SV are missing among them, the
+    family's SVs not being read."""
     context = await build_family_metadata_context(
         session,
         family_identifier=signed.family_identifier,
@@ -196,12 +198,13 @@ async def _candidates(
         analysis=signed.analysis,
     )
     if not context.people.affected or not context.assembly_name:
-        return []
+        return [], False
     filters = _preset_filters(context, genes)
     filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
     filters.uncounted_families = await uncounted_families(session)
     records = await _fetch_small_variant_rows(context, filters, segregation_flags=True)
-    modes = _segregation_modes_by_variant(records, context=context)
+    second_hits = await read_patient_second_hits(session, context, genes=genes)
+    modes = _segregation_modes_by_variant(records, context=context, second_hits=second_hits)
     reviewed = await _reviewed_variants(session, signed)
     affected = set(context.people.affected_samples)
     matches = await _filter_transcript_matches(context, filters, records)
@@ -235,7 +238,7 @@ async def _candidates(
                     ],
                 )
             )
-    return candidates
+    return candidates, second_hits.unavailable
 
 
 def _new_gene(links: GeneDiseaseLinksOut) -> NewGeneOut:
@@ -255,7 +258,9 @@ async def new_gene_candidates(
     project = await require_visible_project(session, project_id, user)
     versions = await _mendeliomes(session)
     if not versions:
-        return NewGeneCandidatesOut(project_id=project, mendeliome=None, analyses=0, next=None, genes=[], items=[])
+        return NewGeneCandidatesOut(
+            project_id=project, mendeliome=None, analyses=0, next=None, genes=[], items=[], svs_not_read=[]
+        )
     current = versions[-1]
     added = {version.version: current.added_since(version) for version in versions}
     # An analysis signed with the current Mendeliome's genes has none to search.
@@ -272,17 +277,19 @@ async def new_gene_candidates(
         session, symbols=sorted({symbol for _, genes in page for symbol in genes.values()})
     )
     linked = {entry.symbol.upper(): _new_gene(entry) for entry in links}
-    items = [
-        candidate
-        for signed, genes in page
-        for candidate in await _candidates(
+    items: list[NewGeneCandidateOut] = []
+    svs_not_read: list[str] = []
+    for signed, genes in page:
+        candidates, unread = await _candidates(
             session,
             user,
             project,
             signed,
             {key.upper(): linked[symbol.upper()] for name, symbol in genes.items() for key in (name, symbol)},
         )
-    ]
+        items.extend(candidates)
+        if unread:
+            svs_not_read.append(signed.family_identifier)
     listed = {item.gene for item in items}
     following = offset + len(page)
     return NewGeneCandidatesOut(
@@ -294,4 +301,5 @@ async def new_gene_candidates(
         next=following if following < len(analyses) else None,
         genes=[gene for gene in linked.values() if gene.symbol in listed],
         items=items,
+        svs_not_read=sorted(set(svs_not_read)),
     )

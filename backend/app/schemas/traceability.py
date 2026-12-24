@@ -210,7 +210,8 @@ class NewGeneCandidatesOut(BaseModel):
     """A batch of a project's signed analyses searched for variants in genes linked to a disease
     since their sign-out; read only. ``mendeliome``: the current one (None: none built).
     ``analyses``: how many there are to search in all. ``next``: the ``offset`` the following
-    batch starts at (None: this was the last). ``genes``: those of ``items``."""
+    batch starts at (None: this was the last). ``genes``: those of ``items``. ``svs_not_read``: the
+    families whose structural variants could not be read, whose pairs with one are missing."""
 
     project_id: str
     mendeliome: Optional[MendeliomeVersionOut] = None
@@ -218,6 +219,7 @@ class NewGeneCandidatesOut(BaseModel):
     next: Optional[int] = None
     genes: List[NewGeneOut]
     items: List[NewGeneCandidateOut]
+    svs_not_read: List[str]
 
 
 class StructuralClassificationDriftItem(BaseModel):

@@ -28,6 +28,7 @@ from backend.app.services.clickhouse_variant_records import PanelFilterConstrain
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.tests._second_hit_fakes import no_second_hit_svs
 
 
 
@@ -163,6 +164,7 @@ def install_ranking_storage(
     monkeypatch.setattr(vrc, "_monarch_release", nothing)
     monkeypatch.setattr(vrc, "_reference_versions", references)
     patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", data_version)
+    patch_family_variant_name(monkeypatch, "read_second_hit_svs", no_second_hit_svs)
     patch_family_variant_name(monkeypatch, "get_cached_ranking", get_cached)
     patch_family_variant_name(monkeypatch, "store_ranking", store)
     patch_family_variant_name(monkeypatch, "find_superset_candidates", supersets)

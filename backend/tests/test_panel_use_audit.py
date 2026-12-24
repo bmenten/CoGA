@@ -317,7 +317,6 @@ def test_the_small_variant_search_records_its_panel_before_it_runs(monkeypatch, 
             page_size=10,
             project_id=None,
             overlap=False,
-            require_sv_second_hit=False,
             prioritize=False,
             track_mode=False,
             track_result_limit=None,
@@ -331,7 +330,7 @@ def test_the_small_variant_search_records_its_panel_before_it_runs(monkeypatch, 
 
 
 def _export(rows: list[Any]) -> types.SimpleNamespace:
-    return types.SimpleNamespace(rows=rows, truncated=False, limit=50_000, truncated_reason=None)
+    return types.SimpleNamespace(rows=rows, truncated=False, limit=50_000, truncated_reason=None, svs_not_read=False)
 
 
 def test_the_exports_record_their_panel_before_they_run(monkeypatch, order) -> None:

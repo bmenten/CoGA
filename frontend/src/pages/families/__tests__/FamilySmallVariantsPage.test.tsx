@@ -555,6 +555,21 @@ describe('FamilySmallVariantsPage', () => {
     });
   });
 
+  it('says that the pairs with an SV are missing where the SVs could not be read', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
+      if (url.startsWith('/families/F1/small-variants?')) {
+        return Promise.resolve({ data: { variants: [], total: 0, sv_second_hit_unavailable: true } });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    renderPage('/families/F1/small-variants?inheritance=compound_het');
+    expect(await screen.findByText(/pairs of a small variant with an SV are missing from this page/)).toHaveAttribute(
+      'role',
+      'alert',
+    );
+  });
+
   // The search runs within the linked project; with the catalogue failed it does not wait
   // for the project for good: it says the reference failed, and retries.
   it('says the reference failed, instead of loading for good, and runs the search on retry', async () => {
@@ -1238,6 +1253,7 @@ describe('FamilySmallVariantsPage', () => {
                 group_type: 'compound_het',
                 group_key: 'compound-het-gene:gene:gene1',
                 gene: 'GENE1',
+                svs: [],
                 inherited_from: {},
                 variants: [
                   {

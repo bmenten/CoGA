@@ -281,17 +281,18 @@ def test_the_file_holds_the_small_variant_columns_then_the_nipt_classification(c
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/csv")
     header = next(csv.reader(io.StringIO(response.text)))
-    small = [label for _field, label in _FAMILY_EXPORT_COLUMNS]
     # No genotypes: the plasma's GT is no genotype and the fetus has no sample of its own.
-    assert "Genotypes" not in header and "Members without calls" not in header
-    assert header[: len(small) - 2] == [label for label in small if label not in {"Genotypes", "Members without calls"}]
+    left_out = {"Genotypes", "Members without calls", "SVs in the gene"}
+    assert left_out.isdisjoint(header)
+    small = [label for _field, label in _FAMILY_EXPORT_COLUMNS if label not in left_out]
+    assert header[: len(small)] == small
     assert header == [label for _field, label in nipt_router.NIPT_EXPORT_COLUMNS]
     assert len(header) == len(set(header))
 
     first, second = _rows(response)
     assert (first["Chromosome"], first["Start"], first["Gene"]) == ("1", "100", "GENEA")
     assert (first["Classification text"], first["Tags"]) == ("VUS", "report")
-    assert {key: first[key] for key in header[len(small) - 2 :]} == {
+    assert {key: first[key] for key in header[len(small) :]} == {
         "Fetal fraction": "0.112",
         "Fetal fraction low confidence": "no",
         "Multiple pregnancy note": "",

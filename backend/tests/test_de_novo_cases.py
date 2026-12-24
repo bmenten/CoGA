@@ -23,6 +23,7 @@ from backend.app.services.clickhouse_variant_records import SmallVariantCall, Sm
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.sex_chromosomes import hemizygous_chromosome
 from backend.app.services.variant_prioritization import MODE_DE_NOVO
+from backend.tests._second_hit_fakes import NO_SVS
 from backend.tests._segregation_flags import flag, members_of
 
 _CASES_PATH = (
@@ -95,7 +96,9 @@ def _record(case: dict[str, Any], *, reverse: bool) -> SmallVariantRecord:
 def _ranking_de_novo(case: dict[str, Any], *, reverse: bool = False) -> bool:
     context = _context(case, reverse=reverse)
     record = _record(case, reverse=reverse)
-    modes = _segregation_modes_by_variant(flag([record], **members_of(context)), context=context)
+    modes = _segregation_modes_by_variant(
+        flag([record], **members_of(context)), context=context, second_hits=NO_SVS
+    )
     return MODE_DE_NOVO in modes[record.variant_id]
 
 

@@ -25,6 +25,8 @@ from .clickhouse_variant_records import (
     SmallSegregationFlags,
     SmallVariantRecord,
     SmallVariantCompoundHetGene,
+    SmallVariantCompoundHetPair,
+    SmallVariantSvPair,
     _status_filter_terms,
 )
 from .variant_query_common import (
@@ -53,6 +55,8 @@ from .small_variant_inheritance_pairs import (
     _sample_sex_map,
 )
 from .small_variant_inheritance_conditions import _small_native_inheritance_supported
+from .small_variant_sv_pairs import small_variant_sv_pairs
+from .sv_second_hit_partners import SecondHitReading
 from .small_variant_locus_filters import (
     _small_family_region_condition,
     _small_gene_filter_condition,
@@ -536,16 +540,18 @@ def _inheritance_result_items(
     inheritance: str,
     records: Sequence[SmallVariantRecord],
     people: FamilyPeople,
+    sv_pairs: Sequence[SmallVariantSvPair],
     pedigree: FamilyPedigree | None = None,
 ) -> list[tuple[str, SmallVariantCompoundHetGene | SmallVariantRecord]]:
     """What an inheritance mode keeps of ``records``: the compound-het pairs it finds among
-    them, by gene (``_compound_het_genes``), and the variants a single-variant mode keeps, by
-    the modes the SQL found each to fit (``SmallVariantRecord.segregation``). Recessive keeps
-    both kinds: the genes with pairs, and the homozygous recessive and X-linked variants. The
-    grouped view keeps every record: the genes with pairs, and each record in no pair as a
-    single variant."""
+    them and those with an SV (``sv_pairs``), by gene (``_compound_het_genes``), and the variants
+    a single-variant mode keeps, by the modes the SQL found each to fit
+    (``SmallVariantRecord.segregation``). Recessive keeps both kinds: the genes with pairs, and
+    the homozygous recessive and X-linked variants, but for a homozygous call on the only copy a
+    deletion leaves, which its gene lists. The grouped view keeps every record: the genes with
+    pairs, and each record in no pair as a single variant."""
     genes = _compound_het_genes(
-        _compound_het_pairs(records, people=people, pedigree=pedigree),
+        [*_compound_het_pairs(records, people=people, pedigree=pedigree), *sv_pairs],
         affected_samples=people.affected_samples,
         pedigree=pedigree,
     )
@@ -555,8 +561,8 @@ def _inheritance_result_items(
     if inheritance == _COMPOUND_HET_INHERITANCE:
         return pair_items
 
+    paired = {record.variant_id for gene in genes for record in gene.records}
     if inheritance == _ALL_COMPOUND_HET_GROUPED_INHERITANCE:
-        paired = {record.variant_id for gene in genes for record in gene.records}
         unpaired_items: list[tuple[str, SmallVariantCompoundHetGene | SmallVariantRecord]] = [
             ("variant", record) for record in records if record.variant_id not in paired
         ]
@@ -582,7 +588,8 @@ def _inheritance_result_items(
         single_items = [
             ("variant", record)
             for record in records
-            if _segregation_flags(record).recessive_homozygous or _segregation_flags(record).x_linked
+            if (_segregation_flags(record).recessive_homozygous and record.variant_id not in paired)
+            or _segregation_flags(record).x_linked
         ]
         return sorted([*pair_items, *single_items], key=_inheritance_item_sort_key)
 
@@ -593,17 +600,25 @@ def _segregation_modes_by_variant(
     records: Sequence[SmallVariantRecord],
     *,
     context: FamilyMetadataContext,
+    second_hits: SecondHitReading,
 ) -> dict[str, list[str]]:
+    """The segregation modes each of ``records`` fits, by variant id: compound het by its pairs
+    among them and by those with an SV of ``second_hits`` (``small_variant_sv_pairs``)."""
     people = context.people
     sample_sex = _sample_sex_map(context.sample_rows)
     de_novo_parents = _parents_by_child(context)
     modes: dict[str, list[str]] = {record.variant_id: [] for record in records}
     if not people.affected:
         return modes
-    for pair in _compound_het_pairs(records, people=people, pedigree=_family_pedigree(context)):
-        for vid in (pair.left.variant_id, pair.right.variant_id):
-            if MODE_COMPOUND_HET not in modes.setdefault(vid, []):
-                modes[vid].append(MODE_COMPOUND_HET)
+    pedigree = _family_pedigree(context)
+    pairs: list[SmallVariantCompoundHetPair | SmallVariantSvPair] = [
+        *_compound_het_pairs(records, people=people, pedigree=pedigree),
+        *small_variant_sv_pairs(records, second_hits=second_hits, pedigree=pedigree),
+    ]
+    for pair in pairs:
+        for paired in pair.records:
+            if MODE_COMPOUND_HET not in modes[paired.variant_id]:
+                modes[paired.variant_id].append(MODE_COMPOUND_HET)
     for record in records:
         bucket = modes.setdefault(record.variant_id, [])
         flags = _segregation_flags(record)

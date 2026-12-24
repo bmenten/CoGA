@@ -193,7 +193,7 @@ De **tweede hit** is een structurele variant in het gen van een small variant, b
 - zeker genoeg is: ze haalt de filter van haar caller en heeft minstens 4 ondersteunende reads, als de caller die geeft. Een verlies dat alleen uit de leesdiepte blijkt (WisecondorX, QDNAseq), is een aanwijzing en telt nooit;
 - zeldzaam genoeg is: een populatiefrequentie onder 1% en hoogstens 3 andere families in CoGA. Het verlies of de winst van een gekend syndroom en een SV van klasse 4 of 5 tellen hoe vaak ze ook voorkomen.
 
-Telt geen enkele SV, dan is de markering grijs en zegt ze in enkele woorden waarom. Het filter *Also hit by an SV* volgt dezelfde regel en zegt hoeveel SV's het wegliet. Kan CoGA de SV's niet lezen, dan weigert het filter de zoekopdracht en zegt de pagina dat de markeringen ontbreken.
+Telt geen enkele SV, dan is de markering grijs en zegt ze in enkele woorden waarom. Het filter *Also hit by an SV* volgt dezelfde regel en zegt hoeveel SV's het wegliet. Kan CoGA de SV's niet lezen, dan weigert het filter de zoekopdracht en zegt de pagina dat de markeringen en de paren met een SV ontbreken.
 
 De **fase** van elke SV tegenover de small variant komt van het eerste dat uitsluitsel geeft (`second_hit_phase`):
 
@@ -201,11 +201,21 @@ De **fase** van elke SV tegenover de small variant komt van het eerste dat uitsl
 - **de reads:** een gedeelde *phase set*;
 - **de familie:** de regel van de paren hierboven. Of een ouder de SV draagt, leest CoGA zoals voor de overerving van de SV op de SV-pagina, zodat beide elkaar nooit tegenspreken.
 
+Een insertie of deletie van zowat 50 basen of meer kan in beide lijsten staan, omdat de caller van de small variants en die van de SV's ze elk vonden. Dat is één hit en geen twee: de SV telt dan niet voor deze small variant en de markering zegt *the same change as this small variant*. CoGA herkent dat met de regel voor één SV die twee keer gecalld is (minstens 80 % overlap, of voor een winst hoogstens 1 kb uit elkaar en een vergelijkbare lengte).
+
 De markering vat de SV's die tellen samen:
 
 - een deletie in trans maakt het gen effectief bi-allelisch, wat de andere SV's ook zijn;
 - anders staat er `trans` als één SV in trans ligt;
 - en `cis` alleen als elke SV in cis ligt.
+
+Een small variant en een SV die telt vormen ook samen een **paar** (`small_variant_sv_pairs`). Het gen toont dan de SV op een eigen regel, met een link naar de SV-pagina, en het paar met zijn fase, bijvoorbeeld *Variant 1 + deletion of exons 3–5 of 27 · In trans · by segregation*. De regels zijn die van twee small variants:
+
+- elke aangedane persoon heeft beide, elk op één kopie, en geen niet-aangedane persoon heeft beide. Ligt de small variant homozygoot in de deletie, dan zit ze op de enige kopie die overblijft: *Only copy: the other copy is deleted*;
+- een paar in cis valt weg, net als een heterozygote call in de deletie, een SV die de small variant zelf is en de ene kopie van een man op X of Y;
+- een onbekende fase staat er als *Not resolved by reads or segregation*: de twee kunnen dan op één kopie liggen.
+
+De SV hoort bij het gen dat de kaart van de small variant noemt. Een variant zonder paar houdt haar markering. Het paar heeft geen eigen beoordeling: de small variant en de SV houden elk de hunne, en het ondertekende record bevat ze apart.
 
 Een deletie is een `DEL` (ook `DEL:ME`), een `LOSS` of `CNV_LOSS`, of een `CNV`, tenzij het opgeslagen kopieaantal van haar dragers geen verlies toont; de rangschikking van de SV's leest een deletie op dezelfde manier (hoofdstuk 12). Per familie houdt CoGA een index bij van de genen waarover haar SV's liggen. Elke wijziging aan de SV's van een familie (een import, een upload voor één sample, een verwijdering) verandert een versie in ClickHouse (`SV/family_data_version`). Is die veranderd, of is de genreferentie opnieuw geladen, dan bouwt CoGA de index bij de volgende opening van de pagina opnieuw op. De volledige regels staan in de app (*Docs → SNV + SV compound heterozygosity*, `frontend/src/content/docs/sv-second-hit.md`) en in `docs/snv-sv-compound-het.md`.
 
@@ -228,7 +238,7 @@ Het resultaat staat **per gen**, zoals een paar: elk gen is één resultaat, met
 
 Het ingebouwde preset *Expanded carrier screening* zet de keuze aan, samen met het genpanel *BeGECS v3* (het panel met die naam in CoGA, in zijn huidige versie; zonder zo'n panel leest de screening elk gen), een populatiefrequentie onder 5% (ook popmax), impact HIGH of MODERATE, hoogstens 1 andere familie met het allel in dezelfde callset, en ClinVar pathogeen of waarschijnlijk pathogeen als uitzondering op de impact-, de frequentie- en de terugkeergrens. Zo blijft een founder-variant staan die in een populatie boven 5% ligt, net als een pathogene synonieme of splice-regionvariant. ClinVar benigne en waarschijnlijk benigne laat het preset weg: zo'n variant maakt een gen nooit tot een gen waarin beide partners een variant dragen. Zonder impactfilter bevat een long-read-genoom honderdduizenden varianten onder die grens: de zoekopdracht stopt dan aan haar kandidatengrens lang vóór chrX, en de X-gebonden regel ziet de varianten van de partners nooit.
 
-**Waar in de code:** de paren in `small_variant_inheritance_pairs.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de tweede hit in `sv_second_hit_partners.py` (welke SV telt), `sv_second_hit_phase.py` (de fase en de markering) en `sv_gene_index_service.py` (de index); het label in `one_of_two_alleles.py`, `gene_inheritance_fit.py` en `OneOfTwoAlleles.tsx`; de dragerscreening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` en `SmallVariantGroupCards.tsx`.
+**Waar in de code:** de paren in `small_variant_inheritance_pairs.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de tweede hit in `sv_second_hit_partners.py` (welke SV telt), `sv_second_hit_phase.py` (de fase en de markering), `small_variant_sv_pairs.py` (de paren met een SV) en `sv_gene_index_service.py` (de index); het label in `one_of_two_alleles.py`, `gene_inheritance_fit.py` en `OneOfTwoAlleles.tsx`; de dragerscreening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` en `SmallVariantGroupCards.tsx`.
 
 ## Deel A — Structurele varianten
 
@@ -339,6 +349,7 @@ Een gemarkeerde zoekopdracht zegt wat gezocht werd, niet welke varianten bekeken
     - De small-variantexport geeft de HGVSg van VEP in een kolom vóór HGVSc, leeg als de annotatie er geen heeft; de export leidt ze nooit af uit REF en ALT.
     - De NIPT-export schrijft de NIPT-variantlijst met dezelfde zoekopdracht als de pagina, zonder genotypekolom, met de NIPT-classificatie erachter (deel B, *Monogene NIPT*).
     - De review, de genconstraint en de genen van de SV-tweede-hit van haar rijen zoekt de export in Postgres op met de id's als één array-parameter. Met één parameter per id zou elke export van meer dan 32.766 rijen afbreken, vóór haar grens van 50.000 rijen: asyncpg weigert een vraag met meer dan 32.767 parameters.
+    - De kolom *SVs in the gene* geeft elke SV in het gen met haar fase of de reden waarom ze niet telt. Kon CoGA de SV's niet lezen, dan staat er op elke rij *not read*. Een export van *Compound heterozygous* of *Recessive* heet dan ook onvolledig (`svs-not-read`), want de paren met een SV ontbreken.
 
 ## Deel B — Gespecialiseerde analyses
 

@@ -24,6 +24,10 @@ inputs that change the ranking:
   release and import time, as the signed record reads it), the gene-constraint table
   (gene_info) for the family's assembly and the current list of genes known for incomplete
   penetrance;
+- the family's SVs that count as a second hit, by gene (``counted_second_hits``), which decide
+  the pairs with an SV and their weight. Not what they were read from: a new SV data version, gene
+  reference, review of an SV or family with the same SV changes the key where it changes them, and
+  leaves a ranking it cannot touch in use;
 - the scoring-algorithm version.
 
 Any change flips ``inputs_hash``, so an exact hit is never a ranking computed on other
@@ -59,12 +63,13 @@ from .family_metadata_context import FamilyMetadataContext
 from .gene_penetrance import current_gene_penetrance_list
 from .hash_chain import canonical_hash
 from .hpo_service import get_loaded_hpo_release
+from .sv_second_hit_partners import SecondHitReading
 
 # Bump when the scoring or ranking logic changes, which variants a filter keeps, or what a
 # cached ranking's entry holds, so the rankings cached under the old logic are ignored. A change
 # to what the hash covers needs no bump: the hashed payload itself changes, so no row cached
 # under the old payload can match.
-_ALGORITHM_VERSION = "18"
+_ALGORITHM_VERSION = "19"
 # Keep only the few most-recent distinct query signatures per family.
 _MAX_CACHE_ROWS_PER_FAMILY = 6
 _MAX_CONCURRENT_RANKING_WARMS = 4
@@ -214,6 +219,32 @@ def panel_members_digest(constraints: Any) -> str | None:
     return canonical_hash({"genes": genes, "regions": regions})
 
 
+def counted_second_hits(second_hits: SecondHitReading) -> str | None:
+    """A digest of all a pair with an SV is read from beside the small variant: the SVs that count as a
+    second hit in each gene, each with its place, its copy change and every member's call. None when
+    the SVs could not be read: a ranking made without them serves only a request that cannot read
+    them either."""
+    if second_hits.unavailable:
+        return None
+    return canonical_hash(
+        [
+            {
+                "gene": gene,
+                "copy_change": sv.copy_change,
+                "id": sv.record.variant_id,
+                "type": sv.record.sv_type,
+                "source": sv.record.source,
+                "place": [sv.record.chr, sv.record.start, sv.record.end],
+                "calls": [asdict(call) for call in sv.record.calls],
+                "relative_calls": [asdict(call) for call in sv.record.relative_calls],
+            }
+            for gene, svs in second_hits.svs.items()
+            for sv in svs
+            if sv.not_counted is None
+        ]
+    )
+
+
 async def compute_ranking_hashes(
     session: AsyncSession,
     *,
@@ -229,6 +260,7 @@ async def compute_ranking_hashes(
     exclude_regions: Iterable[Any] = (),
     exclude_gene_regions: Iterable[Any] = (),
     exclude_gene_terms: Iterable[str] = (),
+    second_hits: SecondHitReading,
 ) -> tuple[str, str]:
     """Return ``(inputs_hash, base_hash)``.
 
@@ -282,6 +314,7 @@ async def compute_ranking_hashes(
             "exclude_gene_regions": _region_keys(exclude_gene_regions),
             "exclude_gene_terms": sorted({str(term) for term in exclude_gene_terms or ()}),
         },
+        "second_hits": counted_second_hits(second_hits),
     }
     panel_version = await _panel_version(session, getattr(filters, "panel_id", None))
     inputs_hash = canonical_hash(

@@ -95,6 +95,7 @@ const SEARCHED = {
   next: null as number | null,
   genes: [{ symbol: 'SYNNEW', diseases: ['Synthetic disorder'], inheritance: ['AD'] }],
   items: [CANDIDATE],
+  svs_not_read: [] as string[],
 };
 const NO_NEW_GENE = { ...SEARCHED, analyses: 0, genes: [], items: [] };
 
@@ -280,6 +281,22 @@ describe('ReanalysisPage', () => {
     respond(LIST, NONE_NEW, () => ({ ...NO_NEW_GENE, mendeliome: null }));
     renderAt('/reanalysis?project=p-1');
     expect(await screen.findByText(/CoGA holds no Mendeliome to compare with/)).toBeInTheDocument();
+  });
+
+  it('names the families whose pairs with a structural variant are missing', async () => {
+    respond(LIST, NONE_NEW, (offset) =>
+      offset === 0
+        ? { ...SEARCHED, analyses: 21, next: 20, svs_not_read: ['FAM 1'] }
+        : { ...SEARCHED, analyses: 21, genes: [], items: [], svs_not_read: ['FAM 1', 'FAM2'] },
+    );
+    const { unmount } = renderAt('/reanalysis?project=p-1');
+    expect(await screen.findByText(/The structural variants of FAM 1, FAM2 could not be read/)).toBeInTheDocument();
+    unmount();
+
+    respond(LIST, NONE_NEW, () => SEARCHED);
+    renderAt('/reanalysis?project=p-1');
+    expect(await screen.findByRole('link', { name: 'SYNNEW' })).toBeInTheDocument();
+    expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
   });
 
   it('keeps what it found when a later batch fails, says how far it got and goes on from there', async () => {

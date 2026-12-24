@@ -48,6 +48,7 @@ from backend.app.services.variant_prioritization import (
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
 from backend.tests._sv_fakes import count_embryos_of, gene_overlap, gene_reference, place_svs_in_genes
 from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.tests._second_hit_fakes import NO_SVS
 from backend.app.services import clickhouse_family_panels
 from backend.app.services import clickhouse_family_small_items
 from backend.app.services import clickhouse_family_small_prioritized
@@ -199,6 +200,7 @@ def _open(
             exclude_gene_regions=[],
             exclude_gene_terms=[],
             small_variant_summary=None,
+            second_hits=NO_SVS,
             rank_by=rank_by,
         )
 

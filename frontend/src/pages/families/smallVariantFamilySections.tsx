@@ -164,8 +164,9 @@ const INHERITANCE_QUICK_CHOICES: ReadonlyArray<{
     value: 'compound_het',
     label: 'Compound heterozygous',
     mode: 'compound_het',
+    // Homozygous too: so is a variant called on the only copy a deletion leaves, which pairs with it.
     genotypes: (member) =>
-      new Set<GtGroupId>(member.affected ? ['het-group'] : ['ref-group', 'het-group']),
+      new Set<GtGroupId>(member.affected ? ['het-group', 'hom-group'] : ['ref-group', 'het-group']),
   },
   {
     value: 'x_linked',

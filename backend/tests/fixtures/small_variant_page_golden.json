@@ -2,6 +2,28 @@
  "candidates_capped": {
   "calls": [
    [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ],
+   [
     "_fetch_small_variant_summary",
     [
      "<context>"
@@ -79,6 +101,28 @@
  },
  "compound_het": {
   "calls": [
+   [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ],
    [
     "_fetch_small_variant_summary",
     [
@@ -262,6 +306,28 @@
  "compound_het_alias_second_page": {
   "calls": [
    [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ],
+   [
     "_fetch_small_variant_summary",
     [
      "<context>"
@@ -350,6 +416,28 @@
  },
  "every_scope_filter": {
   "calls": [
+   [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ],
    [
     "_fetch_small_variant_summary",
     [
@@ -2690,6 +2778,28 @@
  "prioritized": {
   "calls": [
    [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ],
+   [
     "_fetch_small_variant_summary",
     [
      "<context>"
@@ -2722,6 +2832,49 @@
      },
      "rank_by": "combined_score",
      "review_variant_ids": null,
+     "second_hits": {
+      "__type": "SecondHitReading",
+      "svs": {
+       "GENE1": [
+        {
+         "__type": "SecondHitSv",
+         "copy_change": "loss",
+         "damages_gene": true,
+         "not_counted": null,
+         "overlap": {
+          "exon_count": 5,
+          "exons": [
+           2
+          ],
+          "gene": "GENEA",
+          "mane_select": true,
+          "transcript_id": "NM_GENEA",
+          "whole_transcript": false,
+          "within_transcript": true
+         },
+         "population_af": null,
+         "record": {
+          "__type": "StructuralVariantRecord",
+          "annotations": [],
+          "calls": [],
+          "chr": "1",
+          "end": 2000,
+          "filters": [],
+          "gene_symbols": [],
+          "remote_chr": null,
+          "remote_end": null,
+          "remote_start": null,
+          "source": "needlr",
+          "start": 1000,
+          "sv_len": null,
+          "sv_type": "DEL",
+          "variant_id": "1-1000-2000-DEL",
+          "variant_key": 1
+         }
+        }
+       ]
+      }
+     },
      "small_variant_summary": {
       "indel_count": 2,
       "snv_count": 40,
@@ -2931,6 +3084,28 @@
  },
  "recessive": {
   "calls": [
+   [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ],
    [
     "_fetch_small_variant_summary",
     [
@@ -3161,6 +3336,28 @@
  },
  "recessive_with_gene": {
   "calls": [
+   [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ],
    [
     "_fetch_small_variant_summary",
     [
@@ -4164,7 +4361,30 @@
   }
  },
  "track_limit_on_a_python_path": {
-  "calls": [],
+  "calls": [
+   [
+    "read_second_hit_svs",
+    [
+     "<session>",
+     "<context>"
+    ],
+    {
+     "carriers": [
+      [
+       "PROBAND"
+      ]
+     ],
+     "genes": null,
+     "use": {
+      "__type": "SecondHitUse",
+      "at_limit": false,
+      "carrier": "affected person",
+      "other_families": 3,
+      "population_af": 0.01
+     }
+    }
+   ]
+  ],
   "page": {
    "count_limit": 50,
    "total": 50,

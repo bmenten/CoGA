@@ -484,10 +484,10 @@ If the gene lies outside the gene panels the version froze, CoGA only counts the
 The page's third list shows the variants in genes linked to a disease only since the sign-out (**In genes linked to a disease since**; `GET /api/projects/{project_id}/new-gene-candidates`; the owner's decisions of 2026-12-22). CoGA compares the current Mendeliome (chapter 15) with the version that was current at the sign-out, whatever panel the analysis was signed with. A gene the earlier version already held, under its Ensembl gene ID or its symbol, is not new. In the new genes the family's own search looks, in the pedigree as it is now. A variant is on that list if:
 
 - it meets the cut-offs of the *Phenotype priority* preset on a transcript of the new gene, not on that of a gene that overlaps it;
-- it fits a mode of inheritance the gene is curated with: one copy that no unaffected member carries for a dominant gene, both copies or a compound-heterozygous pair for a recessive gene. A gene without a curated inheritance accepts both;
+- it fits a mode of inheritance the gene is curated with: one copy that no unaffected member carries for a dominant gene, both copies or a compound-heterozygous pair for a recessive gene, with an SV as the partner too. A gene without a curated inheritance accepts both;
 - the record does not report it, and the review of the variant or of its pair in the analysis has no class or tag. Whoever dismisses a candidate gives it the tag *Excluded*, with a note.
 
-A NIPT, a PGT analysis and a family without an affected member are not searched. One request searches 20 analyses; the page asks for the next ones until it has them all and says how far it is.
+A NIPT, a PGT analysis and a family without an affected member are not searched. One request searches 20 analyses; the page asks for the next ones until it has them all and says how far it is. It also names the families whose SVs CoGA could not read (`svs_not_read`): a pair with an SV is missing there.
 
 **Where in the code:** `backend/app/services/clinvar_reanalysis.py`, `clinvar_new_pathogenic.py`, `new_gene_candidates.py` and `signed_analyses.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ReanalysisPage.tsx`.
 

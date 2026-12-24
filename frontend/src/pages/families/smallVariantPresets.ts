@@ -66,7 +66,7 @@ export const BUILT_IN_SMALL_PRESETS: Array<{
   {
     value: 'compound_het',
     label: 'Compound het',
-    description: `Automatically keep variants that form a qualifying compound-heterozygous pair. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
+    description: `Keep the variants that form a qualifying compound-heterozygous pair, with another variant or with a structural variant. ${CALLSET_RECURRENCE_NOTE} ${SPLICE_RESCUE_NOTE}`,
   },
   {
     value: 'recessive_hom',
@@ -391,7 +391,8 @@ export const buildPresetState = (
     filters.canonical_only = 'true';
     leaveOutCallsetRecurrent();
     keepSpliceVariants();
-    setAffectedGenotypes(HET_GT_GROUP, { qual: '15', dp: '6', af: '0.18', ad_alt: '3' });
+    // Homozygous too: so is a variant called on the only copy a deletion leaves.
+    setAffectedGenotypes([...HET_GT_GROUP, ...HOM_GT_GROUP], { qual: '15', dp: '6', af: '0.18', ad_alt: '3' });
     setUnaffectedGenotypes([...REF_GT_GROUP, ...HET_GT_GROUP]);
   } else if (preset === 'recessive_hom') {
     setFrequencyCeiling('0.01');

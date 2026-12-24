@@ -484,10 +484,10 @@ Ligt het gen buiten de genpanels die de versie bevroor, dan telt CoGA het allel 
 De derde lijst van de pagina toont de varianten in genen die pas sinds de sign-out aan een aandoening gekoppeld zijn (**In genes linked to a disease since**; `GET /api/projects/{project_id}/new-gene-candidates`; beslissingen van de eigenaar van 2026-12-22). CoGA vergelijkt het huidige Mendeliome (hoofdstuk 15) met de versie die gold bij de sign-out, met welk panel de analyse ook ondertekend werd. Een gen dat de vroegere versie al had, onder zijn Ensembl-gen-ID of zijn symbool, is niet nieuw. In de nieuwe genen zoekt de zoekfunctie van de familie zelf, in de stamboom zoals die nu is. Een variant staat op die lijst als:
 
 - ze de grenzen van de preset *Phenotype priority* haalt op een transcript van het nieuwe gen, niet op dat van een gen dat ermee overlapt;
-- ze past bij een overervingswijze waarmee het gen gecureerd is: één kopie die geen niet-aangetast lid draagt voor een dominant gen, beide kopieën of een compound-heterozygoot paar voor een recessief gen. Een gen zonder gecureerde overerving aanvaardt beide;
+- ze past bij een overervingswijze waarmee het gen gecureerd is: één kopie die geen niet-aangetast lid draagt voor een dominant gen, beide kopieën of een compound-heterozygoot paar voor een recessief gen, ook met een SV als partner. Een gen zonder gecureerde overerving aanvaardt beide;
 - het record ze niet rapporteert, en de review van de variant of van haar paar in de analyse geen klasse of tag heeft. Wie een kandidaat verwerpt, geeft ze de tag *Excluded*, met een notitie.
 
-Een NIPT, een PGT-analyse en een familie zonder aangetast lid worden niet doorzocht. Eén request doorzoekt 20 analyses; de pagina vraagt de volgende tot ze er alle heeft en zegt hoever ze is.
+Een NIPT, een PGT-analyse en een familie zonder aangetast lid worden niet doorzocht. Eén request doorzoekt 20 analyses; de pagina vraagt de volgende tot ze er alle heeft en zegt hoever ze is. Ze noemt ook de families waarvan CoGA de SV's niet kon lezen (`svs_not_read`): daar ontbreekt een paar met een SV.
 
 **Waar in de code:** `backend/app/services/clinvar_reanalysis.py`, `clinvar_new_pathogenic.py`, `new_gene_candidates.py` en `signed_analyses.py`; `clinvar_coga_move` (`classification_drift_service.py`); `backend/app/routers/projects.py`; `frontend/src/pages/reports/ReanalysisPage.tsx`.
 

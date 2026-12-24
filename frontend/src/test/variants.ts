@@ -11,6 +11,7 @@ import type {
 import type {
   SmallVariant,
   CompoundHetPair,
+  CompoundHetSv,
   SmallVariantCompoundHetGene,
   SmallVariantReview,
   SmallVariantTranscript,
@@ -227,7 +228,7 @@ export const review = (
 
 /**
  * A compound-het gene as the family's list serves it, the fields a test leaves out absent: no
- * gene, no variants, no pairs and no variant traced to a parent.
+ * gene, no variants, no pairs, no SVs and no variant traced to a parent.
  */
 export const compoundHetGene = (
   fields: Pick<SmallVariantCompoundHetGene, 'group_key'> & Partial<SmallVariantCompoundHetGene>,
@@ -237,7 +238,35 @@ export const compoundHetGene = (
   gene_id: null,
   variants: [],
   pairs: [],
+  svs: [],
   inherited_from: {},
+  ...fields,
+});
+
+/** An SV of a compound-het gene, the fields a test leaves out: a rare deletion of exons 3 to 5 that no
+ * parent is known to carry, with no pair. */
+export const compoundHetSv = (fields: Partial<CompoundHetSv> = {}): CompoundHetSv => ({
+  sv_id: '3-3135000-3138000-DEL---',
+  source: 'sniffles',
+  sv_type: 'DEL',
+  chr: '3',
+  start: 3135000,
+  end: 3138000,
+  copy_change: 'loss',
+  overlap: {
+    gene: 'TRNT1',
+    transcript_id: 'ENST00000251607',
+    mane_select: true,
+    exon_count: 8,
+    exons: [3, 4, 5],
+    introns: [2, 3, 4, 5],
+    whole_transcript: false,
+    within_transcript: true,
+  },
+  population_af: null,
+  other_families: 0,
+  inherited_from: null,
+  pairs: [],
   ...fields,
 });
 

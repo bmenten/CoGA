@@ -9,6 +9,8 @@ from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE, AnalysisScop
 from backend.app.services import variant_ranking_cache as vrc
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+from backend.app.services.sv_second_hit_partners import SecondHitReading, SecondHitSv
+from backend.tests._second_hit_fakes import NO_SVS, in_gene, indexed_sv, sv_call
 
 
 def _context():
@@ -54,7 +56,7 @@ def _default_filters(**overrides):
     return SmallVariantQueryFilters(**base)
 
 
-def _hash(monkeypatch, *, filters=None, hpo=(), rev=None, exc=None, active=False, data="1:1"):
+def _hash(monkeypatch, *, filters=None, hpo=(), rev=None, exc=None, active=False, data="1:1", second_hits=NO_SVS):
     """The exact cache key (``inputs_hash``)."""
     _patch_db(monkeypatch)
     inputs_hash, _base_hash = asyncio.run(
@@ -67,9 +69,40 @@ def _hash(monkeypatch, *, filters=None, hpo=(), rev=None, exc=None, active=False
             review_variant_ids=rev,
             excluded_review_variant_ids=exc,
             include_review_filter_active=active,
+            second_hits=second_hits,
         )
     )
     return inputs_hash
+
+
+def _counted(*calls, not_counted=None, end=2_000) -> SecondHitSv:
+    record = indexed_sv("DEL", 1_000, end, *(calls or (sv_call("PROBAND"),)), variant_key=1).record
+    return SecondHitSv(record, in_gene(2), "loss", None, damages_gene=True, not_counted=not_counted)
+
+
+def test_the_key_covers_the_svs_that_count_as_a_second_hit(monkeypatch) -> None:
+    # They decide the pairs with an SV and so the order; an SV that does not count decides nothing.
+    def key(*svs, **fields):
+        return _hash(monkeypatch, second_hits=SecondHitReading({"GENEA": list(svs)} if svs else {}, **fields))
+
+    counted = key(_counted())
+    assert key(_counted()) == counted
+    assert key(_counted(not_counted="too common")) == key()
+    # Another SV, another call of a member, its place in another gene, or SVs that were not read.
+    others = [
+        key(),
+        key(_counted(end=2_001)),
+        key(_counted(sv_call("PROBAND"), sv_call("MOTHER"))),
+        _hash(monkeypatch, second_hits=SecondHitReading({"GENEB": [_counted()]})),
+        key(unavailable=True),
+    ]
+    assert len({counted, *others}) == 6
+    # The ranking of a broader panel is reused on the same SVs only.
+    bases = {
+        _hashes(monkeypatch, filters=_default_filters(), second_hits=SecondHitReading(svs))[1]
+        for svs in ({}, {"GENEA": [_counted()]})
+    }
+    assert len(bases) == 2
 
 
 def test_canonical_filters_drops_pagination() -> None:
@@ -268,7 +301,7 @@ def _hashes(monkeypatch, *, filters, data="1:1", **scope):
             filters=filters,
             patient_terms=[],
             variant_data_version=data,
-            **scope,
+            **{"second_hits": NO_SVS, **scope},
         )
     )
 
@@ -503,7 +536,12 @@ def test_a_ranking_of_one_analysis_is_never_served_for_another(monkeypatch) -> N
         context.scope = scope
         return asyncio.run(
             vrc.compute_ranking_hashes(
-                None, context=context, filters=_default_filters(), patient_terms=[], variant_data_version="1:1"
+                None,
+                context=context,
+                filters=_default_filters(),
+                patient_terms=[],
+                variant_data_version="1:1",
+                second_hits=NO_SVS,
             )
         )
 

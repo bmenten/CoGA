@@ -17,6 +17,7 @@ from .family_variant_filters import SmallVariantQueryFilters
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
 from .gene_penetrance import gene_penetrance_of
 from .small_variant_review_pg import get_small_variant_review_map
+from .sv_second_hit_partners import SecondHitReading
 from .sv_second_hit_phase import attach_sv_second_hits
 from .clickhouse_variant_records import (
     AnnotationSetIdentity as _AnnotationSetIdentity,
@@ -114,10 +115,16 @@ async def _hydrate_small_variant_outs(
     *,
     context: FamilyMetadataContext,
     variants: Sequence[VariantOut],
+    second_hits: SecondHitReading | None = None,
 ) -> bool:
+    """Give a page's ``variants`` what the lists show of each beside its record: its second hits (of
+    ``second_hits``, what the search read of the SVs, else read here), reviews, cohort, gene and band.
+    Returns whether the SVs could not be read."""
     if not variants:
         return False
-    sv_second_hit_unavailable = await attach_sv_second_hits(session, context=context, variants=variants)
+    sv_second_hit_unavailable = await attach_sv_second_hits(
+        session, context=context, variants=variants, second_hits=second_hits
+    )
 
     review_map = await get_small_variant_review_map(
         session,

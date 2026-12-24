@@ -35,6 +35,7 @@ from uuid import uuid4
 import pytest
 from backend.app.services import clickhouse_family_small_items
 from backend.app.services import clickhouse_family_small_reads
+from backend.tests._second_hit_fakes import NO_SVS
 
 pytestmark = pytest.mark.integration
 
@@ -175,7 +176,9 @@ def answers() -> dict[str, Any]:
             out["compound_het_candidates"] = {record.variant_id for record in candidates}
             out["pairs"] = [
                 (sorted(record.variant_id for record in gene.records), [pair.phase for pair in gene.pairs])
-                for _kind, gene in clickhouse_family_small_items._small_inheritance_items(context, "compound_het", candidates)
+                for _kind, gene in clickhouse_family_small_items._small_inheritance_items(
+                    context, "compound_het", candidates, NO_SVS
+                )
                 if isinstance(gene, SmallVariantCompoundHetGene)
             ]
             out["person_filter"] = await kept(sample_filters=[f"{_BLOOD}:0/1|1/0|1/1:::::person"])

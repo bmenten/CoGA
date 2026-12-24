@@ -425,7 +425,8 @@ def test_two_callers_calls_of_one_place_stay_two_svs(monkeypatch, stores: _Store
 
 
 def _resolve(filters: SmallVariantQueryFilters) -> SvSecondHitFilterOut | None:
-    return asyncio.run(partners.resolve_sv_hit_genes(_NO_SESSION, PROBAND, filters))
+    reading = asyncio.run(partners.read_search_second_hits(_NO_SESSION, PROBAND, filters, ranked=False))
+    return partners.resolve_sv_hit_genes(filters, reading)
 
 
 def test_the_filter_keeps_the_genes_with_an_sv_that_counts_and_says_what_it_left_out(
@@ -471,6 +472,46 @@ def test_the_filter_refuses_the_search_when_the_svs_cannot_be_read(monkeypatch, 
     assert refused.value.status_code == 503
     assert "could not be read" in refused.value.detail
     assert "PROBAND" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("search", "ranked", "reads"),
+    [
+        ({"inheritance": "compound_het"}, False, True),
+        ({"inheritance": "recessive"}, False, True),
+        ({"inheritance": "all_compound_het_grouped"}, False, True),
+        ({"require_sv_second_hit": True}, False, True),
+        ({}, True, True),
+        # The page reads the genes of its own variants.
+        ({}, False, False),
+        ({"inheritance": "de_novo_dominant"}, False, False),
+    ],
+)
+def test_a_search_that_pairs_ranks_or_filters_on_svs_reads_them_in_every_gene(
+    monkeypatch, search: dict[str, Any], ranked: bool, reads: bool
+) -> None:
+    asked: list[dict[str, Any]] = []
+
+    async def read(_session: Any, _context: Any, **kwargs: Any) -> dict[str, Any]:
+        asked.append(kwargs)
+        return {}
+
+    monkeypatch.setattr(partners, "read_second_hit_svs", read)
+    filters = SmallVariantQueryFilters(page=1, page_size=10, **search)
+    reading = asyncio.run(partners.read_search_second_hits(_NO_SESSION, PROBAND, filters, ranked=ranked))
+    assert reading == (partners.SecondHitReading({}) if reads else None)
+    assert asked == ([{"use": PATIENT, "carriers": (("PROBAND",),), "genes": None}] if reads else [])
+
+
+def test_svs_that_cannot_be_read_are_said_to_be_missing(monkeypatch, caplog) -> None:
+    async def fails(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("PROBAND 0/1")
+
+    monkeypatch.setattr(partners, "read_second_hit_svs", fails)
+    with caplog.at_level(logging.WARNING):
+        reading = asyncio.run(partners.read_patient_second_hits(_NO_SESSION, PROBAND, genes={"GENEA"}))
+    assert (reading.svs, reading.unavailable) == ({}, True)
+    assert "not read" in caplog.text and "PROBAND" not in caplog.text
 
 
 def test_a_search_whose_client_has_gone_is_no_failure(monkeypatch, caplog) -> None:

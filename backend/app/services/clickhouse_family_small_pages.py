@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..schemas import SmallVariantSummaryOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters
+from .sv_second_hit_partners import SecondHitReading
 from .variant_list_sort import in_list_order
 from .clickhouse_variant_queries import (
     _can_use_small_native_page,
@@ -137,6 +138,7 @@ async def _small_variants_native_page(
     page: int,
     page_size: int,
     small_variant_summary: SmallVariantSummaryOut | None,
+    second_hits: SecondHitReading | None,
 ) -> VariantPage:
     """A page ClickHouse filters and pages itself, with the bounded count of all matches and
     the genes of the counted rows, the three read at once. Not used in track mode (see
@@ -163,6 +165,7 @@ async def _small_variants_native_page(
                 session,
                 context=context,
                 variants=variants,
+                second_hits=second_hits,
             )
         )
     return VariantPage(
@@ -189,6 +192,7 @@ async def _small_variants_candidate_page(
     page_size: int,
     track_mode: bool,
     small_variant_summary: SmallVariantSummaryOut | None,
+    second_hits: SecondHitReading | None,
 ) -> VariantPage:
     """The Python-side path: fetch the candidates ClickHouse can narrow, then apply what it
     cannot — inheritance pairing, carrier screening, a track's sampling. The ranked search
@@ -230,7 +234,7 @@ async def _small_variants_candidate_page(
         return await _small_variants_items_page(
             session,
             context,
-            _items_in_list_order(_small_result_items(context, filters, filtered), filters.sort),
+            _items_in_list_order(_small_result_items(context, filters, filtered, second_hits), filters.sort),
             filters=filters,
             page=page,
             page_size=page_size,
@@ -240,6 +244,7 @@ async def _small_variants_candidate_page(
             candidate_limit=inheritance_candidate_rows,
             unfiltered_total=unfiltered_total,
             small_variant_summary=small_variant_summary,
+            second_hits=second_hits,
         )
     total = len(filtered)
     reported_total = min(total, _SMALL_COUNT_LIMIT)
@@ -256,6 +261,7 @@ async def _small_variants_candidate_page(
             session,
             context=context,
             variants=variants,
+            second_hits=second_hits,
         )
     )
     return VariantPage(
@@ -288,9 +294,10 @@ async def _small_variants_items_page(
     candidate_limit: int | None,
     unfiltered_total: int | None,
     small_variant_summary: SmallVariantSummaryOut | None,
+    second_hits: SecondHitReading | None,
 ) -> VariantPage:
     """What the search lists of its candidates (``_small_result_items``), paged by item: a
-    compound-het pair is one item, served as a group of its two variants, and so is a
+    gene's compound-het pairs are one item, served as a group of their variants, and so is a
     carrier screen's gene, with every variant it keeps there. ``read_filled`` says the
     candidate read reached its limit, so the total is an estimate."""
     total = len(items)
@@ -299,7 +306,7 @@ async def _small_variants_items_page(
     skip = max(page - 1, 0) * page_size if page_size else 0
     page_items = items[skip: skip + page_size] if page_size else items[skip:]
     page_single_variants, page_variant_groups, sv_second_hit_unavailable = await _small_item_outs(
-        session, context=context, filters=filters, items=page_items
+        session, context=context, filters=filters, items=page_items, second_hits=second_hits
     )
     records = _item_records(items)
     return VariantPage(

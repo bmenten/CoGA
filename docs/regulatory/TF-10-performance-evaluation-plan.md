@@ -285,7 +285,7 @@ pull request updates this list only when it adds clinical behaviour that no area
   - De novo and hemizygous calls on a son's X and Y, and the sex-aware PM6/PS2 rule.
   - Compound-heterozygote pairing with read-backed phasing and informative relatives.
   - The SV second hit to a small variant: which SVs count, the reason shown for one that does not,
-    and the phase. Synthetic cases: a trio in trans and in cis, a duo, a singleton, two affected
+    the phase, and the pair in the searches that look for pairs and in the ranking. Synthetic cases: a trio in trans and in cis, a duo, a singleton, two affected
     siblings, a small variant called homozygous and one called heterozygous inside a deletion, a
     common SV, a weakly called SV, a loss seen by depth alone, a duplication of the whole gene, and
     two SVs in one gene. The limits (4 supporting reads, 1 % and 3 other families; the owner's

@@ -36,7 +36,7 @@ from backend.app.services.clickhouse_family_variants import (
 )
 from backend.app.services.clickhouse_family_phenotype import _PRIORITIZE_CANDIDATE_LIMIT
 from backend.app.services.data_scope import is_mitochondrial_chromosome
-from backend.app.services.small_variant_gene_keys import _call_has_alt, _call_is_het, _small_call_map
+from backend.app.services.small_variant_gene_keys import _call_has_alt, _small_call_map
 from backend.app.services.small_variant_inheritance_pairs import _carrier_partners
 from backend.app.services.variant_query_common import _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS
 from backend.app.services.clickhouse_variant_records import (
@@ -48,12 +48,14 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._segregation_flags import flag, members_of, segregation_flags
 from backend.app.services.monarch_phenotype_score import GenePhenotypeScore
+from backend.app.services.sv_second_hit_partners import SecondHitSv
 from backend.app.services.variant_prioritization import (
     MODE_COMPOUND_HET,
     MODE_HOM_RECESSIVE,
     MODE_X_LINKED,
 )
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
+from backend.tests._second_hit_fakes import in_gene, indexed_sv, not_found, sv_call
 from backend.tests._gene_total_fakes import gene_total_from
 from backend.tests._family_variant_patching import patch_family_variant_name
 
@@ -177,8 +179,8 @@ def _trio() -> FamilyMetadataContext:
 def _sql_prefilter(record: SmallVariantRecord, filters, context: FamilyMetadataContext) -> bool:
     """The inheritance and carrier part of the SQL filter (``_small_native_inheritance_clauses``),
     through the record matchers it mirrors: the per-variant modes in full, the pairing modes
-    by what each variant of a pair must show (heterozygous, or carrying the allele, in a sample
-    of every affected person), and carrier screening by a partner carrying the allele in a
+    by what each variant of a pair must show (the allele in a sample of every affected
+    person), and carrier screening by a partner carrying the allele in a
     gene, outside chrM."""
     affected = context.people.affected
     calls = _small_call_map(record)
@@ -195,9 +197,7 @@ def _sql_prefilter(record: SmallVariantRecord, filters, context: FamilyMetadataC
     mode = filters.inheritance
     if mode in (None, "all_compound_het_grouped"):
         return True
-    if mode == "compound_het":
-        return all(any(_call_is_het(calls.get(sample)) for sample in person) for person in affected)
-    if mode == "recessive":
+    if mode in ("compound_het", "recessive"):
         return all(any(_call_has_alt(calls.get(sample)) for sample in person) for person in affected)
     if mode in ("de_novo_dominant", "recessive_homozygous", "x_linked"):
         return getattr(segregation_flags(record, **members_of(context)), mode)
@@ -215,6 +215,9 @@ class _World:
         self.cache: dict[str, dict[str, Any]] = {}
         self.fetch_limits: list[int | None] = []
         self.counts = 0
+        # The family's SVs by gene, None when they cannot be read; and the genes each reading asked for.
+        self.svs: dict[str, list[SecondHitSv]] | None = {}
+        self.sv_reads: list[Any] = []
 
     def matching(self, context, filters, kwargs) -> list[SmallVariantRecord]:
         wanted = kwargs.get("include_variant_ids")
@@ -284,7 +287,14 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         found = len(state.matching(context, filters, kwargs))
         return min(found, count_limit), found >= count_limit
 
+    async def _second_hit_svs(*_a, genes, **_k):
+        state.sv_reads.append(genes)
+        if state.svs is None:
+            raise ConnectionError
+        return dict(state.svs)
+
     install_ranking_storage(monkeypatch, state.cache, panel_version=_panel_version)
+    patch_family_variant_name(monkeypatch, "read_second_hit_svs", _second_hit_svs)
     patch_family_variant_name(monkeypatch, "_affected_present_hpo", _hpo)
     patch_family_variant_name(monkeypatch, "score_genes_for_hpo", _phenotype)
     patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary", _none)
@@ -319,6 +329,13 @@ def _kept(page) -> dict[str, Any]:
             for group in page.variant_groups
             if group.group_type == "compound_het"
             for pair in group.pairs
+        ),
+        "sv_pairs": sorted(
+            (group.gene, sv.sv_type, pair.variant_id, pair.phase, pair.phase_evidence)
+            for group in page.variant_groups
+            if group.group_type == "compound_het"
+            for sv in group.svs
+            for pair in sv.pairs
         ),
         # Each compound-het gene: its variants.
         "compound_het_genes": sorted(
@@ -726,3 +743,162 @@ def test_a_ranked_search_without_pairing_past_its_window_still_counts_every_matc
     assert ranked.candidates_capped is False
     assert world.counts == 1
     assert ranked.total == len(world.records)
+
+
+# The pairs of a small variant and an SV of the family (``small_variant_sv_pairs``).
+
+
+def _paternal(sv_type: str, start: int, end: int, *, not_counted: str | None = None) -> SecondHitSv:
+    calls = (sv_call("PROBAND"), not_found("MOTHER"), sv_call("FATHER"))
+    return SecondHitSv(
+        record=indexed_sv(sv_type, start, end, *calls).record,
+        overlap=in_gene(2),
+        copy_change="loss" if sv_type == "DEL" else None,
+        population_af=None,
+        damages_gene=True,
+        not_counted=not_counted,
+    )
+
+
+# Called homozygous inside a deletion of the father's: on the only copy left.
+F1 = _variant("v-f1", "GENE_F", start=6_000, proband="1/1", mother="0/1")
+# Heterozygous inside another: the two calls contradict each other.
+G1 = _variant("v-g1", "GENE_G", start=7_000, proband="0/1", mother="0/1")
+
+
+@pytest.fixture
+def with_svs(world) -> _World:
+    """The trio with SVs of the father's: one that pairs with a small variant of the mother's in a gene
+    without any other pair (GENE_E), one in a gene with a pair of small variants (GENE_A), one over F1 and
+    one over G1; and in D1's gene one that does not count."""
+    world.records = [*TRIO, F1, G1]
+    world.svs = {
+        "GENE_A": [_paternal("INS", 1_050, 1_050)],
+        "GENE_D": [_paternal("DEL", 4_500, 4_900, not_counted="too common")],
+        "GENE_E": [_paternal("DEL", 5_500, 5_900)],
+        "GENE_F": [_paternal("DEL", 5_950, 6_500)],
+        "GENE_G": [_paternal("DEL", 6_900, 7_500)],
+    }
+    return world
+
+
+SV_PAIRS = [
+    ("GENE_A", "INS", A1.variant_id, "trans", "segregation"),
+    ("GENE_E", "DEL", E1.variant_id, "trans", "segregation"),
+    ("GENE_F", "DEL", F1.variant_id, "trans", "only_copy"),
+]
+_SMALL_PAIRS = [_pair(A1, A2), _pair(B1, B2), _pair(B1, B3)]
+
+
+@pytest.mark.parametrize(
+    ("mode", "singles", "total"),
+    [
+        ("compound_het", [], 4),
+        # F1 is in its gene, and not a second time as a homozygous variant.
+        ("recessive", [C1, X1], 6),
+        ("all_compound_het_grouped", [C1, D1, G1, X1], 8),
+    ],
+)
+def test_the_pairs_with_an_sv_are_listed_ranked_paged_and_exported_alike(
+    with_svs, mode: str, singles: list[SmallVariantRecord], total: int
+) -> None:
+    listed = _open(prioritize=False, inheritance=mode)
+    kept = _kept(listed)
+    assert kept["sv_pairs"] == SV_PAIRS
+    assert kept["pairs"] == _SMALL_PAIRS
+    assert kept["variants"] == [record.variant_id for record in singles]
+    assert (listed.total, listed.gene_total) == (total, total)
+    variants = [A1, A2, B1, B2, B3, E1, F1, *singles]
+    assert listed.variant_total == len(variants)
+
+    assert _kept(_open(prioritize=True, inheritance=mode)) == kept
+    again = _open(prioritize=True, inheritance=mode)
+    assert again.ranking_cached is True and _kept(again) == kept
+
+    # One result a page: each result once, over as many pages as the total says.
+    for prioritize in (False, True):
+        pages = [
+            _open(prioritize=prioritize, inheritance=mode, page=page, page_size=1) for page in range(1, total + 2)
+        ]
+        assert [len(page.variants) + len(page.variant_groups) for page in pages] == [1] * total + [0]
+        assert sorted(pair for page in pages for pair in _kept(page)["sv_pairs"]) == SV_PAIRS
+        assert sorted(pair for page in pages for pair in _kept(page)["pairs"]) == _SMALL_PAIRS
+
+        export = asyncio.run(
+            export_family_small_variants(None, context=_trio(), prioritize=prioritize, inheritance=mode)  # type: ignore[arg-type]
+        )
+        assert sorted(str(row.id) for row in export.rows) == sorted(record.variant_id for record in variants)
+        assert (export.truncated, export.svs_not_read) == (False, False)
+
+
+def test_a_search_reads_the_familys_svs_once(with_svs) -> None:
+    for search in (
+        {"prioritize": False, "inheritance": "recessive"},
+        {"prioritize": True},
+        {"prioritize": True, "inheritance": "compound_het"},  # computed
+        {"prioritize": True, "inheritance": "compound_het"},  # from the cache
+    ):
+        with_svs.sv_reads.clear()
+        _open(**search)
+        assert with_svs.sv_reads == [None], search
+
+
+def test_a_variant_paired_with_an_sv_ranks_as_a_compound_het_one(with_svs) -> None:
+    ranked = _open(prioritize=True)
+    priority = {str(v.id): v.priority for v in ranked.variants}
+    assert priority[E1.variant_id].segregation_modes == [MODE_COMPOUND_HET]
+    assert priority[E1.variant_id].segregation_weight == priority[A1.variant_id].segregation_weight
+    # An SV that does not count, or that the small variant's own call contradicts, changes nothing.
+    with_svs.svs = {}
+    unpaired = {str(v.id): v.priority for v in _open(prioritize=True).variants}
+    assert unpaired[E1.variant_id].segregation_weight < priority[E1.variant_id].segregation_weight
+    for record in (D1, G1):
+        assert unpaired[record.variant_id].segregation_weight == priority[record.variant_id].segregation_weight
+
+
+def test_a_ranking_is_made_again_when_another_sv_counts(with_svs) -> None:
+    # A review of an SV, another family with it or a new callset moves no version of the small variants.
+    _open(prioritize=True)
+    assert _open(prioritize=True).ranking_cached is True
+    with_svs.svs["GENE_E"] = [_paternal("DEL", 5_500, 5_900, not_counted="too common")]
+    changed = _open(prioritize=True)
+    assert changed.ranking_cached is False
+    [e1] = [v for v in changed.variants if str(v.id) == E1.variant_id]
+    assert MODE_COMPOUND_HET not in e1.priority.segregation_modes
+    # An SV that counts nowhere leaves the ranking in use.
+    with_svs.svs["GENE_X"] = [_paternal("DEL", 8_000, 9_000, not_counted="too common")]
+    assert _open(prioritize=True).ranking_cached is True
+
+
+@pytest.mark.parametrize("prioritize", [False, True])
+def test_svs_that_cannot_be_read_leave_a_page_that_says_so(with_svs, prioritize: bool) -> None:
+    found, with_svs.svs = with_svs.svs, None
+    page = _open(prioritize=prioritize, inheritance="compound_het")
+    assert page.sv_second_hit_unavailable is True
+    assert (_kept(page)["pairs"], _kept(page)["sv_pairs"]) == (_SMALL_PAIRS, [])
+    # So does one without a result.
+    with_svs.records = [E1]
+    assert _open(prioritize=prioritize, inheritance="compound_het").sv_second_hit_unavailable is True
+    with_svs.records = [*TRIO, F1, G1]
+    with_svs.svs = found
+    # What was ranked without them is never served once they are read.
+    read = _open(prioritize=prioritize, inheritance="compound_het")
+    assert (read.sv_second_hit_unavailable, _kept(read)["sv_pairs"]) == (False, SV_PAIRS)
+
+
+@pytest.mark.parametrize(
+    ("mode", "reason"),
+    [
+        ("compound_heterozygous", "svs-not-read"),
+        ("recessive", "svs-not-read"),
+        # The grouped view and the search without a mode keep each variant, paired or not.
+        ("all_compound_het_grouped", None),
+        (None, None),
+    ],
+)
+def test_an_export_that_lacks_the_pairs_with_an_sv_is_named_incomplete(with_svs, mode, reason) -> None:
+    with_svs.svs = None
+    export = asyncio.run(
+        export_family_small_variants(None, context=_trio(), prioritize=True, inheritance=mode)  # type: ignore[arg-type]
+    )
+    assert (export.truncated_reason, export.svs_not_read) == (reason, True)
