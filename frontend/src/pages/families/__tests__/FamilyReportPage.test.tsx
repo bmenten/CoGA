@@ -217,7 +217,7 @@ describe('FamilyReportPage', () => {
     expect(screen.getByText(/This class names no condition: name it in the variant’s classification/)).toBeInTheDocument();
 
     // Gene description and HPO overlap.
-    expect(screen.getByText(/tumour suppressor/)).toBeInTheDocument();
+    expect(await screen.findByText(/tumour suppressor/)).toBeInTheDocument();
     expect(screen.getByText(/phenotype overlaps/)).toBeInTheDocument();
     expect(screen.getByText(/Breast carcinoma \(HP:0003002\)/)).toBeInTheDocument();
 
