@@ -7,6 +7,9 @@ region it scores 3 for triplosensitivity, or to a recurrent one. An SV that chan
 matched to none. Each match states the fraction of the region the SV covers, so a deletion of
 the whole 22q11.2 region reads apart from one of a small part of it. An assembly without a
 knowledgebase gives no answer (None), never an empty list, which would read as no known region.
+
+The regions ClinGen scores 40, and the suggestions the CNV classification makes from all of them, are
+``cnv_dosage``'s: the SV's card, the search and the second hit read the matches above.
 """
 
 from __future__ import annotations
@@ -30,6 +33,11 @@ ESTABLISHED_DOSAGE_SCORE = 3
 # The share of a region a loss or gain covers, at least, for the SV search to keep it as that
 # known CNV however common it is (``keep_known_cnvs``): half, the owner's choice of 2026-12-22.
 KNOWN_CNV_SHARE = (1, 2)
+# The share of a region a CNV covers, at least, for its classification to be suggested the complete
+# overlap of it (criterion 2A) rather than a partial one (2B): a call often falls a little short of
+# the region, whose breakpoints lie in repeats. Provisional: no source states a percentage, and the
+# clinical validation sets it (docs/open-issues.md, CLIN-99).
+COMPLETE_REGION_SHARE = (9, 10)
 
 
 @dataclass(frozen=True)
@@ -45,12 +53,30 @@ class KnownCnvRegion:
     recurrent: bool
     hi_score: int | None
     ts_score: int | None
+    # The knowledgebase merged records of the region whose scores disagree: it then holds no score.
+    hi_disputed: bool = False
+    ts_disputed: bool = False
+
+    def score(self, change: CopyChange) -> int | None:
+        """ClinGen's score of the region for ``change``."""
+        return self.hi_score if change == COPY_LOSS else self.ts_score
+
+    def disputed(self, change: CopyChange) -> bool:
+        return self.hi_disputed if change == COPY_LOSS else self.ts_disputed
 
     def matches(self, change: CopyChange) -> bool:
         """Whether a ``change`` over this region is the known syndrome's: a recurrent region
         either way, a curated one by its score for that change."""
-        score = self.hi_score if change == COPY_LOSS else self.ts_score
-        return self.recurrent or score == ESTABLISHED_DOSAGE_SCORE
+        return self.recurrent or self.score(change) == ESTABLISHED_DOSAGE_SCORE
+
+    @property
+    def length(self) -> int:
+        return self.end - self.start + 1
+
+    def overlap(self, chrom: str, start: int, end: int) -> int:
+        """How many bases of the region ``start`` to ``end`` of ``chrom`` (without a ``chr`` prefix)
+        covers."""
+        return max(min(end, self.end) - max(start, self.start) + 1, 0) if self.chr == chrom else 0
 
 
 async def fetch_known_cnv_regions(
@@ -63,7 +89,8 @@ async def fetch_known_cnv_regions(
     result = await session.execute(
         text(
             """
-            SELECT id::text AS id, chr, start, "end", label, cytoband, recurrent, hi_score, ts_score
+            SELECT id::text AS id, chr, start, "end", label, cytoband, recurrent, hi_score, ts_score,
+                   hi_disputed, ts_disputed
             FROM clinical_cnvs
             WHERE assembly_id = CAST(:assembly_id AS uuid)
             """
@@ -81,6 +108,8 @@ async def fetch_known_cnv_regions(
             recurrent=bool(row["recurrent"]),
             hi_score=row["hi_score"],
             ts_score=row["ts_score"],
+            hi_disputed=bool(row["hi_disputed"]),
+            ts_disputed=bool(row["ts_disputed"]),
         )
         for row in result.mappings().all()
     ]
@@ -139,8 +168,8 @@ def known_cnv_region_overlaps(
     chrom = normalize_chromosome(chrom)
     overlaps = []
     for region in regions:
-        overlap = min(end, region.end) - max(start, region.start) + 1
-        if region.chr != chrom or overlap <= 0 or not region.matches(change):
+        overlap = region.overlap(chrom, start, end)
+        if not overlap or not region.matches(change):
             continue
         overlaps.append(
             KnownCnvRegionOut(
@@ -153,7 +182,7 @@ def known_cnv_region_overlaps(
                 recurrent=region.recurrent,
                 hi_score=region.hi_score,
                 ts_score=region.ts_score,
-                covered=min(overlap / (region.end - region.start + 1), 1.0),
+                covered=overlap / region.length,
             )
         )
     return sorted(overlaps, key=lambda region: (-region.covered, region.start, region.end, region.id))

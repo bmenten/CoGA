@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import JsonValue
 
 from ..services.sample_tissue import Tissue
+from .cnv_dosage import CnvDosageOut
 from .common import CopyChange
 from .couple_screen import CoupleScreenOut
 from .families import (
@@ -124,8 +125,9 @@ class SnapshotDrift(SnapshotModel):
 
 class SnapshotStructuralEvidence(SnapshotModel):
     """The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes
-    its annotation names, and how many protein-coding genes it hits an exon of by the assembly's
-    transcripts (null where they could not be read)."""
+    its annotation names, how many protein-coding genes it hits an exon of by the assembly's
+    transcripts with the row of section 3 that is (null where they could not be read), and what
+    ClinGen's dosage curation says of it (null for an SV that changes no copy)."""
 
     source: Optional[str]
     sv_type: str
@@ -137,7 +139,8 @@ class SnapshotStructuralEvidence(SnapshotModel):
     remote_start: Optional[int]
     gene_symbols: List[str]
     gene_count: Optional[int]
-    pli: Optional[Number]
+    gene_count_tier: Optional[Literal["3A", "3B", "3C"]]
+    dosage: Optional[CnvDosageOut]
     inheritance: Optional[str]
     parents: List[SvParentOut]
     annotation_hash: str
@@ -364,6 +367,8 @@ class SnapshotSvGeneOverlap(SnapshotModel):
     exons: List[int]
     introns: List[int]
     whole_transcript: bool
+    # How many ends of the SV lie inside the transcript, where they break it.
+    ends_inside: int
 
 
 class SnapshotSvGeneLocation(SnapshotModel):

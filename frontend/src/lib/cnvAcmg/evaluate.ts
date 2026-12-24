@@ -1,11 +1,15 @@
 // Auto-suggest ClinGen CNV evidence from what CoGA holds of the structural variant: the
-// protein-coding genes it hits an exon of, by the assembly's transcripts, the gene constraint its
-// caller names and the inheritance the parents' calls give it. A suggestion marks a criterion and
-// says why; it scores nothing. The analyst ticks what holds and completes the rest in the modal.
+// protein-coding genes it hits an exon of, by the assembly's transcripts, what ClinGen's dosage
+// curation says of it (dosage.ts) and the inheritance the parents' calls give it. A suggestion marks a
+// criterion and says why; it scores nothing. The analyst ticks what holds and completes the rest in
+// the modal.
 
+import type { CnvDosageOut } from '../apiSchema.generated';
 import { plural } from '../countOf';
 import { svKind } from '../svKind';
-import { cnvCriterionMap } from './criteria';
+import { cnvCriteriaForKind } from './criteria';
+import { CNV_GENE_COUNT_TIERS } from './criteria.generated';
+import { suggestDosage, type Suggest } from './dosage';
 import type { CnvKind, CnvSuggestion } from './types';
 
 /** A protein-coding gene the SV overlaps on the assembly's transcripts; no `exons` where it lies in
@@ -17,7 +21,8 @@ export interface CnvOverlappedGene {
 
 export interface CnvVariantInput {
   type?: string | null;
-  genePli?: number | null;
+  /** What ClinGen's dosage curation says of the SV (`cnv_dosage`); null for one that changes no copy. */
+  dosage: CnvDosageOut | null;
   /** The SV's inheritance, read from the parents' calls (``annotation_extra.inheritance``). */
   inheritance?: string | null;
   /**
@@ -31,10 +36,9 @@ export interface CnvVariantInput {
   genes: readonly CnvOverlappedGene[];
 }
 
-// Section-3 gene-count tiers (ClinGen): losses 0–24 / 25–34 / 35+; gains use the
-// higher 0–34 / 35–49 / 50+ thresholds. The tier's points are the catalogue's.
+/** The row of section 3 for so many genes, by the server's limits; its points are the catalogue's. */
 export const cnvGeneCountTier = (kind: CnvKind, count: number): '3A' | '3B' | '3C' => {
-  const [lower, upper] = kind === 'gain' ? [35, 50] : [25, 35];
+  const [lower, upper] = CNV_GENE_COUNT_TIERS[kind];
   if (count >= upper) return '3C';
   return count >= lower ? '3B' : '3A';
 };
@@ -49,21 +53,24 @@ const GAIN_TYPES = new Set(['DUP', 'GAIN', 'CNV_GAIN', 'INS']);
 export const cnvKindForType = (type?: string | null): CnvKind =>
   GAIN_TYPES.has(svKind(type)) ? 'gain' : 'loss';
 
-// Section-3 gene counting differs by event class: a deletion changes the copy
-// number of every gene it spans (count all wholly/partially included genes),
-// whereas inversions, translocations/breakends and insertions only alter genes
-// their breakpoints disrupt (count only disrupted genes).
-const DISRUPTION_ONLY_TYPES = new Set(['INV', 'BND', 'TRA', 'INS']);
+// Section-3 gene counting differs by event class: an event that changes a copy number changes it
+// for every gene it spans (count all wholly or partially included genes), while one that does not —
+// an inversion, a translocation or breakend, an insertion, a complex event — alters only the genes
+// its breakpoints disrupt (count those). The types that change a copy number are the server's
+// (`sv_copy_change`: LOSS_KINDS, GAIN_KINDS and a CNV, whose copy numbers say its direction), so the
+// tier the dialog suggests is the tier the evidence snapshot freezes; any other type counts as one
+// that changes none (`test_acmg_frontend_parity.py`).
+const COPY_CHANGING_TYPES = new Set(['DEL', 'LOSS', 'CNV_LOSS', 'DUP', 'GAIN', 'CNV_GAIN', 'CNV']);
 
 export type CnvGeneCountMode = 'all' | 'disrupted';
 
 export const cnvGeneCountMode = (type?: string | null): CnvGeneCountMode =>
-  DISRUPTION_ONLY_TYPES.has(svKind(type)) ? 'disrupted' : 'all';
+  COPY_CHANGING_TYPES.has(svKind(type)) ? 'all' : 'disrupted';
 
 export const cnvGeneCountHint = (type?: string | null): string =>
   cnvGeneCountMode(type) === 'all'
     ? "Count every protein-coding gene wholly or partially within the event. CoGA's number is the genes it hits an exon of, by the assembly's transcripts, not the genes its caller lists."
-    : 'Count only genes disrupted by a breakpoint — fully contained genes keep their copy number for inversions, translocations and insertions.';
+    : 'Count only genes disrupted by a breakpoint — a gene wholly inside keeps its copy number in an event that changes none (an inversion, a translocation, an insertion).';
 
 // The genes a note names; the count beside it says how many there are.
 const NAMED_GENES = 3;
@@ -73,16 +80,15 @@ const geneNames = (genes: readonly CnvOverlappedGene[]): string => {
   return genes.length > NAMED_GENES ? `${named} and ${plural(genes.length - NAMED_GENES, 'more gene')}` : named;
 };
 
-type Suggest = (code: string, evidence: string, asks?: string) => void;
-
 /**
  * The gene content (1A, 1B) and the gene count (section 3) of an SV, from the protein-coding
  * genes it overlaps on the assembly's transcripts. The count is the one the server serves
  * (`gene_count`): the genes it hits an exon of. 1B always asks more, as CoGA reads no other
  * functionally important element. An SV that lies in introns alone is within a gene but over no
  * coding element: 1A is marked with that question, and 1B's points are not suggested.
- * An inversion, translocation or insertion changes the copy number of no gene it spans, so only
- * the genes its breakpoints disrupt count and its tier is 3A whatever its span.
+ * An event that changes no copy number (an inversion, a translocation, an insertion, a complex
+ * event) changes the copy number of no gene it spans, so only the genes its breakpoints disrupt
+ * count and its tier is 3A whatever its span.
  */
 const suggestGenes = (
   { type, genes }: CnvVariantInput,
@@ -110,16 +116,16 @@ const suggestGenes = (
   if (cnvGeneCountMode(type) === 'disrupted') {
     // A handful of genes at most, whatever the span. The note says why 3A stands beside a larger
     // one: a statement of the rule, not an instruction.
-    suggest('3A', `${counted} Only the genes a breakpoint disrupts count for an inversion, translocation or insertion.`);
+    suggest('3A', `${counted} Only the genes a breakpoint disrupts count for an event that changes no copy number.`);
   } else {
     suggest(cnvGeneCountTier(kind, geneCount), counted);
   }
 };
 
 /**
- * The criteria to suggest for the SV scored as `kind`, by default the kind of its type, each
- * at the catalogue's points for it. The dialog asks for each kind on its own: the two kinds
- * tier section 3 differently and only a loss takes 2H from the pLI.
+ * The criteria to suggest for the SV scored as `kind`, by default the kind of its type, in the
+ * catalogue's order and each at its points. The dialog asks for each kind on its own: the two kinds
+ * tier section 3 differently, and section 2 is suggested for the SV's own change alone.
  *
  * Where the criterion asks more than CoGA reads, the suggestion says what (`asks`): 2H asks for
  * two predictors and the pLI is one, and a de novo SV (5A) scores by how specific the phenotype is
@@ -130,26 +136,13 @@ export const evaluateCnv = (
   input: CnvVariantInput,
   kind: CnvKind = cnvKindForType(input.type),
 ): CnvSuggestion[] => {
-  const map = cnvCriterionMap(kind);
-  const out: CnvSuggestion[] = [];
+  const marked = new Map<string, Pick<CnvSuggestion, 'evidence' | 'asks'>>();
   const suggest: Suggest = (code, evidence, asks) => {
-    out.push({ code, points: map[code].defaultPoints, evidence, asks: asks ?? null });
+    marked.set(code, { evidence, asks: asks ?? null });
   };
 
   if (input.geneCount !== null) suggestGenes(input, input.geneCount, kind, suggest);
-
-  // The pLI is the caller's, and its gene can be one beside the SV: an SV CoGA placed over no
-  // gene has no gene to call haploinsufficient. Where the genes could not be read, the pLI is all
-  // there is, and 2H is marked on it.
-  const overNoGene = input.geneCount !== null && input.genes.length === 0;
-  const pli = input.genePli;
-  if (kind === 'loss' && !overNoGene && typeof pli === 'number' && pli >= 0.9) {
-    suggest(
-      '2H',
-      `Constrained gene (pLI ${pli.toFixed(3)}).`,
-      'The pLI is one haploinsufficiency predictor: 2H asks for two or more.',
-    );
-  }
+  if (input.dosage?.change === kind) suggestDosage(input.dosage, suggest);
 
   const inheritance = (input.inheritance || '').toLowerCase();
   if (inheritance.includes('de') && inheritance.includes('novo')) {
@@ -160,5 +153,8 @@ export const evaluateCnv = (
     );
   }
 
-  return out;
+  return cnvCriteriaForKind(kind).flatMap(({ code, defaultPoints }) => {
+    const suggestion = marked.get(code);
+    return suggestion ? [{ code, points: defaultPoints, ...suggestion }] : [];
+  });
 };

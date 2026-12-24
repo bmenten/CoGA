@@ -53,11 +53,12 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
+| CLIN-99 | P2 | Confirm on the laboratory's known recurrent CNVs the share of a ClinGen region from which CoGA suggests 2A: 90 %, provisional | lab director, QA | validation |
 | CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
 | CLIN-95 | P2 | Bring the list of an embryo's gains and losses in line with the analyst's review of mosaicism: set the bounds of the segment calls, or the review's limit, from the TF-10 study | lab director, QA | validation |
 | CLIN-94 | P2 | Settle what the validated populations of the two NIPTs leave open, and what ccnv writes when it suspects a malignancy of the mother | lab director, owner | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
-| CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm the gene count CoGA suggests and that one of 4F–4H applies | QA, owner | |
+| CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm the gene count and the section 2 rows CoGA suggests, and that one of 4F–4H applies | QA, owner | |
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
@@ -82,8 +83,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
   CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-97, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70; with the DPO, CLIN-98.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-97, CLIN-99, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70; with the DPO, CLIN-98.
 
 ## P1
 
@@ -206,6 +207,16 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - **Changed length.** Check on known families that an expansion passed on at another length is read as changed from the parent who has it (FMR1, DMPK, FXN, RFC1).
 - **Regions.** A parent whose file reads a locus over another region than the child's is not compared there. Check that the files of one family use one TRGT catalogue.
 - Done when: QA and the lab director record the tolerance, one or one per kind of locus, and TF-10 §8 names it.
+
+### CLIN-99 · The share of a ClinGen region that counts as whole
+
+The CNV classification suggests 2A, the points of Pathogenic, from 90 % of a region ClinGen scores 3 for the event's change, and 2B below it (`COMPLETE_REGION_SHARE` in `sv_known_cnv_regions.py`). The share is always shown and the row is never ticked. CoGA knows of no published percentage for it: the 90 % is provisional.
+
+- **Known recurrent CNVs.** Count, per caller, how many of the laboratory's known recurrent CNVs are suggested 2A, and the share each covers. A caller with coarse bins can place the ends of a small region's CNV below 90 %.
+- **What the missing part holds.** For the CNVs between 90 % and 100 %, check whether the critical region or the causative gene was inside.
+- **Partial CNVs.** Check that a CNV known to spare the critical region does not reach 90 %.
+- The SV search keeps a known CNV from half of a region (`KNOWN_CNV_SHARE`, REQ-DIAG-014): that limit only keeps a row in the list and is not part of this check.
+- Done when: QA and the lab director record the share, per caller if they differ, and TF-10 §8 names it.
 
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 
@@ -379,8 +390,18 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - **The catalogue against the paper.** CoGA scores a CNV on the loss and gain tables of Riggs et al. 2020, with the 2021 correction of the loss table's 5H (default 0.15): 40 rows a kind, each with its code, points and range (`cnv_acmg_points.py`; `test_cnv_acmg_points.py` holds a second copy). The tables give no maximum for a whole section. QA checks every row against the published tables.
 - **A row that names several values.** The tables name several values for 4A to 4C (per proband, confirmed or assumed), for 2E of a loss and for 2I of a gain (by PVS1 strength), and 5A, 5D and 5E refer to another row. CoGA holds such a row at a default of 0 within its range; its label names the values or the row to score it as, and the evaluator types the points. A row the tables score per proband, per family or per study (4A to 4E, 4I to 4N) holds the sum over the cases, so its range runs to that evidence's maximum: 4E to 0.30, where one proband counts at most 0.15. QA confirms both readings.
 - **The shared maximum.** The tables print one maximum for 4A–4C together (0.90) and one for 4F–4H together (0.45). CoGA refuses a save whose accepted 4A–4C pass theirs; the 0.45 is the points of 4H, and holds because one of 4F–4H applies. ClinGen's teaching material lets an evaluator pass a category maximum with a justification, where no other kind of evidence can be had. The owner and QA decide whether CoGA allows that, and how the justification is recorded.
-- **The unticked suggestions.** CoGA ticks no row that carries points: a new classification opens at 0.00, and every suggestion that is not ticked is named in one list on top of the dialog. A pLI of 0.9 or more is one haploinsufficiency predictor and 2H asks for two or more; a de novo SV's 5A carries 0 points, as its points depend on the phenotype and on confirmed parentage; an inherited SV gets no suggestion in section 5; and 1B's −0.60 asks more than CoGA reads, as it does not read regulatory regions or non-coding genes. An event in introns alone, over no exon, has 1A marked, not ticked, and its row says that 1B applies when the event does not affect the gene: QA confirms that reading, against 1B suggested at once. The owner confirms the rest.
+- **The unticked suggestions.** CoGA ticks no row that carries points: a new classification opens at 0.00, and every suggestion that is not ticked is named in one list on top of the dialog. A pLI of 0.9 or more is one haploinsufficiency predictor and 2H asks for two or more; CoGA suggests 2H for a loss alone, from the pLI of every gene it hits an exon of, and only where no gene or region of score 3 is hit; a de novo SV's 5A carries 0 points, as its points depend on the phenotype and on confirmed parentage; an inherited SV gets no suggestion in section 5; and 1B's −0.60 asks more than CoGA reads, as it does not read regulatory regions or non-coding genes. An event in introns alone, over no exon, has 1A marked, not ticked, and its row says that 1B applies when the event does not affect the gene: QA confirms that reading, against 1B suggested at once. The owner confirms the rest.
 - **The gene count.** The gene content (1A, 1B) and the gene count (section 3) read the protein-coding genes the event overlaps on the assembly's transcripts, one transcript per gene (MANE Select first), and the count is the genes it hits an exon of; the caller's gene list is never read for them. QA checks the count against the reference's protein-coding genes on a few events, readthrough genes among them, and the lab validates it around the tier thresholds (a loss at 25 and 35 genes, a gain at 35 and 50). The published row counts genes wholly or partially included, so a gene the event lies in an intron of alone is the evaluator's to add. Where the genes could not be read (no transcripts for the assembly or the chromosome, a breakend whose mate the call does not name) CoGA suggests neither section and says so. QA confirms both readings.
+- **Section 2 from ClinGen's dosage curation.** QA confirms, against the published tables, how CoGA reads them:
+  - only ClinGen's score 3 is *established*; a recurrent region without that score suggests nothing;
+  - **score 40** (dosage sensitivity unlikely) stands for the tables' *established benign CNV region*, for 2F of a loss and 2D and 2E of a gain. That is CoGA's reading, not a rule taken from the tables;
+  - an event wholly inside such a region is suggested the benign row, never on chrX or chrY, for a loss that may leave a carrier no copy, or beside a gene or region of score 3 or one CoGA could not read;
+  - a loss with both ends inside a gene is suggested 2E only in a gene of score 3; in any other gene the row is the evaluator's;
+  - a loss of the last exon alone is suggested 2D-3, whose row asks for no other pathogenic variants in that exon: CoGA does not look and asks the evaluator (2D-2, 2D-1);
+  - a loss cut from its 3' side over more than the last exon is suggested 2D-4 at its +0.90, whose row rests on nonsense-mediated decay being expected: CoGA does not work that out and says so under the row;
+  - several section 2 rows can be suggested at once, for different regions and genes, and the points of the ones the evaluator accepts add up;
+  - a gain with one end in a gene of score 3 is suggested 2J, never 2K, which rests on the phenotype.
+- **The wording of the rows.** The labels of `cnv_acmg_points.py` and the questions under a suggested row (`lib/cnvAcmg/dosage.ts`) are CoGA's own short wording, not quotations. QA compares them with the published rows.
 - **One of 4F–4H.** CoGA reads the segregation rows 4F–4H as the tiers of one segregation count, of which one applies, as it reads 1A and 1B and the gene-count tiers 3A–3C: it refuses a save that accepts two of them, 4F with 4G included, which together score the 0.45 the tables print for the segregations. QA confirms this reading of the tables.
 
 ### CLIN-72 · INFO flags

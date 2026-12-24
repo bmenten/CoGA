@@ -3,9 +3,9 @@ compared with the SV as it is now (clinical traceability; TF-09a REQ-TRACE-014).
 
 A CNV (ClinGen) classification is suggested from the SV record and the assembly's transcripts:
 its type, the genes its annotation names, how many protein-coding genes it hits an exon of
-(``exon_hit_gene_count``), the gene constraint (pLI) and its inheritance, read from the
-parents' calls (``structural_variant_inheritance``). The
-snapshot freezes those, the event they describe and a hash of the SV's whole annotation
+(``exon_hit_gene_count``), what ClinGen's dosage curation says of it (``cnv_dosage``) and its
+inheritance, read from the parents' calls (``structural_variant_inheritance``). The snapshot
+freezes those, the event they describe and a hash of the SV's whole annotation
 record; the drift check reports a classification whose evidence moved
 (test_structural_variant_evidence_drift.py), and the sign-out gate counts it
 (test_report_signout.py).
@@ -20,24 +20,29 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas.signed_record import SnapshotStructuralEvidence
+from backend.app.schemas.signed_record_base import SnapshotClinicalCnvRelease
 from backend.app.services import structural_variant_evidence as sve
 from backend.app.services.structural_variant_sql_filters import _structural_variant_where_clauses
 from backend.app.services.variant_record_builders import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.hash_chain import canonical_hash
-from backend.app.services.sv_gene_location import exon_hit_gene_count
-from backend.tests._sv_fakes import proband_family
+from backend.app.services.sv_gene_location import SvGeneLocation, exon_hit_gene_count
+from backend.tests._sv_fakes import gene_overlap, gene_reference, proband_family
 from backend.tests._sv_evidence_fakes import (
     DE_NOVO_CALLS,
     FAMILY_CONTEXT,
+    KNOWLEDGEBASE,
     LOCATION,
     PEDIGREE,
+    REFERENCES,
     TRIO_LINKS,
     VERSIONS,
     WHEN,
     as_stored,
     frozen_snapshot,
+    known_region,
     needlr_row,
     place_every_sv_in_its_genes,
     sv_call,
@@ -69,12 +74,38 @@ def test_the_snapshot_freezes_the_inputs_the_cnv_classification_reads() -> None:
         "remote_start": None,
         "gene_symbols": ["TCF4", "TXNL1"],
         "gene_count": 1,
-        "pli": 0.99,
+        "gene_count_tier": "3A",
+        "dosage": {
+            "change": "loss",
+            "regions": [
+                {
+                    "label": "REGION_A",
+                    "chr": "18",
+                    "start": 55_000_001,
+                    "end": 55_400_000,
+                    "score": 3,
+                    "disputed": False,
+                    "covered": 1.0,
+                    "complete": True,
+                }
+            ],
+            "genes": [
+                {"gene": "TCF4", "established": ["loss"], "part": "inside", "exons": [2, 3], "exon_count": 4}
+            ],
+            "genes_not_read": 0,
+            # The pLI is read only for a loss that hits no gene or region ClinGen scores 3.
+            "constrained_genes": [],
+            "benign": None,
+            # The two reference releases what stands above was read from.
+            "knowledgebase": KNOWLEDGEBASE.model_dump(),
+            "dosage_releases": [{"release": "2026-11-01", "checksum": "sha"}],
+        },
         "inheritance": "de_novo",
         "parents": [],
         "annotation_hash": canonical_hash(sv_record().annotations),
     }
-    assert snapshot["evidence_hash"] == canonical_hash(snapshot["evidence"])
+    # The signed record holds the evidence as it was frozen.
+    SnapshotStructuralEvidence.model_validate(as_stored(snapshot)["evidence"])
     assert snapshot["versions"] == VERSIONS
     assert snapshot["captured_at"] == "2026-09-30T09:00:00+00:00"
     # Nothing the snapshot holds needs more than JSON (it lives in a JSONB column).
@@ -82,8 +113,10 @@ def test_the_snapshot_freezes_the_inputs_the_cnv_classification_reads() -> None:
 
 
 def test_the_frozen_values_are_the_ones_the_sv_page_gives_the_classification_dialog() -> None:
-    # CnvAcmgClassificationModal reads type, gene_symbols, gene_count, gene_location, gene_pli
-    # and annotation_extra.inheritance from the SV page's VariantOut.
+    # CnvAcmgClassificationModal reads type, gene_count, gene_location, cnv_dosage and
+    # annotation_extra.inheritance from the SV page's VariantOut. The page gives an SV its dosage with
+    # the function the evidence is read with (``cnv_dosage``), which the drift integration test
+    # compares on real stores.
     record = sv_record()
     served = _structural_variant_out(record, [], pedigree=PEDIGREE)
     # The page counts the genes the SV hits an exon of on the same transcripts and with the same
@@ -94,31 +127,50 @@ def test_the_frozen_values_are_the_ones_the_sv_page_gives_the_classification_dia
     assert evidence["sv_type"] == served.type
     assert evidence["gene_symbols"] == served.gene_symbols
     assert evidence["gene_count"] == served.gene_count == 1
-    assert evidence["pli"] == served.gene_pli == served.annotation_extra["pli"]
     assert evidence["inheritance"] == served.annotation_extra["inheritance"]
     assert (evidence["chrom"], evidence["start"], evidence["end"]) == (served.chr, served.start, served.end)
 
 
-def test_an_sv_without_constraint_or_inheritance_freezes_them_as_absent() -> None:
+def test_an_sv_without_genes_or_inheritance_freezes_them_as_absent() -> None:
     record = sv_record(annotations=[{"info": {}}], gene_symbols=[], source="sniffles")
-    evidence = sv_evidence(record, 0)
-    assert (evidence["pli"], evidence["inheritance"]) == (None, None)
-    assert (evidence["gene_symbols"], evidence["gene_count"]) == ([], 0)
+    evidence = sv_evidence(record, 0, location=SvGeneLocation("intergenic"))
+    assert evidence["inheritance"] is None
+    assert (evidence["gene_symbols"], evidence["gene_count"], evidence["dosage"]["genes"]) == ([], 0, [])
+
+
+@pytest.mark.parametrize(
+    ("sv_type", "count", "tier"),
+    [
+        ("DEL", 24, "3A"),
+        ("DEL", 25, "3B"),
+        ("DEL", 35, "3C"),
+        # A gain counts by its own limits.
+        ("DUP", 34, "3A"),
+        ("DUP", 35, "3B"),
+        ("DUP", 50, "3C"),
+        # An inversion changes the copy number of no gene it spans, nor does a complex event: the
+        # dialog counts their genes the same way (`cnvGeneCountMode`).
+        ("INV", 60, "3A"),
+        ("CPX", 60, "3A"),
+        ("DEL", None, None),
+    ],
+)
+def test_the_tier_of_the_gene_count_is_frozen_for_the_svs_own_copy_change(
+    sv_type: str, count: int | None, tier: str | None
+) -> None:
+    assert sv_evidence(sv_record(sv_type=sv_type), count)["gene_count_tier"] == tier
+
+
+def test_an_sv_that_changes_no_copy_freezes_no_dosage() -> None:
+    assert sv_evidence(sv_record(sv_type="INV"))["dosage"] is None
 
 
 def test_an_assembly_without_transcripts_freezes_no_gene_count() -> None:
     # The genes could not be read: the number is absent, and the caller's gene list never
     # stands in for it. The dialog then suggests neither gene content nor gene count.
-    evidence = sv_evidence(gene_count=exon_hit_gene_count(None))
-    assert evidence["gene_count"] is None
+    evidence = sv_evidence(gene_count=exon_hit_gene_count(None), location=None)
+    assert (evidence["gene_count"], evidence["gene_count_tier"], evidence["dosage"]["genes"]) == (None, None, None)
     assert evidence["gene_symbols"] == ["TCF4", "TXNL1"]
-
-
-def test_a_non_finite_pli_is_frozen_as_absent() -> None:
-    # JSONB cannot hold NaN or infinity; an INFO value "nan" is no constraint score.
-    evidence = sv_evidence(sv_record(info={"pLI": "nan"}))
-    assert evidence["pli"] is None
-    json.dumps(evidence, allow_nan=False)
 
 
 def test_the_versions_are_those_of_the_sv_callset_and_the_reference_it_uses() -> None:
@@ -333,7 +385,7 @@ def test_an_sv_the_assembly_holds_no_transcripts_for_is_read_without_a_gene_coun
 
     evidence = asyncio.run(sve.read_structural_evidence(_NO_SESSION, FAMILY_CONTEXT, sv_record()))
 
-    assert evidence["gene_count"] is None
+    assert (evidence["gene_count"], evidence["dosage"]["genes"]) == (None, None)
 
 
 # --- the comparison ----------------------------------------------------------------------------
@@ -348,7 +400,8 @@ def test_unchanged_evidence_is_current() -> None:
     ("changed_record", "changed"),
     [
         (sv_record(gene_symbols=["TCF4"]), ["gene_symbols"]),
-        (sv_record(info={"pLI": "0.12"}), ["pli", "annotations"]),
+        # The caller's pLI is read by no criterion: only the annotation moved.
+        (sv_record(info={"pLI": "0.12"}), ["annotations"]),
         # NeedlR's own label is no inheritance: only the annotation moved.
         (sv_record(info={"Inheritance": "maternal"}), ["annotations"]),
         # The mother's call now carries it: maternal, no longer de novo.
@@ -358,7 +411,8 @@ def test_unchanged_evidence_is_current() -> None:
         ),
         (sv_record(info={"OMIM_phenotype": "none"}), ["annotations"]),
         (sv_record(end=55_600_000), ["locus"]),
-        (sv_record(sv_type="DUP"), ["sv_type"]),
+        # A duplication of the region ClinGen scores for its loss alone.
+        (sv_record(sv_type="DUP"), ["sv_type", "copy_change", "dosage_regions"]),
         # Another caller's row: its parents have no call of it, which shows nothing and is frozen.
         (sv_record(source="hificnv"), ["source", "inheritance", "parents"]),
     ],
@@ -371,13 +425,72 @@ def test_changed_evidence_is_drifted_and_says_what_moved(changed_record, changed
     assert diff["evidence_to"] == sv_evidence(changed_record)
 
 
-@pytest.mark.parametrize("count", [2, None])
-def test_a_gene_count_that_moved_is_drifted_on_its_own(count) -> None:
-    # A new gene reference places the SV over another transcript, or the assembly holds none:
-    # the number the classification rested on is not the number now, whatever the caller lists.
+def test_a_gene_count_that_moves_within_its_tier_is_no_drift() -> None:
+    diff = sve.diff_structural_evidence(frozen_snapshot(), sv_evidence(gene_count=2))
+    assert (diff["status"], diff["changed"]) == ("current", [])
+
+
+@pytest.mark.parametrize("count", [25, None])
+def test_a_gene_count_that_leaves_its_tier_is_drifted_on_its_own(count) -> None:
+    # A new gene reference places the SV over other transcripts, or the assembly holds none: the
+    # row of section 3 the classification rested on is not the row now, whatever the caller lists.
     diff = sve.diff_structural_evidence(frozen_snapshot(), sv_evidence(gene_count=count))
-    assert (diff["status"], diff["changed"]) == ("drifted", ["gene_count"])
+    assert (diff["status"], diff["changed"]) == ("drifted", ["gene_count_tier"])
     assert (diff["evidence_from"]["gene_count"], diff["evidence_to"]["gene_count"]) == (1, count)
+
+
+_NEWER = SnapshotClinicalCnvRelease(**{**KNOWLEDGEBASE.model_dump(), "release": "v2.2", "loaded_at": "2026-12-20"})
+
+
+@pytest.mark.parametrize(
+    "dosage",
+    [
+        # A newer knowledgebase and a newer dosage file that say the same.
+        {"knowledgebase": _NEWER},
+        {"references": {**REFERENCES, "TCF4": gene_reference("TCF4", 0.99, hi=3, dosage_release="2026-12-01")}},
+        # The region moved, and is still covered whole.
+        {"regions": [known_region(55_000_001, 55_420_000)]},
+    ],
+)
+def test_a_dosage_fact_that_moves_without_moving_a_suggestion_is_no_drift(dosage: dict[str, Any]) -> None:
+    now = sv_evidence(**dosage)
+    assert now["dosage"] != sv_evidence()["dosage"]
+    assert sve.diff_structural_evidence(frozen_snapshot(), now)["status"] == "current"
+
+
+@pytest.mark.parametrize(
+    ("dosage", "changed"),
+    [
+        # Another score, a region no longer covered whole, one the CNV did not match, none at all.
+        ({"regions": [known_region(score=2)]}, ["dosage_regions"]),
+        ({"regions": [known_region(end=55_900_000)]}, ["dosage_regions"]),
+        ({"regions": [known_region(), known_region(label="REGION_B")]}, ["dosage_regions"]),
+        ({"regions": None}, ["dosage_regions"]),
+        ({"regions": [known_region(), known_region(54_000_000, 56_000_000, 40, "REGION_40")]}, ["benign_regions"]),
+        # The gene lost its score, or is cut from another side.
+        ({"references": {**REFERENCES, "TCF4": gene_reference("TCF4", 0.99, hi=2, dosage_release="2026-11-01")}}, ["dosage_genes"]),
+        ({"location": SvGeneLocation("exonic", [gene_overlap("TCF4", exons=(1, 2)), gene_overlap("TXNL1", exons=())])}, ["dosage_genes"]),
+    ],
+)
+def test_a_changed_score_region_or_gene_is_drifted_and_named(dosage: dict[str, Any], changed: list[str]) -> None:
+    diff = sve.diff_structural_evidence(frozen_snapshot(), sv_evidence(**dosage))
+    assert (diff["status"], diff["changed"]) == ("drifted", changed)
+
+
+def test_a_constrained_gene_is_compared_where_the_classification_reads_it() -> None:
+    # A loss that hits no gene or region ClinGen scores 3 reads the pLI of its genes.
+    unscored = {"TCF4": gene_reference("TCF4", 0.99), "TXNL1": gene_reference("TXNL1", 0.4)}
+    frozen = as_stored(
+        sve.build_structural_evidence_snapshot(
+            sv_evidence(regions=[], references=unscored), VERSIONS, captured_at=WHEN
+        )
+    )
+    assert frozen["evidence"]["dosage"]["constrained_genes"] == [{"gene": "TCF4", "pli": 0.99}]
+    still = {**unscored, "TCF4": gene_reference("TCF4", 0.93)}
+    assert sve.diff_structural_evidence(frozen, sv_evidence(regions=[], references=still))["status"] == "current"
+    tolerant = {**unscored, "TCF4": gene_reference("TCF4", 0.2)}
+    diff = sve.diff_structural_evidence(frozen, sv_evidence(regions=[], references=tolerant))
+    assert (diff["status"], diff["changed"]) == ("drifted", ["constrained_genes"])
 
 
 def test_an_sv_no_longer_in_the_data_is_missing() -> None:
@@ -401,14 +514,11 @@ def test_frozen_evidence_that_cannot_be_read_is_unknown_never_current(unreadable
     assert sve.diff_structural_evidence(unreadable, sv_evidence())["status"] == "unknown"
 
 
-def test_evidence_without_a_field_the_sv_holds_now_reads_as_drifted() -> None:
-    # The evidence is compared whole: a snapshot without a field the SV's evidence holds now
-    # does not hold what the classification would rest on now.
+def test_evidence_without_a_field_coga_freezes_cannot_be_compared() -> None:
+    # Such a snapshot does not hold what the classification rested on, so it is never current.
     partial = frozen_snapshot()
-    partial["evidence"].pop("pli")
-    partial["evidence_hash"] = canonical_hash(partial["evidence"])
-    diff = sve.diff_structural_evidence(partial, sv_evidence())
-    assert (diff["status"], diff["changed"]) == ("drifted", ["pli"])
+    partial["evidence"].pop("dosage")
+    assert sve.diff_structural_evidence(partial, sv_evidence())["status"] == "unknown"
 
 
 def test_the_snapshot_names_the_caller_whose_row_it_was_frozen_from() -> None:
@@ -423,6 +533,5 @@ def test_evidence_that_names_no_caller_cannot_be_compared() -> None:
     # caller's row it is to be compared with, so it is never current.
     nameless = frozen_snapshot()
     nameless["evidence"].pop("source")
-    nameless["evidence_hash"] = canonical_hash(nameless["evidence"])
     assert sve.diff_structural_evidence(nameless, sv_evidence())["status"] == "unknown"
     assert sve.diff_structural_evidence(nameless, None)["status"] == "variant_missing"

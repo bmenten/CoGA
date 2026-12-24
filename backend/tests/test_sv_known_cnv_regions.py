@@ -51,6 +51,8 @@ def test_the_knowledgebase_dosage_scores_and_recurrent_regions_are_loaded() -> N
         (None, None, True),
         (None, None, False),
     ]
+    # Records that disagree are told apart from a region without a score.
+    assert [(row["hi_disputed"], row["ts_disputed"]) for row in rows] == [(False, False)] * 3 + [(True, False)]
 
 
 def test_a_bed_style_row_is_recurrent_where_its_source_says_so() -> None:
@@ -169,13 +171,16 @@ def test_the_knowledgebase_is_read_once_for_the_assembly_its_chromosomes_without
                 "recurrent": True,
                 "hi_score": 3,
                 "ts_score": None,
+                "hi_disputed": False,
+                "ts_disputed": True,
             }
         ]
     )
     regions = asyncio.run(fetch_known_cnv_regions(session, assembly_id="assembly-1"))  # type: ignore[arg-type]
     assert regions == [
         KnownCnvRegion(
-            id="kb-1", label="REGION", chr="22", start=1_001, end=2_000, cytoband="22q11.21", recurrent=True, hi_score=3, ts_score=None
+            id="kb-1", label="REGION", chr="22", start=1_001, end=2_000, cytoband="22q11.21", recurrent=True, hi_score=3, ts_score=None,
+            ts_disputed=True,
         )
     ]
     assert session.params == [{"assembly_id": "assembly-1"}]

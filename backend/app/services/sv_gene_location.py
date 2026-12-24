@@ -108,6 +108,9 @@ def transcript_overlap(transcript: Transcript, loci: Sequence[Locus]) -> SvGeneO
     when they lie outside its exons."""
     ordered = sorted(transcript.exons)
     count = len(ordered)
+    first, last = ordered[0][0], ordered[-1][1]
+    five_prime_end = last if transcript.strand < 0 else first
+    on_chrom = [locus for locus in loci if locus.chrom == transcript.chrom]
 
     def number(index: int) -> int:
         """The number along the transcript of the exon at ``index`` in coordinate order."""
@@ -115,7 +118,7 @@ def transcript_overlap(transcript: Transcript, loci: Sequence[Locus]) -> SvGeneO
 
     exons: set[int] = set()
     introns: set[int] = set()
-    for locus in (locus for locus in loci if locus.chrom == transcript.chrom):
+    for locus in on_chrom:
         hit = {
             number(index)
             for index, (start, end) in enumerate(ordered)
@@ -140,14 +143,14 @@ def transcript_overlap(transcript: Transcript, loci: Sequence[Locus]) -> SvGeneO
         exons=sorted(exons),
         introns=[] if exons else sorted(introns),
         # A locus over the transcript's first exon to its last; a breakend's point loci never are.
-        whole_transcript=any(
-            locus.chrom == transcript.chrom and locus.start <= ordered[0][0] and locus.end >= ordered[-1][1]
-            for locus in loci
+        whole_transcript=any(locus.start <= first and locus.end >= last for locus in on_chrom),
+        # A locus that starts at the transcript's first base, or ends at its last, takes it from that
+        # side. Counted by position, so that an insertion's or a breakend's one position is one end.
+        ends_inside=len(
+            {locus.start for locus in on_chrom if first < locus.start <= last}
+            | {locus.end for locus in on_chrom if first <= locus.end < last}
         ),
-        within_transcript=any(
-            locus.chrom == transcript.chrom and ordered[0][0] < locus.start and locus.end < ordered[-1][1]
-            for locus in loci
-        ),
+        covers_five_prime_end=any(locus.start <= five_prime_end <= locus.end for locus in on_chrom),
     )
 
 

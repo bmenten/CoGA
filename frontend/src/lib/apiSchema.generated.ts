@@ -1023,6 +1023,61 @@ export interface CnvAcmgCriterion {
   pmids?: string[];
 }
 
+/**
+ * The regions ClinGen scores 40 for the change (dosage sensitivity unlikely) that hold the whole
+ * CNV, whether an end of the CNV lies in a protein-coding gene, and why a benign criterion is not
+ * suggested all the same: empty where it is.
+ */
+export interface CnvBenignRegionsOut {
+  regions: CnvDosageRegionOut[];
+  cuts_gene: boolean;
+  withheld: ("sex_chromosome" | "no_copy_left" | "copies_not_known" | "established" | "not_read")[];
+}
+
+export interface CnvConstrainedGeneOut {
+  gene: string;
+  pli: number;
+}
+
+/**
+ * A gene the CNV overlaps that ClinGen's own dosage file scores 3 for ``established``: for the
+ * loss of a copy (haploinsufficiency) and, read for a gain alone, for one more (triplosensitivity).
+ */
+export interface CnvDosageGeneOut {
+  gene: string;
+  established: ("loss" | "gain")[];
+  part: "whole" | "five_prime" | "three_prime" | "last_exon" | "inside" | "intron";
+  exons: number[];
+  exon_count: number;
+}
+
+export interface CnvDosageOut {
+  change: "loss" | "gain";
+  regions: CnvDosageRegionOut[] | null;
+  genes: CnvDosageGeneOut[] | null;
+  genes_not_read: number;
+  constrained_genes: CnvConstrainedGeneOut[];
+  benign: CnvBenignRegionsOut | null;
+  knowledgebase: SnapshotClinicalCnvRelease | null;
+  dosage_releases: GeneSourceReleaseOut[];
+}
+
+/**
+ * A region of the clinical CNV knowledgebase the CNV overlaps, with ClinGen's score for its
+ * change (haploinsufficiency for a loss, triplosensitivity for a gain): None where ClinGen gives
+ * none, and where the knowledgebase merged records that disagree (``disputed``).
+ */
+export interface CnvDosageRegionOut {
+  label: string;
+  chr: string;
+  start: number;
+  end: number;
+  score: number | null;
+  disputed: boolean;
+  covered: number;
+  complete: boolean;
+}
+
 /** Two variants of a compound-het gene that can be the recessive cause together. */
 export interface CompoundHetPairOut {
   pair_key: string;
@@ -4165,6 +4220,7 @@ export interface NiptVariantOut {
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;
+  cnv_dosage: CnvDosageOut | null;
   kept_as_known_cnv: boolean;
   review: SmallVariantReviewOut | null;
   earlier_classifications: EarlierClassificationsOut | null;
@@ -7816,8 +7872,9 @@ export interface SnapshotStructuralDrift {
 
 /**
  * The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes
- * its annotation names, and how many protein-coding genes it hits an exon of by the assembly's
- * transcripts (null where they could not be read).
+ * its annotation names, how many protein-coding genes it hits an exon of by the assembly's
+ * transcripts with the row of section 3 that is (null where they could not be read), and what
+ * ClinGen's dosage curation says of it (null for an SV that changes no copy).
  */
 export interface SnapshotStructuralEvidence {
   source: string | null;
@@ -7830,7 +7887,8 @@ export interface SnapshotStructuralEvidence {
   remote_start: number | null;
   gene_symbols: string[];
   gene_count: number | null;
-  pli: number | null;
+  gene_count_tier: "3A" | "3B" | "3C" | null;
+  dosage: CnvDosageOut | null;
   inheritance: string | null;
   parents: SvParentOut[];
   annotation_hash: string;
@@ -7900,6 +7958,7 @@ export interface SnapshotSvGeneOverlap {
   exons: number[];
   introns: number[];
   whole_transcript: boolean;
+  ends_inside: number;
 }
 
 /**
@@ -8090,7 +8149,8 @@ export interface SvGeneOverlapBase {
   exons: number[];
   introns: number[];
   whole_transcript: boolean;
-  within_transcript: boolean;
+  ends_inside: number;
+  covers_five_prime_end: boolean;
 }
 
 /**
@@ -8108,7 +8168,8 @@ export interface SvGeneOverlapOut {
   exons: number[];
   introns: number[];
   whole_transcript: boolean;
-  within_transcript: boolean;
+  ends_inside: number;
+  covers_five_prime_end: boolean;
   dosage: GeneDosageSensitivityOut | null;
   ranked_dosage: "haploinsufficiency" | "triplosensitivity";
   ranked_dosage_score: number | null;
@@ -8541,6 +8602,7 @@ export interface VariantOut {
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;
+  cnv_dosage: CnvDosageOut | null;
   kept_as_known_cnv: boolean;
   review: SmallVariantReviewOut | null;
   earlier_classifications: EarlierClassificationsOut | null;

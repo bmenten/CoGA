@@ -88,7 +88,37 @@ _STRUCTURAL_EVIDENCE = {
     "remote_start": None,
     "gene_symbols": ["CFTR"],
     "gene_count": 1,
-    "pli": 0.02,
+    "gene_count_tier": "3A",
+    "dosage": {
+        "change": "loss",
+        "regions": [
+            {
+                "label": "Synthetic region",
+                "chr": "7",
+                "start": 117400000,
+                "end": 117600000,
+                "score": 3,
+                "disputed": False,
+                "covered": 0.2,
+                "complete": False,
+            }
+        ],
+        "genes": [
+            {"gene": "CFTR", "established": ["loss"], "part": "five_prime", "exons": [1, 2], "exon_count": 27}
+        ],
+        "genes_not_read": 0,
+        "constrained_genes": [],
+        "benign": None,
+        "knowledgebase": {
+            "source": "clinical-cnv-kb",
+            "release": "v2.1",
+            "release_date": "2026-10-01",
+            "source_url": None,
+            "loaded_at": "2026-11-01T09:00:00+00:00",
+            "records": 512,
+        },
+        "dosage_releases": [{"release": "2026-11-01", "checksum": "c" * 64}],
+    },
     "inheritance": "maternal",
     "parents": [
         {
@@ -836,7 +866,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "classified_by": "analyst",
                 "classified_at": "2026-11-20T11:00:00+00:00",
                 "status": "drifted",
-                "changed": ["genes"],
+                "changed": ["gene_symbols"],
                 "evidence_from": _STRUCTURAL_EVIDENCE,
                 "evidence_to": {**_STRUCTURAL_EVIDENCE, "gene_symbols": ["CFTR", "ASZ1"], "gene_count": 2},
             }
@@ -1174,6 +1204,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                             "exons": [3, 4, 5],
                             "introns": [],
                             "whole_transcript": False,
+                            "ends_inside": 2,
                         }
                     ],
                 },

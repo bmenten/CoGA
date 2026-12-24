@@ -8,13 +8,20 @@ from typing import Any, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import EarlierClassificationsOut, SmallVariantReviewOut, SvRecurrenceOut, VariantOut
+from ..schemas.signed_record_base import SnapshotClinicalCnvRelease
+from .cnv_dosage import cnv_dosage
 from .cytoband_labels import CytobandSpan, fetch_cytoband_spans
 from .earlier_sv_classifications import earlier_structural_variant_classifications
 from .family_metadata_context import FamilyMetadataContext
 from .sv_cohort_recurrence import structural_recurrence_counts, uncounted_carriers
 from .sv_gene_location import SvGeneLocation, exon_hit_gene_count, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
-from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
+from .sv_known_cnv_regions import (
+    KnownCnvRegion,
+    clinical_cnv_release,
+    fetch_known_cnv_regions,
+    known_cnv_region_overlaps,
+)
 from .sv_parent_evidence import with_parent_depths
 from .structural_variant_review_pg import get_structural_variant_review_map
 from .clickhouse_variant_records import StructuralVariantRecord, _coerce_float
@@ -124,7 +131,8 @@ async def _structural_page_variants(
     (``earlier_sv_classifications``), its cytoband, where it lies against the genes
     (``sv_gene_location``) with those genes ranked for reading (``sv_gene_ranking``) and those with
     an exon hit counted for its CNV classification (``exon_hit_gene_count``), the known CNV
-    regions its loss or gain matches (``sv_known_cnv_regions``), whether the search kept it as one
+    regions its loss or gain matches (``sv_known_cnv_regions``), what ClinGen's dosage curation says
+    of it for that classification (``cnv_dosage``), whether the search kept it as one
     however common it is (``rarity``), and how many other families in CoGA carry it
     (``sv_cohort_recurrence``). A track shows none of these, so its rows read none of them:
     Postgres round trips over thousands of variant ids, and a ClickHouse join."""
@@ -140,6 +148,7 @@ async def _structural_page_variants(
         dict[str, SvGeneLocation],
         dict[str, GeneReference],
         list[KnownCnvRegion] | None,
+        SnapshotClinicalCnvRelease | None,
         dict[str, EarlierClassificationsOut],
     ]:
         variant_ids = [record.variant_id for record in records]
@@ -162,10 +171,11 @@ async def _structural_page_variants(
             symbols=(gene.gene for location in gene_locations.values() for gene in location.genes),
         )
         known_regions = await fetch_known_cnv_regions(session, assembly_id=context.assembly_id)
+        knowledgebase = await clinical_cnv_release(session, context.assembly_id)
         earlier = await earlier_structural_variant_classifications(
             session, context=context, variant_ids=variant_ids
         )
-        return reviews, cytobands, gene_locations, references, known_regions, earlier
+        return reviews, cytobands, gene_locations, references, known_regions, knowledgebase, earlier
 
     # The recurrence and the annotations are read from ClickHouse while Postgres answers the rest;
     # the samples the recurrence leaves out and the parents' depth are read first, the session serving
@@ -173,7 +183,7 @@ async def _structural_page_variants(
     uncounted = await uncounted_carriers(session)
     records = await with_parent_depths(session, context, records, pedigree)
     (
-        (review_map, cytoband_map, gene_locations, references, known_regions, earlier_map),
+        (review_map, cytoband_map, gene_locations, references, known_regions, knowledgebase, earlier_map),
         recurrence_map,
         annotated,
     ) = await asyncio.gather(
@@ -200,6 +210,15 @@ async def _structural_page_variants(
             row.gene_location = ranked_location(location, references, row.copy_change)
         row.known_cnv_regions = known_cnv_region_overlaps(
             chrom=record.chr, start=record.start, end=record.end, change=row.copy_change, regions=known_regions
+        )
+        row.cnv_dosage = cnv_dosage(
+            record,
+            # The change the row serves, read over the calls it lists, as its known regions are.
+            change=row.copy_change,
+            location=location,
+            references=references,
+            regions=known_regions,
+            knowledgebase=knowledgebase,
         )
         row.earlier_classifications = earlier_map.get(record.variant_id)
         row.kept_as_known_cnv = record.variant_key in rarity.known_cnvs

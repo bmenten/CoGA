@@ -93,6 +93,7 @@ from backend.tests._signed_record_fixture import (
     complete_body,
     complete_snapshot,
     drift_entry,
+    structural_drift_entry,
     json_of,
     mendelian_check,
     module,
@@ -2728,6 +2729,20 @@ def test_a_newer_dosage_file_that_names_the_same_genes_is_no_change_of_a_convent
     assert fingerprint({"dosage_releases": newer, "dosage_unread": 1}) != signed
 
 
+def test_a_newer_release_that_says_the_same_of_a_drifted_cnv_is_no_change() -> None:
+    def fingerprint(release: str, established: int = 1) -> str | None:
+        dosage = {
+            "genes": [{"symbol": "GENE_A"}] * established,
+            "knowledgebase": {"loaded_at": release},
+            "dosage_releases": [{"release": release, "checksum": None}],
+        }
+        return check.section_fingerprint("structural_drift", {"drifted": [{"evidence_to": {"dosage": dosage}}]})
+
+    signed = fingerprint("2026-12-01")
+    assert fingerprint("2026-12-22") == signed
+    assert fingerprint("2026-12-22", established=2) != signed
+
+
 def test_a_change_of_the_familys_data_is_no_change_of_an_analysiss_marked_searches() -> None:
     def fingerprint(**changed: Any) -> str | None:
         mark = {"name": "De novo", "variants": 3, "variants_changed": False, "pedigree_changed": False, **changed}
@@ -3764,7 +3779,8 @@ _SV_EVIDENCE = {
         "remote_start": None,
         "gene_symbols": ["TCF4", "TXNL1"],
         "gene_count": 2,
-        "pli": 0.99,
+        "gene_count_tier": "3A",
+        "dosage": structural_drift_entry()["evidence_from"]["dosage"],
         "inheritance": "de_novo",
         "parents": [],
         "annotation_hash": "a" * 64,

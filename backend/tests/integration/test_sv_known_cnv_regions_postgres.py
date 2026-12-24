@@ -25,6 +25,8 @@ _KNOWLEDGEBASE = "\n".join(
         "cnv_id\tsyndrome_name\tchromosome\tstart\tend\tcytoband\tsource\tsource_id\thi_score\tts_score",
         "kb1\tREGION_RECURRENT\tchr22\t1001\t5000\t22q11.21\tClinGen;ClinGen recurrent CNV\tISCA-1\t3\t1",
         "kb2\tREGION_TS\tchr22\t8001\t9000\t22q11.22\tClinGen\tISCA-2\t0\t3",
+        # Two merged records whose haploinsufficiency scores disagree, and one ClinGen gives none.
+        "kb3\tREGION_DISPUTED\tchr22\t20001\t21000\t22q11.23\tClinGen\tISCA-3;ISCA-4\t2;3\t",
     ]
 )
 
@@ -56,9 +58,14 @@ def test_the_knowledgebase_scores_and_recurrent_regions_are_stored_and_read_for_
 
     regions, none = run_closing_stores(_run, init_schema=True)
     assert none is None
-    assert sorted((r.label, r.chr, r.start, r.end, r.recurrent, r.hi_score, r.ts_score) for r in regions or []) == [
+    assert sorted(
+        (r.label, r.chr, r.start, r.end, r.recurrent, r.hi_score, r.ts_score) for r in regions or [] if not r.hi_disputed
+    ) == [
         ("REGION_RECURRENT", "22", 1001, 5000, True, 3, 1),
         ("REGION_TS", "22", 8001, 9000, False, 0, 3),
+    ]
+    assert [(r.label, r.hi_score, r.ts_score, r.ts_disputed) for r in regions or [] if r.hi_disputed] == [
+        ("REGION_DISPUTED", None, None, False)
     ]
     loss = known_cnv_region_overlaps(chrom="chr22", start=1, end=8500, change="loss", regions=regions)
     gain = known_cnv_region_overlaps(chrom="chr22", start=1, end=8500, change="gain", regions=regions)

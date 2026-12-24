@@ -360,8 +360,10 @@ async def _collect(run: str) -> dict[str, Any]:
                     ),
                     "cnv": (
                         """
-                        INSERT INTO clinical_cnvs (assembly_id, chr, start, "end", label, recurrent)
-                        VALUES (CAST(:assembly AS uuid), 'chr1', 1000, 2000, :label, false)
+                        INSERT INTO clinical_cnvs (
+                            assembly_id, chr, start, "end", label, hi_disputed, ts_disputed, recurrent
+                        )
+                        VALUES (CAST(:assembly AS uuid), 'chr1', 1000, 2000, :label, false, false, false)
                         RETURNING id::text
                         """,
                         {"assembly": assembly_id, "label": f"e2e-uuid-{run}"},

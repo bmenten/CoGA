@@ -1,4 +1,6 @@
 import type {
+  CnvDosageOut,
+  CnvDosageRegionOut,
   GenotypeOut,
   NiptClassificationOut,
   SmallVariantCompoundHetReviewOut,
@@ -38,6 +40,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   gene_id: null,
   gene_symbols: [],
   gene_count: null,
+  cnv_dosage: null,
   transcript_id: null,
   alt_allele: null,
   feature_type: null,
@@ -129,6 +132,40 @@ export const structuralVariant = (
   ...fields,
 });
 
+/** What ClinGen's dosage curation says of a loss, the fields a test leaves out empty: read, on an
+ * assembly with a knowledgebase, and nothing found. */
+export const cnvDosage = (fields: Partial<CnvDosageOut> = {}): CnvDosageOut => ({
+  change: 'loss',
+  regions: [],
+  genes: [],
+  genes_not_read: 0,
+  constrained_genes: [],
+  benign: null,
+  knowledgebase: {
+    source: 'clinical-cnv-kb',
+    release: 'v2.1',
+    release_date: null,
+    source_url: null,
+    loaded_at: '2026-11-01T09:00:00+00:00',
+    records: 512,
+  },
+  dosage_releases: [{ release: '2026-12-01', checksum: 'c'.repeat(64) }],
+  ...fields,
+});
+
+/** A known region an SV overlaps, scored 3 and covered whole unless a test says otherwise. */
+export const cnvDosageRegion = (label: string, fields: Partial<CnvDosageRegionOut> = {}): CnvDosageRegionOut => ({
+  label,
+  chr: '22',
+  start: 1001,
+  end: 2000,
+  score: 3,
+  disputed: false,
+  covered: 1,
+  complete: true,
+  ...fields,
+});
+
 /** A gene an SV overlaps, the fields a test leaves out absent: no exon or intron, and nothing the
  * gene reference says of it. */
 export const svGeneOverlap = (gene: string, fields: Partial<SvGeneOverlapOut> = {}): SvGeneOverlapOut => ({
@@ -139,7 +176,8 @@ export const svGeneOverlap = (gene: string, fields: Partial<SvGeneOverlapOut> = 
   exons: [],
   introns: [],
   whole_transcript: false,
-  within_transcript: false,
+  ends_inside: 0,
+  covers_five_prime_end: false,
   dosage: null,
   ranked_dosage: 'haploinsufficiency',
   ranked_dosage_score: null,
@@ -262,7 +300,8 @@ export const compoundHetSv = (fields: Partial<CompoundHetSv> = {}): CompoundHetS
     exons: [3, 4, 5],
     introns: [2, 3, 4, 5],
     whole_transcript: false,
-    within_transcript: true,
+    ends_inside: 2,
+    covers_five_prime_end: false,
   },
   population_af: null,
   other_families: 0,

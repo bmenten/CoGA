@@ -490,7 +490,7 @@ of its publications beside its note, and *Classified for* the condition the clas
 the ACMG dialog. Saving also freezes the evidence the
 suggestions read, so the report can tell when it changes (see the
 [traceability reference](/docs/reference/clinical-traceability)). An event called by several callers is
-a row per caller, each with its own genes, pLI and inheritance: the classifier reads, and the save
+a row per caller, each with its own genes and inheritance: the classifier reads, and the save
 freezes, the row you opened it from.
 
 | Points | Class |
@@ -501,21 +501,21 @@ freezes, the row you opened it from.
 | −0.98 to −0.90 | Likely benign - class 2 |
 | −0.99 or less | Benign - class 1 |
 
-CoGA suggests only what the structural-variant record and the assembly's transcripts show, and it
-scores nothing: **a new classification opens at 0.00, with no criterion that carries points ticked**.
-Every suggestion that is not ticked is named in one list on top of the dialog, under *Suggested by
-CoGA, not scored until you tick it*, so that none is overlooked; the list says of each what CoGA
-read, and marks the ones you have ticked. A row's note holds what CoGA read, and what the criterion
-asks beyond that stands under the row and is not saved. If you tick one, add what you found to its
-note.
+CoGA suggests only what the structural-variant record, the assembly's transcripts and ClinGen's dosage
+curation show, and it scores nothing: **a new classification opens at 0.00, with no criterion that
+carries points ticked**. Every suggestion that is not ticked is named in one list on top of the dialog,
+under *Suggested by CoGA, not scored until you tick it*, so that none is overlooked; the list says of
+each what CoGA read, and marks the ones you have ticked. A row's note holds what CoGA read, and what the
+criterion asks beyond that stands under the row and is not saved. If you tick one, add what you found to
+its note.
 
 | Suggested | When | Ticked |
 | --- | --- | --- |
 | 1A (0) | The event hits an exon of a protein-coding gene. | Yes |
 | 1A (0), marked | The event lies in introns alone, over no exon. Check whether it affects the gene: if it holds no functionally important element, 1B applies. | No |
 | 1B (−0.60) | The event overlaps no protein-coding gene. 1B also asks for no other known functionally important element, such as a regulatory region or a non-coding gene, which CoGA does not read. | No |
-| Section 3 gene count | The genes the event hits an exon of: for a loss 0–24 is 3A, 25–34 +0.45, 35 or more +0.90; for a gain 0–34 is 3A, 35–49 +0.45, 50 or more +0.90. For an inversion, translocation or insertion only the genes a breakpoint disrupts count, so the tier is 3A whatever it spans. | Only 3A, which carries no points |
-| 2H (+0.15) | A loss in a gene with pLI 0.9 or more: one haploinsufficiency predictor, where 2H asks for two or more. | No |
+| Section 3 gene count | The genes the event hits an exon of: for a loss 0–24 is 3A, 25–34 +0.45, 35 or more +0.90; for a gain 0–34 is 3A, 35–49 +0.45, 50 or more +0.90. For an event that changes no copy number (an inversion, a translocation, an insertion, a complex event) only the genes a breakpoint disrupts count, so the tier is 3A whatever it spans. | Only 3A, which carries no points |
+| Section 2 | What ClinGen's dosage curation says of the regions and genes the event covers or cuts: *Regions and genes ClinGen scored*, below. | No |
 | 5A (0) | The SV is de novo by the parents' calls. Its points are those of the row of 4A to 4D that fits the phenotype, confirmed or assumed. | No |
 
 The gene content (1A, 1B) and the gene count read the protein-coding genes the event overlaps on the
@@ -526,12 +526,72 @@ could not read the genes over the whole event, it suggests neither section and s
 the dialog: count the genes yourself. That is so when it holds no transcripts for the assembly or the
 chromosome, and when the call of a breakend does not say where its other end lies.
 
+### Regions and genes ClinGen scored (section 2)
+
+ClinGen scores genes and regions for haploinsufficiency (HI: losing a copy causes disease) and for
+triplosensitivity (TS: an extra copy does). A loss is read by HI. A gain is read by TS, and by HI for the
+genes it holds or breaks. **Only score 3, sufficient evidence, counts as established.** The
+regions come from the clinical CNV knowledgebase of the assembly, the gene scores from ClinGen's own
+dosage file.
+
+| Suggested | For a loss | For a gain |
+| --- | --- | --- |
+| 2A (+1.00) | It covers at least 90 % of an HI 3 region, or a whole HI 3 gene. | It covers at least 90 % of a TS 3 region, or a whole TS 3 gene. |
+| 2B (0) | It covers less of an HI 3 region. If the causative gene or critical region is inside, score 2A. | It covers less of a TS 3 region. The same question. |
+| An HI 3 gene, taken in part | The 5' end: 2C-1 (+0.90). The 3' end: 2D-4 (+0.90), or 2D-3 (+0.30) for the last exon alone. Both ends inside the gene, over an exon: 2E, its points by the PVS1 strength. | One end inside the gene: 2J (0), or 2K if the phenotype is highly specific for loss of the gene. Both ends inside: 2I, its points by the PVS1 strength. |
+| An HI 3 gene, whole | 2A | 2H (0) |
+| Benign | 2F (−1.00) | 2D (−1.00) when neither end lies in a protein-coding gene, else 2E (0) |
+| 2H (+0.15) | No HI 3 gene or region is hit, and the event hits an exon of a gene with a gnomAD pLI of 0.9 or more. That is one haploinsufficiency predictor, where 2H asks for two or more. | Not suggested from the pLI |
+
+A row is marked once. Where a region and a gene both support it, its note names both.
+
+**Check the call and its breakpoints before you tick a row.** A score 3 says what losing or gaining
+the region or gene can do, not that this call is real or that its ends are exact. Some score 3 regions
+have reduced penetrance: not every carrier becomes ill. So **a class of Pathogenic that rests on 2A is not
+a prediction for this patient**: weigh the region's penetrance and the phenotype, and note what you found.
+
+**Why 90 % of the region.** Known syndrome CNVs have their ends in repeats, so a caller often places them a
+little inside the region. From 90 % CoGA counts the region as whole, and the note always gives the share
+covered. The part that is missed can still hold the gene that matters: check it. The 90 % is a
+provisional limit: the laboratory has yet to confirm it on its own CNVs. **Keep known CNV syndromes** in
+the structural-variant search uses half of the region, because it answers another question. There a low
+limit only keeps one more SV in the list for you to look at; here it would propose the points of
+Pathogenic for half a region, which may lack the gene that causes the disease.
+
+**Benign regions.** ClinGen's score 40 means that dosage sensitivity is unlikely. CoGA suggests a benign row
+only for an event that lies wholly inside such a region, and never:
+
+- on chrX or chrY;
+- for a loss that leaves a carrier no copy (a homozygous loss), or whose calls do not say whether a copy is
+  left;
+- when the event hits a gene or region scored 3 for its change, or when CoGA could not read whether it does.
+
+A loss that is benign in itself can still uncover a recessive variant on the other copy.
+
+**What CoGA says when it suggests nothing.** Section 2 of the dialog states:
+
+- that no region or gene with score 3 overlaps the event, with the knowledgebase and the dosage file it
+  read and their dates; where part of it could not be read, the sentence claims no more than CoGA read;
+- that the assembly has no clinical CNV knowledgebase, that the genes could not be read, or for how many
+  genes ClinGen's dosage file was not read;
+- each recurrent CNV region without score 3, and each region whose records in the knowledgebase give
+  different scores. They are named and suggest nothing;
+- an HI 3 gene the loss touches in an intron alone, and a TS 3 gene a gain takes in part: no row of
+  section 2 reads either;
+- a benign region, with the reason its row is not suggested.
+
+CoGA suggests nothing from scores 1, 2 and 30. It does not work out the reading frame or the strength of
+PVS1, and does not read the CNVs of population databases (DGV, gnomAD-SV): 2G, 4O and a gain's 2C and
+2F are yours to judge. For an event that changes no copy number (an inversion, an insertion, a
+translocation, a complex event) it suggests nothing in section 2.
+
 An inherited SV gets no suggestion in section 5: its row depends on the carrier parent's phenotype.
 For an SV of a caller that calls each sample apart (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre or
 a manual file), the section shows the parent's own call, or that no parent has one and how deep each
 was read over it. A missing call does not show that the SV is de novo, so 5A is not suggested.
 
-Each kind has its own suggestions. Switching from loss to gain suggests the gain's own section-3
-tier and leaves 2H unmarked: none of the loss's criteria, points or notes come along, and the same holds
-the other way round. What you change in one kind stays with that kind: switch back and it is as you
-left it; it never appears in the other kind. Only the kind shown when you save is saved.
+Each kind has its own suggestions. Switching from loss to gain suggests the gain's own section-3 tier;
+section 2 is read for the event's own change alone, and says so for the other. None of the loss's
+criteria, points or notes come along, and the same holds the other way round. What you change in one
+kind stays with that kind: switch back and it is as you left it; it never appears in the other kind.
+Only the kind shown when you save is saved.

@@ -1,19 +1,19 @@
 """A CNV classification freezes the evidence of the caller's row it was made on (E2E).
 
-A package's NeedlR call of a deletion and an uploaded Sniffles call of it have one SV id, as two uploads' calls of one event do, and share its review. Each caller's call
-is a row of its own on the SV page, with its own evidence: NeedlR annotates the genes and their
-pLI, and its parents' calls give the inheritance; the upload's genes come from the gene loci, and
-it has neither a pLI nor an inheritance. The save
-freezes the evidence of the row the classification was made on, and the drift check reads that
-row again.
+A package's NeedlR call of a deletion and an uploaded Sniffles call of it have one SV id, as two
+uploads' calls of one event do, and share its review. Each caller's call is a row of its own on the
+SV page, with its own evidence: NeedlR annotates the genes, and its parents' calls give the
+inheritance; the upload's genes come from the gene loci, and it has no inheritance. The save freezes
+the evidence of the row the classification was made on, and the drift check reads that row again.
 
 Here a trio is imported through the front door (``execute_family_package_import``) with a NeedlR
 VCF holding two deletions of the proband, one of which the proband's Sniffles VCF, uploaded
 through ``POST /structural-variants/upload/{sample_id}``, calls too; a gene row is seeded on that
 deletion for the upload, and removed afterwards. Then, over HTTP:
 
-* the SV page lists the shared deletion twice, a row per caller, with their own genes, pLI and
-  inheritance, the inheritance read from the parents' calls and not from NeedlR's label;
+* the SV page lists the shared deletion twice, a row per caller, with their own genes and
+  inheritance, the inheritance read from the parents' calls and not from NeedlR's label, and with
+  what ClinGen's dosage curation says of the deletion;
 * a CNV classification saved through ``PUT …/structural-variants/{variant_id}/review`` naming
   the NeedlR row's caller freezes the NeedlR row's evidence, as the page served it, and the
   drift check (``GET …/classification-drift``) reads it as current; a re-upload that changes the
@@ -264,13 +264,13 @@ def _rows(listing: dict) -> dict[tuple[str, str], dict]:
 
 def _served_evidence(variant: dict) -> tuple:
     """What the page gives the classification dialog of a row, as the evidence names it: the
-    caller's own genes, and the protein-coding genes the SV hits an exon of, counted on the
-    assembly's transcripts."""
+    caller's own genes, the protein-coding genes the SV hits an exon of, counted on the assembly's
+    transcripts, and what ClinGen's dosage curation says of it."""
     return (
         variant["source"],
         variant["gene_symbols"],
         variant["gene_count"],
-        variant["gene_pli"],
+        variant["cnv_dosage"],
         (variant.get("annotation_extra") or {}).get("inheritance"),
     )
 
@@ -282,7 +282,7 @@ def _frozen_evidence(snapshot: dict | None) -> tuple:
         evidence["source"],
         evidence["gene_symbols"],
         evidence["gene_count"],
-        evidence["pli"],
+        evidence["dosage"],
         evidence["inheritance"],
     )
 
@@ -299,15 +299,13 @@ def test_needlr_and_the_upload_list_the_shared_deletion_as_a_row_each(run) -> No
     assert set(rows) == {(_SHARED, "needlr"), (_SHARED, "sniffles"), (_NEEDLR_ONLY, "needlr")}
     # The deletion hits the exon of one protein-coding gene, the seeded one: the count is 1 for both
     # callers' rows, also for NeedlR's, which names two other genes.
-    assert _served_evidence(rows[(_SHARED, "needlr")]) == (
-        "needlr",
-        ["E2E_TRACE_A", "E2E_TRACE_B"],
-        1,
-        0.99,
-        "de_novo",
-    )
-    source, genes, gene_count, pli, inheritance = _served_evidence(rows[(_SHARED, "sniffles")])
-    assert (source, gene_count, pli, inheritance) == ("sniffles", 1, None, None)
+    source, genes, gene_count, dosage, inheritance = _served_evidence(rows[(_SHARED, "needlr")])
+    assert (source, genes, gene_count, inheritance) == ("needlr", ["E2E_TRACE_A", "E2E_TRACE_B"], 1, "de_novo")
+    # A loss, over the one gene, which no sync looked up in ClinGen's dosage file.
+    assert (dosage["change"], dosage["genes"], dosage["genes_not_read"]) == ("loss", [], 1)
+    source, genes, gene_count, upload_dosage, inheritance = _served_evidence(rows[(_SHARED, "sniffles")])
+    assert (source, gene_count, inheritance) == ("sniffles", 1, None)
+    assert upload_dosage == dosage
     assert _SEEDED_GENE in genes and "E2E_TRACE_A" not in genes
     # NeedlR labels the other deletion maternal; the parents' calls it holds lack it: de novo.
     assert (rows[(_NEEDLR_ONLY, "needlr")].get("annotation_extra") or {}).get("inheritance") == "de_novo"
@@ -315,7 +313,7 @@ def test_needlr_and_the_upload_list_the_shared_deletion_as_a_row_each(run) -> No
 
 def test_a_classification_on_the_needlr_row_freezes_the_needlr_rows_evidence(run) -> None:
     assert run["needlr_save"]["status"] == 200, run["needlr_save"]["text"]
-    # The NeedlR row's evidence, with NeedlR's genes, pLI and inheritance.
+    # The NeedlR row's evidence, with NeedlR's genes and inheritance.
     served = _rows(run["svs"])[(_SHARED, "needlr")]
     assert _frozen_evidence(run["needlr_snapshot"]) == _served_evidence(served)
     assert _structural(run["needlr_drift"]) == {"checked": 1, "drifted_count": 0, "drifted": []}
@@ -331,8 +329,8 @@ def test_a_classification_on_the_upload_row_freezes_the_upload_rows_evidence(run
     assert run["sniffles_save"]["status"] == 200, run["sniffles_save"]["text"]
     served = _rows(run["sniffles_svs"])[(_SHARED, "sniffles")]
     assert _frozen_evidence(run["sniffles_snapshot"]) == _served_evidence(served)
-    source, genes, gene_count, pli, inheritance = _frozen_evidence(run["sniffles_snapshot"])
-    assert (source, gene_count, pli, inheritance) == ("sniffles", 1, None, None) and _SEEDED_GENE in genes
+    source, genes, gene_count, _, inheritance = _frozen_evidence(run["sniffles_snapshot"])
+    assert (source, gene_count, inheritance) == ("sniffles", 1, None) and _SEEDED_GENE in genes
     assert _structural(run["sniffles_drift"])["drifted_count"] == 0
 
 
@@ -363,4 +361,6 @@ def test_a_save_naming_no_caller_takes_the_one_row_of_an_sv_one_caller_calls(run
     assert _frozen_evidence(run["one_caller_snapshot"]) == _served_evidence(served)
     # NeedlR labels it maternal; the parents' calls lack it, and the evidence freezes de novo.
     # It lies over no protein-coding gene, though NeedlR names one: the count is 0.
-    assert _frozen_evidence(run["one_caller_snapshot"]) == ("needlr", ["E2E_TRACE_C"], 0, 0.12, "de_novo")
+    source, genes, gene_count, dosage, inheritance = _frozen_evidence(run["one_caller_snapshot"])
+    assert (source, genes, gene_count, inheritance) == ("needlr", ["E2E_TRACE_C"], 0, "de_novo")
+    assert (dosage["genes"], dosage["genes_not_read"]) == ([], 0)

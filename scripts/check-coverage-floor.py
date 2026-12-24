@@ -44,6 +44,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/routers/families_chromosome_depth.py": 90.0,
     # The signed record's contract: models only, every line a field.
     "backend/app/schemas/chromosome_depth.py": 97.0,
+    "backend/app/schemas/cnv_dosage.py": 97.0,
     # (100.0 measured locally: models only, every line a field)
     "backend/app/schemas/couple_screen.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
@@ -115,6 +116,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (96.9 measured locally: the conventional NIPT's result for a family)
     "backend/app/services/cnipt_service.py": 93.0,
     "backend/app/services/cnv_acmg_points.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/cnv_dosage.py": 97.0,  # (100.0, 2026-12-24)
     # (100.0, 98.3, 100.0 and 100.0 measured locally: the format of the package file
     # coga-package.json, the folder checked against it, what is wrong with it, and its reader)
     "backend/app/services/coga_package.py": 97.0,

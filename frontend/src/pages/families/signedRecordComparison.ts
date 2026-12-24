@@ -273,13 +273,15 @@ const KNOWN_PATHOGENIC_REFERENCE: readonly string[] = [
 
 /** What a section is not compared by, as in the sign-out check (`_NOT_COMPARED` in
  * `signout_check.py`): who found a package folder's change and when, the release of ClinGen's dosage
- * file a conventional NIPT's genes were looked up in, whether the whole family's variants or pedigree
- * changed since a search was marked, which another analysis's import changes too, how many other
- * families have an SV of a carrier couple, and what ClinVar, the gene reference and the other
- * families say of a ClinVar pathogenic variant. */
+ * file a conventional NIPT's genes were looked up in, the releases the live evidence of an SV
+ * classification was read from, whether the whole family's variants or pedigree changed since a search
+ * was marked, which another analysis's import changes too, how many other families have an SV of a
+ * carrier couple, and what ClinVar, the gene reference and the other families say of a ClinVar
+ * pathogenic variant. */
 const NOT_COMPARED: Partial<Record<ReportContentSection, readonly string[]>> = {
   package_source_changes: ['detected_at', 'found_at_sign_out'],
   cnipt: ['dosage_releases'],
+  structural_drift: ['knowledgebase', 'dosage_releases'],
   marked_searches: ['variants_changed', 'pedigree_changed'],
   carrier_couple: ['other_families'],
   known_pathogenic: KNOWN_PATHOGENIC_REFERENCE,

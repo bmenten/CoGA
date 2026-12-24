@@ -6,11 +6,13 @@
 
 import type {
   ClinvarCogaOut,
+  CnvDosageOut,
   SnapshotClassificationDrift,
   SnapshotStructuralClassificationDrift,
 } from '../../lib/apiSchema.generated';
 import type { ApiSmallVariantEvidence, ApiStructuralEvidence } from '../../lib/apiTypes';
 import { clinvarReleaseLabel, clinvarValueText } from '../../lib/clinvar';
+import { cnvBenignFact, cnvGeneFact, cnvRegionFact } from '../../lib/cnvAcmg';
 import {
   asText,
   CONSEQUENCE_FIELDS,
@@ -132,7 +134,17 @@ export const describeSignedDrift = (item: SnapshotClassificationDrift): string =
  */
 export type StructuralEvidenceFields = Pick<
   ApiStructuralEvidence,
-  'source' | 'sv_type' | 'chrom' | 'start' | 'end' | 'gene_symbols' | 'gene_count' | 'pli' | 'inheritance' | 'parents'
+  | 'source'
+  | 'sv_type'
+  | 'chrom'
+  | 'start'
+  | 'end'
+  | 'gene_symbols'
+  | 'gene_count'
+  | 'gene_count_tier'
+  | 'dosage'
+  | 'inheritance'
+  | 'parents'
 >;
 
 const genesOf = (evidence: StructuralEvidenceFields | null): string =>
@@ -140,10 +152,31 @@ const genesOf = (evidence: StructuralEvidenceFields | null): string =>
 
 // Null where CoGA could not read the genes.
 const geneCountOf = (evidence: StructuralEvidenceFields | null): string =>
-  typeof evidence?.gene_count === 'number' ? String(evidence.gene_count) : 'not known';
+  typeof evidence?.gene_count === 'number' ? `${evidence.gene_count} (${evidence.gene_count_tier})` : 'not known';
 
-const pliOf = (evidence: StructuralEvidenceFields | null): string =>
-  typeof evidence?.pli === 'number' ? evidence.pli.toFixed(3) : 'n/a';
+// What ClinGen's dosage curation said, per compared fact (backend cnv_dosage.compared_dosage), in the
+// words of the dialog; 'n/a' for an SV that changes no copy.
+const DOSAGE_CHANGES: [group: string, label: string, facts: (dosage: CnvDosageOut) => string[] | null][] = [
+  ['copy_change', 'copy change', ({ change }) => [change]],
+  ['dosage_regions', 'known regions', ({ regions, change }) => regions && regions.map((region) => cnvRegionFact(region, change))],
+  [
+    'dosage_genes',
+    'genes ClinGen scores 3',
+    ({ genes }) => genes && genes.flatMap((gene) => gene.established.map((curation) => cnvGeneFact(gene, curation))),
+  ],
+  ['constrained_genes', 'constrained genes', ({ constrained_genes: genes }) => genes.map(({ gene, pli }) => `${gene} (pLI ${pli.toFixed(3)})`)],
+  ['benign_regions', 'regions of unlikely dosage sensitivity', ({ benign, change }) => (benign ? [cnvBenignFact(benign, change)] : [])],
+];
+
+const dosageFactsOf = (
+  evidence: StructuralEvidenceFields | null,
+  facts: (dosage: CnvDosageOut) => string[] | null,
+): string => {
+  if (!evidence?.dosage) return 'n/a';
+  const said = facts(evidence.dosage);
+  if (!said) return 'not read';
+  return said.length ? said.join(', ') : 'none';
+};
 
 const locusOf = (evidence: StructuralEvidenceFields | null): string =>
   evidence && typeof evidence.start === 'number' && typeof evidence.end === 'number'
@@ -152,7 +185,7 @@ const locusOf = (evidence: StructuralEvidenceFields | null): string =>
 
 /**
  * What moved in an SV/CNV classification's evidence, in the words of its inputs ("genes A, B →
- * A; pLI 0.990 → 0.410"); null when none of the named inputs moved. The live report and the
+ * A; inheritance de_novo → n/a"); null when none of the named inputs moved. The live report and the
  * signed version both describe drift this way.
  */
 export const describeStructuralEvidenceChange = (
@@ -162,10 +195,12 @@ export const describeStructuralEvidenceChange = (
 ): string | null => {
   const parts: string[] = [];
   if (changed.includes('gene_symbols')) parts.push(`genes ${genesOf(from)} → ${genesOf(to)}`);
-  if (changed.includes('gene_count')) {
+  DOSAGE_CHANGES.filter(([group]) => changed.includes(group)).forEach(([, label, facts]) => {
+    parts.push(`${label}: ${dosageFactsOf(from, facts)} → ${dosageFactsOf(to, facts)}`);
+  });
+  if (changed.includes('gene_count_tier')) {
     parts.push(`protein-coding genes with an exon hit ${geneCountOf(from)} → ${geneCountOf(to)}`);
   }
-  if (changed.includes('pli')) parts.push(`pLI ${pliOf(from)} → ${pliOf(to)}`);
   if (changed.includes('inheritance')) {
     parts.push(`inheritance ${from?.inheritance || 'n/a'} → ${to?.inheritance || 'n/a'}`);
   }

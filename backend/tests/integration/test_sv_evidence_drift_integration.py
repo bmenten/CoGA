@@ -203,25 +203,28 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
             # What is frozen is what the page gives the classification dialog, row by row,
             # with the calls the page lists and what the parents show.
             assert fetched.calls == page[(_SV_ID, "needlr")].calls
-            # The gene count comes from the assembly's transcripts, not from the row: it is read
-            # with the row (``read_structural_evidence``) and checked where the save freezes it.
-            assert structural_evidence(fetched, pedigree, 1) == structural_evidence(page[(_SV_ID, "needlr")], pedigree, 1)
-            evidence = structural_evidence(fetched, pedigree, 1)
-            assert (evidence["gene_symbols"], evidence["gene_count"]) == (["TCF4", "TXNL1"], 1)
-            assert (evidence["pli"], evidence["inheritance"], evidence["sv_type"]) == (0.99, "de_novo", "DEL")
+            # The gene count and the dosage come from the assembly's own references, not from the
+            # row: they are read with it (``read_structural_evidence``) and checked where the save
+            # freezes them.
+            def of_the_row(record: Any) -> dict[str, Any]:
+                return structural_evidence(record, pedigree, gene_count=1, dosage=None)
+
+            evidence = of_the_row(fetched)
+            assert evidence == of_the_row(page[(_SV_ID, "needlr")])
+            assert evidence["gene_symbols"] == ["TCF4", "TXNL1"]
+            assert (evidence["inheritance"], evidence["sv_type"]) == ("de_novo", "DEL")
             assert (evidence["chrom"], evidence["start"], evidence["end"]) == ("18", 55_000_000, 55_400_000)
 
             # The upload's call of the deletion, under the same id, is a row of its own,
             # with the upload's evidence.
             [upload] = await fetch_structural_variant_records(_NO_SESSION, ctx, _SV_ID, source="sniffles")
-            assert structural_evidence(upload, pedigree, 1) == structural_evidence(page[(_SV_ID, "sniffles")], pedigree, 1)
-            upload_evidence = structural_evidence(upload, pedigree, 1)
+            upload_evidence = of_the_row(upload)
+            assert upload_evidence == of_the_row(page[(_SV_ID, "sniffles")])
             assert (
                 upload_evidence["source"],
                 upload_evidence["gene_symbols"],
-                upload_evidence["pli"],
                 upload_evidence["inheritance"],
-            ) == ("sniffles", ["TCF4"], None, None)
+            ) == ("sniffles", ["TCF4"], None)
             # Named by no caller: each caller's row, in storage-key order; a caller that does
             # not call it: none; an SV one caller calls: that caller's row.
             both = await fetch_structural_variant_records(_NO_SESSION, ctx, _SV_ID)
@@ -367,7 +370,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
                     )
                 ).scalar_one()
             assert frozen["evidence"]["gene_symbols"] == ["TCF4", "TXNL1"]
-            assert (frozen["evidence"]["pli"], frozen["evidence"]["inheritance"]) == (0.99, "de_novo")
+            assert frozen["evidence"]["inheritance"] == "de_novo"
             # The versions of the SV callset, not of its SNVs.
             assert frozen["versions"] == {"gencode": "45", "needlr": "0.4.2"}
 
@@ -510,21 +513,47 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
 
 # The transcripts the deletion (chr18:55,000,000-55,400,000) is read on: an exon of TCF4 inside
 # it, and TXNL1 spanning it with its exons outside, so the deletion lies in that gene's intron.
-# Its caller lists both genes; one is hit over an exon.
+# Its caller lists both genes; one is hit over an exon, its last.
 _SV_TRANSCRIPTS = [
     ("TCF4", "TX-TCF4", [(54_900_000, 54_900_100), (55_100_000, 55_100_200)]),
     ("TXNL1", "TX-TXNL1", [(54_000_000, 54_000_100), (56_000_000, 56_000_100)]),
 ]
 
 
+# ClinGen's own dosage file scores TCF4 3 for haploinsufficiency; TXNL1 was not looked up in it. The
+# knowledgebase holds one region the deletion covers for 95 %, and one that holds the deletion.
+_DOSAGE_CURATED = {"clingen_dosage_assertions": [{"hgnc_id": "HGNC:1", "haploinsufficiency": "3", "triplosensitivity": "0"}]}
+_KNOWLEDGEBASE = "\n".join(
+    [
+        "cnv_id\tsyndrome_name\tchromosome\tstart\tend\tcytoband\tsource\tsource_id\thi_score\tts_score",
+        "kb1\tREGION_A\tchr18\t55020001\t55420000\t18q21\tClinGen\tISCA-1\t3\t0",
+        "kb2\tREGION_QUIET\tchr18\t54000001\t56000000\t18q21\tClinGen\tISCA-2\t40\t40",
+    ]
+)
+
+
 async def _seeded_gene_assembly(session) -> tuple[str, str]:
-    """A species and an assembly of their own holding ``_SV_TRANSCRIPTS``; their ids."""
+    """A species and an assembly of their own holding ``_SV_TRANSCRIPTS`` and what ClinGen's curation
+    says of them; their ids."""
+    from backend.app.services.reference_parsers import REFERENCE_DATASET_LOADERS
     from backend.tests.integration._datastores import fresh_assembly, fresh_species
 
     species = await fresh_species(session, f"sv-evidence {uuid4()}")
     assembly = await fresh_assembly(session, species, f"sv-evidence-{uuid4()}")
     for gene, transcript, exons in _SV_TRANSCRIPTS:
         await _insert_gene(session, assembly, gene, transcript, exons)
+    await session.execute(
+        text(
+            "INSERT INTO gene_info (assembly_id, hgnc_symbol, extra, source_status) "
+            "VALUES (CAST(:a AS uuid), 'TCF4', CAST(:extra AS jsonb), CAST(:status AS jsonb))"
+        ),
+        {
+            "a": assembly,
+            "extra": json.dumps(_DOSAGE_CURATED),
+            "status": json.dumps({"clingen_dosage": {"status": "success", "release": "2026-12-01"}}),
+        },
+    )
+    await REFERENCE_DATASET_LOADERS["clinical_cnvs"].load(session, assembly, _KNOWLEDGEBASE)
     await session.commit()
     return species, assembly
 
@@ -616,8 +645,7 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
     from backend.app.schemas import CnvAcmgClassificationPayload, CnvAcmgCriterion, StructuralVariantReviewUpdate
     from backend.app.services import annotation_manifest_service as ams
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
-    from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
-    from backend.app.services.structural_variant_evidence import structural_evidence
+    from backend.app.services.structural_variant_evidence import read_structural_evidence
     from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
 
     family_uuid, project = _upload_keyed_lower(), str(uuid4())
@@ -676,16 +704,30 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
 
             await _save(_SV_ID, source="needlr")
             needlr_snapshot, _ = await _stored(_SV_ID)
-            assert needlr_snapshot["evidence"] == structural_evidence(rows["needlr"], _family_pedigree(ctx), 1)
-            assert (needlr_snapshot["evidence"]["pli"], needlr_snapshot["evidence"]["inheritance"]) == (0.99, "de_novo")
+            async with sm() as s:
+                assert needlr_snapshot["evidence"] == await read_structural_evidence(s, ctx, rows["needlr"])
             # The frozen gene count is the genes the deletion hits an exon of on the assembly's
             # transcripts: TCF4 alone, where the caller's list names two genes.
             frozen_evidence = needlr_snapshot["evidence"]
             assert (frozen_evidence["gene_symbols"], frozen_evidence["gene_count"]) == (["TCF4", "TXNL1"], 1)
+            assert frozen_evidence["inheritance"] == "de_novo"
+            # What ClinGen's curation says of it, with the file and the knowledgebase it was read from.
+            dosage = frozen_evidence["dosage"]
+            assert [(region["label"], region["score"], region["covered"], region["complete"]) for region in dosage["regions"]] == [
+                ("REGION_A", 3, 0.95, True)
+            ]
+            assert [(gene["gene"], gene["part"], gene["exons"]) for gene in dosage["genes"]] == [("TCF4", "last_exon", [2])]
+            assert (dosage["genes_not_read"], dosage["constrained_genes"]) == (1, [])
+            assert ([region["label"] for region in dosage["benign"]["regions"]], dosage["benign"]["withheld"]) == (
+                ["REGION_QUIET"],
+                ["established"],
+            )
+            assert [release["release"] for release in dosage["dosage_releases"]] == ["2026-12-01"]
 
             await _save(_SV_ID, source="sniffles")
             upload_snapshot, events = await _stored(_SV_ID)
-            assert upload_snapshot["evidence"] == structural_evidence(rows["sniffles"], _family_pedigree(ctx), 1)
+            async with sm() as s:
+                assert upload_snapshot["evidence"] == await read_structural_evidence(s, ctx, rows["sniffles"])
 
             for named, status in (({}, 422), ({"source": "spectre"}, 404)):
                 with pytest.raises(HTTPException) as refused:
@@ -710,7 +752,7 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
 def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(monkeypatch) -> None:
     """Evidence frozen from NeedlR's row of an SV the upload also calls, the upload's row keyed
     lower, is compared with NeedlR's row: current while it is unchanged, although the upload's
-    row has other genes and no pLI or inheritance; drifted when a re-import moves NeedlR's
+    row has other genes and no inheritance; drifted when a re-import moves NeedlR's
     genes; no longer in the data when NeedlR's call is gone, although the upload still calls
     the SV."""
     from backend.app.core.clickhouse import close_clickhouse_client
@@ -774,8 +816,24 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
 
             assert await _structural() == {"checked": 1, "drifted_count": 0, "drifted": []}
 
-            # A gene reference that no longer places the deletion over an exon of TCF4: the
-            # number the classification rested on moved, while the row itself did not.
+            async def _reload(sql: str) -> None:
+                async with sm() as s:
+                    await s.execute(text(sql), {"a": assembly})
+                    await s.commit()
+
+            # A knowledgebase that moves the region's end by 10 kb: the deletion still covers it whole.
+            # One that no longer scores it 3: the classification lost what 2A rested on.
+            region = "UPDATE clinical_cnvs SET {} WHERE assembly_id = CAST(:a AS uuid) AND label = 'REGION_A'"
+            await _reload(region.format('"end" = 55410000'))
+            assert (await _structural())["drifted_count"] == 0
+            await _reload(region.format("hi_score = 2"))
+            [entry] = (await _structural())["drifted"]
+            assert (entry["status"], entry["changed"]) == ("drifted", ["dosage_regions"])
+            assert entry["evidence_to"]["dosage"]["regions"] == []
+            await _reload(region.format("hi_score = 3"))
+
+            # A gene reference that no longer places the deletion over an exon of TCF4: the gene ClinGen
+            # scores 3 is gone. The gene count moved with it, inside the first tier of section 3.
             async with sm() as s:
                 await s.execute(
                     text("DELETE FROM genes WHERE assembly_id = CAST(:a AS uuid) AND gene_id = 'TX-TCF4'"),
@@ -783,7 +841,7 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
                 )
                 await s.commit()
             [entry] = (await _structural())["drifted"]
-            assert (entry["status"], entry["changed"]) == ("drifted", ["gene_count"])
+            assert (entry["status"], entry["changed"]) == ("drifted", ["dosage_genes"])
             assert (entry["evidence_from"]["gene_count"], entry["evidence_to"]["gene_count"]) == (1, 0)
             async with sm() as s:
                 await _insert_gene(s, assembly, *_SV_TRANSCRIPTS[0])

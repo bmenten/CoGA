@@ -40,7 +40,8 @@ const structural = (fields: Partial<SvStructuralPartnerOut> = {}): SvStructuralP
     exons: [3, 4, 5],
     introns: [3, 4],
     whole_transcript: false,
-    within_transcript: true,
+    ends_inside: 2,
+    covers_five_prime_end: false,
   },
   ...fields,
 });

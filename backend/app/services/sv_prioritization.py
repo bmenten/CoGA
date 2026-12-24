@@ -17,11 +17,11 @@ its caller's pLI are not read.
   is dosage sensitive by the curation its SV card ranks it on (``sv_gene_ranking.ranked_dosage``):
   ClinGen's score 3 or 2, or, for haploinsufficiency, a gnomAD pLI of 0.9 or more. A gain that
   spans a gene whole reads its triplosensitivity; one over part of it reads its
-  haploinsufficiency only where it lies inside the gene, over neither its first exon nor its
-  last (ACMG/ClinGen CNV 2I), as a gain with an end outside the gene leaves a whole copy of it
-  (2J, 2K). Three changed genes add 0.1 and 25 add 0.2, where the ACMG/ClinGen CNV guideline
-  starts counting a loss's genes. No SV scores above 0.9, the ceiling of a small variant's
-  predictors.
+  haploinsufficiency only where it starts and ends inside the gene (ACMG/ClinGen CNV 2I), as a
+  gain with an end outside the gene leaves a whole copy of it (2J, 2K): the rule of the second hit
+  (``sv_second_hit_partners``). Three changed genes add 0.1 and 25 add 0.2, where the ACMG/ClinGen
+  CNV guideline starts counting a loss's genes. No SV scores above 0.9, the ceiling of a small
+  variant's predictors.
 * An SV that lies in a gene but changes none scores 0.2: in an intron, or an inversion holding
   the gene whole. An SV outside every gene scores 0.15, whatever genes its caller names beside it.
 * Where the assembly holds no transcripts, nothing is known about the genes, and the SV scores by
@@ -100,12 +100,8 @@ def changes_gene(gene: SvGeneOverlapBase, *, sv_type: str | None, copy_change: C
 
 
 def _leaves_a_whole_copy(gene: SvGeneOverlapOut, copy_change: CopyChange | None) -> bool:
-    """Whether a gain over part of ``gene`` has an end outside it: over its first exon or its last."""
-    return (
-        copy_change == COPY_GAIN
-        and not gene.whole_transcript
-        and (1 in gene.exons or gene.exon_count in gene.exons)
-    )
+    """Whether a gain over part of ``gene`` has an end outside it."""
+    return copy_change == COPY_GAIN and not gene.whole_transcript and not gene.within_transcript
 
 
 def _dosage_sensitive(gene: SvGeneOverlapOut, copy_change: CopyChange | None) -> bool:

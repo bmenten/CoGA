@@ -4,6 +4,7 @@
 
 import type {
   ClassifiedFor,
+  CnvAcmgCriterion,
   SnapshotCompoundHetPair,
   SnapshotReportedStructuralVariant,
   SnapshotReportedVariant,
@@ -82,7 +83,9 @@ export interface SignedStructuralVariant {
    */
   score: string | null;
   pointTotal: number | null;
+  /** The criteria the class rests on, and those CoGA suggested and the analyst did not apply. */
   criteria: SignedCnvCriterion[];
+  notApplied: SignedCnvCriterion[];
   tags: string[];
   note: string | null;
   /** Frozen structural-variant evidence at CNV classification, or null when not saved via CNV classify. */
@@ -123,6 +126,14 @@ export const signedSmallVariant = (entry: SnapshotReportedVariant): SignedSmallV
 
 export const signedStructuralVariant = (entry: SnapshotReportedStructuralVariant): SignedStructuralVariant => {
   const definitions = cnvCriterionMap(entry.cnv_acmg?.kind === 'gain' ? 'gain' : 'loss');
+  const criteriaThat = (belong: (criterion: CnvAcmgCriterion) => boolean): SignedCnvCriterion[] =>
+    (entry.cnv_acmg?.criteria ?? []).filter(belong).map((criterion) => ({
+      code: criterion.code,
+      name: definitions[criterion.code]?.name ?? criterion.code,
+      points: criterion.points ?? null,
+      evidence: criterion.evidence ?? null,
+      pmids: criterion.pmids ?? [],
+    }));
   return {
     variantId: entry.variant_id,
     // The class its review showed, frozen at sign-out as the SV page shows it, with the
@@ -133,15 +144,8 @@ export const signedStructuralVariant = (entry: SnapshotReportedStructuralVariant
     classifiedAt: entry.classified_at,
     score: scoreBesideClass(entry.class_shown, entry.cnv_acmg?.classification),
     pointTotal: entry.cnv_point_total,
-    criteria: (entry.cnv_acmg?.criteria ?? [])
-      .filter((criterion) => criterion.accepted)
-      .map((criterion) => ({
-        code: criterion.code,
-        name: definitions[criterion.code]?.name ?? criterion.code,
-        points: criterion.points ?? null,
-        evidence: criterion.evidence ?? null,
-        pmids: criterion.pmids ?? [],
-      })),
+    criteria: criteriaThat(({ accepted }) => accepted === true),
+    notApplied: criteriaThat(({ accepted, auto_suggested: suggested }) => !accepted && suggested === true),
     tags: entry.tags,
     note: entry.note,
     evidenceSnapshot: entry.evidence_snapshot,

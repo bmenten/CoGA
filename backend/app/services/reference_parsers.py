@@ -94,17 +94,17 @@ def _clinvar_count(value: str | None) -> int | None:
         return None
 
 
-def _clingen_dosage_score(value: str | None) -> int | None:
-    """A region's ClinGen dosage score, or None where it has none. The knowledgebase joins the
-    scores of records it merges with ``;``: records that disagree give none, as no score can
-    be read from them."""
+def _clingen_dosage_score(value: str | None) -> tuple[int | None, bool]:
+    """A region's ClinGen dosage score, None where it has none, and whether its records disagree.
+    The knowledgebase joins the scores of records it merges with ``;``: records that disagree give no
+    score, as none can be read from them."""
     scores = {part.strip() for part in (value or "").split(";") if part.strip()}
-    if len(scores) != 1:
-        return None
+    if len(scores) > 1:
+        return None, True
     try:
-        return int(float(scores.pop()))
+        return int(float("".join(scores))), False
     except ValueError:
-        return None
+        return None, False
 
 
 def _is_recurrent_cnv_source(value: str | None) -> bool:
@@ -391,6 +391,8 @@ def _parse_named_clinical_cnv_row(
         else None
     )
     source = _optional_cell(row, header_index.get("source"))
+    hi_score, hi_disputed = _clingen_dosage_score(_optional_cell(row, header_index.get("hi_score")))
+    ts_score, ts_disputed = _clingen_dosage_score(_optional_cell(row, header_index.get("ts_score")))
     html = _optional_cell(row, header_index.get("details_html"))
     if html is None:
         parts = [source, _optional_cell(row, header_index.get("source_detail"))]
@@ -415,8 +417,10 @@ def _parse_named_clinical_cnv_row(
         "clinvar_pathogenic_loss_count": clinvar_loss,
         "clinvar_pathogenic_gain_count": clinvar_gain,
         "clinvar_pathogenic_accessions": clinvar_accessions,
-        "hi_score": _clingen_dosage_score(_optional_cell(row, header_index.get("hi_score"))),
-        "ts_score": _clingen_dosage_score(_optional_cell(row, header_index.get("ts_score"))),
+        "hi_score": hi_score,
+        "ts_score": ts_score,
+        "hi_disputed": hi_disputed,
+        "ts_disputed": ts_disputed,
         "recurrent": _is_recurrent_cnv_source(source),
     }
 
@@ -468,6 +472,8 @@ def _parse_positional_clinical_cnv_row(
         "clinvar_pathogenic_accessions": None,
         "hi_score": None,
         "ts_score": None,
+        "hi_disputed": False,
+        "ts_disputed": False,
         "recurrent": recurrent,
     }
 
@@ -605,7 +611,7 @@ _CLINICAL_CNV_INSERT_SQL = text(
         omim_id, decipher_id, description,
         cytoband, source_id, omim_title, orpha_id, orpha_name,
         clinvar_pathogenic_loss_count, clinvar_pathogenic_gain_count,
-        clinvar_pathogenic_accessions, hi_score, ts_score, recurrent
+        clinvar_pathogenic_accessions, hi_score, ts_score, hi_disputed, ts_disputed, recurrent
     )
     VALUES (
         CAST(:id AS uuid),
@@ -629,6 +635,8 @@ _CLINICAL_CNV_INSERT_SQL = text(
         :clinvar_pathogenic_accessions,
         :hi_score,
         :ts_score,
+        :hi_disputed,
+        :ts_disputed,
         :recurrent
     )
     """

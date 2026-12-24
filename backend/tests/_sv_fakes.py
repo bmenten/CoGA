@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -32,6 +32,7 @@ from backend.app.schemas import (
     GeneAcmgSecondaryFindingOut,
     GeneDiseaseLinksOut,
     GeneDosageSensitivityOut,
+    GeneSourceReleaseOut,
     SvGeneOverlapBase,
 )
 from backend.app.services.structural_variant_record_matching import _structural_record_matches
@@ -84,10 +85,15 @@ def stored_sv_row(record: StructuralVariantRecord, key: int) -> tuple[Any, ...]:
     )
 
 
-def gene_overlap(gene: str, *, exons: Iterable[int] = (2, 3), whole: bool = False) -> SvGeneOverlapBase:
+def gene_overlap(
+    gene: str, *, exons: Iterable[int] = (2, 3), whole: bool = False, ends_inside: int | None = None
+) -> SvGeneOverlapBase:
     """``gene`` as an SV overlaps it on its four-exon transcript: over ``exons``, or, with none, in
-    its intron 1."""
+    its intron 1. Unless ``ends_inside`` says otherwise, an SV over the first exon or the last has an
+    end outside the gene."""
     exon_numbers = list(exons)
+    if ends_inside is None:
+        ends_inside = 0 if whole else 2 if {1, 4}.isdisjoint(exon_numbers) else 1
     return SvGeneOverlapBase(
         gene=gene,
         transcript_id=f"TX_{gene}",
@@ -96,19 +102,27 @@ def gene_overlap(gene: str, *, exons: Iterable[int] = (2, 3), whole: bool = Fals
         exons=exon_numbers,
         introns=[] if exon_numbers else [1],
         whole_transcript=whole,
-        within_transcript=not whole and {1, 4}.isdisjoint(exon_numbers),
+        ends_inside=ends_inside,
+        covers_five_prime_end=ends_inside < 2 and 1 in exon_numbers,
     )
 
 
 def gene_reference(
-    gene: str, pli: float | None = None, *, hi: int | None = None, ts: int | None = None
+    gene: str,
+    pli: float | None = None,
+    *,
+    hi: int | None = None,
+    ts: int | None = None,
+    dosage_source: Literal["clingen", "dbnsfp"] = "clingen",
+    dosage_release: str | None = None,
 ) -> GeneReference:
-    """What the gene reference says of ``gene``: its pLI and, given a score, ClinGen's dosage."""
+    """What the gene reference says of ``gene``: its pLI and, given a score, ClinGen's dosage by
+    ``dosage_source``. ClinGen's own file was read for it only where ``dosage_release`` names one."""
     dosage = (
         None
         if hi is None and ts is None
         else GeneDosageSensitivityOut(
-            source="clingen",
+            source=dosage_source,
             haploinsufficiency_score=hi,
             haploinsufficiency=None,
             triplosensitivity_score=ts,
@@ -123,7 +137,7 @@ def gene_reference(
         omim=[],
         inheritance=[],
         dosage=dosage,
-        dosage_release=None,
+        dosage_release=None if dosage_release is None else GeneSourceReleaseOut(release=dosage_release, checksum="sha"),
         acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status="not_consulted"),
     )
     return GeneReference(links, pli)
@@ -149,9 +163,6 @@ def place_svs_in_genes(
     async def fetch_references(_session: Any, *, assembly_id: str | None, symbols: Iterable[str]) -> dict[str, GeneReference]:
         return references_of(symbols)
 
-    async def fetch_no_knowledgebase(_session: Any, *, assembly_id: str | None) -> None:
-        return None
-
     async def read_genes(_session: Any, *, assembly_id: str | None, records: Any) -> SvGenes:
         return SvGenes(
             locations=locations,
@@ -160,9 +171,19 @@ def place_svs_in_genes(
         )
 
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", fetch_locations)
-    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", fetch_no_knowledgebase)
+    no_clinical_cnv_knowledgebase(monkeypatch)
     patch_family_variant_name(monkeypatch, "fetch_gene_references", fetch_references)
     patch_family_variant_name(monkeypatch, "read_sv_genes", read_genes)
+
+
+def no_clinical_cnv_knowledgebase(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The assembly holds no clinical CNV knowledgebase: no region to match an SV to."""
+
+    async def none(_session: Any, assembly_id: str | None) -> None:
+        return None
+
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", none)
+    patch_family_variant_name(monkeypatch, "clinical_cnv_release", none)
 
 
 def kept_by_record_filter(records: Iterable[StructuralVariantRecord], **filters: Any) -> list[str]:

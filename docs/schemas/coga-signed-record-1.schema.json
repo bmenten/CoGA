@@ -986,6 +986,264 @@
       "title": "CnvAcmgCriterion",
       "type": "object"
     },
+    "CnvBenignRegionsOut": {
+      "additionalProperties": false,
+      "description": "The regions ClinGen scores 40 for the change (dosage sensitivity unlikely) that hold the whole\nCNV, whether an end of the CNV lies in a protein-coding gene, and why a benign criterion is not\nsuggested all the same: empty where it is.",
+      "properties": {
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/CnvDosageRegionOut"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "cuts_gene": {
+          "title": "Cuts Gene",
+          "type": "boolean"
+        },
+        "withheld": {
+          "items": {
+            "enum": [
+              "sex_chromosome",
+              "no_copy_left",
+              "copies_not_known",
+              "established",
+              "not_read"
+            ],
+            "type": "string"
+          },
+          "title": "Withheld",
+          "type": "array"
+        }
+      },
+      "required": [
+        "regions",
+        "cuts_gene",
+        "withheld"
+      ],
+      "title": "CnvBenignRegionsOut",
+      "type": "object"
+    },
+    "CnvConstrainedGeneOut": {
+      "additionalProperties": false,
+      "properties": {
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "pli": {
+          "title": "Pli",
+          "type": "number"
+        }
+      },
+      "required": [
+        "gene",
+        "pli"
+      ],
+      "title": "CnvConstrainedGeneOut",
+      "type": "object"
+    },
+    "CnvDosageGeneOut": {
+      "additionalProperties": false,
+      "description": "A gene the CNV overlaps that ClinGen's own dosage file scores 3 for ``established``: for the\nloss of a copy (haploinsufficiency) and, read for a gain alone, for one more (triplosensitivity).",
+      "properties": {
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "established": {
+          "items": {
+            "enum": [
+              "loss",
+              "gain"
+            ],
+            "type": "string"
+          },
+          "title": "Established",
+          "type": "array"
+        },
+        "part": {
+          "enum": [
+            "whole",
+            "five_prime",
+            "three_prime",
+            "last_exon",
+            "inside",
+            "intron"
+          ],
+          "title": "Part",
+          "type": "string"
+        },
+        "exons": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Exons",
+          "type": "array"
+        },
+        "exon_count": {
+          "title": "Exon Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "gene",
+        "established",
+        "part",
+        "exons",
+        "exon_count"
+      ],
+      "title": "CnvDosageGeneOut",
+      "type": "object"
+    },
+    "CnvDosageOut": {
+      "additionalProperties": false,
+      "properties": {
+        "change": {
+          "enum": [
+            "loss",
+            "gain"
+          ],
+          "title": "Change",
+          "type": "string"
+        },
+        "regions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CnvDosageRegionOut"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Regions"
+        },
+        "genes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CnvDosageGeneOut"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Genes"
+        },
+        "genes_not_read": {
+          "title": "Genes Not Read",
+          "type": "integer"
+        },
+        "constrained_genes": {
+          "items": {
+            "$ref": "#/$defs/CnvConstrainedGeneOut"
+          },
+          "title": "Constrained Genes",
+          "type": "array"
+        },
+        "benign": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CnvBenignRegionsOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "knowledgebase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotClinicalCnvRelease"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dosage_releases": {
+          "items": {
+            "$ref": "#/$defs/GeneSourceReleaseOut"
+          },
+          "title": "Dosage Releases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "change",
+        "regions",
+        "genes",
+        "genes_not_read",
+        "constrained_genes",
+        "benign",
+        "knowledgebase",
+        "dosage_releases"
+      ],
+      "title": "CnvDosageOut",
+      "type": "object"
+    },
+    "CnvDosageRegionOut": {
+      "additionalProperties": false,
+      "description": "A region of the clinical CNV knowledgebase the CNV overlaps, with ClinGen's score for its\nchange (haploinsufficiency for a loss, triplosensitivity for a gain): None where ClinGen gives\nnone, and where the knowledgebase merged records that disagree (``disputed``).",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "chr": {
+          "title": "Chr",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "disputed": {
+          "title": "Disputed",
+          "type": "boolean"
+        },
+        "covered": {
+          "title": "Covered",
+          "type": "number"
+        },
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "chr",
+        "start",
+        "end",
+        "score",
+        "disputed",
+        "covered",
+        "complete"
+      ],
+      "title": "CnvDosageRegionOut",
+      "type": "object"
+    },
     "CoupleFindingOut": {
       "additionalProperties": false,
       "description": "A finding of one partner, and why it has its weight.",
@@ -13430,7 +13688,7 @@
     },
     "SnapshotStructuralEvidence": {
       "additionalProperties": false,
-      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes\nits annotation names, and how many protein-coding genes it hits an exon of by the assembly's\ntranscripts (null where they could not be read).",
+      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes\nits annotation names, how many protein-coding genes it hits an exon of by the assembly's\ntranscripts with the row of section 3 that is (null where they could not be read), and what\nClinGen's dosage curation says of it (null for an SV that changes no copy).",
       "properties": {
         "source": {
           "anyOf": [
@@ -13510,19 +13768,31 @@
           ],
           "title": "Gene Count"
         },
-        "pli": {
+        "gene_count_tier": {
           "anyOf": [
             {
-              "type": "integer"
-            },
-            {
-              "type": "number"
+              "enum": [
+                "3A",
+                "3B",
+                "3C"
+              ],
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "title": "Pli"
+          "title": "Gene Count Tier"
+        },
+        "dosage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CnvDosageOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "inheritance": {
           "anyOf": [
@@ -13558,7 +13828,8 @@
         "remote_start",
         "gene_symbols",
         "gene_count",
-        "pli",
+        "gene_count_tier",
+        "dosage",
         "inheritance",
         "parents",
         "annotation_hash"
@@ -13932,6 +14203,10 @@
         "whole_transcript": {
           "title": "Whole Transcript",
           "type": "boolean"
+        },
+        "ends_inside": {
+          "title": "Ends Inside",
+          "type": "integer"
         }
       },
       "required": [
@@ -13941,7 +14216,8 @@
         "exon_count",
         "exons",
         "introns",
-        "whole_transcript"
+        "whole_transcript",
+        "ends_inside"
       ],
       "title": "SnapshotSvGeneOverlap",
       "type": "object"

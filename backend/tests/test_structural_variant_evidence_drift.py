@@ -13,15 +13,19 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 
-from backend.app.schemas import CnvAcmgClassificationPayload, CnvAcmgCriterion, StructuralVariantReviewUpdate
+from backend.app.schemas import (
+    CnvAcmgClassificationPayload,
+    CnvAcmgCriterion,
+    StructuralVariantReviewUpdate,
+)
 from backend.app.services import classification_drift_service as cds
+from backend.app.services import structural_variant_evidence as sve
 from backend.app.services import structural_variant_review_pg as svr
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.analysis_reviews import read_scoped_reviews
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
 from backend.app.services.family_people import FamilyPeople
-from backend.app.services.hash_chain import canonical_hash
 from backend.tests._query_results import MappingRows, SingleRow
 from backend.tests._sv_evidence_fakes import (
     FAMILY_CONTEXT,
@@ -275,7 +279,7 @@ def test_saving_a_cnv_scoring_freezes_the_evidence_it_rests_on(monkeypatch) -> N
     snapshot = table.rows["sv1"]["cnv_evidence_snapshot"]
     assert reads == [("sv1", None)]
     assert snapshot["evidence"] == sv_evidence()
-    assert snapshot["evidence_hash"] == canonical_hash(sv_evidence())
+    assert sve.diff_structural_evidence(snapshot, sv_evidence())["status"] == "current"
     assert snapshot["versions"] == VERSIONS
     assert datetime.fromisoformat(snapshot["captured_at"]) == table.rows["sv1"]["updated_at"]
     # Read before the per-variant lock, as the small-variant save reads its variant.
@@ -367,15 +371,13 @@ def _both_callers(**needlr_overrides) -> list[StructuralVariantRecord]:
 
 def test_the_two_callers_rows_give_a_classification_other_evidence() -> None:
     upload, needlr = (sv_evidence(row) for row in _both_callers())
-    assert (needlr["source"], needlr["pli"], needlr["inheritance"], needlr["gene_symbols"]) == (
+    assert (needlr["source"], needlr["inheritance"], needlr["gene_symbols"]) == (
         "needlr",
-        0.99,
         "de_novo",
         ["TCF4", "TXNL1"],
     )
-    assert (upload["source"], upload["pli"], upload["inheritance"], upload["gene_symbols"]) == (
+    assert (upload["source"], upload["inheritance"], upload["gene_symbols"]) == (
         "sniffles",
-        None,
         None,
         ["TCF4"],
     )
@@ -385,13 +387,12 @@ def test_a_scoring_freezes_the_row_of_the_caller_it_was_made_on(monkeypatch) -> 
     table = _ReviewTable()
     reads = _patch_evidence(monkeypatch, table, *_both_callers())
 
-    # Made on the NeedlR row: its pLI, inheritance and genes, not the upload's.
+    # Made on the NeedlR row: its inheritance and genes, not the upload's.
     _save(table, StructuralVariantReviewUpdate(source="needlr", cnv_acmg=_scoring(("2A", 1.0, True))))
     snapshot = table.rows["sv1"]["cnv_evidence_snapshot"]
     assert snapshot["evidence"] == sv_evidence(needlr_row())
-    assert snapshot["evidence_hash"] == canonical_hash(sv_evidence(needlr_row()))
 
-    # Made on the upload's row: its evidence, without NeedlR's pLI and inheritance.
+    # Made on the upload's row: its evidence, without NeedlR's inheritance.
     _save(table, StructuralVariantReviewUpdate(source="sniffles", cnv_acmg=_scoring(("2A", 1.0, True))))
     assert table.rows["sv1"]["cnv_evidence_snapshot"]["evidence"] == sv_evidence(upload_row())
 
@@ -507,7 +508,6 @@ def test_the_drift_check_of_evidence_that_names_no_caller_reads_every_callers_ro
     # Only to tell an SV still in the data (unknown) from one no longer there.
     nameless = frozen_snapshot()
     nameless["evidence"].pop("source")
-    nameless["evidence_hash"] = canonical_hash(nameless["evidence"])
     looked_up = _patch_current(monkeypatch, {"sv1": _both_callers()})
     out = asyncio.run(_structural_drift(_Session([_review("sv1", nameless)]), FAMILY_CONTEXT))
     assert [item["status"] for item in out["drifted"]] == ["unknown"]

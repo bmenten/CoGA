@@ -1,7 +1,8 @@
 // A reported SV's frozen evidence in a signed record (REQ-TRACE-014), written for the signed
 // view: the event, the caller whose row it was classified on, how many protein-coding genes it
-// hits an exon of by the assembly's transcripts, the genes that caller's annotation names, the
-// constraint and the inheritance. `signedDriftWording.ts` names what moved in them.
+// hits an exon of by the assembly's transcripts with the row of section 3 that is, the genes that
+// caller's annotation names and the inheritance. What ClinGen's dosage curation said of it is worded
+// as the dialog words it (`cnvDosageStatements`). `signedDriftWording.ts` names what moved in them.
 
 import type { SnapshotStructuralEvidenceSnapshot } from '../../lib/apiSchema.generated';
 import { plural } from '../../lib/countOf';
@@ -18,12 +19,11 @@ export const describeStructuralFrozenEvidence = (snapshot: SnapshotStructuralEvi
     ev.source ? `caller ${ev.source}` : null,
     // Absent where CoGA could not read the genes, which is not the same as no gene hit.
     ev.gene_count !== null
-      ? `${plural(ev.gene_count, 'protein-coding gene')} with an exon hit`
+      ? `${plural(ev.gene_count, 'protein-coding gene')} with an exon hit (${ev.gene_count_tier})`
       : 'protein-coding genes with an exon hit not known',
     ev.gene_symbols.length
       ? `caller’s genes ${ev.gene_symbols.slice(0, NAMED_GENES).join(', ')}${ev.gene_symbols.length > NAMED_GENES ? ', …' : ''}`
       : null,
-    ev.pli !== null ? `pLI ${ev.pli}` : null,
     ev.inheritance ? `inheritance ${ev.inheritance}` : null,
   ].filter((part): part is string => part !== null);
   return parts.join('; ');

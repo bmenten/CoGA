@@ -24,6 +24,7 @@ import {
   SIGNED_STATEMENT,
 } from '../../../test/signedAnalysisFixture';
 import { svParentDepth, svParentOf } from '../../../test/svParents';
+import { cnvDosage, cnvDosageRegion } from '../../../test/variants';
 import CLASS_SHOWN_E2E from './fixtures/signedClassShownE2e';
 import type {
   ClinvarCogaOut,
@@ -916,8 +917,9 @@ describe('FamilyReportPage', () => {
       start: 55000000,
       end: 55400000,
       gene_symbols: ['TCF4', 'TXNL1'],
-      gene_count: 2,
-      pli: 0.99,
+      gene_count: 24,
+      gene_count_tier: '3A',
+      dosage: cnvDosage({ regions: [cnvDosageRegion('REGION_A')] }),
       inheritance: 'de_novo',
     };
     const svItem = (variantId: string, overrides: Record<string, unknown>) => ({
@@ -962,8 +964,14 @@ describe('FamilyReportPage', () => {
               drifted_count: 4,
               drifted: [
                 svItem('sv-genes', {
-                  changed: ['gene_symbols', 'gene_count', 'pli'],
-                  evidence_to: { ...evidence, gene_symbols: ['TCF4'], gene_count: 1, pli: 0.41 },
+                  changed: ['gene_symbols', 'dosage_regions', 'gene_count_tier'],
+                  evidence_to: {
+                    ...evidence,
+                    gene_symbols: ['TCF4'],
+                    gene_count: 25,
+                    gene_count_tier: '3B',
+                    dosage: cnvDosage(),
+                  },
                 }),
                 svItem('sv-annotation', { changed: ['annotations'] }),
                 svItem('sv-gone', { status: 'variant_missing', evidence_to: null }),
@@ -985,8 +993,9 @@ describe('FamilyReportPage', () => {
     // Worded as the signed version words it.
     expect(items).toContain('1-100-A-G — no longer present in the data (classified by bob)');
     expect(items).toContain(
-      'sv-genes (structural variant) — genes TCF4, TXNL1 → TCF4; protein-coding genes with an exon hit 2 → 1; ' +
-        'pLI 0.990 → 0.410 (classified by bob)',
+      'sv-genes (structural variant) — genes TCF4, TXNL1 → TCF4; known regions: Covers the whole region ' +
+        'REGION_A (chr22:1001-2000, ClinGen HI 3) → none; protein-coding genes with an exon hit ' +
+        '24 (3A) → 25 (3B) (classified by bob)',
     );
     expect(items).toContain('sv-annotation (structural variant) — annotation changed (classified by bob)');
     // The caller whose call is gone is named: another caller may still call the SV.
@@ -2221,7 +2230,7 @@ describe('FamilyReportPage', () => {
       const sv = screen.getByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' }).closest('article')!;
       expect(sv).toHaveTextContent('Deletion (copy loss), 2:1,000-50,000, 49,000 bp, 2p25.3, caller needlr');
       expect(sv).toHaveTextContent(
-        'Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
+        'Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, both ends inside the gene, transcript ENST_DEL (MANE Select); ' +
           'GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE',
       );
       expect(sv).toHaveTextContent('PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)');
@@ -3455,7 +3464,8 @@ describe('FamilyReportPage', () => {
         remote_start: null,
         gene_symbols: [],
         gene_count: 0,
-        pli: null,
+        gene_count_tier: '3A',
+        dosage: cnvDosage({ constrained_genes: [{ gene: 'TCF4', pli: 0.99 }] }),
         inheritance: null,
         parents: [],
         annotation_hash: 'h',
@@ -3475,9 +3485,9 @@ describe('FamilyReportPage', () => {
                 status: 'drifted',
                 classified_by: 'bob',
                 classified_at: null,
-                changed: ['pli'],
-                evidence_from: { ...evidence, pli: 0.99 },
-                evidence_to: { ...evidence, pli: 0.41 },
+                changed: ['constrained_genes'],
+                evidence_from: evidence,
+                evidence_to: { ...evidence, dosage: cnvDosage() },
               },
             ],
           },
@@ -3494,7 +3504,7 @@ describe('FamilyReportPage', () => {
       expect(drift).toHaveTextContent(
         '1 classification had evidence that changed, or could not be verified, when this version was signed',
       );
-      expect(drift).toHaveTextContent('sv-18-del (structural variant) — pLI 0.990 → 0.410 (classified by bob)');
+      expect(drift).toHaveTextContent('sv-18-del (structural variant) — constrained genes: TCF4 (pLI 0.990) → none (classified by bob)');
       expect(drift).toHaveTextContent('Signed out over it, with the reason: SV re-reviewed.');
     });
 
@@ -6080,6 +6090,14 @@ describe('FamilyReportPage', () => {
                 reported_structural_variants: [
                   {
                     ...SIGNED_SNAPSHOT.reported_structural_variants[0],
+                    cnv_acmg: {
+                      kind: 'loss',
+                      criteria: [
+                        { code: '2A', points: 1, accepted: true, evidence: 'Covers the HI region.', auto_suggested: true },
+                        { code: '2H', points: 0.15, accepted: false, evidence: 'Hits an exon of GENE_DEL (pLI 0.990).', auto_suggested: true },
+                        { code: '4A', points: 0, accepted: false, evidence: null, auto_suggested: false },
+                      ],
+                    },
                     evidence_snapshot: {
                       captured_at: '2026-06-24T12:00:00Z',
                       evidence_hash: 'h1',
@@ -6095,7 +6113,10 @@ describe('FamilyReportPage', () => {
                         remote_start: null,
                         gene_symbols: ['GENE_DEL'],
                         gene_count: 1,
-                        pli: 0.99,
+                        gene_count_tier: '3A',
+                        dosage: cnvDosage({
+                          genes: [{ gene: 'GENE_DEL', established: ['loss'], part: 'whole', exons: [1, 2, 3], exon_count: 3 }],
+                        }),
                         inheritance: null,
                         parents: [
                           svParentOf('mother', { depth: svParentDepth(null, 0) }),
@@ -6195,9 +6216,20 @@ describe('FamilyReportPage', () => {
 
       const sv = (await screen.findByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' })).closest('article')!;
       expect(sv).toHaveTextContent('clingen 2026-06');
+      // What CoGA suggested and the analyst did not apply, under the criteria the class rests on.
+      const notApplied = within(sv).getByText('Suggested by CoGA, not applied:');
+      const names = Array.from(notApplied.nextElementSibling!.querySelectorAll('.report-criterion-code'));
+      expect(names.map((code) => code.textContent)).toEqual(['2H']);
+      expect(notApplied.nextElementSibling).toHaveTextContent('Evidence: Hits an exon of GENE_DEL (pLI 0.990).');
+      expect(notApplied.previousElementSibling).toHaveTextContent('2A+1.00 pts');
       expect(sv).toHaveTextContent(
-        'DEL 2:1,000-50,000; 49,000 bp; caller hificnv; 1 protein-coding gene with an exon hit; ' +
-          'caller’s genes GENE_DEL; pLI 0.99.',
+        'DEL 2:1,000-50,000; 49,000 bp; caller hificnv; 1 protein-coding gene with an exon hit (3A); ' +
+          'caller’s genes GENE_DEL.',
+      );
+      // What ClinGen's dosage curation said of it when it was classified, and what that was read from.
+      expect(sv).toHaveTextContent(
+        'Contains GENE_DEL (ClinGen HI 3, exons 1–3 of 3). Read from clinical CNV knowledgebase clinical-cnv-kb, ' +
+          'loaded 2026-11-01 09:00 UTC (release v2.1); ClinGen dosage file 2026-12-01.',
       );
       expect(sv).toHaveTextContent(
         'No matching call in the parents. This does not show it is de novo. Depth in the parents (log2): mother not measured, father +0.01 (58 bins).',

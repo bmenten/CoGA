@@ -11,8 +11,9 @@ import type {
   SnapshotSvGeneLocation,
   SnapshotSvGeneOverlap,
 } from '../../lib/apiSchema.generated';
+import { knownRegionCoverage } from '../../lib/format';
 import { svGeneExonText, svGeneLocationLabel, svGeneTranscriptText } from './svGeneLocation';
-import { knownRegionBasis, knownRegionCoverage } from './SvKnownCnvRegions';
+import { knownRegionBasis } from './SvKnownCnvRegions';
 
 /**
  * A genotype as a variant description records it: a small variant's call with its depths, a
@@ -107,7 +108,12 @@ export const describeStructuralVariantDescription = (
 
 /** One gene the SV overlaps, every exon written out: "GENE exons 1–4 of 4, whole gene, transcript ENST01 (MANE Select)". */
 const describeSvGeneOverlap = (gene: SnapshotSvGeneOverlap): string =>
-  [`${gene.gene} ${svGeneExonText(gene)}`, gene.whole_transcript ? 'whole gene' : null, `transcript ${svGeneTranscriptText(gene)}`]
+  [
+    `${gene.gene} ${svGeneExonText(gene)}`,
+    gene.whole_transcript ? 'whole gene' : null,
+    gene.ends_inside === 2 ? 'both ends inside the gene' : null,
+    `transcript ${svGeneTranscriptText(gene)}`,
+  ]
     .filter((part): part is string => part !== null)
     .join(', ');
 

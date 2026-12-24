@@ -22,8 +22,9 @@ This note covers the implementation.
 | Small-variant dialog | `frontend/src/pages/families/AcmgClassificationModal.tsx`, `AcmgEvidencePanel.tsx`, `AcmgScaleBar.tsx`; `PredictorMark.tsx` and `inSilicoTones.ts` (the in silico dots it shares with the variant card) |
 | Small-variant server scoring | `backend/app/services/acmg_points.py` (codes, strengths, the strengths each criterion takes, `EXCLUSIVE_CRITERIA`, `CAPPED_CRITERIA`, class bands, `vus_tier_for_points`), `small_variant_review_acmg.py` (payload normalisation, evidence snapshot) |
 | The gene's phenotype score in a family | `GET /families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score` in `clickhouse_family_phenotype.py`): the score the phenotype-prioritised ranking gives the gene, for a variant no ranking scored |
-| CNV engine | `frontend/src/lib/cnvAcmg/` (`criteria.generated.ts`, the loss and gain tables written from the server's catalogue; auto-suggestions, scorer, `CNV_GROUP_RULES`: the rows of which one applies and the shared maximum, as the dialog reads them) |
-| CNV dialog | `frontend/src/pages/families/CnvAcmgClassificationModal.tsx`, `CnvPointsInput.tsx` (a points field that keeps the text as typed and records the number in range, to two decimals), `CnvScaleBar.tsx` |
+| CNV engine | `frontend/src/lib/cnvAcmg/` (`criteria.generated.ts`, the loss and gain tables and the gene-count tiers written from the server's catalogue; `evaluate.ts`, the suggestions, those of section 2 in `dosage.ts`; scorer, `CNV_GROUP_RULES`: the rows of which one applies and the shared maximum, as the dialog reads them) |
+| CNV section 2, the facts | `backend/app/services/cnv_dosage.py` (what ClinGen's dosage curation says of an SV's own loss or gain, served as `VariantOut.cnv_dosage` and frozen with the classification), `sv_known_cnv_regions.py` (the regions, `COMPLETE_REGION_SHARE`), `sv_gene_location.py` (`ends_inside`, `covers_five_prime_end`) |
+| CNV dialog | `frontend/src/pages/families/CnvAcmgClassificationModal.tsx`, `CnvSuggestionList.tsx`, `cnvDosageNotes.ts` (what section 2 states without marking a row, and what the signed view says of the frozen facts), `CnvPointsInput.tsx` (a points field that keeps the text as typed and records the number in range, to two decimals), `CnvScaleBar.tsx` |
 | CNV server scoring | `backend/app/services/cnv_acmg_points.py` (the criterion catalogue: codes, labels, points and allowed ranges per kind, `ONE_OF_GROUPS`, `GROUP_MAXIMA`, points kept in range and to two decimals, class bands), `structural_variant_review_pg.py` (a save refused for two rows of which one applies or over the shared maximum); `scripts/generate-cnv-criteria.py` writes the dialog's tables from the catalogue |
 
 The frontend and backend scorers must agree. Each side has its own tests (listed in
@@ -63,6 +64,39 @@ chromosome holds no transcripts, or the call does not name a breakend's mate. Co
 suggests neither section and says so in the dialog. The SV page serves that number as
 `VariantOut.gene_count` and `read_structural_evidence` freezes it with the same function, so the
 dialog, the snapshot and the drift check hold one number.
+
+Section 2 is suggested from ClinGen's dosage curation (`cnv_dosage`, one object: `CnvDosageOut`). The
+server reads the facts and scores nothing; `lib/cnvAcmg/dosage.ts` maps each fact to a row and its words.
+
+- **Its own change alone.** The `copy_change` the SV's row serves, read over the calls that row lists,
+  as its known regions are: a loss is read by haploinsufficiency (HI), a gain by triplosensitivity (TS)
+  and, for the genes it holds or breaks, by HI. An SV that changes no copy has no facts (`cnv_dosage`
+  null), and the dialog's section 3 counts the genes a breakpoint disrupts for it, as the snapshot's
+  tier does (`cnvGeneCountMode`, `_section_3_tier`). Whether a carrier of a loss has a copy left is read
+  over every call of the SV.
+- **Established is score 3** (`ESTABLISHED_DOSAGE_SCORE`), a gene's by ClinGen's own dosage file, never by
+  dbNSFP's copy. A recurrent region without it is named and suggests nothing; where the knowledgebase
+  holds the syndrome twice, as the recurrent region and as its dosage curation, the record that has a
+  score is the one named.
+- **A region is covered whole from `COMPLETE_REGION_SHARE`**, 9/10 and provisional (CLIN-99): 2A, else 2B.
+  The share is served and written whichever it is, and a 2A that rests on a region short of 100 % asks
+  the evaluator to confirm that the critical region is inside. The search keeps a known CNV from half of a region
+  (`KNOWN_CNV_SHARE`), which adds a row to a list and no points.
+- **The part of a gene** is read from how many ends of the SV lie inside the gene (`ends_inside`) and from
+  its strand, never guessed from the exons: `whole`, `five_prime`, `three_prime`, `last_exon`, `inside`,
+  `intron`. `SvGeneOverlapBase.within_transcript` (both ends inside) is also what the second hit and the SV
+  ranking read for a gain.
+- **Benign** (2F of a loss, 2D or 2E of a gain) for an SV wholly inside a region of score 40. The server names
+  why it is withheld (`withheld`): on chrX or chrY, a carrier without a copy left or whose call does not
+  say, a gene or region of score 3 for the change hit, or one CoGA could not read.
+- **2H of a loss** reads the pLI of every gene the SV hits an exon of (`gene_info`), and only where no gene
+  or region of score 3 is hit. The caller's own pLI is not read.
+- **Nothing is left out in silence.** `regions` is null without a knowledgebase for the assembly, `genes`
+  null where the genes could not be read, `genes_not_read` counts those ClinGen's file was not read for,
+  and a region whose merged records disagree is `disputed`. The dialog states each, and *nothing found*
+  with the releases it read; where a gene or a region could not be read, that sentence claims no more
+  than CoGA read.
+
 After changing the catalogue,
 run `python scripts/generate-cnv-criteria.py`: it writes `lib/cnvAcmg/criteria.generated.ts`, which
 the dialog and the signed view read. `test_acmg_frontend_parity.py` fails when that

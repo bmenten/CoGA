@@ -196,7 +196,7 @@ CoGA kan niet weten of een indicatie van de aanvraag ontbreekt, of een status vo
 Drift betekent dat het bewijs achter een classificatie veranderde sinds ze gemaakt werd. De controle vergelijkt met de huidige data en noemt telkens wat verschoof (hoofdstuk 10):
 
 - elke ACMG-classificatie van een small variant in de familie met bevroren bewijs (gerapporteerd of niet): de bevroren hash van de annotatieset, de ClinVar-classificatie per ALT in CoGA's release, de consequentie en LoF-oproep, de frequenties en in-silicoscores en, bij een missense-variant, de missense-Z van het gen en zijn bron (het genprofiel of de VCF);
-- elke CNV-classificatie van een SV of CNV: het bevroren bewijs (de genen, de pLI, de overerving, wat de ouders tonen, het type en de positie), tegenover de rij van dezelfde caller zoals die nu in de data staat.
+- elke CNV-classificatie van een SV of CNV: het bevroren bewijs (de genen, de dosiscuratie van ClinGen, de overerving, wat de ouders tonen, het type en de positie), tegenover de rij van dezelfde caller zoals die nu in de data staat.
 
 Een ontbrekende hash of onleesbaar bewijs telt als `unknown`; een gerapporteerde classificatie zonder bevroren bewijs, van een small variant of een SV, als `no_snapshot`. Beide tellen als drift.
 
@@ -523,7 +523,7 @@ Alleen de ondertekende versie is het ondertekende rapport. De rapportpagina heef
     - voor een versie die een eerdere wijzigt: welke, met haar rapportcode, de categorie en de reden;
     - de analyse die het record afsluit, in de titel (*Clinical report — signed version 2 of the conventional NIPT of pregnancy ZW1*) en, als de versies van de familie meer dan één analyse afsluiten, naast elke versie in de lijst van versies; de *latest* en de controle zijn die van die analyse;
     - per gerapporteerde variant de beschrijving zoals de analist ze zag, de klasse, de aanvaarde criteria, het bevroren bewijs (ook de gnomAD-datasets waarmee de callset geannoteerd werd), de tags en de notitie; bij een variant die haar compound-het-paar rapporteert ook die paarreview, onder *Compound-het pair*. De klasse is die het record als getoond bevroor (`class_shown`), met de ACMG-score ernaast als die een andere klasse geeft (zie *De klasse die elke gerapporteerde variant toont*);
-    - de SV's met hun beschrijving en ClinGen-CNV-criteria, de klasse zoals de SV-pagina ze toont en de CNV-score ernaast als die een andere klasse geeft, nooit als klasse;
+    - de SV's met hun beschrijving en ClinGen-CNV-criteria, daaronder die welke CoGA voorstelde en de analist niet toepaste, de klasse zoals de SV-pagina ze toont en de CNV-score ernaast als die een andere klasse geeft, nooit als klasse;
     - de paren van gerapporteerde varianten met een SV in één gen (*Second hits*), elk met zijn fase, en de grenzen die beide haalden;
     - bij een PGT-familie de embryo-indeling (*PGT embryo results*): per indicatie en per embryo de indeling, de homologen bij de ROI zoals het spoor ze noemt (P1, P2, M1 en M2), de waarschuwingen, de QC, het oordeel over die QC en de drempels die golden, en per embryo de gecombineerde indeling (*Combined (indications only)*) en zijn winsten en verliezen van meer dan 10 Mb, met de grenzen waarmee ze gemaakt werden (*Copy number*);
     - de varianten van klasse 4 en 5 die niet op het rapport staan (*Class 4 and 5 variants not on the report*);

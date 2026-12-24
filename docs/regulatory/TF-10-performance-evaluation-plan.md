@@ -381,8 +381,8 @@ pull request updates this list only when it adds clinical behaviour that no area
     card, one gene with how many of its exons the SV overlaps; an SV over three or more genes,
     or none, is headed by its region and counts its genes (owner's decisions of 16 December
     2026). The card names those ClinGen scores 3 and lists them all, ranked. The table's and
-    the CSV's Gene, the CNV classification's suggestions and the report keep reading the genes
-    the caller names; the card names that gene where its heading does not. The signed record
+    the CSV's Gene and the report keep reading the genes the caller names; the card names that
+    gene where its heading does not. The signed record
     freezes both the genes the caller names and the genes the SV overlaps, in the card's order.
   - An SV's ISCN code (`seq[GRCh38] 16p12.1p11.2(start_end)xN`) and the number of copies it
     reads from the call: the caller's copy number; a segment call's log2 ratio, within 0.2 copy
@@ -395,7 +395,7 @@ pull request updates this list only when it adds clinical behaviour that no area
     ClinGen's recurrent CNV regions either way, its regions of HI score 3 for a loss and TS
     score 3 for a gain, each with the share of it the SV covers; none for an SV that changes no
     copy, and no answer on an assembly without a clinical CNV knowledgebase; a region held twice
-    (recurrent and dosage-curated) named once. The CNV classification does not read them.
+    (recurrent and dosage-curated) named once.
   - The CNV classification: every criterion at the points and range of the published loss and
     gain tables (Riggs et al. 2020, with its 2021 correction), its points held to two decimals,
     so a total is the sum of its criteria; a classification that accepts two rows of which
@@ -409,6 +409,15 @@ pull request updates this list only when it adds clinical behaviour that no area
     suggestion that carries points ticked, so that a new classification opens at 0.00 with its
     suggestions named on top of the dialog (owner's decision of 23 December 2026), nothing
     suggested in section 5 for an inherited SV.
+  - Section 2 of the CNV classification, from ClinGen's dosage curation (owner's decision of 23
+    December 2026), per caller: the laboratory's known recurrent CNVs suggested 2A, with the
+    share of the region covered at the provisional 90 % (CLIN-99); losses at the 5' end, at the
+    3' end, of the last exon and inside a gene of haploinsufficiency score 3, and gains over,
+    into and inside such a gene and over one of triplosensitivity score 3, each suggested its
+    row; benign CNVs wholly inside a region of score 40 suggested the benign row and no
+    pathogenic one so, nor a homozygous loss, a CNV on chrX or chrY or one over a gene or region
+    of score 3; 2H from the pLI alone where nothing of score 3 is hit; an assembly without a
+    knowledgebase and genes not read stated.
   - The known CNV syndromes the SV presets and the default view keep above their population
     frequency and other-families cut-offs: the share of the region asked for (half), and the
     low-penetrance regions it adds to the list.

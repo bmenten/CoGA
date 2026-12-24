@@ -1,5 +1,6 @@
 import { plural } from '../../lib/countOf';
 import type { SvGeneLocationOut, SvGeneOverlapOut } from '../../lib/apiSchema.generated';
+import { formatNumberRuns } from '../../lib/format';
 import { structuralTypeLabel } from './reportNarrative';
 import type { StructuralVariant } from './structuralVariantSearch';
 
@@ -40,23 +41,11 @@ export const svGeneLocationLabel = (location: SvGeneLocationExons): string => {
   return genes.length === 1 ? `Exonic · ${gene.exons.length} of ${plural(gene.exon_count, 'exon')}` : 'Exonic';
 };
 
-/** Ascending numbers with each run of consecutive ones written as its ends: "1–3, 5". */
-const numberRuns = (numbers: number[]) =>
-  numbers
-    .reduce<number[][]>((runs, number) => {
-      const last = runs[runs.length - 1];
-      if (last && number === last[last.length - 1] + 1) last.push(number);
-      else runs.push([number]);
-      return runs;
-    }, [])
-    .map((run) => (run.length === 1 ? `${run[0]}` : `${run[0]}–${run[run.length - 1]}`))
-    .join(', ');
-
 /** One gene's exons the SV overlaps, "exons 2–3 of 12", or "intron 4 of 11" where it overlaps none. */
 export const svGeneExonText = (gene: Pick<SvGeneOverlapOut, 'exons' | 'introns' | 'exon_count'>): string =>
   gene.exons.length
-    ? `${gene.exons.length === 1 ? 'exon' : 'exons'} ${numberRuns(gene.exons)} of ${gene.exon_count}`
-    : `${gene.introns.length === 1 ? 'intron' : 'introns'} ${numberRuns(gene.introns)} of ${gene.exon_count - 1}`;
+    ? `${gene.exons.length === 1 ? 'exon' : 'exons'} ${formatNumberRuns(gene.exons)} of ${gene.exon_count}`
+    : `${gene.introns.length === 1 ? 'intron' : 'introns'} ${formatNumberRuns(gene.introns)} of ${gene.exon_count - 1}`;
 
 /** One gene's overlap as the card and the table name it: "whole gene" where the SV spans it whole. */
 export const svGeneOverlapText = (gene: SvGeneOverlapExons): string =>
