@@ -60,9 +60,14 @@ class NamedGene:
     former_symbols: tuple[str, ...]
 
     @property
+    def symbols(self) -> list[str]:
+        """The symbols an annotation or a gene reference may hold the gene under, and no other."""
+        return [self.symbol, *self.former_symbols]
+
+    @property
     def search_names(self) -> list[str]:
-        """The names an annotation or a gene reference may hold the gene under, and no other."""
-        return [self.symbol, *([self.ensembl_gene_id] if self.ensembl_gene_id else []), *self.former_symbols]
+        """Its symbols and its Ensembl gene ID."""
+        return [*self.symbols, *([self.ensembl_gene_id] if self.ensembl_gene_id else [])]
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +85,11 @@ class ReadGeneName:
     def is_gene(self) -> bool:
         """Whether a gene has the name: HGNC's names or the gene reference hold it."""
         return self.state in ("read", "as_written")
+
+    @property
+    def only_gene(self) -> NamedGene | None:
+        """The gene it means, when it means exactly one."""
+        return self.genes[0] if len(self.genes) == 1 else None
 
     @property
     def names_by_gene(self) -> list[tuple[str, list[str]]]:
@@ -231,6 +241,17 @@ async def read_gene_names(
     ]
 
 
+async def matching_names(session: AsyncSession, symbols: Iterable[str]) -> dict[str, list[str]]:
+    """By each of ``symbols`` in capitals, the names its gene is matched by: wherever a stored symbol
+    (a saved panel's) is compared with that of an annotation, a gene reference or a pipeline's file,
+    either may be the earlier one. The first is the symbol as given, then every symbol of the one gene
+    it means; a name of several genes is matched as it is written."""
+    return {
+        read.name.upper(): _once([read.name, *(gene.symbols if (gene := read.only_gene) else ())])
+        for read in await read_gene_names(session, symbols)
+    }
+
+
 # --- A search's gene filters -------------------------------------------------------------------
 
 # The column of a variant list's CSV file that says what the page says above the list.
@@ -254,11 +275,11 @@ def _also_note(read: ReadGeneName) -> list[GeneNameNoteOut]:
     return [_line(f"{read.name} is also {_kinds(read.also)}.")] if read.also else []
 
 
-def _not_loaded_note(names: Sequence[ReadGeneName]) -> list[GeneNameNoteOut]:
+def _not_loaded_note(names: Sequence[ReadGeneName], what_was_done: str) -> list[GeneNameNoteOut]:
     unchecked = [read.name for read in names if read.state == "not_loaded"]
     if not unchecked:
         return []
-    return [_warning(f"{NAMES_NOT_LOADED} Searched as typed: {_joined(unchecked)}.")]
+    return [_warning(f"{NAMES_NOT_LOADED} {what_was_done}: {_joined(unchecked)}.")]
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,7 +306,7 @@ class SearchGenes:
         its results, those that say a name was not searched as a gene marked as a warning."""
         notes = [note for read in self.included for note in _included_note(read)]
         notes += [note for read in self.excluded for note in _excluded_note(read)]
-        return [*notes, *_not_loaded_note([*self.included, *self.excluded])]
+        return [*notes, *_not_loaded_note([*self.included, *self.excluded], "Searched as typed")]
 
 
 def _filter_text(names: Sequence[ReadGeneName]) -> str | None:
@@ -300,8 +321,8 @@ def _included_note(read: ReadGeneName) -> list[GeneNameNoteOut]:
         return [_warning(f"{read.name}: no gene has this name, so it is searched as typed only.")]
     if not read.renamed:
         return _also_note(read)
-    if len(read.genes) == 1:
-        return [_line(f"{read.meaning}: the search reads {read.genes[0].symbol}.")]
+    if gene := read.only_gene:
+        return [_line(f"{read.meaning}: the search reads {gene.symbol}.")]
     every = "both" if len(read.genes) == 2 else "all of them"
     return [_line(f"{read.meaning}: the search reads {every}. Type one of them to read it alone.")]
 
@@ -311,8 +332,8 @@ def _excluded_note(read: ReadGeneName) -> list[GeneNameNoteOut]:
         return [_warning(f"{read.name}: no gene has this name, so it is left out as typed only.")]
     if not read.renamed:
         return _also_note(read)
-    if len(read.genes) == 1:
-        return [_line(f"{read.meaning}: the search leaves out {read.genes[0].symbol}.")]
+    if gene := read.only_gene:
+        return [_line(f"{read.meaning}: the search leaves out {gene.symbol}.")]
     none = "neither" if len(read.genes) == 2 else "none of them"
     return [_warning(f"{read.meaning}: the search leaves out {none}. Type the one to leave out.")]
 
@@ -327,7 +348,28 @@ async def read_search_genes(
     )
 
 
-# --- The gene page and its suggestions ---------------------------------------------------------
+# --- A panel, a region of interest and the gene page -------------------------------------------
+
+
+def panel_name_notes(names: Sequence[ReadGeneName]) -> list[GeneNameNoteOut]:
+    """What the check of a panel's genes says of their names: the ones the panel keeps by another
+    symbol, and the present symbols another gene had or has as a name too. The names of several
+    genes are not among them: the check asks to choose."""
+    notes: list[GeneNameNoteOut] = []
+    for read in names:
+        if read.renamed and (gene := read.only_gene):
+            notes.append(_line(f"{read.meaning}: the panel keeps {gene.symbol}."))
+        else:
+            notes += _also_note(read)
+    return [*notes, *_not_loaded_note(names, "Kept as typed")]
+
+
+def refused_name(read: ReadGeneName) -> str | None:
+    """Why a name may not stand for a gene where the gene itself must be named (a region of
+    interest, a gene of a panel that several have); None for a present symbol."""
+    if not read.renamed:
+        return None
+    return f"{read.meaning}: enter {gene.symbol if (gene := read.only_gene) else 'the one meant'}."
 
 
 def opened_gene_note(name: ReadGeneName) -> GeneNameNoteOut | None:

@@ -181,8 +181,9 @@ A family has at most five indications. Each gives, all optional except the model
 `pgt` package:
 
 - `label`: its name on the family page; without one, its region's;
-- `roi`: its region of interest, a gene (its symbol or Ensembl gene ID) or a region such as
-  `chr7:1000-2000`;
+- `roi`: its region of interest, a gene (its present HGNC symbol or Ensembl gene ID) or a region
+  such as `chr7:1000-2000`. A former name or an alias sets none: the package imports, and a warning
+  names the symbol to enter;
 - `inheritance_model`: `AD`, `AR`, `XLD`, `XLR` or `mitochondrial`. Its embryo calls read it, and
   CoGA assumes none: a complete `pgt` package without it is refused
   (`package_indication_model_missing`);

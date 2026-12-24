@@ -169,7 +169,7 @@ its MANE transcript is left out.
   which is a choice of its own; *tolerated* leaves out `tolerated_low_confidence`.
 - The gene, the rsID, the ClinVar status and the excluded ClinVar statuses apply to the variant as a
   whole. A gene keeps every variant annotated with it, including one VEP places just outside the gene
-  (upstream or downstream), ranked or not.
+  (upstream or downstream), ranked or not. You can type an older name of a gene ([Gene names](#gene-names)).
 - *ClinVar pathogenic / likely pathogenic overrules the frequency, consequence and in-silico
   filters*, under **Frequency** and on by default: a variant with an allele ClinVar calls pathogenic
   or likely pathogenic passes the impact, consequence and SpliceAI filter, the in-silico filter and
@@ -349,6 +349,30 @@ them once under the active filters. *De novo in the fetus* is not
 > warning above the results says *"Results may be incomplete"* and after how many candidates the search
 > stopped. The count is then a lower bound (for example *12+*), and a match beyond the limit is not
 > shown. Narrow the filters with a region, a gene panel or a gene until the warning is gone.
+
+### Gene names
+
+Genes get new names, and papers, requests and older annotations keep the earlier ones. Wherever you type
+a gene, CoGA reads its name by the names HGNC publishes, in any capitals:
+
+- a present symbol always means its own gene: AGT is AGT, though it is another name of AGXT too;
+- a former name or an alias of one gene means that gene: GBA is GBA1;
+- a name of several genes means each of them: MLL2 is KMT2D and KMT2B.
+
+A search then looks for the gene under all its symbols, so it also finds a variant whose annotation has
+another one than you typed. **Above the results** CoGA says what it read, for example *GBA is a former name
+of GBA1: the search reads GBA1.* The CSV file says it in its last column, and a marked search keeps it.
+Look out for these lines, in amber:
+
+- *no gene has this name*: a typing error, most often. CoGA then searches exactly that name alone, and
+  an empty list says nothing about a gene.
+- *The gene names are not loaded*: a former name could not be checked. An administrator runs the gene
+  reference sync.
+- A name of several genes among the genes to leave out leaves out none of them. Type the one you mean.
+
+The structural variants, the variant explorer, the monogenic NIPT, the gene page and the chromosome
+view's jump box read a name the same way. A [gene panel](#phenotype-matching) keeps the present symbol. A
+region of interest takes the present symbol only: CoGA refuses any other name and says which to enter.
 
 ### Marking a search for the analysis
 

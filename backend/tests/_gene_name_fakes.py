@@ -1,7 +1,7 @@
 """HGNC's gene names for a unit test, served without Postgres.
 
 ``serve_gene_names`` puts them in the place of ``gene_names.read_gene_names``, which every search
-reads its typed names with, so the rule itself (``_read_name``) stays the code's.
+reads its typed names with and each panel its genes, so the rule itself (``_read_name``) stays the code's.
 ``integration/test_gene_names_integration.py`` reads the real table.
 """
 
@@ -12,8 +12,26 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import gene_names
+from backend.app.services import (
+    couple_genes,
+    gene_metadata_service,
+    gene_names,
+    new_gene_candidates,
+    panel_gene_regions,
+    roi_gene_lookup,
+)
 from backend.app.services.gene_names import NamedGene, ReadGeneName
+
+# The modules that read names themselves; a search reads its own through ``read_search_genes``, a
+# saved panel's genes are read through ``matching_names``.
+_READERS = (
+    couple_genes,
+    gene_metadata_service,
+    gene_names,
+    new_gene_candidates,
+    panel_gene_regions,
+    roi_gene_lookup,
+)
 
 
 def named(
@@ -26,13 +44,11 @@ def named(
 def serve_gene_names(
     monkeypatch: pytest.MonkeyPatch,
     genes: Mapping[str, Sequence[NamedGene]] | None = None,
-    *modules: Any,
     unknown: Iterable[str] = (),
     loaded: bool = True,
 ) -> None:
     """Every name reads as ``genes`` has it, by the name in capitals; one of ``unknown`` is no
-    gene's, and any other is a name of the gene reference alone. Not ``loaded``: none is checked.
-    ``modules``: those that import the function itself."""
+    gene's, and any other is a name of the gene reference alone. Not ``loaded``: none is checked."""
     named_genes = genes or {}
     nobodys = set(unknown)
 
@@ -47,5 +63,5 @@ def serve_gene_names(
             for name in given
         ]
 
-    for module in (gene_names, *modules):
+    for module in _READERS:
         monkeypatch.setattr(module, "read_gene_names", read)

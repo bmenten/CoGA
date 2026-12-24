@@ -8,12 +8,16 @@ that is not fully assessed does not rule a variant out there: the page puts firs
 which a member carries a (likely) pathogenic small variant while a member, the same one or a partner,
 is not fully assessed, then the least assessed ones. At a gene Paraphase or the repeat caller reads
 too, whose result a depth does not judge, it says which members that method gave an answer in.
+
+A gene is listed by the symbol its panel holds, and read under every name it is matched by
+(``matching_names``): the gene reference its depth was read by, the annotation of a variant and
+the catalogue of another method may each give an earlier or a later one.
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -47,6 +51,7 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters
 from .gene_depth import GeneCoverageLimits, GeneCoverageStatus, GeneDepth, coverage_status
 from .gene_depth_pg import SampleGeneDepths, family_gene_depths, resolve_gene_coverage_limits
+from .gene_names import matching_names
 from .genotypes import genotype_has_alt
 from .panel_use_audit import applied_gene_panels, panel_version_genes, record_family_panel_use, stored_panel
 from .paraphase_pg import get_family_paraphase_table_response, paraphase_catalogue_loci
@@ -62,22 +67,29 @@ _WORST_FIRST: Mapping[GeneCoverageStatus, int] = {"not_assessed": 0, "partly": 1
 
 @dataclass(frozen=True, slots=True)
 class _PanelGenes:
-    """The genes read, each by its symbol, with the panel versions they are of and those CoGA no
-    longer holds the genes of."""
+    """The genes read, each by its symbol with every name it is read under, in capitals; the panel
+    versions they are of and those CoGA no longer holds the genes of."""
 
-    genes: list[str]
+    genes: dict[str, list[str]]
     panels: list[str]
     missing: list[str]
 
 
 @dataclass(frozen=True, slots=True)
 class _Coverage:
+    genes: Mapping[str, Sequence[str]]
     limits: GeneCoverageLimits
     samples: list[SampleGeneDepths]
     without_depth: list[str]
 
+    def depth(self, sample: SampleGeneDepths, gene: str) -> GeneDepth | None:
+        """The depth of ``gene`` under the name the gene reference holds it by; the least assessed
+        one, should it hold two of its names."""
+        held = [sample.genes[name] for name in self.genes[gene] if name in sample.genes]
+        return min(held, key=lambda depth: _WORST_FIRST[coverage_status(depth, self.limits)], default=None)
+
     def status(self, sample: SampleGeneDepths, gene: str) -> GeneCoverageStatus:
-        return coverage_status(sample.genes.get(gene.upper()), self.limits)
+        return coverage_status(self.depth(sample, gene), self.limits)
 
 
 async def _panel_genes(session: AsyncSession, panels: Iterable[Mapping[str, Any]]) -> _PanelGenes:
@@ -86,21 +98,30 @@ async def _panel_genes(session: AsyncSession, panels: Iterable[Mapping[str, Any]
     labels = {(panel["panel_id"], panel["version"]): f"{panel['name']} version {panel['version']}" for panel in panels}
     held = await panel_version_genes(session, labels)
     symbols = {symbol.upper(): symbol for genes in held.values() for symbol in sorted(genes.values())}
+    names = await matching_names(session, symbols)
     return _PanelGenes(
-        genes=[symbols[gene] for gene in sorted(symbols)],
+        genes={symbols[gene]: [name.upper() for name in names[gene]] for gene in sorted(symbols)},
         panels=sorted(label for version, label in labels.items() if version in held),
         missing=sorted(label for version, label in labels.items() if version not in held),
     )
 
 
 async def _read_coverage(
-    session: AsyncSession, context: FamilyMetadataContext, scope: AnalysisScope | SignoutScope, genes: Iterable[str]
+    session: AsyncSession,
+    context: FamilyMetadataContext,
+    scope: AnalysisScope | SignoutScope,
+    genes: Mapping[str, Sequence[str]],
 ) -> _Coverage:
     samples = await family_gene_depths(
-        session, context, analysis=scope.analysis, held=scope.held, genes={gene.upper() for gene in genes}
+        session,
+        context,
+        analysis=scope.analysis,
+        held=scope.held,
+        genes={name for names in genes.values() for name in names},
     )
     measured = {sample.sample for sample in samples}
     return _Coverage(
+        genes=genes,
         limits=await resolve_gene_coverage_limits(session, family_uuid=context.family_uuid, analysis=scope.analysis),
         samples=samples,
         without_depth=sorted(
@@ -142,11 +163,10 @@ async def _pathogenic_carriers(session: AsyncSession, context: FamilyMetadataCon
 
 
 async def _other_methods(
-    session: AsyncSession, context: FamilyMetadataContext, genes: Iterable[str], samples: list[str]
+    session: AsyncSession, context: FamilyMetadataContext, genes: Mapping[str, Sequence[str]], samples: list[str]
 ) -> dict[str, list[GeneMethodOut]]:
-    """By its symbol in capitals, each of ``genes`` that Paraphase or the repeat caller reads too,
-    and in which of ``samples`` it gave an answer (``unanswered_loci``)."""
-    listed = {gene.upper() for gene in genes}
+    """Each of ``genes`` (its names in capitals, by its symbol) that Paraphase or the repeat caller
+    reads too, and in which of ``samples`` it gave an answer (``unanswered_loci``)."""
     paraphase = await get_family_paraphase_table_response(session, context=context)
     repeats = await get_family_repeat_expansion_table_response(session, context=context)
     read_by: tuple[tuple[GeneMethod, list[CatalogueLocus], UnansweredLociOut | None], ...] = (
@@ -155,12 +175,17 @@ async def _other_methods(
     )
     methods: dict[str, list[GeneMethodOut]] = defaultdict(list)
     for method, catalogue, unanswered in read_by:
-        for gene in listed & {name.upper() for locus in catalogue for name in locus.genes}:
-            without = samples_without_answer(unanswered, gene, samples)
+        read_genes = {name.upper() for locus in catalogue for name in locus.genes}
+        for gene, names in genes.items():
+            read_as = read_genes.intersection(names)
+            if not read_as:
+                continue
+            silent = {sample for name in read_as for sample in samples_without_answer(unanswered, name, samples)}
+            without = [sample for sample in samples if sample in silent]
             methods[gene].append(
                 GeneMethodOut(
                     method=method,
-                    read_in=[sample for sample in samples if sample not in without],
+                    read_in=[sample for sample in samples if sample not in silent],
                     no_result_in=without,
                 )
             )
@@ -218,12 +243,12 @@ async def family_gene_coverage(
     counts = {
         sample.sample: Counter(coverage.status(sample, gene) for gene in genes.genes) for sample in coverage.samples
     }
-    listed = [
-        gene
-        for gene in genes.genes
+    listed = {
+        gene: names
+        for gene, names in genes.genes.items()
         if coverage.samples
         and (include_assessed or any(coverage.status(sample, gene) != "assessed" for sample in coverage.samples))
-    ]
+    }
     carriers = await _pathogenic_carriers(session, context) if listed else {}
     methods = (
         await _other_methods(session, context, listed, [sample.sample for sample in coverage.samples]) if listed else {}
@@ -250,13 +275,13 @@ async def family_gene_coverage(
                 GeneCoverageGeneOut(
                     gene=gene,
                     samples=[
-                        _cell(sample, coverage.status(sample, gene), sample.genes.get(gene.upper()))
+                        _cell(sample, coverage.status(sample, gene), coverage.depth(sample, gene))
                         for sample in coverage.samples
                     ],
-                    pathogenic_in=sorted(carriers.get(gene.upper(), ())),
-                    other_methods=methods.get(gene.upper(), []),
+                    pathogenic_in=sorted({carrier for name in names for carrier in carriers.get(name, ())}),
+                    other_methods=methods.get(gene, []),
                 )
-                for gene in listed
+                for gene, names in listed.items()
             ),
             key=_reading_order,
         ),
@@ -287,7 +312,7 @@ async def gene_coverage_record(
                         gene=gene, mean=depth.mean, lowest=depth.lowest, measured_percent=depth.measured_percent
                     )
                     for gene in by_status["partly"]
-                    if (depth := sample.genes.get(gene.upper())) is not None
+                    if (depth := coverage.depth(sample, gene)) is not None
                 ],
                 not_assessed=by_status["not_assessed"],
             )

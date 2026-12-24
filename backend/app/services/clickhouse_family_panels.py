@@ -15,7 +15,7 @@ from .access_control import unique_strings
 from .ensembl_gene_ids import ensembl_gene_id
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
-from .gene_names import SearchGenes, read_search_genes
+from .gene_names import SearchGenes, matching_names, read_search_genes
 from .variant_ranking_cache import panel_members_digest
 from .clickhouse_variant_records import PanelFilterConstraints, Region
 from .variant_query_common import _split_gene_terms
@@ -171,10 +171,11 @@ async def _fetch_gene_loci_for_terms(
 # more than computing a small sub-panel's ranking.
 #
 # A kept resolution is used only while its token, read on every use, is unchanged: the
-# panel's version, a SHA-256 of its gene rows and of its region rows in the assembly, and
-# the gene-reference imports recorded for the assembly (_PANEL_RESOLUTION_TOKEN_SQL). Any
-# change of the panel's rows, by an edit or otherwise, and every gene-reference load (each
-# import records itself in the transaction that writes its rows) reads the panel again. A
+# panel's version, a SHA-256 of its gene rows and of its region rows in the assembly, the
+# gene-reference imports recorded for the assembly and the load of the gene names
+# (_PANEL_RESOLUTION_TOKEN_SQL). Any change of the panel's rows, by an edit or otherwise, every
+# gene-reference load (each import records itself in the transaction that writes its rows) and
+# every sync that replaces the gene names reads the panel again. A
 # resolution is kept only when the token read after its rows is the one read before them,
 # so it holds no change committed while it was read. The cache is per process and bounded;
 # each process reads the token from the database, so every process sees a change at once.
@@ -212,7 +213,9 @@ _PANEL_RESOLUTION_TOKEN_SQL = """
             FROM reference_dataset_imports i
             WHERE i.assembly_id = CAST(:assembly_id AS uuid)
               AND i.dataset_type = 'genes'
-        ) AS last_gene_import
+        ) AS last_gene_import,
+        -- A sync replaces the names whole, so any row tells which load they are of.
+        (SELECT n.loaded_at FROM gene_names n LIMIT 1) AS gene_names_loaded_at
     FROM gene_panels gp
     WHERE gp.id = CAST(:panel_id AS uuid)
 """
@@ -224,6 +227,7 @@ _PANEL_RESOLUTION_TOKEN_COLUMNS = (
     "regions_sha256",
     "gene_imports",
     "last_gene_import",
+    "gene_names_loaded_at",
 )
 
 
@@ -271,8 +275,9 @@ async def _fetch_panel_constraints(
     assembly_id: str | None = None,
 ) -> PanelFilterConstraints:
     """The genes and regions a panel filter applies to a family on ``assembly_id``: the
-    panel's genes, its regions stored for that assembly, and each gene's loci in that
-    assembly's gene reference. Without an assembly, its genes alone.
+    panel's genes by every symbol they have or had (``gene_names``), its regions stored for that
+    assembly, and each gene's loci in that assembly's gene reference. Without an assembly, its
+    genes alone.
 
     Kept per panel and assembly while its token is unchanged (see
     ``_PANEL_RESOLUTION_CACHE_SIZE``): the same object then serves every request, so no
@@ -365,12 +370,20 @@ async def _read_panel_constraints(
         ],
         strip=True,
     )
+    # A saved panel keeps each symbol as it was then, and an annotation names a gene by its present
+    # symbol or an earlier one: a gene is matched by every symbol it alone has or had.
+    names_of = await matching_names(session, [gene for gene in genes if not ensembl_gene_id(gene)])
+
+    def every_symbol(names: list[str]) -> list[str]:
+        return unique_strings([*names, *(symbol for name in names for symbol in names_of.get(name.upper(), ()))])
+
+    genes = every_symbol(genes)
     if assembly_id and genes:
         loci = await _fetch_gene_loci_for_terms(
             session,
-            terms=named,
+            terms=every_symbol(named),
             assembly_id=assembly_id,
-            stand_in_symbols=id_symbols,
+            stand_in_symbols=every_symbol(id_symbols),
         )
         regions.extend(locus.region for locus in loci)
     if genes or regions:

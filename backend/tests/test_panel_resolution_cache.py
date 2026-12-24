@@ -8,14 +8,15 @@ Mendeliome request, and in the check that serves a sub-panel from the Mendeliome
 
 A resolution is kept per panel and assembly, and used only while its token is
 unchanged: the panel's version, a SHA-256 of its gene rows and of its region rows in the
-assembly, and the gene-reference imports recorded for the assembly. These tests drive
+assembly, the gene-reference imports recorded for the assembly and the load of the gene names.
+These tests drive
 ``_fetch_panel_constraints`` over an in-memory stand-in for those tables that answers the
 token as Postgres computes it (``test_panel_resolution_cache_integration.py`` runs the real
 statement):
 
 * resolved again unchanged, the panel is served from its token alone, the same resolution;
-* a panel edit, a change of its gene or region rows without a new version, and a
-  gene-reference load each read the panel again;
+* a panel edit, a change of its gene or region rows without a new version, a gene-reference
+  load and a load of the gene names each read the panel again;
 * a resolution during which a change was committed is not kept;
 * each assembly keeps its own resolution, a deleted panel still answers 404, at most
   ``_PANEL_RESOLUTION_CACHE_SIZE`` resolutions are kept, the most recently used;
@@ -39,6 +40,7 @@ from sqlalchemy.dialects.postgresql.asyncpg import dialect as asyncpg_dialect
 
 from backend.app.services import variant_ranking_cache as vrc
 from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.app.services import clickhouse_family_panels
 from backend.app.services import clickhouse_family_ranking
 
@@ -92,6 +94,8 @@ class _Tables:
         }
         # assembly id -> when each gene-reference import was recorded
         self.imports: dict[str, list[datetime]] = {ASSEMBLY: [LOADED], ASSEMBLY_B: [LOADED]}
+        # When the gene names were loaded.
+        self.names_loaded: datetime | None = None
         self.reads: list[str] = []
         # A change committed while a resolution reads the gene reference.
         self.while_reading_loci: Any = None
@@ -169,13 +173,15 @@ class _Tables:
                 "regions_sha256": _sha256(panel["regions"].get(assembly_id, [])),
                 "gene_imports": len(imports),
                 "last_gene_import": max(imports) if imports else None,
+                "gene_names_loaded_at": self.names_loaded,
             }
         ]
 
 
 @pytest.fixture(autouse=True)
 def _no_kept_resolutions(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each test starts with no kept resolution, and leaves none behind."""
+    """Each test starts with no kept resolution, and leaves none behind. No gene is renamed."""
+    serve_gene_names(monkeypatch)
     patch_family_variant_name(monkeypatch, "_panel_resolutions", OrderedDict(), raising=False)
 
 
@@ -251,6 +257,20 @@ def test_a_gene_reference_load_reads_the_loci_again(tables) -> None:
     assert ("1", 900, 2_600) in _loci(after)
     assert ("1", 1_200, 1_800) not in _loci(after)
     assert vrc.panel_members_digest(after) != vrc.panel_members_digest(first)
+
+
+def test_a_load_of_the_gene_names_reads_the_panel_again(tables, monkeypatch: pytest.MonkeyPatch) -> None:
+    # HGNC renames GENE3 to GENE1: the panel, unchanged, is matched by both symbols, and finds the
+    # loci of the reference that still has the former one.
+    tables.make_panel(PANEL, "GENE1")
+    assert _resolve(tables)[0].genes == ("GENE1",)
+    serve_gene_names(monkeypatch, {"GENE1": [named("GENE1", former=["GENE3"])]})
+    tables.names_loaded = LOADED
+
+    after, reads = _resolve(tables)
+    assert set(FULL_READ) <= set(reads)
+    assert after.genes == ("GENE1", "GENE3")
+    assert ("2", 7_000, 8_000) in _loci(after)
 
 
 def test_a_resolution_read_while_the_panel_changed_is_not_kept(tables) -> None:

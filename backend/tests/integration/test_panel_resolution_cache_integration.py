@@ -140,7 +140,7 @@ def test_a_kept_panel_resolution_follows_every_change_of_what_it_is_read_from(mo
             async with sm() as s:
                 token = await clickhouse_family_panels._panel_resolution_token(s, panel, assembly)
             assert token is not None
-            version, genes_sha256, regions_sha256, gene_imports, last_gene_import = token
+            version, genes_sha256, regions_sha256, gene_imports, last_gene_import, _names_loaded = token
             assert version == 1 and gene_imports == 1 and last_gene_import is not None
             assert len(genes_sha256) == 64 and len(regions_sha256) == 64
 

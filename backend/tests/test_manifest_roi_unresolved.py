@@ -36,6 +36,7 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_package_common import PackageManifest
 from backend.app.services.family_package_manifest import _parse_ped_text_strict
 from backend.tests._family_import_fakes import admin_user, no_family_import_hold, no_interrupted_overwrites
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._kept_manifest import kept_manifest
 
 FAMILY_UUID = "00000000-0000-0000-0000-00000000f001"
@@ -130,6 +131,11 @@ _EARLIER = {
     "clear_donor": None,
 }
 _READ_INDICATIONS = "FROM family_indications WHERE"
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch)
 
 
 @pytest.fixture(autouse=True)
@@ -487,10 +493,56 @@ def test_the_validation_warns_of_an_roi_the_projects_assembly_does_not_have() ->
     )
     assert [params for sql, params in session.statements if "FROM projects" in sql] == [{"project_id": PROJECT}]
     assert [params for sql, params in session.statements if "FROM genes" in sql] == [
-        {"assembly_id": ASSEMBLY, "query": "NOT_A_GENE"}
+        {"assembly_id": ASSEMBLY, "names": ["not_a_gene"], "ensembl_gene_id": None, "hgnc_id": None}
     ]
     # A check writes nothing.
     assert session.updates() == [] and session.commits == 0
+
+
+def test_an_earlier_name_sets_no_region_and_the_present_symbol_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An embryo's calls rest on the region, so the gene itself is entered: the package imports
+    # without the region, though the assembly's gene reference still holds the former name.
+    serve_gene_names(
+        monkeypatch,
+        {"GBA": [named("GBA1", "former")], "MLL2": [named("KMT2D", "former"), named("KMT2B", "alias")]},
+    )
+    gene = {"hgnc_symbol": "GBA", "gene_id": "ENST1", "chr": "1", "start": 10, "end": 20}
+    tables = {"FROM projects": [{"assembly_id": ASSEMBLY, "assembly_name": "GRCh38"}], "FROM genes": [gene]}
+
+    issue = _check(_Session(tables), "GBA")
+    assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
+    assert issue.message.startswith(
+        "The region of interest of indication 1 (GBA) was not found: GBA is a former name of GBA1: enter GBA1. "
+        "The import gives the indication no region of interest"
+    )
+    several = _check(_Session(tables), "MLL2")
+    assert several is not None
+    assert "MLL2 is a former name of KMT2D and another name of KMT2B: enter the one meant." in several.message
+
+    session = _Session({"FROM genes": [gene]})
+    [left_out] = _apply(session, "GBA")
+    assert "enter GBA1" in left_out.message
+    assert session.indications() == [_indication(label="GBA", roi_query="GBA")]
+
+
+def test_a_present_symbol_finds_a_reference_that_is_older_than_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch, {"GBA1": [named("GBA1", former=["GBA"], ensembl_gene_id="ENSG00000177628")]})
+    session = _Session({"FROM genes": [{"hgnc_symbol": "GBA", "gene_id": "ENST1", "chr": "1", "start": 10, "end": 20}]})
+
+    roi = asyncio.run(family_package_roi.resolve_roi(session, assembly_id=ASSEMBLY, query="GBA1"))  # type: ignore[arg-type]
+
+    assert roi is not None and (roi["label"], roi["start"]) == ("GBA1", 10)
+    [(_sql, params)] = session.statements
+    assert params["names"] == ["gba1", "ensg00000177628"]
+
+
+def test_without_the_gene_names_the_message_says_a_former_name_could_not_be_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve_gene_names(monkeypatch, loaded=False)
+    issue = _check(_Session({"FROM projects": [{"assembly_id": ASSEMBLY, "assembly_name": "GRCh38"}]}), "GBA")
+    assert issue is not None
+    assert "The gene names are not loaded, so a former name could not be checked." in issue.message
 
 
 def test_the_validation_says_nothing_of_an_roi_it_finds(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -519,7 +571,7 @@ def test_without_a_project_the_validation_looks_the_roi_up_in_the_existing_famil
 
     assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
     assert [params for sql, params in session.statements if "FROM genes" in sql] == [
-        {"assembly_id": ASSEMBLY, "query": "NOT_A_GENE"}
+        {"assembly_id": ASSEMBLY, "names": ["not_a_gene"], "ensembl_gene_id": None, "hgnc_id": None}
     ]
 
 

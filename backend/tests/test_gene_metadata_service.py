@@ -346,7 +346,7 @@ def _profile(
     names: dict[str, list[NamedGene]] | None = None,
     loaded: bool = True,
 ):
-    serve_gene_names(monkeypatch, names, gene_metadata_service, unknown=["FOO1"], loaded=loaded)
+    serve_gene_names(monkeypatch, names, unknown=["FOO1"], loaded=loaded)
 
     async def human(_session: Any) -> HumanGeneContext:
         return HUMAN

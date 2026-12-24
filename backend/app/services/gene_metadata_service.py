@@ -708,8 +708,8 @@ async def build_gene_profile(
         )
         cached_info = fallback_result.mappings().first()
 
-    # A panel holds the gene by its symbol, or by its Ensembl gene ID (which carries the
-    # symbol the gene reference gave it).
+    # A panel holds the gene by its symbol, the present one or the one it had when the panel was
+    # saved, or by its Ensembl gene ID (which carries the symbol the gene reference gave it).
     gene_ensembl_ids = sorted(
         {
             gene_id
@@ -726,15 +726,15 @@ async def build_gene_profile(
                 COUNT(gpg.gene) AS gene_count
             FROM gene_panels p
             JOIN gene_panel_genes gpg ON gpg.panel_id = p.id
-            WHERE upper(gpg.gene) = :symbol
-               OR upper(gpg.symbol) = :symbol
+            WHERE upper(gpg.gene) = ANY(CAST(:symbols AS text[]))
+               OR upper(gpg.symbol) = ANY(CAST(:symbols AS text[]))
                OR gpg.gene = ANY(CAST(:ensembl_gene_ids AS text[]))
             GROUP BY p.id, p.name
             ORDER BY lower(p.name)
             """
         ),
         {
-            "symbol": gene_symbol.upper(),
+            "symbols": [name.upper() for name in (gene_symbol, *(name for gene in named.genes for name in gene.symbols))],
             "ensembl_gene_ids": gene_ensembl_ids,
         },
     )

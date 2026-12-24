@@ -7,7 +7,8 @@ A profile per gene: the transcripts, badged **MANE Select**, **MANE Plus Clinica
 and **Ensembl Canonical**; constraint metrics (pLI, LOEUF, missense constraint); disease associations
 with ClinGen and GenCC evidence and OMIM links; the *Monarch gene–disease associations* (see
 [Phenotypes, panels and phenotype matching](#phenotype-matching)); and links to the main external
-resources.
+resources. A former name or an alias opens the gene, and the page says so under its title; a name of several
+genes lists them to choose from ([Gene names](#gene-names)).
 
 - **ACMG secondary finding** says whether the gene is on the ACMG secondary-findings list that CoGA
   ships: *On ACMG SF v3.3*, with the phenotype, category, inheritance, variants to report and

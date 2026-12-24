@@ -41,6 +41,12 @@ from backend.app.services import (
 )
 from backend.app.services.roi_gene_lookup import roi_region
 from backend.app.services.sv_gene_location import Locus
+from backend.tests._gene_name_fakes import named, serve_gene_names
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch)
 
 
 class _RecordingSession:
@@ -87,7 +93,7 @@ async def test_a_gene_query_is_ordered_by_exact_symbol_then_span() -> None:
     normalized_sql = " ".join(session.sql.split())
     assert "CASE WHEN" in normalized_sql
     assert '("end" - start) DESC, hgnc_symbol' in normalized_sql
-    assert session.params == {"assembly_id": "assembly-uuid", "query": "BRCA1"}
+    assert session.params == {"assembly_id": "assembly-uuid", "names": ["brca1"], "ensembl_gene_id": None, "hgnc_id": None}
 
 
 @pytest.mark.parametrize(
@@ -156,7 +162,22 @@ async def test_a_gene_the_assembly_lacks_is_refused() -> None:
 
     assert (refused.value.status_code, refused.value.detail) == (
         404,
-        "ROI gene or genomic location could not be resolved",
+        "The region of interest NOTAGENE was not found: no gene of the assembly has that name, and it is not a "
+        "region such as chr7:117480025-117668665.",
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_earlier_name_is_refused_and_the_present_symbol_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch, {"GBA": [named("GBA1", "former")]})
+    held = {"hgnc_symbol": "GBA", "gene_id": "ENST1", "chr": "1", "start": 10, "end": 20}
+    with pytest.raises(HTTPException) as refused:
+        await family_indication_editor.resolve_indication_roi(
+            _RecordingSession(held), assembly_id="assembly-uuid", query="GBA"
+        )
+    assert (refused.value.status_code, refused.value.detail) == (
+        404,
+        "The region of interest GBA was not found: GBA is a former name of GBA1: enter GBA1.",
     )
 
 
@@ -492,7 +513,8 @@ def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_loo
          (400, "Indication 1 is listed twice")),
         ({"indications": [{"label": "CF", "roi_query": "CFTR"}]}, None, (400, "Family does not define an assembly")),
         ({"indications": [{"label": "X", "roi_query": "NOTAGENE"}]}, "assembly-38",
-         (404, "ROI gene or genomic location could not be resolved")),
+         (404, "The region of interest NOTAGENE was not found: no gene of the assembly has that name, and it is "
+          "not a region such as chr7:117480025-117668665.")),
         ({"indications": [{"label": "X", "members": [{"sample_id": "STRANGER"}]}]}, "assembly-38",
          (400, "STRANGER is not a member of the family")),
         ({"indications": [{"label": "X", "members": [{"sample_id": "EMB1"}, {"sample_id": "EMB1"}]}]}, "assembly-38",

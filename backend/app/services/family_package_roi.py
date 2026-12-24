@@ -31,7 +31,7 @@ from .family_indications import (
 from .family_indication_writer import set_family_indications
 from .family_structure_audit import lock_family_pedigree
 from .pgt_embryo_calls import is_embryo
-from .roi_gene_lookup import resolve_roi
+from .roi_gene_lookup import resolve_roi, why_no_region
 from .stored_values import dict_or_empty
 
 from .family_package_common import FamilyPackageBundle, ManifestIndication, _issue
@@ -69,12 +69,9 @@ MANIFEST_ROI_NOT_CHECKED = "manifest_roi_not_checked"
 _ROI_UNREAD = "so no embryo is called and the NIPT coverage check reads no region"
 
 
-def _roi_not_found(roi_query: str, number: int) -> str:
-    return (
-        f"The region of interest of indication {number} ({visible(roi_query)}) was not found: no "
-        "gene of the assembly has that name, and it is not a region such as "
-        "chr7:117480025-117668665."
-    )
+async def _roi_not_found(session: AsyncSession, roi_query: str, number: int) -> str:
+    why = await why_no_region(session, roi_query)
+    return f"The region of interest of indication {number} ({visible(roi_query)}) was not found: {why}"
 
 
 def _region_text(roi: FamilyRegionOfInterestOut) -> str:
@@ -189,7 +186,10 @@ async def _roi_issues(
             f"The import gives the indication no region of interest, {_ROI_UNREAD}: correct the "
             "package's indication, or set the region on the family page after the import."
         )
-    return [_issue(MANIFEST_ROI_UNRESOLVED, f"{_roi_not_found(query, number)} {outcome}") for number, query in unresolved]
+    return [
+        _issue(MANIFEST_ROI_UNRESOLVED, f"{await _roi_not_found(session, query, number)} {outcome}")
+        for number, query in unresolved
+    ]
 
 
 # The issue of a package whose indication states what the indication of that number of a family
@@ -404,8 +404,13 @@ def _indication_members(
     return tuple(members)
 
 
-def _region_left_out(
-    context: FamilyMetadataContext, *, number: int, roi_query: str | None, earlier: FamilyRegionOfInterestOut | None
+async def _region_left_out(
+    session: AsyncSession,
+    context: FamilyMetadataContext,
+    *,
+    number: int,
+    roi_query: str | None,
+    earlier: FamilyRegionOfInterestOut | None,
 ) -> FamilyImportValidationIssue | None:
     """The warning of an import that leaves the family's indication ``number`` without a region
     of interest: the manifest's was not found or not looked up, or it names none while the
@@ -416,7 +421,7 @@ def _region_left_out(
     if not roi_query:
         reason = f"Indication {number} names no region of interest."
     elif context.assembly_id:
-        reason = _roi_not_found(roi_query, number)
+        reason = await _roi_not_found(session, roi_query, number)
     else:
         reason = (
             f"The region of interest of indication {number} ({visible(roi_query)}) was not looked up: "
@@ -472,7 +477,9 @@ async def _apply_manifest_indications(
         roi_query = (indication.roi or "").strip() or None
         roi = await resolve_roi(session, assembly_id=context.assembly_id, query=roi_query) if roi_query else None
         if roi is None and (
-            left_out := _region_left_out(context, number=number, roi_query=roi_query, earlier=earlier.get(number))
+            left_out := await _region_left_out(
+                session, context, number=number, roi_query=roi_query, earlier=earlier.get(number)
+            )
         ):
             issues.append(left_out)
         indications.append(

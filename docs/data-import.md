@@ -530,6 +530,7 @@ identifiers, disease links, dosage, constraint, expression and more. An admin re
   symbol HGNC renamed moves onto the current symbol and keeps its locus. A gene HGNC knows but the
   assembly does not place still gets a record, without coordinates. A historic symbol claimed by
   two genes is dropped, not guessed.
+- A whole sync also stores HGNC's names of every gene (*Gene names*, below).
 
 Every source below is consulted for every gene:
 
@@ -542,6 +543,48 @@ Every source below is consulted for every gene:
 | ClinVar `gene_condition_source_id` | gene-disease relationships and OMIM disease links |
 | ACMG SF list (`data/ref-data/acmg-sf/`, shipped with CoGA) | whether the gene is on the ACMG secondary-findings list, with the phenotype, category, inheritance, variants to report and footnotes the list gives it |
 | NCBI Gene (one lookup per gene) | a gene summary for genes that are not in dbNSFP |
+
+### Gene names
+
+HGNC renames genes, and papers, requests, panels and older annotations keep the earlier names. A
+whole sync therefore stores the names HGNC publishes of every gene in `gene_names`: its present
+symbol, the symbols it had before and its aliases. They are written in one transaction, from the
+same file as the rest of the sync; a download that failed leaves the names as they are, and a sync of
+part of the genes does not touch them. The sync a new instance queues at its first start loads them.
+The gene reference page shows the release they are of, or that they are not loaded, and so does the
+annotation manifest (`gene_names`).
+
+One rule reads a name, wherever it is typed or uploaded (`services/gene_names.py`):
+
+1. a present symbol always means its own gene, also when another gene had it or has it as an alias
+   (AGT is AGT, never AGXT);
+2. a former symbol or an alias of exactly one gene means that gene (GBA is GBA1);
+3. a former symbol or an alias of several genes means each of them (MLL2 is KMT2D and KMT2B);
+4. any other name is no gene's, and is searched as typed only.
+
+Capitals never matter. A name only the gene reference holds (a clone's symbol, an Ensembl gene ID, a
+transcript where one can be entered) is looked up as it is written. The names of other registers
+(NCBI's, dbNSFP's) do not count.
+
+| Where a name is given | What CoGA does with it |
+| --- | --- |
+| A gene search (small variants, SVs, the Variant Explorer, the monogenic NIPT list and coverage) | Looks for the typed name, the present symbol, the Ensembl gene ID and the former symbols the gene alone had, so it finds a variant whichever symbol its annotation has. A name of several genes searches each of them. The page says above the list what was read, and says so of a name no gene has |
+| A gene to leave out | As for a search, but a name of several genes leaves none of them out, and the page says so |
+| The gene page and the jump box of the chromosome view | Opens the gene, or lists the genes of the name to choose from |
+| A gene panel made or edited by hand | Keeps the present symbol; the version records the name given. A name of several genes is refused: the page asks which gene is meant |
+| A PanelApp import and the Mendeliome | The same, but a name of several genes is kept as given, without coordinates, and listed in the message |
+| A region of interest | Only the present symbol, an identifier or a region sets one, and never the region of another gene that had the symbol in an older gene reference. Any other name is refused with the symbol to enter; a package that names one imports without the region, with a warning |
+
+A saved panel does not change when HGNC renames a gene. Its filter, the gene coverage, the panels
+shown at a gene, the *Carrier couple* page, and the alleles that sign-out and *Newly pathogenic in
+ClinVar* check match each of its genes by the present and the former symbols (`matching_names`), and
+*Newly linked genes* compares the genes, not the names. A present symbol the loaded gene reference does
+not have yet is found there by the gene's Ensembl gene ID or a former symbol.
+
+While the names are not loaded, every name is looked up as it is written, and the page says that a
+former name could not be checked.
+
+### What each gene stores
 
 Each gene stores a status per source:
 
@@ -2079,7 +2122,8 @@ embryo calls and the NIPT coverage check read the indications' regions, so after
 each indication has the region the manifest names or none:
 
 - An `roi` the import does not find, or an indication without one, leaves the indication without a
-  region. The import warns (`manifest_roi_unresolved`) and names the region it cleared. No embryo
+  region. The import warns (`manifest_roi_unresolved`) and names the region it cleared and, for a
+  gene given by a former name or an alias ([Gene names](#gene-names)), the symbol to enter. No embryo
   is called until the region is set again, on the family page or in a corrected package
   (**Correct…**).
 - The dry run and the delivery's check look the region up the same way and give the same warning

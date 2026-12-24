@@ -586,16 +586,31 @@ class GeneSymbolCheckRequest(BaseModel):
     genes: List[str] = Field(default_factory=list, max_length=20000)
 
 
+class GeneNameChoiceOut(BaseModel):
+    """A name several genes have: what it is of each (``meaning``) and their present symbols."""
+
+    name: str
+    meaning: str
+    symbols: List[str]
+
+
 class GeneSymbolCheckOut(BaseModel):
     """The names a loaded assembly knows as a gene, by its symbol or its Ensembl gene ID, and
     those none does: a panel gets no coordinates for those, so a filter on it finds no variant
-    in them. Each name once, as the panel would keep it (an Ensembl gene ID in capitals and
-    without its version, any other name trimmed), in the order given."""
+    in them. Each gene once, as the panel would keep it (an Ensembl gene ID in capitals and
+    without its version, a former or other name as the gene's present symbol, any other name
+    trimmed), in the order given."""
 
     found: List[str] = Field(default_factory=list)
     missing: List[str] = Field(default_factory=list)
     # The HGNC symbol the gene reference gives each Ensembl gene ID in ``found``, by the ID.
     symbols: Dict[str, str] = Field(default_factory=dict)
+    # The present symbol the panel keeps for each former or other name of one gene, by the name.
+    saved_as: Dict[str, str]
+    # The names several genes have, which a panel cannot be saved with.
+    to_choose: List[GeneNameChoiceOut]
+    # What the page says of the names, in the sentences of ``gene_names``.
+    name_notes: List[GeneNameNoteOut]
 
 
 class GenePanelCreateResponse(BaseModel):

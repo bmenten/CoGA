@@ -10,7 +10,7 @@ The Gene Explorer is the page `/genes` (`frontend/src/pages/genes/GeneInfoPage.t
 
 | Endpoint | Supplies |
 | --- | --- |
-| `GET /api/genes/search?q=` | Suggestions: symbols that start with the input (at least two characters) |
+| `GET /api/genes/search?q=` | Suggestions: genes with a name that starts with the input (at least two characters): a symbol, a former name or an alias |
 | `GET /api/genes/profile?symbol=…` | The full gene profile |
 
 The profile shows, among other things:
@@ -47,6 +47,29 @@ The profile combines two Postgres tables: **`genes`** (reference genes per assem
 - **The ACMG SF list** (`acmg_secondary_finding`). If the gene is on it, the line shows a chip such as *ACMG SF v3.3*, with the list's phenotype, category, inheritance and variants to report on hover. The status follows `source_status.acmg_sf`: `listed`, `not_listed` (the list was read and does not name the gene), `unread` (the list could not be read) or `not_consulted`. With `unread` the card says *The ACMG SF list could not be read*, so that a missing chip does not read as "not on the list"; with the other two it shows nothing.
 
 **Where in the code:** `list_gene_disease_links`, `_inheritance_entries`, `_dosage_entry` and `_acmg_secondary_finding_entry` in `backend/app/services/gene_metadata_service.py`; `frontend/src/pages/families/geneDiseaseLinks.ts` and `VariantGeneDiseases.tsx`.
+
+## Gene names
+
+HGNC, the register of gene names, renames genes. Papers, requests, panels and older annotations keep the former name. CoGA therefore stores the names of every gene in the table `gene_names`: the present symbol, the former symbols and the aliases, as HGNC publishes them. CoGA reads every typed name by one rule, in any capitals:
+
+1. A present symbol is always its own gene. `AGT` is AGT, even though it is also an alias of AGXT.
+2. A former name or an alias of exactly one gene is that gene. `GBA` is GBA1.
+3. A name of several genes is each of those genes. `MLL2` is KMT2D and KMT2B.
+4. Any other name is no gene's. The page says so above the list, and searches exactly that name alone.
+
+| Where the name is given | What CoGA does |
+| --- | --- |
+| A gene filter (small variants, SVs, Variant Explorer, monogenic NIPT) | Searches the typed name, the present symbol, the Ensembl gene ID and the former symbols that no other gene has. This way it finds a variant under any name in its annotation. Above the results it says what was read, and in the CSV too |
+| A gene to exclude | The same, but a name of several genes excludes nothing, and the page says so |
+| The gene page and the search field of the chromosome view | Open the gene, or show the genes of the name to choose from |
+| A gene panel | Keeps the present symbol (chapter 15). The panel filter, the gene coverage and the new pathogenic variants of signed analyses read each gene of the panel under all symbols of its own |
+| A region of interest | Takes only the present symbol, an ID of the gene or of a transcript, or coordinates. Another name is refused, with the symbol to enter |
+
+The names come with a full refresh of the genes (below), in one transaction. If the download fails, the previous names stay. If no names are loaded yet, CoGA searches the typed name alone, and the page says that former names could not be checked. That is different from "no gene has this name". Which release of HGNC was used, with the SHA-256 of the file, is on the *Gene reference sync* page and in the annotation manifest of every signed report.
+
+The rule does not apply to the names in the pipeline's files: CoGA stores those as they are. The fields that only filter the rows on a page compare the text as it is there.
+
+**Where in the code:** `backend/app/services/gene_names.py`; `frontend/src/components/GeneNameNotes.tsx`.
 
 ## Transcript badges
 

@@ -2,11 +2,12 @@
 rule for "covered by the marked searches".
 
 A small-variant search reads the genes its filters leave it: those of its panel at the version the
-mark holds, those the names of its gene filter were read as, a chromosome or a stretch of one, a list of intervals, less
-the genes and the intervals it leaves out. Where several of these are set, all of them hold, as in the
-search itself. A gene of the gene filter is met under every name the search looked for: as typed, its
-present symbol, its Ensembl gene ID and its former symbols (``gene_names``). Every other filter (impact, frequency, genotype, ...) keeps some variants of those genes
-and narrows none. A variant is covered when one of the marked searches reads its place and its genes.
+mark holds, those the names of its gene filter were read as, a chromosome or a stretch of one, a list
+of intervals, less the genes and the intervals it leaves out. Where several of these are set, all of
+them hold, as in the search itself. A gene is met under every name the search matches it by: as the
+panel holds it or the analyst typed it, and every symbol it alone has or had
+(``gene_names.matching_names``). Every other filter (impact, frequency, genotype, ...) keeps some
+variants of those genes and narrows none. A variant is covered when one of the marked searches reads its place and its genes.
 
 Every gene is covered when no small-variant search is marked, and when it cannot be told which genes
 one read: CoGA no longer holds the genes of its panel's version, or the marks could not be read.
@@ -24,7 +25,7 @@ from ..schemas.signed_record_base import SnapshotGenePanel
 from ..schemas.signed_record_known_pathogenic import EveryGeneReason
 from ..schemas.signed_record_searches import SnapshotMarkedSearch, SnapshotMarkedSearches, SnapshotSearchGeneName
 from .clickhouse_variant_records import Region
-from .gene_names import read_gene_names
+from .gene_names import matching_names
 from .panel_use_audit import panel_version_genes
 from .variant_query_common import _chromosome_filter_matches, _parse_interval_regions, _variant_overlaps_regions
 
@@ -82,7 +83,7 @@ def _searched_genes(
     search: SnapshotMarkedSearch, panel_genes: Mapping[str, str] | None, names: Mapping[str, Sequence[str]]
 ) -> _SearchedGenes:
     """What ``search`` reads, ``panel_genes`` being those of its panel (``panel_version_genes``), None
-    for a search without one, and ``names`` every name of a gene by its symbol in capitals."""
+    for a search without one, and ``names`` the names a gene is matched by, by its symbol in capitals."""
     values: dict[str, list[str]] = {parameter.name: parameter.values for parameter in search.filters}
 
     def one(name: str) -> str | None:
@@ -99,7 +100,9 @@ def _searched_genes(
     start, end = one("start"), one("end")
     gene_lists = []
     if panel_genes is not None:
-        gene_lists.append(_in_capitals([*panel_genes, *panel_genes.values()]))
+        gene_lists.append(
+            _in_capitals([*panel_genes, *(n for symbol in panel_genes.values() for n in names[symbol.upper()])])
+        )
     if "gene" in values:
         gene_lists.append(every_name(read for read in search.inputs.gene_names if read.filter == "gene"))
     return _SearchedGenes(
@@ -129,7 +132,7 @@ async def marked_search_genes(session: AsyncSession, marked: SnapshotMarkedSearc
     if missing := sorted(panels.keys() - genes.keys()):
         return MarkedGenes(every_gene="panel_not_held", panels_not_held=tuple(panels[key] for key in missing))
     typed = {gene.symbol for search in searches for name in search.inputs.gene_names for gene in name.genes}
-    names = {read.name.upper(): read.search_terms for read in await read_gene_names(session, typed)}
+    names = await matching_names(session, typed.union(*(symbols.values() for symbols in genes.values())))
     return MarkedGenes(
         searches=tuple(
             _searched_genes(

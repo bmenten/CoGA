@@ -5,13 +5,15 @@ findings are synthetic.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Collection
 from typing import Any
 
 import pytest
 
-from backend.app.services.couple_genes import ALWAYS_READ_GENES, match_couple_genes
+from backend.app.services.couple_genes import ALWAYS_READ_GENES, couple_gene_names, match_couple_genes
 from backend.app.services.couple_rule import CoupleFinding, CoupleVerdict, judge_couple
+from backend.tests._gene_name_fakes import named, serve_gene_names
 
 _GENE = ("gene", "GENEA")
 _WOMAN, _MAN = 0, 1
@@ -75,24 +77,39 @@ def test_a_minor_loss_counts_only_beside_a_finding_that_is_not_minor(man: Couple
 
 
 def _matched(
-    panel: dict[str, str], reference: Collection[Any], *findings: CoupleFinding
+    panel: dict[str, str], one_gene: Collection[Any], *findings: CoupleFinding
 ) -> tuple[list[str], list[bool]]:
-    genes, keys = match_couple_genes(panel, list(reference), findings)
+    genes, keys = match_couple_genes(panel, list(one_gene), findings)
     return [genes[key].label for key in keys], [genes[key].on_panel for key in keys]
 
 
 def test_a_gene_is_one_whatever_name_a_source_gives_it() -> None:
     # The panel names it by its Ensembl gene ID, the annotation by an earlier symbol, Paraphase by the new.
-    reference = [(("gene_id", "ENSG00000000001"), ("gene", "NEWNAME"), ("gene", "OLDNAME"))]
+    one_gene = [(("gene_id", "ENSG00000000001"), ("gene", "NEWNAME"), ("gene", "OLDNAME"))]
     labels, on_panel = _matched(
         {"ENSG00000000001": "NEWNAME"},
-        reference,
+        one_gene,
         _finding("known", _WOMAN, names=(("gene", "OLDNAME"),)),
         _finding("known", _MAN, names=(("gene", "NEWNAME"),)),
         _finding("known", _MAN, names=(("gene_id", "ENSG00000000001"), ("gene", "OTHERNAME"))),
     )
     assert labels == ["NEWNAME"] * 3
     assert on_panel == [True] * 3
+
+
+def test_the_panel_s_genes_are_known_by_every_name_the_register_reads_as_one_gene(monkeypatch: pytest.MonkeyPatch) -> None:
+    session: Any = None
+    serve_gene_names(
+        monkeypatch,
+        {
+            "OLDNAME": [named("NEWNAME", "former", former=["OLDNAME"], ensembl_gene_id="ENSG00000000001")],
+            "SHARED": [named("GENEA", "former"), named("GENEB", "alias")],
+        },
+    )
+    # A name of several genes joins none of them, and a name the register does not hold only itself.
+    assert asyncio.run(couple_gene_names(session, ["OLDNAME", "SHARED", "CLONE1"])) == [
+        (("gene", "OLDNAME"), ("gene", "NEWNAME"), ("gene_id", "ENSG00000000001"))
+    ]
 
 
 def test_a_gene_nothing_matches_keeps_its_own_name_off_the_panel() -> None:

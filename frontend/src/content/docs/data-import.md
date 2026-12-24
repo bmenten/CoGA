@@ -875,7 +875,8 @@ Paraphase results are replaced.
   family VCF without a `#CHROM` line naming its samples is an error too
   (`dataset_vcf_no_sample_columns`): no member's genotypes can be read from it.
 - An indication's `roi` (a gene, or a region such as `chr7:117480025-117668665`) is looked up in the
-  assembly of the import's project, or of the existing family. One the import does not find leaves the
+  assembly of the import's project, or of the existing family. Name a gene by its present HGNC symbol: a
+  former name or an alias is not looked up, and the warning names the symbol to enter. One the import does not find leaves the
   indication without a region, so no embryo is called at a region the package does not name. The import
   warns (`manifest_roi_unresolved`) and names the region it cleared: set it on the family page. The dry
   run gives the same warning ahead; with no project and no existing family to look it up in, it says
