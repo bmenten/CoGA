@@ -242,6 +242,26 @@ describe('GenePanelsPage', () => {
     );
   });
 
+  it('sends the quality handbook’s document of a new panel, and names it in the list', async () => {
+    (api.get as unknown as Mock).mockResolvedValue({
+      data: [{ ...PANEL_A, source: 'local', external_id: 'P-12', external_version: '2' }],
+    });
+    renderPage('admin');
+    expect(await screen.findByText('document P-12, version 2')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Panel name/i), 'New');
+    await userEvent.type(screen.getByLabelText(/^Genes \(/), 'SYNG1');
+    await userEvent.type(screen.getByLabelText('Document number (optional)'), 'P-13');
+    await userEvent.type(screen.getByLabelText('Document version (optional)'), '1');
+    await userEvent.click(screen.getByRole('button', { name: 'Create panel' }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/panels',
+        expect.objectContaining({ name: 'New', external_id: 'P-13', external_version: '1' }),
+      ),
+    );
+    expect(screen.getByLabelText('Document number (optional)')).toHaveValue('');
+  });
+
   // A refused write says why, naming the genes concerned; a deleted panel leaves the reloaded list.
   it('says why a panel write was refused, naming the genes, and deletes a panel', async () => {
     (api.delete as unknown as Mock)

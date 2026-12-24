@@ -3,10 +3,11 @@
 
 The ClinGen CNV catalogue is defined once, in backend/app/services/cnv_acmg_points.py, which the
 server scores and refuses by. This script writes its criteria (code, section, label, default
-points and range, per kind), the rows of which one applies, the maxima several criteria share
-and the class labels to frontend/src/lib/cnvAcmg/criteria.generated.ts, which the dialog and
-the signed view read. With --check it writes nothing and exits 1 when the file is out of date;
-the unit test test_acmg_frontend_parity.py checks the same.
+points and range, per kind), the rows of which one applies, the maxima several criteria share,
+the gene counts section 3 is tiered at and the class labels to
+frontend/src/lib/cnvAcmg/criteria.generated.ts, which the dialog and the signed view read. With
+--check it writes nothing and exits 1 when the file is out of date; the unit test
+test_acmg_frontend_parity.py checks the same.
 
     python scripts/generate-cnv-criteria.py          # regenerate
     python scripts/generate-cnv-criteria.py --check  # fail if stale
@@ -56,6 +57,7 @@ def render() -> str:
         f"  {{ codes: {_literal(list(codes))}, maxPoints: {_literal(maximum)} }},\n"
         for codes, maximum in catalogue.GROUP_MAXIMA
     )
+    tiers = "".join(f"  {kind}: {_literal(list(counts))},\n" for kind, counts in catalogue.GENE_COUNT_TIERS.items())
     labels = "".join(f"  {key}: {_literal(label)},\n" for key, label in catalogue.CLASS_LABELS.items())
     return "\n".join(
         [
@@ -65,6 +67,8 @@ def render() -> str:
             f"// Rows of which one applies.\nexport const CNV_ONE_OF_GROUPS: string[][] = [\n{one_of}];\n",
             "// Criteria that together count at most `maxPoints`.\n"
             f"export const CNV_GROUP_MAXIMA: {{ codes: string[]; maxPoints: number }}[] = [\n{maxima}];\n",
+            "// The gene count from which section 3 is 3B, and 3C, per kind.\n"
+            f"export const CNV_GENE_COUNT_TIERS: Record<string, [number, number]> = {{\n{tiers}}};\n",
             f"export const CNV_CLASS_LABELS: Record<string, string> = {{\n{labels}}};\n",
         ]
     )

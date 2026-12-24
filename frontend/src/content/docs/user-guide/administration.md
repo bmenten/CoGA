@@ -29,7 +29,9 @@ page is an administrator's alone.
   version such as `.24` is dropped). The ID is the gene's stable name: a symbol can be renamed, or read
   as another gene's. A gene added by its ID is shown after its symbol, for example
   *BRCA1 (ENSG00000012048)*, and the panel keeps its variants by the ID, by its symbol and by its
-  position. Adding the ID of a gene the panel holds by its symbol replaces that symbol.
+  position. Adding the ID of a gene the panel holds by its symbol replaces that symbol. A former name or an
+  alias is saved as the gene's present symbol; for a name several genes have the page asks which is meant
+  ([Gene names](#gene-names)).
   A PanelApp search shows each panel's genes, regions and STRs by confidence level (green, amber, red).
   A panel can be imported green only, green + amber, or green + amber + red: each is a panel of its
   own, to filter on apart. An imported gene is kept by the Ensembl gene ID PanelApp gives it.

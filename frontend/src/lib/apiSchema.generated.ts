@@ -1023,6 +1023,61 @@ export interface CnvAcmgCriterion {
   pmids?: string[];
 }
 
+/**
+ * The regions ClinGen scores 40 for the change (dosage sensitivity unlikely) that hold the whole
+ * CNV, whether an end of the CNV lies in a protein-coding gene, and why a benign criterion is not
+ * suggested all the same: empty where it is.
+ */
+export interface CnvBenignRegionsOut {
+  regions: CnvDosageRegionOut[];
+  cuts_gene: boolean;
+  withheld: ("sex_chromosome" | "no_copy_left" | "copies_not_known" | "established" | "not_read")[];
+}
+
+export interface CnvConstrainedGeneOut {
+  gene: string;
+  pli: number;
+}
+
+/**
+ * A gene the CNV overlaps that ClinGen's own dosage file scores 3 for ``established``: for the
+ * loss of a copy (haploinsufficiency) and, read for a gain alone, for one more (triplosensitivity).
+ */
+export interface CnvDosageGeneOut {
+  gene: string;
+  established: ("loss" | "gain")[];
+  part: "whole" | "five_prime" | "three_prime" | "last_exon" | "inside" | "intron";
+  exons: number[];
+  exon_count: number;
+}
+
+export interface CnvDosageOut {
+  change: "loss" | "gain";
+  regions: CnvDosageRegionOut[] | null;
+  genes: CnvDosageGeneOut[] | null;
+  genes_not_read: number;
+  constrained_genes: CnvConstrainedGeneOut[];
+  benign: CnvBenignRegionsOut | null;
+  knowledgebase: SnapshotClinicalCnvRelease | null;
+  dosage_releases: GeneSourceReleaseOut[];
+}
+
+/**
+ * A region of the clinical CNV knowledgebase the CNV overlaps, with ClinGen's score for its
+ * change (haploinsufficiency for a loss, triplosensitivity for a gain): None where ClinGen gives
+ * none, and where the knowledgebase merged records that disagree (``disputed``).
+ */
+export interface CnvDosageRegionOut {
+  label: string;
+  chr: string;
+  start: number;
+  end: number;
+  score: number | null;
+  disputed: boolean;
+  covered: number;
+  complete: boolean;
+}
+
 /** Two variants of a compound-het gene that can be the recessive cause together. */
 export interface CompoundHetPairOut {
   pair_key: string;
@@ -1077,13 +1132,6 @@ export interface CoupleGeneOut {
   partners: CouplePartnerReadingOut[];
 }
 
-export interface CouplePanelOut {
-  panel_id: string;
-  name: string;
-  version: number;
-  gene_count: number;
-}
-
 /** A partner, by the samples the analysis read of them. */
 export interface CouplePartnerOut {
   samples: string[];
@@ -1098,7 +1146,7 @@ export interface CouplePartnerReadingOut {
 
 /** The genes that put the couple's children at risk, and those still to assess. */
 export interface CoupleScreenOut {
-  panel: CouplePanelOut;
+  panel: PanelVersionOut;
   partners: CouplePartnerOut[];
   criteria: string[];
   not_read: string[];
@@ -1253,6 +1301,7 @@ export interface ExplorerFrequencyOut {
   pending_families: number;
   carrier_classes: string[];
   gnomad_af_classes: string[];
+  gene_name_notes: GeneNameNoteOut[];
   cells: ExplorerFrequencyCellOut[];
 }
 
@@ -1264,6 +1313,7 @@ export interface ExplorerGenePageOut {
   sort: string;
   order: string;
   offset: number;
+  gene_name_notes: GeneNameNoteOut[];
   genes: ExplorerGeneRowOut[];
 }
 
@@ -1293,6 +1343,7 @@ export interface ExplorerTranscriptPageOut {
   sort: string;
   order: string;
   offset: number;
+  gene_name_notes: GeneNameNoteOut[];
   rows: ExplorerTranscriptRowOut[];
 }
 
@@ -1448,6 +1499,22 @@ export interface FamilyGenePhenotypeScoreOut {
   score: number | null;
   hpo_count: number;
   matched: PhenotypeTermRefOut[];
+}
+
+/**
+ * ``not_assessed`` for a family the reading does not cover, which ``message`` explains: not the
+ * same as a family read without a finding.
+ */
+export interface FamilyHomozygosityOut {
+  status: "assessed" | "not_assessed";
+  message: string | null;
+  callset: string | null;
+  members: MemberHomozygosityOut[];
+  trios: TrioOriginOut[];
+  expected: string;
+  not_shown: string;
+  chromosome_lengths: Record<string, number>;
+  limits: HomozygosityLimitsOut;
 }
 
 /**
@@ -1685,6 +1752,8 @@ export interface FamilyOut {
   projects: string[];
   purpose: "patient" | "control" | "eqa" | "training";
   requests: AnalysisRequestOut[];
+  requested_panels: RequestedPanelOut[];
+  carrier_panel: PanelVersionOut | null;
   status: FamilyStatusRef | null;
   assigned_to: UserRefOut | null;
   reviewed_by: UserRefOut | null;
@@ -2281,6 +2350,30 @@ export interface GeneMonarchAssociationOut {
   matched_phenotypes: PhenotypeTermRefOut[];
 }
 
+/** A name several genes have: what it is of each (``meaning``) and their present symbols. */
+export interface GeneNameChoiceOut {
+  name: string;
+  meaning: string;
+  symbols: string[];
+}
+
+/**
+ * One sentence on what a typed gene name was read as (``services/gene_names.py``), as every
+ * page, export and message shows it.
+ */
+export interface GeneNameNoteOut {
+  text: string;
+  warning: boolean;
+}
+
+/** HGNC's names of every human gene, as the last whole sync that could read them stored them. */
+export interface GeneNamesReleaseOut {
+  genes: number;
+  release_version: string | null;
+  source_sha256: string;
+  loaded_at: string;
+}
+
 export interface GeneOut {
   id: string;
   gene_id: string;
@@ -2296,6 +2389,8 @@ export interface GenePanelCreate {
   name: string;
   genes?: string[];
   description?: string | null;
+  external_id?: string | null;
+  external_version?: string | null;
 }
 
 export interface GenePanelCreateResponse {
@@ -2362,6 +2457,8 @@ export interface GenePanelSummaryOut {
 export interface GenePanelUpdate {
   genes?: string[];
   description?: string | null;
+  external_id?: string | null;
+  external_version?: string | null;
   expected_version?: number | null;
 }
 
@@ -2478,6 +2575,7 @@ export interface GeneProfileOut {
   gene_annotation_imported_at: string | null;
   species_name: string;
   symbol: string;
+  name_note: GeneNameNoteOut | null;
   gene_id: string;
   display_name: string | null;
   summary: string | null;
@@ -2515,6 +2613,7 @@ export interface GeneReferenceAdminStatusOut {
   human_gene_symbols: number;
   human_assemblies: number;
   last_completed_at: string | null;
+  gene_names: GeneNamesReleaseOut | null;
 }
 
 export interface GeneSearchResultOut {
@@ -2525,6 +2624,8 @@ export interface GeneSearchResultOut {
   end: number;
   transcript_count: number;
   assembly_count: number;
+  matched_name: string | null;
+  matched_kind: "former" | "alias" | null;
 }
 
 /**
@@ -2539,13 +2640,17 @@ export interface GeneSourceReleaseOut {
 /**
  * The names a loaded assembly knows as a gene, by its symbol or its Ensembl gene ID, and
  * those none does: a panel gets no coordinates for those, so a filter on it finds no variant
- * in them. Each name once, as the panel would keep it (an Ensembl gene ID in capitals and
- * without its version, any other name trimmed), in the order given.
+ * in them. Each gene once, as the panel would keep it (an Ensembl gene ID in capitals and
+ * without its version, a former or other name as the gene's present symbol, any other name
+ * trimmed), in the order given.
  */
 export interface GeneSymbolCheckOut {
   found: string[];
   missing: string[];
   symbols: Record<string, string>;
+  saved_as: Record<string, string>;
+  to_choose: GeneNameChoiceOut[];
+  name_notes: GeneNameNoteOut[];
 }
 
 export interface GeneSymbolCheckRequest {
@@ -2612,6 +2717,7 @@ export interface GlobalVariantPageOut {
   assembly_name: string | null;
   pending_families: number;
   clinvar_coga_release: string | null;
+  gene_name_notes: GeneNameNoteOut[];
   variants: GlobalVariantRowOut[];
 }
 
@@ -2701,6 +2807,31 @@ export interface HeteroplasmyIntervalOut {
 export interface HistogramBinOut {
   low: number;
   count: number;
+}
+
+/** The limits the genotypes were read with (``services/homozygosity.py``). */
+export interface HomozygosityLimitsOut {
+  window: number;
+  min_length: number;
+  max_gap: number;
+  min_genotype_quality: number;
+  min_depth: number;
+  min_window_snvs: number;
+  min_homozygous_share: number;
+  min_one_parent_share: number;
+  min_one_parent_sites: number;
+  max_deletion_depth: number;
+  min_named_share: number;
+  max_one_chromosome_share: number;
+  warning_share: number;
+}
+
+export interface HomozygousStretchOut {
+  chromosome: string;
+  start: number;
+  end: number;
+  het_share: number;
+  depth_ratio: number | null;
 }
 
 export interface HpoAdminSummaryOut {
@@ -2865,10 +2996,10 @@ export interface ImportDeliveryArchive {
 
 /**
  * One field of a delivery's package set to a value, or removed (``value`` null). ``path``
- * names it: ``["project"]``, ``["analysis_type"]``, ``["pregnancy_id"]``, ``["family",
- * "indications"]`` (the whole list), ``["members", <sample ID>]`` (a member added, its fields the
- * value, or removed), ``["members", <sample ID>, <field>]``, ``["couples"]``, or ``["datasets",
- * <dataset>]`` (import_delivery_revisions.py says which may change).
+ * names it: ``["project"]``, ``["analysis_type"]``, ``["pregnancy_id"]``, ``["pregnancy_facts"]``
+ * (both), ``["family", "indications"]`` (the whole list), ``["members", <sample ID>]`` (a member
+ * added, its fields the value, or removed), ``["members", <sample ID>, <field>]``, ``["couples"]``,
+ * or ``["datasets", <dataset>]`` (import_delivery_revisions.py says which may change).
  */
 export interface ImportDeliveryChange {
   path: string[];
@@ -3093,6 +3224,23 @@ export interface MarkedSearchOut {
   variants_changed: boolean;
   pedigree_changed: boolean;
   id: string;
+}
+
+/**
+ * One sample's homozygous stretches. ``read_length`` is the length of the autosomes that could
+ * be read, 0 when the callset holds no call of the sample; ``share`` is ``total_length`` over it.
+ */
+export interface MemberHomozygosityOut {
+  sample_id: string;
+  message: string;
+  stretches: HomozygousStretchOut[];
+  total_length: number;
+  read_length: number;
+  share: number | null;
+  not_read: string[];
+  relationships: string[];
+  relatedness: string | null;
+  warning: string | null;
 }
 
 /**
@@ -3592,6 +3740,7 @@ export interface NiptCoverageSummaryOut {
   low_coverage_regions: NiptCoverageLowRegionOut[];
   targets: NiptTargetCoverageOut | null;
   coverage_notes: string[];
+  gene_name_notes: GeneNameNoteOut[];
 }
 
 /**
@@ -3637,6 +3786,7 @@ export interface NiptDiagnosticCandidatesOut {
   criteria: NiptDiagnosticCriteriaOut;
   panel_id: string | null;
   gene: string | null;
+  gene_name_notes: GeneNameNoteOut[];
   capped: boolean;
   de_novo: NiptDiagnosticCandidateOut[];
   paternal: NiptDiagnosticCandidateOut[];
@@ -4070,6 +4220,7 @@ export interface NiptVariantOut {
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;
+  cnv_dosage: CnvDosageOut | null;
   kept_as_known_cnv: boolean;
   review: SmallVariantReviewOut | null;
   earlier_classifications: EarlierClassificationsOut | null;
@@ -4097,6 +4248,7 @@ export interface NiptVariantPage {
   variant_total: number | null;
   not_classified: NiptNotClassifiedOut[];
   clinvar_coga_release: string | null;
+  gene_name_notes: GeneNameNoteOut[];
 }
 
 /**
@@ -4130,6 +4282,20 @@ export interface OneOfTwoAllelesOut {
   genes: RecessiveGeneOut[];
   second_small_variant: "not_sought" | "none_found" | "search_cut_short";
   svs_not_read: boolean;
+}
+
+/** A region where a child shows one parent's alleles alone. */
+export interface OneParentRegionOut {
+  chromosome: string;
+  start: number;
+  end: number;
+  parent: "father" | "mother";
+  sites: number;
+  supporting: number;
+  depth_ratio: number | null;
+  reading: "possible_upd" | "deletion";
+  deletions: string[];
+  message: string;
 }
 
 /**
@@ -4227,6 +4393,14 @@ export interface PanelAppPanelSummaryOut {
   region_count: number;
   types: string[];
   url: string;
+}
+
+/** A gene panel as a page names it: the version it has now and how many genes that holds. */
+export interface PanelVersionOut {
+  panel_id: string;
+  name: string;
+  version: number;
+  gene_count: number;
 }
 
 export interface ParaphaseClinicalOut {
@@ -4513,6 +4687,7 @@ export interface PgtIndicationOut {
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
   gated_members: PgtGatedMemberOut[];
+  unused_relatives: PgtUnusedRelativeOut[];
   phase_corrections: PgtPhaseCorrectionOut[];
   embryos: PgtEmbryoOut[];
   blocks_read: number;
@@ -4653,6 +4828,20 @@ export interface PgtSexDependentCallOut {
   if_female: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative";
 }
 
+/**
+ * A child of the couple or another relative the calls would rest on (one the disease haplotype would be read
+ * from, or whose X would tell that another one is clear) who is not used: its markers do not bear out its
+ * haplotype block at the ROI (``pgt_relative_markers``).
+ */
+export interface PgtUnusedRelativeOut {
+  sample: string;
+  side: "paternal" | "maternal";
+  reason: "block_changes" | "too_few_markers" | "markers_off_block";
+  flank: "left" | "right" | null;
+  markers: number | null;
+  discordance: number | null;
+}
+
 /** The span whose haplotype blocks were read: the ROI and 1 Mb on each side. */
 export interface PgtWindowOut {
   chrom: string;
@@ -4749,6 +4938,34 @@ export interface PhenotypeMatchResultOut {
 export interface PhenotypeTermRefOut {
   hpo_id: string;
   label: string | null;
+}
+
+/** The facts stated for one NIPT; null: not stated. */
+export interface PregnancyFacts {
+  gestational_age: string | null;
+  circumstances: ("vanishing_twin" | "maternal_transplant" | "recent_transfusion" | "maternal_malignancy" | "egg_donation")[] | null;
+}
+
+/**
+ * Correct the facts of one of the family's NIPTs, both at once. ``replaces`` holds the facts
+ * the change was made from: a save made from others is refused.
+ */
+export interface PregnancyFactsUpdate {
+  analysis: string;
+  facts: PregnancyFacts;
+  replaces: PregnancyFacts;
+}
+
+/**
+ * One NIPT's pregnancy: its facts, the fetuses its package lists, and what they mean for the
+ * test, as one line (``statement``).
+ */
+export interface PregnancyOut {
+  analysis: string;
+  fetuses: string[];
+  facts: PregnancyFacts;
+  population: "within" | "outside" | "unknown";
+  statement: string;
 }
 
 /**
@@ -5462,16 +5679,19 @@ export interface ReportSnapshot {
   second_hits: Unavailable | SnapshotSecondHits;
   unreported_pathogenic: Unavailable | SnapshotUnreportedPathogenic;
   marked_searches: Unavailable | SnapshotMarkedSearches;
+  requested_panels: Unavailable | SnapshotRequestedPanels | null;
   known_pathogenic: Unavailable | SnapshotKnownPathogenic | null;
   gene_panels: Unavailable | SnapshotGenePanels;
   reference_data: SnapshotReferenceData;
   repeat_expansions: Unavailable | SnapshotRepeatExpansions;
   paraphase: Unavailable | SnapshotParaphase;
   mitochondrial: Unavailable | SnapshotMitochondrial;
+  homozygosity: Unavailable | FamilyHomozygosityOut;
   coverage_tracks: Unavailable | SnapshotCoverageTracks;
   gene_coverage: Unavailable | SnapshotGeneCoverage;
   package_intake: Unavailable | SnapshotPackageIntake;
   carrier_couple: Unavailable | CoupleScreenOut | null;
+  pregnancy: Unavailable | PregnancyOut | null;
   pgt_analysis: Unavailable | PgtAnalysisOut | null;
   nipt: Unavailable | SnapshotNipt | null;
   cnipt: Unavailable | SnapshotCnipt | null;
@@ -5502,6 +5722,26 @@ export interface ReportSnapshotGapOut {
   section: string;
   item: string;
   reason: string;
+}
+
+/** A gene panel one of the family's analyses is asked to be read on. */
+export interface RequestedPanelOut {
+  panel_id: string;
+  name: string;
+  version: number;
+  gene_count: number;
+  analysis: string | null;
+}
+
+/**
+ * The gene panels one of the family's analyses is asked to be read on, by their IDs: every one it
+ * keeps or gets. ``replaces`` holds those the change was made from, in any order: a change made from
+ * others is refused.
+ */
+export interface RequestedPanelsUpdate {
+  analysis: string | null;
+  panel_ids: string[];
+  replaces: string[];
 }
 
 /**
@@ -7057,6 +7297,19 @@ export interface SnapshotPackageSourceChange {
   analysis_type: string;
 }
 
+/** The panel's genes a member was not read deep enough in, by the limits of ``gene_coverage``. */
+export interface SnapshotPanelMemberCoverage {
+  sample: string;
+  partly: string[];
+  not_assessed: string[];
+}
+
+/** The marked searches of one kind of variants that read a gene of the panel whole. */
+export interface SnapshotPanelSearches {
+  searches: string[];
+  genes_not_read: string[];
+}
+
 export interface SnapshotParaphase {
   catalogue: SnapshotParaphaseCatalogue;
   genes: SnapshotParaphaseGene[];
@@ -7340,6 +7593,37 @@ export interface SnapshotReportedVariant {
   classified_at: string | null;
 }
 
+/**
+ * A requested panel at the version it had, by whom and when it was requested, and what is not
+ * read of its genes, each by its symbol.
+ */
+export interface SnapshotRequestedPanel {
+  panel_id: string;
+  name: string | null;
+  version: number;
+  source: string | null;
+  gene_count: number;
+  external_id: string | null;
+  external_version: string | null;
+  external_version_created: string | null;
+  confidence_levels: string[] | null;
+  source_updated_at: string | null;
+  genes_digest: string;
+  set_by: string;
+  set_at: string;
+  genes_without_coordinates: string[];
+  small_variants: SnapshotPanelSearches;
+  structural_variants: SnapshotPanelSearches;
+  coverage: SnapshotPanelMemberCoverage[];
+}
+
+/** The requested panels, in the order they were set; none is its own statement. */
+export interface SnapshotRequestedPanels {
+  panels: SnapshotRequestedPanel[];
+  searches_not_told: string[];
+  without_depth: string[];
+}
+
 export interface SnapshotSampleQc {
   overall_status: "pass" | "warn" | "fail" | "skip";
   application: "wgs" | "pgt" | "nipt" | "cnipt" | "couple" | "single" | "unknown";
@@ -7357,10 +7641,28 @@ export interface SnapshotSampleQc {
   notes: string[];
 }
 
+/** A gene as HGNC named it when the search read it. */
+export interface SnapshotSearchGene {
+  symbol: string;
+  hgnc_id: string;
+}
+
+/**
+ * A name of the search's ``gene`` or ``exclude_gene`` filter, as typed, and what it was read as
+ * (``services/gene_names.py``).
+ */
+export interface SnapshotSearchGeneName {
+  filter: "gene" | "exclude_gene";
+  name: string;
+  state: "read" | "as_written" | "unknown" | "not_loaded";
+  genes: SnapshotSearchGene[];
+}
+
 /** What the search read beside the family's variants; null or empty for what it did not read. */
 export interface SnapshotSearchInputs {
   assembly: string;
   panel: SnapshotGenePanel | null;
+  gene_names: SnapshotSearchGeneName[];
   clinvar_release: string | null;
   clinical_cnvs: SnapshotClinicalCnvRelease | null;
   phenotype: SnapshotSearchPhenotype | null;
@@ -7570,8 +7872,9 @@ export interface SnapshotStructuralDrift {
 
 /**
  * The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes
- * its annotation names, and how many protein-coding genes it hits an exon of by the assembly's
- * transcripts (null where they could not be read).
+ * its annotation names, how many protein-coding genes it hits an exon of by the assembly's
+ * transcripts with the row of section 3 that is (null where they could not be read), and what
+ * ClinGen's dosage curation says of it (null for an SV that changes no copy).
  */
 export interface SnapshotStructuralEvidence {
   source: string | null;
@@ -7584,7 +7887,8 @@ export interface SnapshotStructuralEvidence {
   remote_start: number | null;
   gene_symbols: string[];
   gene_count: number | null;
-  pli: number | null;
+  gene_count_tier: "3A" | "3B" | "3C" | null;
+  dosage: CnvDosageOut | null;
   inheritance: string | null;
   parents: SvParentOut[];
   annotation_hash: string;
@@ -7654,6 +7958,7 @@ export interface SnapshotSvGeneOverlap {
   exons: number[];
   introns: number[];
   whole_transcript: boolean;
+  ends_inside: number;
 }
 
 /**
@@ -7698,13 +8003,14 @@ export interface SnapshotUnreportedVariant {
  * says why). An abnormal repeat or Paraphase call without a review names the members it
  * is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
  * plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
- * per allele of its record.
+ * per allele of its record. A possible uniparental disomy's key is its region
+ * (``chromosome:start-end``), and its sample the child.
  */
 export interface SnapshotUnreviewedFinding {
-  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target";
+  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target" | "uniparental_disomy";
   key: string | null;
   gene: string | null;
-  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed")[];
+  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed" | "to_confirm")[];
   status: string | null;
   samples: SnapshotUnreviewedSample[];
   known_pathogenic: SnapshotKnownPathogenicVariant[];
@@ -7843,7 +8149,8 @@ export interface SvGeneOverlapBase {
   exons: number[];
   introns: number[];
   whole_transcript: boolean;
-  within_transcript: boolean;
+  ends_inside: number;
+  covers_five_prime_end: boolean;
 }
 
 /**
@@ -7861,7 +8168,8 @@ export interface SvGeneOverlapOut {
   exons: number[];
   introns: number[];
   whole_transcript: boolean;
-  within_transcript: boolean;
+  ends_inside: number;
+  covers_five_prime_end: boolean;
   dosage: GeneDosageSensitivityOut | null;
   ranked_dosage: "haploinsufficiency" | "triplosensitivity";
   ranked_dosage_score: number | null;
@@ -8012,6 +8320,20 @@ export interface TrackAvailabilityOut {
   haplotypes: boolean;
   repeat_expansions: boolean;
   ccnv: CcnvTrackSummaryOut | null;
+}
+
+/**
+ * Whether a child shows both parents' alleles, by the samples read of the three. ``read`` is
+ * false when the samples do not fit the pedigree or could not be checked, which ``message`` says.
+ */
+export interface TrioOriginOut {
+  child: string;
+  father: string;
+  mother: string;
+  read: boolean;
+  message: string;
+  regions: OneParentRegionOut[];
+  not_read: string[];
 }
 
 export interface UiEventBatchIn {
@@ -8280,6 +8602,7 @@ export interface VariantOut {
   iscn: string | null;
   gene_location: SvGeneLocationOut | null;
   known_cnv_regions: KnownCnvRegionOut[] | null;
+  cnv_dosage: CnvDosageOut | null;
   kept_as_known_cnv: boolean;
   review: SmallVariantReviewOut | null;
   earlier_classifications: EarlierClassificationsOut | null;
@@ -8315,6 +8638,7 @@ export interface VariantPage {
   small_variant_summary: SmallVariantSummaryOut | null;
   members_without_calls: MemberWithoutCallsOut[] | null;
   clinvar_coga_release: string | null;
+  gene_name_notes: GeneNameNoteOut[];
 }
 
 export interface VariantPriorityOut {

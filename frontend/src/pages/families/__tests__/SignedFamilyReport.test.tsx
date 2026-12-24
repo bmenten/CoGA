@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SignedFamilyReport from '../SignedFamilyReport';
@@ -6,6 +6,8 @@ import type { ReportSnapshot, SnapshotKnownPathogenic } from '../../../lib/apiSc
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { markedSearch } from '../../../test/markedSearch';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
+import { NO_REQUESTED_PANELS, requestedPanel } from '../../../test/requestedPanel';
 import { COMPLETE_SNAPSHOT, COUPLE } from './fixtures/completeSnapshot';
 import { SIGNED_GENE_PANELS } from '../../../test/signedAnalysisFixture';
 
@@ -107,6 +109,35 @@ describe('SignedFamilyReport', () => {
     expect(reason).toBe('Reason for this outcome GENE2 does not explain the phenotype.');
   });
 
+  it('says on top whether the pregnancy of a signed NIPT lay within the validated population', async () => {
+    // Before the block of the signed version, where the signer and the reader begin.
+    const line = async (pregnancy: ReportSnapshot['pregnancy']) => {
+      const heading = await signedSection({ pregnancy }, 'Conventional NIPT results');
+      expect(heading).toBeInTheDocument();
+      const record = screen.getByRole('region', { name: 'Signed version 2' });
+      return record.previousElementSibling as HTMLElement;
+    };
+    const unknown = await line(aPregnancy('conventional_nipt:ZW1', NOT_STATED));
+    expect(unknown).toHaveTextContent(`Pregnancy ZW1. ${NOT_STATED.statement}`);
+    expect(unknown).toHaveClass('status-note--warning');
+    expect(unknown.closest('.no-print')).toBeNull();
+    // The record is not corrected.
+    expect(screen.queryByRole('button', { name: 'Correct the facts' })).not.toBeInTheDocument();
+    cleanup();
+
+    expect(await line(aPregnancy('conventional_nipt:ZW1'))).not.toHaveClass('status-note--warning');
+    cleanup();
+
+    const reason = 'What is stated of the pregnancy could not be read.';
+    const unread = await line({ unavailable: reason });
+    expect(unread).toHaveTextContent(reason);
+    expect(unread).toHaveClass('status-note--warning');
+    cleanup();
+
+    await line(null);
+    expect(screen.queryByTestId('pregnancy-statement')).not.toBeInTheDocument();
+  });
+
   it('lists the panels this analysis applied, and says which came from a search of no one analysis', async () => {
     const [panel] = SIGNED_GENE_PANELS.applied;
     const applied = [
@@ -175,6 +206,45 @@ describe('SignedFamilyReport', () => {
     ],
   ])('says which searches were marked for the analysis, and when none was', async (marked_searches, words) => {
     expect(await signedSection({ marked_searches }, 'Marked searches')).toHaveTextContent(words);
+  });
+
+  it.each([
+    [NO_REQUESTED_PANELS, 'Requested gene panelsNo gene panel was requested for this analysis in CoGA.'],
+    [{ unavailable: 'ClickHouse did not answer' }, 'could not be read when version 2 was signed (ClickHouse did not answer).'],
+    [
+      { ...NO_REQUESTED_PANELS, panels: [requestedPanel()] },
+      'Epilepsy, version 3, 4 genes; document P-12, version 2 Requested by analyst, 2026-12-23 09:00 UTC' +
+        'No marked small-variant search covers this panel.No marked structural-variant search covers this panel.',
+    ],
+    [
+      {
+        panels: [
+          requestedPanel({
+            genes_without_coordinates: ['SYNG4'],
+            small_variants: { searches: ['Rare', 'High impact'], genes_not_read: ['SYNG3'] },
+            coverage: [
+              { sample: 'PROBAND', partly: ['SYNG2'], not_assessed: [] },
+              { sample: 'MOTHER', partly: [], not_assessed: [] },
+            ],
+          }),
+        ],
+        searches_not_told: ['Earlier panel'],
+        without_depth: ['FATHER'],
+      },
+      'Small variants: searched by Rare and High impact.Genes no marked small-variant search reads (1)SYNG3' +
+        'No marked structural-variant search covers this panel.Partly assessed in PROBAND (1)SYNG2' +
+        'Every gene was assessed in MOTHER.' +
+        'Without coordinates in this assembly, so a panel search can miss their variants (1)SYNG4' +
+        'What Earlier panel read is not known: CoGA no longer holds the genes of the panel version searched.' +
+        'No depth per gene was delivered for FATHER.',
+    ],
+  ])('says which gene panels were requested and what was read of each', async (requested_panels, words) => {
+    expect(await signedSection({ requested_panels }, 'Requested gene panels')).toHaveTextContent(words);
+  });
+
+  it('says nothing of requested panels in the record of a NIPT or a PGT', async () => {
+    await signedSection({ requested_panels: null }, 'Marked searches');
+    expect(screen.queryByRole('heading', { name: 'Requested gene panels' })).not.toBeInTheDocument();
   });
 
   it.each([

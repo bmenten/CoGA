@@ -207,7 +207,7 @@ def test_also_hit_by_an_sv_keeps_a_variant_of_a_gene_an_sv_hits() -> None:
 
 def test_the_sql_condition_of_pass_only() -> None:
     clauses, params = _where(pass_only=True)
-    (condition,) = [clause for clause in clauses if "pass_only_filter_values" in clause]
+    (condition,) = [clause for clause in clauses if "passing_filter_values" in clause]
     # Over the calls of the family's members alone (the owner's decision of 2026-11-06).
     assert condition.startswith(
         "if(arrayExists((sample_id, own) -> sample_id IN %(visible_sample_ids)s AND notEmpty(own), "
@@ -215,12 +215,12 @@ def test_the_sql_condition_of_pass_only() -> None:
         "arrayAll((sample_id, gt, own) -> NOT (sample_id IN %(visible_sample_ids)s) OR NOT ("
     )
     # Each by its own FILTER, by the site's where it keeps none; the site's for a row without any.
-    site = "arrayAll(value -> value IN %(pass_only_filter_values)s, e.filters)"
+    site = "arrayAll(value -> value IN %(passing_filter_values)s, e.filters)"
     assert condition.endswith(
-        f"OR if(empty(own), {site}, arrayAll(value -> value IN %(pass_only_filter_values)s, own)), "
+        f"OR if(empty(own), {site}, arrayAll(value -> value IN %(passing_filter_values)s, own)), "
         f"e.calls.sampleId, e.calls.gt, e.calls.filters), {site})"
     )
-    assert params["pass_only_filter_values"] == ("", ".", "PASS")
+    assert params["passing_filter_values"] == ("", ".", "PASS")
     # The genotypes that carry the ALT allele, as the genotype filters read them.
     assert "0/1" in params["pass_only_alt_genotypes"] and "0/0" not in params["pass_only_alt_genotypes"]
     assert _where()[0] == [clause for clause in clauses if clause != condition]

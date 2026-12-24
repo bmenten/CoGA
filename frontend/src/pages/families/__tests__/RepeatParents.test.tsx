@@ -80,7 +80,7 @@ const MISFIT_WORDS = '40: in neither parent';
 const open = async (loci: object[], members: string[]) => {
   const samples = members.map((sample) => ({ sample_id: sample, role: sample.toLowerCase(), sex: 'female' }));
   const served: Record<string, object> = {
-    '/families/F1': { family_id: 'F1', requests: [], members: samples, projects: [] },
+    '/families/F1': { family_id: 'F1', requests: [], requested_panels: [], members: samples, projects: [] },
     '/families/F1/repeat-expansions': { samples, loci },
   };
   apiMock.get.mockImplementation((url: string) => Promise.resolve({ data: served[url] ?? [] }));

@@ -12,6 +12,8 @@ import { NOTHING_SIGNED_OUT, servingSignouts } from '../../../test/reportSignout
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { listedSearch } from '../../../test/markedSearch';
 import { pgtAnalysis, pgtEmbryo } from '../../../test/pgtAnalysis';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
+import { NO_REQUESTED_PANELS, requestedPanel } from '../../../test/requestedPanel';
 import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 import {
   SIGNED_ANALYSIS,
@@ -22,6 +24,7 @@ import {
   SIGNED_STATEMENT,
 } from '../../../test/signedAnalysisFixture';
 import { svParentDepth, svParentOf } from '../../../test/svParents';
+import { cnvDosage, cnvDosageRegion } from '../../../test/variants';
 import CLASS_SHOWN_E2E from './fixtures/signedClassShownE2e';
 import type {
   ClinvarCogaOut,
@@ -118,13 +121,17 @@ const reportVariant = {
   },
 };
 
+/** What a request a test does not answer itself gets: nothing, in the shape the page reads. */
+const emptyAnswer = (url: string) =>
+  Promise.resolve({ data: url === '/families/F1/requested-panels' ? NO_REQUESTED_PANELS : [] });
+
 const mockApi = () => {
   apiMock.get.mockImplementation((url: string) => {
     if (url === '/families/F1') {
       return Promise.resolve({
         data: {
           family_id: 'F1',
-          requests: [],
+          requests: [], requested_panels: [],
           members: [
             { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' },
             { sample_id: 'FATHER', role: 'father', affected: false, sex: 'male' },
@@ -183,6 +190,7 @@ const mockApi = () => {
     }
     if (url === '/families/F1/reviewed-variant-changes') return Promise.resolve({ data: [] });
     if (url === '/families/F1/marked-searches') return Promise.resolve({ data: [] });
+    if (url === '/families/F1/requested-panels') return emptyAnswer(url);
     return Promise.resolve({ data: {} });
   });
 };
@@ -263,6 +271,23 @@ describe('FamilyReportPage', () => {
     );
   });
 
+  it('says which requested panels no marked search covers', async () => {
+    mockApi();
+    const answer = apiMock.get.getMockImplementation()!;
+    apiMock.get.mockImplementation((url: string) =>
+      url === '/families/F1/requested-panels'
+        ? Promise.resolve({ data: { ...NO_REQUESTED_PANELS, panels: [requestedPanel()] } })
+        : answer(url),
+    );
+    renderPage();
+
+    const section = await screen.findByRole('region', { name: 'Requested gene panels' });
+    expect(await within(section).findByRole('listitem')).toHaveTextContent(
+      'Epilepsy, version 3, 4 genes; document P-12, version 2 Requested by analyst, 2026-12-23 09:00 UTC' +
+        'No marked small-variant search covers this panel.No marked structural-variant search covers this panel.',
+    );
+  });
+
   describe('the embryo results of a PGT family', () => {
     const mockPgtFamily = (analysis: () => Promise<unknown>) => {
       mockApi();
@@ -273,7 +298,7 @@ describe('FamilyReportPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [{ sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' }],
             indications: [],
             projects: [],
@@ -296,6 +321,9 @@ describe('FamilyReportPage', () => {
       // Read only: nothing to save, choose or tick.
       expect(within(table).queryByRole('textbox')).not.toBeInTheDocument();
       expect(within(table).queryByRole('combobox')).not.toBeInTheDocument();
+      // A PGT is read at its indications: no gene panel is requested for it.
+      expect(screen.queryByText('Requested gene panels')).not.toBeInTheDocument();
+      expect(screen.queryByText('Requested panels')).not.toBeInTheDocument();
     });
 
     it('make the report incomplete when they could not be loaded', async () => {
@@ -530,12 +558,12 @@ describe('FamilyReportPage', () => {
   it('shows an empty state when no variants are tagged for reporting', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -658,7 +686,7 @@ describe('FamilyReportPage', () => {
   it('warns when a classification’s evidence has drifted since it was made', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -686,7 +714,7 @@ describe('FamilyReportPage', () => {
           },
         });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -715,7 +743,7 @@ describe('FamilyReportPage', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -738,7 +766,7 @@ describe('FamilyReportPage', () => {
           },
         });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -777,7 +805,7 @@ describe('FamilyReportPage', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -807,7 +835,7 @@ describe('FamilyReportPage', () => {
           },
         });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -828,7 +856,7 @@ describe('FamilyReportPage', () => {
   it('names a moved consequence, LoF call or gene missense Z since a classification', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -869,7 +897,7 @@ describe('FamilyReportPage', () => {
           },
         });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -889,8 +917,9 @@ describe('FamilyReportPage', () => {
       start: 55000000,
       end: 55400000,
       gene_symbols: ['TCF4', 'TXNL1'],
-      gene_count: 2,
-      pli: 0.99,
+      gene_count: 24,
+      gene_count_tier: '3A',
+      dosage: cnvDosage({ regions: [cnvDosageRegion('REGION_A')] }),
       inheritance: 'de_novo',
     };
     const svItem = (variantId: string, overrides: Record<string, unknown>) => ({
@@ -907,7 +936,7 @@ describe('FamilyReportPage', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -935,8 +964,14 @@ describe('FamilyReportPage', () => {
               drifted_count: 4,
               drifted: [
                 svItem('sv-genes', {
-                  changed: ['gene_symbols', 'gene_count', 'pli'],
-                  evidence_to: { ...evidence, gene_symbols: ['TCF4'], gene_count: 1, pli: 0.41 },
+                  changed: ['gene_symbols', 'dosage_regions', 'gene_count_tier'],
+                  evidence_to: {
+                    ...evidence,
+                    gene_symbols: ['TCF4'],
+                    gene_count: 25,
+                    gene_count_tier: '3B',
+                    dosage: cnvDosage(),
+                  },
                 }),
                 svItem('sv-annotation', { changed: ['annotations'] }),
                 svItem('sv-gone', { status: 'variant_missing', evidence_to: null }),
@@ -946,7 +981,7 @@ describe('FamilyReportPage', () => {
           },
         });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -958,8 +993,9 @@ describe('FamilyReportPage', () => {
     // Worded as the signed version words it.
     expect(items).toContain('1-100-A-G — no longer present in the data (classified by bob)');
     expect(items).toContain(
-      'sv-genes (structural variant) — genes TCF4, TXNL1 → TCF4; protein-coding genes with an exon hit 2 → 1; ' +
-        'pLI 0.990 → 0.410 (classified by bob)',
+      'sv-genes (structural variant) — genes TCF4, TXNL1 → TCF4; known regions: Covers the whole region ' +
+        'REGION_A (chr22:1001-2000, ClinGen HI 3) → none; protein-coding genes with an exon hit ' +
+        '24 (3A) → 25 (3B) (classified by bob)',
     );
     expect(items).toContain('sv-annotation (structural variant) — annotation changed (classified by bob)');
     // The caller whose call is gone is named: another caller may still call the SV.
@@ -974,7 +1010,7 @@ describe('FamilyReportPage', () => {
   it('renders the immutable clinical audit trail', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -1000,7 +1036,7 @@ describe('FamilyReportPage', () => {
           },
         });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     const { container } = renderPage();
 
@@ -1036,14 +1072,14 @@ describe('FamilyReportPage', () => {
     const mockAuditTrail = (olderPage: () => Promise<unknown>) => {
       apiMock.get.mockImplementation((url: string) => {
         if (url === '/families/F1') {
-          return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+          return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
         }
         if (url.startsWith('/families/F1/small-variants')) {
           return Promise.resolve({ data: { variants: [], total: 0 } });
         }
         if (url === '/families/F1/clinical-audit') return Promise.resolve({ data: FIRST_PAGE });
         if (url === '/families/F1/clinical-audit?before=e2') return olderPage();
-        return Promise.resolve({ data: [] });
+        return emptyAnswer(url);
       });
     };
     const auditRequests = () =>
@@ -1122,7 +1158,7 @@ describe('FamilyReportPage', () => {
   function mockUnsignedFamily() {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -1130,7 +1166,7 @@ describe('FamilyReportPage', () => {
       if (url === '/families/F1/report/sign-outs') {
         return Promise.resolve({ data: { family_id: 'F1', latest: null, submissions: [], latest_per_analysis: [], signouts: [] } });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
   }
 
@@ -1366,7 +1402,7 @@ describe('FamilyReportPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
         return Promise.resolve({
-          data: { family_id: 'F1', requests: [], members: [], projects: [], read_only: false, can_sign_out: false },
+          data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], read_only: false, can_sign_out: false },
         });
       }
       if (url.startsWith('/families/F1/small-variants')) {
@@ -1375,7 +1411,7 @@ describe('FamilyReportPage', () => {
       if (url === '/families/F1/report/sign-outs') {
         return Promise.resolve({ data: { family_id: 'F1', latest: null, submissions: [], latest_per_analysis: [], signouts: [] } });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -1395,7 +1431,7 @@ describe('FamilyReportPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       asked.push(url);
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], read_only: true } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], read_only: true } });
       }
       if (url.startsWith('/families/F1/small-variants')) {
         return Promise.resolve({ data: { variants: [], total: 0 } });
@@ -1403,7 +1439,7 @@ describe('FamilyReportPage', () => {
       if (url === '/families/F1/report/sign-outs') {
         return Promise.resolve({ data: { family_id: 'F1', latest: null, submissions: [], latest_per_analysis: [], signouts: [] } });
       }
-      return Promise.resolve({ data: [] });
+      return emptyAnswer(url);
     });
     renderPage();
 
@@ -1624,7 +1660,7 @@ describe('FamilyReportPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
         return Promise.resolve({
-          data: { family_id: 'F1', requests: [], members: [], projects: [], can_sign_out: true, metadata: { analyses: ['conventional_nipt'] } },
+          data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], can_sign_out: true, metadata: { analyses: ['conventional_nipt'] } },
         });
       }
       if (url === '/families/F1/cnipt') return Promise.resolve({ data: result });
@@ -1901,6 +1937,7 @@ describe('FamilyReportPage', () => {
       },
     ],
     carrier_couple: null,
+    pregnancy: null,
     pgt_analysis: null,
     nipt: null,
     cnipt: null,
@@ -2193,7 +2230,7 @@ describe('FamilyReportPage', () => {
       const sv = screen.getByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' }).closest('article')!;
       expect(sv).toHaveTextContent('Deletion (copy loss), 2:1,000-50,000, 49,000 bp, 2p25.3, caller needlr');
       expect(sv).toHaveTextContent(
-        'Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
+        'Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, both ends inside the gene, transcript ENST_DEL (MANE Select); ' +
           'GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE',
       );
       expect(sv).toHaveTextContent('PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)');
@@ -3091,6 +3128,19 @@ describe('FamilyReportPage', () => {
       expect(pgt).not.toHaveTextContent('No disease haplotype could be resolved');
     });
 
+    it('names a relative the signed calls did not rest on, and why', async () => {
+      const relative = { sample: 'AUNT', side: 'maternal' as const, reason: 'block_changes' as const, flank: null, markers: null, discordance: null };
+      const indications = [{ ...SIGNED_PGT_INDICATION, unused_relatives: [relative] }];
+      mockSignedCase({
+        snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, sample_qc: PGT_SAMPLE_QC, pgt_analysis: { ...SIGNED_PGT_ANALYSIS, indications } },
+      });
+      renderPage();
+
+      expect(await pgtSection()).toHaveTextContent(
+        "⚠ Not used for the disease haplotype: AUNT. AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it.",
+      );
+    });
+
     // The owner's decision of 2026-10-20: an embryo call whose phasing QC at the ROI does not meet
     // its thresholds carries a warning; the record freezes the verdict and the thresholds in force.
     it("shows each embryo's QC verdict and the thresholds the record froze, and prints them", async () => {
@@ -3414,7 +3464,8 @@ describe('FamilyReportPage', () => {
         remote_start: null,
         gene_symbols: [],
         gene_count: 0,
-        pli: null,
+        gene_count_tier: '3A',
+        dosage: cnvDosage({ constrained_genes: [{ gene: 'TCF4', pli: 0.99 }] }),
         inheritance: null,
         parents: [],
         annotation_hash: 'h',
@@ -3434,9 +3485,9 @@ describe('FamilyReportPage', () => {
                 status: 'drifted',
                 classified_by: 'bob',
                 classified_at: null,
-                changed: ['pli'],
-                evidence_from: { ...evidence, pli: 0.99 },
-                evidence_to: { ...evidence, pli: 0.41 },
+                changed: ['constrained_genes'],
+                evidence_from: evidence,
+                evidence_to: { ...evidence, dosage: cnvDosage() },
               },
             ],
           },
@@ -3453,7 +3504,7 @@ describe('FamilyReportPage', () => {
       expect(drift).toHaveTextContent(
         '1 classification had evidence that changed, or could not be verified, when this version was signed',
       );
-      expect(drift).toHaveTextContent('sv-18-del (structural variant) — pLI 0.990 → 0.410 (classified by bob)');
+      expect(drift).toHaveTextContent('sv-18-del (structural variant) — constrained genes: TCF4 (pLI 0.990) → none (classified by bob)');
       expect(drift).toHaveTextContent('Signed out over it, with the reason: SV re-reviewed.');
     });
 
@@ -4493,6 +4544,27 @@ describe('FamilyReportPage', () => {
       return checked;
     };
 
+    it('says on top whether the pregnancy of the analysis read lies within the validated population', async () => {
+      serveAnalyses(['conventional_nipt:ZW1', 'short_read_wgs'], []);
+      const base = apiMock.get.getMockImplementation()!;
+      apiMock.get.mockImplementation((url: string, config?: unknown) =>
+        url === '/families/F1/pregnancy?analysis=conventional_nipt%3AZW1'
+          ? Promise.resolve({ data: aPregnancy('conventional_nipt:ZW1', NOT_STATED) })
+          : base(url, config),
+      );
+      renderPage();
+
+      const line = await screen.findByTestId('pregnancy-statement');
+      expect(line).toHaveTextContent(`Pregnancy ZW1. ${NOT_STATED.statement}`);
+      expect(line.closest('.no-print')).toBeNull();
+      const report = screen.getByText(/This report summarises/);
+      expect(line.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      // The other analysis is of no pregnancy.
+      fireEvent.change(screen.getByRole('combobox', { name: /analysis/i }), { target: { value: 'short_read_wgs' } });
+      await waitFor(() => expect(screen.queryByTestId('pregnancy-statement')).not.toBeInTheDocument());
+    });
+
     it('opens on the latest version of the analysis it signs out, which names it', async () => {
       // Version 3 is the monogenic NIPT's, which the NIPT report signs out: the Report page opens
       // on the conventional NIPT's.
@@ -4792,7 +4864,7 @@ describe('FamilyReportPage', () => {
           ? Promise.resolve({
               data: {
                 family_id: 'F1',
-                requests: [],
+                requests: [], requested_panels: [],
                 members: [],
                 projects: [],
                 can_sign_out: true,
@@ -4978,7 +5050,7 @@ describe('FamilyReportPage', () => {
           ? Promise.resolve({
               data: {
                 family_id: 'F1',
-                requests: [],
+                requests: [], requested_panels: [],
                 members: [],
                 projects: [],
                 can_sign_out: true,
@@ -5910,7 +5982,7 @@ describe('FamilyReportPage', () => {
           return Promise.resolve({
             data: {
               family_id: 'F1',
-              requests: [],
+              requests: [], requested_panels: [],
               projects: ['missing-proj'],
               members: [],
               metadata: {},
@@ -6018,6 +6090,14 @@ describe('FamilyReportPage', () => {
                 reported_structural_variants: [
                   {
                     ...SIGNED_SNAPSHOT.reported_structural_variants[0],
+                    cnv_acmg: {
+                      kind: 'loss',
+                      criteria: [
+                        { code: '2A', points: 1, accepted: true, evidence: 'Covers the HI region.', auto_suggested: true },
+                        { code: '2H', points: 0.15, accepted: false, evidence: 'Hits an exon of GENE_DEL (pLI 0.990).', auto_suggested: true },
+                        { code: '4A', points: 0, accepted: false, evidence: null, auto_suggested: false },
+                      ],
+                    },
                     evidence_snapshot: {
                       captured_at: '2026-06-24T12:00:00Z',
                       evidence_hash: 'h1',
@@ -6033,7 +6113,10 @@ describe('FamilyReportPage', () => {
                         remote_start: null,
                         gene_symbols: ['GENE_DEL'],
                         gene_count: 1,
-                        pli: 0.99,
+                        gene_count_tier: '3A',
+                        dosage: cnvDosage({
+                          genes: [{ gene: 'GENE_DEL', established: ['loss'], part: 'whole', exons: [1, 2, 3], exon_count: 3 }],
+                        }),
                         inheritance: null,
                         parents: [
                           svParentOf('mother', { depth: svParentDepth(null, 0) }),
@@ -6133,9 +6216,20 @@ describe('FamilyReportPage', () => {
 
       const sv = (await screen.findByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' })).closest('article')!;
       expect(sv).toHaveTextContent('clingen 2026-06');
+      // What CoGA suggested and the analyst did not apply, under the criteria the class rests on.
+      const notApplied = within(sv).getByText('Suggested by CoGA, not applied:');
+      const names = Array.from(notApplied.nextElementSibling!.querySelectorAll('.report-criterion-code'));
+      expect(names.map((code) => code.textContent)).toEqual(['2H']);
+      expect(notApplied.nextElementSibling).toHaveTextContent('Evidence: Hits an exon of GENE_DEL (pLI 0.990).');
+      expect(notApplied.previousElementSibling).toHaveTextContent('2A+1.00 pts');
       expect(sv).toHaveTextContent(
-        'DEL 2:1,000-50,000; 49,000 bp; caller hificnv; 1 protein-coding gene with an exon hit; ' +
-          'caller’s genes GENE_DEL; pLI 0.99.',
+        'DEL 2:1,000-50,000; 49,000 bp; caller hificnv; 1 protein-coding gene with an exon hit (3A); ' +
+          'caller’s genes GENE_DEL.',
+      );
+      // What ClinGen's dosage curation said of it when it was classified, and what that was read from.
+      expect(sv).toHaveTextContent(
+        'Contains GENE_DEL (ClinGen HI 3, exons 1–3 of 3). Read from clinical CNV knowledgebase clinical-cnv-kb, ' +
+          'loaded 2026-11-01 09:00 UTC (release v2.1); ClinGen dosage file 2026-12-01.',
       );
       expect(sv).toHaveTextContent(
         'No matching call in the parents. This does not show it is de novo. Depth in the parents (log2): mother not measured, father +0.01 (58 bins).',
@@ -6165,7 +6259,7 @@ describe('FamilyReportPage', () => {
           return Promise.resolve({
             data: {
               family_id: 'F1',
-              requests: [],
+              requests: [], requested_panels: [],
               members: [],
               projects: [],
               can_sign_out: true,

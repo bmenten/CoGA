@@ -14,6 +14,7 @@ import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/refe
 import FamilyCaseHeader from './FamilyCaseHeader';
 import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
+import PregnancyLine from './PregnancyLine';
 import { ANALYSIS_PARAM, pregnancyAnalyses, pregnancyAnalysisOf } from '../../lib/familyAnalyses';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
@@ -178,8 +179,8 @@ const CniptSampleResult: React.FC<{
           </div>
           {sample.gestation ? (
             <div>
-              <dt>Pregnancy</dt>
-              <dd>{sample.gestation}</dd>
+              <dt>Read by ccnv as</dt>
+              <dd>a {sample.gestation} pregnancy</dd>
             </div>
           ) : null}
           <div>
@@ -440,6 +441,11 @@ const FamilyCniptPage: React.FC = () => {
             Genome
           </GenomeWorkspaceLink>
         }
+      />
+      <PregnancyLine
+        familyId={family.family_id}
+        analysis={result.analysis}
+        readOnly={Boolean(family.read_only)}
       />
       <MultiplePregnancyNote note={result.multiple_pregnancy_note} fetuses={result.fetuses} />
       {result.samples.map((sample) => (

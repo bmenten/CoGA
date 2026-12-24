@@ -290,7 +290,7 @@ describe('the small-variant section', () => {
     expect(histograms()[0].dataset.logScale).toBe('true');
   });
 
-  it('tabulates each trio’s Mendelian inconsistencies per autosome, with the autosomes’ total, and calls no UPD', async () => {
+  it('tabulates each trio’s Mendelian inconsistencies per autosome, with the autosomes’ total, and points at the Sample QC instead of calling UPD', async () => {
     serve({ has: { small: true }, small: TRIO_STATS });
     renderPage();
 
@@ -314,8 +314,17 @@ describe('the small-variant section', () => {
       ['15', '250', '180', '0', '0', '72.0 %'],
       ['Autosomes', '750', '181', '2', '2', '24.7 %'],
     ]);
+    // The counts point at the one reading of the genotypes and make none of their own.
+    expect(small).toHaveTextContent('These counts describe the calls.');
+    expect(
+      within(small).getByRole('link', { name: 'homozygous stretches and parental origin' })
+    ).toHaveAttribute('href', '/families/F1/qc');
     expect(small).toHaveTextContent(
-      'These counts describe the calls; CoGA does not call UPD.'
+      'In a callset of one file per sample, a site where one member’s file holds no record is not counted here'
+    );
+    expect(within(small).getByRole('link', { name: 'homozygous stretches' })).toHaveAttribute(
+      'href',
+      '/families/F1/qc'
     );
   });
 

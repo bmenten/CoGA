@@ -120,7 +120,13 @@ that would be is **inconclusive**, because the plasma cannot show its aneuploidy
 plasma does show keeps its verdict.
 
 **Twins.** In a twin pregnancy an aneuploidy of one fetus lies at about half the fetal fraction, at
-the edge of the concordant band. The page says when ccnv reads a twin pregnancy.
+the edge of the concordant band. The page says when ccnv reads a twin pregnancy. The laboratory runs
+ccnv for a singleton or for a twin pregnancy: when that contradicts the number of fetuses the package
+lists, a warning of the plasma says so, on the page, the report and the signed version. Check ccnv's twin
+setting against the request; the result itself does not change.
+
+**What ccnv suspects.** ccnv can warn that it suspects a twin pregnancy of a boy and a girl, or a
+malignancy of the mother. The page writes both out among the plasma's warnings.
 
 **A multiple pregnancy.** When the pregnancy's package lists two or more fetuses, the cNIPT page, the
 report's cNIPT summary and the signed version show a note: a fetal result may be present in one fetus
@@ -145,6 +151,15 @@ finding concerns. Outside the validated scope:
 - a maternal organ or bone-marrow transplant, or a blood transfusion in the months before
   sampling;
 - a known maternal malignancy.
+
+One line on top of the page, of the report and of the signed version says whether the pregnancy lies within
+this population, and names every fact it is read from: the gestational age at sampling (12 weeks + 0 days is
+not more than 12 weeks), the number of fetuses the package lists and the special circumstances known. It
+says *within the validated population* only when every fact is stated and none is outside. A fact nobody
+stated reads **not stated**; it, and an egg donation, which the population does not mention, make the
+pregnancy *not known to be within* it. The line is only shown: it changes no result, asks no reason and
+holds back no sign-out. An analyst corrects the facts with **Correct the facts** on the line (see the
+monogenic NIPT reference, *The validated population*).
 
 ## The bounds
 

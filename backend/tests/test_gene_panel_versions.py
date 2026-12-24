@@ -23,6 +23,12 @@ from backend.app.services import (
 from backend.app.services import variant_ranking_cache as vrc
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.app.services.panelapp_service import PanelAppImportContent
+from backend.tests._gene_name_fakes import serve_gene_names
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch)
 
 
 def _admin():
@@ -103,6 +109,7 @@ _UPDATED_COLUMN = {
     "version": "version",
     "description": "description",
     "name": "name",
+    "external_id": "external_id",
     "external_version": "external_version",
     "release": "external_version",
     "external_url": "external_url",
@@ -325,6 +332,14 @@ class _PanelDb:
                 if panel["name"] == params["name"] and panel_id != params.get("existing_panel_id")
             ]
             return _Rows(scalar=clash[0] if clash else None)
+        if sql.startswith("SELECT name FROM gene_panels WHERE source = 'local'"):
+            other = [
+                panel["name"]
+                for panel_id, panel in self.panels.items()
+                if (panel["source"], panel["external_id"]) == ("local", params["number"])
+                and panel_id != params["existing_panel_id"]
+            ]
+            return _Rows(scalar=other[0] if other else None)
         if sql.startswith("SELECT id::text") and "FROM gene_panels WHERE source = 'panelapp'" in sql:
             # The panel a PanelApp id and choice of confidence levels name: its id, and its
             # version.
@@ -479,6 +494,41 @@ def test_an_edit_that_changes_nothing_archives_nothing() -> None:
     assert db.writes(since=before_edit) == []
 
 
+def test_a_panel_holds_the_document_that_lays_it_down_and_a_change_of_it_is_a_new_version() -> None:
+    admin = _admin()
+    db = _PanelDb(admin)
+
+    def create(name: str, **document: str) -> Any:
+        return asyncio.run(pms.create_panel_data(db, GenePanelCreate(name=name, genes=["TTN"], **document), admin)).panel
+
+    def edit(panel_id: str, **document: str | None) -> Any:
+        return asyncio.run(
+            pms.update_panel_data(db, panel_id, GenePanelUpdate(genes=["TTN"], **document), admin)
+        ).panel
+
+    panel = create("Cardiac", external_id=" P-12 ", external_version="1")
+    assert (panel.version, panel.external_id, panel.external_version) == (1, "P-12", "1")
+    # An edit that does not name the document leaves it; the document's next version is the panel's too.
+    assert edit(panel.id).version == 1
+    changed = edit(panel.id, external_version="2")
+    assert (changed.version, changed.external_id, changed.external_version) == (2, "P-12", "2")
+    assert [entry["external_version"] for entry in db.versions] == ["1", "2"]
+
+    # One document lays down one panel, and a version is of a document.
+    before = len(db.statements)
+    for refused, status, reason in (
+        (lambda: create("Heart", external_id="P-12"), 409, "The panel Cardiac already has document number P-12."),
+        (lambda: create("Heart", external_version="1"), 422, "Give the document number the version is of."),
+        (lambda: edit(panel.id, external_id=None), 422, "Give the document number the version is of."),
+    ):
+        with pytest.raises(HTTPException) as excinfo:
+            refused()
+        assert (excinfo.value.status_code, excinfo.value.detail) == (status, reason)
+    assert db.writes(since=before) == []
+    cleared = edit(panel.id, external_id=None, external_version=None)
+    assert (cleared.version, cleared.external_id, cleared.external_version) == (3, None, None)
+
+
 def test_an_edit_made_on_an_older_version_is_refused_and_writes_nothing() -> None:
     # The genes an edit sends replace the panel's whole list: saved over a version the editor
     # never saw, they would undo its changes unseen.
@@ -518,8 +568,8 @@ def test_the_gene_check_names_what_a_panel_would_get_no_coordinates_for() -> Non
 
     out = asyncio.run(panel_gene_regions.check_gene_symbols(db, [" ttn", "NOTAGENE1", "BRCA1", "TTN ", "", "ttn"]))
 
-    # Each name once, trimmed, in the order given; a gene is known in any letter case.
-    assert out.found == ["ttn", "BRCA1", "TTN"]
+    # Each name once in any letter case, trimmed, in the order given.
+    assert out.found == ["ttn", "BRCA1"]
     assert out.missing == ["NOTAGENE1"]
     assert db.writes() == []
 

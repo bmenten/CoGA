@@ -560,6 +560,7 @@ def test_a_failed_platform_lookup_is_recorded_not_dropped(caplog) -> None:
     assert modules == {
         "assembly": marker,
         "gene_loci": marker,
+        "gene_names": marker,
         "clinvar_coga": marker,
         "monarch": marker,
         "hpo": marker,
@@ -567,9 +568,10 @@ def test_a_failed_platform_lookup_is_recorded_not_dropped(caplog) -> None:
     }
     # Each lookup is its own savepoint, so a failed statement cannot abort the
     # sign-out transaction around it.
-    assert session.savepoints == 5
+    assert session.savepoints == 6
     assert "Reference-assembly provenance lookup failed" in caplog.text
     assert "Gene-locus provenance lookup failed" in caplog.text
+    assert "Gene-name provenance lookup failed" in caplog.text
     assert "Monarch-release provenance lookup failed" in caplog.text
     assert "HPO-release provenance lookup failed" in caplog.text
     assert "Gene penetrance list provenance lookup failed (RuntimeError)" in caplog.text
@@ -578,6 +580,7 @@ def test_a_failed_platform_lookup_is_recorded_not_dropped(caplog) -> None:
     assert listed == {
         "assembly": ("unavailable", "lookup failed"),
         "gene_loci": ("unavailable", "lookup failed"),
+        "gene_names": ("unavailable", "lookup failed"),
         "clinvar_coga": ("unavailable", "lookup failed"),
         "monarch": ("unavailable", "lookup failed"),
         "hpo": ("unavailable", "lookup failed"),

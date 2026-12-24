@@ -30,10 +30,11 @@ const useMarkedSearches = ({ familyId, analysis, projectId }: AnalysisRead, kind
   });
 };
 
-/** What a mark or a removal changes: the lists, the audit trail, and whether a signed version matches. */
+/** What a mark or a removal changes: the lists, what was searched of the requested panels, the audit
+ * trail, and whether a signed version matches. */
 const refreshAfterChange = (queryClient: QueryClient, familyId: string) =>
   Promise.all(
-    ['marked-searches', 'clinical-audit', 'report-signout-check'].map((query) =>
+    ['marked-searches', 'requested-panels', 'clinical-audit', 'report-signout-check'].map((query) =>
       queryClient.invalidateQueries({ queryKey: familyQueryKey(familyId, query) }),
     ),
   );

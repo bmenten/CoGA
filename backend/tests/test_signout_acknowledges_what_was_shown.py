@@ -174,6 +174,7 @@ def family(monkeypatch) -> _Family:
         session,
         *,
         context,
+        qc_report,
         reported_ids,
         structural_ids,
         pathogenic_small,

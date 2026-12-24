@@ -31,7 +31,7 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
         family,
         locationSearch: '',
         navigate: () => {},
-        mendeliomePanelId: 'mendel-1',
+        openingPanelId: 'mendel-1',
         panelsLoaded: true,
       }),
     );
@@ -45,13 +45,35 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
     expect(probandGt.some((gt) => STRUCTURAL_REF_GT_GROUP.includes(gt))).toBe(false);
   });
 
+  it('opens on the requested panel, with the Mendeliome one press away and the other filters kept', async () => {
+    const navigate = vi.fn();
+    const { result } = renderHook(() =>
+      useStructuralVariantSearchState({
+        family,
+        locationSearch: '',
+        navigate,
+        openingPanelId: 'epilepsy-1',
+        mendeliomePanelId: 'mendel-1',
+        panelsLoaded: true,
+      }),
+    );
+    await waitFor(() => expect(result.current.filters.panel_id).toBe('epilepsy-1'));
+    const { filters, sampleFilters } = result.current;
+    act(() => result.current.applyPanel('mendel-1'));
+    expect(result.current.filters).toEqual({ ...filters, panel_id: 'mendel-1' });
+    expect(result.current.sampleFilters).toEqual(sampleFilters);
+    expect(navigate).toHaveBeenCalledWith({ search: expect.stringContaining('panel_id=mendel-1') });
+    act(() => result.current.applyPreset('mendeliome'));
+    expect(result.current.draftFilters.panel_id).toBe('mendel-1');
+  });
+
   it('does not override a deep-linked search', async () => {
     const { result } = renderHook(() =>
       useStructuralVariantSearchState({
         family,
         locationSearch: '?gene=BRCA1',
         navigate: () => {},
-        mendeliomePanelId: 'mendel-1',
+        openingPanelId: 'mendel-1',
         panelsLoaded: true,
       }),
     );
@@ -66,7 +88,7 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
           family,
           locationSearch: '',
           navigate: () => {},
-          mendeliomePanelId: id,
+          openingPanelId: id,
           panelsLoaded: loaded,
         }),
       { initialProps: { loaded: false, id: undefined } as { loaded: boolean; id?: string } },
@@ -94,7 +116,7 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
         family: pgtFamily,
         locationSearch: '',
         navigate: () => {},
-        mendeliomePanelId: 'mendel-1',
+        openingPanelId: 'mendel-1',
         panelsLoaded: true,
       }),
     );

@@ -1151,7 +1151,7 @@ _REL = "metrics"
         ("sibling", "sibling", False, "pass", f"Consistent with full siblings ({_REL})."),
         ("sibling", "second-degree", False, "fail", f"Recorded siblings but genotypes look second-degree ({_REL})."),
         ("unrelated", "unrelated", False, "pass", f"Unrelated, as expected ({_REL})."),
-        ("unrelated", "unrelated", True, "pass", f"Parents are unrelated — no consanguinity ({_REL})."),
+        ("unrelated", "unrelated", True, "pass", f"Parents look unrelated ({_REL}); distant consanguinity can read the same."),
         ("unrelated", "third-degree", False, "warn", f"Unexpected relatedness — looks third-degree ({_REL})."),
         ("unrelated", "second-degree", True, "warn", f"Parents look second-degree — possible consanguinity ({_REL})."),
         (

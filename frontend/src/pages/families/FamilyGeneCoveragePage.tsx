@@ -20,6 +20,7 @@ import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
 import { joinWithAnd } from '../../lib/format';
 import { geneInfoHref } from '../../lib/geneInfo';
 import { usePanels } from '../../lib/panels';
+import { panelsRequestedToRead } from '../../lib/requestedPanels';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import { familyQueryKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 import FamilyCaseHeader from './FamilyCaseHeader';
@@ -179,6 +180,8 @@ const FamilyGeneCoveragePage: React.FC = () => {
   }
 
   const roleOf = (sampleId: string) => family.members?.find((member) => member.sample_id === sampleId)?.role;
+  const requestedPanels = panelsRequestedToRead(family, 'small_variants', searchParams.toString());
+  const isRequested = (id: string) => requestedPanels.some((panel) => panel.panel_id === id);
   const term = filter.trim().toUpperCase();
   const genes = (coverage?.genes ?? []).filter((gene) => gene.gene.toUpperCase().includes(term));
   const choosePanel = (id: string) =>
@@ -219,8 +222,17 @@ const FamilyGeneCoveragePage: React.FC = () => {
           <label className="analysis-filter-field">
             <span>Genes of</span>
             <select value={panelId ?? ''} onChange={(event) => choosePanel(event.target.value)}>
+              {requestedPanels.length ? (
+                <optgroup label="Requested panels">
+                  {requestedPanels.map((panel) => (
+                    <option key={panel.panel_id} value={panel.panel_id}>
+                      {panel.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
               <option value="">Every panel this analysis applied</option>
-              {panels.map((panel) => (
+              {panels.filter((panel) => !isRequested(panel.id)).map((panel) => (
                 <option key={panel.id} value={panel.id}>
                   {panel.name}
                 </option>

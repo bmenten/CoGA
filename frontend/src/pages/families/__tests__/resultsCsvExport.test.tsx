@@ -60,6 +60,7 @@ const smallResults = (props: Partial<React.ComponentProps<typeof SmallVariantRes
         total: 1,
         total_is_estimated: false,
         count_limit: null,
+        gene_name_notes: [],
       }}
       {...props}
     />,

@@ -1,4 +1,4 @@
-import type { ImportDeliveryChange } from '../../lib/apiSchema.generated';
+import type { ImportDeliveryChange, PregnancyFacts } from '../../lib/apiSchema.generated';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import { saveBlob } from '../../lib/saveBlob';
 import { ANALYSIS_TYPES } from './analysisTypes';
@@ -44,6 +44,8 @@ export interface PackageDocument {
   analysis_type?: string | null;
   // The pregnancy a monogenic or a conventional NIPT is of (backend coga_package.pregnancy_id).
   pregnancy_id?: string | null;
+  // What the laboratory states of it: a fact left out is not stated.
+  pregnancy_facts?: Partial<PregnancyFacts> | null;
   family?: { family_id?: string; purpose?: FamilyPurpose | null; indications?: PackageIndication[] };
   members?: PackageMember[] | null;
   datasets?: Record<string, Record<string, unknown>> | null;
@@ -81,6 +83,7 @@ export interface CorrectionForm {
   project: string;
   analysis_type: string;
   pregnancy_id: string;
+  pregnancy_facts: PregnancyFacts;
   purpose: string;
   indications: IndicationForm[];
   members: MemberForm[];
@@ -134,6 +137,10 @@ export const toForm = (pkg: PackageDocument): CorrectionForm => ({
   project: text(pkg.project),
   analysis_type: text(pkg.analysis_type),
   pregnancy_id: text(pkg.pregnancy_id),
+  pregnancy_facts: {
+    gestational_age: pkg.pregnancy_facts?.gestational_age ?? null,
+    circumstances: pkg.pregnancy_facts?.circumstances ?? null,
+  },
   purpose: text(pkg.family?.purpose),
   indications: (pkg.family?.indications ?? []).map(toIndicationForm),
   members: (pkg.members ?? []).map((member) => ({
@@ -163,6 +170,15 @@ const isUnset = (value: unknown) =>
   value === undefined ||
   value === '' ||
   (typeof value === 'object' && !Object.keys(value).length);
+
+/** The facts of a pregnancy as the package holds them: those stated, null when none is. */
+export const packagePregnancyFacts = ({ gestational_age, circumstances }: PregnancyFacts): Partial<PregnancyFacts> | null =>
+  gestational_age === null && circumstances === null
+    ? null
+    : {
+        ...(gestational_age === null ? {} : { gestational_age }),
+        ...(circumstances === null ? {} : { circumstances }),
+      };
 
 /** An indication of the form as the package holds it: the fields it leaves unset left out, its lists
  * sorted. */
@@ -290,6 +306,11 @@ export const changesBetween = (
   field(['project'], pkg.project, form.project.trim() || null);
   field(['analysis_type'], pkg.analysis_type, form.analysis_type || null);
   field(['pregnancy_id'], pkg.pregnancy_id, form.pregnancy_id.trim() || null);
+  field(
+    ['pregnancy_facts'],
+    packagePregnancyFacts(toForm(pkg).pregnancy_facts),
+    packagePregnancyFacts(form.pregnancy_facts)
+  );
   field(['family', 'purpose'], pkg.family?.purpose, form.purpose || null);
   const before = toForm(pkg).indications.map(packageIndication);
   const removed = removedMembers(pkg, form);
@@ -373,6 +394,7 @@ const PACKAGE_FIELD_ORDER = [
   'assembly',
   'analysis_type',
   'pregnancy_id',
+  'pregnancy_facts',
   'family',
   'members',
   'couples',

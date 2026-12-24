@@ -21,9 +21,10 @@ family held none, by each.
 
 Which genes an analysis's marked searches cover (``marked_search_genes``) is read from their filters:
 ``panel_id`` limits a search to the genes of ``inputs.panel`` at its version (``panel_use_audit.panel_version_genes``),
-``gene`` to the genes it lists, a location (``chr``, ``start``, ``end``) and ``intervals`` to regions, and
-``exclude_gene`` and ``exclude_intervals`` leave some out. Every other filter keeps some of the variants
-only, so no mark says that a gene was searched whole.
+``gene`` to the genes each of its names was read as (``inputs.gene_names``), a location (``chr``,
+``start``, ``end``) and ``intervals`` to regions, and ``exclude_gene`` and ``exclude_intervals`` leave
+some out. Every other filter keeps some of the variants only, so no mark says that a gene was
+searched whole.
 """
 
 from __future__ import annotations
@@ -47,6 +48,8 @@ from ..schemas.signed_record_searches import (
     MarkedSearchParameterName,
     SnapshotMarkedSearch,
     SnapshotMarkedSearches,
+    SnapshotSearchGene,
+    SnapshotSearchGeneName,
     SnapshotSearchInputs,
     SnapshotSearchParameter,
     SnapshotSearchPhenotype,
@@ -76,6 +79,7 @@ from .family_package_jobs import active_import_job
 from .family_structure_audit import read_structure_snapshot, structure_hash
 from .family_variant_filters import StructuralVariantQueryFilters, parse_small_variant_sample_filter
 from .family_variant_write_lock import try_share_family_variant_writes
+from .gene_names import ReadGeneName, read_search_genes
 from .hpo_admin_service import get_loaded_hpo_release
 from .panel_use_audit import record_family_panel_use, stored_panel
 from .small_variant_review_tags import list_small_variant_tag_definitions
@@ -257,6 +261,20 @@ async def _tag_labels(
     return {definition.key: definition.label for definition in definitions if definition.key in tags}
 
 
+def _gene_names(
+    parameter: Literal["gene", "exclude_gene"], names: Sequence[ReadGeneName]
+) -> list[SnapshotSearchGeneName]:
+    return [
+        SnapshotSearchGeneName(
+            filter=parameter,
+            name=read.name,
+            state=read.state,
+            genes=[SnapshotSearchGene(symbol=gene.symbol, hgnc_id=gene.hgnc_id) for gene in read.genes],
+        )
+        for read in names
+    ]
+
+
 async def _read(
     session: AsyncSession,
     context: FamilyMetadataContext,
@@ -280,6 +298,12 @@ async def _read(
         raise HTTPException(status_code=409, detail=BEING_WRITTEN)
 
     values = {entry.name: entry.values for entry in filters}
+    genes = await read_search_genes(
+        session,
+        gene=", ".join(values.get("gene", [])),
+        exclude_gene=", ".join(values.get("exclude_gene", [])),
+        accessions=kind == "structural_variants",
+    )
     small = kind == "small_variants"
     panel = await stored_panel(session, values["panel_id"][0]) if "panel_id" in values else None
     clinvar = (await clinvar_coga_read(session, context.assembly_name)).release if small else None
@@ -293,6 +317,7 @@ async def _read(
         inputs=SnapshotSearchInputs(
             assembly=assembly,
             panel=SnapshotGenePanel.model_validate(panel) if panel is not None else None,
+            gene_names=[*_gene_names("gene", genes.included), *_gene_names("exclude_gene", genes.excluded)],
             clinvar_release=clinvar.isoformat() if clinvar is not None else None,
             clinical_cnvs=(
                 await clinical_cnv_release(session, context.assembly_id)

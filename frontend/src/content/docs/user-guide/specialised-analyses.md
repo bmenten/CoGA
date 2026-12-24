@@ -9,11 +9,13 @@ Carrier couple | What the two partners of a carrier screen carry together, over 
 
 ### Structural variants
 
-The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1%, at
+The **Structural variants** page opens on the first gene panel requested for the analysis, else on the
+Mendeliome panel, with a population frequency below 1%, at
 most 3 other families in CoGA carrying the SV (a known CNV syndrome stays however common it is), and the
 affected members as carriers. A PGT family's page opens without
 filters, so that no embryo's gain or loss is hidden because a parent is affected or other families' embryos carry it
-too. Its filters sit under **Advanced filters**, closed when the page
+too. With a requested panel, the buttons above the filters search each one or the Mendeliome, as on the
+small-variant page. Its filters sit under **Advanced filters**, closed when the page
 opens and laid out as on the small-variant page: **Phenotype**, **Inheritance and support**,
 **Locations**, **Class and breakpoints**, **Needlr annotations**, **Recurrence and known CNVs** and
 **Review**; the presets are
@@ -101,7 +103,7 @@ As on the small-variant page, a gene panel of any size keeps an SV whose annotat
 genes or that overlaps one of its regions. So the Mendeliome also keeps an SV in one of its genes whose
 annotation names that gene otherwise, and a small panel an SV annotated with one of its genes that does
 not overlap it, such as a gene a few kilobases away. With both a gene panel and a **Gene symbol**
-filled in, an SV must meet both.
+filled in, an SV must meet both. An older name of a gene is read as that gene ([Gene names](#gene-names)).
 
 **Gene location** says where an SV lies against the genes: *Exonic* with the number of exons it
 overlaps, *Intronic* when it lies in a gene without reaching an exon, or *Intergenic* when it lies
@@ -173,6 +175,8 @@ CSV has the two counts as *Other families (CoGA)* and *Other samples (CoGA)*.
 the maximum number of other families when its loss or gain covers at least half of a known CNV region: one
 of ClinGen's recurrent CNV regions, or one ClinGen scores 3 for that change (haploinsufficiency for a loss,
 triplosensitivity for a gain). Such a CNV recurs by nature, so its being common does not speak against it.
+Half is enough here, as it only keeps the SV in the list. The **ACMG (CNV)** dialog asks for 90 % of a region
+before it suggests 2A, as that row carries the points of Pathogenic.
 Every other filter still holds, the gene panel and the genotypes included. Every preset, and the page as it
 opens, turns it on. An SV kept this way reads *Kept although common* on its card beside the region, and *Kept:
 known CNV* in the table; the CSV has the regions as *Known CNV regions* and *yes* under *Kept as known CNV*.
@@ -474,7 +478,7 @@ MitImpact, which holds only such changes.
 
 A negative result only means something in a gene that was read deep enough. The **Gene coverage** page
 lists the genes in which a member was not fully assessed, of every panel this analysis applied, or of one
-panel you choose. First come the genes in which someone carries a (likely) pathogenic variant while
+panel you choose, the panels requested for it listed first. First come the genes in which someone carries a (likely) pathogenic variant while
 someone was not fully assessed: for a couple, the genes in which a partner's negative result may not be
 one. Tick **Fully assessed genes too** to see the others.
 
@@ -540,13 +544,16 @@ sign-out reads them.
     groups of the small-variant filter, with the total in the coding sequence. The small-variant
     search may name another transcript of the same variant.
   - *Per chromosome*: each member's heterozygous and homozygous variants, and the homozygous share.
+    The [Sample QC](/docs/user-guide/sample-qc) lists the homozygous stretches themselves, read from
+    the genotypes.
   - *Call quality*: histograms of each member's genotype quality, depth and, for heterozygous calls,
     allele balance. These count calls, so a variant two callsets hold counts twice.
   - *Mendelian inconsistencies*: for each child with both parents in the family, per callset and
     autosome. It counts the sites where all three have a biallelic diploid call, and those no
-    transmission explains: the father's allele missing, the mother's, or from neither parent. Many
-    inconsistencies on one chromosome that all miss one parent's allele can point to uniparental
-    disomy or a deletion. CoGA does not call UPD: confirm it by another method.
+    transmission explains: the father's allele missing, the mother's, or from neither parent. These
+    counts describe the calls; the [Sample QC](/docs/user-guide/sample-qc) reads the genotypes
+    themselves for homozygous stretches and parental origin. In a callset of one file per sample a
+    site where one member's file holds no record is not counted here.
 - **Structural variants**, from every caller, HiFiCNV's copy-number calls included: per member and
   type, per chromosome and type, sharing between members, and length histograms. WisecondorX's
   and QDNAseq's segments count by the gains and losses CoGA calls from them.
@@ -574,9 +581,10 @@ include an embryo or leave the individual out.
 
 A family with an **Expanded carrier screening** has the **Carrier couple** page. It puts side by side what
 the two partners carry: small variants, SVs, Paraphase results and repeats together. It is a fixed screen,
-without filters. It reads the genes of the panel *BeGECS v3* in the version CoGA holds, and *CYP21A2*,
-*DMD*, *FMR1* and *SMN1* whether the panel lists them or not. The page names that version and ends with the
-criteria it read by. Without that panel in CoGA, or without two partners, it says so and shows no result.
+without filters. It reads the genes of the gene panel requested for the screening, else of *BeGECS v3*, in
+the version CoGA holds, and *CYP21A2*, *DMD*, *FMR1* and *SMN1* whether the panel lists them or not. The page
+names the panel and its version and ends with the criteria it read by. Without a requested panel and
+without *BeGECS v3* in CoGA, or without two partners, it says so and shows no result.
 
 Read it from the top:
 

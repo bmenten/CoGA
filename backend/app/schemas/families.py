@@ -20,6 +20,7 @@ from .hpo import (
 from .qc import (
     SampleSequencingQcEvaluationOut,
 )
+from .signed_record_base import PanelVersionOut
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.sample_tissue import Tissue
 
@@ -273,6 +274,29 @@ class AnalysisRequestUpdate(BaseModel):
     replaces: Optional[str] = Field(max_length=64)
 
 
+class RequestedPanelOut(PanelVersionOut):
+    """A gene panel one of the family's analyses is asked to be read on."""
+
+    # The analysis's key; null for a family that holds none.
+    analysis: Optional[str]
+
+
+# The most gene panels one analysis is asked to be read on.
+MAX_REQUESTED_PANELS = 20
+
+
+class RequestedPanelsUpdate(BaseModel):
+    """The gene panels one of the family's analyses is asked to be read on, by their IDs: every one it
+    keeps or gets. ``replaces`` holds those the change was made from, in any order: a change made from
+    others is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    analysis: Optional[str] = Field(max_length=ANALYSIS_KEY_MAX_LENGTH)
+    panel_ids: List[ApiId] = Field(max_length=MAX_REQUESTED_PANELS)
+    replaces: List[ApiId] = Field(max_length=MAX_REQUESTED_PANELS)
+
+
 class FamilyOut(ApiDocumentModel):
     """Schema for families returned by the API."""
 
@@ -288,6 +312,10 @@ class FamilyOut(ApiDocumentModel):
     purpose: FamilyPurpose
     # The laboratory's request of each analysis that has one, by the analysis's key.
     requests: List[AnalysisRequestOut]
+    # The gene panels requested for its analyses, each analysis's in the order they were set.
+    requested_panels: List[RequestedPanelOut] = Field(default_factory=list)
+    # The panel its carrier screen reads: the one requested for it, else BeGECS v3 (null: not in CoGA).
+    carrier_panel: Optional[PanelVersionOut] = None
     status: Optional[FamilyStatusRef] = None
     assigned_to: Optional[UserRefOut] = None
     reviewed_by: Optional[UserRefOut] = None

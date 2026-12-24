@@ -89,6 +89,7 @@ member's status unset without a word. Information of your own goes under `extra`
 | `assembly` | complete | the reference assembly (`GRCh38`); must be the project's, compared by build (`GRCh38.p14` and `hg38` are a GRCh38 project's) | pipeline |
 | `analysis_type` | complete | `long_read_wgs` (LR-WGS), `long_read_adaptive_sampling` (LR-AS, long-read adaptive sampling), `short_read_wgs` (SR-WGS, short-read Illumina WGS), `pgt` (PGT), `expanded_carrier_screening` (expanded carrier screening), `monogenic_nipt` (mNIPT) or `conventional_nipt` (cNIPT, conventional NIPT) | samplesheet |
 | `pregnancy_id` | a complete `monogenic_nipt` or `conventional_nipt` | the pregnancy the NIPT is of: the laboratory's ID, printable, no spaces, no `/` or `\`, not `.` or `..`, at most 64 characters. A package of any other analysis names none (below) | samplesheet |
+| `pregnancy_facts` | no | what the laboratory knows of a NIPT's pregnancy at the sampling: `gestational_age` and `circumstances` (below). A package of any other analysis states none | samplesheet |
 | `family` | complete | `family_id`; `purpose`, what the family is in CoGA for: `patient` (left out: a new family is one), `control`, `eqa` (external quality assessment) or `training`; `indications`, what the family is analysed for (below). Only a patient family counts in the recurrence of a variant among CoGA's families. The purpose is given to a new family; a package that gives an existing one another purpose is refused (`package_purpose_conflict`), as it is changed on the family page | samplesheet |
 | `members` | no | every member of the family, the pedigree (below) | pipeline and laboratory |
 | `couples` | no | each couple: `partners` (two members) and `context` (`reproductive`, `carrier screening`; `consanguineous` or `related` for partners who are related, which the PGT calls count) | pipeline |
@@ -152,6 +153,27 @@ type and that pregnancy (`monogenic_nipt:ZW1`). A package without one is refused
   fetal result may be present in one fetus or in more than one, which does not apply to a
   monozygotic twin. CoGA is not told the zygosity.
 
+**What is stated of the pregnancy** (`pregnancy_facts`, optional). CoGA shows with each NIPT whether
+its pregnancy lies within the population the test is validated for
+([clinical-traceability.md](clinical-traceability.md#the-pregnancy-of-a-nipt)):
+
+```json
+"pregnancy_facts": {"gestational_age": "12+3", "circumstances": []}
+```
+
+- `gestational_age`: at the sampling of the blood, in weeks and days (`12+3`). Never a date.
+- `circumstances`: the special circumstances known, of `vanishing_twin`, `maternal_transplant` (an organ
+  or bone-marrow transplant of the mother), `recent_transfusion` (a blood transfusion of the mother in
+  the months before the sampling), `maternal_malignancy` and `egg_donation`. An empty list says that
+  none is known.
+- One left out is **not stated**. CoGA says so, and never takes it for *within the validated population*.
+  So give the empty list only when the request form says that there is none.
+- The number of fetuses is that of the `fetus` members: a package that lists none does not state it.
+- The facts are this analysis's: the monogenic and the conventional NIPT of one pregnancy can be of
+  separate blood samples, so each package states its own. A package of any other analysis that states
+  them is refused (`package_pregnancy_not_nipt`).
+- They are data on the mother's health. State nothing more of her, under `extra` neither.
+
 ### Indications
 
 `family.indications` lists what the family is analysed for, in order: the first is indication 1.
@@ -159,8 +181,9 @@ A family has at most five indications. Each gives, all optional except the model
 `pgt` package:
 
 - `label`: its name on the family page; without one, its region's;
-- `roi`: its region of interest, a gene (its symbol or Ensembl gene ID) or a region such as
-  `chr7:1000-2000`;
+- `roi`: its region of interest, a gene (its present HGNC symbol or Ensembl gene ID) or a region
+  such as `chr7:1000-2000`. A former name or an alias sets none: the package imports, and a warning
+  names the symbol to enter;
 - `inheritance_model`: `AD`, `AR`, `XLD`, `XLR` or `mitochondrial`. Its embryo calls read it, and
   CoGA assumes none: a complete `pgt` package without it is refused
   (`package_indication_model_missing`);
@@ -272,7 +295,7 @@ The pipeline's file is never changed: CoGA keeps its bytes and their SHA-256.
 | --- | --- | --- |
 | Fixed: the pipeline's | `schema`, `pipeline`, `assembly`, `family.family_id`, every `sample_id`, `files`, `qc` | Not changed. A wrong value is a refused delivery and a new run or copy. |
 | Used by the pipeline | `sex`, `father`, `mother`, `couples` | Changed with a reason; refused while a dataset in `pipeline_used_pedigree` is in the import. Leave it out, or run the pipeline again. |
-| The laboratory's | `project` (of the same assembly), `analysis_type`, `pregnancy_id`, `role`, `clinical_status`, the carrier fields, `tissue`, `hpo`, `related_to`, `same_individual_as`, `family.indications` (the whole list, one change), a dataset in or out of the import and its options (`vcf_sample`, `source_format`, `exclude_filters`, a coverage `content`, another listed file) | Changed with a reason. |
+| The laboratory's | `project` (of the same assembly), `analysis_type`, `pregnancy_id`, `pregnancy_facts` (both facts, one change), `role`, `clinical_status`, the carrier fields, `tissue`, `hpo`, `related_to`, `same_individual_as`, `family.indications` (the whole list, one change), a dataset in or out of the import and its options (`vcf_sample`, `source_format`, `exclude_filters`, a coverage `content`, another listed file) | Changed with a reason. |
 | A member added or removed | a whole member of `members` | Added with a reason when the package's files name the sample and no member is (a column of the phased family VCF: an affected relative read for segregation, a PGT index): the sample ID is the files', never typed. A member added in CoGA is removed again; a member the package delivered is not. A member added with parents, or removed, is a change of the pedigree the pipeline used (above). |
 
 A folder added by hand has no pipeline: CoGA made its package from the folder, so any member is

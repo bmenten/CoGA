@@ -24,6 +24,7 @@ import pytest
 from backend.app.schemas import FamilyIndicationMemberOut, FamilyIndicationOut, FamilyRegionOfInterestOut
 from backend.app.schemas.families import ClearDonor
 from backend.app.services import family_package_members, family_package_roi
+from backend.tests._gene_name_fakes import serve_gene_names
 from backend.app.services.family_package_common import (
     ManifestIndication,
     ManifestIndicationStatuses,
@@ -174,7 +175,10 @@ def test_a_package_that_states_another_indication_is_refused(family: _Family) ->
     assert "an indication 2, which the family does not hold" in (_conflict(_SAME, ManifestIndication(roi="GENEA")) or "")
 
 
-def test_the_delivery_check_says_what_the_import_does_with_a_region_it_does_not_find(family: _Family) -> None:
+def test_the_delivery_check_says_what_the_import_does_with_a_region_it_does_not_find(
+    family: _Family, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve_gene_names(monkeypatch)
     # The family's region kept when it holds another analysis, else no region.
     def warning() -> str:
         issues = asyncio.run(

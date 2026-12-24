@@ -30,12 +30,18 @@ from backend.app.services.clinvar_release_store import ClinvarStoredAllele
 from backend.app.services.family_package_records import SOURCE_KINDS
 from backend.app.services.signed_analyses import SignedAnalysis
 from backend.tests._clinvar_release_fakes import allele_key, stored_allele
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._signed_record_fixture import complete_snapshot, reported_variant
 
 PROJECT = "00000000-0000-4000-8000-00000000000a"
 OLD, SIGNED_WITH, SINCE, NOW = date(2026, 11, 1), date(2026, 11, 15), date(2026, 11, 22), date(2026, 11, 29)
 TWO_STARS = "criteria provided, multiple submitters, no conflicts"
 VARIANT = "1-100-G-A"
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch)
 
 
 def _members(*members: tuple[str, str]) -> SnapshotMembers:
@@ -295,6 +301,30 @@ def test_outside_the_signed_panels_an_allele_is_only_counted(monkeypatch: pytest
     world.archived["panel-2", 1] = (["ENSG00000000901"], {"ENSG00000000901": "SYNG1"})
     out = world.list()
     assert ([item.variant_id for item in out.items], out.off_panel) == ([VARIANT], [])
+
+
+@pytest.mark.parametrize(("panel_holds", "clinvar_writes"), [("OLDSYNG1", "SYNG1"), ("SYNG1", "OLDSYNG1")])
+def test_an_allele_in_a_renamed_gene_of_a_signed_panel_is_listed(
+    monkeypatch: pytest.MonkeyPatch, panel_holds: str, clinvar_writes: str
+) -> None:
+    serve_gene_names(
+        monkeypatch,
+        {
+            "SYNG1": [named("SYNG1", former=["OLDSYNG1"])],
+            "OLDSYNG1": [named("SYNG1", "former", former=["OLDSYNG1"])],
+        },
+    )
+    world = _World(monkeypatch, _signed(gene_panels=_panels(("panel-1", 2))))
+    world.archived = {("panel-1", 2): ([panel_holds], {})}
+    world.alleles = [_allele(genes=(clinvar_writes,))]
+    out = world.list()
+    assert ([item.variant_id for item in out.items], out.off_panel) == ([VARIANT], [])
+
+    # A variant reviewed in the gene, annotated by its other name, could be the second allele.
+    world.recessive = {clinvar_writes}
+    assert world.list().items[0].recessive_carrier
+    world.reviewed_genes = {"family-1": {panel_holds}}
+    assert not world.list().items[0].recessive_carrier
 
 
 def test_every_gene_counts_where_the_signed_panels_are_not_known(monkeypatch: pytest.MonkeyPatch) -> None:

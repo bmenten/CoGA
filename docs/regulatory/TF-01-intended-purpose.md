@@ -23,8 +23,8 @@ qualified clinical laboratory professionals in the filtering, visualization, and
 interpretation of genomic variant data and associated quality/coverage metrics derived
 from validated next-generation-sequencing (NGS) workflows, in order to support the
 identification and clinical classification of genetic variants relevant to inherited
-disorders, carrier status, fetal single-gene risk, fetal aneuploidy risk, and embryo genetic
-status.**
+disorders, carrier status, fetal single-gene risk, fetal aneuploidy risk, and the status of an
+embryo for a known monogenic disorder.**
 
 CoGA is a **decision-support tool** for filtering, visualising and interpreting results, and
 for their traceability. It does not generate primary sequence, call variants, or issue an
@@ -54,7 +54,7 @@ autoclassifier"* — every criterion is overridable.)
 | Element | Specification |
 | --- | --- |
 | **What is detected/measured** | CoGA does not measure an analyte. It **processes, filters, aggregates, visualizes and supports interpretation of** variant calls (SNV/indel, structural variants, repeat expansions, mtDNA, Paraphase), genotype allele fractions, segment/copy-number/coverage tracks, the copy-number ratios, z-scores and fetal-fraction estimates of maternal plasma, and imputation-based haplotype/segregation data **already produced by validated upstream pipelines**. From the copy-number segments of WisecondorX and QDNAseq it reads gain and loss calls by fixed bounds (REQ-DATA-017). |
-| **Function** | Qualitative decision support: candidate-variant filtering and prioritization; pedigree/trio-aware inheritance analysis; semi-automatic ACMG/AMP variant classification (overridable); genome/locus visualization; PGT haplotype-segregation reading; monogenic-NIPT fetal-fraction and zygosity classification; a conventional-NIPT screening result per target (high risk, inconclusive, low risk, no result) by a rule of z-score and fetal-fraction concordance; the embryo segment, copy-number and APCAD tracks on which the analyst reviews aneuploidy and large structural variants; a reproducible, version-pinned analysis that a supervisor signs out (closes and freezes), to which the clinical report in the EPD refers. |
+| **Function** | Qualitative decision support: candidate-variant filtering and prioritization; pedigree/trio-aware inheritance analysis; semi-automatic ACMG/AMP variant classification (overridable); genome/locus visualization; PGT haplotype-segregation reading; monogenic-NIPT fetal-fraction and zygosity classification; a conventional-NIPT screening result per target (high risk, inconclusive, low risk, no result) by a rule of z-score and fetal-fraction concordance; the embryo segment, copy-number and APCAD tracks on which the analyst reviews aneuploidy and large structural variants, with each embryo's gain and loss calls of more than 10 Mb beside its result; a reproducible, version-pinned analysis that a supervisor signs out (closes and freezes), to which the clinical report in the EPD refers. |
 | **Specimen / input type** | **Not a primary specimen.** Inputs are digital files from validated upstream workflows: annotated VCF(s), coverage/segment/CNV/APCAD interval tracks, per-target coverage tables, the copy-number bins, segments, calls and QC of the conventional NIPT pipeline, repeat-expansion and Paraphase results, and pedigree metadata. The biological specimens (e.g. genomic DNA, maternal plasma cfDNA, embryo biopsy WGS) are processed by separately-validated wet-lab and bioinformatics workflows **upstream of CoGA**. |
 | **Test type** | Qualitative, interpretive (not quantitative measurement). The conventional NIPT's result is qualitative, read from quantitative values the upstream pipeline computes. |
 | **Intended user** | Trained clinical laboratory professionals — clinical laboratory geneticists, molecular biologists, and clinical/medical scientists — operating within CMGG. **Not for use by patients or untrained users.** |
@@ -92,12 +92,18 @@ in the Performance Evaluation (TF-10/TF-11).
 - **Nature of result:** Carrier-status decision support; reportable carrier findings are confirmed and signed out by the laboratory.
 
 ### 3.3 Preimplantation genetic testing (PGT)
-- **Purpose:** Support PGT analysis on embryos from **shallow whole-genome sequencing**, combining (a) imputation-based **haplotype segregation** to read which embryos inherited a disease haplotype, (b) **direct mutation detection**, (c) a simultaneous **aneuploidy review**, and (d) a review for **large (>10 Mb) structural variants**. The analyst performs (c) and (d) on the segment, copy-number and APCAD tracks CoGA shows for each embryo and on the structural-variant calls it lists, among them the gain and loss calls of each embryo's QDNAseq segments (REQ-DATA-017); CoGA gives no aneuploidy or mosaicism verdict (REQ-PGT-008).
+- **Purpose:** Support PGT for a **monogenic disorder** from **shallow whole-genome sequencing** of the embryos, combining (a) imputation-based **haplotype segregation** to read which embryos inherited a disease haplotype, (b) a simultaneous **aneuploidy review** of those embryos, and (c) a review of them for **large (>10 Mb) structural variants**. The analyst performs (b) and (c) on the segment, copy-number and APCAD tracks CoGA shows for each embryo and on the structural-variant calls it lists, among them the gain and loss calls CoGA makes from each embryo's copy-number segments (REQ-DATA-017), of which those of more than 10 Mb stand beside the embryo's result (REQ-PGT-015). CoGA gives no aneuploidy or mosaicism verdict (REQ-PGT-008).
 - **Input:** Per-embryo and family annotated VCFs, phased/imputed marker data, segment/copy-number/APCAD tracks, pedigree (including single-parent/donor configurations), ROI, inheritance model. References: [haplotype-segregation-analysis.md](../haplotype-segregation-analysis.md).
-- **Output:** Per-embryo derived classification at the ROI (affected/at-risk · carrier · unaffected · uninformative) for dominant/recessive/X-linked models, with recombination- and informativeness-aware QC warnings; each embryo's segment, copy-number and APCAD tracks for the analyst's aneuploidy and large-SV review; direct-mutation genotype.
-- **Population:** Couples / single-parent-plus-donor families undergoing PGT for a known segregating disorder and/or aneuploidy/structural risk.
-- **Sub-scopes claimed:** comprehensive PGT — **PGT-M** (monogenic), **PGT-SR** (structural rearrangement), **PGT-AS** (aneuploidy screening) and **PGT-mitoDNA**. PGT-mitoDNA is a **sub-scope of this application**, not a separate application.
-- **Claims of the analyst's review:** aneuploidy down to **> 35% mosaicism**; structural variants **> 10 Mb**. They are limits of the review the analyst performs on CoGA's tracks, not of an automatic detector. Both will be established by the [TF-10](TF-10-performance-evaluation-plan.md) study against the current GENType / HOPLA method; below these limits no claim is made.
+- **Output:** Per-embryo derived classification at the ROI (affected/at-risk · carrier · unaffected · uninformative) for dominant/recessive/X-linked models, with recombination- and informativeness-aware QC warnings; beside it, each embryo's gains and losses of more than 10 Mb with the limits they were called with; each embryo's segment, copy-number and APCAD tracks for the analyst's aneuploidy and large-SV review.
+- **Population:** Couples / single-parent-plus-donor families undergoing PGT for a known monogenic disorder that segregates in the family.
+- **Scope claimed:** PGT for a monogenic disorder (**PGT-M**), with the analyst's review of aneuploidy and large structural variants in the embryos tested for it. **Outside the scope:**
+  - aneuploidy screening, or a translocation or other structural rearrangement, as the request itself, without a monogenic disorder;
+  - a direct test of an embryo for the family's variant. An embryo's result is derived from the family's haplotypes and pedigree: CoGA gives no genotype of an embryo at the variant from the embryo's own reads. Where its alignment was delivered, the analyst can open the embryo's reads there in the genome browser. What they show is no result of CoGA: at the low depth an embryo is sequenced at, few reads, or none with the variant, do not show that it is free of it;
+  - a disorder of the mitochondrial DNA: CoGA gives no result for one in an embryo.
+
+  A PGT is signed out only with an indication, and each of its indications needs a region of interest and an inheritance model the haplotypes trace (REQ-PGT-014).
+- **Limits of the analyst's review:** aneuploidy down to **> 35% mosaicism**; structural variants **> 10 Mb**. They are limits of the review the analyst performs on CoGA's tracks, not of an automatic detector. Both will be established by the [TF-10](TF-10-performance-evaluation-plan.md) study against the current GENType / HOPLA method; below these limits no claim is made.
+- **Mosaics in the list of gains and losses:** the list reaches less far than the review. It holds the segments past two bounds, provisionally log2 ±0.35: by calculation, a third copy from about 55% of the cells on, and the loss of one of two copies from about 43% on. A lower mosaic can be seen on the tracks only, whose standard colours start at the same bounds, so the analyst must look for it. QA and the laboratory director set the bounds from the TF-10 study (§5).
 - **Nature of result:** Embryo-selection decision support; the embryo call is *derived* from phased genotypes and pedigree, and is *uninformative* when no disease haplotype resolves, when the embryo's own haplotype does not cover the ROI on a side the call needs, or when it has a homolog there that may carry the disease as the statuses are recorded (REQ-PGT-005). It is *uninformative* too when the embryo's markers there mix both of a parent's homologs, disagree with its haplotype block or are missing on a side the call reads (on a father's one X, which no marker can show: the informative sites), or when its QC was not counted. A recombination near the ROI is flagged. The call's QC at the ROI (Mendel-error rate, informative-marker count, markers on each parental side the call reads) is checked against provisional thresholds. Any other call whose QC falls short stands with a warning, which does not refuse the sign-out (owner decision of 2026-10-20). The laboratory director and QA are to confirm the thresholds.
 
 ### 3.4 Comprehensive rare-disorder diagnostics (long-read sequencing)
@@ -105,6 +111,19 @@ in the Performance Evaluation (TF-10/TF-11).
 - **Input:** Annotated VCFs and all associated tracks from the validated long-read genome workflow; HPO terms; pedigree.
 - **Output:** Pedigree-aware candidate filtering and prioritization, semi-automatic ACMG/AMP classification, multi-data-type variant review, gene/HPO/panel context, a reproducible analysis a supervisor signs out (closed and frozen), to which the clinical report in the EPD refers.
 - **Population:** Patients (and families) with suspected rare Mendelian disease referred to CMGG. **Both proband-only and family (trio) analysis are in scope.**
+- **Homozygous stretches and parental origin (a pointer, never a conclusion).** From the stored
+  genotypes CoGA works out each member's long homozygous stretches, what their share of the
+  autosomes says of the relatedness of that member's parents, and the regions where a child of two
+  sampled parents shows one parent's alleles alone, which can be uniparental disomy or a deletion of
+  the other parent's copy (the owner's decision of 2026-12-23; REQ-QC-012). It is shown in the
+  Sample QC and frozen in the signed record. CoGA concludes neither uniparental disomy nor
+  consanguinity: it marks what the genotypes show, names the alternatives, and says what it cannot
+  show — mosaic uniparental disomy is not seen, and an empty result excludes neither finding. A
+  marked region is confirmed by another method, and sign-out asks for a reason where one stands. Its
+  limits are provisional until the study of known cases ([TF-10 §3.8](TF-10-performance-evaluation-plan.md),
+  against UPDio and AutoMap) confirms them. The relatedness of the parents is a sensitive finding
+  and needs the laboratory's written policy before clinical use
+  ([TF-14](TF-14-dpia.md), [TF-15](TF-15-instructions-for-use.md)).
 - **Nature of result:** Diagnostic decision support; final classification and reporting by the clinical laboratory.
 
 ### 3.5 Combined mitochondrial-disease testing (ONT long-read adaptive sampling)
@@ -122,6 +141,7 @@ in the Performance Evaluation (TF-10/TF-11).
 - **Input:** The family's joint small-variant callset from the validated short-read workflow (GATK HaplotypeCaller per sample, joint-genotyped with GenotypeGVCFs), VEP-annotated; each sample's alignment (CRAM/BAM) for review in the genome browser; HPO terms; pedigree. Reference: [data-import.md](../data-import.md).
 - **Output:** As §3.4, for SNV/indel: pedigree-aware candidate filtering and prioritization, semi-automatic ACMG/AMP classification, gene/HPO/panel context, and a reproducible analysis a supervisor signs out (closed and frozen), to which the clinical report in the EPD refers.
 - **Scope of the data:** SNV/indel only. Structural variants, repeat expansions, Paraphase and mtDNA heteroplasmy are not part of this application's input.
+- **Homozygous stretches and parental origin:** as §3.4, a pointer and never a conclusion.
 - **Population:** Patients (and families) with suspected rare Mendelian disease referred to CMGG, proband-only and family analysis (🔲 to confirm, §5).
 - **Nature of result:** Diagnostic decision support; final classification and reporting by the clinical laboratory.
 
@@ -145,7 +165,7 @@ statements and risk controls):
 1. **Validated upstream pipeline required.** CoGA works on the output of upstream wet-lab and bioinformatics workflows that are **separately validated and ISO 15189-accredited**. It does not validate its input and cannot detect all errors in it. The provenance and versions of the upstream modules are captured per family and frozen into the signed-out analysis ([clinical-traceability.md](../clinical-traceability.md)).
 2. **Decision support only.** Outputs are candidates and pre-evaluations. A qualified clinical laboratory professional must review and confirm every interpretation; CoGA does not issue autonomous results. The sign-out in CoGA, a supervisor's, closes the analysis; it is not the medical sign-off, which is given on the clinical report in the EPD (§1, condition 8).
 3. **Screening vs diagnosis.** The NIPT (3.1, 3.7) and carrier (3.2) applications are **screening**; at-risk findings require confirmatory diagnostic testing.
-4. **Inferred genotypes and copy number.** In NIPT (3.1) the fetal genotype, and in PGT haplotyping (3.3) the embryo haplotype, are **inferred**, not directly observed. In the conventional NIPT (3.7) the fetal copy number is read from the plasma's, at its fetal fraction. CoGA shows the QC signals that bound their reliability (fetal fraction, informative-marker counts, Mendel-error rate, recombination proximity; for 3.7, the fetal-fraction estimates, the limits of detection and ccnv's warnings); these **must** be checked before trusting a call.
+4. **Inferred genotypes and copy number.** In NIPT (3.1) the fetal genotype, and in PGT haplotyping (3.3) the embryo haplotype, are **inferred**, not directly observed; an embryo is not tested for the family's variant itself (§3.3). In the conventional NIPT (3.7) the fetal copy number is read from the plasma's, at its fetal fraction. CoGA shows the QC signals that bound their reliability (fetal fraction, informative-marker counts, Mendel-error rate, recombination proximity; for 3.7, the fetal-fraction estimates, the limits of detection and ccnv's warnings); these **must** be checked before trusting a call.
 5. **Defined assays/panels only.** Each application is valid only for the gene panels, assays, and assemblies for which it has been verified (TF-09/TF-11). Use outside the verified scope is off-label.
 6. **Reference assembly.** The validated scope is **GRCh38 only**. T2T-CHM13 is a planned future extension and is **out of scope until separately validated**. The software enforces this: the list of validated assemblies is configuration (default GRCh38, changed only under change control per TF-18), a report on any other assembly cannot be signed out, and the family and report pages label such a family *Not validated for clinical use* (REQ-TRACE-009; TF-06 H12).
 7. **Sample identity & data integrity (Sample QC).** Before the analysis is signed out, and so before any clinical report refers to it, the family's **Sample QC** page **must be reviewed to confirm sample identity and to detect sample swaps or data-integrity problems** (see [TF-06](TF-06-risk-management-plan.md) hazard H4).
@@ -153,6 +173,12 @@ statements and risk controls):
    - **Contamination is estimated, not judged.** For a sample with directly called nuclear genotypes the Sample QC shows the share of its DNA estimated to be someone else's (REQ-QC-011). No cut-off is validated, so no check reads the estimate: it raises no warning and blocks no sign-out. A read of it that fails adds a note and changes no verdict. Read errors count in it too. A low estimate does not rule contamination out: much foreign DNA reads low, and so does a sample of few reads a site (the sites that show it are then called heterozygous or with an unsure genotype, and do not count), and a parent's or a child's DNA reads about half its share; the sentence shown with the estimate says so. A sample with fewer than 500 usable sites is said not to be estimated. Imputed genotypes, a monogenic NIPT's callset and a maternal plasma get none. An excess of Mendelian errors, heterozygous calls on a male's X outside the pseudo-autosomal regions and, for NIPT, an excess of de novo sites are signs consistent with it, among other causes; a pass does not rule it out. Where a mitochondrial contamination estimate is imported with a sample, the mtDNA page judges it against the laboratory's limits (REQ-QC-006).
    - **The review is mandatory** for the family/trio- and lineage-based applications (3.1, 3.3, 3.4), and especially for combined mtDNA/nuclear testing (3.5). There the analyst also compares the samples' mtDNA haplogroups, since a maternal-lineage mismatch is a further swap signal; CoGA shows each sample's haplogroup but does not compare them.
    - **Sign-out is blocked** when a Sample QC check fails, or cannot confirm a declared relationship or a sample's identity, unless the analyst records a reason (REQ-TRACE-012). For a monogenic NIPT family the gate acts on the sign-out of its analysis, from the NIPT page or the report page. A NIPT quality check that failed blocks it too: no fetal-fraction estimate, too few expected fetal reads or a QC gate on the provisional bound, fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete, or NIPT results the record could not read, under the same acknowledgement ([TF-02 §6](TF-02-device-description.md)).
+   - **Homozygous stretches are a pointer.** For an analysis of a whole genome the Sample QC also
+     shows each member's long homozygous stretches, the relationship range of that member's parents
+     they can fit, and the regions where a child shows one parent's alleles alone (§3.4, §3.6;
+     REQ-QC-012). No check reads it and no verdict changes. It stops no sign-out, except that a
+     region that fits uniparental disomy asks for a reason, as an unfinished review does. It is read for no
+     other application.
    - **Conventional NIPT (3.7).** The Sample QC runs no check: the copy-number output holds no genotypes, and the fetal sex is known only from the analysis itself. The sign-out of a conventional NIPT is blocked, under the same acknowledgement, by a plasma without a result and by a result that rests on provisional bounds.
 8. **The clinical report is signed in the EPD, outside the device.** CoGA's sign-out is the analytical sign-off, given by a supervisor: it closes the analysis and freezes it into a signed version. Its outcome (a finding, only uncertain findings, no reportable finding or inconclusive) is analytical and chosen by the signer; CoGA proposes none, and *No reportable finding* does not exclude a disease. The clinical report is drafted and medically signed in the hospital's electronic patient record (EPD) and refers 1:1 to the signed version it rests on. CoGA does not see the EPD report and does not check it against that version ([TF-02 §3](TF-02-device-description.md)).
 
@@ -162,6 +188,9 @@ statements and risk controls):
 - Standalone diagnosis without professional review and sign-out.
 - Use by patients, or in a non-accredited setting.
 - Populations, panels, sample types, or assemblies outside the verified scope.
+- A PGT for anything but a monogenic disorder (§3.3): aneuploidy screening or a structural
+  rearrangement as the request itself, or a disorder of the mitochondrial DNA; and the direct
+  detection of a variant in an embryo.
 - A conventional-NIPT result for a target outside the claim (§3.7: the other autosomes, the
   segmental CNVs) as a validated result. It is shown, marked *outside the validated claim*.
 - The **ancestry PCA** (a family's genetic similarity to public reference populations, in the
@@ -183,10 +212,15 @@ What remains before this statement can be approved:
   controlled KHB documents; their **document IDs and versions** must be cited here and in
   [TF-10](TF-10-performance-evaluation-plan.md). The validated scope is a panel *version*
   (§3.2): a panel named without its version does not fix the boundary of the performance
-  evaluation.
+  evaluation. In CoGA a local panel holds the number and version of its document, and the signed
+  record states them.
 - **🔲 Belgian transitional dates / FAMHP national provisions** (questionnaire A6) and the
   **publication location of the Art. 5(5)(f) declaration** (A7).
 - **🔲 The assigned CMGGMC software number `Sxxxx`** ([TF-02](TF-02-device-description.md)).
+- **🔲 PGT (§3.3).** QA and the laboratory director set the bounds of the gain and loss calls from
+  the [TF-10](TF-10-performance-evaluation-plan.md) §3.2 study, or the limit of the analyst's review
+  of mosaicism, so that the list and the review agree (CLIN-95 in
+  [open-issues](../open-issues.md)).
 - **🔲 Conventional NIPT (§3.7).** The owner added it as a clinical application on 2026-11-19 and
   set its population and claims on 2026-11-20 ([INPUTS-QUESTIONNAIRE](INPUTS-QUESTIONNAIRE.md) B8).
   QA and the laboratory director confirm the rule's bounds, provisional until then;

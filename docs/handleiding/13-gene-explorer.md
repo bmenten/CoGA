@@ -10,7 +10,7 @@ De Gene Explorer is de pagina `/genes` (`frontend/src/pages/genes/GeneInfoPage.t
 
 | Endpoint | Levert |
 | --- | --- |
-| `GET /api/genes/search?q=` | Suggesties: symbolen die met de invoer beginnen (minstens twee tekens) |
+| `GET /api/genes/search?q=` | Suggesties: genen met een naam die met de invoer begint (minstens twee tekens): een symbool, een vroegere naam of een alias |
 | `GET /api/genes/profile?symbol=…` | Het volledige genprofiel |
 
 Het profiel toont onder meer:
@@ -47,6 +47,29 @@ Het profiel combineert twee Postgres-tabellen: **`genes`** (referentiegenen per 
 - **De ACMG SF-lijst** (`acmg_secondary_finding`). Staat het gen erop, dan toont de regel een chip als *ACMG SF v3.3*, met fenotype, categorie, overerving en te rapporteren varianten van de lijst bij hover. De status volgt `source_status.acmg_sf`: `listed`, `not_listed` (de lijst is gelezen en noemt het gen niet), `unread` (de lijst kon niet gelezen worden) of `not_consulted`. Bij `unread` zegt de kaart *The ACMG SF list could not be read*, zodat een ontbrekende chip niet leest als "niet op de lijst"; bij de andere twee toont ze niets.
 
 **Waar in de code:** `list_gene_disease_links`, `_inheritance_entries`, `_dosage_entry` en `_acmg_secondary_finding_entry` in `backend/app/services/gene_metadata_service.py`; `frontend/src/pages/families/geneDiseaseLinks.ts` en `VariantGeneDiseases.tsx`.
+
+## Namen van genen
+
+HGNC, het register van de gennamen, hernoemt genen. Artikels, aanvragen, panels en oudere annotaties houden de vroegere naam. Daarom bewaart CoGA de namen van elk gen in de tabel `gene_names`: het huidige symbool, de vroegere symbolen en de aliassen, zoals HGNC ze publiceert. Elke getypte naam leest CoGA met één regel, in welke schrijfwijze ook:
+
+1. Een huidig symbool is altijd zijn eigen gen. `AGT` is AGT, ook al is het ook een alias van AGXT.
+2. Een vroegere naam of een alias van precies één gen is dat gen. `GBA` is GBA1.
+3. Een naam van meerdere genen is elk van die genen. `MLL2` is KMT2D en KMT2B.
+4. Elke andere naam is van geen enkel gen. De pagina zegt dat boven de lijst, en zoekt alleen precies die naam.
+
+| Waar de naam staat | Wat CoGA doet |
+| --- | --- |
+| Een genfilter (kleine varianten, SV's, Variant Explorer, monogene NIPT) | Zoekt de getypte naam, het huidige symbool, het Ensembl-gen-ID en de vroegere symbolen die geen ander gen heeft. Zo vindt het een variant onder elke naam in haar annotatie. Boven de resultaten staat wat gelezen werd, en ook in de CSV |
+| Een uit te sluiten gen | Hetzelfde, maar een naam van meerdere genen sluit niets uit, en de pagina zegt dat |
+| De genpagina en het zoekveld van de chromosoomweergave | Openen het gen, of tonen de genen van de naam om uit te kiezen |
+| Een genpanel | Bewaart het huidige symbool (hoofdstuk 15). Het panelfilter, de gendekking en de nieuwe pathogene varianten bij getekende analyses lezen elk gen van het panel onder al zijn eigen symbolen |
+| Een regio van interesse | Neemt alleen het huidige symbool, een ID van het gen of van een transcript, of coördinaten. Een andere naam wordt geweigerd, met het symbool dat ingevuld moet worden |
+
+De namen komen mee met een volledige verversing van de genen (hieronder), in één transactie. Mislukt de download, dan blijven de vorige namen staan. Zijn er nog geen namen geladen, dan zoekt CoGA alleen de getypte naam, en zegt de pagina dat vroegere namen niet nagekeken konden worden. Dat is iets anders dan "geen gen heeft deze naam". Welke uitgave van HGNC gebruikt werd, met de SHA-256 van het bestand, staat op de pagina *Gene reference sync* en in het annotatiemanifest van elk ondertekend rapport.
+
+De regel geldt niet voor de namen in de bestanden van de pipeline: die bewaart CoGA zoals ze zijn. De velden die alleen de rijen op een pagina filteren, vergelijken de tekst zoals ze er staat.
+
+**Waar in de code:** `backend/app/services/gene_names.py`; `frontend/src/components/GeneNameNotes.tsx`.
 
 ## Transcriptbadges
 

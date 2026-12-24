@@ -10,6 +10,7 @@ import types
 import pytest
 
 from backend.app.core.csv_export import export_response_headers
+from backend.app.schemas import GeneNameNoteOut, VariantOut
 from backend.app.services import clickhouse_family_variants as cfv
 from backend.tests._family_variant_patching import patch_family_variant_name
 
@@ -21,6 +22,7 @@ def _page(
     candidates_capped: bool = False,
     svs_not_read: bool = False,
     groups=(),
+    gene_name_notes=(),
 ):
     return types.SimpleNamespace(
         variants=[types.SimpleNamespace(id=f"v{i}") for i in range(n_variants)],
@@ -28,6 +30,7 @@ def _page(
         ranking_truncated=ranking_truncated,
         candidates_capped=candidates_capped,
         sv_second_hit_unavailable=svs_not_read,
+        gene_name_notes=list(gene_name_notes),
     )
 
 
@@ -156,6 +159,19 @@ def test_export_headers_name_a_partial_search_as_such() -> None:
     assert full["X-CoGA-Export-Truncated-Reason"] == ""
 
 
+@pytest.mark.parametrize(
+    ("export", "page_fn"),
+    [
+        (cfv.export_family_small_variants, "get_family_small_variants_page"),
+        (cfv.export_family_structural_variants, "get_family_structural_variants_page"),
+    ],
+)
+def test_an_export_keeps_what_its_search_read_a_gene_name_as(monkeypatch, export, page_fn) -> None:
+    note = GeneNameNoteOut(text="FOO1: no gene has this name.", warning=True)
+    _capture(monkeypatch, page_fn, _page(1, gene_name_notes=[note]))
+    assert asyncio.run(export(None, context=None, limit=50)).gene_name_notes == [note]
+
+
 def test_small_variant_export_route_reports_a_partial_search(monkeypatch) -> None:
     # The route carries the service's reason into the file name and headers the UI reads.
     from backend.app.routers import families_small_variants as route
@@ -165,7 +181,12 @@ def test_small_variant_export_route_reports_a_partial_search(monkeypatch) -> Non
         return types.SimpleNamespace(assembly_name=None)
 
     async def _export(*_a, **_k):
-        return cfv.VariantExport(rows=[], truncated_reason="candidate-limit", limit=50_000)
+        return cfv.VariantExport(
+            rows=[VariantOut(id="1-100-A-G", chr="1", start=100, end=100, length=1, type="SNV", genotypes=[])],
+            truncated_reason="candidate-limit",
+            limit=50_000,
+            gene_name_notes=[GeneNameNoteOut(text="OLD1 is a former name of GENE1.", warning=False)],
+        )
 
     async def _no_members_without_calls(*_a, **_k):
         return []
@@ -173,12 +194,18 @@ def test_small_variant_export_route_reports_a_partial_search(monkeypatch) -> Non
     monkeypatch.setattr(route, "build_family_metadata_context", _context)
     monkeypatch.setattr(route, "export_family_small_variants", _export)
     monkeypatch.setattr(route, "family_members_without_calls", _no_members_without_calls)
-    response = asyncio.run(
-        route.export_family_small_variants_csv("F1", filters={}, session=None, user=None)
-    )
+
+    async def _file():
+        answer = await route.export_family_small_variants_csv("F1", filters={}, session=None, user=None)
+        return answer, "".join([chunk if isinstance(chunk, str) else chunk.decode() async for chunk in answer.body_iterator])
+
+    response, body = asyncio.run(_file())
     assert response.headers["x-coga-export-truncated"] == "true"
     assert response.headers["x-coga-export-truncated-reason"] == "candidate-limit"
     assert "TRUNCATED-partial-search.csv" in response.headers["content-disposition"]
+    # Each row says what the gene filter was read as, once the file is away from its page.
+    [header, row] = body.splitlines()
+    assert header.endswith(",Gene names read") and row.endswith(",OLD1 is a former name of GENE1.")
 
 
 def test_the_truncation_reason_header_is_exposed_to_a_split_origin_ui() -> None:
@@ -338,7 +365,7 @@ def test_a_capped_review_filter_outranks_the_row_cap(monkeypatch) -> None:
     assert export.truncated_reason == "review-filter-limit"
 
 
-def _explorer_route_response(monkeypatch, export):
+def _explorer_route_response(monkeypatch, export, gene_name_notes=()):
     from backend.app.routers import variant_explorer as explorer_route
     from backend.app.services.variant_explorer_service import GlobalVariantFilters
 
@@ -352,7 +379,7 @@ def _explorer_route_response(monkeypatch, export):
             assembly_id=None,
             sort="total_samples",
             order="desc",
-            filters=GlobalVariantFilters(),
+            search=explorer_route._ExplorerSearch(GlobalVariantFilters(), list(gene_name_notes)),
             session=None,
             user=None,
         )
@@ -374,6 +401,7 @@ def test_explorer_export_route_names_and_heads_a_file_cut_at_the_cap(monkeypatch
             truncated_reason="row-limit",
             limit=2,
         ),
+        gene_name_notes=[GeneNameNoteOut(text="OLD1 is a former name of GENE1.", warning=False)],
     )
     assert response.headers["content-disposition"] == (
         'attachment; filename="variant-explorer-GRCh38-TRUNCATED-first-2.csv"'
@@ -382,7 +410,10 @@ def test_explorer_export_route_names_and_heads_a_file_cut_at_the_cap(monkeypatch
     assert response.headers["x-coga-export-truncated-reason"] == "row-limit"
     assert response.headers["x-coga-export-rows"] == "2"
     assert response.headers["x-coga-export-limit"] == "2"
-    assert len(body.splitlines()) == 3  # the column labels and the two rows
+    # The column labels and the two rows, each with what the gene filter read.
+    [header, *lines] = body.splitlines()
+    assert header.endswith(",Gene names read") and len(lines) == 2
+    assert all(line.endswith(",OLD1 is a former name of GENE1.") for line in lines)
 
 
 def test_explorer_export_route_names_and_heads_a_partial_review_filter(monkeypatch) -> None:

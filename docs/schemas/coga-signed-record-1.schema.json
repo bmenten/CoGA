@@ -986,6 +986,264 @@
       "title": "CnvAcmgCriterion",
       "type": "object"
     },
+    "CnvBenignRegionsOut": {
+      "additionalProperties": false,
+      "description": "The regions ClinGen scores 40 for the change (dosage sensitivity unlikely) that hold the whole\nCNV, whether an end of the CNV lies in a protein-coding gene, and why a benign criterion is not\nsuggested all the same: empty where it is.",
+      "properties": {
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/CnvDosageRegionOut"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "cuts_gene": {
+          "title": "Cuts Gene",
+          "type": "boolean"
+        },
+        "withheld": {
+          "items": {
+            "enum": [
+              "sex_chromosome",
+              "no_copy_left",
+              "copies_not_known",
+              "established",
+              "not_read"
+            ],
+            "type": "string"
+          },
+          "title": "Withheld",
+          "type": "array"
+        }
+      },
+      "required": [
+        "regions",
+        "cuts_gene",
+        "withheld"
+      ],
+      "title": "CnvBenignRegionsOut",
+      "type": "object"
+    },
+    "CnvConstrainedGeneOut": {
+      "additionalProperties": false,
+      "properties": {
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "pli": {
+          "title": "Pli",
+          "type": "number"
+        }
+      },
+      "required": [
+        "gene",
+        "pli"
+      ],
+      "title": "CnvConstrainedGeneOut",
+      "type": "object"
+    },
+    "CnvDosageGeneOut": {
+      "additionalProperties": false,
+      "description": "A gene the CNV overlaps that ClinGen's own dosage file scores 3 for ``established``: for the\nloss of a copy (haploinsufficiency) and, read for a gain alone, for one more (triplosensitivity).",
+      "properties": {
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "established": {
+          "items": {
+            "enum": [
+              "loss",
+              "gain"
+            ],
+            "type": "string"
+          },
+          "title": "Established",
+          "type": "array"
+        },
+        "part": {
+          "enum": [
+            "whole",
+            "five_prime",
+            "three_prime",
+            "last_exon",
+            "inside",
+            "intron"
+          ],
+          "title": "Part",
+          "type": "string"
+        },
+        "exons": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Exons",
+          "type": "array"
+        },
+        "exon_count": {
+          "title": "Exon Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "gene",
+        "established",
+        "part",
+        "exons",
+        "exon_count"
+      ],
+      "title": "CnvDosageGeneOut",
+      "type": "object"
+    },
+    "CnvDosageOut": {
+      "additionalProperties": false,
+      "properties": {
+        "change": {
+          "enum": [
+            "loss",
+            "gain"
+          ],
+          "title": "Change",
+          "type": "string"
+        },
+        "regions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CnvDosageRegionOut"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Regions"
+        },
+        "genes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CnvDosageGeneOut"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Genes"
+        },
+        "genes_not_read": {
+          "title": "Genes Not Read",
+          "type": "integer"
+        },
+        "constrained_genes": {
+          "items": {
+            "$ref": "#/$defs/CnvConstrainedGeneOut"
+          },
+          "title": "Constrained Genes",
+          "type": "array"
+        },
+        "benign": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CnvBenignRegionsOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "knowledgebase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotClinicalCnvRelease"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dosage_releases": {
+          "items": {
+            "$ref": "#/$defs/GeneSourceReleaseOut"
+          },
+          "title": "Dosage Releases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "change",
+        "regions",
+        "genes",
+        "genes_not_read",
+        "constrained_genes",
+        "benign",
+        "knowledgebase",
+        "dosage_releases"
+      ],
+      "title": "CnvDosageOut",
+      "type": "object"
+    },
+    "CnvDosageRegionOut": {
+      "additionalProperties": false,
+      "description": "A region of the clinical CNV knowledgebase the CNV overlaps, with ClinGen's score for its\nchange (haploinsufficiency for a loss, triplosensitivity for a gain): None where ClinGen gives\nnone, and where the knowledgebase merged records that disagree (``disputed``).",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "chr": {
+          "title": "Chr",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "disputed": {
+          "title": "Disputed",
+          "type": "boolean"
+        },
+        "covered": {
+          "title": "Covered",
+          "type": "number"
+        },
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "chr",
+        "start",
+        "end",
+        "score",
+        "disputed",
+        "covered",
+        "complete"
+      ],
+      "title": "CnvDosageRegionOut",
+      "type": "object"
+    },
     "CoupleFindingOut": {
       "additionalProperties": false,
       "description": "A finding of one partner, and why it has its weight.",
@@ -1100,35 +1358,6 @@
       "title": "CoupleGeneOut",
       "type": "object"
     },
-    "CouplePanelOut": {
-      "additionalProperties": false,
-      "properties": {
-        "panel_id": {
-          "title": "Panel Id",
-          "type": "string"
-        },
-        "name": {
-          "title": "Name",
-          "type": "string"
-        },
-        "version": {
-          "title": "Version",
-          "type": "integer"
-        },
-        "gene_count": {
-          "title": "Gene Count",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "panel_id",
-        "name",
-        "version",
-        "gene_count"
-      ],
-      "title": "CouplePanelOut",
-      "type": "object"
-    },
     "CouplePartnerOut": {
       "additionalProperties": false,
       "description": "A partner, by the samples the analysis read of them.",
@@ -1190,7 +1419,7 @@
       "description": "The genes that put the couple's children at risk, and those still to assess.",
       "properties": {
         "panel": {
-          "$ref": "#/$defs/CouplePanelOut"
+          "$ref": "#/$defs/PanelVersionOut"
         },
         "partners": {
           "items": {
@@ -1255,6 +1484,86 @@
       "title": "CoupleScreenOut",
       "type": "object"
     },
+    "FamilyHomozygosityOut": {
+      "description": "``not_assessed`` for a family the reading does not cover, which ``message`` explains: not the\nsame as a family read without a finding.",
+      "properties": {
+        "status": {
+          "enum": [
+            "assessed",
+            "not_assessed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Message"
+        },
+        "callset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Callset"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/MemberHomozygosityOut"
+          },
+          "title": "Members",
+          "type": "array"
+        },
+        "trios": {
+          "items": {
+            "$ref": "#/$defs/TrioOriginOut"
+          },
+          "title": "Trios",
+          "type": "array"
+        },
+        "expected": {
+          "title": "Expected",
+          "type": "string"
+        },
+        "not_shown": {
+          "title": "Not Shown",
+          "type": "string"
+        },
+        "chromosome_lengths": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Chromosome Lengths",
+          "type": "object"
+        },
+        "limits": {
+          "$ref": "#/$defs/HomozygosityLimitsOut"
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "callset",
+        "members",
+        "trios",
+        "expected",
+        "not_shown",
+        "chromosome_lengths",
+        "limits"
+      ],
+      "title": "FamilyHomozygosityOut",
+      "type": "object"
+    },
     "GeneSourceReleaseOut": {
       "description": "The release of a gene-reference source: the label the source states (None: it states none)\nand the SHA-256 of the file that was read.",
       "properties": {
@@ -1305,6 +1614,120 @@
         "high"
       ],
       "title": "HeteroplasmyIntervalOut",
+      "type": "object"
+    },
+    "HomozygosityLimitsOut": {
+      "description": "The limits the genotypes were read with (``services/homozygosity.py``).",
+      "properties": {
+        "window": {
+          "title": "Window",
+          "type": "integer"
+        },
+        "min_length": {
+          "title": "Min Length",
+          "type": "integer"
+        },
+        "max_gap": {
+          "title": "Max Gap",
+          "type": "integer"
+        },
+        "min_genotype_quality": {
+          "title": "Min Genotype Quality",
+          "type": "integer"
+        },
+        "min_depth": {
+          "title": "Min Depth",
+          "type": "integer"
+        },
+        "min_window_snvs": {
+          "title": "Min Window Snvs",
+          "type": "integer"
+        },
+        "min_homozygous_share": {
+          "title": "Min Homozygous Share",
+          "type": "number"
+        },
+        "min_one_parent_share": {
+          "title": "Min One Parent Share",
+          "type": "number"
+        },
+        "min_one_parent_sites": {
+          "title": "Min One Parent Sites",
+          "type": "integer"
+        },
+        "max_deletion_depth": {
+          "title": "Max Deletion Depth",
+          "type": "number"
+        },
+        "min_named_share": {
+          "title": "Min Named Share",
+          "type": "number"
+        },
+        "max_one_chromosome_share": {
+          "title": "Max One Chromosome Share",
+          "type": "number"
+        },
+        "warning_share": {
+          "title": "Warning Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "window",
+        "min_length",
+        "max_gap",
+        "min_genotype_quality",
+        "min_depth",
+        "min_window_snvs",
+        "min_homozygous_share",
+        "min_one_parent_share",
+        "min_one_parent_sites",
+        "max_deletion_depth",
+        "min_named_share",
+        "max_one_chromosome_share",
+        "warning_share"
+      ],
+      "title": "HomozygosityLimitsOut",
+      "type": "object"
+    },
+    "HomozygousStretchOut": {
+      "properties": {
+        "chromosome": {
+          "title": "Chromosome",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "het_share": {
+          "title": "Het Share",
+          "type": "number"
+        },
+        "depth_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depth Ratio"
+        }
+      },
+      "required": [
+        "chromosome",
+        "start",
+        "end",
+        "het_share",
+        "depth_ratio"
+      ],
+      "title": "HomozygousStretchOut",
       "type": "object"
     },
     "JsonValue": {},
@@ -1388,6 +1811,95 @@
       "title": "KnownCnvRegionOut",
       "type": "object"
     },
+    "MemberHomozygosityOut": {
+      "description": "One sample's homozygous stretches. ``read_length`` is the length of the autosomes that could\nbe read, 0 when the callset holds no call of the sample; ``share`` is ``total_length`` over it.",
+      "properties": {
+        "sample_id": {
+          "title": "Sample Id",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "stretches": {
+          "items": {
+            "$ref": "#/$defs/HomozygousStretchOut"
+          },
+          "title": "Stretches",
+          "type": "array"
+        },
+        "total_length": {
+          "title": "Total Length",
+          "type": "integer"
+        },
+        "read_length": {
+          "title": "Read Length",
+          "type": "integer"
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Share"
+        },
+        "not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Read",
+          "type": "array"
+        },
+        "relationships": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Relationships",
+          "type": "array"
+        },
+        "relatedness": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relatedness"
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Warning"
+        }
+      },
+      "required": [
+        "sample_id",
+        "message",
+        "stretches",
+        "total_length",
+        "read_length",
+        "share",
+        "not_read",
+        "relationships",
+        "relatedness",
+        "warning"
+      ],
+      "title": "MemberHomozygosityOut",
+      "type": "object"
+    },
     "MemberWithoutCallsOut": {
       "description": "A member of the analysis a family's small-variant list reads whose sample holds no call\nin the callsets the list reads (``family_members_without_calls``): a proband-only long-read\ncallset whose package lists the parents. An inheritance filter reads a call it does not find\nas no ALT allele.",
       "properties": {
@@ -1428,6 +1940,113 @@
         "sample_id"
       ],
       "title": "MemberWithoutCallsOut",
+      "type": "object"
+    },
+    "OneParentRegionOut": {
+      "description": "A region where a child shows one parent's alleles alone.",
+      "properties": {
+        "chromosome": {
+          "title": "Chromosome",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "parent": {
+          "enum": [
+            "father",
+            "mother"
+          ],
+          "title": "Parent",
+          "type": "string"
+        },
+        "sites": {
+          "title": "Sites",
+          "type": "integer"
+        },
+        "supporting": {
+          "title": "Supporting",
+          "type": "integer"
+        },
+        "depth_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depth Ratio"
+        },
+        "reading": {
+          "enum": [
+            "possible_upd",
+            "deletion"
+          ],
+          "title": "Reading",
+          "type": "string"
+        },
+        "deletions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Deletions",
+          "type": "array"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chromosome",
+        "start",
+        "end",
+        "parent",
+        "sites",
+        "supporting",
+        "depth_ratio",
+        "reading",
+        "deletions",
+        "message"
+      ],
+      "title": "OneParentRegionOut",
+      "type": "object"
+    },
+    "PanelVersionOut": {
+      "additionalProperties": false,
+      "description": "A gene panel as a page names it: the version it has now and how many genes that holds.",
+      "properties": {
+        "panel_id": {
+          "title": "Panel Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "gene_count": {
+          "title": "Gene Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "panel_id",
+        "name",
+        "version",
+        "gene_count"
+      ],
+      "title": "PanelVersionOut",
       "type": "object"
     },
     "PgtAnalysisOut": {
@@ -2164,6 +2783,13 @@
           "title": "Gated Members",
           "type": "array"
         },
+        "unused_relatives": {
+          "items": {
+            "$ref": "#/$defs/PgtUnusedRelativeOut"
+          },
+          "title": "Unused Relatives",
+          "type": "array"
+        },
         "phase_corrections": {
           "items": {
             "$ref": "#/$defs/PgtPhaseCorrectionOut"
@@ -2811,6 +3437,79 @@
       "title": "PgtSexDependentCallOut",
       "type": "object"
     },
+    "PgtUnusedRelativeOut": {
+      "description": "A child of the couple or another relative the calls would rest on (one the disease haplotype would be read\nfrom, or whose X would tell that another one is clear) who is not used: its markers do not bear out its\nhaplotype block at the ROI (``pgt_relative_markers``).",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "paternal",
+            "maternal"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "block_changes",
+            "too_few_markers",
+            "markers_off_block"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "flank": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flank"
+        },
+        "markers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Markers"
+        },
+        "discordance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discordance"
+        }
+      },
+      "required": [
+        "sample",
+        "side",
+        "reason"
+      ],
+      "title": "PgtUnusedRelativeOut",
+      "type": "object"
+    },
     "PgtWindowOut": {
       "description": "The span whose haplotype blocks were read: the ROI and 1 Mb on each side.",
       "properties": {
@@ -2833,6 +3532,93 @@
         "end"
       ],
       "title": "PgtWindowOut",
+      "type": "object"
+    },
+    "PregnancyFacts": {
+      "additionalProperties": false,
+      "description": "The facts stated for one NIPT; null: not stated.",
+      "properties": {
+        "gestational_age": {
+          "anyOf": [
+            {
+              "pattern": "^[1-4]?[0-9]\\+[0-6]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gestational Age"
+        },
+        "circumstances": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "vanishing_twin",
+                  "maternal_transplant",
+                  "recent_transfusion",
+                  "maternal_malignancy",
+                  "egg_donation"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Circumstances"
+        }
+      },
+      "required": [
+        "gestational_age",
+        "circumstances"
+      ],
+      "title": "PregnancyFacts",
+      "type": "object"
+    },
+    "PregnancyOut": {
+      "additionalProperties": false,
+      "description": "One NIPT's pregnancy: its facts, the fetuses its package lists, and what they mean for the\ntest, as one line (``statement``).",
+      "properties": {
+        "analysis": {
+          "title": "Analysis",
+          "type": "string"
+        },
+        "fetuses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fetuses",
+          "type": "array"
+        },
+        "facts": {
+          "$ref": "#/$defs/PregnancyFacts"
+        },
+        "population": {
+          "enum": [
+            "within",
+            "outside",
+            "unknown"
+          ],
+          "title": "Population",
+          "type": "string"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "analysis",
+        "fetuses",
+        "facts",
+        "population",
+        "statement"
+      ],
+      "title": "PregnancyOut",
       "type": "object"
     },
     "RepeatAlleleParentOut": {
@@ -9139,6 +9925,63 @@
       "title": "SnapshotPackageSourceChange",
       "type": "object"
     },
+    "SnapshotPanelMemberCoverage": {
+      "additionalProperties": false,
+      "description": "The panel's genes a member was not read deep enough in, by the limits of ``gene_coverage``.",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "partly": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Partly",
+          "type": "array"
+        },
+        "not_assessed": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Assessed",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sample",
+        "partly",
+        "not_assessed"
+      ],
+      "title": "SnapshotPanelMemberCoverage",
+      "type": "object"
+    },
+    "SnapshotPanelSearches": {
+      "additionalProperties": false,
+      "description": "The marked searches of one kind of variants that read a gene of the panel whole.",
+      "properties": {
+        "searches": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Searches",
+          "type": "array"
+        },
+        "genes_not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Genes Not Read",
+          "type": "array"
+        }
+      },
+      "required": [
+        "searches",
+        "genes_not_read"
+      ],
+      "title": "SnapshotPanelSearches",
+      "type": "object"
+    },
     "SnapshotParaphase": {
       "additionalProperties": false,
       "properties": {
@@ -11167,6 +12010,191 @@
       "title": "SnapshotReportedVariant",
       "type": "object"
     },
+    "SnapshotRequestedPanel": {
+      "additionalProperties": false,
+      "description": "A requested panel at the version it had, by whom and when it was requested, and what is not\nread of its genes, each by its symbol.",
+      "properties": {
+        "panel_id": {
+          "title": "Panel Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source"
+        },
+        "gene_count": {
+          "title": "Gene Count",
+          "type": "integer"
+        },
+        "external_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Id"
+        },
+        "external_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Version"
+        },
+        "external_version_created": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Version Created"
+        },
+        "confidence_levels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence Levels"
+        },
+        "source_updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Updated At"
+        },
+        "genes_digest": {
+          "title": "Genes Digest",
+          "type": "string"
+        },
+        "set_by": {
+          "title": "Set By",
+          "type": "string"
+        },
+        "set_at": {
+          "title": "Set At",
+          "type": "string"
+        },
+        "genes_without_coordinates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Genes Without Coordinates",
+          "type": "array"
+        },
+        "small_variants": {
+          "$ref": "#/$defs/SnapshotPanelSearches"
+        },
+        "structural_variants": {
+          "$ref": "#/$defs/SnapshotPanelSearches"
+        },
+        "coverage": {
+          "items": {
+            "$ref": "#/$defs/SnapshotPanelMemberCoverage"
+          },
+          "title": "Coverage",
+          "type": "array"
+        }
+      },
+      "required": [
+        "panel_id",
+        "name",
+        "version",
+        "source",
+        "gene_count",
+        "external_id",
+        "external_version",
+        "external_version_created",
+        "confidence_levels",
+        "source_updated_at",
+        "genes_digest",
+        "set_by",
+        "set_at",
+        "genes_without_coordinates",
+        "small_variants",
+        "structural_variants",
+        "coverage"
+      ],
+      "title": "SnapshotRequestedPanel",
+      "type": "object"
+    },
+    "SnapshotRequestedPanels": {
+      "additionalProperties": false,
+      "description": "The requested panels, in the order they were set; none is its own statement.",
+      "properties": {
+        "panels": {
+          "items": {
+            "$ref": "#/$defs/SnapshotRequestedPanel"
+          },
+          "title": "Panels",
+          "type": "array"
+        },
+        "searches_not_told": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Searches Not Told",
+          "type": "array"
+        },
+        "without_depth": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Without Depth",
+          "type": "array"
+        }
+      },
+      "required": [
+        "panels",
+        "searches_not_told",
+        "without_depth"
+      ],
+      "title": "SnapshotRequestedPanels",
+      "type": "object"
+    },
     "SnapshotSampleQc": {
       "additionalProperties": false,
       "properties": {
@@ -11301,6 +12329,69 @@
       "title": "SnapshotSampleQc",
       "type": "object"
     },
+    "SnapshotSearchGene": {
+      "additionalProperties": false,
+      "description": "A gene as HGNC named it when the search read it.",
+      "properties": {
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        },
+        "hgnc_id": {
+          "title": "Hgnc Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "hgnc_id"
+      ],
+      "title": "SnapshotSearchGene",
+      "type": "object"
+    },
+    "SnapshotSearchGeneName": {
+      "additionalProperties": false,
+      "description": "A name of the search's ``gene`` or ``exclude_gene`` filter, as typed, and what it was read as\n(``services/gene_names.py``).",
+      "properties": {
+        "filter": {
+          "enum": [
+            "gene",
+            "exclude_gene"
+          ],
+          "title": "Filter",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "read",
+            "as_written",
+            "unknown",
+            "not_loaded"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "genes": {
+          "items": {
+            "$ref": "#/$defs/SnapshotSearchGene"
+          },
+          "title": "Genes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "filter",
+        "name",
+        "state",
+        "genes"
+      ],
+      "title": "SnapshotSearchGeneName",
+      "type": "object"
+    },
     "SnapshotSearchInputs": {
       "additionalProperties": false,
       "description": "What the search read beside the family's variants; null or empty for what it did not read.",
@@ -11318,6 +12409,13 @@
               "type": "null"
             }
           ]
+        },
+        "gene_names": {
+          "items": {
+            "$ref": "#/$defs/SnapshotSearchGeneName"
+          },
+          "title": "Gene Names",
+          "type": "array"
         },
         "clinvar_release": {
           "anyOf": [
@@ -11378,6 +12476,7 @@
       "required": [
         "assembly",
         "panel",
+        "gene_names",
         "clinvar_release",
         "clinical_cnvs",
         "phenotype",
@@ -12589,7 +13688,7 @@
     },
     "SnapshotStructuralEvidence": {
       "additionalProperties": false,
-      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes\nits annotation names, and how many protein-coding genes it hits an exon of by the assembly's\ntranscripts (null where they could not be read).",
+      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes\nits annotation names, how many protein-coding genes it hits an exon of by the assembly's\ntranscripts with the row of section 3 that is (null where they could not be read), and what\nClinGen's dosage curation says of it (null for an SV that changes no copy).",
       "properties": {
         "source": {
           "anyOf": [
@@ -12669,19 +13768,31 @@
           ],
           "title": "Gene Count"
         },
-        "pli": {
+        "gene_count_tier": {
           "anyOf": [
             {
-              "type": "integer"
-            },
-            {
-              "type": "number"
+              "enum": [
+                "3A",
+                "3B",
+                "3C"
+              ],
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "title": "Pli"
+          "title": "Gene Count Tier"
+        },
+        "dosage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CnvDosageOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "inheritance": {
           "anyOf": [
@@ -12717,7 +13828,8 @@
         "remote_start",
         "gene_symbols",
         "gene_count",
-        "pli",
+        "gene_count_tier",
+        "dosage",
         "inheritance",
         "parents",
         "annotation_hash"
@@ -13091,6 +14203,10 @@
         "whole_transcript": {
           "title": "Whole Transcript",
           "type": "boolean"
+        },
+        "ends_inside": {
+          "title": "Ends Inside",
+          "type": "integer"
         }
       },
       "required": [
@@ -13100,7 +14216,8 @@
         "exon_count",
         "exons",
         "introns",
-        "whole_transcript"
+        "whole_transcript",
+        "ends_inside"
       ],
       "title": "SnapshotSvGeneOverlap",
       "type": "object"
@@ -13224,7 +14341,7 @@
     },
     "SnapshotUnreviewedFinding": {
       "additionalProperties": false,
-      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record.",
+      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record. A possible uniparental disomy's key is its region\n(``chromosome:start-end``), and its sample the child.",
       "properties": {
         "kind": {
           "enum": [
@@ -13233,7 +14350,8 @@
             "repeat",
             "paraphase",
             "nipt_candidate",
-            "cnipt_target"
+            "cnipt_target",
+            "uniparental_disomy"
           ],
           "title": "Kind",
           "type": "string"
@@ -13270,7 +14388,8 @@
               "result_changed",
               "to_review",
               "awaiting_validation",
-              "validation_not_confirmed"
+              "validation_not_confirmed",
+              "to_confirm"
             ],
             "type": "string"
           },
@@ -13489,6 +14608,56 @@
         "depth"
       ],
       "title": "SvParentOut",
+      "type": "object"
+    },
+    "TrioOriginOut": {
+      "description": "Whether a child shows both parents' alleles, by the samples read of the three. ``read`` is\nfalse when the samples do not fit the pedigree or could not be checked, which ``message`` says.",
+      "properties": {
+        "child": {
+          "title": "Child",
+          "type": "string"
+        },
+        "father": {
+          "title": "Father",
+          "type": "string"
+        },
+        "mother": {
+          "title": "Mother",
+          "type": "string"
+        },
+        "read": {
+          "title": "Read",
+          "type": "boolean"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/OneParentRegionOut"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Read",
+          "type": "array"
+        }
+      },
+      "required": [
+        "child",
+        "father",
+        "mother",
+        "read",
+        "message",
+        "regions",
+        "not_read"
+      ],
+      "title": "TrioOriginOut",
       "type": "object"
     },
     "UnansweredLociOut": {
@@ -13778,6 +14947,20 @@
       ],
       "title": "Marked Searches"
     },
+    "requested_panels": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/SnapshotRequestedPanels"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requested Panels"
+    },
     "known_pathogenic": {
       "anyOf": [
         {
@@ -13839,6 +15022,17 @@
       ],
       "title": "Mitochondrial"
     },
+    "homozygosity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/FamilyHomozygosityOut"
+        }
+      ],
+      "title": "Homozygosity"
+    },
     "coverage_tracks": {
       "anyOf": [
         {
@@ -13885,6 +15079,20 @@
         }
       ],
       "title": "Carrier Couple"
+    },
+    "pregnancy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/PregnancyOut"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pregnancy"
     },
     "pgt_analysis": {
       "anyOf": [
@@ -14089,16 +15297,19 @@
     "second_hits",
     "unreported_pathogenic",
     "marked_searches",
+    "requested_panels",
     "known_pathogenic",
     "gene_panels",
     "reference_data",
     "repeat_expansions",
     "paraphase",
     "mitochondrial",
+    "homozygosity",
     "coverage_tracks",
     "gene_coverage",
     "package_intake",
     "carrier_couple",
+    "pregnancy",
     "pgt_analysis",
     "nipt",
     "cnipt",

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FamilyGeneCoverageOut, GeneCoverageGeneOut } from '../../../lib/apiSchema.generated';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { requestedFor } from '../../../test/requestedPanel';
 import FamilyGeneCoveragePage from '../FamilyGeneCoveragePage';
 
 // Which genes of a panel each member was read deep enough in (REQ-QC-008): the page lists what the
@@ -15,7 +16,7 @@ vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const family = {
   family_id: 'F1',
-  requests: [],
+  requests: [], requested_panels: [],
   pedigree: '',
   members: [
     { sample_id: 'PROBAND', role: 'proband' },
@@ -181,6 +182,26 @@ describe('FamilyGeneCoveragePage', () => {
     answered = coverage(overrides);
     renderPage();
     expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it('names the panels requested for the analysis before every other', async () => {
+    const answer = apiMock.get.getMockImplementation()!;
+    apiMock.get.mockImplementation((url: string, config?: unknown) =>
+      url === '/families/F1'
+        ? Promise.resolve({ data: { ...family, requested_panels: [requestedFor(null, { panel_id: 'panel-b', name: 'Panel B' })] } })
+        : answer(url, config),
+    );
+    renderPage();
+    const choice = await screen.findByRole('combobox', { name: 'Genes of' });
+    const requested = await within(choice).findByRole('group', { name: 'Requested panels' });
+    expect(within(requested).getByRole('option')).toHaveTextContent('Panel B');
+    await waitFor(() =>
+      expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Panel B',
+        'Every panel this analysis applied',
+        'Panel A',
+      ]),
+    );
   });
 
   it('claims nothing about any gene when no member has a depth', async () => {

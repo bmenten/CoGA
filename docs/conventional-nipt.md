@@ -124,7 +124,13 @@ may lie just outside the CNV itself.
 - **Warnings**: a fetal fraction below the warning bound, ccnv's low-FF warning, ccnv's prenatal and
   fragmentomics warnings, and a twin pregnancy ccnv reads. In a twin pregnancy an aneuploidy of one
   fetus lies at about half the fetal fraction. The owner put twins in scope with one fetal fraction
-  and one result per plasma.
+  and one result per plasma. Two of ccnv's own warnings put the pregnancy itself in doubt and are
+  written out with their code (`CCNV_SUSPICIONS`): a suspected twin pregnancy of a boy and a girl, and
+  a suspected malignancy of the mother.
+- **ccnv's twin setting beside the package's fetuses** (`twin_setting_conflict`). The laboratory runs
+  ccnv for a singleton or for a twin pregnancy (`gestation` in its QC), and the package lists the
+  fetuses. When one says a singleton and the other several fetuses, a warning of the plasma says so. It
+  changes no result: check the setting against the request.
 
 **The claim.** Each target says whether the intended purpose claims it (`claimed`, from
 `CLAIMED_TARGETS`): trisomies 21, 18 and 13 and the sex chromosomes, for the sex-chromosome
@@ -143,7 +149,9 @@ A change of `CLAIMED_TARGETS` is a change of the intended purpose, under change 
 The population is the intended purpose's (TF-01 §3.7): pregnancies of more than 12 weeks,
 singleton or twin. Triplets or more, a vanishing twin, a maternal organ or bone-marrow transplant
 or a blood transfusion in the months before sampling, and a known maternal malignancy are outside
-the validated scope.
+the validated scope. One line on top of the page, in the report and in the signed record says whether
+the pregnancy lies within it, with each fact it is read from; it changes no result and holds back no
+sign-out ([clinical-traceability.md](clinical-traceability.md#the-pregnancy-of-a-nipt)).
 
 **The bounds** are QA's, in the QC-threshold profile `nipt_conventional` (catalogue entries
 `cnipt.*` in `qc_threshold_service.QC_METRICS`, source `cnipt`). Each change takes a reason and is

@@ -89,7 +89,8 @@ _TABLES: dict[str, _Writes] = {
         "DELETE FROM marked_searches WHERE family_id = :fam",
     ),
     "family_analysis_gene_panels": _Writes(
-        "INSERT INTO family_analysis_gene_panels (family_id, analysis, panel_id) VALUES (:fam, 'wgs', :panel)",
+        "INSERT INTO family_analysis_gene_panels (family_id, analysis, panel_id, set_by) "
+        "VALUES (:fam, 'wgs', :panel, 'analyst')",
         "UPDATE family_analysis_gene_panels SET set_at = now() WHERE family_id = :fam",
         "DELETE FROM family_analysis_gene_panels WHERE family_id = :fam",
     ),
@@ -102,6 +103,11 @@ _TABLES: dict[str, _Writes] = {
         "INSERT INTO family_analysis_requests (family_id, analysis, request_id) VALUES (:fam, 'wgs', 'R-1')",
         "UPDATE family_analysis_requests SET request_id = 'R-2' WHERE family_id = :fam",
         "DELETE FROM family_analysis_requests WHERE family_id = :fam",
+    ),
+    "family_analysis_pregnancies": _Writes(
+        "INSERT INTO family_analysis_pregnancies (family_id, analysis, set_by_analyst) VALUES (:fam, 'monogenic_nipt:ZW1', FALSE)",
+        "UPDATE family_analysis_pregnancies SET gestational_age = '12+3' WHERE family_id = :fam",
+        "DELETE FROM family_analysis_pregnancies WHERE family_id = :fam",
     ),
     "family_package_deliveries": _Writes(
         "INSERT INTO family_package_deliveries (family_id, analysis, delivery_id, reference_delivery_id, import_mode) "

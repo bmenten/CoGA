@@ -9,7 +9,8 @@ from .common import (
     ApiDocumentModel,
     CopyChange,
 )
-from .genes import GeneAcmgSecondaryFindingOut, GeneDosageSensitivityOut, GeneInheritanceOut
+from .cnv_dosage import CnvDosageOut
+from .genes import GeneAcmgSecondaryFindingOut, GeneDosageSensitivityOut, GeneInheritanceOut, GeneNameNoteOut
 from .hpo import (
     PhenotypeTermRefOut,
 )
@@ -247,10 +248,19 @@ class SvGeneOverlapBase(BaseModel):
     # The SV spans the whole transcript, its first exon to its last: a gain then adds a copy of
     # the whole gene. Never for a breakend, read at its breakpoints.
     whole_transcript: bool
-    # The SV starts and ends inside the transcript, past its first base and before its last: a gain
-    # then breaks the copy it lies on, which one with an end outside leaves whole. A breakend is read
-    # at each of its breakpoints.
-    within_transcript: bool
+    # How many ends of the SV lie inside the transcript, where they break it: none where it spans the
+    # transcript whole, one where it cuts it, two where it starts and ends inside it. An insertion
+    # has one, its position; a breakend has each of its breakpoints that lies in it.
+    ends_inside: int
+    # The SV covers the transcript's first base, its 5' end: with one end inside, the side it is cut
+    # from. The exons alone do not say it, as an SV over all of them can end in the first or the last.
+    covers_five_prime_end: bool
+
+    @property
+    def within_transcript(self) -> bool:
+        """Whether the SV starts and ends inside the transcript: a gain then breaks the copy it lies
+        on, which one with an end outside leaves whole."""
+        return self.ends_inside == 2
 
 
 class SvSecondHitPartnerBase(BaseModel):
@@ -526,6 +536,10 @@ class VariantOut(ApiDocumentModel):
     # None for a small variant, on a track, and on an assembly without a clinical CNV
     # knowledgebase, where no SV can be said to match no known region.
     known_cnv_regions: Optional[List[KnownCnvRegionOut]] = None
+    # Structural variants on the family's SV page: what ClinGen's dosage curation says of its loss or
+    # gain (`cnv_dosage`), which its CNV (ClinGen) classification suggests section 2 from. None for a
+    # small variant, on a track, and for an SV that changes no copy.
+    cnv_dosage: Optional[CnvDosageOut] = None
     # Structural variants: too common for the search's rarity filters, and kept as a known CNV
     # (``keep_known_cnvs``).
     kept_as_known_cnv: bool = False
@@ -740,6 +754,9 @@ class VariantPage(BaseModel):
     # The ClinVar release CoGA loaded that the page's small variants' ClinVar is from (None: the
     # assembly has none, so no variant has a ClinVar classification).
     clinvar_coga_release: Optional[date] = None
+    # What the search read the typed gene names as, where that is not the gene as typed
+    # (``services/gene_names.py``): a page without a result says so as well.
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
 
 
 class SmallVariantUploadResult(BaseModel):

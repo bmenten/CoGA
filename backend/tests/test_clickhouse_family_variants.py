@@ -71,7 +71,7 @@ from backend.tests._second_hit_fakes import NO_SVS, no_second_hit_svs
 from backend.tests._segregation_flags import flag, members_of, one_sample_people
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._gene_total_fakes import gene_total_from
-from backend.tests._sv_fakes import count_embryos_of, place_svs_in_genes
+from backend.tests._sv_fakes import count_embryos_of, no_clinical_cnv_knowledgebase, place_svs_in_genes
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_family_ranking
 from backend.app.services import small_variant_called_samples
@@ -1103,7 +1103,7 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
-    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", fake_fetch_cytoband_map)
+    no_clinical_cnv_knowledgebase(monkeypatch)
     # The page's in-house recurrence is its own query, which the integration test runs.
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map",
         fake_fetch_cytoband_map,
@@ -1163,7 +1163,7 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
                 genes=[
                     SvGeneOverlapBase(
                         gene=gene, transcript_id=f"T{gene}", mane_select=True, exon_count=3, exons=[1], whole_transcript=False,
-                        within_transcript=False,
+                        ends_inside=1, covers_five_prime_end=True,
                     )
                     for gene in ("GENEA", "GENEB")
                 ],
@@ -1198,7 +1198,7 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", locations)
-    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", nothing)
+    no_clinical_cnv_knowledgebase(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", nothing)
     monkeypatch.setattr(sv_gene_ranking, "list_gene_disease_links", disease_links)
     monkeypatch.setattr(sv_gene_ranking, "fetch_gene_constraint_metrics", nothing)
@@ -1334,7 +1334,7 @@ async def _run_non_native_structural_page(
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
-    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", fake_fetch_cytoband_map)
+    no_clinical_cnv_knowledgebase(monkeypatch)
     # The page's in-house recurrence is its own query, which the integration test runs.
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map",
         fake_fetch_cytoband_map,
@@ -2836,7 +2836,7 @@ def test_priorities_in_the_variant_score_order_leave_the_cached_ones_as_they_wer
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "case",
-    ["a panel with neither genes nor regions", "a gene the assembly does not know", "a review selection matching nothing"],
+    ["a panel with neither genes nor regions", "a gene filter that names nothing", "a review selection matching nothing"],
 )
 async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
     monkeypatch: pytest.MonkeyPatch, case: str
@@ -2845,9 +2845,6 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         # The panel the search names holds neither genes nor regions; no panel without one.
         return PanelFilterConstraints() if filters.panel_id else None
 
-    async def _no_genes(*_a, **_k):
-        return PanelFilterConstraints()
-
     async def _no_reviews(*_a, **_k):
         return set()
 
@@ -2855,12 +2852,11 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         raise AssertionError("an SV search that can keep nothing reads no SVs")
 
     patch_family_variant_name(monkeypatch, "_structural_search_panel", _panel)
-    patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", _no_genes)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_reviews)
     patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _unread)
     filters = {
         "a panel with neither genes nor regions": {"panel_id": "panel-1"},
-        "a gene the assembly does not know": {"gene": "NOTAGENE"},
+        "a gene filter that names nothing": {"gene": ","},
         "a review selection matching nothing": {"review_tags": ["report"]},
     }[case]
 
@@ -2871,6 +2867,7 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         page=1,
         page_size=50,
         selected_samples=["PROBAND"],
+        gene=PanelFilterConstraints() if case == "a gene filter that names nothing" else None,
     )
 
     assert (page.total, page.variants) == (0, [])
@@ -2941,6 +2938,7 @@ async def test_prioritized_structural_variants_tie_order_is_deterministic(
             page=1,
             page_size=50,
             selected_samples=["PROBAND"],
+            gene=None,
         )
         return [str(variant.id) for variant in page.variants]
 
@@ -3057,7 +3055,7 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _empty)
-    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", _none)
+    no_clinical_cnv_knowledgebase(monkeypatch)
 
     # A Python-side filter (the type) keeps the search off the native page; no review
     # selection means no id restriction in SQL.
@@ -3474,6 +3472,7 @@ async def test_prioritized_structural_ranking_that_filters_to_nothing_still_flag
         page=1,
         page_size=50,
         selected_samples=["PROBAND"],
+        gene=None,
     )
     assert page.variants == []
     assert page.ranking_truncated is True

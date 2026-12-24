@@ -331,6 +331,7 @@ _REFERENCE_TABLES = (
     "assemblies",
     "chromosomes",
     "gene_info",
+    "gene_names",
     "gene_panel_genes",
     "gene_panel_regions",
     "gene_panels",

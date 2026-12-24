@@ -44,7 +44,6 @@ Discordance adjudication: ‹table — case, CoGA call, comparator, root cause, 
 | --- | --- | --- | --- | --- |
 | Informative embryo segregation concordance | ‹…› | | 100% ‹confirm› | |
 | False "unaffected" on at-risk embryo | ‹…› | | 0 | |
-| Direct-mutation PPA/NPA | ‹…› | | ‹…› | |
 | Aneuploidy per-chromosome OPA | ‹…› | | ‹…› | |
 | Large SV (> 10 Mb) concordance | ‹…› | | ‹…› | |
 | Uninformative rate (incl. donor families) | ‹…› | | characterized | |

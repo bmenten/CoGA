@@ -84,10 +84,11 @@ async def import_panelapp_panel_data(
     panelapp_regions: list[GeneLocation] = []
     if requested_assembly_id:
         seen: set[tuple[str, str, int, int]] = set()
+        kept_names = reference.kept_names()
         for region in content.regions:
             kept = region.model_copy(
                 update={
-                    "gene": reference.folded_into.get(region.gene, region.gene),
+                    "gene": kept_names.get(region.gene.upper(), region.gene),
                     "assembly_id": requested_assembly_id,
                     "assembly": request.assembly,
                 }
@@ -136,6 +137,7 @@ async def import_panelapp_panel_data(
 
     source_metadata = {
         **content.metadata,
+        **reference.name_metadata(),
         "missing_coordinate_genes": missing_genes,
     }
     source_metadata_json = json.dumps(source_metadata, sort_keys=True, default=str)
@@ -295,6 +297,7 @@ async def import_panelapp_panel_data(
         message = f"PanelApp panel kept at version {version}: the same {contents}"
     if missing_genes:
         message += f"; no coordinates for: {', '.join(missing_genes)}"
+    message += reference.said_of_names()
     if content.regions and not requested_assembly_id:
         message += (
             f"; PanelApp's {request.assembly} coordinates were not kept, because "
@@ -396,6 +399,7 @@ async def regenerate_mendeliome(
         "gene_count": len(deduped),
         "resolved_count": _resolved_gene_count(regions),
         "missing_count": len(missing_genes),
+        **resolution.name_metadata(),
     }
 
     existing = await _mendeliome_panel(session)
@@ -518,7 +522,7 @@ async def regenerate_mendeliome(
     panel_out = await get_panel_or_404(session, panel_id)
     return MendeliomeRegenerateResponse(
         panel=panel_out,
-        message=message,
+        message=message.removesuffix(".") + resolution.said_of_names() + ".",
         changed=changed,
         version=version,
         monarch_release=release,

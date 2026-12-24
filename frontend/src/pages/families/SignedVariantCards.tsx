@@ -1,6 +1,7 @@
 import React from 'react';
 import type { SnapshotVariantDescriptions } from '../../lib/apiSchema.generated';
 import { formatCnvPoints } from '../../lib/cnvAcmg/format';
+import { cnvDosageStatements } from './cnvDosageNotes';
 import { CriterionSources } from './CriterionSources';
 import {
   ClassificationMotivationSentence,
@@ -13,6 +14,7 @@ import { formatUtcMinute } from '../../lib/format';
 import type { ReportedClass } from './reportNarrative';
 import {
   describeCompoundHetPair,
+  type SignedCnvCriterion,
   type SignedSmallVariant,
   type SignedStructuralVariant,
 } from './signedReportedVariants';
@@ -210,6 +212,20 @@ export const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardCo
   </article>
 );
 
+const CnvCriterionItem: React.FC<{ criterion: SignedCnvCriterion }> = ({ criterion }) => (
+  <li className="report-criterion">
+    <span className="report-criterion-code">{criterion.code}</span>
+    <span className="report-criterion-strength">
+      {criterion.points !== null ? `${formatCnvPoints(criterion.points)} pts` : 'points not recorded'}
+    </span>
+    <span className="report-criterion-text">
+      <strong>{criterion.name}.</strong>
+      {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
+      <CriterionSources pmids={criterion.pmids} />
+    </span>
+  </li>
+);
+
 export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant } & CardContext> = ({
   variant,
   descriptions,
@@ -220,6 +236,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
     ? describeStructuralEvidenceVersions(variant.evidenceSnapshot.versions)
     : null;
   const parentsText = variant.evidenceSnapshot ? svParentsText(variant.evidenceSnapshot.evidence) : null;
+  const dosage = variant.evidenceSnapshot?.evidence.dosage;
   return (
   <article className="surface-card report-variant">
     <div className="report-variant-head">
@@ -240,17 +257,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
           />
           <ul className="report-criteria-list">
             {variant.criteria.map((criterion) => (
-              <li key={criterion.code} className="report-criterion">
-                <span className="report-criterion-code">{criterion.code}</span>
-                <span className="report-criterion-strength">
-                  {criterion.points !== null ? `${formatCnvPoints(criterion.points)} pts` : 'points not recorded'}
-                </span>
-                <span className="report-criterion-text">
-                  <strong>{criterion.name}.</strong>
-                  {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
-                  <CriterionSources pmids={criterion.pmids} />
-                </span>
-              </li>
+              <CnvCriterionItem key={criterion.code} criterion={criterion} />
             ))}
           </ul>
         </>
@@ -259,6 +266,16 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
           The signed record holds no ClinGen CNV criteria for this variant.
         </p>
       )}
+      {variant.notApplied.length ? (
+        <>
+          <p className="report-paragraph">Suggested by CoGA, not applied:</p>
+          <ul className="report-criteria-list">
+            {variant.notApplied.map((criterion) => (
+              <CnvCriterionItem key={criterion.code} criterion={criterion} />
+            ))}
+          </ul>
+        </>
+      ) : null}
     </div>
     <div className="report-section">
       <h3 className="report-subheading">Evidence when classified</h3>
@@ -274,6 +291,7 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
           <p className="report-paragraph">
             {describeStructuralFrozenEvidence(variant.evidenceSnapshot)}.
           </p>
+          {dosage ? <p className="report-paragraph">{cnvDosageStatements(dosage).join(' ')}</p> : null}
           {parentsText ? <p className="report-paragraph">{parentsText}</p> : null}
         </>
       ) : (

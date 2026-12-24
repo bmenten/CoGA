@@ -103,6 +103,12 @@ export const CNV_GROUP_MAXIMA: { codes: string[]; maxPoints: number }[] = [
   { codes: ["4A", "4B", "4C"], maxPoints: 0.9 },
 ];
 
+// The gene count from which section 3 is 3B, and 3C, per kind.
+export const CNV_GENE_COUNT_TIERS: Record<string, [number, number]> = {
+  loss: [25, 35],
+  gain: [35, 50],
+};
+
 export const CNV_CLASS_LABELS: Record<string, string> = {
   cnv_class_5: "Pathogenic - class 5",
   cnv_class_4: "Likely pathogenic - class 4",

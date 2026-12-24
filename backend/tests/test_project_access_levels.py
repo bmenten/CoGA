@@ -382,6 +382,16 @@ def test_a_mixed_member_is_refused_only_where_they_are_a_reader(api: dict) -> No
     [
         ("put", "/api/families/FAM_B/metadata", {"status_key": None, "case_version": "v1"}),
         ("put", "/api/families/FAM_B/request", {"analysis": None, "request_id": "R-1", "replaces": None}),
+        (
+            "put",
+            "/api/families/FAM_B/pregnancy",
+            {
+                "analysis": "monogenic_nipt:ZW1",
+                "facts": {"gestational_age": "12+3", "circumstances": []},
+                "replaces": {"gestational_age": None, "circumstances": None},
+            },
+        ),
+        ("put", "/api/families/FAM_B/requested-panels", {"analysis": None, "panel_ids": [], "replaces": []}),
         ("put", "/api/families/FAM_B/small-variants/1-2000-C-T/review", {"note": "x"}),
         ("put", "/api/families/FAM_B/structural-variants/sv1/review", {"note": "x"}),
         ("put", "/api/families/FAM_B/repeat-expansions/FXS_FMR1/review", {"note": "x", "expected_updated_at": None}),
@@ -456,6 +466,8 @@ CHECKPOINT_ROUTES = {
     ("POST", "/api/ped/manual"),
     ("PUT", "/api/families/{family_id}/metadata"),
     ("PUT", "/api/families/{family_id}/request"),
+    ("PUT", "/api/families/{family_id}/pregnancy"),
+    ("PUT", "/api/families/{family_id}/requested-panels"),
     ("POST", "/api/families/{family_id}/members/{sample_id}/hpo"),
     ("PUT", "/api/families/{family_id}/hpo/{annotation_id}"),
     ("DELETE", "/api/families/{family_id}/hpo/{annotation_id}"),

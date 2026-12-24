@@ -3,9 +3,9 @@ owner's decisions of 2026-12-22): a read-only list per project, beside the two o
 (``clinvar_reanalysis``, ``clinvar_new_pathogenic``).
 
 A gene is newly linked for an analysis when CoGA's Mendeliome (every gene Monarch links to a
-Mendelian disease, ``panel_panelapp_mendeliome``) holds it now and did not at the sign-out,
-whatever panel the analysis was signed with. An analysis signed before the first Mendeliome is
-compared with that one.
+Mendelian disease, ``panel_panelapp_mendeliome``) holds it now and did not at the sign-out, under
+any of its names (``gene_names``), whatever panel the analysis was signed with. An analysis signed
+before the first Mendeliome is compared with that one.
 
 In those genes each analysis is searched by the family search itself, with the cut-offs of the
 *Phenotype priority* preset (``_preset_filters``), in the pedigree as it is now. A variant is a
@@ -63,6 +63,7 @@ from .family_purpose import uncounted_families
 from .family_variant_filters import PERSON_SAMPLE_FILTER_SCOPE, SmallVariantQueryFilters
 from .gene_inheritance_fit import variant_modes_that_fit
 from .gene_metadata_service import list_gene_disease_links
+from .gene_names import read_gene_names
 from .genotypes import genotype_has_alt
 from .panel_panelapp_mendeliome import MENDELIOME_SOURCE
 from .signed_analyses import SignedAnalysis, latest_signed_analyses, require_visible_project
@@ -76,8 +77,8 @@ _NOT_RARE_DISEASE = frozenset({*PREGNANCY_ANALYSIS_TYPES, "pgt"})
 
 @dataclass(frozen=True, slots=True)
 class _Mendeliome:
-    """A version of the Mendeliome: each gene's symbol by the name the panel holds it under, its
-    Ensembl gene ID or the symbol itself."""
+    """A version of the Mendeliome: each gene's present symbol by every name of the gene, in
+    capitals: the one the panel holds it under, its symbols and its Ensembl gene ID."""
 
     version: int
     release: str | None
@@ -85,11 +86,25 @@ class _Mendeliome:
     genes: Mapping[str, str]
 
     def added_since(self, earlier: _Mendeliome) -> dict[str, str]:
-        """The genes this version holds and ``earlier`` did not, under either name."""
-        known = {name.upper() for name in (*earlier.genes, *earlier.genes.values())}
-        return {
-            name: symbol for name, symbol in self.genes.items() if known.isdisjoint((name.upper(), symbol.upper()))
-        }
+        """The genes this version holds and ``earlier`` did not, under any of their names."""
+        known = {symbol for name, symbol in self.genes.items() if name in earlier.genes}
+        return {name: symbol for name, symbol in self.genes.items() if symbol not in known}
+
+
+async def _present_symbols(session: AsyncSession, panels: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
+    """Of each panel (the symbol of each gene, by the name the panel holds it under), the present
+    symbol by every name of the gene."""
+    symbols = {symbol for panel in panels for symbol in panel.values()}
+    genes = {read.name.upper(): gene for read in await read_gene_names(session, symbols) if (gene := read.only_gene)}
+    read: list[dict[str, str]] = []
+    for panel in panels:
+        by_name: dict[str, str] = {}
+        for name, symbol in panel.items():
+            gene = genes.get(symbol.upper())
+            present = gene.symbol if gene else symbol
+            by_name |= {held.upper(): present for held in (name, symbol, *(gene.search_names if gene else ()))}
+        read.append(by_name)
+    return read
 
 
 async def _mendeliomes(session: AsyncSession) -> list[_Mendeliome]:
@@ -108,14 +123,12 @@ async def _mendeliomes(session: AsyncSession) -> list[_Mendeliome]:
             {"source": MENDELIOME_SOURCE},
         )
     ).mappings().all()
+    panels = [{name: row["gene_symbols"].get(name, name) for name in row["genes"]} for row in rows]
     return [
         _Mendeliome(
-            version=row["version"],
-            release=row["external_version"],
-            created_at=row["created_at"],
-            genes={name: row["gene_symbols"].get(name, name) for name in row["genes"]},
+            version=row["version"], release=row["external_version"], created_at=row["created_at"], genes=genes
         )
-        for row in rows
+        for row, genes in zip(rows, await _present_symbols(session, panels), strict=True)
     ]
 
 
@@ -187,8 +200,8 @@ def _effects_in(
 async def _candidates(
     session: AsyncSession, user: CurrentUser, project: str, signed: SignedAnalysis, genes: Mapping[str, NewGeneOut]
 ) -> tuple[list[NewGeneCandidateOut], bool]:
-    """The analysis's candidates in ``genes``, its newly linked ones, each by its Ensembl gene ID
-    and its symbol (in capitals), and whether the pairs with an SV are missing among them, the
+    """The analysis's candidates in ``genes``, its newly linked ones, each by every name of the
+    gene (in capitals), and whether the pairs with an SV are missing among them, the
     family's SVs not being read."""
     context = await build_family_metadata_context(
         session,
@@ -285,7 +298,7 @@ async def new_gene_candidates(
             user,
             project,
             signed,
-            {key.upper(): linked[symbol.upper()] for name, symbol in genes.items() for key in (name, symbol)},
+            {name: linked[symbol.upper()] for name, symbol in genes.items()},
         )
         items.extend(candidates)
         if unread:

@@ -39,6 +39,24 @@ its data, reviews and sign-out are its own.
   fetuses share one genotype; CoGA is not told the zygosity, so it shows the note for every multiple
   pregnancy.
 
+### The validated population
+
+One line on top of the NIPT page, its report and the signed version says whether the pregnancy lies
+within the population the test is validated for: a **singleton pregnancy of more than 12 weeks**.
+
+- It names every fact it is read from: the gestational age at sampling, the number of fetuses and the
+  special circumstances known (a vanishing twin; an organ or bone-marrow transplant, a recent blood
+  transfusion or a malignancy of the mother; egg donation).
+- *Within the validated population* stands there only when every fact is stated and none is outside. A
+  fact nobody stated reads **not stated**, and the pregnancy is then *not known to be within* it. So is
+  one with a special circumstance: the validated population does not say whether it is included.
+- **The line is a warning unless the pregnancy is within the population. It asks nothing and holds back
+  no sign-out: read it before you sign.** It changes no result.
+- **Correct the facts** on the line saves the gestational age (weeks + days, such as *12+3*) and the
+  circumstances. *None known* says that there is none; nothing ticked means not stated. The number of
+  fetuses is the package's. Each change is on the family's audit trail, and what you save stays when the
+  analysis is imported again.
+
 ### The NIPT page
 
 - **The header** shows the fetal fraction, its 95% confidence interval and the number of sites it rests

@@ -368,19 +368,21 @@ CREATE INDEX idx_family_annotation_manifest_assembly_id
     ON family_annotation_manifest (assembly_id) WHERE (assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
--- family_analysis_gene_panels — the diagnostic gene panel of an analysis
+-- family_analysis_gene_panels — the gene panels an analysis is asked to be read on
 -- ---------------------------------------------------------------------------
--- The gene panel a family's analysis is read and reported within: a monogenic NIPT's
--- diagnostic scope (`analysis`: the analysis key, `monogenic_nipt:<pregnancy>`). One row per
--- family and analysis, the current choice; who set it and every change are on the family's
--- clinical audit trail (`diagnostic_panel_set`), and a sign-out freezes the panel's version
--- and gene list. A panel that is an analysis's scope cannot be deleted (RESTRICT).
+-- The gene panels requested for a family's analysis (`analysis`: its key, '' for a family that
+-- holds none), in the order they were set: any number, one for a carrier screen, and one for a
+-- monogenic NIPT (`monogenic_nipt:<pregnancy>`), its diagnostic scope. The current choice; every
+-- change is on the family's clinical audit trail (`requested_panels_set`, `diagnostic_panel_set`),
+-- and a sign-out freezes each panel's version and gene list. A panel an analysis is asked to be
+-- read on cannot be deleted (RESTRICT).
 CREATE TABLE family_analysis_gene_panels (
     family_id   UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     analysis    TEXT NOT NULL,
     panel_id    UUID NOT NULL REFERENCES gene_panels(id) ON DELETE RESTRICT,
+    set_by      TEXT NOT NULL,         -- denormalised actor identity (survives account removal)
     set_at      TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
-    PRIMARY KEY (family_id, analysis)
+    PRIMARY KEY (family_id, analysis, panel_id)
 );
 
 CREATE INDEX idx_family_analysis_gene_panels_panel ON family_analysis_gene_panels (panel_id);
@@ -396,6 +398,25 @@ CREATE TABLE family_analysis_requests (
     family_id   UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     analysis    TEXT NOT NULL,
     request_id  TEXT NOT NULL CHECK (request_id ~ '^\S{1,64}$'),
+    PRIMARY KEY (family_id, analysis)
+);
+
+-- ---------------------------------------------------------------------------
+-- family_analysis_pregnancies — what is stated of the pregnancy a NIPT is of
+-- ---------------------------------------------------------------------------
+-- The facts the validated population depends on, per NIPT of a family (`analysis`: its key): the
+-- gestational age at sampling in weeks and days, and the circumstances known (an empty list: none).
+-- NULL: not stated. Its package states them; those an analyst saved (`set_by_analyst`) no import
+-- replaces. No date is kept. Who set them and every change are on the family's clinical audit
+-- trail (`pregnancy_facts_set`).
+CREATE TABLE family_analysis_pregnancies (
+    family_id        UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    analysis         TEXT NOT NULL,
+    gestational_age  TEXT CHECK (gestational_age ~ '^[1-4]?[0-9]\+[0-6]$'),
+    circumstances    TEXT[] CHECK (circumstances <@ ARRAY[
+                         'vanishing_twin', 'maternal_transplant', 'recent_transfusion', 'maternal_malignancy', 'egg_donation'
+                     ]),
+    set_by_analyst   BOOLEAN NOT NULL,
     PRIMARY KEY (family_id, analysis)
 );
 
@@ -937,6 +958,10 @@ CREATE TRIGGER family_analysis_requests_record_change_insert AFTER INSERT ON fam
 CREATE TRIGGER family_analysis_requests_record_change_update_new AFTER UPDATE ON family_analysis_requests REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_requests_record_change_update_old AFTER UPDATE ON family_analysis_requests REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_requests_record_change_delete AFTER DELETE ON family_analysis_requests REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_insert AFTER INSERT ON family_analysis_pregnancies REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_update_new AFTER UPDATE ON family_analysis_pregnancies REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_update_old AFTER UPDATE ON family_analysis_pregnancies REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_delete AFTER DELETE ON family_analysis_pregnancies REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_insert AFTER INSERT ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_update_new AFTER UPDATE ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_update_old AFTER UPDATE ON family_package_deliveries REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
@@ -1038,10 +1063,10 @@ CREATE TRIGGER families_cohort_change_purpose AFTER UPDATE OF purpose ON familie
 -- reference_changes — the revision of the reference data a signed record reads
 -- ---------------------------------------------------------------------------
 -- The reference rows a signed record reads beside the family's own: the assembly and its
--- chromosomes (cytobands), the gene reference (genes, gene_info), the loaded releases of every
--- reference dataset, ClinVar's included (reference_dataset_imports), the gene panels with their
--- genes and regions, the HPO release (hpo_term), Monarch's gene-disease links, the lists of genes
--- with incomplete penetrance, the repeat catalogue and the QC thresholds. Every statement that
+-- chromosomes (cytobands), the gene reference (genes, gene_info, gene_names), the loaded releases
+-- of every reference dataset, ClinVar's included (reference_dataset_imports), the gene panels with
+-- their genes and regions, the HPO release (hpo_term), Monarch's gene-disease links, the lists of
+-- genes with incomplete penetrance, the repeat catalogue and the QC thresholds. Every statement that
 -- writes one of these tables adds one row per transaction here, by the statement-level triggers
 -- below (a TRUNCATE included), so no writer can leave it out. The revision is the count of the
 -- rows (reference_revision, family_record_revision.py): it moves when such a transaction commits,
@@ -1065,6 +1090,7 @@ CREATE TRIGGER assemblies_reference_change AFTER INSERT OR UPDATE OR DELETE OR T
 CREATE TRIGGER chromosomes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON chromosomes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER genes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON genes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER gene_info_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_info FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_names_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_names FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER reference_dataset_imports_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON reference_dataset_imports FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER gene_panels_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_panels FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER gene_panel_genes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_panel_genes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();

@@ -7,6 +7,7 @@ import {
   pregnancyAnalysisOf,
   reportPageAnalyses,
   separatelySignedAnalyses,
+  soleAnalysis,
   variantAnalysisOf,
 } from '../../lib/familyAnalyses';
 
@@ -58,6 +59,9 @@ export const useReportPageAnalysis = (familyId: string, metadata: unknown, searc
   const holdsEmbryoResults =
     signOutAnalysis === null || ofEmbryoResults(signOutAnalysis) || !heldAnalyses.some(ofEmbryoResults);
 
+  // The analysis the report is of, whose pregnancy heads it when it is a NIPT.
+  const reportAnalysis = contentAnalysis ?? soleAnalysis(metadata);
+
   return {
     /** The family's analyses, each signed out on its own; empty for a family signed out whole. */
     heldAnalyses,
@@ -66,6 +70,7 @@ export const useReportPageAnalysis = (familyId: string, metadata: unknown, searc
     signOutAnalysis,
     chooseAnalysis,
     contentAnalysis,
+    reportAnalysis,
     niptOnlyMultiAnalysis,
     cniptAnalysis,
     holdsEmbryoResults,

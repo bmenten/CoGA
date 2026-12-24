@@ -10,6 +10,7 @@ import SignedQuestionSection from './SignedQuestionSection';
 import SignedVersionChanges from './SignedVersionChanges';
 import { describeAmendment } from './amendment';
 import SignedKnownPathogenicSection from './SignedKnownPathogenicSection';
+import SignedRequestedPanelsSection from './SignedRequestedPanelsSection';
 import SignedSearchesSection from './SignedSearchesSection';
 import SignedSecondHitsSection from './SignedSecondHitsSection';
 import SignedUnreportedSection from './SignedUnreportedSection';
@@ -53,7 +54,7 @@ import {
   describeCoverageTracksLine,
   describeReferenceDataLine,
 } from './SignedAnalysisSections';
-import { CniptResults, NiptResults } from './SignedNiptSections';
+import { CniptResults, NiptResults, SignedPregnancy } from './SignedNiptSections';
 import { SmallVariantCard, StructuralVariantCard } from './SignedVariantCards';
 
 // What the live report shows around each reported variant and the signed record does not
@@ -303,6 +304,8 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           </nav>
         ) : null}
       </FamilyPageHeader>
+
+      {record ? <SignedPregnancy pregnancy={record.pregnancy} /> : null}
 
       <section
         className={`surface-card report-signout report-signed-record${
@@ -643,6 +646,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
 
           <SignedUnreportedSection record={record} version={version} />
           <SignedSearchesSection record={record} version={version} />
+          <SignedRequestedPanelsSection record={record} version={version} />
           <SignedKnownPathogenicSection record={record} version={version} />
 
           {otherFindingReviews.length ? (

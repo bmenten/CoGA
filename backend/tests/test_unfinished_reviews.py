@@ -26,7 +26,14 @@ from backend.tests._finding_calls import (
     repeat_section,
     sections_with,
 )
-from backend.tests._signed_record_fixture import SNAPSHOT_BODY, cnipt_section, couple_section, json_of, nipt_section
+from backend.tests._signed_record_fixture import (
+    SNAPSHOT_BODY,
+    cnipt_section,
+    couple_section,
+    json_of,
+    nipt_section,
+    record_sections,
+)
 
 _HTT = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])
 
@@ -439,6 +446,77 @@ def test_each_conventional_nipt_target_that_is_not_low_risk_asks_for_an_assessme
         ),
         None,
     ).startswith("The review of 3 finding(s) is not finished: 2 without a review, 1 assessed on another result.")
+
+
+# --- A region that fits uniparental disomy ------------------------------------------------------
+
+
+def _homozygosity(**overrides: Any) -> dict[str, Any]:
+    """A family read for its homozygous stretches, whose trio holds the regions given."""
+    return {**record_sections()["homozygosity"], "status": "assessed", **overrides}
+
+
+def _trio(*regions: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "child": "PROBAND",
+        "father": "FATHER1",
+        "mother": "MOTHER",
+        "read": True,
+        "message": "Both parents' alleles are seen on the other 21 autosomes read.",
+        "regions": list(regions),
+        "not_read": [],
+    }
+
+
+def _region(reading: str = "possible_upd", **overrides: Any) -> dict[str, Any]:
+    return {
+        "chromosome": "15",
+        "start": 1,
+        "end": 101_991_189,
+        "parent": "mother",
+        "sites": 1200,
+        "supporting": 1190,
+        "depth_ratio": 1.0,
+        "reading": reading,
+        "deletions": [],
+        "message": "Chromosome 15: PROBAND shows only MOTHER's allele.",
+        **overrides,
+    }
+
+
+def test_a_region_that_fits_uniparental_disomy_asks_for_a_reason_at_sign_out() -> None:
+    listed = _listed(sections_with(homozygosity=_homozygosity(trios=[_trio(_region())])))
+
+    assert _reasons(listed) == {("uniparental_disomy", "15:1-101991189"): ["to_confirm"]}
+    assert listed[0]["samples"] == [
+        {"sample": "PROBAND", "status": "possible_uniparental_disomy", "near_boundary": False}
+    ]
+    assert unfinished_reviews_message(
+        unfinished_reviews(
+            SignoutReviews(small=[], structural=[], findings={}),
+            sections_with(homozygosity=_homozygosity(trios=[_trio(_region())])),
+        ),
+        None,
+    ).startswith("The review of 1 finding(s) is not finished: 1 to confirm by another method.")
+
+
+def test_a_region_that_fits_a_deletion_and_a_family_without_one_ask_for_nothing() -> None:
+    assert _listed(sections_with(homozygosity=_homozygosity(trios=[_trio(_region("deletion"))]))) == []
+    assert _listed(sections_with(homozygosity=_homozygosity(trios=[_trio()]))) == []
+    # A member's homozygous stretches and its parents' relatedness never ask for a reason.
+    assert _listed(sections_with(homozygosity=record_sections()["homozygosity"])) == []
+
+
+def test_a_reading_that_could_not_be_made_asks_for_a_reason_without_a_key() -> None:
+    listed = _listed(sections_with(homozygosity={"unavailable": "The homozygous stretches could not be read."}))
+
+    assert _reasons(listed) == {("uniparental_disomy", None): ["unreadable"]}
+    assert unfinished_reviews_message(
+        unfinished_reviews(
+            SignoutReviews(small=[], structural=[], findings={}), sections_with(homozygosity={"unavailable": "x"})
+        ),
+        None,
+    ).startswith("The review of 1 finding(s) is not finished: 1 whose calls could not be read.")
 
 
 def test_a_plasma_without_any_result_is_a_quality_concern_and_no_list_of_targets() -> None:

@@ -11,6 +11,7 @@ import { useFamilyReference } from '../../lib/reference';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
 import PageState from '../../components/PageState';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 import {
   depth,
@@ -400,6 +401,7 @@ const FamilyNiptCoveragePage: React.FC = () => {
             </Link>
           </div>
         </div>
+        <GeneNameNotes notes={coverage?.gene_name_notes} />
         <FamilyPageBanners
           metadata={family?.metadata}
           purpose={family?.purpose}

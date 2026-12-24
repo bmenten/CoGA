@@ -27,6 +27,7 @@ const VARIANTS: GlobalVariantPage = {
   assembly_id: 'asm-38',
   assembly_name: 'GRCh38',
   pending_families: 0,
+  gene_name_notes: [],
   clinvar_coga_release: null,
   variants: [],
 };
@@ -36,6 +37,7 @@ const GENES: ExplorerGenePage = {
   assembly_id: 'asm-38',
   assembly_name: 'GRCh38',
   pending_families: 0,
+  gene_name_notes: [],
   sort: 'variants',
   order: 'desc',
   offset: 0,
@@ -50,6 +52,7 @@ const TRANSCRIPTS: ExplorerTranscriptPage = {
   assembly_id: 'asm-38',
   assembly_name: 'GRCh38',
   pending_families: 0,
+  gene_name_notes: [],
   transcripts: 'all',
   sort: 'variants',
   order: 'desc',
@@ -84,6 +87,7 @@ const FREQUENCY: ExplorerFrequency = {
   assembly_id: 'asm-38',
   assembly_name: 'GRCh38',
   pending_families: 2,
+  gene_name_notes: [],
   carrier_classes: CARRIER_CLASSES.map(([label]) => label),
   gnomad_af_classes: AF_CLASSES,
   cells: CARRIER_CLASSES.flatMap(([label, min, max]) =>
@@ -159,6 +163,22 @@ describe('the explorer views', () => {
 
     unmount();
     expect(searchSignal?.aborted).toBe(true);
+  });
+
+  it('says in each view what a typed gene name was read as', async () => {
+    const text = 'GBA is a former name of GBA1: the search reads GBA1.';
+    mockApi();
+    const defaultApi = apiGetMock.getMockImplementation() as (url: string) => Promise<{ data: unknown }>;
+    apiGetMock.mockImplementation(async (url: string) => {
+      const { data } = await defaultApi(url);
+      return { data: Array.isArray(data) ? data : { ...(data as object), gene_name_notes: [{ text, warning: false }] } };
+    });
+    const user = userEvent.setup();
+    renderPage();
+    for (const view of ['Variants', 'Genes', 'Transcripts', 'Cohort frequency']) {
+      await user.click(await screen.findByRole('tab', { name: view }));
+      expect(await screen.findByRole('note', { name: 'Gene names read' })).toHaveTextContent(text);
+    }
   });
 
   it('shows the genes with their variants by impact and carriers summed, and opens a gene', async () => {

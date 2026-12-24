@@ -2,6 +2,14 @@ The **Haplotypes** track (chromosome view and genome overview) is CoGA's PGT too
 person's two haplotypes by the parental homolog they descend from, finds the haplotype that carries the
 disease allele, and calls each embryo from it.
 
+CoGA does PGT for a **monogenic disorder**. It does not test an embryo for the family's variant itself:
+*Unaffected* means that the embryo did not inherit a disease haplotype, not that the variant was looked
+for. Where an embryo's alignment was imported, you can look at its reads at the variant: open the
+**IGV viewer** and go to its position. An embryo is sequenced at a low depth: few reads, or none with
+the variant, do not show that it is free of it. Outside CoGA's intended purpose are aneuploidy
+screening, a translocation or another structural rearrangement as the request itself, and a disorder of
+the mitochondrial DNA.
+
 ### What the family needs
 
 - Phased imputed genotypes (GLIMPSE2) for the couple, the embryos and the relatives you want coloured.
@@ -73,7 +81,11 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   block may name the wrong homolog there: one the disease haplotype is read from (an affected sibling, say), or
   under X-linked recessive one whose X shows that the mother's other X, or the father's, is clear. No disease
   haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the page
-  names the member and why. Read that member's phased markers at the ROI.
+  names the member and why. Read that member's phased markers at the ROI. Such a child, or another
+  relative the disease haplotype is read from (an affected grandparent, aunt or uncle, say), is not used where
+  its own markers do not bear out its block: the block changes near the ROI, or a flank has too few markers or
+  too many that disagree. The page names it and why. The calls then rest on the other members. Where they tell
+  no disease haplotype, no embryo is called.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
   is made; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold

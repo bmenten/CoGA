@@ -27,6 +27,7 @@ from ..schemas import (
     FamilyPackageValidationOut,
 )
 from ..schemas.families import CarrierStatus, CarrierType, ClearDonor, ClinicalStatus, FamilyPurpose, InheritanceModel, RequestNumber
+from ..schemas.pregnancy import StatedPregnancyFacts
 from .bounded_download import require_bgzf_path_end
 from .family_analysis_types import pregnancy_of
 from .family_identifiers import CONTROL_CHARACTERS, IDENTIFIER_RULE, identifier_problem, visible
@@ -211,6 +212,8 @@ class PackageManifest(BaseModel):
     # (coga_package.CogaPackage.pregnancy_id): required for a NIPT, refused for any other analysis
     # (family_package_validation).
     pregnancy_id: str | None = None
+    # What the package states of that pregnancy (``analysis_pregnancy``).
+    pregnancy_facts: StatedPregnancyFacts | None = None
     # The laboratory's request the analysis answers (``analysis_request``).
     request_id: RequestNumber | None = None
     # What the family is in CoGA for (``family_purpose``): the import gives it a family it makes.

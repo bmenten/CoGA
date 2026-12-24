@@ -19,6 +19,7 @@ from ..schemas import (
     ApiId,
     GeneBulkRefreshOut,
     GeneInfoRefreshJobOut,
+    GeneNamesReleaseOut,
     GeneReferenceAdminStatusOut,
 )
 from .access_control import CurrentUser
@@ -40,6 +41,7 @@ from .gene_info_refresh import (
     load_human_gene_groups_for_context,
     upsert_gene_info_row as _upsert_gene_info_row,
 )
+from .gene_names import loaded_gene_names, replace_gene_names
 from .reference_load_jobs import STARTUP_REQUESTER, JobTable, RequesterRefusals, requester_refusal
 from .worker_tasks import stop_worker
 
@@ -236,6 +238,7 @@ async def list_gene_reference_admin_status(
         )
     )
     last_completed_at = last_completed_result.scalar_one_or_none()
+    names = await loaded_gene_names(session)
     return GeneReferenceAdminStatusOut(
         active_job=active_job,
         recent_jobs=recent_jobs,
@@ -244,6 +247,7 @@ async def list_gene_reference_admin_status(
         human_gene_symbols=human_gene_symbols,
         human_assemblies=len(human_context.assemblies),
         last_completed_at=last_completed_at,
+        gene_names=GeneNamesReleaseOut.model_validate(dict(names)) if names is not None else None,
     )
 
 
@@ -750,6 +754,11 @@ async def run_gene_reference_refresh_job(
                 job_id=job_id,
                 worker_id=worker_id,
             )
+            if job_symbol is None:
+                # The names every search and panel reads a gene by, from the file read whole and
+                # committed before the slow refresh of each gene, so a new instance has them early.
+                await replace_gene_names(session, bulk_context.datasets["hgnc_complete_set"])
+                await session.commit()
             human_context, grouped_by_symbol = await _load_human_gene_groups(
                 session,
                 symbol=job_symbol,

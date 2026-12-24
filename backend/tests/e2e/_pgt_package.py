@@ -1,11 +1,11 @@
 """The synthetic PGT package the PGT end-to-end modules import.
 
-A PGT family of an affected father, the mother, their affected child as the index and two
-embryos: a phased GLIMPSE2 family VCF of twenty sites on chr1, the inheritance model AD and an
-ROI on chr1, with the pipeline's own reading of the father's haplotypes. ``test_e2e_signed_pgt_analysis.py`` reads the embryo calls of this family and
-signs them out; ``test_e2e_outdated_haplotype_blocks.py`` corrects a member's record after
-its haplotype blocks were built. ``SIGN_OUT_BODY`` acknowledges the drift and Sample-QC gates the package raises, and
-confirms the family's indication as the request's (``_signout_dialogs.CONFIRM``).
+A PGT family of an affected father, the mother, their affected child as the index and two embryos: a phased
+GLIMPSE2 family VCF of forty sites on chr1, the embryos called at the middle twenty, the inheritance model AD and an
+ROI on chr1, with the pipeline's own reading of the father's haplotypes. ``test_e2e_signed_pgt_analysis.py`` reads the
+embryo calls of this family and signs them out; ``test_e2e_outdated_haplotype_blocks.py`` corrects a member's record
+after its haplotype blocks were built. ``SIGN_OUT_BODY`` acknowledges the drift and Sample-QC gates the package
+raises, and confirms the family's indication as the request's (``_signout_dialogs.CONFIRM``).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ SIGN_OUT_BODY = {
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e: nothing reported",
     "acknowledge_qc": True,
-    "qc_acknowledgement_reason": "e2e: synthetic genotypes at twenty sites",
+    "qc_acknowledgement_reason": "e2e: synthetic genotypes at forty sites",
     "confirm_indications": True,
 }
 
@@ -39,7 +39,8 @@ def write_pgt_package(root: Path, family_id: str) -> dict[str, str]:
     """A PGT package: the father (affected), the mother, their affected child (the index)
     and two embryos. At even sites the father is heterozygous and the mother not, at odd
     sites the other way round, so each child's inherited homolog is read on both sides. The
-    index and E_RISK inherit the father's homolog 1, E_CLEAR his homolog 0."""
+    index and E_RISK inherit the father's homolog 1, E_CLEAR his homolog 0. On each flank of the
+    ROI the index has the six markers of each parent its block needs to be used, the embryos fewer."""
     names = {role: f"{role}_{family_id}" for role in ("FATHER", "MOTHER", "INDEX", "E_RISK", "E_CLEAR")}
     father, mother = names["FATHER"], names["MOTHER"]
     root.mkdir(parents=True, exist_ok=True)
@@ -87,7 +88,7 @@ def write_pgt_package(root: Path, family_id: str) -> dict[str, str]:
         "#" + "\t".join(["CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT", *columns]),
     ]
     rows = []
-    for index in range(20):
+    for index in range(-10, 30):
         position = 1_000_000 + index * 1_000
         if index % 2 == 0:
             # The father's homolog 1 carries the ALT allele: the index and E_RISK have it.
@@ -95,6 +96,8 @@ def write_pgt_package(root: Path, family_id: str) -> dict[str, str]:
         else:
             # The mother's homolog 1 carries it: E_RISK inherited it, the others her homolog 0.
             genotypes = ["0|0", "0|1", "0|0", "0|1", "0|0"]
+        if index not in range(20):
+            genotypes[3:] = [".|.", ".|."]
         rows.append(
             "\t".join(["1", str(position), ".", "A", "G", "60", "PASS", ".", _FORMAT, *map(_cell, genotypes)])
         )

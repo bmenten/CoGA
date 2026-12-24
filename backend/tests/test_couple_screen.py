@@ -20,7 +20,7 @@ from fastapi import HTTPException
 
 from backend.app.schemas import FamilyParaphaseTableOut, FamilyRepeatExpansionTableOut
 from backend.app.schemas.couple_screen import CoupleGeneOut, CoupleScreenOut
-from backend.app.schemas.signed_record_base import Unavailable
+from backend.app.schemas.signed_record_base import PanelVersionOut, Unavailable
 from backend.app.schemas.tracks import UnansweredLociOut, UnansweredLocusOut
 from backend.app.services import couple_screen
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints
@@ -109,12 +109,12 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
         held.small_read_in = panel.genes
         return SmallVariantFindings(held.small, held.cut_short)
 
-    async def panel(_session: Any) -> Any:
-        return couple_screen.CouplePanelOut(panel_id="panel", name="BeGECS v3", version=2, gene_count=len(held.panel))
+    async def panel(_session: Any, _context: Any) -> Any:
+        return PanelVersionOut(panel_id="panel", name="BeGECS v3", version=2, gene_count=len(held.panel))
 
     monkeypatch.setattr(couple_screen, "_couple_panel", panel)
     answers("panel_version_genes", lambda _session, _versions: {("panel", 2): held.panel})
-    answers("gene_reference_names", lambda *_args: held.reference)
+    answers("couple_gene_names", lambda *_args: held.reference)
     answers("_fetch_panel_constraints", lambda *_args, **_named: PanelFilterConstraints(genes=tuple(held.panel)))
     answers("small_variant_findings", small_variants)
     answers("structural_variant_findings", structural)
@@ -134,11 +134,12 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
     answers("samples_with_structural_calls", lambda *_a, **_n: set(held.with_svs))
     answers(
         "_read_coverage",
-        lambda _session, _context, _scope, _genes: _Coverage(
+        lambda _session, _context, _scope, genes: _Coverage(
+            genes=genes,
             limits=GeneCoverageLimits(20.0, 10.0, None, None),
             samples=[
-                SampleGeneDepths(sample, "d.bed", 100, datetime(2026, 1, 1, tzinfo=UTC), genes)
-                for sample, genes in held.depth.items()
+                SampleGeneDepths(sample, "d.bed", 100, datetime(2026, 1, 1, tzinfo=UTC), depths)
+                for sample, depths in held.depth.items()
             ],
             without_depth=[],
         ),
@@ -423,13 +424,19 @@ def test_a_family_that_is_no_couple_is_refused_with_the_reason(
 
 
 def test_without_the_panel_the_couple_is_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _NoPanel:
-        async def execute(self, _statement: Any, params: Any = None) -> Any:
-            assert params == {"name": "BeGECS v3"}
-            return SimpleNamespace(scalar_one_or_none=lambda: None)
+    async def none_requested(_session: Any, _family_uuid: str, _metadata: Any) -> list[Any]:
+        return []
 
-    record = asyncio.run(couple_screen.couple_screen_record(_NoPanel(), _couple_family(), WHOLE_FAMILY))  # type: ignore[arg-type]
-    assert record == Unavailable(unavailable="The gene panel BeGECS v3 is not in CoGA, so the couple was not read.")
+    async def not_held(_session: Any, _requested: Any, _metadata: Any) -> None:
+        return None
+
+    monkeypatch.setattr(couple_screen, "family_requested_panels", none_requested)
+    monkeypatch.setattr(couple_screen, "carrier_screen_panel", not_held)
+    record = asyncio.run(couple_screen.couple_screen_record(_NO_SESSION, _couple_family(), WHOLE_FAMILY))
+    assert record == Unavailable(
+        unavailable="No gene panel was requested for this carrier screen, and BeGECS v3 is not in CoGA, so the "
+        "couple was not read."
+    )
 
 
 def test_the_page_records_the_use_of_the_panel(stores: _Stores, monkeypatch: pytest.MonkeyPatch) -> None:

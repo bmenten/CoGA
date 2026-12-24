@@ -97,6 +97,29 @@ CREATE INDEX idx_gene_info_updated_at ON gene_info USING btree (updated_at);
 CREATE INDEX idx_gene_info_upper_symbol ON gene_info USING btree (upper(hgnc_symbol));
 
 -- ---------------------------------------------------------------------------
+-- gene_names
+-- ---------------------------------------------------------------------------
+-- HGNC's own names of every human gene, in capitals, a row per name and gene: its present symbol
+-- (`current`), the symbols it had before (`former`) and its aliases. `services/gene_names.py`
+-- holds the one rule that reads a name through it. A whole gene reference sync replaces the table
+-- from one file in one transaction, so all its rows are of one release and one moment.
+CREATE TABLE gene_names (
+    name text NOT NULL,
+    hgnc_id text NOT NULL,
+    symbol text NOT NULL,
+    kind text NOT NULL,
+    ensembl_gene_id text,
+    release_version text,
+    source_sha256 text NOT NULL,
+    loaded_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT gene_names_pkey PRIMARY KEY (name, hgnc_id),
+    CONSTRAINT gene_names_kind_check CHECK ((kind = ANY (ARRAY['current'::text, 'former'::text, 'alias'::text])))
+);
+
+CREATE INDEX idx_gene_names_hgnc_id ON gene_names USING btree (hgnc_id);
+CREATE INDEX idx_gene_names_prefix ON gene_names USING btree (name text_pattern_ops);
+
+-- ---------------------------------------------------------------------------
 -- gene_info_refresh_jobs
 -- ---------------------------------------------------------------------------
 -- A refresh an administrator asks for keeps them by the account's id (requested_by_id):
@@ -178,11 +201,14 @@ CREATE TABLE clinical_cnvs (
     clinvar_pathogenic_accessions text[],
     -- ClinGen's haploinsufficiency and triplosensitivity scores of a dosage-curated region
     -- (0-3, 30, 40); NULL where ClinGen gives none or the knowledgebase's merged records
-    -- disagree. recurrent: one of ClinGen's recurrent CNV regions, the named microdeletion and
-    -- microduplication syndromes. The SV page matches a loss to a region of HI score 3 or a
-    -- recurrent one, a gain to TS score 3 or a recurrent one (sv_known_cnv_regions).
+    -- disagree, which hi_disputed and ts_disputed tell apart. recurrent: one of ClinGen's
+    -- recurrent CNV regions, the named microdeletion and microduplication syndromes. The SV page
+    -- matches a loss to a region of HI score 3 or a recurrent one, a gain to TS score 3 or a
+    -- recurrent one (sv_known_cnv_regions); the CNV classification reads score 40 too (cnv_dosage).
     hi_score smallint,
     ts_score smallint,
+    hi_disputed boolean NOT NULL,
+    ts_disputed boolean NOT NULL,
     recurrent boolean NOT NULL,
     CONSTRAINT clinical_cnvs_pkey PRIMARY KEY (id),
     CONSTRAINT clinical_cnvs_assembly_id_fkey FOREIGN KEY (assembly_id) REFERENCES assemblies(id) ON DELETE CASCADE

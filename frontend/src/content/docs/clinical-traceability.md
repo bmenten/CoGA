@@ -74,12 +74,14 @@ When you save a classification, CoGA freezes the evidence it rests on:
     gene's profile, or the VCF's own `MISSENSE_Z` when the profile holds none. PP2 reads it for no
     other variant, so none is frozen for one.
 - **ACMG (CNV)** (a structural variant or CNV): what the CNV classifier reads (the type, the genes the
-  caller names, how many protein-coding genes the event hits an exon of, the pLI and the inheritance the
-  parents' calls give it), with the event's caller and
-  position, a fingerprint of its annotation, and the annotation versions its genes came from. The
-  classifier reads no clinical CNVs, dosage scores or DGV; you score those criteria yourself. When
+  caller names, how many protein-coding genes the event hits an exon of and the section 3 row that is, what
+  ClinGen's dosage curation says of the regions and genes it covers or cuts, and the inheritance the
+  parents' calls give it), with the event's caller and position, a fingerprint of its annotation, and the
+  annotation versions its genes came from. The clinical CNV knowledgebase and the ClinGen dosage file that
+  were read are named by release. The classifier reads no population CNVs (DGV, gnomAD-SV); you score
+  those criteria yourself. When
   several callers call the same event (for example a NeedlR call and an uploaded Sniffles call), each
-  call is its own row, with its own genes, pLI and inheritance. The rows share one review. The
+  call is its own row, with its own genes and inheritance. The rows share one review. The
   classification freezes the evidence of the row you opened it from.
 - **A repeat-locus or Paraphase-region review** saved with a classification or the **Report** tag:
   the calls it rests on. If they are no longer the family's calls, sign-out stops on it as on
@@ -108,8 +110,11 @@ banner lists every classification whose evidence changed:
 - The annotation changed in another way, or cannot be compared because a fingerprint is missing
   (*annotation set changed*).
 - For a structural variant: what moved in the row of the caller its evidence was frozen from, for
-  example *genes TCF4, TXNL1 → TCF4* or *pLI 0.990 → 0.410*, and likewise its inheritance, type or
-  position. It says *annotation changed* when only its other annotation changed, and *its frozen
+  example *genes TCF4, TXNL1 → TCF4* or *known regions: Covers the whole region … → none*, and likewise
+  its inheritance, type or position. Of ClinGen's scores and the gene count, a change counts only when it
+  can change what CoGA suggests: another score, a region or gene that now matches or no longer does, the
+  part of a gene it takes, or a gene count that reaches another row of section 3. A gene more within the
+  same row, or a newer release that says the same, is no change. It says *annotation changed* when only its other annotation changed, and *its frozen
   evidence cannot be compared* when the frozen evidence cannot be read or does not name its caller.
 - The variant is no longer in the data. For a structural variant: the call of the caller its evidence
   was frozen from, even when another caller still calls the event. The line names that caller (*its
@@ -133,7 +138,8 @@ A marked search holds:
 
 - its filters and order, in the words of the page's filter chips;
 - what it read that can change later: the gene panel with its version, the ClinVar release, the CNV
-  knowledgebase, the HPO terms and releases of a ranked list, and the members without calls;
+  knowledgebase, the HPO terms and releases of a ranked list, the members without calls, and the gene
+  each typed name was read as;
 - how many variants it returned, counted by CoGA when you marked it. The count is never made again.
   A search that leaves out variants seen in other families counted the families CoGA held then;
 - who marked it and when.
@@ -148,10 +154,35 @@ What it says, and what it does not:
   analysis.*
 - **They choose the genes of a sign-out check.** The sign-out of a rare-disease analysis names the ClinVar
   pathogenic variants nobody reviewed in the genes of the marked small-variant searches, and in every
-  gene when none is marked (*ClinVar pathogenic variants nobody reviewed*, below).
+  gene when none is marked (*ClinVar pathogenic variants nobody reviewed*, below). A search on a small
+  requested panel covers fewer genes than one on the Mendeliome, so the check then names fewer variants and
+  counts more as *outside the marked searches*.
 
 Marking and removing are on the audit trail, and so is the mark that a new one of the same search
 replaces. The NIPT, PGT, repeat, Paraphase and mtDNA pages and the Variant Explorer mark no search.
+
+### The gene panels requested for an analysis
+
+Whoever may change the family sets the gene panels a request asks for, per analysis, in the top card of the
+family's pages (**Requested panels**). The change is on the audit trail with the panels before and after.
+A panel requested before the family's first import is that of each analysis imported since. The variant
+pages open on the first one. A carrier screening has one at most: its preset, the **Carrier couple** page
+and the signed version all read that one, else *BeGECS v3*.
+
+The live report and the signed version state, of each requested panel:
+
+- its version, its source or the quality handbook's document that lays it down, who requested it and when;
+- for small variants and for SVs, the marked searches that read a gene of it, and the genes none of them
+  reads; or *No marked small-variant search covers this panel.* A search of a region, of one variant or
+  transcript, of a review tag or of a phenotype does not count as reading a gene, nor does one that stopped
+  at its first candidates. A search by the *X-linked recessive* pattern counts for the genes on chrX only,
+  one by *Recessive (homozygous)* for all others;
+- per member, the genes that were partly or not assessed (*Gene coverage*);
+- the genes without coordinates in the family's assembly: a search of the panel can miss their variants.
+
+A gene that was searched was read with the filters of that search: this does not say that it holds no
+pathogenic variant. These are facts, not a check: a sign-out asks nothing about a panel nobody searched.
+A panel that is requested for an analysis cannot be deleted.
 
 ### Reviewed variants an import changed
 
@@ -275,6 +306,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   with its phase, what the phase rests on and the cut-offs both passed;
 - the class 4 and 5 variants that are not on the report;
 - the **searches marked** for the analysis (*Marked searches*, below), as they read at the sign-out;
+- the **gene panels requested** for a rare-disease analysis or a carrier screening, with what those searches
+  read of each (*The gene panels requested for an analysis*, above);
 - for a rare-disease analysis, the check for **ClinVar pathogenic variants** (below): what was read, each
   variant it named with whether it was reviewed, and how many it left out;
 - every finding whose review was not finished when the version was signed, with why (*Unfinished
@@ -289,6 +322,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   and concordance included), not only those outside a cut-off;
 - whether the family's data imported completely, and if not, which datasets failed;
 - the laboratory's **request number** the analysis answers;
+- of a monogenic or a conventional NIPT, what is **stated of its pregnancy** (the gestational age at
+  sampling, the fetuses, the special circumstances) and whether that lies within the validated population,
+  as the NIPT page showed it. A fact corrected afterwards reads as a change of the record;
 - what the analysis looked at:
   - the **members** whose samples the analysis read: each one's role, sex, affected status and the
     tissue its DNA was taken from, and the other samples of the same person;
@@ -331,7 +367,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     measure, its value and its threshold; or not counted. The thresholds are recorded with it;
   - where a check of its markers holds an embryo's call back, the parent's side: markers that mix both
     homologs, are off its block or are missing. And the members the disease haplotype is read from that
-    fail such a check;
+    fail such a check, and the relatives not used for it, with the reason;
   - for each embryo, its calls read together, the worst winning (*Combined (indications only)*), with
     the indications whose call it is;
   - for each embryo, its gains and losses of more than 10 Mb (*Copy number*), with each caller's call,
@@ -529,7 +565,7 @@ Sign-out stops at each of these, in this order:
 | **Sample QC** | Sample QC failed, or a check that confirms the pedigree or a sample's identity could not run for lack of data: a relationship the pedigree records (parent and child, siblings, a second- or third-degree relative, a relative of unknown degree, two samples recorded as the same individual), a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no relatedness check covers (such as a NIPT parent, or a member whose only recorded relatives are of the third degree or of unknown degree). For a NIPT family, also a failed NIPT quality check: no fetal-fraction estimate, too few expected fetal reads (or a QC gate on the provisional bound QA has not set), fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the scope held more variants than the analysis classifies at once), or NIPT results the record could not read. For a conventional NIPT family, a maternal plasma without a result, a result that rests on provisional bounds, or a record of the conventional NIPT that holds no result (its results could not be read, or no plasma of the analysis holds one). | Acknowledge with a reason (*Sample-integrity QC — acknowledgement required*). |
 | **Incomplete import** | A data import for the family partly failed or stopped part-way, so some of its data is missing or partly written. The pages carry *Import incomplete* (below). | Import what failed again, or acknowledge with a reason (*Incomplete import — acknowledgement required*). |
 | **Package folder changed** | A package folder the family was imported from (one per analysis it was imported for) changed, or is gone, since its import, as the watcher or the sign-out's own check of the folder found. The pages carry *Package folder changed after import* (below). | Import the folder's new delivery with overwrite, or refuse it, or acknowledge with a reason (*Package folder changed after import — acknowledgement required*). A gone folder confirmed as archived needs no reason. |
-| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic) or, in carrier screening, a small variant listed under *At risk* on the **Carrier couple** page; or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result; or, in a rare-disease analysis, nobody reviewed a small variant ClinVar calls pathogenic, or that could not be checked (*ClinVar pathogenic variants nobody reviewed*, below). A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review or assess the target, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). |
+| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic) or, in carrier screening, a small variant listed under *At risk* on the **Carrier couple** page; or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result; or, in a rare-disease analysis, nobody reviewed a small variant ClinVar calls pathogenic, or that could not be checked (*ClinVar pathogenic variants nobody reviewed*, below); or a region of a child shows one parent's alleles alone at a depth that fits uniparental disomy, which only another method confirms. A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review or assess the target, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). A region that fits uniparental disomy has no review in CoGA: give the reason. The audit trail and the sign-out list keep the reason as you write it, but not the region or the child: do not name them in it. |
 
 #### ClinVar pathogenic variants nobody reviewed
 
@@ -791,6 +827,8 @@ It shows what the record holds (section 4):
 - what the family is in CoGA for: a patient, a control, an EQA case or training. A record that is no
   patient's says so at the top;
 - the laboratory's request number the analysis answers, or that it had none;
+- of a NIPT, above all else, whether its pregnancy lay within the validated population, with each fact as it
+  was stated then;
 - the members whose samples the analysis read (*Members*), each with its role, sex, affected status
   and tissue, and the other samples of the same person;
 - their HPO terms and the family's indications (*Phenotype and indications*), or that none was
@@ -803,12 +841,15 @@ It shows what the record holds (section 4):
   for a missense variant, the gene's missense Z with its source (section 2), as they were then. A variant its compound-het pair review reports shows that review (*Compound-het pair*: the
   partner, the gene, the phase, the pair's tags and classification, and its note);
 - each reported structural variant or CNV, with its description, classification and ClinGen CNV
-  criteria;
+  criteria, then those CoGA suggested and the analyst did not apply (*Suggested by CoGA, not applied*), and
+  what ClinGen's dosage curation said of it when it was classified;
 - the pairs of reported variants with an SV in one gene (*Second hits*), each with its phase, and the
   cut-offs, or that there was none to look for;
 - the class 4 and 5 variants that were not on the report (*Class 4 and 5 variants not on the report*);
 - the searches that were marked for the analysis (*Marked searches*), each with its filters, what it
   returned and what it read, or *No search was marked for this analysis.*;
+- the gene panels that were requested (*Requested gene panels*) and what was read of each, or *No gene panel
+  was requested for this analysis in CoGA.*;
 - in a rare-disease analysis, the check for *ClinVar pathogenic variants*: the release, the stars and the
   genes it read, each variant it named and whether it was reviewed, and how many it left out and why;
 - the repeat loci and Paraphase regions tagged **Report** (*Reported repeat expansions and Paraphase
@@ -837,6 +878,10 @@ It shows what the record holds (section 4):
   reason, by whom and when, and *Alleles* gives what each count rests on (*PROBAND 40: 120 bp
   (117–126), 12 reads, purity 98 %*). Under the calls stand the loci and regions without an answer
   (*No answer at 4 repeat loci. This is not a normal result.*);
+- the **homozygous stretches and parental origin** read from the family's genotypes, as the Sample QC
+  shows them: each member's long homozygous stretches and what their share says of its parents, each
+  child's regions that show one parent's alleles alone, and the limits they were read with. A family
+  the reading does not cover holds the sentence that says why instead;
 - what each coverage track held (*Coverage tracks*);
 - how deep each member was read over the panels' genes (*Gene coverage*): the genes that were partly
   assessed, each with its depth, and those that were not;

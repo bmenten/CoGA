@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import { usePanel } from '../../lib/panels';
+import { panelDocumentWords, usePanel } from '../../lib/panels';
 import { hasSuperuserRights } from '../../lib/auth';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import PageState from '../../components/PageState';
 import QueryFailure from '../../components/QueryFailure';
 import { getErrorMessage, type ApiErrorLike } from '../../lib/errorMessage';
@@ -15,6 +16,7 @@ import type { GenePanelCreateResponse, GeneSymbolCheckOut } from '../../lib/apiS
 import { apiPath } from '../../lib/apiPath';
 import { formatDateTime } from '../../lib/format';
 import { useUnsavedWork } from '../../lib/unsavedWork';
+import PanelDocumentForm from './PanelDocumentForm';
 import { panelAppSelectionLabel } from './panelAppConfidence';
 
 // The region table's columns: the field each sorts and filters on, and its heading.
@@ -183,7 +185,10 @@ const GenePanelDetailPage: React.FC = () => {
       (await api.post(apiPath`/panels/genes/check`, { genes: additions })).data as GeneSymbolCheckOut,
   });
   const missingAdditionKeys = new Set((additionCheck?.missing ?? []).map(geneKey));
-  const notFoundAdditions = additions.filter((gene) => missingAdditionKeys.has(geneKey(gene)));
+  // A former or other name of one gene is saved as that gene's present symbol.
+  const savedKey = (gene: string): string => geneKey(additionCheck?.saved_as[gene] ?? gene);
+  const notFoundAdditions = additions.filter((gene) => missingAdditionKeys.has(savedKey(gene)));
+  const toChoose = additionCheck?.to_choose ?? [];
   // The symbol of each Ensembl gene ID, the panel's and the additions' as checked.
   const geneSymbols: Record<string, string> = { ...(additionCheck?.symbols ?? {}), ...panelSymbols };
   /** A gene as the page shows it: an Ensembl gene ID after its symbol, where it has one. */
@@ -196,6 +201,7 @@ const GenePanelDetailPage: React.FC = () => {
   const keptGenes = currentGenes.filter((gene) => !removalKeys.has(geneKey(gene)));
   const foldedKeys = symbolsFoldedIntoIds([...keptGenes, ...additions], geneSymbols);
   const nextGenes = [...keptGenes, ...additions].filter((gene) => !foldedKeys.has(geneKey(gene)));
+  const nextGeneCount = new Set(nextGenes.map(savedKey)).size;
   const hasChanges = removals.length > 0 || additions.length > 0;
   useUnsavedWork(
     () => hasChanges || addInput.trim() !== '' || (listEditing && listText !== nextGenes.join(', ')),
@@ -227,6 +233,12 @@ const GenePanelDetailPage: React.FC = () => {
     setStaged((current) => ({
       ...current,
       add: current.add.filter((name) => geneKey(name) !== geneKey(gene)),
+    }));
+
+  const chooseGene = (name: string, symbol: string) =>
+    setStaged((current) => ({
+      ...current,
+      add: [...new Set(current.add.map((added) => (geneKey(added) === geneKey(name) ? symbol : added)))],
     }));
 
   const stageAdditions = (event: React.FormEvent) => {
@@ -410,6 +422,7 @@ const GenePanelDetailPage: React.FC = () => {
   const currentVersion = panel.version ?? 1;
   const nextVersion = currentVersion + 1;
   const unresolvedCount = unresolvedGenes.length;
+  const document = panelDocumentWords(panel);
 
   const removeButton = (gene: string) => (
     <button
@@ -443,8 +456,9 @@ const GenePanelDetailPage: React.FC = () => {
             </p>
             <p className="catalog-card-copy">
               {sourceLabel}
-              {panel.external_id ? ` ${panel.external_id}` : ''}
-              {panel.external_version ? ` · version ${panel.external_version}` : ''}
+              {document ? ` · ${document}` : ''}
+              {!isLocal && panel.external_id ? ` ${panel.external_id}` : ''}
+              {!isLocal && panel.external_version ? ` · version ${panel.external_version}` : ''}
               {panel.external_selection ? ` · ${panelAppSelectionLabel(panel.external_selection)}` : ''}
               {panel.source_updated_at ? ` · updated ${formatDateTime(panel.source_updated_at)}` : ''}
             </p>
@@ -460,6 +474,7 @@ const GenePanelDetailPage: React.FC = () => {
                 (regenerate / re-import), not by editing genes here.
               </p>
             )}
+            {canEdit ? <PanelDocumentForm key={`${panel.id} ${currentVersion}`} panel={panel} onSaved={refreshPanel} /> : null}
             {editStatus ? (
               editStatus.tone === 'success' ? (
                 <p className="form-status">{editStatus.text}</p>
@@ -520,7 +535,7 @@ const GenePanelDetailPage: React.FC = () => {
                 <tr>
                   <th>Version</th>
                   <th># Genes</th>
-                  <th>Source release</th>
+                  <th>{isLocal ? 'Document version' : 'Source release'}</th>
                   <th>Created</th>
                   <th>By</th>
                 </tr>
@@ -552,8 +567,8 @@ const GenePanelDetailPage: React.FC = () => {
             Changes for version {nextVersion}
           </h3>
           <p className="section-copy">
-            Nothing is saved yet. Confirming saves version {nextVersion} with {nextGenes.length}{' '}
-            {nextGenes.length === 1 ? 'gene' : 'genes'}; version {currentVersion} stays in the version history.
+            Nothing is saved yet. Confirming saves version {nextVersion} with {nextGeneCount}{' '}
+            {nextGeneCount === 1 ? 'gene' : 'genes'}; version {currentVersion} stays in the version history.
           </p>
           {removals.length > 0 && (
             <div className="space-y-1">
@@ -581,7 +596,7 @@ const GenePanelDetailPage: React.FC = () => {
               <p className="panel-change-label">Add ({additions.length})</p>
               <ul className="panel-gene-chip-list" aria-label={`Genes to add in version ${nextVersion}`}>
                 {additions.map((gene) => {
-                  const notFound = missingAdditionKeys.has(geneKey(gene));
+                  const notFound = missingAdditionKeys.has(savedKey(gene));
                   const symbol = geneSymbols[gene];
                   const replaces =
                     symbol && foldedKeys.has(symbol.toUpperCase())
@@ -628,7 +643,7 @@ const GenePanelDetailPage: React.FC = () => {
                     onClick={() =>
                       setStaged((current) => ({
                         ...current,
-                        add: current.add.filter((gene) => !missingAdditionKeys.has(geneKey(gene))),
+                        add: current.add.filter((gene) => !missingAdditionKeys.has(savedKey(gene))),
                       }))
                     }
                   >
@@ -636,6 +651,23 @@ const GenePanelDetailPage: React.FC = () => {
                   </button>
                 </div>
               ) : null}
+              {toChoose.map(({ name, meaning, symbols }) => (
+                <div key={name} className="status-note status-note--warning" role="note" aria-label={`Genes named ${name}`}>
+                  <span>{meaning}. Choose the gene meant:</span>{' '}
+                  {symbols.map((symbol) => (
+                    <button
+                      key={symbol}
+                      type="button"
+                      className="button-link mr-2"
+                      onClick={() => chooseGene(name, symbol)}
+                      disabled={saving}
+                    >
+                      {symbol}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <GeneNameNotes notes={additionCheck?.name_notes} />
             </div>
           )}
           <div className="analysis-toolbar">
@@ -643,7 +675,7 @@ const GenePanelDetailPage: React.FC = () => {
               type="button"
               className="form-button"
               onClick={() => void confirmChanges()}
-              disabled={saving || checkingAdditions}
+              disabled={saving || checkingAdditions || toChoose.length > 0}
             >
               {saving ? 'Saving…' : `Confirm and save version ${nextVersion}`}
             </button>

@@ -55,7 +55,7 @@
 - **Mendelian error** — a child's genotype that cannot come from its parents' genotypes; many of them
   point to a sample swap or a wrong pedigree.
 - **Mendeliome** — CoGA's built-in panel of every gene that Monarch says causes a disease or is associated
-  with one; the default scope of the variant pages.
+  with one; the default scope of the variant pages when no gene panel was requested.
 - **MNV** — multi-nucleotide variant: neighbouring bases changed together.
 - **Monarch Initiative** — a knowledge graph that links genes, diseases and HPO phenotypes.
 - **Multiple pregnancy** — a pregnancy whose NIPT package lists two or more fetuses. Its NIPT results
@@ -65,7 +65,8 @@
   the *Needlr annotations* filters.
 - **P / LP / B / LB** — pathogenic, likely pathogenic, benign, likely benign.
 - **Paraphase** — a caller for genes in paralogous or duplicated regions.
-- **PGT** — preimplantation genetic testing: testing embryos before transfer.
+- **PGT** — preimplantation genetic testing: testing embryos before transfer. CoGA does it for a
+  monogenic disorder.
 - **Phenotype similarity** — a score for how well two sets of HPO terms match, weighting rare, specific
   terms more heavily.
 - **pLI / LOEUF** — gene constraint: how intolerant a gene is to loss of function (a high pLI or a low
@@ -95,5 +96,7 @@
 - **Trans / cis** — two variants on opposite homologs (trans) or on the same homolog (cis).
 - **TRGT** — tandem-repeat genotyping, used for repeat-expansion calls.
 - **VAF** — variant allele fraction: the share of reads that carry the alternate allele.
+- **Validated population** — the pregnancies a NIPT is validated for. The line on top of each NIPT says
+  whether its pregnancy is within it, outside it, or not known to be within it, as when a fact is not stated.
 - **VUS tier (hot to ice cold)** — a split of the VUS band by ACMG points, one tier per point: hot 5,
   warm 4, tepid 3, cool 2, cold 1, ice cold 0.

@@ -17,16 +17,17 @@ Every value is JSON as the record stores it: timestamps are ISO 8601 strings, a 
 number the writer froze (``Number``: an integer stays an integer through the round trip), and
 a section that could not be read is the fixed sentence frozen in its place
 (:class:`Unavailable`). No field has a default: a value the writer always writes is required. A
-section only one application's families hold (``carrier_couple``, ``pgt_analysis``, ``nipt``,
-``cnipt``, ``known_pathogenic``) is null in every other record. The carrier couple and the PGT
-section are the live page's own models (``schemas/couple_screen.py``, ``schemas/pgt.py``); the ACMG
-and CNV scorings and a ClinVar value are the review's own models, frozen as the review saved them.
+section only one application's families hold (``carrier_couple``, ``pregnancy``, ``pgt_analysis``,
+``nipt``, ``cnipt``, ``known_pathogenic``, ``requested_panels``) is null in every other record. The
+carrier couple, the pregnancy and the PGT section are the live pages' own models (``schemas/couple_screen.py``,
+``schemas/pregnancy.py``, ``schemas/pgt.py``); the ACMG and CNV scorings and a ClinVar value are the
+review's own models, frozen as the review saved them.
 
 The QC is in ``signed_record_qc``, the repeat and Paraphase sections in ``signed_record_findings``,
 the mitochondrial section in ``signed_record_mito``, the NIPT and conventional NIPT sections in
 ``signed_record_nipt``, the second hits in ``signed_record_second_hits``, the marked searches in
-``signed_record_searches``, the check for ClinVar pathogenic variants in
-``signed_record_known_pathogenic``; what all of them are built on in
+``signed_record_searches``, the requested panels in ``signed_record_requested_panels``, the check for
+ClinVar pathogenic variants in ``signed_record_known_pathogenic``; what all of them are built on in
 ``signed_record_base``.
 """
 
@@ -37,6 +38,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import JsonValue
 
 from ..services.sample_tissue import Tissue
+from .cnv_dosage import CnvDosageOut
 from .common import CopyChange
 from .couple_screen import CoupleScreenOut
 from .families import (
@@ -50,7 +52,9 @@ from .families import (
     MemberSex,
     PgtRole,
 )
+from .homozygosity import FamilyHomozygosityOut
 from .pgt import PgtAnalysisOut
+from .pregnancy import PregnancyOut
 from .reviews import AcmgClassificationPayload, ClassifiedFor, CnvAcmgClassificationPayload
 from .signed_record_base import Number, SnapshotClinicalCnvRelease, SnapshotGenePanel, SnapshotModel, Unavailable
 from .signed_record_findings import (
@@ -65,6 +69,7 @@ from .signed_record_known_pathogenic import SnapshotKnownPathogenic
 from .signed_record_mito import SnapshotMitochondrial
 from .signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .signed_record_qc import SnapshotSampleQc, SnapshotSequencingQc
+from .signed_record_requested_panels import SnapshotRequestedPanels
 from .signed_record_searches import SnapshotMarkedSearches
 from .signed_record_second_hits import SnapshotSecondHits
 from .sv_parents import SvParentOut
@@ -120,8 +125,9 @@ class SnapshotDrift(SnapshotModel):
 
 class SnapshotStructuralEvidence(SnapshotModel):
     """The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes
-    its annotation names, and how many protein-coding genes it hits an exon of by the assembly's
-    transcripts (null where they could not be read)."""
+    its annotation names, how many protein-coding genes it hits an exon of by the assembly's
+    transcripts with the row of section 3 that is (null where they could not be read), and what
+    ClinGen's dosage curation says of it (null for an SV that changes no copy)."""
 
     source: Optional[str]
     sv_type: str
@@ -133,7 +139,8 @@ class SnapshotStructuralEvidence(SnapshotModel):
     remote_start: Optional[int]
     gene_symbols: List[str]
     gene_count: Optional[int]
-    pli: Optional[Number]
+    gene_count_tier: Optional[Literal["3A", "3B", "3C"]]
+    dosage: Optional[CnvDosageOut]
     inheritance: Optional[str]
     parents: List[SvParentOut]
     annotation_hash: str
@@ -360,6 +367,8 @@ class SnapshotSvGeneOverlap(SnapshotModel):
     exons: List[int]
     introns: List[int]
     whole_transcript: bool
+    # How many ends of the SV lie inside the transcript, where they break it.
+    ends_inside: int
 
 
 class SnapshotSvGeneLocation(SnapshotModel):
@@ -687,6 +696,8 @@ class ReportSnapshotBody(SnapshotModel):
     second_hits: Union[Unavailable, SnapshotSecondHits]
     unreported_pathogenic: Union[Unavailable, SnapshotUnreportedPathogenic]
     marked_searches: Union[Unavailable, SnapshotMarkedSearches]
+    # A rare-disease analysis's and a carrier screen's; null in every other record.
+    requested_panels: Union[Unavailable, SnapshotRequestedPanels, None]
     # A rare-disease analysis's; null in every other record.
     known_pathogenic: Union[Unavailable, SnapshotKnownPathogenic, None]
     gene_panels: Union[Unavailable, SnapshotGenePanels]
@@ -694,11 +705,14 @@ class ReportSnapshotBody(SnapshotModel):
     repeat_expansions: Union[Unavailable, SnapshotRepeatExpansions]
     paraphase: Union[Unavailable, SnapshotParaphase]
     mitochondrial: Union[Unavailable, SnapshotMitochondrial]
+    # As the Sample QC page shows it: the same model.
+    homozygosity: Union[Unavailable, FamilyHomozygosityOut]
     coverage_tracks: Union[Unavailable, SnapshotCoverageTracks]
     gene_coverage: Union[Unavailable, SnapshotGeneCoverage]
     package_intake: Union[Unavailable, SnapshotPackageIntake]
     # One application's section each: null in every other family's record.
     carrier_couple: Union[Unavailable, CoupleScreenOut, None]
+    pregnancy: Union[Unavailable, PregnancyOut, None]
     pgt_analysis: Union[Unavailable, PgtAnalysisOut, None]
     nipt: Union[Unavailable, SnapshotNipt, None]
     cnipt: Union[Unavailable, SnapshotCnipt, None]

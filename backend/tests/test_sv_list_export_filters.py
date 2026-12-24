@@ -35,8 +35,9 @@ from backend.app.dependencies import create_access_token, get_current_user
 from backend.app.main import app
 from backend.app.middleware import request_logging
 from backend.app.routers import families_structural_variants as sv_router
-from backend.app.schemas import VariantPage
+from backend.app.schemas import GeneNameNoteOut, VariantPage
 from backend.app.services.access_control import CurrentUser
+from backend.app.services.clickhouse_family_panels import StructuralGeneFilter
 from backend.app.services.clickhouse_family_variants import VariantExport
 from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
 from backend.app.services.structural_variant_record_matching import (
@@ -352,7 +353,7 @@ def test_a_request_with_every_filter_hands_both_searches_the_same_filters(
 
     async def export_search(_session: Any, **kwargs: Any) -> VariantExport:
         seen["export"] = kwargs
-        return VariantExport(rows=[], truncated_reason=None, limit=50_000)
+        return VariantExport(rows=[], truncated_reason=None, limit=50_000, gene_name_notes=[])
 
     monkeypatch.setattr(sv_router, "get_family_structural_variants_clickhouse", list_search)
     monkeypatch.setattr(sv_router, "export_family_structural_variants", export_search)
@@ -607,8 +608,8 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
             has_notes=has_notes,
         )
 
-    async def gene_filter(_session: Any, *, gene_query: str, assembly_id: Any) -> PanelFilterConstraints:
-        return _GENES.get(gene_query, PanelFilterConstraints())
+    async def gene_filter(_session: Any, *, gene_query: str, assembly_id: Any) -> StructuralGeneFilter:
+        return StructuralGeneFilter(_GENES.get(gene_query, PanelFilterConstraints()), notes=[])
 
     async def panel(_session: Any, panel_id: str, *, assembly_id: Any = None) -> PanelFilterConstraints:
         return _PANELS.get(panel_id, PanelFilterConstraints())
@@ -640,7 +641,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     patch_family_variant_name(monkeypatch, "_execute_clickhouse", no_rows)
     patch_family_variant_name(monkeypatch, "_fetch_structural_variant_summary", summary)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", review_ids)
-    patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", gene_filter)
+    patch_family_variant_name(monkeypatch, "read_structural_gene_filter", gene_filter)
     patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", panel)
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
     patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", nothing)
@@ -730,6 +731,25 @@ def test_the_csv_says_what_the_parents_show_of_an_sv(search, routes: TestClient)
         ("mother", None, None),
         ("father", None, None),
     ]
+
+
+def test_the_list_and_its_csv_say_what_a_gene_name_was_read_as(
+    search, routes: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    note = GeneNameNoteOut(text="OLDA is a former name of GENEA: the search reads GENEA.", warning=False)
+
+    async def gene_filter(_session: Any, *, gene_query: str, assembly_id: Any) -> StructuralGeneFilter:
+        assert gene_query == "OLDA"
+        return StructuralGeneFilter(_GENES["GENEA"], notes=[note])
+
+    patch_family_variant_name(monkeypatch, "read_structural_gene_filter", gene_filter)
+    query = [("gene", "OLDA")]
+    listed = routes.get(_LIST, params=query).json()
+    rows = list(csv.DictReader(io.StringIO(routes.get(_EXPORT, params=query).text)))
+
+    assert listed["gene_name_notes"] == [note.model_dump()]
+    assert len(rows) == len(listed["variants"]) > 0
+    assert {row["Gene names read"] for row in rows} == {note.text}
 
 
 def test_the_ranked_list_and_its_ranked_csv_hold_the_same_svs_in_the_same_order(search) -> None:

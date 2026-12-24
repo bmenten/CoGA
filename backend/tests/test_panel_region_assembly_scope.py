@@ -28,10 +28,16 @@ from backend.app.services.panel_catalog import _PanelMember
 from backend.app.services.panel_gene_regions import _resolve_gene_regions, _resolved_gene_count
 from backend.app.services.panel_metadata_service import _replace_panel_members
 from backend.app.services.panelapp_service import PanelAppImportContent
+from backend.tests._gene_name_fakes import serve_gene_names
 
 GRCH38 = "11111111-1111-1111-1111-111111111111"
 T2T = "22222222-2222-2222-2222-222222222222"
 PANEL = "33333333-3333-3333-3333-333333333333"
+
+
+@pytest.fixture(autouse=True)
+def _no_gene_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_gene_names(monkeypatch)
 
 
 class _Result:
@@ -225,7 +231,7 @@ class _PanelConstraintSession:
         if "FROM gene_panel_regions" in sql:
             return _MappingResult([{"gene": "GENE1", "chr": "1", "start": 10, "end": 20}])
         if "FROM genes" in sql:
-            return _MappingResult([{"chr": "2", "start": 100, "end": 200}])
+            return _MappingResult([{"chr": "2", "start": 100, "end": 200, "hgnc_symbol": "GENE1", "gene_id": "ENST01", "ensembl_gene_id": None}])
         return _MappingResult([])
 
 
@@ -304,5 +310,5 @@ async def test_a_panel_of_symbols_alone_reads_no_ensembl_gene_id() -> None:
     await _fetch_gene_loci_for_terms(session, terms=["BRCA1", "TTN"], assembly_id=None)
 
     [(sql, params)] = session.lookups
-    assert "ensembl_gene_id" not in sql
+    assert "ensembl_gene_id" not in sql.split("WHERE")[1]
     assert set(params) == {"terms"}

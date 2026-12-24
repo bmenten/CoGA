@@ -321,6 +321,8 @@ async def _exercise(run: str) -> dict[str, Any]:
                 "tag_key": "report",
                 "version": "1",
                 "user_id": users["r"],
+                # A string its schema gives a format (schemas/pregnancy.py).
+                "gestational_age": "12+3",
             }
             swept: dict[tuple[str, str], dict[str, Any]] = {}
             for route in _routes(app.routes):

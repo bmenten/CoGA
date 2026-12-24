@@ -12,11 +12,13 @@ import {
   analysisQuery,
   analysisTypeOf,
   pregnancyAnalyses,
+  soleAnalysis,
   withAnalysisParam,
 } from '../../lib/familyAnalyses';
 import { memberLabel } from '../../lib/familyMembers';
 import { joinWithAnd } from '../../lib/format';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
+import { requestedPanelAnalyses } from '../../lib/requestedPanels';
 import { routePath } from '../../lib/routePath';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import AnalysisSignouts from './AnalysisSignouts';
@@ -34,15 +36,18 @@ import { LIVE_REPORT_SIGN_OFF_STATEMENT } from './liveReportSignedState';
 import LiveReportSignedVersion from './LiveReportSignedVersion';
 import { ReportedSmallVariants, ReportedStructuralVariants } from './LiveReportVariants';
 import { PipelineRunsPanels } from './PipelineSettingsPanel';
+import PregnancyLine from './PregnancyLine';
 import ReportedFindings from './ReportedFindings';
 import { reportedListNotice } from './reportedListCompleteness';
 import { useSignedVersionDownload } from './reportSignoutQueries';
 import { reportViewSearch } from './reportViews';
 import { ReportMarkedSearches } from './MarkedSearchPanels';
+import ReportRequestedPanels from './ReportRequestedPanels';
 import ReviewedVariantChanges from './ReviewedVariantChanges';
 import SignoutHandover from './SignoutHandover';
 import type { FamilyMember } from './smallVariantTypes';
 import UnansweredLoci from './UnansweredLoci';
+import { useAnalysisPregnancy } from './useAnalysisPregnancy';
 import { useClinicalAuditTrail } from './useClinicalAuditTrail';
 import { useLiveReportSignOut } from './useLiveReportSignOut';
 import { useReportEmbryoResults } from './useReportEmbryoResults';
@@ -99,10 +104,12 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
     signOutAnalysis,
     chooseAnalysis,
     contentAnalysis,
+    reportAnalysis,
     niptOnlyMultiAnalysis,
     cniptAnalysis,
     holdsEmbryoResults,
   } = useReportPageAnalysis(familyId, family?.metadata, location.search);
+  const pregnancy = useAnalysisPregnancy(familyId, reportAnalysis);
 
   const variantQueryReady = Boolean(family && (!family.projects?.length || projectId));
   const { small, structural } = useReportedVariants({
@@ -181,6 +188,7 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
   });
 
   const failedParts = [
+    ...failedPart('what is stated of the pregnancy', pregnancy),
     ...geneContext.failedParts,
     ...failedPart('the evidence-drift check', drift),
     ...failedPart('the audit trail', { isError: audit.failed, refetch: audit.query.refetch }),
@@ -343,6 +351,8 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
         }
       />
 
+      <PregnancyLine familyId={familyId} analysis={reportAnalysis} readOnly={readOnly} />
+
       {signOutError ? (
         <section className="surface-card report-signout-error no-print" role="alert">
           <p className="report-paragraph">
@@ -486,6 +496,10 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
       </ReportedFindings>
 
       <ReportMarkedSearches familyId={familyId} analysis={contentAnalysis} projectId={projectId} readOnly={readOnly} />
+
+      {family && requestedPanelAnalyses(family).includes(contentAnalysis ?? soleAnalysis(family.metadata)) ? (
+        <ReportRequestedPanels familyId={familyId} analysis={contentAnalysis} projectId={projectId} />
+      ) : null}
 
       <ReportAuditTrail readOnly={readOnly} {...audit} />
 

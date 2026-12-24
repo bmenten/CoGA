@@ -105,20 +105,45 @@ def test_deletion_of_the_whole_gene_holds_every_exon() -> None:
 
 
 @pytest.mark.parametrize(
-    ("start", "end", "within"),
+    ("start", "end", "ends", "side"),
     [
-        (1_020, 1_080, True),  # both ends in the first exon
-        (1_020, 4_050, True),  # from the first exon to the last
-        (1_000, 1_080, False),  # from the first base on
-        (900, 2_050, False),
-        (3_050, 4_100, False),  # to the last base
-        (900, 5_000, False),
+        (1_020, 1_080, 2, None),  # both ends in the first exon
+        (1_020, 4_050, 2, None),  # from the first exon to the last
+        (2_200, 2_800, 2, None),  # in an intron
+        (1_000, 1_080, 1, "left"),  # from the first base on
+        (900, 2_050, 1, "left"),
+        (900, 4_050, 1, "left"),  # over every exon, ending in the last
+        (900, 1_000, 1, "left"),  # the first base alone
+        (3_050, 4_100, 1, "right"),  # to the last base
+        (1_050, 5_000, 1, "right"),  # over every exon, starting in the first
+        (4_100, 5_000, 1, "right"),  # the last base alone
+        (900, 5_000, 0, "both"),
+        (1_000, 4_100, 0, "both"),  # exactly the transcript
     ],
 )
-def test_an_sv_is_within_a_transcript_that_holds_both_its_ends(start: int, end: int, within: bool) -> None:
-    [gene] = gene_location([Locus("1", start, end)], [PLUS]).genes
+def test_the_ends_of_an_sv_inside_a_transcript_are_counted_and_its_5_prime_end_told(
+    start: int, end: int, ends: int, side: str | None
+) -> None:
+    [plus] = gene_location([Locus("1", start, end)], [PLUS]).genes
+    [minus] = gene_location([Locus("1", start, end)], [MINUS]).genes
 
-    assert gene.within_transcript is within
+    assert (plus.ends_inside, minus.ends_inside) == (ends, ends)
+    assert plus.within_transcript is (ends == 2)
+    assert plus.whole_transcript is (ends == 0)
+    # The 5' end is the left one on the plus strand and the right one on the minus strand: over
+    # every exon, the side the gene is cut from is not in the exons it hits.
+    assert (plus.covers_five_prime_end, minus.covers_five_prime_end) == (
+        side in ("left", "both"),
+        side in ("right", "both"),
+    )
+
+
+def test_an_insertion_and_each_breakend_count_one_end() -> None:
+    [insertion] = gene_location([Locus("1", 2_050, 2_050)], [PLUS]).genes
+    [one] = gene_location(sv_loci(_record("BND", 2_500, 2_500, remote_chr="5", remote_start=9)), [PLUS]).genes
+    [both] = gene_location(sv_loci(_record("BND", 1_200, 1_200, remote_chr="1", remote_start=3_500)), [PLUS]).genes
+
+    assert (insertion.ends_inside, one.ends_inside, both.ends_inside) == (1, 1, 2)
 
 
 def test_sv_outside_every_gene_is_intergenic() -> None:
@@ -216,7 +241,8 @@ def _served(gene: str, transcript_id: str, mane_select: bool, exon_count: int, *
         mane_select=mane_select,
         exon_count=exon_count,
         whole_transcript=False,
-        within_transcript=False,
+        ends_inside=1,
+        covers_five_prime_end=True,
         dosage=None,
         ranked_dosage="haploinsufficiency",
         ranked_dosage_score=None,

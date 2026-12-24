@@ -138,6 +138,8 @@ def describe_panel(panel: Mapping[str, Any]) -> str:
     release = panel.get("external_version")
     if panel.get("source") == "panelapp":
         described += f" (PanelApp panel {panel.get('external_id')}, version {release or 'not stated'})"
+    elif panel.get("source") == "local" and panel.get("external_id"):
+        described += f" (document {panel['external_id']}{f', version {release}' if release else ''})"
     elif release:
         described += f" ({panel.get('source')} release {release})"
     return described

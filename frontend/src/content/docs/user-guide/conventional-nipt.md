@@ -25,6 +25,13 @@ pregnancy's package lists two or more fetuses, the page, the report and the sign
 **multiple-pregnancy note**: a fetal result may be present in one fetus or in more than one, and the
 analysis cannot tell which (not so for a monozygotic twin).
 
+One line on top of the page, the report and the signed version says whether the pregnancy lies within the
+validated population above, with every fact it is read from. A fact nobody stated reads **not stated**,
+and the pregnancy is then *not known to be within* the population; egg donation is not mentioned in it and
+reads the same way. The line is a warning unless the pregnancy is within the population, but it holds back
+no sign-out: read it before you sign. **Correct the facts** works as in the monogenic NIPT chapter (*The
+validated population*).
+
 ### The cNIPT page
 
 - **Result**, headed with the plasma's sample ID, lists chromosomes 21, 18 and 13, the sex chromosomes
@@ -42,7 +49,8 @@ analysis cannot tell which (not so for a monozygotic twin).
   made of an earlier result says so, and is asked for again.
 - **Maternal plasma** gives the fetal fraction the result uses (ccnv's effective one) and every other
   estimate, the fetal sex and the sex-chromosome call, the resolution (from which size segmental CNVs are
-  assessed at this fetal fraction), and ccnv's warnings.
+  assessed at this fetal fraction), and ccnv's warnings. *Read by ccnv as* says whether ccnv was run for a
+  singleton or a twin pregnancy; when the package lists another number of fetuses, a warning says so.
 - **Findings**, with their count, list every segment ccnv called and every segment in the grey zone,
   each with its size, log2 ratio, z-score, implied fetal fraction, origin and result. Click a region to open it in the
   chromosome view; under it stand its cytogenetic bands. A segmental CNV also shows how many

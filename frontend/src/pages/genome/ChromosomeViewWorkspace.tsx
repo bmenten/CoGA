@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { TrackFilters } from '../../lib/trackQuery';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import {
   apcadAxisMax,
@@ -11,7 +10,8 @@ import {
   orderCoverageSources,
 } from '../../lib/coverageSources';
 import type { ApiFamilyMember, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
-import type { GeneProfileOut, GeneSearchResultOut } from '../../lib/apiSchema.generated';
+import type { GeneNameNoteOut, GeneProfileOut } from '../../lib/apiSchema.generated';
+import { genesNamed, suggestedGeneLabel, useGeneSuggestions } from '../../lib/geneNames';
 import CoverageSegmentsChart from '../../components/visualizations/CoverageSegmentsChart';
 import ApcadChart from '../../components/visualizations/ApcadChart';
 import ParentalOriginChart from '../../components/visualizations/ParentalOriginChart';
@@ -31,6 +31,7 @@ import HaplotypeMarkerNote from '../../components/visualizations/HaplotypeMarker
 import { SALIENT_ONLY_HEAD_NOTE, shouldShowPhasedMarkers, smallVariantTrackScope } from '../../lib/trackSampling';
 import RepeatExpansionTrack from '../../components/visualizations/RepeatExpansionTrack';
 import VizLoadingOverlay from '../../components/visualizations/VizLoadingOverlay';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
 import type { CcnvTrackSummaryOut, FamilyPackageSourceChangeOut } from '../../lib/apiSchema.generated';
@@ -249,6 +250,8 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
   );
   const [jumpQuery, setJumpQuery] = useState('');
   const [jumpError, setJumpError] = useState<string | null>(null);
+  // What a former or other name was read as, by the gene the view jumped to.
+  const [jumpNameNote, setJumpNameNote] = useState<GeneNameNoteOut | null>(null);
   const [jumpLoading, setJumpLoading] = useState(false);
   // What a plain click-drag over the tracks does — the wheel is the page's, so this is
   // how a region is zoomed.
@@ -295,38 +298,16 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
     familyMembers.find((member) => (member.role || '').toLowerCase() === 'father')?.sample_id ?? null;
   const motherSampleId =
     familyMembers.find((member) => (member.role || '').toLowerCase() === 'mother')?.sample_id ?? null;
-  const { data: geneSuggestions = [] } = useQuery<GeneSearchResultOut[]>({
-    queryKey: ['chromosome-jump-suggestions', assemblyId, trimmedJumpQuery],
-    enabled: trimmedJumpQuery.length >= 2 && !isLocationJump,
-    queryFn: async ({ signal }) => {
-      const response = await api.get('/genes/search', {
-        params: { q: trimmedJumpQuery },
-        signal,
-      });
-      return response.data as GeneSearchResultOut[];
-    },
-    retry: false,
-  });
+  const geneSuggestions = useGeneSuggestions(jumpQuery, !isLocationJump);
 
-  const handleJumpSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!trimmedJumpQuery) return;
-
+  const jumpToGene = async (name: string) => {
     setJumpError(null);
-
-    if (parsedJumpRegion) {
-      onJumpToRegion(parsedJumpRegion.chrom, {
-        start: parsedJumpRegion.start,
-        end: parsedJumpRegion.end,
-      });
-      return;
-    }
-
+    setJumpNameNote(null);
     setJumpLoading(true);
     try {
       const response = await api.get('/genes/profile', {
         params: {
-          symbol: trimmedJumpQuery,
+          symbol: name,
           assembly_id: assemblyId || undefined,
           family_id: familyId,
           project_id: projectId || undefined,
@@ -335,6 +316,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
       const profile = response.data as GeneProfileOut;
       const nextRegion = buildGeneJumpRegion(profile);
       setJumpQuery(profile.symbol);
+      setJumpNameNote(profile.name_note);
       onJumpToRegion(nextRegion.chrom, {
         start: nextRegion.start,
         end: nextRegion.end,
@@ -344,6 +326,21 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
     } finally {
       setJumpLoading(false);
     }
+  };
+
+  const handleJumpSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!trimmedJumpQuery) return;
+    if (!parsedJumpRegion) {
+      void jumpToGene(trimmedJumpQuery);
+      return;
+    }
+    setJumpError(null);
+    setJumpNameNote(null);
+    onJumpToRegion(parsedJumpRegion.chrom, {
+      start: parsedJumpRegion.start,
+      end: parsedJumpRegion.end,
+    });
   };
 
   return (
@@ -416,7 +413,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
               <datalist id={suggestionListId}>
                 {geneSuggestions.map((suggestion) => (
                   <option key={`${suggestion.symbol}-${suggestion.gene_id}`} value={suggestion.symbol}>
-                    {`${formatChromosomeLabel(suggestion.chr)}:${suggestion.start.toLocaleString()}-${suggestion.end.toLocaleString()}`}
+                    {`${suggestedGeneLabel(suggestion)} · ${formatChromosomeLabel(suggestion.chr)}:${suggestion.start.toLocaleString()}-${suggestion.end.toLocaleString()}`}
                   </option>
                 ))}
               </datalist>
@@ -502,7 +499,17 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
             Drag to {interactionMode === 'pan' ? 'pan' : 'select region'}
           </span>
         </div>
-        {jumpError && <p className="status-note status-note--error mt-4">{jumpError}</p>}
+        {jumpError && (
+          <div className="status-note status-note--error mt-4">
+            {jumpError}{' '}
+            {genesNamed(jumpQuery, geneSuggestions).map(({ symbol }) => (
+              <button key={symbol} type="button" className="button-link mr-2" onClick={() => void jumpToGene(symbol)}>
+                {symbol}
+              </button>
+            ))}
+          </div>
+        )}
+        <GeneNameNotes notes={jumpNameNote ? [jumpNameNote] : undefined} />
       </section>
 
       <section ref={trackAreaRef} className="surface-card chromosome-visualization-panel space-y-6">

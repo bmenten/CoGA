@@ -15,7 +15,9 @@ from backend.app.schemas.signed_record import SnapshotGeneCoverage
 from backend.app.schemas.signed_record_base import SnapshotModel
 from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.schemas.signed_record_mito import SnapshotMitochondrial
+from backend.app.schemas.signed_record_requested_panels import SnapshotRequestedPanels
 from backend.app.services import signed_record_sections
+from backend.app.services.sample_integrity_qc import SampleIntegrityReport
 
 STATEMENT = (
     "This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the "
@@ -86,7 +88,37 @@ _STRUCTURAL_EVIDENCE = {
     "remote_start": None,
     "gene_symbols": ["CFTR"],
     "gene_count": 1,
-    "pli": 0.02,
+    "gene_count_tier": "3A",
+    "dosage": {
+        "change": "loss",
+        "regions": [
+            {
+                "label": "Synthetic region",
+                "chr": "7",
+                "start": 117400000,
+                "end": 117600000,
+                "score": 3,
+                "disputed": False,
+                "covered": 0.2,
+                "complete": False,
+            }
+        ],
+        "genes": [
+            {"gene": "CFTR", "established": ["loss"], "part": "five_prime", "exons": [1, 2], "exon_count": 27}
+        ],
+        "genes_not_read": 0,
+        "constrained_genes": [],
+        "benign": None,
+        "knowledgebase": {
+            "source": "clinical-cnv-kb",
+            "release": "v2.1",
+            "release_date": "2026-10-01",
+            "source_url": None,
+            "loaded_at": "2026-11-01T09:00:00+00:00",
+            "records": 512,
+        },
+        "dosage_releases": [{"release": "2026-11-01", "checksum": "c" * 64}],
+    },
     "inheritance": "maternal",
     "parents": [
         {
@@ -248,6 +280,17 @@ _NIPT_RECESSIVE_GENE = {
     "paternal_variant_id": "7-117559590-A-G",
     "maternal": [{"variant_id": "7-117530975-G-A", "inherited_probability": 0.5, "category": 3, "note": None}],
     "paternal": [{"variant_id": "7-117559590-A-G", "inherited_probability": 0.5, "category": 5, "note": None}],
+}
+
+PREGNANCY = {
+    "analysis": "monogenic_nipt:ZW1",
+    "fetuses": ["FETUS1"],
+    "facts": {"gestational_age": "13+2", "circumstances": ["vanishing_twin"]},
+    "population": "unknown",
+    "statement": (
+        "Not known to be within the validated population: 13 weeks + 2 days at sampling; 1 fetus; vanishing twin "
+        "(the validated population does not say whether it is included)."
+    ),
 }
 
 _NIPT = {
@@ -435,7 +478,7 @@ _CNIPT_SAMPLE = {
     },
     "fetal_sex": "male",
     "sca": {"call": "XY", "is_aneuploid": False, "confidence": 0.99},
-    "gestation": "12+3",
+    "gestation": "singleton",
     "limits_of_detection": {
         "lod_ff_35mb": 0.04,
         "lod_ff_3mb": 0.08,
@@ -542,6 +585,9 @@ _PGT = {
             "disease_haplotype_resolved": True,
             "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "recessive-paternal"}],
             "gated_members": [],
+            "unused_relatives": [
+                {"sample": "AUNT", "side": "maternal", "reason": "markers_off_block", "flank": "left", "markers": 40, "discordance": 0.45}
+            ],
             "phase_corrections": [],
             "embryos": [
                 {
@@ -733,6 +779,35 @@ _KNOWN_PATHOGENIC_VARIANT: dict[str, Any] = {
     "reviewed": False,
 }
 
+_HOMOZYGOSITY_LIMITS = {
+    "window": 100_000,
+    "min_length": 5_000_000,
+    "max_gap": 10_000_000,
+    "min_genotype_quality": 20,
+    "min_depth": 8,
+    "min_window_snvs": 10,
+    "min_homozygous_share": 0.88,
+    "min_one_parent_share": 0.9,
+    "min_one_parent_sites": 20,
+    "max_deletion_depth": 0.75,
+    "min_named_share": 0.015625,
+    "max_one_chromosome_share": 0.5,
+    "warning_share": 0.125,
+}
+
+# What a family the homozygosity reading does not cover holds.
+_HOMOZYGOSITY_NOT_ASSESSED = {
+    "status": "not_assessed",
+    "message": "Not assessed: only the small variants of a whole-genome analysis are read.",
+    "callset": None,
+    "members": [],
+    "trios": [],
+    "expected": "Expected share of the autosomes: 6.25% for a child of first cousins.",
+    "not_shown": "Not shown: mosaic uniparental disomy.",
+    "chromosome_lengths": {},
+    "limits": _HOMOZYGOSITY_LIMITS,
+}
+
 SNAPSHOT_BODY: dict[str, Any] = {
     "record_format": "coga-signed-record/1",
     "record_statement": STATEMENT,
@@ -791,7 +866,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "classified_by": "analyst",
                 "classified_at": "2026-11-20T11:00:00+00:00",
                 "status": "drifted",
-                "changed": ["genes"],
+                "changed": ["gene_symbols"],
                 "evidence_from": _STRUCTURAL_EVIDENCE,
                 "evidence_to": {**_STRUCTURAL_EVIDENCE, "gene_symbols": ["CFTR", "ASZ1"], "gene_count": 2},
             }
@@ -1129,6 +1204,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                             "exons": [3, 4, 5],
                             "introns": [],
                             "whole_transcript": False,
+                            "ends_inside": 2,
                         }
                     ],
                 },
@@ -1209,6 +1285,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "filters": [
                     {"name": "panel_id", "values": ["panel-1"]},
                     {"name": "review_tag", "values": ["to_check"]},
+                    {"name": "exclude_gene", "values": ["GENEOLD"]},
                     {"name": "prioritize", "values": ["true"]},
                 ],
                 "inputs": {
@@ -1225,6 +1302,14 @@ SNAPSHOT_BODY: dict[str, Any] = {
                         "confidence_levels": ["3"],
                         "source_updated_at": "2026-01-10T00:00:00+00:00",
                     },
+                    "gene_names": [
+                        {
+                            "filter": "exclude_gene",
+                            "name": "GENEOLD",
+                            "state": "read",
+                            "genes": [{"symbol": "GENENEW", "hgnc_id": "HGNC:1"}],
+                        }
+                    ],
                     "clinvar_release": "2026-11-01",
                     "clinical_cnvs": None,
                     "phenotype": {
@@ -1255,6 +1340,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "inputs": {
                     "assembly": "GRCh38",
                     "panel": None,
+                    "gene_names": [],
                     "clinvar_release": None,
                     "clinical_cnvs": {
                         "source": "clingen",
@@ -1276,6 +1362,31 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "known_cnvs_unavailable": False,
             },
         ]
+    },
+    "requested_panels": {
+        "panels": [
+            {
+                "panel_id": "panel-2",
+                "name": "Epilepsy",
+                "version": 3,
+                "source": "local",
+                "gene_count": 4,
+                "external_id": "P-12",
+                "external_version": "2",
+                "external_version_created": None,
+                "confidence_levels": None,
+                "source_updated_at": None,
+                "genes_digest": "k" * 64,
+                "set_by": "analyst",
+                "set_at": "2026-11-19T09:00:00+00:00",
+                "genes_without_coordinates": ["GENE4"],
+                "small_variants": {"searches": ["Epilepsy panel, ranked"], "genes_not_read": ["GENE3", "GENE4"]},
+                "structural_variants": {"searches": [], "genes_not_read": []},
+                "coverage": [{"sample": "PROBAND", "partly": ["GENE2"], "not_assessed": ["GENE4"]}],
+            }
+        ],
+        "searches_not_told": ["Earlier panel"],
+        "without_depth": ["FATHER1"],
     },
     "known_pathogenic": {
         "status": "checked",
@@ -1450,6 +1561,77 @@ SNAPSHOT_BODY: dict[str, Any] = {
             }
         ],
     },
+    "homozygosity": {
+        **_HOMOZYGOSITY_NOT_ASSESSED,
+        "status": "assessed",
+        "message": None,
+        "callset": "haplotypecaller",
+        "members": [
+            {
+                "sample_id": "PROBAND",
+                "message": "1 homozygous stretch of 5 Mb or more: 102.0 Mb, 3.5% of the 2,875.0 Mb read.",
+                "stretches": [
+                    {"chromosome": "15", "start": 1, "end": 101_991_189, "het_share": 0.004, "depth_ratio": 1.01}
+                ],
+                "total_length": 101_991_189,
+                "read_length": 2_875_000_000,
+                "share": 0.0355,
+                "not_read": [],
+                "relationships": [],
+                "relatedness": "No relationship of the parents is named, because half of the length or more lies on one chromosome.",
+                "warning": None,
+            },
+            {
+                "sample_id": "FATHER1",
+                "message": "Not read: the callset holds no call of this sample.",
+                "stretches": [],
+                "total_length": 0,
+                "read_length": 0,
+                "share": None,
+                "not_read": ["1", "2"],
+                "relationships": [],
+                "relatedness": None,
+                "warning": None,
+            },
+            {
+                "sample_id": "MOTHER",
+                "message": "4 homozygous stretches of 5 Mb or more: 400.0 Mb, 13.9% of the 2,875.0 Mb read.",
+                "stretches": [],
+                "total_length": 400_000_000,
+                "read_length": 2_875_000_000,
+                "share": 0.1391,
+                "not_read": [],
+                "relationships": ["first-degree relatives", "second-degree relatives"],
+                "relatedness": "This share fits a child whose parents are first-degree relatives, or second-degree relatives.",
+                "warning": "Sensitive finding: follow the laboratory's written policy before you discuss or report it.",
+            },
+        ],
+        "trios": [
+            {
+                "child": "PROBAND",
+                "father": "FATHER1",
+                "mother": "MOTHER",
+                "read": True,
+                "message": "Both parents' alleles are seen on the other 21 autosomes read.",
+                "regions": [
+                    {
+                        "chromosome": "15",
+                        "start": 1,
+                        "end": 101_991_189,
+                        "parent": "mother",
+                        "sites": 1200,
+                        "supporting": 1190,
+                        "depth_ratio": 1.01,
+                        "reading": "possible_upd",
+                        "deletions": ["DEL 15:22,000,000-29,000,000 (manta)"],
+                        "message": "Chromosome 15: PROBAND shows only MOTHER's allele.",
+                    }
+                ],
+                "not_read": [],
+            }
+        ],
+        "chromosome_lengths": {"15": 101_991_189},
+    },
     "coverage_tracks": {
         "tracks": [
             {
@@ -1514,6 +1696,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
         ]
     },
     "carrier_couple": _COUPLE,
+    "pregnancy": PREGNANCY,
     "pgt_analysis": _PGT,
     "nipt": _NIPT,
     "cnipt": {
@@ -1777,6 +1960,7 @@ def record_sections() -> dict[str, Any]:
         "second_hits": {"cut_offs": None, "pairs": []},
         "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
         "marked_searches": {"searches": []},
+        "requested_panels": None,
         "known_pathogenic": None,
         "gene_panels": {"applied": []},
         "reference_data": {
@@ -1800,6 +1984,7 @@ def record_sections() -> dict[str, Any]:
             "reported_variants": [],
             "structural_variants": [],
         },
+        "homozygosity": copy.deepcopy(_HOMOZYGOSITY_NOT_ASSESSED),
         "coverage_tracks": {"tracks": []},
         "gene_coverage": {
             "limits": {
@@ -1815,6 +2000,7 @@ def record_sections() -> dict[str, Any]:
         },
         "package_intake": {"deliveries": []},
         "carrier_couple": None,
+        "pregnancy": None,
         "pgt_analysis": None,
         "nipt": None,
         "cnipt": None,
@@ -1951,8 +2137,10 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "second_hits": {"cut_offs": None, "pairs": []},
             "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
             "marked_searches": {"searches": []},
+            "requested_panels": None,
             "carrier_couple": None,
             "known_pathogenic": None,
+            "pregnancy": None,
             "pgt_analysis": None,
             "nipt": None,
             "cnipt": None,
@@ -2073,8 +2261,9 @@ def sample_qc(**overrides: Any) -> dict[str, Any]:
 
 
 # What ``build_record_sections`` is given for an analysis that reports nothing and classified
-# nothing as class 4 or 5.
+# nothing as class 4 or 5, of a family whose Sample QC read no genotypes.
 NOTHING_REPORTED: dict[str, Any] = {
+    "qc_report": SampleIntegrityReport(overall_status="skip"),
     "reported_ids": [],
     "structural_ids": [],
     "pathogenic_small": {},
@@ -2099,13 +2288,23 @@ NO_SMALL_VARIANTS_TO_CHECK: dict[str, Any] = {
 }
 
 
+# The section of an analysis no gene panel was requested for.
+NO_REQUESTED_PANELS: dict[str, Any] = {"panels": [], "searches_not_told": [], "without_depth": []}
+
+
 def freeze_sections_read_elsewhere(monkeypatch: Any) -> None:
-    """The record's gene coverage, mitochondrial section and check for ClinVar pathogenic variants as
-    a family without a per-gene depth, mtDNA data or small variants has them, for the tests of the
-    other sections, whose sessions answer none of their queries."""
+    """The record's gene coverage, mitochondrial section, requested panels and check for ClinVar
+    pathogenic variants as a family without a per-gene depth, mtDNA data, requested panels or small
+    variants has them, for the tests of the other sections, whose sessions answer none of their
+    queries."""
+    empty_sections = {
+        **record_sections(),
+        "known_pathogenic": NO_SMALL_VARIANTS_TO_CHECK,
+        "requested_panels": NO_REQUESTED_PANELS,
+    }
 
     def holds_nothing(section: str, model: type[SnapshotModel]) -> Any:
-        empty = built(model, {**record_sections(), "known_pathogenic": NO_SMALL_VARIANTS_TO_CHECK}[section])
+        empty = built(model, empty_sections[section])
 
         async def nothing_delivered(*_args: Any, **_kwargs: Any) -> SnapshotModel:
             return empty
@@ -2120,6 +2319,9 @@ def freeze_sections_read_elsewhere(monkeypatch: Any) -> None:
     )
     monkeypatch.setattr(
         signed_record_sections, "known_pathogenic_variants", holds_nothing("known_pathogenic", SnapshotKnownPathogenic)
+    )
+    monkeypatch.setattr(
+        signed_record_sections, "requested_panels_read", holds_nothing("requested_panels", SnapshotRequestedPanels)
     )
 
 

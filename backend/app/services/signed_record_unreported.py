@@ -24,7 +24,7 @@ from .clickhouse_family_small_reads import _fetch_small_variant_rows
 from .clickhouse_family_sv_search import _fetch_structural_variant_rows
 from .clickhouse_variant_records import SmallVariantRecord, StructuralVariantRecord
 from .data_scope import is_mitochondrial_chromosome
-from .family_analysis_types import analysis_type_of
+from .family_analysis_types import CARRIER_SCREENING_ANALYSIS_TYPE, analysis_type_of
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
 from .signed_record_variants import small_record_name, structural_variant_name
@@ -38,7 +38,7 @@ _Variant = tuple[_Kind, str]
 def is_carrier_screen(analysis: str | None, application: str) -> bool:
     """Whether a sign-out of ``analysis`` closes a couple's carrier screen; for a family that holds
     no analysis, whether its Sample QC read a couple (``sample_integrity_qc.resolve_application``)."""
-    return analysis_type_of(analysis) == "expanded_carrier_screening" if analysis else application == "couple"
+    return analysis_type_of(analysis) == CARRIER_SCREENING_ANALYSIS_TYPE if analysis else application == "couple"
 
 
 def _structural_name(record: StructuralVariantRecord) -> str:

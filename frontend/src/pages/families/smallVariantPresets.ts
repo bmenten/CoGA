@@ -26,8 +26,8 @@ import type {
   SmallVariantSampleFilter,
 } from './smallVariantTypes';
 
-// The gene panel the Expanded carrier screening preset scopes its screen to, by its name in
-// CoGA (panel names are unique): the panel's current version is applied.
+// The panel of a carrier screen none was requested for (backend `requested_panels.CARRIER_PANEL`), by
+// its name in CoGA (panel names are unique), and the panel of the monogenic NIPT's Recessive view.
 export const CARRIER_SCREENING_PANEL_NAME = 'BeGECS v3';
 // What the presets add to their own cut-offs (`leaveOutCallsetRecurrent`).
 const CALLSET_RECURRENCE_NOTE =
@@ -61,7 +61,7 @@ export const BUILT_IN_SMALL_PRESETS: Array<{
     value: 'expanded_carrier_screening',
     label: 'Expanded carrier screening',
     description:
-      `Couple-only screen on the ${CARRIER_SCREENING_PANEL_NAME} gene panel for genes where both partners carry a high- or moderate-impact variant below 5% in gnomAD, and for X-linked variants either partner carries (ClinVar benign is left out). ${CALLSET_RECURRENCE_NOTE}`,
+      `Couple-only screen on the gene panel requested for the carrier screen, or on ${CARRIER_SCREENING_PANEL_NAME} when none was, for genes where both partners carry a high- or moderate-impact variant below 5% in gnomAD, and for X-linked variants either partner carries (ClinVar benign is left out). ${CALLSET_RECURRENCE_NOTE}`,
   },
   {
     value: 'compound_het',
@@ -267,13 +267,13 @@ export const buildPresetState = (
     filters.max_gnomad_popmax_af = value;
   };
 
-  // The carrier screen's variants, of a couple or of a pregnancy's parents: those of the BeGECS
+  // The carrier screen's variants, of a couple or of a pregnancy's parents: those of the screen's
   // panel with a high or moderate impact below 5% (which keeps the carrier frequencies of the
   // common recessive disorders). A ClinVar pathogenic or likely pathogenic call overrides the
   // impact and frequency cut-offs, so a founder allele above 5% in some population stays in,
   // and so does a pathogenic synonymous or splice-region variant. A ClinVar benign or likely
   // benign variant is no finding: it is left out, and cannot make a gene one both carry a
-  // variant in. Without a panel of that name the screen reads every gene.
+  // variant in. Without a panel the screen reads every gene.
   const setCarrierScreenVariants = () => {
     filters.panel_id = carrierScreeningPanelId;
     filters.impact = 'HIGH, MODERATE';

@@ -28,7 +28,8 @@ from .panel_catalog import (
     _PanelMember,
     get_panel_or_404,
 )
-from .panel_gene_regions import _resolve_gene_regions, _resolved_gene_count
+from .gene_names import refused_name
+from .panel_gene_regions import _GeneResolution, _resolve_gene_regions, _resolved_gene_count
 
 
 def _ensure_admin(user: CurrentUser) -> None:
@@ -71,6 +72,31 @@ async def _ensure_panel_name_available(
     )
     if result.scalar_one_or_none() is not None:
         raise HTTPException(status_code=409, detail="Panel already exists")
+
+
+async def _ensure_panel_document(
+    session: AsyncSession, *, number: str | None, version: str | None, existing_panel_id: str = ""
+) -> None:
+    """Refuse a document version without a document number (422), and the document of another of CoGA's
+    own panels (409): one document lays down one panel."""
+    if number is None:
+        if version is not None:
+            raise HTTPException(status_code=422, detail="Give the document number the version is of.")
+        return
+    other = (
+        await session.execute(
+            text(
+                """
+                SELECT name
+                FROM gene_panels
+                WHERE source = 'local' AND external_id = :number AND id::text <> :existing_panel_id
+                """
+            ),
+            {"number": number, "existing_panel_id": existing_panel_id},
+        )
+    ).scalar_one_or_none()
+    if other is not None:
+        raise HTTPException(status_code=409, detail=f"The panel {other} already has document number {number}.")
 
 
 async def _replace_panel_members(
@@ -218,6 +244,15 @@ async def _snapshot_panel_version(
     )
 
 
+async def _resolve_edited_genes(session: AsyncSession, genes: Sequence[str]) -> _GeneResolution:
+    """The genes a superuser saves in a panel. A name several genes have is refused (400) with those
+    genes: the panel is frozen in signed records, so a person picks the gene."""
+    resolution = (await _resolve_gene_regions(session, genes)).folded()
+    if resolution.shared:
+        raise HTTPException(status_code=400, detail=" ".join(filter(None, map(refused_name, resolution.shared))))
+    return resolution
+
+
 async def create_panel_data(
     session: AsyncSession,
     panel: GenePanelCreate,
@@ -225,8 +260,9 @@ async def create_panel_data(
 ) -> GenePanelCreateResponse:
     _ensure_admin(user)
     await _ensure_panel_name_available(session, panel.name)
+    await _ensure_panel_document(session, number=panel.external_id, version=panel.external_version)
 
-    resolution = (await _resolve_gene_regions(session, panel.genes)).folded()
+    resolution = await _resolve_edited_genes(session, panel.genes)
     members = resolution.members()
     regions = resolution.regions
     missing_genes = resolution.missing
@@ -236,19 +272,23 @@ async def create_panel_data(
     created = await session.execute(
         text(
             """
-            INSERT INTO gene_panels (name, description, created_by, created_at)
-            VALUES (:name, :description, CAST(:created_by AS uuid), :created_at)
+            INSERT INTO gene_panels (name, description, external_id, external_version, created_by, created_at)
+            VALUES (:name, :description, :external_id, :external_version, CAST(:created_by AS uuid), :created_at)
             RETURNING
                 id::text AS id,
                 name,
                 created_by::text AS created_by,
                 created_at,
-                description
+                description,
+                external_id,
+                external_version
             """
         ),
         {
             "name": panel.name,
             "description": description,
+            "external_id": panel.external_id,
+            "external_version": panel.external_version,
             "created_by": user.id,
             "created_at": datetime.now(timezone.utc),
         },
@@ -256,8 +296,6 @@ async def create_panel_data(
     panel_row = dict(created.mappings().one())
     panel_row["created_by_email"] = user.email
     panel_row["source"] = "local"
-    panel_row["external_id"] = None
-    panel_row["external_version"] = None
     panel_row["external_url"] = None
     panel_row["source_updated_at"] = None
     panel_row["source_metadata"] = {}
@@ -271,10 +309,10 @@ async def create_panel_data(
         name=panel.name,
         description=description,
         source="local",
-        external_version=None,
+        external_version=panel.external_version,
         members=members,
         regions=regions,
-        source_metadata={},
+        source_metadata=resolution.name_metadata(),
         user=user,
     )
 
@@ -287,6 +325,7 @@ async def create_panel_data(
     message = f"Panel created with {_resolved_gene_count(regions)} of {len(members)} genes"
     if missing_genes:
         message += f"; missing genes: {', '.join(missing_genes)}"
+    message += resolution.said_of_names()
     return GenePanelCreateResponse(
         panel=panel_out,
         message=message,
@@ -300,7 +339,7 @@ async def update_panel_data(
     payload: GenePanelUpdate,
     user: CurrentUser,
 ) -> GenePanelCreateResponse:
-    """Edit a manually-curated panel's gene set (add/remove) as a new version.
+    """Edit a manually-curated panel's gene set (add/remove) or its document as a new version.
 
     The full desired gene list is supplied; the prior version stays archived. Only
     locally-curated panels are editable this way — generated/imported panels
@@ -313,7 +352,7 @@ async def update_panel_data(
             text(
                 """
                 SELECT id::text AS id, name, version,
-                       source, description
+                       source, description, external_id, external_version
                 FROM gene_panels WHERE id = CAST(:panel_id AS uuid)
                 FOR UPDATE
                 """
@@ -341,8 +380,13 @@ async def update_panel_data(
                 f"{int(existing['version'])}, not {payload.expected_version}."
             ),
         )
+    held = {"external_id": existing["external_id"], "external_version": existing["external_version"]}
+    document = {**held, **payload.model_dump(include={*held}, exclude_unset=True)}
+    await _ensure_panel_document(
+        session, number=document["external_id"], version=document["external_version"], existing_panel_id=panel_id
+    )
 
-    resolution = (await _resolve_gene_regions(session, payload.genes)).folded()
+    resolution = await _resolve_edited_genes(session, payload.genes)
     members = resolution.members()
     regions = resolution.regions
     missing_genes = resolution.missing
@@ -355,7 +399,7 @@ async def update_panel_data(
     # The same genes with the same symbols: an Ensembl gene ID whose symbol the gene reference
     # now gives otherwise is another version, as the panel's filter reads the symbol too.
     current_members = set((await _fetch_panel_members(session, [panel_id])).get(panel_id, []))
-    if current_members == set(members) and description == existing["description"]:
+    if current_members == set(members) and description == existing["description"] and document == held:
         panel_out = await get_panel_or_404(session, panel_id)
         return GenePanelCreateResponse(
             panel=panel_out,
@@ -368,11 +412,12 @@ async def update_panel_data(
         text(
             """
             UPDATE gene_panels
-            SET version = :version, description = :description
+            SET version = :version, description = :description,
+                external_id = :external_id, external_version = :external_version
             WHERE id = CAST(:panel_id AS uuid)
             """
         ),
-        {"version": version, "description": description, "panel_id": panel_id},
+        {"version": version, "description": description, "panel_id": panel_id, **document},
     )
     await _replace_panel_members(session, panel_id=panel_id, members=members, regions=regions)
     await _snapshot_panel_version(
@@ -382,10 +427,10 @@ async def update_panel_data(
         name=existing["name"],
         description=description,
         source="local",
-        external_version=None,
+        external_version=document["external_version"],
         members=members,
         regions=regions,
-        source_metadata={},
+        source_metadata=resolution.name_metadata(),
         user=user,
     )
     await session.commit()
@@ -396,6 +441,7 @@ async def update_panel_data(
     )
     if missing_genes:
         message += f"; unresolved: {', '.join(missing_genes)}"
+    message += resolution.said_of_names()
     return GenePanelCreateResponse(panel=panel_out, message=message, missing_genes=missing_genes)
 
 
@@ -406,16 +452,15 @@ async def delete_panel_data(
 ) -> None:
     _ensure_admin(user)
     panel_id = require_uuid(panel_id, "Invalid panel id")
-    # A panel an analysis is read within (its diagnostic panel, analysis_gene_panel) stays: the
-    # analysis must first be given another one, on its clinical audit trail.
+    # A panel an analysis is asked to be read on (analysis_gene_panel: requested for it, or its
+    # diagnostic panel) stays: the analysis must first lose it, on its clinical audit trail.
     in_use = (await session.execute(PANEL_IN_USE_SQL, {"panel_id": panel_id})).scalar() or 0
     if in_use:
         raise HTTPException(
             status_code=409,
             detail=(
-                f"The panel is the diagnostic panel of {in_use} "
-                f"{'analysis' if in_use == 1 else 'analyses'}: give "
-                f"{'it' if in_use == 1 else 'them'} another panel first."
+                f"The panel is requested for, or the diagnostic panel of, {in_use} "
+                f"{'analysis' if in_use == 1 else 'analyses'}: remove it there first."
             ),
         )
     result = await session.execute(

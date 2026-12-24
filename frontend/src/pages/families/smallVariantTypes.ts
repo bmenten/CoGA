@@ -109,7 +109,7 @@ export type RankedBy = VariantPage['ranked_by'];
 // review-tag filter selects that the analysis does not classify, so that no list shows them,
 // with why, and `trio`, the samples the analysis read as the plasma and the father, and the
 // fetus's placeholder, by which the genotypes show each sample's reads (niptGenotypes.ts).
-export type SmallVariantPage = Pick<VariantPage, 'total' | 'total_is_estimated' | 'count_limit'> &
+export type SmallVariantPage = Pick<VariantPage, 'total' | 'total_is_estimated' | 'count_limit' | 'gene_name_notes'> &
   Partial<
     Pick<
       VariantPage,

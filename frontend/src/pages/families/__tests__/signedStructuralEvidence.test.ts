@@ -17,11 +17,11 @@ describe('a CNV classification\u2019s frozen evidence, in the signed view', () =
   it('says how many protein-coding genes the SV hit an exon of, beside the genes its caller named', () => {
     expect(
       describeStructuralFrozenEvidence(
-        snapshot({ ...EVENT, source: 'needlr', gene_count: 12, gene_symbols: ['TCF4', 'TXNL1'], pli: 0.99, inheritance: 'de_novo' }),
+        snapshot({ ...EVENT, source: 'needlr', gene_count: 12, gene_symbols: ['TCF4', 'TXNL1'], inheritance: 'de_novo' }),
       ),
     ).toBe(
-      'DEL 18:100-400; 300 bp; caller needlr; 12 protein-coding genes with an exon hit; ' +
-        'caller\u2019s genes TCF4, TXNL1; pLI 0.99; inheritance de_novo',
+      'DEL 18:100-400; 300 bp; caller needlr; 12 protein-coding genes with an exon hit (3A); ' +
+        'caller\u2019s genes TCF4, TXNL1; inheritance de_novo',
     );
     // One gene reads as one, and an SV over no exon says so: a count, not an absence.
     expect(describeStructuralFrozenEvidence(snapshot({ ...EVENT, gene_count: 1 }))).toContain(
@@ -35,7 +35,7 @@ describe('a CNV classification\u2019s frozen evidence, in the signed view', () =
   it('says the number of genes is not known where they could not be read', () => {
     // Not "0 genes": nothing was read, so the classification was made without a gene count.
     expect(
-      describeStructuralFrozenEvidence(snapshot({ ...EVENT, gene_count: null, gene_symbols: ['TCF4'] })),
+      describeStructuralFrozenEvidence(snapshot({ ...EVENT, gene_count: null, gene_count_tier: null, gene_symbols: ['TCF4'] })),
     ).toBe('DEL 18:100-400; 300 bp; protein-coding genes with an exon hit not known; caller\u2019s genes TCF4');
   });
 

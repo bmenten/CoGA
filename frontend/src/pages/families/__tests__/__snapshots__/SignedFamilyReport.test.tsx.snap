@@ -73,6 +73,19 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         </div>
       </div>
     </section>
+    <p
+      class="status-note status-note--warning"
+      data-testid="pregnancy-statement"
+      role="note"
+    >
+      <strong>
+        Pregnancy 
+        ZW1
+        .
+      </strong>
+       
+      Not known to be within the validated population: gestational age at sampling not stated; 1 fetus; special circumstances not stated.
+    </p>
     <section
       aria-label="Signed version 2"
       class="surface-card report-signout report-signed-record"
@@ -1119,7 +1132,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           <p
             class="report-variant-locus"
           >
-            Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE
+            Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, both ends inside the gene, transcript ENST_DEL (MANE Select); GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE
           </p>
           <p
             class="report-variant-locus"
@@ -1464,6 +1477,115 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <h2
         class="report-audit-heading"
       >
+        Requested gene panels
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        A gene that was searched was read with the filters of that search: this does not say that it holds no pathogenic variant.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            Epilepsy, version 3, 4 genes; document P-12, version 2
+          </strong>
+           
+          <span
+            class="report-drift-meta"
+          >
+            Requested by 
+            analyst
+            , 
+            2026-12-23 09:00 UTC
+          </span>
+          <p>
+            Small
+             variants: searched by 
+            Rare, high impact
+            .
+          </p>
+          <details
+            open=""
+          >
+            <summary>
+              Genes no marked small-variant search reads
+               (
+              2
+              )
+            </summary>
+            <p>
+              SYNG3, SYNG4
+            </p>
+          </details>
+          <p>
+            No marked 
+            structural
+            -variant search covers this panel.
+          </p>
+          <details
+            open=""
+          >
+            <summary>
+              Partly assessed in PROBAND
+               (
+              1
+              )
+            </summary>
+            <p>
+              SYNG2
+            </p>
+          </details>
+          <details
+            open=""
+          >
+            <summary>
+              Not assessed in PROBAND
+               (
+              1
+              )
+            </summary>
+            <p>
+              SYNG4
+            </p>
+          </details>
+          <details
+            open=""
+          >
+            <summary>
+              Without coordinates in this assembly, so a panel search can miss their variants
+               (
+              1
+              )
+            </summary>
+            <p>
+              SYNG4
+            </p>
+          </details>
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        What 
+        Earlier panel
+         read is not known: CoGA no longer holds the genes of the panel version searched.
+      </p>
+      <p
+        class="report-paragraph"
+      >
+        No depth per gene was delivered for 
+        FATHER
+        .
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
         ClinVar pathogenic variants
       </h2>
       <p
@@ -1739,7 +1861,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
          
         at least 50 informative sites, a Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each parental side the call reads
         . A call that did not meet them carries a warning and stands as called. 
-        An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI. Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. The members the calls rested on were held to the same, on each side they were read on for them (under a dominant model, each side where they had a haplotype): where one failed, no disease haplotype was resolved and no embryo was called.
+        An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show. Nor was one whose markers within 250 kb of the ROI, on such a side, were more than 10% off its haplotype block there, over at least 20 of them: its block may name the wrong homolog at the ROI. Nor was one without a single marker at the ROI or its flanks on such a side (for a father's one X, which no marker can show, without a single informative site): nothing there bore out its haplotype block. The couple's children the calls rested on were held to the same, on each side they were read on for them (under a dominant model, each side where they had a haplotype): where one failed, no disease haplotype was resolved and no embryo was called. A child or another relative the calls would rest on was not used where its block changed or was grey in the ROI or within 250 kb of it, where a flank of the ROI had fewer than 6 markers, or where more than 10% of a flank's (those within 250 kb of the ROI, or the nearest 20) were off its block: the calls then rested on what the other members told. A child was read by its own markers, another relative against the embryos' parent on its side.
       </p>
       <h4
         class="report-subheading"
@@ -2311,6 +2433,203 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           4,978 bp; MT-ATP8, MT-ATP6; PROBAND 31.0% (372 reads); called by mito_sv; PASS
         </li>
       </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Homozygous stretches and parental origin
+      </h2>
+      <h3
+        class="font-semibold"
+      >
+        Homozygous stretches
+      </h3>
+      <ul
+        class="homozygosity-members"
+      >
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+          : 
+          1 homozygous stretch of 5 Mb or more: 102.0 Mb, 3.5% of the 2,875.0 Mb read.
+          <div
+            aria-label="Homozygous stretches of PROBAND along the autosomes: 1 homozygous stretch of 5 Mb or more: 102.0 Mb, 3.5% of the 2,875.0 Mb read."
+            class="homozygosity-strip"
+            role="img"
+          >
+            <div
+              class="homozygosity-strip-chromosome"
+              style="flex-grow: 101991000;"
+            >
+              <div
+                class="homozygosity-strip-bar"
+              >
+                <span
+                  style="left: 0%; width: 100%;"
+                />
+              </div>
+              <span
+                class="homozygosity-strip-name"
+              >
+                15
+              </span>
+            </div>
+          </div>
+          <p
+            class="table-subtle"
+          >
+            No relationship of the parents is named, because half of the length or more lies on one chromosome: related parents usually leave stretches on several, uniparental disomy on one.
+          </p>
+          <details>
+            <summary
+              data-audit-label="Homozygous stretches of a member"
+            >
+              PROBAND
+              : 
+              1
+               stretch
+            </summary>
+            <div
+              class="data-table-shell overflow-x-auto"
+            >
+              <table
+                aria-label="Homozygous stretches of PROBAND"
+                class="depth-table"
+              >
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                    >
+                      Region
+                    </th>
+                    <th
+                      scope="col"
+                    >
+                      Size
+                    </th>
+                    <th
+                      scope="col"
+                    >
+                      Heterozygous SNVs
+                    </th>
+                    <th
+                      scope="col"
+                    >
+                      Depth, genome = 1
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th
+                      scope="row"
+                    >
+                      15:1-101,991,189
+                    </th>
+                    <td>
+                      101.99 Mb
+                    </td>
+                    <td>
+                      0.4%
+                    </td>
+                    <td>
+                      1.01
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </li>
+        <li>
+          <strong>
+            FATHER1
+          </strong>
+          : 
+          No homozygous stretch of 5 Mb or more.
+          <div
+            aria-label="Homozygous stretches of FATHER1 along the autosomes: No homozygous stretch of 5 Mb or more."
+            class="homozygosity-strip"
+            role="img"
+          >
+            <div
+              class="homozygosity-strip-chromosome"
+              style="flex-grow: 101991000;"
+            >
+              <div
+                class="homozygosity-strip-bar"
+              />
+              <span
+                class="homozygosity-strip-name"
+              >
+                15
+              </span>
+            </div>
+          </div>
+          <p
+            class="table-subtle"
+          >
+            Too little to name a relationship of the parents, which does not show that they are unrelated.
+          </p>
+        </li>
+        <li>
+          <strong>
+            MOTHER
+          </strong>
+          : 
+          Not read: the callset holds no call of this sample.
+        </li>
+      </ul>
+      <p
+        class="table-subtle"
+      >
+        Expected share of the autosomes: 6.25% for a child of first cousins.
+      </p>
+      <h3
+        class="font-semibold"
+      >
+        Parental origin
+      </h3>
+      <ul
+        class="homozygosity-members"
+      >
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+          , child of 
+          FATHER1
+           and 
+          MOTHER
+          : 
+          Both parents' alleles are seen on the other 21 autosomes read.
+          <p
+            class="status-note status-note--warning"
+            role="note"
+          >
+            <strong>
+              Possible uniparental disomy.
+            </strong>
+             
+            Chromosome 15, 0.0 to 102.0 Mb: at 1,190 of the 1,200 sites that can tell, PROBAND shows only MOTHER’s allele. Confirm it by another method.
+          </p>
+        </li>
+      </ul>
+      <p
+        class="status-note"
+      >
+        Not shown: mosaic uniparental disomy, stretches and regions shorter than 5 Mb, chromosome X.
+      </p>
+      <p
+        class="table-subtle"
+      >
+        Provisional limits: SNVs that passed the caller’s filter, with genotype quality 20 and 8 reads or more; a stretch where at least 5.00 Mb was read and 88.0% of the SNVs are homozygous; one parent’s alleles alone at 90.0% of at least 20 sites over the same length; a deletion below 0.75 of the genome’s depth.
+      </p>
     </section>
     <section
       class="surface-card report-signed-checks"

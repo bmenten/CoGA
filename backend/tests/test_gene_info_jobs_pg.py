@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -447,6 +448,8 @@ WORKER = "gene-worker-1"
 _HEARTBEAT = "UPDATE gene_info_refresh_jobs SET heartbeat_at"
 REQUESTER_ID = "00000000-0000-0000-0000-0000000000e1"
 REQUESTER_EMAIL = "gene.admin@example.org"
+# HGNC's file as the bulk sources hand it to the names' writer.
+HGNC = object()
 
 
 def _account(*, is_active: bool = True, role: str = "admin") -> CurrentUser:
@@ -471,7 +474,7 @@ class _UpdateResult(SingleRow):
 
 
 class _RefreshJob:
-    """A refresh job this worker has taken up (``running``), requested by ``requested_by`` and
+    """A refresh job of every gene this worker has taken up (``running``), requested by ``requested_by`` and
     ``requested_by_id``, whose account the lookup finds as ``accounts`` holds it. Loading the
     sources, choosing the genes and writing their records are stand-ins that say they ran; the
     job's updates are recorded as the runner gives them, and one guarded by a worker matches the
@@ -528,7 +531,11 @@ class _RefreshJob:
             await asyncio.sleep(load_seconds)
             self.beats_while_loading = len(self.heartbeats())
             self.ran.append("sources loaded")
-            return None
+            return SimpleNamespace(datasets={"hgnc_complete_set": HGNC})
+
+        async def write_names(_session, hgnc) -> None:
+            assert hgnc is HGNC
+            self.ran.append("names written")
 
         async def gene_groups(_session, **_kwargs):
             self.ran.append("genes chosen")
@@ -545,6 +552,7 @@ class _RefreshJob:
         monkeypatch.setattr(gene_info_jobs_pg, "get_postgres_sessionmaker", lambda: _Session)
         monkeypatch.setattr(rlj, "get_current_user_by_id", lookup)
         monkeypatch.setattr(gene_info_jobs_pg, "load_human_gene_bulk_context", load_sources)
+        monkeypatch.setattr(gene_info_jobs_pg, "replace_gene_names", write_names)
         monkeypatch.setattr(gene_info_jobs_pg, "_load_human_gene_groups", gene_groups)
         monkeypatch.setattr(gene_info_jobs_pg, "_refresh_grouped_human_gene_info", write_records)
 
@@ -611,7 +619,7 @@ async def test_the_refresh_of_an_active_administrator_runs(monkeypatch: pytest.M
 
     await job.run()
 
-    assert job.ran == ["sources loaded", "genes chosen", "records written"]
+    assert job.ran == ["sources loaded", "names written", "genes chosen", "records written"]
     assert job.looked_up == [REQUESTER_ID]
     [(sql, _params)] = job.updates
     assert sql.startswith("UPDATE gene_info_refresh_jobs SET status = 'completed'")
@@ -623,7 +631,7 @@ async def test_the_refresh_a_start_queues_is_no_accounts_and_runs(monkeypatch: p
 
     await job.run()
 
-    assert job.ran == ["sources loaded", "genes chosen", "records written"]
+    assert job.ran == ["sources loaded", "names written", "genes chosen", "records written"]
     assert job.looked_up == []
 
 
@@ -658,7 +666,7 @@ async def test_the_refresh_writes_its_heartbeat_while_it_loads_the_bulk_sources(
     assert heartbeat_sql.endswith(
         "WHERE id = CAST(:job_id AS uuid) AND worker_id = :worker_id AND status = 'running'"
     )
-    assert job.ran == ["sources loaded", "genes chosen", "records written"]
+    assert job.ran == ["sources loaded", "names written", "genes chosen", "records written"]
     assert job.updates[-1][0].startswith("UPDATE gene_info_refresh_jobs SET status = 'completed'")
 
 
@@ -725,8 +733,9 @@ async def test_a_failed_refresh_ends_the_job_only_while_it_is_this_workers(
     assert f"Gene reference refresh job {JOB} failed (RuntimeError)" in caplog.messages
     # What the run wrote since its last commit is dropped first: after a failed statement the
     # transaction takes nothing more until it is rolled back, so the failure was not written.
-    assert job.ran == ["sources loaded", "genes chosen", "rolled back"]
-    assert job.commits == 1
+    assert job.ran == ["sources loaded", "names written", "genes chosen", "rolled back"]
+    # The gene names, and the job's end.
+    assert job.commits == 2
 
 
 class _ProgressSession:

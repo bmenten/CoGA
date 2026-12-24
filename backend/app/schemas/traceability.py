@@ -232,11 +232,12 @@ class StructuralClassificationDriftItem(BaseModel):
     classified_by: Optional[str] = None
     classified_at: Optional[datetime] = None
     status: str  # "drifted" | "unknown" | "variant_missing"
-    # What moved: "source", "sv_type", "locus", "gene_symbols", "gene_count", "pli",
-    # "inheritance", "parents", "annotations".
+    # What moved: "source", "sv_type", "locus", "gene_symbols", "copy_change", "dosage_regions",
+    # "dosage_genes", "constrained_genes", "benign_regions", "gene_count_tier", "inheritance",
+    # "parents", "annotations".
     changed: List[str] = Field(default_factory=list)
-    # The evidence as frozen and as it is now: source, sv_type, locus, gene_symbols,
-    # gene_count, pli, inheritance, parents, annotation_hash. None when not available.
+    # The evidence as frozen and as it is now (`structural_variant_evidence.structural_evidence`),
+    # with the numbers that are frozen and not compared. None when not available.
     evidence_from: Optional[Dict[str, Any]] = None
     evidence_to: Optional[Dict[str, Any]] = None
 

@@ -248,19 +248,21 @@ def test_the_sides_a_member_is_read_on_for_the_disease_haplotype(
     ("mode", "her_paternal", "expected"),
     [
         pytest.param(
-            "x_linked_recessive", "0", {"BROTHER": ["paternal"], "SON": ["maternal"], "DAUGHTER": ["maternal"]},
+            "x_linked_recessive", "0",
+            {"BROTHER": ["paternal"], "SISTER": ["maternal"], "SON": ["maternal"], "DAUGHTER": ["maternal"]},
             id="X-linked recessive: her X from the mother clears the other one",
         ),
         # Her unread lane may carry the disease haplotype: she is not counted, and nothing rests on her.
         pytest.param(
-            "x_linked_dominant", "?", {"BROTHER": ["paternal"], "SON": ["maternal"]}, id="dominant, not counted"
+            "x_linked_dominant", "?", {"BROTHER": ["paternal"], "SISTER": ["maternal"], "SON": ["maternal"]},
+            id="dominant, not counted",
         ),
     ],
 )
 def test_an_affected_daughter_beside_an_affected_son_is_read_on_the_side_a_call_rests_on(
     mode: disease.Mode, her_paternal: str, expected: dict[str, list[str]]
 ) -> None:
-    # The mother's sister, who is no child of the couple's, has no phasing QC to check: she is not listed.
+    # So is the mother's sister with the disease haplotype: with the other X she would leave it in doubt.
     couple = ["FATHER", "MOTHER"]
     members = _placed([
         {"sample_id": "FATHER", "clinical_status": "unaffected", "sex": "male", "parent_side": "paternal"},
@@ -273,12 +275,12 @@ def test_an_affected_daughter_beside_an_affected_son_is_read_on_the_side_a_call_
     # A man's X lies in the second lane; the father's brother has the father's.
     shown = {
         "BROTHER": ("?", "0", "paternal"), "SON": ("?", "1", "maternal"), "DAUGHTER": (her_paternal, "1", "maternal"),
-        "SISTER": ("?", "1", "maternal"),
+        "SISTER": ("0", "1", "maternal"),
     }
     segments = segment_map([
         {"sample": sample, "segments": [
             {"chr": "X", "start": 0, "end": 100, "hap1": hap1, "hap2": hap2, "hemizygous_in_males": True,
-             "hap1_lineage": "paternal", "hap2_lineage": lineage}
+             "hap1_lineage": "untransmitted" if sample == "SISTER" else "paternal", "hap2_lineage": lineage}
         ]}
         for sample, (hap1, hap2, lineage) in shown.items()
     ])

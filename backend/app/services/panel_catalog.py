@@ -7,6 +7,7 @@ It only reads. ``panel_metadata_service`` writes the panels a superuser edits,
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
@@ -25,6 +26,7 @@ from ..schemas import (
     GenePanelVersionListOut,
     GenePanelVersionSummary,
 )
+from .gene_names import matching_names
 from .sex_chromosomes import assembly_display_rank
 from .stored_values import dict_or_empty, list_or_empty
 
@@ -255,26 +257,33 @@ async def list_panels_data(session: AsyncSession) -> list[GenePanelSummaryOut]:
 async def panels_by_gene(session: AsyncSession, genes: Sequence[str]) -> GenePanelsByGeneOut:
     """The names of the panels each gene is in, by the gene as asked. A panel names a gene by an
     HGNC symbol or an Ensembl gene ID; a gene a panel names by its ID is found under that ID's
-    symbol, as the panel's detail lists it."""
-    wanted = sorted({gene for gene in genes if gene})
-    if not wanted:
+    symbol, as the panel's detail lists it. The panel and the one who asks may each hold an earlier
+    symbol of the gene (``matching_names``)."""
+    names = await matching_names(session, genes)
+    if not names:
         return GenePanelsByGeneOut()
+    asked: dict[str, list[str]] = defaultdict(list)
+    for gene in dict.fromkeys(gene for gene in genes if gene.strip()):
+        for name in names[gene.strip().upper()]:
+            asked[name.upper()].append(gene)
     result = await session.execute(
         text(
             """
-            SELECT COALESCE(pg.symbol, pg.gene) AS gene, gp.name
+            SELECT upper(COALESCE(pg.symbol, pg.gene)) AS gene, gp.name
             FROM gene_panel_genes pg
             JOIN gene_panels gp ON gp.id = pg.panel_id
-            WHERE COALESCE(pg.symbol, pg.gene) = ANY(CAST(:genes AS text[]))
+            WHERE upper(COALESCE(pg.symbol, pg.gene)) = ANY(CAST(:names AS text[]))
             ORDER BY lower(gp.name), gp.name
             """
         ),
-        {"genes": wanted},
+        {"names": list(asked)},
     )
-    grouped: dict[str, list[str]] = {}
+    panels: dict[str, list[str]] = defaultdict(list)
     for row in result.mappings().all():
-        grouped.setdefault(row["gene"], []).append(row["name"])
-    return GenePanelsByGeneOut(panels_by_gene=grouped)
+        for gene in asked[row["gene"]]:
+            if row["name"] not in panels[gene]:
+                panels[gene].append(row["name"])
+    return GenePanelsByGeneOut(panels_by_gene=panels)
 
 
 async def get_panel_or_404(

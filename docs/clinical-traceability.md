@@ -59,8 +59,8 @@ for a family that holds several, 422 otherwise), and its audit event names it to
 (`analyses`), each merged with what CoGA itself loaded: the reference assembly, the gene-loci source
 (`gene_loci`: GENCODE, or the UCSC table used when GENCODE could not be fetched), CoGA's current
 ClinVar release (`clinvar_coga`), the Monarch release, the HPO release with the SHA-256 of the
-ontology file its terms came from, and the current list of genes known for incomplete penetrance
-(`gene_penetrance`)
+ontology file its terms came from, the release of HGNC's gene names (`gene_names`), and the current
+list of genes known for incomplete penetrance (`gene_penetrance`)
 ([how each is read](annotation-provenance.md#the-reference-modules)). The pages show each
 analysis's list; a sign-out of an analysis freezes that analysis's.
 
@@ -125,10 +125,11 @@ A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its s
 (`services/structural_variant_evidence.py`) is taken on every save of a CNV scoring and holds:
 
 - what the CNV classifier reads: the SV's type, the genes its caller names, how many
-  protein-coding genes it hits an exon of (`gene_count`), the pLI and its inheritance, read from the
-  parents' calls (`services/structural_variant_inheritance.py`), so the snapshot is read with the
-  SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
-  analyst scores those criteria by hand;
+  protein-coding genes it hits an exon of (`gene_count`) and the row of section 3 that number is
+  (`gene_count_tier`), what ClinGen's dosage curation says of its own loss or gain (`dosage`, below) and
+  its inheritance, read from the parents' calls (`services/structural_variant_inheritance.py`), so the
+  snapshot is read with the SV's calls and the family's pedigree. The classifier reads no population
+  CNVs (DGV, gnomAD-SV); the analyst scores those criteria by hand;
 - what each parent shows of the SV (`parents`), for the callers that call each sample apart
   (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre, a manual file): the parent's sample and role;
   their own call of the same SV by that caller, with its ID and place and how much it overlaps;
@@ -142,13 +143,21 @@ A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its s
   (`by_modality.sv`, else `pipeline`), the reference assembly and the gene loci. They are recorded,
   not compared.
 
-The drift key is `evidence_hash`, SHA-256 over the evidence. Genotype calls are not held. A
-save, with a scoring or without, for an SV not in the family's data gets 404; a scoring saved for a
+`dosage` (`services/cnv_dosage.py`, the object the SV page serves as `cnv_dosage`) holds the regions of
+the clinical CNV knowledgebase the SV overlaps, each with ClinGen's score and the share covered, the
+genes ClinGen scores 3 with the part of each the SV takes, the constrained genes 2H reads, the regions of
+score 40 that hold the SV whole with why no benign row is suggested, and how many genes were not read. The
+knowledgebase and each release of ClinGen's dosage file stand beside them. It is null for an SV that
+changes no copy.
+
+The drift key is `evidence_hash`, SHA-256 over the evidence without the numbers and releases that can
+move without moving a suggestion (`structural_variant_evidence._compared`; "Evidence drift", below).
+Genotype calls are not held. A save, with a scoring or without, for an SV not in the family's data gets 404; a scoring saved for a
 family without an assembly (no SV storage to read) is stored without a snapshot.
 
 **One SV, several callers.** Several callers can call one event under one SV id (an uploaded SV's
 id names no caller, and a NeedlR SV's has the same form); they share its review. Each caller's call
-is its own row on the SV page, with its own genes, pLI and inheritance. So the snapshot is taken
+is its own row on the SV page, with its own genes and inheritance. So the snapshot is taken
 from the row of the caller the scoring was made on, which the save names in `source` (the
 classification dialog sends the row's caller):
 
@@ -156,7 +165,7 @@ classification dialog sends the row's caller):
   be told, so it gets 422 rather than a snapshot of another caller's row;
 - a save naming a caller that does not call the SV gets 404.
 
-The snapshot names its caller (`evidence.source`) and holds that caller's genes, pLI, inheritance
+The snapshot names its caller (`evidence.source`) and holds that caller's genes, inheritance
 and what the parents show; the drift check compares it with that caller's row.
 
 ### Clinical audit trail
@@ -174,6 +183,8 @@ family has its own chain; five system chains hold what belongs to no family.
 | `family_indications_set` | every change of a family's indications, with the indications before and after and what made it (`metadata.source`: `editor`, `import` or `ped_upload`); a write that leaves them as they were, such as an update import naming the same indications, records none |
 | `family_case_set` | every save that changes a family's purpose, status, assignee or reviewer, with the case before and after (the purpose and the status by their key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all four as they were records none |
 | `request_number_set` | every change of an analysis's request number, by a package's import or on the family page, with the number before and after, and the analysis (`metadata.analysis`) |
+| `pregnancy_facts_set` | every change of what is stated of a NIPT's pregnancy, by a package's import or an analyst on the NIPT page, with both facts before and after, and the analysis (`metadata.analysis`; *The pregnancy of a NIPT*) |
+| `requested_panels_set` | every change of the gene panels requested for an analysis, with each panel's version and gene-list digest before and after, and the analysis (`metadata.analysis`); a save that leaves them as they were records none |
 | `signout_submitted`, `signout_returned` | an analysis handed over for sign-out, with the concerns its submission showed, and sent back, with the reason (*Handing an analysis over for sign-out*) |
 | `search_marked`, `marked_search_removed` | a search marked for an analysis, with its filters, what it read and what it returned (and the mark it replaces, when the same search was marked before), and a marked search removed (*Marked searches*, below) |
 | `family_deleted` | a family's deletion |
@@ -474,6 +485,84 @@ asked for on a request of their own.
   (`request_id`, null when CoGA held none), its signed view states it, and another number afterwards
   makes the sign-out check report a change.
 
+### The pregnancy of a NIPT
+
+Each NIPT is validated for a population of pregnancies (TF-01 §3.1 and §3.7). CoGA shows with each
+analysis whether its pregnancy lies within it, with each fact this rests on (REQ-NIPT-022,
+`services/pregnancy_population.py`):
+
+| Fact | From | Monogenic NIPT | Conventional NIPT |
+| --- | --- | --- | --- |
+| Gestational age at sampling (weeks + days) | the package, or an analyst | more than 12 weeks: 12+0 is outside, 12+1 within | the same |
+| Number of fetuses | the `fetus` members the package lists | one | one or two |
+| Vanishing twin, transplant, recent transfusion or malignancy of the mother | the package, or an analyst | not said: *not known* | outside |
+| Egg donation | the package, or an analyst | not said: *not known* | not said: *not known* |
+
+- **It is only shown** (the owner's decision of 2026-12-23): one line on top of the NIPT page, the cNIPT
+  page and their reports, and in the signed version. It changes no result, holds back no sign-out and
+  asks no reason.
+- ***Within the validated population*** is written only when every fact is stated and none is outside. A
+  fact that is not stated is named as *not stated*. A circumstance the validated population does not
+  mention for the test is named as such. In both cases, when nothing is outside, the line says *Not
+  known to be within the validated population*. That line and *Outside the validated population* are
+  drawn as a warning.
+- **The facts are the analysis's** (`family_analysis_pregnancies`), since the two NIPTs of a pregnancy
+  can be of separate blood samples. No date is kept, and of the mother's health only the circumstances
+  of that list.
+- **Where they come from.** The package states them (`pregnancy_facts` of
+  [coga-package.md](coga-package.md#the-pregnancy-of-a-nipt)), and an analyst corrects or clears them on
+  the NIPT page or its report (*Correct the facts*, `PUT /families/{family_id}/pregnancy`). The number
+  of fetuses is corrected in the package alone.
+- **An import** gives the analysis the facts of its own package once its datasets are in; a package that
+  states none leaves them not stated, as it can be of another blood sample. An import that is undone
+  leaves the facts of the data put back. Facts an analyst saved, the cleared ones too, no import
+  replaces; when the package states others, or none, the delivery's check and the import warn
+  (`package_pregnancy_facts_not_taken`): the analyst checks that they are those of the new blood sample.
+- **Concurrent saves.** A save names the facts it was made from (`replaces`) and is refused (409) when
+  the analysis has others by then; the page then shows them as they are.
+- **On the trail and in the record.** Each change is a `pregnancy_facts_set` event of its analysis. The
+  signed record holds the facts and the line (`pregnancy`, below), and another fact afterwards makes the
+  sign-out check report a change.
+- **ccnv's twin setting.** The laboratory runs ccnv for a singleton or for a twin pregnancy. When that
+  contradicts the number of fetuses the package lists, a warning of the plasma says so, on the cNIPT
+  page, on the report and in the signed record ([conventional-nipt.md](conventional-nipt.md)).
+
+### The gene panels requested for an analysis
+
+A request often asks to read an analysis on a gene panel. CoGA keeps the panels requested per analysis
+(`family_analysis_gene_panels`, the table that also holds a monogenic NIPT's one diagnostic panel;
+REQ-DIAG-018; `services/requested_panels.py`; the owner's decision of 2026-12-23).
+
+- **Which analyses.** A rare-disease analysis and a carrier screen. A PGT is read at its indications, and
+  a NIPT on what its own page sets. A family without an analysis has requested panels of its own.
+- **Requested before the data.** A panel requested while the family held no analysis is that of each
+  analysis imported since, as a review made then is; so is one of an analysis whose import was undone. The
+  next change of the family's requested panels stores it with each (`settle_requested_panels`), so a panel
+  taken from one analysis stays with the others.
+- **Several, read one at a time.** An analysis may have several panels, in the order they were set. A
+  carrier screen has one at most: its screen and the *Carrier couple* page read one panel, so a second is
+  refused (422) until the first is removed.
+- **Who sets them.** Whoever may change the family, in the top card of any page of the family
+  (`PUT /families/{family_id}/requested-panels`). A save names the panels it was made from (`replaces`)
+  and is refused (409) when the analysis has others by then. Each change is a `requested_panels_set`
+  event. A requested panel cannot be deleted.
+- **What reads them.** The small-variant and the SV page open on the first requested panel, and on the
+  Mendeliome where none is set; a line above the filters searches another requested panel, or the
+  Mendeliome, with the other filters as they are. A search in the address, saved or shared, goes first.
+  The page's opening search is recorded like any other (*Gene panels applied*). The *Gene coverage* page
+  lists the requested panels first.
+- **One panel for a carrier screen.** `carrier_screen_panel` decides it for the *Expanded carrier
+  screening* preset with its gene cards, the *Carrier couple* page and the record's `carrier_couple`: the
+  requested panel, else the panel named *BeGECS v3*. The family's record states it (`carrier_panel`), so
+  no page works it out itself.
+- **What was read of them** stands on the live report and in the record (`requested_panels`, below), as
+  facts. Neither the sign-out nor its dialogs ask anything about a panel that no marked search covers
+  (the owner's decision of 2026-12-23).
+- **A local panel's document.** A local panel can name the document of the quality handbook that lays it
+  down, by its number and version (`external_id`, `external_version`). Both stand wherever the panel is
+  named with its source: on its own page, in the applied and requested panels of a report and a record.
+  One document lays down one panel, and a change of either makes a new version of the panel.
+
 ## Evidence drift
 
 `GET /families/{family_id}/classification-drift` compares each classification's snapshot with the
@@ -512,19 +601,24 @@ variant's current annotation, read as a classification saved now would freeze it
   consequence only. The check reads the missense Z of all the family's missense variants in one
   query.
 
-**SVs and CNVs** are under `structural`. Each CNV scoring's snapshot is compared, whole and by its
-hash, with the SV as the SV page reads it now, in the row of the caller the snapshot names
+**SVs and CNVs** are under `structural`. The compared facts of each CNV scoring's snapshot are held, by
+their hash, against the SV as the SV page reads it now, in the row of the caller the snapshot names
 (`evidence.source`); another caller's call of the SV is other evidence, not a change to this one.
 
-- `drifted` names what moved in `changed` (`gene_symbols`, `gene_count`, `pli`, `inheritance`,
+- `drifted` names what moved in `changed` (`gene_symbols`, `copy_change`, `dosage_regions`,
+  `dosage_genes`, `constrained_genes`, `benign_regions`, `gene_count_tier`, `inheritance`,
   `parents`, `sv_type`, `locus`, or `annotations` for any other annotation), with the evidence
   from → to. A parent's calls or depth that a later import adds, moves or removes are a change
   under `parents`.
-- `gene_count` is how many protein-coding genes the SV hits an exon of, by the assembly's
-  transcripts (`exon_hit_gene_count`), which is what the gene count (section 3) of the
-  classification was suggested from; `gene_symbols` are the genes the caller's
-  annotation names, which are not counted. A gene reference that places the SV over other
-  transcripts moves the number. It is null (*not known*) where the genes could not be read.
+- `gene_count_tier` is the row of section 3 of the number of protein-coding genes the SV hits an exon
+  of, by the assembly's transcripts (`exon_hit_gene_count`); null (*not known*) where the genes could
+  not be read. A gene reference that moves the number within its row is no drift. `gene_symbols` are
+  the genes the caller's annotation names, which are not counted.
+- `dosage_regions` compares each region by its name, ClinGen's score, whether its records disagree and
+  whether it counts as covered whole; `dosage_genes` each gene by its score and the part of it the SV
+  takes; `constrained_genes` their names; `benign_regions` the regions, whether an end lies in a gene and
+  why the benign row is withheld (`cnv_dosage.compared_dosage`). Coordinates, shares, exons, pLI values and
+  releases are frozen and not compared: a new release that says the same is no drift.
 - `variant_missing`: that caller's call is no longer in the data, even while another caller still
   calls the SV. The drift banner and the signed version name that caller (*its needlr call is no
   longer present*).
@@ -572,7 +666,8 @@ the analysis searched with.
   version, source and gene count; the ClinVar release (small variants); the CNV knowledgebase of
   a search that keeps the known syndromes or asks for a second hit by an SV, or that CoGA held none
   for the assembly; the HPO terms, HPO release and Monarch release of a ranking; the members without
-  calls; the labels of the review tags. A recurrence filter and the SV second hit count the other
+  calls; the labels of the review tags; each gene name as typed, with the genes it was read as
+  (REQ-DATA-020). A recurrence filter and the SV second hit count the other
   families CoGA held at that moment, which has no version: the time of the mark says which.
 - **While nobody writes.** A mark is refused (409) while an import, an upload or a deletion of the
   family's variants runs, after one that stopped before it had written the variants the search reads
@@ -591,7 +686,9 @@ the analysis searched with.
   signed version say so beside each count.
 - **What it decides.** The genes of the marked small-variant searches are those in which the sign-out
   of a rare-disease analysis names a ClinVar pathogenic variant nobody reviewed (gate 8,
-  `known_pathogenic`, below). Without a marked search it names one in any gene.
+  `known_pathogenic`, below). Without a marked search it names one in any gene. A search marked on a
+  requested panel reads fewer genes than one on the Mendeliome, so the sign-out names fewer of these
+  variants and counts more as outside the marked searches.
 
 The words of the filters are those of the page's own filter chips
 (`frontend/src/pages/families/markedSearches.ts`), built from the stored mark alone, so that a signed
@@ -747,7 +844,9 @@ check, read it.
   are not (`finding_review_drift`). The `repeat_expansions` and `paraphase` sections still freeze
   every call: a review marks a finding, it removes none.
 - **Unfinished reviews** (`unreviewed_findings`; REQ-TRACE-016): each finding of the analysis whose
-  review was not finished, with why (gate 8).
+  review was not finished, with why (gate 8). A region that fits uniparental disomy is one of them,
+  and the only one the audit trail holds by kind alone: it is a sensitive finding, so the trail says
+  that one was acknowledged, with the reason as written, and the record alone says which.
 - **Drift and QC:** the drift state (`drift` for the small variants, `structural_drift` for the SVs
   and CNVs), the sample-integrity QC result, and the sequencing QC with the cut-offs it was judged
   against (`sequencing_qc`). The sequencing QC is kept per analysis (`analyses`, keyed as the
@@ -827,6 +926,15 @@ Every family holds the section, both lists empty when nothing was recorded, and 
 says so. The sign-out check compares it whole: a term or an indication added, changed or removed
 after sign-out reads as a change to the phenotype and the indications.
 
+**`pregnancy`** (REQ-NIPT-022; `services/analysis_pregnancy.py`). In the record of a monogenic or a
+conventional NIPT only, null in every other analysis's: the analysis, the fetuses its package lists,
+what is stated of the pregnancy (`facts`: `gestational_age` and `circumstances`, each null when not
+stated), whether that lies within the validated population (`population`: `within`, `outside` or
+`unknown`) and the line that says it (`statement`), as the NIPT page showed it (*The pregnancy of a
+NIPT*, above). The signed version shows the line above the rest of the record. The sign-out check
+compares the section whole: a fact corrected, or a fetus added, after sign-out reads as a change to
+the pregnancy and the validated population.
+
 **`variant_descriptions`** (REQ-TRACE-007; `services/signed_record_variants.py`). Each reported
 variant as the analyst reviewed it, read from the family's variant lists as the report page reads
 them (`review_tag=report`), one entry per callset or caller that calls it.
@@ -839,8 +947,8 @@ them (`review_tag=report`), one entry per callset or caller that calls it.
   annotation names (`annotated_genes`), where it lies against the assembly's transcripts and the
   genes it overlaps on them in the order its card ranked them (`gene_location`: its `location`
   and its `genes`, `sv_gene_ranking`, the first one or two heading the card; null on an assembly
-  without transcripts), each with the transcript it was read on and the exons or the intron it overlaps
-  there, cytoband and caller, and each sample's genotype, copy number, supporting reads, quality
+  without transcripts), each with the transcript it was read on, the exons or the intron it overlaps
+  there and how many of its ends lie inside it (`ends_inside`), cytoband and caller, and each sample's genotype, copy number, supporting reads, quality
   and filter. What its card showed beside: its ISCN code (`iscn`, null for an SV that changes no
   copy or whose bands are not known), the known CNV regions its loss or gain matches
   (`known_cnv_regions`, the most covered first, each with its ClinGen scores and the share the SV
@@ -896,12 +1004,41 @@ outcome*, below).
 the analysis (*Marked searches*, below), the first marked first: each with its name and page, its
 filters and order, what it read (the assembly, the gene panel at its version, the ClinVar release, the
 CNV knowledgebase, the phenotype of a ranking, the members without calls, the labels of the review
-tags), what it returned, who marked it and when, and whether the family's variants or its pedigree
+tags, the genes each typed name was read as), what it returned, who marked it and when, and whether the family's variants or its pedigree
 changed between then and the sign-out. Nothing is searched again at a sign-out: the counts are those
 of the marking. No marked search is an empty list, which the signed version says. The sign-out check
 compares the marks, so a search marked or removed after the sign-out reads as a change. It leaves out
 whether the family changed since a marking: that is of the whole family, and an import for another
 analysis changes it.
+
+**`requested_panels`** (REQ-DIAG-018; `services/signed_record_requested_panels.py`,
+`schemas/signed_record_requested_panels.py`). The gene panels requested for the analysis (*The gene panels
+requested for an analysis*, above) and what was read of each. A rare-disease analysis and a carrier screen
+hold the section, empty when no panel was requested; it is null in the record of a NIPT and a PGT. Of each
+panel, the first set first:
+
+- its name, version, gene count, gene-list digest and source, a local panel's document among it, and who
+  requested it and when;
+- per kind of variants, the names of the marked searches that read a gene of it (`searches`) and the genes
+  none of them reads (`genes_not_read`, given only beside such a search). A search reads a gene when it
+  covers the whole genome, a panel with the gene at the version it was marked with, or the gene by name,
+  and does not leave the gene out. A search of a chromosome or a region, of one variant or transcript, by
+  a review tag, a phenotype, a mode of inheritance of the gene or a constraint reads part of a gene or of a
+  panel, so it counts for none. So does one that stopped at its first candidates: it listed the variants of
+  some genes only. A small-variant search by an inheritance pattern counts for the genes on the chromosomes
+  it reads: *X-linked recessive* for those on chrX alone, *Recessive (homozygous)* for all but those; neither
+  for a gene without coordinates. The other filters (impact, frequency, genotype) narrow a search and not
+  its genes: the section says that a gene was searched with them, never that it holds no pathogenic variant;
+- per member with a depth per gene, the genes that were partly and not assessed, as the *Gene coverage*
+  page reads them. Members without one are named (`without_depth`);
+- the genes without coordinates in the family's assembly (`genes_without_coordinates`): a search of the
+  panel finds their variants by the annotated gene name alone, so it can miss one.
+
+A marked search whose panel version CoGA no longer holds is named (`searches_not_told`): what it read is
+not known. When the marked searches could not be read, the section is unavailable. The sign-out check
+compares the section whole, so a panel requested, removed or edited after the sign-out, and a search
+marked since, read as a change. The live report shows the same
+(`GET /families/{family_id}/requested-panels`).
 
 **`known_pathogenic`** (REQ-TRACE-016; `services/signed_record_known_pathogenic.py`,
 `schemas/signed_record_known_pathogenic.py`). The check for small variants ClinVar calls (likely)
@@ -1100,7 +1237,7 @@ without an analysis whose Sample QC reads it as a couple; `services/couple_scree
 - the genes a review of class 1 or 2, or *Exclude*, left out (`set_aside`).
 
 A sign-out of one analysis reads the data, reviews and coverage limits of that analysis, as the rest of
-its record does. A couple the page refuses (the panel is not in CoGA, or there are no two known partners)
+its record does. A couple the page refuses (no panel was requested and *BeGECS v3* is not in CoGA, or there are no two known partners)
 holds the page's sentence as unavailable. The number of other families with an SV is frozen and not
 compared since signing: any import can move it, and no limit reads it.
 
@@ -1129,6 +1266,9 @@ analysis at each of the family's indications, the object the family page reads i
   - the members the calls rest on whose markers at the ROI, on a side they are read on for them, fail a gate
     below (`gated_members`, each with its phasing QC and the gates it fails):
     with any, no disease haplotype is resolved and no embryo is called;
+  - the couple's children and other relatives not used for the disease haplotype, as their markers at the ROI do
+    not bear out their block (`unused_relatives`, each with the parent's side, the reason, and the flank and
+    measure; a child that fails a gate is in `gated_members` alone);
   - the parents' phase corrections near the ROI;
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
     uninformative; none when the indication has no ROI or no blocks were read there); whether an
@@ -1310,6 +1450,37 @@ order (`samples`):
 
 A family without a ccnv output holds no `cnipt` key.
 
+**`homozygosity`** (REQ-QC-012). The long homozygous stretches of each member and the regions
+where a child shows one parent's alleles alone, as the Sample QC page shows them
+(`services/family_homozygosity.py`, read from the genotypes of the callset the Sample QC chose):
+
+- `status`: `assessed`, or `not_assessed` with the sentence that says why (an imputed, plasma,
+  carrier-couple or targeted analysis, or a family without directly called small variants); a family
+  that was read and shows nothing is `assessed` with nothing marked, which is not the same;
+- per member (`members`): each stretch with its place, the share of its SNVs that are heterozygous
+  and its depth over the member's own genome; their total, the length of the autosomes that could be
+  read and the share; the autosomes that were not read; and what the share says of the member's
+  parents (`relatedness`), with the relationships it can fit (`relationships`, never one alone) and,
+  from the share of second-degree relatives up, the sentence that marks it a sensitive finding
+  (`warning`). A stretch whose depth fits a deletion of one copy is listed and does not count for
+  the parents;
+- per trio (`trios`): whether it was read, why not when it was not, and each region where the child
+  shows one parent's alleles alone, with the sites that can tell, the depth, whether that depth fits
+  a deletion of the other parent's copy (`reading`), the deletions CoGA holds over it (`deletions`)
+  and the sentence shown with it. A trio is read only when the Sample QC passed both parents as the
+  child's, its Mendelian check did not fail, and the sex of the parents' samples tells which is the
+  father's: exchanged with each other they pass both checks, and the wrong parent would be named;
+- `expected` (the share a child of related parents is expected to hold, computed from the
+  relationships' coefficients), `not_shown` (what the reading cannot show) and `limits`, the
+  provisional limits it was read with, frozen with it.
+
+Every family's record holds the section. Nothing here is a conclusion: no check reads it, no verdict
+changes, and a region that fits uniparental disomy asks for a reason at sign-out (gate 8), which is
+the only thing it gates. The finding is sensitive: it is visible to whoever reads the Sample QC, the
+audit trail holds that one was acknowledged and not which region of which member, and the laboratory
+needs a written policy before it is used clinically ([TF-14](regulatory/TF-14-dpia.md),
+[TF-15](regulatory/TF-15-instructions-for-use.md), `docs/open-issues.md` CLIN-98).
+
 **`coverage_tracks`** (owner decision of 2026-10-20). Every coverage track of the family's members,
 one per sample and caller (`source`: `web` for a coverage BED, an upload's or a package's;
 `wisecondorx`, `qdnaseq`, `hificnv`, `ccnv`). For each:
@@ -1461,6 +1632,7 @@ A sign-out of analysis X freezes and checks:
 | `second_hits` | the pairs among the variants X's reviews report, read from X's own callsets and SV callers |
 | `unreported_pathogenic` | the class 4 and 5 variants of X's reviews without the Report tag, named from X's own callsets |
 | `marked_searches` | the searches marked for X, and those marked while the family held no analysis. Each says whether the whole family's variants or pedigree changed since, which the sign-out check does not compare |
+| `requested_panels` | the panels requested for X, and those requested while the family held no analysis, read against the searches marked for X and X's own depths per gene; null for a NIPT and a PGT |
 | `known_pathogenic` | X's own callsets and reviews, in the genes of the searches marked for X; null for a carrier screen, a NIPT and a PGT |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
@@ -1469,6 +1641,7 @@ A sign-out of analysis X freezes and checks:
 | `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 8) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
 | `mitochondrial` | the chrM calls, the depth and the chrM structural variants of X's sources, of X's members, judged by the limits of X's profile |
 | `carrier_couple` | for a carrier screen, the couple read from X's own callsets, calls and reviews |
+| `pregnancy` | what is stated of X's own pregnancy, when X is a monogenic or a conventional NIPT; null otherwise |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
 | `sample_qc` | the QC of X's own application (the conventional NIPT runs no check), of X's members (not a member only another analysis's package lists), on genotypes from a callset of X's own: of several of one kind, the one with calls for the most of them |
 | `sequencing_qc` | the sequencing QC X's own import recorded, and that of a package that named no analysis, each judged against its analysis's cut-offs |
@@ -1513,10 +1686,10 @@ report*, *The NIPT report*, below).
   with the snapshot a sign-out of it would freeze now. It reads the one snapshot format CoGA writes:
   every record holds every section and field (a section of one application, that application's
   families' records only). Each section is compared whole, but for when a change of a package folder
-  was found, the release of ClinGen's dosage file, whether the family changed since a search was
-  marked and what ClinVar and the gene reference say of a variant `known_pathogenic` names
-  (`_NOT_COMPARED`), so a section that differs, or that only one of the record and the family's
-  current data holds, is changed. A section that
+  was found, the releases of ClinGen's dosage file and, for a drifted CNV classification, of the CNV
+  knowledgebase, whether the family changed since a search was marked and what ClinVar and the gene
+  reference say of a variant `known_pathogenic` names (`_NOT_COMPARED`), so a section that differs, or
+  that only one of the record and the family's current data holds, is changed. A section that
   neither holds (the NIPT results of a family that is not a NIPT family) is not compared. An
   analysis signed out whole, as the family's only one, and checked once the family holds another
   compares the same sections: its own manifest, and repeat and Paraphase sections without the other
@@ -1540,10 +1713,10 @@ report*, *The NIPT report*, below).
 
 | Input the record reads | Its version | Where |
 | --- | --- | --- |
-| The family's Postgres rows: the family row, its members, samples, relationships and projects, its HPO terms and indications, its manifest, its analyses' panels and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail and its pedigree's structure versions | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
+| The family's Postgres rows: the family row, its members, samples, relationships and projects, its HPO terms and indications, its manifest, its analyses' panels, request numbers, pregnancies and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail and its pedigree's structure versions | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
 | The family's interval rows (coverage, segments, APCAD, haplotype blocks) | `INTERVAL/family_data_version`, moved by every write | `get_family_interval_data_version` |
 | The family's small variants and SVs | their data versions; a read while a write of the family's variants runs gives a value of its own, so nothing built meanwhile is kept | `get_family_small_variant_data_version`, `get_family_structural_variant_data_version` |
-| The reference data: the assembly and its chromosomes (cytobands), the gene reference (`genes`, `gene_info`), the loaded releases of every reference dataset (ClinVar's current release included), the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds | the reference revision: statement-level triggers on each of these tables, a TRUNCATE included, add a row per transaction to `reference_changes` | `reference_revision`; [database.md](database.md) |
+| The reference data: the assembly and its chromosomes (cytobands), the gene reference (`genes`, `gene_info`, `gene_names`), the loaded releases of every reference dataset (ClinVar's current release included), the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds | the reference revision: statement-level triggers on each of these tables, a TRUNCATE included, add a row per transaction to `reference_changes` | `reference_revision`; [database.md](database.md) |
 | The Paraphase medical-regions catalogue | its identity (regions and digest), which the record freezes: a worker reads the file once and holds it | `paraphase_catalogue_identity` |
 | A monogenic NIPT record's recurrence counts over the other families' plasmas: their calls | the assembly's settled small-variant version: another family's write counts once it ends | `get_assembly_small_variant_settled_version` |
 | The same counts: the other families' cfDNA samples, the fathers of their families, the families that own them and whether those count (`samples`, `family_members`, `families.purpose`) | the revision of every family's samples, members and purpose: triggers add a row per transaction that changed one to `cohort_membership_changes`, never removed | `cohort_membership_revision` |
@@ -1851,6 +2024,7 @@ review is not finished, for one or more `reasons`:
 | `validation_not_confirmed` | One tagged *Report* and *Validation not confirmed*: the record would hold a finding the validation did not confirm |
 | `clinvar_pathogenic` | In a rare-disease analysis: a small variant `known_pathogenic` names that nobody reviewed. A classification, a tag (*Excluded* too) or a note, of the variant or of its compound-het pair, is a review. One row per variant, with what the check found of each of its alleles; a variant listed for its own tags is reviewed, so it is listed once |
 | `clinvar_not_checked` | The check for ClinVar pathogenic variants failed, or CoGA holds no ClinVar release for the assembly (`key` null): the gate never reads that as none |
+| `to_confirm` | A region of a child that fits uniparental disomy (`homozygosity`): no review in CoGA finishes it, so the signer gives a reason. A region that fits a deletion, a homozygous stretch and the parents' relatedness never ask for one |
 
 *Excluded* finishes a review, so it closes the tags *Review* and *Send for validation*. A small
 variant's tags are those of its own review and of its compound-het pair's.
@@ -2166,8 +2340,9 @@ disease since:
 - **The genes.** CoGA's Mendeliome holds every gene Monarch links to a Mendelian disease, and
   `gene_panel_versions` keeps each of its versions. The current one is compared with the one that
   was current at the sign-out, whatever panel the analysis was signed with; an analysis signed
-  before the first version is compared with that one. A gene the earlier version held by its
-  Ensembl gene ID or by its symbol is not new, so a renamed gene is not one.
+  before the first version is compared with that one. A gene the earlier version held
+  under any of its names is not new, so a renamed gene is not one
+  ([data-import.md](data-import.md#gene-names)).
 - **The analyses.** Rare-disease analyses with an affected member. A NIPT and a PGT analysis answer
   another question.
 - **The search.** The family search itself, on those genes, at the cut-offs of the small-variant
@@ -2213,7 +2388,9 @@ shows as the repeat page does, `signedParaphaseWording.ts` the Paraphase calls,
 `signedNiptWording.ts` a NIPT family's NIPT results and `signedPgtWording.ts` the PGT embryo
 results). It shows:
 
-- first the outcome in the words the signer chose, with what did not fit it (*Signed although: …*)
+- of a NIPT, first of all, whether its pregnancy lay within the validated population, with each fact as
+  it was at sign-out;
+- the outcome in the words the signer chose, with what did not fit it (*Signed although: …*)
   and the reason; a PGT and a conventional NIPT have none;
 - the version, signer, time, **report code**, content hash, `verified` and the frozen build, and the
   sentence that says what the record is;
@@ -2226,6 +2403,9 @@ results). It shows:
   read; in a carrier screen also how many are not listed;
 - *Marked searches*: each search marked for the analysis in the words of its filters, with what it
   returned, what it read and whether the family changed after it was marked; or that none was marked;
+- *Requested gene panels*, of a rare-disease analysis and a carrier screen: each panel with its version,
+  source and who requested it, the marked searches that read it or that none does, the genes not read,
+  those not fully assessed and those without coordinates; or that no panel was requested;
 - *ClinVar pathogenic variants*, of a rare-disease analysis: the release, the stars and the genes the
   check read; each variant with its carriers, its ClinVar, a possible second hit, its place on the ACMG
   SF list and whether it was reviewed; and how many were left out, by reason. Or that the check could
@@ -2307,7 +2487,10 @@ per ALT with its release, and the consequence, frequencies and in-silico scores 
 from the primary transcript, and in a sentence of its own a missense variant's gene missense Z with
 where PP2 read it (*From its gene's profile: gnomAD missense Z 3.52.*, *From the VCF's MISSENSE_Z,
 as its gene's profile held none: …*, or *Neither its gene's profile nor the VCF held a gnomAD
-missense Z.*). A group the snapshot did not freeze is left out.
+missense Z.*). A group the snapshot did not freeze is left out. A reported SV or CNV shows there what
+ClinGen's dosage curation said of it, in the words of the dialog, with what marked no row or could not be
+read and the releases (`cnvDosageNotes.ts`). Under the criteria its class rests on stand those CoGA
+suggested and the analyst did not apply (*Suggested by CoGA, not applied*).
 
 **What it amends.** A version that amends an earlier one says so under its report code, with that
 version, its report code, the category and the reason (*Amends signed version 1 (report code …) —
@@ -2339,7 +2522,8 @@ The list is no part of the signed record, so it is not printed.
   the detail endpoint cannot serve as `ReportSnapshot` is not rendered at all: the page says the
   record cannot be read here and offers the download, which holds it as stored.
 - A record without `carrier_couple`, `pgt_analysis`, `nipt` or `cnipt` is another application's
-  family's: it shows no carrier couple, PGT, NIPT or conventional NIPT section.
+  family's: it shows no carrier couple, PGT, NIPT or conventional NIPT section. The record of a NIPT or
+  a PGT holds no `requested_panels` and shows no such section.
 - A repeat or Paraphase section without a call names whose calls it holds: those of the analysis
   the record closes (*The short-read WGS had no repeat-expansion calls.*), or, for a family that
   holds no analysis, its samples'. Another analysis's calls are in that analysis's record (*One
@@ -2367,11 +2551,14 @@ signed record.
   (`UnansweredLoci.tsx`, which the repeat and Paraphase pages and the signed version use too), or says
   that the family has no such calls.
 - It lists the searches marked for the analysis it signs out, or says that none is (*Marked
-  searches*, above).
+  searches*, above), and the gene panels requested for it with what was read of each (*The gene panels
+  requested for an analysis*, above).
 - It says what a sign-out is (*Signing out is the analytical sign-off in CoGA, which closes and
   freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers
   to the signed record by its report code.*) and names the latest signed version with its report
   code.
+- Of a NIPT it says on top whether the pregnancy lies within the validated population (*The pregnancy
+  of a NIPT*, above); of a family that holds several analyses, that of the analysis it signs out.
 - It checks itself against the latest sign-out (`sign-out-check`): the content matches the signed
   version (it says so, and is still not the signed report); the content changed after sign-out (the
   changed sections are named); or the check could not be made (treat the page as unsigned). Of a
@@ -2401,7 +2588,7 @@ signed record.
 A monogenic NIPT family is signed out from the NIPT report too (`FamilyNiptReportPage.tsx`, *Sign
 out NIPT analysis*, or *Amend sign-out* once signed), through the same request, gates and
 acknowledgement dialogs as the live report (`reportSignOut.tsx`, which both pages use); the NIPT
-page offers no sign-out. The NIPT report names the latest signed version with its report code, says
+page offers no sign-out. Its header says whether the pregnancy lies within the validated population. The NIPT report names the latest signed version with its report code, says
 whether the family's data still matches it (`sign-out-check`) and links to it; after a sign-out it
 opens the new version on the report page. It offers no sign-out outside the validated assembly
 scope, nor while the sign-out record is loading or could not be loaded. Of a family that holds
@@ -2419,18 +2606,19 @@ its model the sign-out refuses the record; without its reading or rendering it i
 signed view without a trace.
 
 A section only one application's families hold names that application in its `RecordSection`
-(`application="couple"`, `"pgt"`, `"nipt"`, `"cnipt"`, `"rare_disease"`). `build_record_sections` builds
+(`application="couple"`, `"pgt"`, `"nipt"`, `"cnipt"`, `"pregnancy"` for either NIPT, `"rare_disease"`).
+`build_record_sections` builds
 it for those families alone, and sets it null in another family's record. The sign-out check
 compares it where the record or the family's current data holds it (one side alone is a change),
 and skips it where neither does. The signed view renders it only for a record that holds it
-(`SignedCoupleSection`, `PgtAnalysisSection`, `isNiptRecord`, `CniptResults`,
+(`SignedCoupleSection`, `PgtAnalysisSection`, `isNiptRecord`, `CniptResults`, `SignedPregnancy`,
 `SignedKnownPathogenicSection`). A section of data that one of a family's
 analyses may hold reads the sign-out's scope (`SignoutScope`, which `build_record_sections` is
 given) for what a sign-out of one analysis freezes of it (*One sign-out per analysis*).
 
 1. **Its builder** in `backend/app/services/signed_record_sections.py`, or in a module of its own
    beside it (as `signed_record_variants.py`, `signed_record_known_pathogenic.py`,
-   `signed_record_findings.py`, `signed_record_mito.py`,
+   `signed_record_findings.py`, `signed_record_mito.py`, `signed_record_requested_panels.py`,
    `signed_record_nipt.py` and `signed_record_cnipt.py`): an async function that reads what the analysis showed the
    analyst and constructs its model (step 2), deterministic (lists sorted, no clock, no random
    order: the sign-out check compares it right after sign-out, through the JSONB round trip).
@@ -2507,6 +2695,9 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 - A marked search says which filters were run and how many variants they returned, never that a
   variant was looked at, nor that the marked searches are all that was searched: an analyst marks by
   hand, and an analysis without a marked search is signed without a question.
+- A requested gene panel is what CoGA was told: the EPD's request is not compared with it. A panel found
+  unsearched in the record may have been searched without a mark, and the record says which searches read
+  a gene, never that its variants were looked at.
 - The check for ClinVar pathogenic variants (`known_pathogenic`) reads small variants alone: no SV,
   repeat or Paraphase result is a finding of it, and a repeat or a Paraphase result is not read as a
   second hit. A variant ClinVar holds no classification of, or a conflicting one, is not in it. It
@@ -2533,8 +2724,8 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   read: the pinned one, ClinGen's recurrent CNV file, by release and SHA-256; the rest (the ClinGen
   dosage curation, ClinVar, the cytobands, Orphanet and a DECIPHER map, as they were that day) by
   file name and SHA-256.
-- The manifest's platform layer covers the assembly, the gene loci, ClinVar (CoGA), Monarch and
-  HPO. The releases of the gene reference, PanelApp and the clinical CNVs are frozen beside it
+- The manifest's platform layer covers the assembly, the gene loci and gene names, ClinVar (CoGA),
+  Monarch and HPO. The releases of the gene reference, PanelApp and the clinical CNVs are frozen beside it
   (`reference_data`, `gene_panels`), not in it, so `GET …/annotation-manifest` and the live
   report's footer do not show them; `reference_data` names CoGA's ClinVar release too.
 - A panel version is recorded the first time a search of an analysis applies it, not at each search;
@@ -2603,6 +2794,13 @@ anchors can be deleted without trace unless a copy is kept outside the database.
     instead; or the father's, while his status is not recorded, for a carrier daughter who has the disease
     haplotype from her mother. Where one fails any, no disease haplotype is resolved and no embryo is called at
     that indication: the record names the member and why.
+  - **Gate: every reference relative.** Whoever the calls would rest on in that way, a child of the couple or
+    another relative but no parent of the embryos, is not used where its block changes or is grey in the ROI or
+    within 250 kb of it, where a flank of the ROI has fewer than 6 markers, or where more than 10 % of a flank's
+    markers (those within 250 kb, or the nearest 20) are off its block (`services/pgt_relative_markers.py`, the
+    owner's decision of 2026-12-23). A child is read by the markers the ROI marker review counts for it, another
+    relative against the embryos' parent on its side. The disease haplotype is then resolved only as the other
+    members tell it: the record names the relative and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of
     `services/pgt_embryo_qc.py` (at least 50 informative sites, a Mendelian error rate of at most
     2 %, at least 6 markers on each flank of the ROI on each parental side the call reads) carries

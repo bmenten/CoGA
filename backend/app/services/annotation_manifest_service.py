@@ -45,6 +45,7 @@ from .family_metadata_context import (
     fetch_family_metadata as _family_metadata,
 )
 from .family_package_records import UNSPECIFIED_ANALYSIS, analysis_label
+from .gene_names import loaded_gene_names
 from .gene_penetrance import current_gene_penetrance_list
 from .gene_penetrance import reference_module as penetrance_reference_module
 from .hpo_service import get_loaded_hpo_release
@@ -121,6 +122,7 @@ _MODULE_LABELS: dict[str, str] = {
     "giab": "GIAB",
     # platform reference layer
     "gene_loci": "Gene loci (CoGA reference)",
+    "gene_names": "Gene names (HGNC)",
     "gencc": "GenCC",
     "panelapp": "PanelApp",
     "monarch": "Monarch",
@@ -290,6 +292,18 @@ async def _platform_modules(session: AsyncSession, assembly_id: str | None) -> d
         except Exception:  # provenance must never break sign-out
             logger.warning("Gene-locus provenance lookup failed", exc_info=True)
             modules["gene_loci"] = {"version": UNAVAILABLE_MODULE_VERSION, "detail": "lookup failed"}
+    # HGNC's names of every gene, through which each gene filter and panel read a typed name.
+    try:
+        async with session.begin_nested():
+            names = await loaded_gene_names(session)
+        if names is not None:
+            modules["gene_names"] = {
+                "version": names["release_version"],
+                "detail": f"SHA-256 {names['source_sha256']}",
+            }
+    except Exception as exc:  # noqa: BLE001 - provenance must never break sign-out; logged by type
+        logger.warning("Gene-name provenance lookup failed (%s)", describe_error(exc))
+        modules["gene_names"] = {"version": UNAVAILABLE_MODULE_VERSION, "detail": "lookup failed"}
     try:
         async with session.begin_nested():
             release = (

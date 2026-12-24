@@ -258,11 +258,41 @@ clear (`_clearing_an_x`): the mother's other one, for a relative who is not a ca
 affected or a carrier who has the disease haplotype instead; or the father's, while his status is not recorded,
 for a carrier daughter who has the disease haplotype from her mother. Each such child is held to them, also
 where a relative who is not a carrier clears the same X. A child of the couple has one; a parent has none, as
-its blocks follow its own phase, and is not judged. Nor has any other relative, such as an affected
-grandparent, who is not judged either. Where one fails a gate, its block may name the wrong homolog at the ROI,
-and the disease haplotype read from it the wrong one: none is resolved, and no embryo is called at that
-indication (`PgtIndicationOut.gated_members`, with each such member's QC and the gates it fails). The family
-page, the haplotype tracks and the signed record name the member and why.
+its blocks follow its own phase, and is not judged. Where a child fails a gate, its block may name the wrong
+homolog at the ROI, and the disease haplotype read from it the wrong one: none is resolved, and no embryo is
+called at that indication (`PgtIndicationOut.gated_members`, with each such member's QC and the gates it fails).
+The family page, the haplotype tracks and the signed record name the member and why.
+
+Every relative the disease haplotype is read from (such a child, an affected grandparent, aunt, uncle or cousin,
+or one recorded as not a carrier), or whose X clears another one, is checked by its own markers besides
+(`pgt_relative_markers.failing_relatives`, the owner's decision of 2026-12-23). A child of the couple is read by
+the markers the ROI marker review counts for it. Any other relative is read against the embryos' parent whose
+homolog its block names. Where that parent is heterozygous, a homozygous relative, or a man with one X, has the
+allele of one homolog only and names the one the two share. This rests on what they share and not on how they are
+related: it holds for the parent's own parent, a brother or sister, and a relative of unknown degree alike. A
+father's one X has no other homolog: a homozygous relative with another allele has not got it, and his daughter is
+not judged on it. The markers are those read for the embryos' QC, once for all, with the parents' phase corrected
+as in the blocks. The relative is not used where
+
+- its block does not name the same homologs all over the ROI and 250 kb on each side
+  (`ROI_RECOMBINATION_FLANK`), or is grey there, but for an end of the phased file without a marker of its own;
+- a flank of the ROI has fewer than 6 markers (`MIN_MARKERS_PER_FLANK`) under the homologs the block names at the
+  ROI: those past a crossover bear out another one. A relative whose parent on that side is not in the phased file
+  has none;
+- more than 10 % (`MAX_MARKER_DISCORDANCE`) of a flank's markers are off its block: those within 250 kb of the
+  ROI or, where they are fewer than 20 (`MIN_DISCORDANCE_MARKERS`), the nearest 20. Each flank is judged apart.
+  Where the block names one homolog, a relative who is homozygous at no more than 10 % of the sites at which that
+  parent is heterozygous, read over the same stretch, has both homologs and is off its block too.
+
+`pgt_disease_haplotype.infer_from_checked` then reads the disease haplotype without the blocks of the relatives
+not used, and a failure only takes away. A disease haplotype stands where the others tell the same one without
+them; a side is undecided where it is with them or without them; and under X-linked recessive so is the side of
+each of them, for they may have the disease on the other X, or tell which X came from whom, unless a relative who
+is not a carrier has the mother's other X. To that end it counts whoever's block, naming another X, would leave a
+side open: also the mother's own parents, whatever their status (`_clearing_an_x`).
+`PgtIndicationOut.unused_relatives` gives each with its side, reason and measure, a child that fails a gate in
+`gated_members` alone. The family page and the signed record name them; the haplotype tracks do where no disease
+haplotype is resolved without them. Nothing is checked in a family without an embryo.
 
 `embryo_qc_verdict` makes the verdict: `pass`; `warning`, with each measure outside its threshold
 (and, for a parent's markers, the `flank`); or `not_counted` when no QC was counted. `pgt_analysis`
@@ -327,7 +357,9 @@ both.
   `backend/app/services/pgt_disease_haplotype.py`: `infer_disease_haplotypes` (under a dominant model an
   affected member or obligate carrier with a lane at the ROI of `unknown` lineage or without a homolog read
   is not counted, as it may carry the haplotype there: `_tells_each_lane`; the PGT pipeline's own reading is
-  served beside the calls as `PgtAnalysisOut.pipeline_reading` and never read here). It makes the embryo
+  served beside the calls as `PgtAnalysisOut.pipeline_reading` and never read here), called by
+  `infer_from_checked`, which leaves out whoever's markers do not bear out their block
+  (`pgt_relative_markers.py`). It makes the embryo
   calls against it in `backend/app/services/pgt_embryo_calls.py`: `assess_member` (the call
   and, when it is uninformative or depends on the sex, why); `call_embryos` (each embryo's call with
   the homologs it carries at the ROI and the recombinations near it). Both read the blocks through

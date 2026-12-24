@@ -44,9 +44,13 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/routers/families_chromosome_depth.py": 90.0,
     # The signed record's contract: models only, every line a field.
     "backend/app/schemas/chromosome_depth.py": 97.0,
+    "backend/app/schemas/cnv_dosage.py": 97.0,
     # (100.0 measured locally: models only, every line a field)
     "backend/app/schemas/couple_screen.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
+    # (100.0 measured locally: models only, every line a field)
+    "backend/app/schemas/pregnancy.py": 97.0,
+    "backend/app/schemas/homozygosity.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_base.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
@@ -54,6 +58,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/signed_record_mito.py": 97.0,
     "backend/app/schemas/signed_record_nipt.py": 97.0,
     "backend/app/schemas/signed_record_qc.py": 97.0,
+    "backend/app/schemas/signed_record_requested_panels.py": 97.0,
     "backend/app/schemas/signed_record_searches.py": 97.0,
     "backend/app/schemas/signed_record_second_hits.py": 97.0,
     "backend/app/schemas/signout_submissions.py": 97.0,
@@ -111,6 +116,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (96.9 measured locally: the conventional NIPT's result for a family)
     "backend/app/services/cnipt_service.py": 93.0,
     "backend/app/services/cnv_acmg_points.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/cnv_dosage.py": 97.0,  # (100.0, 2026-12-24)
     # (100.0, 98.3, 100.0 and 100.0 measured locally: the format of the package file
     # coga-package.json, the folder checked against it, what is wrong with it, and its reader)
     "backend/app/services/coga_package.py": 97.0,
@@ -127,6 +133,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/coverage_read_depth.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/event_pipeline.py": 95.0,
     "backend/app/services/family_analysis_types.py": 97.0,  # (100.0, measured locally)
+    "backend/app/services/family_homozygosity.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_identifiers.py": 97.0,  # (100.0)
     # (100.0, 100.0 and 100.0 measured locally: what a family is analysed for, its region and model
     # and each member's statuses for it, the editor that sets it, and the writer that records each
@@ -188,6 +195,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (89.6 measured locally: haplotype block view assembly, phasing summary, and tracks)
     "backend/app/services/haplotype_view_service.py": 86.0,
     "backend/app/services/hash_chain.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/homozygosity.py": 97.0,  # (99.4, measured locally)
     "backend/app/services/hpo_admin_service.py": 71.0,
     "backend/app/services/hpo_ontology_parser.py": 83.0,
     "backend/app/services/hpo_phenotype_audit.py": 89.0,
@@ -264,7 +272,11 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the phasing-QC thresholds and verdict of an
     # embryo call, the owner's decision of 2026-10-20)
     "backend/app/services/pgt_embryo_qc.py": 97.0,
+    # (100.0 measured locally: the marker check of the relatives a PGT disease haplotype is read from)
+    "backend/app/services/pgt_relative_markers.py": 97.0,
     "backend/app/services/phased_marker_service.py": 95.0,
+    # (100.0 measured locally)
+    "backend/app/services/pregnancy_population.py": 97.0,
     "backend/app/services/qc_threshold_service.py": 96.0,  # (99.5, 2026-11-03)
     # (97.6 measured locally: the repeat count-unit warning and QA's record)
     "backend/app/services/reference_load_jobs.py": 95.0,  # (100.0 measured locally)
@@ -296,6 +308,9 @@ MODULE_FLOORS: dict[str, float] = {
     # the Paraphase results)
     "backend/app/services/signed_record_findings.py": 97.0,
     "backend/app/services/signed_record_known_pathogenic.py": 97.0,
+    # (100.0 measured locally: what the signed analysis record freezes of the gene panels requested for
+    # the analysis: what the marked searches read of each)
+    "backend/app/services/signed_record_requested_panels.py": 97.0,
     # (the mitochondrial section of the signed analysis record)
     "backend/app/services/signed_record_mito.py": 95.0,
     # (100.0 measured locally: the NIPT section of the signed analysis
@@ -443,16 +458,25 @@ COMBINED_FLOORS: dict[str, float] = {
     # job's real Postgres runs)
     "backend/app/event_log_retention.py": 95.0,
     "backend/app/routers/families_gene_coverage.py": 90.0,
+    "backend/app/routers/families_homozygosity.py": 97.0,  # (100.0, measured locally)
     "backend/app/routers/families_marked_searches.py": 97.0,  # (100.0, measured locally)
     # (100.0 measured locally: the couple of a carrier screen, whose page the e2e job requests)
     "backend/app/routers/families_couple_screen.py": 97.0,
+    # (100.0 measured locally: the gene panels requested for an analysis, whose rows, locks and audit
+    # events the smoke and e2e jobs' real Postgres keeps)
+    "backend/app/routers/families_requested_panels.py": 97.0,
+    "backend/app/services/requested_panel_update.py": 97.0,
+    "backend/app/services/requested_panels.py": 97.0,
+    "backend/app/services/analysis_gene_panel.py": 93.0,  # (95.9 measured locally)
     "backend/app/routers/families_submissions.py": 90.0,  # (92.0, measured locally)
     "backend/app/routers/signout_queue.py": 97.0,
+    "backend/app/services/analysis_pregnancy.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/analysis_request.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/annotation_manifest_service.py": 95.0,  # (98.8, 2026-11-03)
     "backend/app/services/clickhouse_family_annotations.py": 90.0,
     "backend/app/services/clickhouse_family_cfdna.py": 90.0,
     "backend/app/services/clickhouse_family_genotypes.py": 90.0,
+    "backend/app/services/clickhouse_family_homozygosity.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/clickhouse_family_panels.py": 90.0,
     "backend/app/services/clickhouse_family_phenotype.py": 90.0,
     "backend/app/services/clickhouse_family_ranking.py": 90.0,
@@ -479,6 +503,7 @@ COMBINED_FLOORS: dict[str, float] = {
     # (95.2 measured locally: the current gene penetrance list as the variant list, the ranking
     # and the manifest read it, on the smoke job's real Postgres)
     "backend/app/services/family_purpose.py": 97.0,
+    "backend/app/services/gene_names.py": 96.0,  # (99.4, measured locally)
     "backend/app/services/gene_penetrance.py": 92.0,
     # (93.9 measured locally: the gene penetrance list's loads and daily check, whose job rows and
     # lists the smoke job's real Postgres runs)

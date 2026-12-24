@@ -267,6 +267,17 @@ def test_a_local_panel_names_no_source_release(recorded) -> None:
     assert recorded[0]["after"]["confidence_levels"] is None
 
 
+@pytest.mark.parametrize(
+    ("version", "document"), [("2", "document P-12, version 2"), (None, "document P-12")], ids=["with its version", "without"]
+)
+def test_a_local_panel_names_the_document_that_lays_it_down(recorded, version: str | None, document: str) -> None:
+    session = _Session(_panel_row(source="local", external_id="P-12", external_version=version, source_metadata={}))
+    _apply(session)
+    assert recorded[0]["summary"] == (
+        f"Gene panel Epilepsy version 2 ({document}) first applied to the small-variant search"
+    )
+
+
 def test_the_mendeliome_names_its_monarch_release(recorded) -> None:
     session = _Session(_panel_row(name="Mendeliome", source="mendeliome", external_id="mendeliome", external_version="2026-09-01"))
     _apply(session)
@@ -387,7 +398,9 @@ def test_the_small_variant_search_records_its_panel_before_it_runs(monkeypatch, 
 
 
 def _export(rows: list[Any]) -> types.SimpleNamespace:
-    return types.SimpleNamespace(rows=rows, truncated=False, limit=50_000, truncated_reason=None, svs_not_read=False)
+    return types.SimpleNamespace(
+        rows=rows, truncated=False, limit=50_000, truncated_reason=None, svs_not_read=False, gene_name_notes=[]
+    )
 
 
 def test_the_exports_record_their_panel_before_they_run(monkeypatch, order) -> None:

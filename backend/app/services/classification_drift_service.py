@@ -23,8 +23,8 @@ names its consequence and its missense Z as gone.
 Structural-variant / CNV classifications are checked the same way, under ``structural``:
 each CNV (ClinGen) scoring's frozen ``cnv_evidence_snapshot`` against the row of the
 caller it was frozen from as it is now (``structural_variant_evidence``), the evidence
-hash being the drift key and the inputs that moved (genes, how many it hits an exon of, pLI,
-inheritance, type, locus) the specifics.
+hash being the drift key and the inputs that moved (genes, ClinGen's dosage curation of its regions
+and genes, the tier of its gene count, inheritance, type, locus) the specifics.
 """
 
 from __future__ import annotations

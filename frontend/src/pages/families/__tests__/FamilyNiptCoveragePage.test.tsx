@@ -333,6 +333,7 @@ describe('FamilyNiptCoveragePage', () => {
         { label: 'ARID1B', chr: '6', median_coverage: 8, covered_fraction: 1, reason: 'low_depth' },
       ],
       coverage_notes: ['CFDNA1: the coverage BED does not declare whether it holds read depth or a log2 ratio; it is not read as depth.'],
+      gene_name_notes: [{ text: 'BRCC1 is another name of BRCA1: the search reads BRCA1.', warning: false }],
     });
     renderPage('/families/NIPT001/nipt/coverage');
 
@@ -341,6 +342,7 @@ describe('FamilyNiptCoveragePage', () => {
     expect(screen.getByRole('note', { name: 'Coverage tracks not read as depth' })).toHaveTextContent(
       'CFDNA1: the coverage BED does not declare whether it holds read depth or a log2 ratio; it is not read as depth.',
     );
+    expect(screen.getByRole('note', { name: 'Gene names read' })).toHaveTextContent('the search reads BRCA1');
     expect(within(below).getByText('ARID1B')).toBeInTheDocument();
     expect(within(below).getByText('below · 8x median')).toBeInTheDocument();
     const above = screen.getByRole('table', { name: 'Regions above target' });

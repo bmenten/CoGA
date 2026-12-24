@@ -11,10 +11,11 @@ from ..core.csv_export import (
     TRUNCATED_BY_ROW_LIMIT,
     TRUNCATED_BY_UNREAD_SVS,
 )
-from ..schemas import VariantOut, VariantPage
+from ..schemas import GeneNameNoteOut, VariantOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
+from .gene_names import read_search_genes
 from .one_of_two_alleles import attach_one_of_two_alleles
 from .sv_parent_evidence import with_parent_calls
 from .sv_second_hit_pairs import attach_page_second_hits
@@ -29,12 +30,14 @@ from .clickhouse_variant_queries import (
     _selected_structural_samples,
 )
 from .small_variant_inheritance_pairs import _family_pedigree, _normalize_small_variant_inheritance
+from .clickhouse_variant_records import PanelFilterConstraints
 from .clickhouse_variant_storage import small_variant_data_version_being_written
 from .clickhouse_family_shared import (
     _family_small_variant_data_version,
     MAX_VARIANT_PAGE_SIZE,
     _SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP,
 )
+from .clickhouse_family_panels import read_structural_gene_filter
 from .clickhouse_family_small_items import _resolve_small_variant_scope
 from .clickhouse_family_small_pages import (
     _small_variants_candidate_page,
@@ -131,6 +134,8 @@ async def get_family_small_variants_page(
     # otherwise force a deep-OFFSET scan+skip on the native/track_mode list path. Done
     # before filters is built so filters.page is bounded everywhere it flows.
     page = _clamp_small_variant_page(page, page_size)
+    # Every path of the search, the kept rankings' key included, reads the genes by all their names.
+    genes = await read_search_genes(session, gene=gene, exclude_gene=exclude_gene)
     normalized_inheritance = _normalize_small_variant_inheritance(inheritance)
     filters = SmallVariantQueryFilters(
         page=page,
@@ -144,7 +149,7 @@ async def get_family_small_variants_page(
         phase_set=ps,
         variant_type=type,
         source=source,
-        gene=gene,
+        gene=genes.gene,
         transcript=transcript,
         impact=impact or [],
         effect=effect or [],
@@ -152,7 +157,7 @@ async def get_family_small_variants_page(
         exclude_clinvar=exclude_clinvar or [],
         clinvar_pathogenic_override=clinvar_pathogenic_override,
         clinvar_coga_release=clinvar_coga_release,
-        exclude_gene=exclude_gene,
+        exclude_gene=genes.exclude_gene,
         exclude_intervals=exclude_intervals,
         rsid=rsid,
         hgvsc=hgvsc,
@@ -228,6 +233,7 @@ async def get_family_small_variants_page(
         and await _family_small_variant_data_version(context) != before
     ):
         result = await search()
+    result.gene_name_notes = genes.notes
     result.sv_second_hit_filter = sv_second_hit_filter
     # A page without a result says so as well: a pair with an SV may be missing from it.
     if second_hits is not None and second_hits.unavailable:
@@ -353,6 +359,8 @@ class VariantExport:
     rows: list[VariantOut]
     truncated_reason: str | None
     limit: int
+    # What the search read the typed gene names as, as the page says it.
+    gene_name_notes: list[GeneNameNoteOut]
     # The family's SVs could not be read, so no row says which hit its gene.
     svs_not_read: bool = False
 
@@ -436,6 +444,7 @@ async def export_family_small_variants(
         rows=rows[:limit],
         truncated_reason=truncated_reason,
         limit=limit,
+        gene_name_notes=page.gene_name_notes,
         svs_not_read=page.sv_second_hit_unavailable,
     )
 
@@ -473,7 +482,12 @@ async def export_family_structural_variants(
         max_page_size=limit + 1,
     )
     rows = list(page.variants)
-    return VariantExport(rows=rows[:limit], truncated_reason=_export_truncation(page, rows, limit), limit=limit)
+    return VariantExport(
+        rows=rows[:limit],
+        truncated_reason=_export_truncation(page, rows, limit),
+        limit=limit,
+        gene_name_notes=page.gene_name_notes,
+    )
 
 
 async def get_family_structural_variants_page(
@@ -519,6 +533,12 @@ async def get_family_structural_variants_page(
     rarity = await read_sv_rarity_keys(
         session, context, filters, selected_samples=selected_samples, pedigree=pedigree
     )
+    gene = (
+        await read_structural_gene_filter(session, gene_query=filters.gene, assembly_id=context.assembly_id)
+        if filters.gene
+        else None
+    )
+    constraints = gene.constraints if gene is not None else None
     if prioritize and not track_mode:
         result = await _prioritized_structural_variants_page(
             session,
@@ -527,6 +547,7 @@ async def get_family_structural_variants_page(
             page=page,
             page_size=page_size,
             selected_samples=selected_samples,
+            gene=constraints,
             rank_by=rank_by,
             rarity=rarity,
         )
@@ -540,9 +561,12 @@ async def get_family_structural_variants_page(
             page_size=page_size,
             selected_samples=selected_samples,
             pedigree=pedigree,
+            gene=constraints,
             rarity=rarity,
             track_mode=track_mode,
         )
+    if gene is not None:
+        result.gene_name_notes = gene.notes
     result.known_cnvs_unavailable = rarity.no_known_regions
     return result
 
@@ -556,6 +580,7 @@ async def _listed_structural_variants_page(
     page_size: int,
     selected_samples: Sequence[str],
     pedigree: FamilyPedigree,
+    gene: PanelFilterConstraints | None,
     rarity: SvRarityKeys,
     track_mode: bool,
 ) -> VariantPage:
@@ -593,6 +618,7 @@ async def _listed_structural_variants_page(
         filters=filters,
         selected_samples=selected_samples,
         pedigree=pedigree,
+        gene=gene,
         track_mode=track_mode,
         rarity=rarity,
     )

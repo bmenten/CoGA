@@ -5,6 +5,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from .genes import GeneNameNoteOut
 from .variants import (
     VariantOut,
 )
@@ -449,6 +450,8 @@ class NiptVariantPage(BaseModel):
     # The ClinVar release CoGA loaded that the analysis read, which the listed variants' ClinVar
     # is from, as the family page's VariantPage names it.
     clinvar_coga_release: Optional[date] = None
+    # What the search read the typed gene names as (``services/gene_names.py``), as VariantPage.
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
 
 
 class NiptCoverageRegionOut(BaseModel):
@@ -495,6 +498,8 @@ class NiptCoverageSummaryOut(BaseModel):
     # so regions without coverage say why. Empty when a track of read depth was read, or none
     # is there.
     coverage_notes: List[str] = Field(default_factory=list)
+    # What the check read the typed gene names as (``services/gene_names.py``), as VariantPage.
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
 
 
 class NiptArtifactOut(BaseModel):
@@ -661,6 +666,7 @@ class NiptDiagnosticCandidatesOut(BaseModel):
     criteria: NiptDiagnosticCriteriaOut
     panel_id: Optional[str] = None
     gene: Optional[str] = None
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
     capped: bool = False
     de_novo: List[NiptDiagnosticCandidateOut] = Field(default_factory=list)
     paternal: List[NiptDiagnosticCandidateOut] = Field(default_factory=list)

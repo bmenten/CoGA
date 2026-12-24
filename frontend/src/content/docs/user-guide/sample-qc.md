@@ -84,6 +84,23 @@ of sites). A genotype with a quality (GQ) below 20 counts as a no-call.
   even row does not exclude an aneuploidy. The plot can show a sex-chromosome finding nobody asked for:
   handle it as an incidental finding.
 
+- **Homozygous stretches and parental origin** — under the depth per chromosome, a strip per member
+  with its long homozygous stretches (at least 5 Mb) along chromosomes 1 to 22, and a table that
+  opens each one in the chromosome view. The share of the autosomes they cover is read for the
+  relatedness of the member's parents: the page names every relationship that share can fit, never
+  one alone, beside the shares a child of first cousins, of second-degree relatives and of
+  first-degree relatives is expected to hold. From the share of second-degree relatives (about
+  12.5%) the page marks it a **sensitive finding**: follow the laboratory's written policy before
+  you discuss or report it. A child of first cousins is named without that mark. For a child whose
+  father and mother are both sampled, a region where it shows one parent's alleles alone is marked
+  as a **possible uniparental disomy**, or as a **deletion** of the other parent's copy when the
+  depth there is low; a possible uniparental disomy asks for a reason at sign-out, since only
+  another method confirms it. Nothing here is a conclusion: no check reads it, no verdict changes,
+  and the sentence beside every result says what it cannot show (mosaic uniparental disomy, short
+  stretches, chromosome X). An empty result excludes neither uniparental disomy nor related parents,
+  and *not read* and *not assessed* are said apart from it. The limits are provisional, and the
+  signed report holds the reading with them.
+
 > **What to do with a warning or a fail.** A fail points to a real problem: re-check the sample sheet,
 > the pedigree and the genotypes before you interpret. A warning usually means too little data to decide
 > (few informative sites, a low fetal fraction, a check that could not run); it weakens the analysis but

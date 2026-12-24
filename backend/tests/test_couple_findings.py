@@ -20,7 +20,7 @@ from backend.app.schemas.tracks import FamilyParaphaseTableOut, UnansweredLociOu
 from backend.app.services import couple_findings
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, SmallVariantCall, SmallVariantRecord
 from backend.app.services.couple_rule import CoupleFinding
-from backend.app.services.couple_screen import CARRIER_PANEL
+from backend.app.services.requested_panels import CARRIER_PANEL
 from backend.app.services.repeat_expansion_queries import get_family_repeat_expansion_table_response
 from backend.app.services.sv_gene_location import Locus, SvGeneLocation
 from backend.app.services.sv_second_hit_partners import SecondHitSv

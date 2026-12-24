@@ -92,7 +92,7 @@ const htt = (extra: Record<string, unknown> = {}) => ({
 const renderRepeats = (loci: unknown[], { readOnly = false } = {}) => {
   apiMock.get.mockImplementation((url: string) => {
     if (url === '/families/F1') {
-      return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [], read_only: readOnly } });
+      return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members, projects: [], read_only: readOnly } });
     }
     if (url === '/families/F1/repeat-expansions') return Promise.resolve({ data: { samples: members, loci } });
     if (url === '/families/F1/small-variant-tags') return Promise.resolve({ data: TAGS });
@@ -263,7 +263,7 @@ describe('reviews on the Paraphase region cards', () => {
       review: null,
     };
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/families/F1') return Promise.resolve({ data: { family_id: 'F1', requests: [], members, projects: [] } });
+      if (url === '/families/F1') return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members, projects: [] } });
       if (url === '/families/F1/paraphase') return Promise.resolve({ data: { samples: members, genes: [gene] } });
       if (url === '/families/F1/small-variant-tags') return Promise.resolve({ data: TAGS });
       return Promise.resolve({ data: [] });

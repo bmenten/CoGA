@@ -29,9 +29,10 @@ brackets.
 ## Product
 
 - **Variant summary statistics** (PROD-1): what the family's *Variant summary* still lacks ([#1](https://github.com/bmenten/CoGA/issues/1)):
-  - A call of uniparental disomy or of runs of homozygosity. The page counts the inconsistencies and the homozygous share per chromosome but calls nothing; a call needs its own requirement and validation (REG-15).
+  - The homozygous stretches and the parental origin are read in the Sample QC, from the genotypes themselves, and the summary's per-chromosome and Mendelian counts link to them (REQ-QC-012). The summary's own counts stay counts: QA decides whether they belong in the validation scope (REG-15).
+  - A track of the stretches in the chromosome view, and a mark on a variant that lies in one: the reading exists, the views do not yet show it.
   - Speed at genome scale: the statistics are counted on a family's first visit, every trio in one read of its rows, and each worker process keeps them until the family's variants, members or relationships change. A synthetic whole-genome trio (6.3 M rows) took about 2.4 s on a laptop's Docker, with up to 385 MiB for one query, reading the family's rows alone; a real genome on the real stack is not yet timed (OPS-9). If a first visit proves slow, keep the statistics at import beside the family's summary tables.
-  - A full Mendelian table for a callset of one file per sample: the table counts only sites where all three members have a call, and such a callset holds a member's call only where that member's file has a record, so a site where a parent's file has none is not counted.
+  - A full Mendelian table for a callset of one file per sample: the table counts only sites where all three members have a call, and such a callset holds a member's call only where that member's file has a record, so a site where a parent's file has none is not counted. The page says so.
 - **Long-read packages** (PROD-4): no dataset type reads a plain multi-sample Sniffles2 VCF, and QDNAseq-style raw-bin CNV files are not importable.
 - **Per-sample GLIMPSE2 haplotypes** (PROD-5): per-sample GLIMPSE2 BCF haplotypes are registered but not imported.
 - **Single-parent recessive risk** (PROD-6): it reads "uninformative" by design; a later version could say "carries the known parent's risk allele, donor unknown".

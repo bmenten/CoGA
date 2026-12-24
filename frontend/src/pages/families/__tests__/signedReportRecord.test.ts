@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { liveReportSignedNotice, liveReportSignedState } from '../liveReportSignedState';
 import { describeReportSections } from '../reportContentSections';
+import { aPregnancy } from '../../../test/pregnancy';
 import { parseSignedVersionParam, reportViewSearch } from '../reportViews';
 import {
   coverageTrackCaller,
@@ -78,6 +79,7 @@ import {
   structuralDriftEntry,
   structuralEvidence,
 } from '../../../test/signedAnalysisFixture';
+import { requestedPanel } from '../../../test/requestedPanel';
 import { COUPLE } from './fixtures/completeSnapshot';
 
 // The evidence a small-variant classification freezes: the annotation identity,
@@ -197,8 +199,8 @@ const SNAPSHOT: ReportSnapshot = {
         status: 'drifted',
         classified_by: 'bob',
         changed: ['gene_symbols'],
-        evidence_from: structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'], pli: 0.99 }),
-        evidence_to: structuralEvidence({ gene_symbols: ['TCF4'], pli: null }),
+        evidence_from: structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'] }),
+        evidence_to: structuralEvidence({ gene_symbols: ['TCF4'] }),
       }),
       structuralDriftEntry({ variant_id: 'sv-2', status: 'no_snapshot', cnv_class: 'cnv_class_4' }),
     ],
@@ -305,6 +307,7 @@ const SNAPSHOT: ReportSnapshot = {
     }),
   ],
   carrier_couple: null,
+  pregnancy: null,
   pgt_analysis: null,
   nipt: null,
   cnipt: null,
@@ -1184,6 +1187,11 @@ describe('what the analysis looked at', () => {
       );
     }
 
+    // A local panel is named with the quality handbook's document that lays it down, once it has one.
+    expect(describeGenePanel(requestedPanel())).toBe('Epilepsy, version 3, 4 genes; document P-12, version 2');
+    expect(describeGenePanel(requestedPanel({ external_version: null }))).toBe('Epilepsy, version 3, 4 genes; document P-12');
+    expect(describeGenePanel(requestedPanel({ external_id: null }))).toBe('Epilepsy, version 3, 4 genes');
+
     const { geneReference, clinicalCnvs, clinvarCoga } = record.referenceData;
     expect(geneReference.state).toBe('recorded');
     if (geneReference.state === 'recorded') {
@@ -1675,6 +1683,13 @@ describe('a conventional NIPT family’s results', () => {
 
   it('names the section when the sign-out check finds it changed', () => {
     expect(describeReportSections(changed(['cnipt']))).toBe('conventional NIPT results');
+  });
+
+  it('reads what was stated of the pregnancy, and names it when the sign-out check finds it changed', () => {
+    const pregnancy = aPregnancy('conventional_nipt:ZW1');
+    expect(parseSignedReport({ ...SNAPSHOT, pregnancy }).pregnancy).toEqual({ state: 'recorded', value: pregnancy });
+    expect(parseSignedReport(SNAPSHOT).pregnancy).toEqual({ state: 'absent' });
+    expect(describeReportSections(changed(['pregnancy']))).toBe('pregnancy and validated population');
   });
 });
 

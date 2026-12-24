@@ -28,8 +28,10 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | REG-14 | P2 | Decide which browser journeys back a TF-09d claim | owner, QA | RC |
 | REG-16 | P2 | Confirm the clinical behaviour added to TF-10 §8; validate the Major filter changes with it | QA | RC |
 | REG-17 | P2 | Confirm the short-read WGS application's population and SNV/indel scope (TF-01 §3.6); define its TF-10 §3.6 study | owner, QA | validation |
-| REG-15 | P2 | Decide whether the variant summary's figures belong in the validation scope: no rule reads them, but its Mendelian table can point to UPD | QA | RC |
+| REG-15 | P2 | Decide whether the variant summary's figures belong in the validation scope: no rule reads them | QA | RC |
 | CLIN-9 | P2 | Confirm the carrier-screening preset, the chrM exclusion, and a male partner's X-linked finding as one on its own: a small variant, an SV, a Paraphase result, and an *FMR1* premutation | QA | RC |
+| CLIN-97 | P2 | Confirm the provisional limits of the homozygous stretches and the parental origin on a study of known cases, UPDio and AutoMap as yardstick (TF-10 §3.8) | lab director, QA | validation |
+| CLIN-98 | P2 | Write the laboratory's policy for the relatedness of a child's parents read from the genotypes: who may see it, who is told, what is reported. Needed before the finding is used clinically | lab director, DPO | validation |
 | CLIN-10 | P2 | Check the Sample QC's relationship reading on real families: parent–embryo IBS0 on an imputed PGT family, the GQ 20 floor and the parent–child cut on a raw joint callset, and the kinship of grandparents, aunts or uncles and cousins against the second- and third-degree bands (an embryo with a grandparent on an imputed PGT family, and pairs near the 1,000 shared sites the check needs, included) | owner, lab director | validation |
 | CLIN-18 | P2 | Fill in what APCAD stands for (`user-guide/glossary.md`) | lab director | RC |
 | OPS-15 | P2 | Fix the clinical build's GitHub links (`build.yml` passes no `VITE_GITHUB_*`) | owner | RC |
@@ -51,9 +53,12 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
+| CLIN-99 | P2 | Confirm on the laboratory's known recurrent CNVs the share of a ClinGen region from which CoGA suggests 2A: 90 %, provisional | lab director, QA | validation |
 | CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
+| CLIN-95 | P2 | Bring the list of an embryo's gains and losses in line with the analyst's review of mosaicism: set the bounds of the segment calls, or the review's limit, from the TF-10 study | lab director, QA | validation |
+| CLIN-94 | P2 | Settle what the validated populations of the two NIPTs leave open, and what ccnv writes when it suspects a malignancy of the mother | lab director, owner | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
-| CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm the gene count CoGA suggests and that one of 4F–4H applies | QA, owner | |
+| CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm the gene count and the section 2 rows CoGA suggests, and that one of 4F–4H applies | QA, owner | |
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
@@ -76,11 +81,11 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, CLIN-100, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, CLIN-94, CLIN-100, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-97, CLIN-99, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70; with the DPO, CLIN-98.
 
 ## P1
 
@@ -88,7 +93,6 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - QA confirms REQ-QC-005 ✅ and REQ-CARR-003 ✅ (the printed NIPT report names only the local panel version).
 - QA sets the status of REQ-PGT-008 as the owner worded it (tracks shown, no aneuploidy or mosaicism verdict); it reads ⚠.
-- The owner rewords REQ-PGT-007, REQ-PGT-009 and TF-05's "simultaneous aneuploidy" as REQ-PGT-008 was.
 - REQ-SEC-002 says every destructive change is admin-only, but a superuser deletes gene panels and variant tags (REQ-SEC-008): the owner rewords it.
 - REQ-TRACE-007: the owner answers its 🔲 (freeze frequencies, predictions, gene context too?); QA confirms the gap text.
 
@@ -152,9 +156,11 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - Warning: under 50 informative sites, Mendelian errors above 2 %, or under 6 markers on a flank, over the ROI ± 1 Mb.
 - Gate: an embryo more than 10 % off one homolog, or more than 10 % of its markers within 250 kb of the ROI off its block, over at least 20 markers, is uninformative. So is one without a single marker over the ROI ± 1 Mb on a side its call reads (on a father's one X, without an informative site). A child the disease haplotype is read from that fails one of these leaves the indication without one.
+- Gate: a child of the couple or another relative is not used for the disease haplotype where its block changes or is grey in the ROI or within 250 kb of it, where a flank has fewer than 6 markers, or where more than 10 % of a flank's markers (those within 250 kb, or the nearest 20) are off its block (`pgt_relative_markers.py`). Nor is one whose block names one homolog but who is homozygous at no more than 10 % of the sites at which the embryos' parent is heterozygous. Confirm the limits, that they are the embryos', and the site density a file needs. An ROI near a chromosome's end has few markers on one flank.
+- What that gate leaves, in 4,320 simulated families with both parents or one (1 % genotype errors, a crossover within 1.5 Mb of the ROI in 40 % of the gametes): of 14,900 blocks used, 7 (a sister's or a cousin's) did not name the homologs shared all over the ROI, each where these changed twice within 500 kb. A relative whose own haplotype happens to look like the one its block names passes too. A grandparent's right block was used in 99 % or more with a site every 10 kb or denser and common alleles (a frequency of 20 to 50 %), and in 71 to 73 % with one every 10 kb and rare ones (up to 20 %); with one every 20 kb in 89 to 93 % and 9 to 10 %.
 - A chromosome's end is left unread where at least 6 more of its sites name the other homolog than the end's own (`UNREAD_END_MIN_SITES`).
 - A switch in a block counts as 100 disagreeing sites (`SWITCH_PENALTY`, calibrated on two families' embryos), and a short swap in a parent's phase is read where, in all of three children or all but one of four or more, at least 20 more sites name the other homolog than the block's (`PHASE_SWAP_MIN_SITES`, checked on nine families).
-- A relative's colours, and the blocks of the embryos of a family with one known parent, switch only after 50 markers over 500 kb on the other homolog (`LINEAGE_SWITCH_MIN_MARKERS`, `LINEAGE_SWITCH_MIN_SPAN`). In simulated one-parent families with a crossover near the ROI in 40 % of the gametes, some crossovers within 700 kb of the ROI were not read, and the embryo's call was wrong without a warning: about 1 in 8 with a site every 10 kb, fewer than 1 in 100 with one every 3 to 5 kb, none with one every 2 kb or denser. A crossover near a chromosome's end can be missed the same way. Fewer than 20 markers near the ROI that nearly all disagree with the block pass the gate. Set the site density a file needs, or read these blocks as the couples' children's are (`haplotype_segmentation.homolog_segments`).
+- A relative's colours, and the blocks of the embryos of a family with one known parent, switch only after 50 markers over 500 kb on the other homolog (`LINEAGE_SWITCH_MIN_MARKERS`, `LINEAGE_SWITCH_MIN_SPAN`). In simulated one-parent families with a crossover near the ROI in 40 % of the gametes, some crossovers within 700 kb of the ROI were not read, and the embryo's call was wrong without a warning: about 1 in 8 with a site every 10 kb, fewer than 1 in 100 with one every 3 to 5 kb, none with one every 2 kb or denser. A crossover near a chromosome's end can be missed the same way. An embryo with fewer than 20 markers near the ROI that nearly all disagree with its block passes the gate. Set the site density a file needs, or read these blocks as the couples' children's are (`haplotype_segmentation.homolog_segments`).
 - The genome overview reads a one-parent family's child over the whole chromosome, and leaves it grey where its own phase switches and the parent's crossovers spread the match over both homologs; the family page reads the ROI's window and calls it.
 - A stretch of a few sites without a marker, between two switches of an affected relative inside the ROI, makes that relative uncounted under a dominant model.
 - At exactly 2 % the Sample QC warns and the haplotype track does not.
@@ -203,11 +209,28 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - **Regions.** A parent whose file reads a locus over another region than the child's is not compared there. Check that the files of one family use one TRGT catalogue.
 - Done when: QA and the lab director record the tolerance, one or one per kind of locus, and TF-10 §8 names it.
 
+### CLIN-99 · The share of a ClinGen region that counts as whole
+
+The CNV classification suggests 2A, the points of Pathogenic, from 90 % of a region ClinGen scores 3 for the event's change, and 2B below it (`COMPLETE_REGION_SHARE` in `sv_known_cnv_regions.py`). The share is always shown and the row is never ticked. CoGA knows of no published percentage for it: the 90 % is provisional.
+
+- **Known recurrent CNVs.** Count, per caller, how many of the laboratory's known recurrent CNVs are suggested 2A, and the share each covers. A caller with coarse bins can place the ends of a small region's CNV below 90 %.
+- **What the missing part holds.** For the CNVs between 90 % and 100 %, check whether the critical region or the causative gene was inside.
+- **Partial CNVs.** Check that a CNV known to spare the critical region does not reach 90 %.
+- The SV search keeps a known CNV from half of a region (`KNOWN_CNV_SHARE`, REQ-DIAG-014): that limit only keeps a row in the list and is not part of this check.
+- Done when: QA and the lab director record the share, per caller if they differ, and TF-10 §8 names it.
+
 ### CLIN-79 · An embryo's sex-chromosome anomaly
 
 - An embryo without a recorded sex (PED sex `0`) passes the sex check with the sex its data indicate (the owner's decision of 2026-11-18). The owner also wants a warning when its sex chromosomes look abnormal: monosomy X, XXY, or another anomaly.
 - The Sample QC reads an embryo's sex from the ngs-bits chrY/chrX read ratio (no chrX genotypes in an imputed callset). That ratio cannot tell X0 from XX or XXY from XY: it needs the X dosage against the autosomes.
 - Possible sources of X dosage: the per-contig coverage in the embryo's Qualimap `genome_results.txt` (not read yet), its ngs-bits chrX reads against Qualimap's mapped reads, or the copy-number segments on chrX and chrY (QDNAseq, WisecondorX). The structural-variant list already holds a QDNAseq chrX gain or loss read against the sex the embryo's chrY gives (REQ-DATA-017), and one of more than 10 Mb stands beside the embryo's results (REQ-PGT-015), but no warning is raised. The owner and the lab director choose one and its cut-offs. REQ-PGT-008 (no automatic aneuploidy detector) and TF-01 §3.3 then name this check.
+
+### CLIN-95 · Mosaicism in an embryo: the review and the list
+
+- The analyst's review of an embryo's aneuploidy covers mosaicism above 35 % (TF-01 §3.3). The list of gains and losses beside the embryo's result (REQ-PGT-015) holds the segments past the bounds of the segment calls, provisionally log2 ±0.35. By calculation that is a third copy from about 55 % of the cells on, and the loss of one of two copies from about 43 % on.
+- A mosaic between the two is not listed, and the coverage and segment tracks do not colour it at their standard ±0.35. The analyst sees it only as a segment beside 0, or as a shift on the APCAD track.
+- TF-10 §3.2 measures from which share of the cells a gain and a loss are called, how many calls are false, and what the analyst finds on the tracks.
+- With that result the lab director and QA choose: lower bounds, which list lower mosaics and more false calls (35 % of the cells lies at about log2 +0.23 and −0.28, by the same calculation); or a higher limit of the review in TF-01. The bounds are QC thresholds, set per profile with a reason, and apply to later imports.
 
 ### CLIN-80 · The NIPT cohort rule before diagnostic use
 
@@ -285,8 +308,8 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 ### REG-15 · The variant summary's figures (PROD-1)
 
 - The *Variant summary* counts each kind of variant data a family holds, per member: for small variants the genotypes, types, Ti/Tv, consequences and call quality, and for each child with both parents the Mendelian inconsistencies per autosome and callset. No filter, classification or sign-out reads them, so TF-10 §8 has no line for them.
-- The Mendelian table names which parent's allele is missing. Many such inconsistencies on one chromosome can point to uniparental disomy or a deletion; the page says CoGA does not call UPD.
-- QA decides whether TF-10 §8 lists the summary, and whether TF-09a needs a requirement or TF-06 a hazard for a count read as a UPD finding.
+- The Mendelian table names which parent's allele is missing, and in a callset of one file per sample a site where one member's file holds no record is left out of it, which the page says. For uniparental disomy the summary links to the Sample QC, which reads the genotypes themselves (REQ-QC-012, TF-10 §3.8).
+- QA decides whether TF-10 §8 lists the summary's own counts.
 - Done when: QA records the decision.
 
 ### REG-17 · The short-read WGS application
@@ -328,6 +351,16 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - Each backend container runs one uvicorn process (`backend/Dockerfile`). Set the number of API replicas from a measurement, once every service runs on the VM with the test data.
 - The lists after sign-out (`signed_analyses.py`) read the latest signed snapshot of each family, only the paths they use. If it proves slow on the real stack, add an `analysis_type` column to `report_signouts` (a traceability baseline change); the owner decides that only then.
 
+### CLIN-94 · The validated populations of the NIPTs
+
+- **What they leave open** (TF-01 §3.1 and §3.7). CoGA names these as *not said* and never as within the population (REQ-NIPT-022), until the lab director settles them:
+  - the monogenic NIPT names no special circumstance: a vanishing twin, an organ or bone-marrow transplant, a recent transfusion or a malignancy of the mother, and egg donation are neither included nor excluded, although foreign or tumour DNA in the plasma can look like the fetus's;
+  - the conventional NIPT does not name egg donation;
+  - *in the months before sampling*, for a transfusion, gives no number of months, and a transplant no period: the laboratory decides what it states in the package;
+  - *more than 12 weeks* leaves 12 weeks + 0 days outside and takes 12 weeks + 1 day in, as CoGA reads it.
+- **Twins and the sex chromosomes.** The conventional NIPT claims the sex-chromosome aneuploidies for twins too (TF-01 §3.7). The lab director confirms this for a dizygotic twin pregnancy, where one plasma holds the X and Y of two fetuses.
+- **ccnv's suspicion of a malignancy.** ccnv can warn of one (`WARN_CHAOTIC_GENOME_SUSPECTED_MALIGNANCY`). CoGA writes it out, but a finding whose origin ccnv gives as `INDETERMINATE` can still be high risk. Ask the owner of ccnv which origin it gives such a plasma's findings, and its exact words for this warning, a suspected twin and its twin setting; the lab director decides whether the warning must hold a high risk back.
+
 ## P3
 
 ### SEC-23 · HSTS gaps
@@ -358,8 +391,18 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - **The catalogue against the paper.** CoGA scores a CNV on the loss and gain tables of Riggs et al. 2020, with the 2021 correction of the loss table's 5H (default 0.15): 40 rows a kind, each with its code, points and range (`cnv_acmg_points.py`; `test_cnv_acmg_points.py` holds a second copy). The tables give no maximum for a whole section. QA checks every row against the published tables.
 - **A row that names several values.** The tables name several values for 4A to 4C (per proband, confirmed or assumed), for 2E of a loss and for 2I of a gain (by PVS1 strength), and 5A, 5D and 5E refer to another row. CoGA holds such a row at a default of 0 within its range; its label names the values or the row to score it as, and the evaluator types the points. A row the tables score per proband, per family or per study (4A to 4E, 4I to 4N) holds the sum over the cases, so its range runs to that evidence's maximum: 4E to 0.30, where one proband counts at most 0.15. QA confirms both readings.
 - **The shared maximum.** The tables print one maximum for 4A–4C together (0.90) and one for 4F–4H together (0.45). CoGA refuses a save whose accepted 4A–4C pass theirs; the 0.45 is the points of 4H, and holds because one of 4F–4H applies. ClinGen's teaching material lets an evaluator pass a category maximum with a justification, where no other kind of evidence can be had. The owner and QA decide whether CoGA allows that, and how the justification is recorded.
-- **The unticked suggestions.** CoGA ticks no row that carries points: a new classification opens at 0.00, and every suggestion that is not ticked is named in one list on top of the dialog. A pLI of 0.9 or more is one haploinsufficiency predictor and 2H asks for two or more; a de novo SV's 5A carries 0 points, as its points depend on the phenotype and on confirmed parentage; an inherited SV gets no suggestion in section 5; and 1B's −0.60 asks more than CoGA reads, as it does not read regulatory regions or non-coding genes. An event in introns alone, over no exon, has 1A marked, not ticked, and its row says that 1B applies when the event does not affect the gene: QA confirms that reading, against 1B suggested at once. The owner confirms the rest.
+- **The unticked suggestions.** CoGA ticks no row that carries points: a new classification opens at 0.00, and every suggestion that is not ticked is named in one list on top of the dialog. A pLI of 0.9 or more is one haploinsufficiency predictor and 2H asks for two or more; CoGA suggests 2H for a loss alone, from the pLI of every gene it hits an exon of, and only where no gene or region of score 3 is hit; a de novo SV's 5A carries 0 points, as its points depend on the phenotype and on confirmed parentage; an inherited SV gets no suggestion in section 5; and 1B's −0.60 asks more than CoGA reads, as it does not read regulatory regions or non-coding genes. An event in introns alone, over no exon, has 1A marked, not ticked, and its row says that 1B applies when the event does not affect the gene: QA confirms that reading, against 1B suggested at once. The owner confirms the rest.
 - **The gene count.** The gene content (1A, 1B) and the gene count (section 3) read the protein-coding genes the event overlaps on the assembly's transcripts, one transcript per gene (MANE Select first), and the count is the genes it hits an exon of; the caller's gene list is never read for them. QA checks the count against the reference's protein-coding genes on a few events, readthrough genes among them, and the lab validates it around the tier thresholds (a loss at 25 and 35 genes, a gain at 35 and 50). The published row counts genes wholly or partially included, so a gene the event lies in an intron of alone is the evaluator's to add. Where the genes could not be read (no transcripts for the assembly or the chromosome, a breakend whose mate the call does not name) CoGA suggests neither section and says so. QA confirms both readings.
+- **Section 2 from ClinGen's dosage curation.** QA confirms, against the published tables, how CoGA reads them:
+  - only ClinGen's score 3 is *established*; a recurrent region without that score suggests nothing;
+  - **score 40** (dosage sensitivity unlikely) stands for the tables' *established benign CNV region*, for 2F of a loss and 2D and 2E of a gain. That is CoGA's reading, not a rule taken from the tables;
+  - an event wholly inside such a region is suggested the benign row, never on chrX or chrY, for a loss that may leave a carrier no copy, or beside a gene or region of score 3 or one CoGA could not read;
+  - a loss with both ends inside a gene is suggested 2E only in a gene of score 3; in any other gene the row is the evaluator's;
+  - a loss of the last exon alone is suggested 2D-3, whose row asks for no other pathogenic variants in that exon: CoGA does not look and asks the evaluator (2D-2, 2D-1);
+  - a loss cut from its 3' side over more than the last exon is suggested 2D-4 at its +0.90, whose row rests on nonsense-mediated decay being expected: CoGA does not work that out and says so under the row;
+  - several section 2 rows can be suggested at once, for different regions and genes, and the points of the ones the evaluator accepts add up;
+  - a gain with one end in a gene of score 3 is suggested 2J, never 2K, which rests on the phenotype.
+- **The wording of the rows.** The labels of `cnv_acmg_points.py` and the questions under a suggested row (`lib/cnvAcmg/dosage.ts`) are CoGA's own short wording, not quotations. QA compares them with the published rows.
 - **One of 4F–4H.** CoGA reads the segregation rows 4F–4H as the tiers of one segregation count, of which one applies, as it reads 1A and 1B and the gene-count tiers 3A–3C: it refuses a save that accepts two of them, 4F with 4G included, which together score the 0.45 the tables print for the segregations. QA confirms this reading of the tables.
 
 ### CLIN-72 · INFO flags
@@ -375,6 +418,20 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 ### CLIN-93 · PM2 and a gnomAD field with several values
 
 - A gnomAD field that lists several different values counts as no frequency. Where the callset was annotated with gnomAD's genomes, PM2 is then applied as *absent from gnomAD*, although gnomAD holds the position. The owner decides whether it is offered for review instead.
+
+### CLIN-97 · The limits of the homozygous stretches and the parental origin
+
+- The Sample QC reads the stretches and the regions of one parent's alleles with limits fixed in the code (`services/homozygosity.py`), not with an acceptance limit an administrator sets: the window and its SNVs, the homozygous share, the shortest stretch, the gap that may be bridged, the depth a window needs, the sites that must tell a parent apart and their share, the depth below which a region fits a deletion, the share of the length on one chromosome from which no relationship is named, and the shares at which a relationship is named and the finding marked sensitive.
+- They are provisional. The study of TF-10 §3.8 reads known cases of uniparental isodisomy, heterodisomy, a deletion of one parent's copy and a child of related parents, with UPDio and AutoMap on the same data, and the lab director and QA confirm each limit or set another.
+- Uniparental isodisomy of a large chromosome can make the trio's own relatedness check fail, and the parental origin is then not read for that trio; the child's stretches still show. Whether that is the right behaviour is part of the study.
+- Done when: the limits are confirmed or changed, with the study's result behind them.
+
+### CLIN-98 · The laboratory's policy for the parents' relatedness
+
+- The share of the autosomes a child's homozygous stretches cover says that its parents are related, and from the share expected of second-degree relatives CoGA marks the reading a sensitive finding (REQ-QC-012, TF-14).
+- The laboratory writes who may see such a finding, who tells whom, and what is reported, for the relatedness as well as for a region marked a possible uniparental disomy. CoGA shows it to whoever may read the family's Sample QC and keeps it off every list page, log and audit text.
+- Until the policy exists the finding is not used clinically (TF-15 §3 item 15).
+- Done when: the policy is written and TF-15 names it.
 
 ### CLIN-100 · The caller's FILTER in a combined NIPT VCF
 

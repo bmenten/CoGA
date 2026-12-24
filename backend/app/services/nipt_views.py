@@ -6,7 +6,7 @@ from dataclasses import astuple, dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
-from ..schemas import ClinvarCogaOut, FamilyIndicationOut
+from ..schemas import ClinvarCogaOut, FamilyIndicationOut, GeneNameNoteOut
 from .clickhouse_family_cfdna import CfdnaRecurrence, CfdnaRecurrenceRules
 from .clickhouse_variant_records import SmallVariantRecord
 from .data_scope import normalize_chromosome
@@ -171,6 +171,8 @@ class NiptVariantsResult:
     # is from. None where the search ends before its variants are read (a review-tag filter or a
     # gene panel that selects none).
     clinvar_coga_release: date | None = None
+    # What the search read the typed gene names as (``gene_names``).
+    gene_name_notes: list[GeneNameNoteOut] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -252,6 +254,7 @@ class NiptDiagnosticCandidatesResult:
     candidates: NiptDiagnosticCandidates
     trio: NiptTrio
     fetal_fraction: FetalFractionEstimate
+    gene_name_notes: list[GeneNameNoteOut]
 
 
 @dataclass(slots=True)
@@ -288,11 +291,13 @@ class NiptFamilyRecord:
 class NiptCoverageResult:
     """The coverage QC: the target table's when the plasma has one (``targets``), else the
     coverage track's over the gene or panel spans (``regions``), with a note for each of the
-    plasma's coverage tracks not read as depth (``notes``)."""
+    plasma's coverage tracks not read as depth (``notes``), and what the typed gene names were read
+    as (``gene_name_notes``)."""
 
     regions: NiptCoverageSummary
     targets: TargetCoverageSummary | None = None
     notes: list[str] = field(default_factory=list)
+    gene_name_notes: list[GeneNameNoteOut] = field(default_factory=list)
 
 
 @dataclass(slots=True)

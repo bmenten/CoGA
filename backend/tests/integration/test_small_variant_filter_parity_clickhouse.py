@@ -60,6 +60,7 @@ from uuid import uuid4
 
 import pytest
 
+from backend.tests._gene_name_fakes import serve_gene_names
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._family_variant_patching import family_variant_original, patch_family_variant_name
 from backend.tests._second_hit_fakes import NO_SVS, no_second_hit_svs
@@ -893,8 +894,10 @@ def _context(family_uuid: str, project: str, assembly_id: str) -> Any:
 
 
 def _stub_lookups(monkeypatch: pytest.MonkeyPatch, case: _Case) -> None:
-    """Answer the scope's Postgres lookups: the panels, the gene loci, the review selections."""
+    """Answer the scope's Postgres lookups: the gene names, the panels, the gene loci, the review
+    selections."""
 
+    serve_gene_names(monkeypatch)
     panels = _panels()
     loci = _gene_loci()
 

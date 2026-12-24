@@ -135,6 +135,9 @@ _NOT_COMPARED: dict[str, frozenset[str]] = {
     # The release of ClinGen's dosage file a conventional NIPT's genes were looked up in: each file
     # holds the day it was made, and a newer one that names the same genes changes no result.
     "cnipt": frozenset({"dosage_releases"}),
+    # What the live evidence of an SV classification was read from (``CnvDosageOut``): a newer release
+    # that says the same moves no drift.
+    "structural_drift": frozenset({"knowledgebase", "dosage_releases"}),
     # Whether the whole family's variants or pedigree changed since a search was marked: another
     # analysis's import changes both, and is no change of this one.
     "marked_searches": frozenset({"variants_changed", "pedigree_changed"}),

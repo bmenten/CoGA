@@ -11,6 +11,7 @@ import {
   offScopeProject,
 } from '../../../test/familyPageBanners';
 import { factText } from '../../../test/factText';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
 
 const apiMock = vi.hoisted(() => ({
   get: vi.fn(),
@@ -56,7 +57,7 @@ describe('FamilyNiptPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'NIPT001',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [],
             metadata: { analyses: ['monogenic_nipt'] },
           },
@@ -268,7 +269,7 @@ describe('FamilyNiptPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'NIPT001',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [
               { sample_id: 'CFDNA', role: 'proband', active: true },
               { sample_id: 'FATHER', role: 'father', active: true },
@@ -325,11 +326,11 @@ describe('FamilyNiptPage', () => {
 
   // The list classifies the first variants of the search, in genomic order, up to a limit.
   // Past it, the list stopped part-way through the genome and read as complete.
-  it('says when the list stops at the classification limit', async () => {
+  it('says when the list stops at the classification limit, and what a typed gene name was read as', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/NIPT001') {
         return Promise.resolve({
-          data: { family_id: 'NIPT001', requests: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
+          data: { family_id: 'NIPT001', requests: [], requested_panels: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
         });
       }
       if (url === '/families/NIPT001/nipt/variants') {
@@ -339,6 +340,7 @@ describe('FamilyNiptPage', () => {
             total: 1,
             total_is_estimated: true,
             count_limit: 5000,
+            gene_name_notes: [{ text: 'BRCC1 is another name of BRCA1: the search reads BRCA1.', warning: false }],
             fetal_fraction: FETAL_FRACTION,
             variants: [
               {
@@ -379,6 +381,7 @@ describe('FamilyNiptPage', () => {
           'with a gene panel, a gene or a region.',
       ),
     ).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('note', { name: 'Gene names read' })).toHaveTextContent('the search reads BRCA1');
   });
 
   // The file holds the list the page shows: the NIPT export, with the list's own search.
@@ -396,7 +399,7 @@ describe('FamilyNiptPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'NIPT001',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [
               { sample_id: 'CFDNA', role: 'proband', active: true },
               { sample_id: 'FATHER', role: 'father', active: true },
@@ -496,7 +499,7 @@ describe('FamilyNiptPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'NIPT001',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [
               { sample_id: 'EMB1', role: 'proband', sex: 'male', active: true },
               { sample_id: 'FATHER1', role: 'father', sex: 'male', active: true },
@@ -592,7 +595,7 @@ describe('FamilyNiptPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/NIPT001') {
         return Promise.resolve({
-          data: { family_id: 'NIPT001', requests: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
+          data: { family_id: 'NIPT001', requests: [], requested_panels: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
         });
       }
       if (url === '/families/NIPT001/nipt/variants') {
@@ -678,7 +681,7 @@ describe('FamilyNiptPage', () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/NIPT001') {
         return Promise.resolve({
-          data: { family_id: 'NIPT001', requests: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
+          data: { family_id: 'NIPT001', requests: [], requested_panels: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
         });
       }
       if (url === '/families/NIPT001/nipt/summary') {
@@ -723,7 +726,7 @@ describe('FamilyNiptPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'NIPT001',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [],
             metadata: {
               analyses: ['monogenic_nipt:ZW1', 'monogenic_nipt:ZW2'],
@@ -777,6 +780,37 @@ describe('FamilyNiptPage', () => {
     );
   });
 
+  it('says on top whether the pregnancy read lies within the validated population, each by its own facts', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/NIPT001') {
+        const metadata = { analyses: ['monogenic_nipt:ZW1', 'monogenic_nipt:ZW2'] };
+        return Promise.resolve({ data: { family_id: 'NIPT001', requests: [], members: [], metadata } });
+      }
+      if (url === '/families/NIPT001/pregnancy?analysis=monogenic_nipt%3AZW1') {
+        return Promise.resolve({ data: aPregnancy('monogenic_nipt:ZW1') });
+      }
+      if (url === '/families/NIPT001/pregnancy?analysis=monogenic_nipt%3AZW2') {
+        return Promise.resolve({ data: aPregnancy('monogenic_nipt:ZW2', NOT_STATED) });
+      }
+      if (url === '/families/NIPT001/nipt/variants') {
+        return Promise.resolve({ data: { family_id: 'NIPT001', total: 0, variants: [] } });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    renderPage('NIPT001');
+
+    const line = await screen.findByTestId('pregnancy-statement');
+    expect(line).toHaveTextContent(`Pregnancy ZW2. ${NOT_STATED.statement}`);
+    expect(line).toHaveClass('status-note--warning');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis whose data are shown' }), {
+      target: { value: 'monogenic_nipt:ZW1' },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('pregnancy-statement')).toHaveTextContent('Pregnancy ZW1. Within the validated population'),
+    );
+    expect(screen.getByTestId('pregnancy-statement')).not.toHaveClass('status-note--warning');
+  });
+
   // A card folded in one pregnancy's list is that list's view: the same site read in the other
   // pregnancy's NIPT opens unfolded.
   it('opens every card again when another pregnancy is read', async () => {
@@ -789,7 +823,7 @@ describe('FamilyNiptPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'NIPT001',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [],
             metadata: {
               analyses: ['monogenic_nipt:ZW1', 'monogenic_nipt:ZW2'],
@@ -800,6 +834,9 @@ describe('FamilyNiptPage', () => {
             },
           },
         });
+      }
+      if (url.startsWith('/families/NIPT001/pregnancy?')) {
+        return Promise.resolve({ data: aPregnancy('monogenic_nipt:ZW2') });
       }
       if (url === '/families/NIPT001/nipt/summary') {
         return Promise.resolve({
@@ -877,7 +914,7 @@ describe('FamilyNiptPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'NIPT001',
-            requests: [],
+            requests: [], requested_panels: [],
             members: [],
             projects: ['p1'],
             metadata: { analyses: ['monogenic_nipt'], ...INCOMPLETE_IMPORT_METADATA },
@@ -910,7 +947,7 @@ describe('FamilyNiptPage', () => {
 
   it('shows a not-configured message for a non-NIPT family', async () => {
     apiMock.get.mockResolvedValue({
-      data: { family_id: 'FAM001', requests: [], members: [], metadata: {} },
+      data: { family_id: 'FAM001', requests: [], requested_panels: [], members: [], metadata: {} },
     });
 
     renderPage('FAM001');
@@ -976,7 +1013,7 @@ describe('FamilyNiptPage', () => {
           return Promise.resolve({
             data: {
               family_id: 'NIPT001',
-              requests: [],
+              requests: [], requested_panels: [],
               members: [
                 { sample_id: 'CFDNA', role: 'mother', active: true },
                 { sample_id: 'FATHER', role: 'father', active: true },
@@ -1367,7 +1404,7 @@ describe('FamilyNiptPage', () => {
         }
         if (url === '/families/NIPT001') {
           return Promise.resolve({
-            data: { family_id: 'NIPT001', requests: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
+            data: { family_id: 'NIPT001', requests: [], requested_panels: [], members: [], metadata: { analyses: ['monogenic_nipt'] } },
           });
         }
         if (url === '/families/NIPT001/nipt/summary') {
@@ -1435,7 +1472,7 @@ describe('FamilyNiptPage', () => {
           return Promise.resolve({
             data: {
               family_id: 'NIPT001',
-              requests: [],
+              requests: [], requested_panels: [],
               members: [],
               projects: ['p1', 'p2'],
               metadata: { analyses: ['monogenic_nipt'] },

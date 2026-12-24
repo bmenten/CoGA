@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { SnapshotClassificationDrift, SnapshotStructuralClassificationDrift } from '../../../lib/apiSchema.generated';
+import type {
+  CnvDosageOut,
+  SnapshotClassificationDrift,
+  SnapshotStructuralClassificationDrift,
+} from '../../../lib/apiSchema.generated';
 import { svParentCall, svParentOf } from '../../../test/svParents';
 import { driftEntry, structuralDriftEntry, structuralEvidence } from '../../../test/signedAnalysisFixture';
+import { cnvDosage, cnvDosageRegion } from '../../../test/variants';
 import {
   describeSignedDrift,
   describeSignedStructuralDrift,
@@ -124,7 +129,7 @@ describe('the drift as worded', () => {
   });
 
   it('says why an SV/CNV classification counted as drift when the version was signed', () => {
-    const evidence = structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'], pli: 0.99, source: 'needlr', inheritance: 'de_novo' });
+    const evidence = structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'], source: 'needlr', inheritance: 'de_novo' });
     const item = (overrides: Partial<SnapshotStructuralClassificationDrift> & Pick<SnapshotStructuralClassificationDrift, 'status'>) =>
       structuralDriftEntry({ variant_id: 'sv', evidence_from: evidence, evidence_to: evidence, ...overrides });
     // A missing SV names the caller whose call is gone: another caller may still call it under
@@ -141,11 +146,11 @@ describe('the drift as worded', () => {
       describeSignedStructuralDrift(
         item({
           status: 'drifted',
-          changed: ['gene_symbols', 'pli'],
-          evidence_to: { ...evidence, gene_symbols: ['TCF4'], pli: 0.41 },
+          changed: ['gene_symbols', 'inheritance'],
+          evidence_to: { ...evidence, gene_symbols: ['TCF4'], inheritance: null },
         }),
       ),
-    ).toBe('genes TCF4, TXNL1 → TCF4; pLI 0.990 → 0.410');
+    ).toBe('genes TCF4, TXNL1 → TCF4; inheritance de_novo → n/a');
     expect(describeSignedStructuralDrift(item({ status: 'drifted', changed: ['annotations'] }))).toBe('annotation changed');
     expect(describeSignedStructuralDrift(item({ status: 'drifted' }))).toBe('evidence changed');
   });
@@ -165,14 +170,47 @@ describe('the drift as worded', () => {
         'chr18:100-400 (91 % overlap). → No matching call in the mother. This does not show it is de novo.',
     );
     // The gene count is the protein-coding genes the SV hits an exon of, which a new gene
-    // reference can move; where the assembly holds no transcripts it is not known.
-    expect(
-      describeStructuralEvidenceChange(['gene_count'], { ...from, gene_count: 12 }, { ...to, gene_count: 13 }),
-    ).toBe('protein-coding genes with an exon hit 12 → 13');
-    expect(
-      describeStructuralEvidenceChange(['gene_count'], { ...from, gene_count: 12 }, { ...to, gene_count: null }),
-    ).toBe('protein-coding genes with an exon hit 12 → not known');
+    // reference can move out of its row of section 3; where the assembly holds no transcripts it is
+    // not known.
+    const counted = (count: number | null, tier: string | null) => ({ ...from, gene_count: count, gene_count_tier: tier });
+    expect(describeStructuralEvidenceChange(['gene_count_tier'], counted(24, '3A'), counted(25, '3B'))).toBe(
+      'protein-coding genes with an exon hit 24 (3A) → 25 (3B)',
+    );
+    expect(describeStructuralEvidenceChange(['gene_count_tier'], counted(24, '3A'), counted(null, null))).toBe(
+      'protein-coding genes with an exon hit 24 (3A) → not known',
+    );
     expect(describeStructuralEvidenceChange(['annotations'], from, to)).toBeNull();
-    expect(describeStructuralEvidenceChange(['pli'], null, null)).toBe('pLI n/a → n/a');
+  });
+
+  it('names what moved in ClinGen’s dosage curation of an SV, in the words of the dialog', () => {
+    const change = (changed: string[], before: CnvDosageOut | null, after: CnvDosageOut | null) =>
+      describeStructuralEvidenceChange(changed, structuralEvidence({ dosage: before }), structuralEvidence({ dosage: after }));
+    const gene = { gene: 'TCF4', established: ['loss' as const], exons: [1, 2], exon_count: 20 };
+
+    expect(
+      change(
+        ['dosage_regions'],
+        cnvDosage({ regions: [cnvDosageRegion('REGION_A'), cnvDosageRegion('REGION_B', { covered: 0.92 })] }),
+        cnvDosage({ regions: [cnvDosageRegion('REGION_A', { covered: 0.4, complete: false })] }),
+      ),
+    ).toBe(
+      'known regions: Covers the whole region REGION_A (chr22:1001-2000, ClinGen HI 3), Covers 92 % of the region ' +
+        'REGION_B (chr22:1001-2000, ClinGen HI 3), which CoGA counts as the whole region → Covers 40 % of the region ' +
+        'REGION_A (chr22:1001-2000, ClinGen HI 3)',
+    );
+    expect(
+      change(['dosage_genes'], cnvDosage({ genes: [{ ...gene, part: 'five_prime' }] }), cnvDosage({ genes: [] })),
+    ).toBe("genes ClinGen scores 3: Covers the 5' end of TCF4 (ClinGen HI 3, exons 1–2 of 20) → none");
+    // Read before and not now, and an SV read as another change, or as none.
+    expect(change(['dosage_regions', 'dosage_genes'], cnvDosage(), cnvDosage({ regions: null, genes: null }))).toBe(
+      'known regions: none → not read; genes ClinGen scores 3: none → not read',
+    );
+    expect(change(['copy_change'], cnvDosage(), cnvDosage({ change: 'gain' }))).toBe('copy change: loss → gain');
+    expect(change(['copy_change'], cnvDosage(), null)).toBe('copy change: loss → n/a');
+    const benign = { regions: [cnvDosageRegion('QUIET', { score: 40 })], cuts_gene: false, withheld: [] };
+    expect(change(['benign_regions'], cnvDosage(), cnvDosage({ benign }))).toBe(
+      'regions of unlikely dosage sensitivity: none → Lies wholly inside QUIET (chr22:1001-2000, ClinGen HI 40): ' +
+        'dosage sensitivity unlikely. No end lies in a protein-coding gene',
+    );
   });
 });

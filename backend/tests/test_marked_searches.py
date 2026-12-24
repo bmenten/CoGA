@@ -28,6 +28,7 @@ from backend.app.schemas import MemberWithoutCallsOut, VariantPage
 from backend.app.schemas.signed_record_base import SnapshotClinicalCnvRelease
 from backend.app.schemas.signed_record_searches import MarkedSearchOut, MarkedSearchParameterName, SnapshotSearchInputs
 from backend.app.services import marked_searches as marks
+from backend.tests._gene_name_fakes import named, serve_gene_names
 
 _LISTS = ("small-variants", "structural-variants")
 # The parts of a list's query that are no filter and no order: which page or track, and whose variants.
@@ -81,7 +82,7 @@ _CNV_RELEASE = SnapshotClinicalCnvRelease(
 _CONTENT: dict[str, Any] = {
     "filters": [],
     "inputs": {
-        "assembly": "GRCh38", "panel": None, "clinvar_release": None, "clinical_cnvs": None, "phenotype": None,
+        "assembly": "GRCh38", "panel": None, "gene_names": [], "clinvar_release": None, "clinical_cnvs": None, "phenotype": None,
         "same_person": [], "without_calls": [], "tag_labels": {},
     },
     "variants": 3, "count": "exact", "candidate_limit": None, "genes": 2, "known_cnvs_unavailable": False,
@@ -272,6 +273,30 @@ def test_a_search_follows_the_variants_it_reads(monkeypatch: pytest.MonkeyPatch)
     # A second hit by an SV reads the SVs too, and which of them are known syndromes.
     second_hit = _read("small_variants", require_sv_second_hit=True)
     assert (second_hit.variants_version, second_hit.inputs.clinical_cnvs) == ("3:77 1:5", _CNV_RELEASE)
+
+
+def test_a_search_holds_each_gene_name_with_the_genes_it_was_read_as(monkeypatch: pytest.MonkeyPatch) -> None:
+    _reads(monkeypatch)
+    names = {
+        "OLDA": [named("GENEA", "former")],
+        "GENEB": [named("GENEB")],
+        "OLDC": [named("GENEC", "former"), named("GENED", "alias")],
+    }
+    serve_gene_names(monkeypatch, names, unknown=["FOO1"])
+    read = _read("small_variants", gene="OLDA, GENEB", exclude_gene="OLDC FOO1")
+    # The filters stay as typed; beside them the genes, which no later renaming changes.
+    assert [(entry.name, entry.state, [gene.symbol for gene in entry.genes]) for entry in read.inputs.gene_names] == [
+        ("OLDA", "read", ["GENEA"]),
+        ("GENEB", "read", ["GENEB"]),
+        ("OLDC", "read", ["GENEC", "GENED"]),
+        ("FOO1", "unknown", []),
+    ]
+    assert [entry.filter for entry in read.inputs.gene_names] == ["gene", "gene", "exclude_gene", "exclude_gene"]
+    assert read.inputs.gene_names[0].genes[0].hgnc_id == "HGNC:GENEA"
+
+    serve_gene_names(monkeypatch, names, loaded=False)
+    [unchecked] = _read("structural_variants", gene="OLDA").inputs.gene_names
+    assert (unchecked.state, unchecked.genes) == ("not_loaded", [])
 
 
 def test_a_plain_sv_search_reads_nothing_beside_the_calls(monkeypatch: pytest.MonkeyPatch) -> None:

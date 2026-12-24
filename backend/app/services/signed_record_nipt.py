@@ -92,7 +92,7 @@ from .nipt_service import (
     nipt_coverage_source,
     nipt_panel_target_regions,
 )
-from .analysis_gene_panel import AnalysisGenePanel, load_analysis_gene_panel
+from .analysis_gene_panel import AnalysisGenePanel, captured_panel_genes, load_analysis_gene_panel
 from .nipt_qc_gate import fetal_read_depth
 from .nipt_target_coverage import TARGET_COVERAGE_TRACK_TYPE, TargetCoverageSummary, summarize_target_coverage
 from .nipt_triage import RecessiveAllele, RecessiveGeneRisk
@@ -406,8 +406,8 @@ def _target_coverage(summary: TargetCoverageSummary | None) -> SnapshotNiptTarge
     )
 
 
-def _panel_target_coverage(
-    panel: AnalysisGenePanel | None, analysis: NiptFamilyRecord
+async def _panel_target_coverage(
+    session: AsyncSession, panel: AnalysisGenePanel | None, analysis: NiptFamilyRecord
 ) -> SnapshotNiptPanelTargetCoverage | None:
     """The coverage QC of the diagnostic panel's capture targets (REQ-NIPT-006, REQ-NIPT-019):
     the panel's genes with a target and without one, the totals over their targets, each gene
@@ -418,7 +418,9 @@ def _panel_target_coverage(
         return None
     summary = summarize_target_coverage(
         analysis.plasma_targets,
-        genes=panel.gene_symbols,
+        genes=await captured_panel_genes(
+            session, panel.gene_symbols, {row.gene.upper() for row in analysis.plasma_targets}
+        ),
         fetal_read_depth=fetal_read_depth(
             analysis.summary.analysis.fetal_fraction.ff_computed, analysis.summary.gate_bound
         ),
@@ -611,7 +613,8 @@ def nipt_section(
     target_tables: list[SnapshotNiptTargetTable],
     coverage_notes: SnapshotNiptCoverageNotes | None,
     qc: NiptQualityThresholds,
-    panel: AnalysisGenePanel | None = None,
+    panel: AnalysisGenePanel | None,
+    panel_target_coverage: SnapshotNiptPanelTargetCoverage | None,
 ) -> SnapshotNipt:
     """The ``nipt`` section from the family's NIPT analysis (``nipt_service``), with its
     diagnostic gene panel and the coverage of that panel's targets, and the notes of the
@@ -654,7 +657,7 @@ def nipt_section(
         diagnostic_panel=(
             SnapshotNiptDiagnosticPanel.model_validate(panel.frozen()) if panel is not None else None
         ),
-        panel_target_coverage=_panel_target_coverage(panel, analysis),
+        panel_target_coverage=panel_target_coverage,
         # The locked diagnostic candidates of that panel (REQ-NIPT-020).
         diagnostic_candidates=_diagnostic_candidates(analysis.diagnostic_candidates, panel),
         coverage_notes=coverage_notes,
@@ -729,6 +732,7 @@ async def nipt_results(
         coverage_notes=coverage_notes,
         qc=qc,
         panel=panel,
+        panel_target_coverage=await _panel_target_coverage(session, panel, analysis),
     )
 
 

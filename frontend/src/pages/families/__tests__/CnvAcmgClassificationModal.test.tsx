@@ -15,7 +15,7 @@ import { MemoryRouter } from 'react-router';
 import { earlierClassification, earlierClassifications } from '../../../test/earlierClassifications';
 import { renderWithQueries } from '../../../test/renderWithQueries';
 import { svParentDepth, svParentOf } from '../../../test/svParents';
-import { review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
+import { cnvDosage, review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 
 // The gene's conditions, which the dialog offers: none unless a test gives them.
 vi.mock('../../../lib/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
@@ -42,6 +42,7 @@ const variant: StructuralVariant = structuralVariant({
   type: 'DEL',
   gene: 'GENEX',
   ...overExons('GENEX'),
+  cnv_dosage: cnvDosage(),
   genotypes: [],
 });
 
@@ -50,11 +51,12 @@ const noop = vi.fn(async () => undefined);
 // A 30-gene deletion in a constrained gene. As a loss, 25–34 genes are 3B (+0.45), marked and
 // unticked as every row that carries points is, and the pLI marks 2H, which asks for two
 // predictors. As a gain, 30 genes are 3A (0) and 2H is not suggested.
-const CONSTRAINED_GENE_NOTE = 'Constrained gene (pLI 0.990).';
+const CONSTRAINED_GENE_NOTE = 'Hits an exon of GENE1 (pLI 0.990).';
 const TWO_PREDICTORS_ASKED = 'The pLI is one haploinsufficiency predictor: 2H asks for two or more.';
 const THIRTY_GENES = "30 protein-coding genes with an exon hit, by the assembly's transcripts.";
 const FORTY_GENES = "40 protein-coding genes with an exon hit, by the assembly's transcripts.";
-const constrainedDeletion: StructuralVariant = { ...variant, ...overGenes(30), gene_pli: 0.99 };
+const constrained = cnvDosage({ constrained_genes: [{ gene: 'GENE1', pli: 0.99 }] });
+const constrainedDeletion: StructuralVariant = { ...variant, ...overGenes(30), cnv_dosage: constrained };
 
 const criterionBox = (code: string) => screen.getByRole('checkbox', { name: new RegExp(`^${code}:`) });
 const criterionRow = (code: string) => criterionBox(code).closest('.cnv-criterion-row') as HTMLElement;
@@ -121,7 +123,7 @@ describe('CnvAcmgClassificationModal', () => {
   it('opens a tandem duplication on gain, without the loss criterion 2H', () => {
     renderWithQueries(
       <CnvAcmgClassificationModal
-        variant={{ ...variant, id: 'DUP-1', type: 'DUP:TANDEM', gene_pli: 0.99 }}
+        variant={{ ...variant, id: 'DUP-1', type: 'DUP:TANDEM', cnv_dosage: cnvDosage({ change: 'gain' }) }}
         onClose={vi.fn()}
         onSave={noop}
       />,
@@ -139,9 +141,13 @@ describe('CnvAcmgClassificationModal', () => {
   it('opens a CNV on the copy change the server reads from its copy numbers', () => {
     // A CNV names no direction in its type: three copies in its carrier are a gain, and a loss's
     // 2H is not suggested for it.
-    const cnv = { ...variant, id: 'CNV-1', type: 'CNV', gene_pli: 0.99 };
+    const cnv = { ...variant, id: 'CNV-1', type: 'CNV', cnv_dosage: constrained };
     const { unmount } = renderWithQueries(
-      <CnvAcmgClassificationModal variant={{ ...cnv, copy_change: 'gain' }} onClose={vi.fn()} onSave={noop} />,
+      <CnvAcmgClassificationModal
+        variant={{ ...cnv, copy_change: 'gain', cnv_dosage: cnvDosage({ change: 'gain' }) }}
+        onClose={vi.fn()}
+        onSave={noop}
+      />,
     );
     expect((screen.getByRole('combobox', { name: 'CNV type' }) as HTMLSelectElement).value).toBe('gain');
     expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue('');
@@ -180,7 +186,7 @@ describe('CnvAcmgClassificationModal', () => {
     expect(criterionBox('1A')).toBeChecked();
     expect(criterionBox('3B')).not.toBeChecked();
     expect(within(criterionRow('3B')).getByPlaceholderText('Note')).toHaveValue(THIRTY_GENES);
-    expect(suggested()).toEqual([`3B (+0.45): ${THIRTY_GENES}`, `2H (+0.15): ${CONSTRAINED_GENE_NOTE}`]);
+    expect(suggested()).toEqual([`2H (+0.15): ${CONSTRAINED_GENE_NOTE}`, `3B (+0.45): ${THIRTY_GENES}`]);
     expect(criterionBox('2H')).not.toBeChecked();
     expect(within(criterionRow('2H')).getByLabelText('Auto-suggested')).toBeInTheDocument();
     expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
@@ -232,7 +238,13 @@ describe('CnvAcmgClassificationModal', () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
     renderWithQueries(
       <CnvAcmgClassificationModal
-        variant={{ ...constrainedDeletion, id: 'DUP-1', type: 'DUP', ...overGenes(40) }}
+        variant={{
+          ...constrainedDeletion,
+          id: 'DUP-1',
+          type: 'DUP',
+          ...overGenes(40),
+          cnv_dosage: cnvDosage({ change: 'gain' }),
+        }}
         onClose={vi.fn()}
         onSave={async (payload) => {
           saved = payload;
@@ -246,15 +258,17 @@ describe('CnvAcmgClassificationModal', () => {
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'loss');
 
-    // As a loss, 40 genes are 3C (35 or more), which alone would be Likely pathogenic, and the
-    // constrained gene marks 2H: neither is ticked, so the dialog still stands at 0.00.
+    // As a loss, 40 genes are 3C (35 or more), which alone would be Likely pathogenic: it is not
+    // ticked, so the dialog still stands at 0.00. CoGA reads the SV as a gain, so section 2 suggests
+    // nothing for a loss, and says so.
     expect(criterionBox('3C')).not.toBeChecked();
     expect(criterionBox('3B')).not.toBeChecked();
     expect(criterionBox('2H')).not.toBeChecked();
-    expect(suggested()).toEqual([`3C (+0.90): ${FORTY_GENES}`, `2H (+0.15): ${CONSTRAINED_GENE_NOTE}`]);
-    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
-    // What the loss's 2H asks stands under its row once the dialog shows the loss.
-    expect(within(criterionRow('2H')).getByText(TWO_PREDICTORS_ASKED)).toBeInTheDocument();
+    expect(suggested()).toEqual([`3C (+0.90): ${FORTY_GENES}`]);
+    expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue('');
+    expect(
+      screen.getByText('CoGA reads this SV as a gain: it suggests nothing in this section for a loss.'),
+    ).toBeInTheDocument();
     expect(screen.getByText('0.00 pts')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
@@ -271,14 +285,6 @@ describe('CnvAcmgClassificationModal', () => {
       points: 0.9,
       accepted: false,
       evidence: FORTY_GENES,
-      pmids: [],
-      auto_suggested: true,
-    });
-    expect(scoring.criteria.find((criterion) => criterion.code === '2H')).toEqual({
-      code: '2H',
-      points: 0.15,
-      accepted: false,
-      evidence: CONSTRAINED_GENE_NOTE,
       pmids: [],
       auto_suggested: true,
     });
@@ -335,7 +341,7 @@ describe('CnvAcmgClassificationModal', () => {
     expect(scoring.kind).toBe('loss');
     const sent = Object.fromEntries(scoring.criteria.map((criterion) => [criterion.code, criterion]));
     // The dialog lists a suggestion the evaluator took as ticked.
-    expect(suggested()).toEqual([`3B (+0.45): ${THIRTY_GENES} Ticked.`, `2H (+0.15): ${CONSTRAINED_GENE_NOTE} Ticked.`]);
+    expect(suggested()).toEqual([`2H (+0.15): ${CONSTRAINED_GENE_NOTE} Ticked.`, `3B (+0.45): ${THIRTY_GENES} Ticked.`]);
     // A ticked 2H is saved with what CoGA read, not with what the criterion asks beyond it.
     expect(sent['2H']).toEqual({
       code: '2H',
@@ -371,8 +377,8 @@ describe('CnvAcmgClassificationModal', () => {
 
     expect(screen.getByText('Suggested by CoGA, not scored until you tick it:')).toBeInTheDocument();
     expect(suggested()).toEqual([
-      `3B (+0.45): ${THIRTY_GENES}`,
       `2H (+0.15): ${CONSTRAINED_GENE_NOTE}`,
+      `3B (+0.45): ${THIRTY_GENES}`,
       "5A: De novo by the parents' calls.",
     ]);
     expect(screen.getByText('0.00 pts')).toBeInTheDocument();

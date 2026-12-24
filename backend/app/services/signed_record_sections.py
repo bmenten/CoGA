@@ -20,6 +20,10 @@ of its own:
 * ``marked_searches`` — each search of the variant pages an analyst marked for the analysis: its
   filters, what it read and how many variants it returned when it was marked, and whether the
   family's variants or its pedigree changed since (``marked_searches``, REQ-TRACE-032);
+* ``requested_panels`` — in a rare-disease analysis and a carrier screen: the gene panels the analysis
+  was asked to be read on, each with who requested it and when, its genes without a place in the
+  assembly, those no marked search reads, and those a member was not read deep enough in
+  (``signed_record_requested_panels``, REQ-DIAG-018). Null in the record of a NIPT and a PGT;
 * ``known_pathogenic`` — in a rare-disease analysis only: the check for small variants ClinVar calls
   (likely) pathogenic, in the genes of the marked searches: the release and the stars it asked, each
   one carried with who carries it and whether it was reviewed, and how many were left out and why
@@ -46,6 +50,10 @@ of its own:
   chrM depth and contamination with the verdict and its limits, each reported chrM variant's level
   per sample, and chrM's structural variants (``signed_record_mito``). Without a sample for a
   family that holds no mtDNA data;
+* ``homozygosity`` — each member's long homozygous stretches with what they say of its parents'
+  relatedness, and each child's regions that show one parent's alleles alone, as the Sample QC page
+  shows them, with the limits they were read with (``family_homozygosity``, REQ-QC-012). A family it
+  does not cover holds why it was not assessed;
 * ``coverage_tracks`` — each coverage track of the family's samples, per sample and caller:
   what it holds as the depth readers read it (read depth, a log2 ratio or unknown: a coverage
   BED what it declared), and the file(s) it was loaded from, from where and when
@@ -65,6 +73,9 @@ of its own:
   variants, SVs, Paraphase results and repeats, with the panel version, the fixed criteria and what
   was not read, as the *Carrier couple* page shows it (``couple_screen``, REQ-CARR-005). A couple the
   page refuses holds its reason. Null in another family's record;
+* ``pregnancy`` — in the record of a monogenic or a conventional NIPT only: what is stated of its
+  pregnancy, and whether that lies within the population the test is validated for
+  (``analysis_pregnancy``), as its page shows it. Null in another analysis's record;
 * ``pgt_analysis`` — in a PGT family (one with an embryo) only: the PGT analysis at the ROI,
   each embryo's call with what it rests on, and its gains and losses of more than 10 Mb with the
   bounds they were called with, as the family page shows them (``pgt_analysis``, REQ-PGT-005,
@@ -88,16 +99,18 @@ Adding a section (as the PGT and NIPT results were added):
 
 1. write its model in ``schemas/signed_record.py`` and its builder here (or in a module of its
    own beside this one, as ``signed_record_variants``, ``signed_record_second_hits``,
-   ``signed_record_unreported``, ``signed_record_known_pathogenic``, ``signed_record_findings``,
+   ``signed_record_unreported``, ``signed_record_requested_panels``,
+   ``signed_record_known_pathogenic``, ``signed_record_findings``,
    ``signed_record_mito``,
    ``signed_record_nipt`` and ``signed_record_cnipt``), ``async (session, inputs) -> <its model>``, deterministic (lists
    sorted, no clock, no random order), reading what the analysis showed the analyst;
 2. add it to ``RECORD_SECTIONS``, to ``RecordSections`` and to ``build_record_sections``, and to
    ``ReportSnapshotBody``. It is then hashed with the record, compared whole by the sign-out
    check (``REPORT_CONTENT_SECTIONS`` includes every key here) and named in ``not_captured`` when
-   it could not be read. A section of one application (``carrier_couple``, ``pgt_analysis``,
-   ``nipt``, ``cnipt``, ``known_pathogenic``) is added only for a family of it: the check compares it
-   where the record or the family's current data holds it, and skips it where neither does;
+   it could not be read. A section of one application (``carrier_couple``, ``pregnancy``,
+   ``pgt_analysis``, ``nipt``, ``cnipt``, ``known_pathogenic``, ``requested_panels``) is added only for a
+   family of it: the check compares it where the record or the family's current data holds it, and
+   skips it where neither does;
 3. read it in ``frontend/src/pages/families/signedReportRecord.ts`` (``recordSection``
    gives the unavailable / recorded states, and absent for another application's section)
    and render it in
@@ -118,7 +131,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import FamilyParaphaseTableOut, FamilyRepeatExpansionTableOut
 from ..schemas.couple_screen import CoupleScreenOut
+from ..schemas.homozygosity import FamilyHomozygosityOut
 from ..schemas.pgt import PgtAnalysisOut
+from ..schemas.pregnancy import PregnancyOut
 from ..schemas.signed_record import (
     ReportSnapshotBody,
     SnapshotAppliedGenePanel,
@@ -146,13 +161,17 @@ from ..schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatEx
 from ..schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from ..schemas.signed_record_mito import SnapshotMitochondrial
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
+from ..schemas.signed_record_requested_panels import SnapshotRequestedPanels
 from ..schemas.signed_record_searches import SnapshotMarkedSearches
 from ..schemas.signed_record_second_hits import SnapshotSecondHits
+from .analysis_pregnancy import analysis_pregnancy
 from .clinvar_releases import current_clinvar_release
 from .couple_screen import couple_screen_record
 from .coverage_content import COVERAGE_CONTENT_KEY
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, coverage_track_content
 from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_type_of
+from .family_analysis_types import pregnancy_of
+from .family_homozygosity import family_homozygosity
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
 from .gene_coverage import gene_coverage_record
@@ -162,6 +181,7 @@ from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
 from .pgt_copy_number import UNAVAILABLE as COPY_NUMBER_UNAVAILABLE
+from .sample_integrity_qc import SampleIntegrityReport
 from .signed_record_cnipt import cnipt_results, holds_ccnv_output
 from .signed_record_known_pathogenic import known_pathogenic_variants
 from .signed_record_mito import mitochondrial_results
@@ -174,6 +194,7 @@ from .signed_record_findings import (
     repeat_expansion_calls,
 )
 from .signed_record_nipt import is_nipt_family, nipt_results
+from .signed_record_requested_panels import requested_panels_read
 from .signed_record_second_hits import second_hits
 from .signed_record_unreported import unreported_pathogenic
 from .signed_record_variants import described_genes, variant_descriptions
@@ -201,8 +222,8 @@ class RecordSection:
     label: str
     unavailable: str
     # The application whose families alone hold the section ("couple", "pgt", "nipt", "cnipt",
-    # "rare_disease"); None: every family. In the record of a family of another application the
-    # section is null.
+    # "pregnancy": either NIPT, "rare_disease", or two of them); None: every family. In the record of a
+    # family of another application the section is null.
     application: str | None = None
 
 
@@ -232,6 +253,14 @@ UNREPORTED_PATHOGENIC = RecordSection(
 MARKED_SEARCHES = RecordSection(
     "marked_searches", "Marked searches", "The searches marked for the analysis could not be read."
 )
+# In a rare-disease analysis and a carrier screen (``requested_panels.takes_requested_panels``): one
+# without a requested panel says so.
+REQUESTED_PANELS = RecordSection(
+    "requested_panels",
+    "Requested gene panels",
+    "The gene panels requested for the analysis could not be read.",
+    application="rare_disease, couple",
+)
 # In a rare-disease analysis only, the mitochondrial test among them.
 KNOWN_PATHOGENIC = RecordSection(
     "known_pathogenic",
@@ -259,6 +288,12 @@ PARAPHASE = RecordSection(
 MITOCHONDRIAL = RecordSection(
     "mitochondrial", "Mitochondrial DNA", "The mitochondrial analysis could not be read."
 )
+# Every family's: one the reading does not cover holds why it was not assessed.
+HOMOZYGOSITY = RecordSection(
+    "homozygosity",
+    "Homozygous stretches and parental origin",
+    "The homozygous stretches and the parental origin could not be read.",
+)
 # Every family's: one without a coverage track holds none, so a track loaded after sign-out
 # reads as a change.
 COVERAGE_TRACKS = RecordSection(
@@ -279,6 +314,13 @@ PACKAGE_INTAKE = RecordSection(
 # In a carrier screen only (``is_carrier_screen``).
 CARRIER_COUPLE = RecordSection(
     "carrier_couple", "Carrier couple", "The carrier couple could not be read.", application="couple"
+)
+# In the record of a monogenic or a conventional NIPT only (``pregnancy_of`` its key).
+PREGNANCY = RecordSection(
+    "pregnancy",
+    "Pregnancy and validated population",
+    "What is stated of the pregnancy could not be read.",
+    application="pregnancy",
 )
 # In a PGT family only (``is_pgt_family``; a monogenic NIPT family's fetus is no PGT embryo
 # unless it has haplotype blocks, ``embryo_has_haplotype_blocks``).
@@ -313,16 +355,19 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     SECOND_HITS,
     UNREPORTED_PATHOGENIC,
     MARKED_SEARCHES,
+    REQUESTED_PANELS,
     KNOWN_PATHOGENIC,
     GENE_PANELS,
     REFERENCE_DATA,
     REPEAT_EXPANSIONS,
     PARAPHASE,
     MITOCHONDRIAL,
+    HOMOZYGOSITY,
     COVERAGE_TRACKS,
     GENE_COVERAGE,
     PACKAGE_INTAKE,
     CARRIER_COUPLE,
+    PREGNANCY,
     PGT_ANALYSIS,
     NIPT_RESULTS,
     CNIPT_RESULTS,
@@ -685,16 +730,19 @@ class RecordSections:
     second_hits: SnapshotSecondHits | Unavailable
     unreported_pathogenic: SnapshotUnreportedPathogenic | Unavailable
     marked_searches: SnapshotMarkedSearches | Unavailable
+    requested_panels: SnapshotRequestedPanels | Unavailable | None
     known_pathogenic: SnapshotKnownPathogenic | Unavailable | None
     gene_panels: SnapshotGenePanels | Unavailable
     reference_data: SnapshotReferenceData
     repeat_expansions: SnapshotRepeatExpansions | Unavailable
     paraphase: SnapshotParaphase | Unavailable
     mitochondrial: SnapshotMitochondrial | Unavailable
+    homozygosity: FamilyHomozygosityOut | Unavailable
     coverage_tracks: SnapshotCoverageTracks | Unavailable
     gene_coverage: SnapshotGeneCoverage | Unavailable
     package_intake: SnapshotPackageIntake | Unavailable
     carrier_couple: CoupleScreenOut | Unavailable | None
+    pregnancy: PregnancyOut | Unavailable | None
     pgt_analysis: PgtAnalysisOut | Unavailable | None
     nipt: SnapshotNipt | Unavailable | None
     cnipt: SnapshotCnipt | Unavailable | None
@@ -704,6 +752,7 @@ async def build_record_sections(
     session: AsyncSession,
     *,
     context: FamilyMetadataContext,
+    qc_report: SampleIntegrityReport,
     reported_ids: Sequence[str],
     structural_ids: Sequence[str],
     pathogenic_small: Mapping[str, str],
@@ -716,12 +765,15 @@ async def build_record_sections(
     finding_kinds: Collection[str] = FINDING_KINDS,
 ) -> RecordSections:
     """Every section of ``RECORD_SECTIONS`` the family's record holds: each one without an
-    application, the carrier couple of a ``carrier_screen``, the PGT section of a PGT family (of a
-    monogenic NIPT family, only where an embryo has haplotype blocks of its own), the NIPT section of
-    a monogenic NIPT family (from ``shared_nipt``'s analysis, when the sign-out's Sample QC has read
-    it) and the conventional NIPT section of a family that holds a ccnv output. ``reported_ids``
-    names every small variant the report tag selects, by the variant's own review or its
-    compound-het pair's (``signout_reviews.reported_variants``), ``structural_ids`` every reported SV;
+    application, the requested panels and the ClinVar check of a rare-disease analysis, the requested
+    panels and the carrier couple of a ``carrier_screen``, the pregnancy section of a NIPT, the PGT
+    section of a PGT family (of a monogenic NIPT family, only where an embryo has haplotype blocks of
+    its own), the NIPT section of a monogenic NIPT family (from ``shared_nipt``'s analysis, when the
+    sign-out's Sample QC has read it) and the conventional NIPT section of a family that holds a ccnv
+    output. ``qc_report`` is the sign-out's Sample QC, whose callset and checks the homozygosity section
+    rests on. ``reported_ids`` names every small variant the report tag selects, by the variant's own
+    review or its compound-het pair's (``signout_reviews.reported_variants``), ``structural_ids`` every
+    reported SV;
     ``pathogenic_small`` and ``pathogenic_structural`` hold the class of each variant and SV whose
     review shows class 4 or 5, reported or not (``signout_reviews.pathogenic_reviews``), read as a
     couple's in a ``carrier_screen``. ``small_reviews`` and ``structural_reviews`` are every review of
@@ -756,6 +808,7 @@ async def build_record_sections(
         else not (nipt or pgt or cnipt)
     )
     marked = await _guarded(session, MARKED_SEARCHES.unavailable, lambda: marked_searches_record(session, context))
+    nipt_key = scope.analysis if pregnancy_of(scope.analysis) is not None else None
     return RecordSections(
         members=await _guarded(session, MEMBERS.unavailable, lambda: analysis_members(context)),
         clinical_question=await _guarded(
@@ -780,6 +833,13 @@ async def build_record_sections(
             ),
         ),
         marked_searches=marked,
+        requested_panels=(
+            await _guarded(
+                session, REQUESTED_PANELS.unavailable, lambda: requested_panels_read(session, context, marked)
+            )
+            if rare_disease or carrier_screen
+            else None
+        ),
         known_pathogenic=(
             await _guarded(
                 session,
@@ -823,6 +883,9 @@ async def build_record_sections(
             MITOCHONDRIAL.unavailable,
             lambda: mitochondrial_results(session, context, reported_ids=reported_ids),
         ),
+        homozygosity=await _guarded(
+            session, HOMOZYGOSITY.unavailable, lambda: family_homozygosity(context, qc_report)
+        ),
         coverage_tracks=await _guarded(
             session, COVERAGE_TRACKS.unavailable, lambda: coverage_tracks(session, context, scope)
         ),
@@ -837,6 +900,11 @@ async def build_record_sections(
                 session, CARRIER_COUPLE.unavailable, lambda: couple_screen_record(session, context, scope)
             )
             if carrier_screen
+            else None
+        ),
+        pregnancy=(
+            await _guarded(session, PREGNANCY.unavailable, lambda: analysis_pregnancy(session, context, nipt_key))
+            if nipt_key is not None
             else None
         ),
         pgt_analysis=(

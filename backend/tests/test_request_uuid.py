@@ -50,6 +50,7 @@ from backend.app.services import (
     small_variant_review_tags,
 )
 from backend.app.services.access_control import CurrentUser
+from backend.tests._gene_name_fakes import serve_gene_names
 
 CANONICAL = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 # Names no record: the session below finds nothing for any id.
@@ -377,6 +378,7 @@ def test_the_variant_explorer_filters_by_a_panel_named_in_braces(monkeypatch: py
     monkeypatch.setattr(explorer, "_shown_members", one_member)
     monkeypatch.setattr(explorer, "_pending_families", no_pending)
     monkeypatch.setattr(explorer, "execute_clickhouse", no_variants)
+    serve_gene_names(monkeypatch)
 
     def search(panel_id: str, session: _RecordingSession) -> Any:
         filters = asyncio.run(

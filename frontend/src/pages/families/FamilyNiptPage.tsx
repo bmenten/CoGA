@@ -68,6 +68,7 @@ import {
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 import SmallVariantFilterForm from './SmallVariantFilterForm';
 import FilterCollapseToggle from './FilterCollapseToggle';
@@ -78,6 +79,7 @@ import { useNiptSummary } from './useNiptSummary';
 import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import AnalysisSelect from './AnalysisSelect';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
+import PregnancyLine from './PregnancyLine';
 import NiptTargetCoverage from './NiptTargetCoverage';
 import VariantResultsLoading from './VariantResultsLoading';
 import { apiPath } from '../../lib/apiPath';
@@ -315,7 +317,7 @@ const FamilyNiptPage: React.FC = () => {
     locationSearch: location.search,
     navigate,
     resolvedProjectId: projectId,
-    mendeliomePanelId: openingPanelId,
+    openingPanelId,
     carrierScreeningPanelId,
     panelsLoaded: !panelsLoading && !diagnosticPanelLoading,
     // Opens on the De novo preset, on the analysis's diagnostic panel, else the Mendeliome: the
@@ -653,6 +655,7 @@ const FamilyNiptPage: React.FC = () => {
         }
       />
 
+      <PregnancyLine familyId={familyId ?? ''} analysis={niptAnalysis} readOnly={Boolean(family?.read_only)} />
       <MultiplePregnancyNote note={summary?.multiple_pregnancy_note} fetuses={summary?.fetuses} />
       <NiptDiagnosticPanel
         // A pregnancy's own form: a choice or an error is never carried to another.
@@ -731,6 +734,7 @@ const FamilyNiptPage: React.FC = () => {
             </ul>
           </div>
         ) : null}
+        <GeneNameNotes notes={variantsFailed ? undefined : variantPage?.gene_name_notes} />
         {/* A failed search is said as such: it read "No variants match the current
             search". */}
         {variantsFailed ? (

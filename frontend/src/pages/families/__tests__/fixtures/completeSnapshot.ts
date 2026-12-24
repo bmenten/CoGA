@@ -10,7 +10,9 @@ import {
 } from '../../../../test/signedAnalysisFixture';
 import { knownPathogenic } from '../../../../test/knownPathogenic';
 import { markedSearch } from '../../../../test/markedSearch';
+import { requestedPanel } from '../../../../test/requestedPanel';
 import { coupleFinding, coupleGene, coupleScreen } from '../../../../test/coupleScreen';
+import { NOT_STATED, aPregnancy } from '../../../../test/pregnancy';
 import type {
   ReportSnapshot,
   SnapshotCnipt,
@@ -177,6 +179,17 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
       }),
     ],
   },
+  requested_panels: {
+    panels: [
+      requestedPanel({
+        genes_without_coordinates: ['SYNG4'],
+        small_variants: { searches: ['Rare, high impact'], genes_not_read: ['SYNG3', 'SYNG4'] },
+        coverage: [{ sample: 'PROBAND', partly: ['SYNG2'], not_assessed: ['SYNG4'] }],
+      }),
+    ],
+    searches_not_told: ['Earlier panel'],
+    without_depth: ['FATHER'],
+  },
   known_pathogenic: {
     status: 'checked',
     without_calls: ['SIBLING'],
@@ -222,8 +235,8 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
         status: 'drifted',
         classified_by: 'bob',
         changed: ['gene_symbols'],
-        evidence_from: structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'], pli: 0.99 }),
-        evidence_to: structuralEvidence({ gene_symbols: ['TCF4'], pli: null }),
+        evidence_from: structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'] }),
+        evidence_to: structuralEvidence({ gene_symbols: ['TCF4'] }),
       }),
       structuralDriftEntry({ variant_id: 'sv-2', status: 'no_snapshot', cnv_class: 'cnv_class_4' }),
     ],
@@ -380,6 +393,7 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
     },
   ],
   carrier_couple: COUPLE,
+  pregnancy: aPregnancy('conventional_nipt:ZW1', NOT_STATED),
   pgt_analysis: SIGNED_PGT_ANALYSIS,
   nipt: SIGNED_NIPT,
   cnipt: CNIPT,

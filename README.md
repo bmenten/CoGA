@@ -11,9 +11,9 @@ record (EPD), not in CoGA, and refers to that frozen analysis. CoGA starts from 
 that an upstream pipeline has already called and annotated; it does not call variants itself.
 
 It serves seven clinical applications: rare-disorder diagnostics from long-read and from short-read
-whole-genome sequencing, expanded carrier screening, preimplantation genetic testing (PGT),
-monogenic and conventional non-invasive prenatal testing (NIPT), and combined mitochondrial and
-nuclear testing for mitochondrial disease.
+whole-genome sequencing, expanded carrier screening, preimplantation genetic testing (PGT) for a
+monogenic disorder, monogenic and conventional non-invasive prenatal testing (NIPT), and combined
+mitochondrial and nuclear testing for mitochondrial disease.
 
 ## Regulatory status
 
@@ -43,7 +43,8 @@ is Google Cloud, deployed with Terraform.
 - **Interpretation** — filtering and phenotype-based ranking, tags and notes, and a
   semi-automatic ACMG/AMP classifier in which the reviewer can override every criterion.
 - **PGT haplotyping** — founder-coloured haplotypes across the pedigree and an embryo
-  classification, also for families with one known parent and a donor.
+  classification, also for families with one known parent and a donor, with each embryo's large gains
+  and losses beside it.
 - **Genome views** — whole-genome and chromosome views, a Circos plot and an embedded IGV
   browser.
 - **Sign-out** — the analytical sign-off, by a supervisor. It closes the analysis and freezes it

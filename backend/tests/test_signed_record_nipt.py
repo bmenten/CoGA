@@ -59,6 +59,7 @@ from backend.tests._signed_record_fixture import (
     reported_variant,
 )
 from backend.tests._clinvar_release_fakes import READ
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._nipt_service_fakes import (
     patch_nipt_attr,
     as_loaded,
@@ -235,7 +236,7 @@ class _Session:
         sql = str(statement)
         self.executed.append((sql, params))
         if "FROM family_analysis_gene_panels" in sql:
-            return _Result([{"panel_id": _PANEL_ID, "set_at": _LOADED}] if self.panel else [])
+            return _Result([{"panel_id": _PANEL_ID, "set_by": "analyst", "set_at": _LOADED}] if self.panel else [])
         if "FROM gene_panel_genes" in sql and "count(*)" not in sql:
             return _Result([{"gene": gene, "symbol": symbol} for gene, symbol in _PANEL_GENES])
         if "FROM gene_panels gp" in sql:
@@ -376,6 +377,7 @@ def _wire(
         assert exclude_family_uuid == FAMILY_UUID
         return 12
 
+    serve_gene_names(monkeypatch)
     patch_nipt_attr(monkeypatch, "get_family_record", fake_family_record)
     patch_nipt_attr(monkeypatch, "build_family_metadata_context", fake_context)
     patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", fake_fetch)
@@ -1115,6 +1117,17 @@ async def test_the_record_freezes_the_diagnostic_panel_and_its_targets_coverage(
     assert coverage["below_fetal_read_depth"] == 1
     # Its panel set, the NIPT gates nothing.
     assert _concerns(section) == []
+
+
+@pytest.mark.asyncio
+async def test_a_panel_gene_the_capture_targets_name_by_a_former_symbol_has_a_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _wire(monkeypatch, gate_bounds=QA_GATE_BOUND)
+    # HGNC renamed GENEA to GENEQ, the panel's symbol: the targets are GENEA's.
+    serve_gene_names(monkeypatch, {"GENEQ": [named("GENEQ", former=["GENEA"])]})
+    coverage = (await _section([]))["panel_target_coverage"]
+    assert (coverage["panel_genes"], coverage["genes_without_target"]) == (4, [])
 
 
 @pytest.mark.asyncio

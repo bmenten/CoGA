@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Qu
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import csv_stream, export_response_headers
+from ..core.csv_export import csv_stream, export_response_headers, with_fixed_column
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_admin_user, get_current_user
 from ..schemas import (
@@ -32,6 +32,7 @@ from ..services.family_metadata_context import build_family_metadata_context, fa
 from ..services.family_variant_statistics import get_family_small_variant_statistics
 from ..services.haplotype_view_service import precompute_family_lineage_safe
 from ..services.family_analysis_types import analysis_type_of
+from ..services.gene_names import GENE_NAMES_COLUMN, gene_names_cell
 from ..services.nipt import MONOGENIC_NIPT_ANALYSIS_TYPE
 from ..services.signed_record_nipt import family_nipt_trio
 from ..services.access_control import CurrentUser, changes_only_own_data
@@ -548,12 +549,14 @@ async def export_family_small_variants_csv(
         if prioritize
         else _FAMILY_EXPORT_COLUMNS
     )
+    file_columns, cell = with_fixed_column(
+        columns,
+        partial(_family_export_cell, members_without_calls=without_calls, svs_not_read=export.svs_not_read),
+        GENE_NAMES_COLUMN,
+        gene_names_cell(export.gene_name_notes),
+    )
     return StreamingResponse(
-        csv_stream(
-            columns,
-            export.rows,
-            partial(_family_export_cell, members_without_calls=without_calls, svs_not_read=export.svs_not_read),
-        ),
+        csv_stream(file_columns, export.rows, cell),
         media_type="text/csv",
         headers=export_response_headers(
             f"family-{family_id}-small-variants",

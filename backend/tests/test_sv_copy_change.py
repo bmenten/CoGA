@@ -29,7 +29,13 @@ from backend.app.services.family_variant_filters import StructuralVariantQueryFi
 from backend.app.services.sv_gene_index_service import GeneSv, IndexedSv
 from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.app.services.sv_second_hit_partners import PATIENT, read_second_hit_svs
-from backend.tests._sv_fakes import count_embryos_of, gene_overlap, gene_reference, place_svs_in_genes
+from backend.tests._sv_fakes import (
+    count_embryos_of,
+    gene_overlap,
+    gene_reference,
+    no_clinical_cnv_knowledgebase,
+    place_svs_in_genes,
+)
 from backend.tests._family_variant_patching import patch_family_variant_name
 
 # On GRCh38: chrX outside the PARs, where a male carries one copy; inside PAR1, where he has
@@ -235,6 +241,7 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
         page=1,
         page_size=50,
         selected_samples=["SON", "MOTHER"],
+        gene=None,
     )
 
     scores = {str(variant.id): variant.priority.pathogenicity_score for variant in page.variants if variant.priority}
@@ -349,7 +356,7 @@ async def test_a_track_reads_the_copy_change_of_its_own_samples_call(
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _nothing)
-    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", _nothing)
+    no_clinical_cnv_knowledgebase(monkeypatch)
 
     async def served(samples: list[str], *, track_mode: bool) -> dict[str, str | None]:
         page = await get_family_structural_variants_page(

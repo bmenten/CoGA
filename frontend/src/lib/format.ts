@@ -81,6 +81,24 @@ export const formatRegionSize = (size: number): string => {
   return `${size} bp`;
 };
 
+/** How much of a known region an SV covers: the whole region, or its share, a sliver as "< 1 %". */
+export const knownRegionCoverage = (covered: number): string => {
+  if (covered >= 1) return 'whole region';
+  return covered < 0.01 ? '< 1 % of the region' : `${Math.floor(covered * 100)} % of the region`;
+};
+
+/** Ascending numbers with each run of consecutive ones written as its ends: "1–3, 5". */
+export const formatNumberRuns = (numbers: number[]): string =>
+  numbers
+    .reduce<number[][]>((runs, number) => {
+      const last = runs[runs.length - 1];
+      if (last && number === last[last.length - 1] + 1) last.push(number);
+      else runs.push([number]);
+      return runs;
+    }, [])
+    .map((run) => (run.length === 1 ? `${run[0]}` : `${run[0]}–${run[run.length - 1]}`))
+    .join(', ');
+
 /** "a", "a and b", "a, b and c"; empty entries are left out. */
 export function joinWithAnd(items: string[]): string {
   const filtered = items.filter(Boolean);

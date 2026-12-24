@@ -27,10 +27,10 @@
 
 See [TF-01 Intended Purpose Statement](TF-01-intended-purpose.md). CoGA is decision-support
 software for genomic variant interpretation across seven clinical applications (monogenic
-NIPT, expanded carrier screening, PGT, rare-disorder diagnostics from long-read and from
-short-read whole-genome sequencing, combined mtDNA + nuclear mitochondrial-disease testing
-from ONT long-read adaptive sampling, and conventional NIPT screening for fetal aneuploidy from
-the copy number of maternal plasma).
+NIPT, expanded carrier screening, PGT for a monogenic disorder, rare-disorder diagnostics from
+long-read and from short-read whole-genome sequencing, combined mtDNA + nuclear
+mitochondrial-disease testing from ONT long-read adaptive sampling, and conventional NIPT
+screening for fetal aneuploidy from the copy number of maternal plasma).
 
 ## 3. Device boundary
 
@@ -139,6 +139,9 @@ and 2026-11-21).
   repeat-expansion and Paraphase calls with their status; the mtDNA analysis (each sample's depth,
   contamination and QC, the heteroplasmy of the reported variants, the chrM structural variants);
   what each coverage track held;
+  the homozygous stretches of each member, what their share says of that member's parents and the
+  regions where a child shows one parent's alleles alone, with the provisional limits they were read
+  with (REQ-QC-012);
   the evidence drift; the Sample QC; the sequencing QC with its cut-offs; and the import state
   ([clinical-traceability.md](../clinical-traceability.md)).
 - **A PGT family's record** also holds the embryo calls (REQ-PGT-005). The backend makes them
@@ -160,6 +163,9 @@ and 2026-11-21).
   and sex-chromosome call; the warnings), the bounds it applied, each QA's or provisional, and its
   inputs (a digest of the kept QC, the number and a digest of the segments read, the segments
   files). The ccnv calls tagged for the report are frozen like any reported CNV.
+- **The record of either NIPT** holds what is stated of its pregnancy (the gestational age at sampling,
+  the fetuses, the special circumstances) and whether that lies within the validated population, as the
+  page and the report show it. It is only shown and holds back no sign-out (REQ-NIPT-022).
 - **What the analysis was asked** is in the record of every family: the HPO terms of the members it
   read and the family's indications. Each reported variant names who classified it last.
 - **The record holds nothing** of what is known of a variant's gene, no population frequencies or in silico

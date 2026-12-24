@@ -3,21 +3,9 @@ import React from 'react';
 import type { SnapshotGeneCoverage, SnapshotGeneCoverageSample } from '../../lib/apiSchema.generated';
 import { joinWithAnd } from '../../lib/format';
 import { describeCoverageLimits, geneDepthWords } from './geneCoverage';
+import GeneList from './GeneList';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import type { SignedRecordSection } from './signedReportRecord';
-
-// A list as long as a panel of a few hundred genes is open; a longer one opens on request.
-const GENES_LISTED_OPEN = 300;
-
-const GeneList: React.FC<{ title: string; genes: string[] }> = ({ title, genes }) =>
-  genes.length ? (
-    <details open={genes.length <= GENES_LISTED_OPEN}>
-      <summary>
-        {title} ({genes.length.toLocaleString()})
-      </summary>
-      <p>{genes.join(', ')}</p>
-    </details>
-  ) : null;
 
 const SampleCoverage: React.FC<{ sample: SnapshotGeneCoverageSample; geneCount: number }> = ({ sample, geneCount }) => (
   <li>

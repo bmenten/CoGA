@@ -530,6 +530,7 @@ identifiers, disease links, dosage, constraint, expression and more. An admin re
   symbol HGNC renamed moves onto the current symbol and keeps its locus. A gene HGNC knows but the
   assembly does not place still gets a record, without coordinates. A historic symbol claimed by
   two genes is dropped, not guessed.
+- A whole sync also stores HGNC's names of every gene (*Gene names*, below).
 
 Every source below is consulted for every gene:
 
@@ -542,6 +543,48 @@ Every source below is consulted for every gene:
 | ClinVar `gene_condition_source_id` | gene-disease relationships and OMIM disease links |
 | ACMG SF list (`data/ref-data/acmg-sf/`, shipped with CoGA) | whether the gene is on the ACMG secondary-findings list, with the phenotype, category, inheritance, variants to report and footnotes the list gives it |
 | NCBI Gene (one lookup per gene) | a gene summary for genes that are not in dbNSFP |
+
+### Gene names
+
+HGNC renames genes, and papers, requests, panels and older annotations keep the earlier names. A
+whole sync therefore stores the names HGNC publishes of every gene in `gene_names`: its present
+symbol, the symbols it had before and its aliases. They are written in one transaction, from the
+same file as the rest of the sync; a download that failed leaves the names as they are, and a sync of
+part of the genes does not touch them. The sync a new instance queues at its first start loads them.
+The gene reference page shows the release they are of, or that they are not loaded, and so does the
+annotation manifest (`gene_names`).
+
+One rule reads a name, wherever it is typed or uploaded (`services/gene_names.py`):
+
+1. a present symbol always means its own gene, also when another gene had it or has it as an alias
+   (AGT is AGT, never AGXT);
+2. a former symbol or an alias of exactly one gene means that gene (GBA is GBA1);
+3. a former symbol or an alias of several genes means each of them (MLL2 is KMT2D and KMT2B);
+4. any other name is no gene's, and is searched as typed only.
+
+Capitals never matter. A name only the gene reference holds (a clone's symbol, an Ensembl gene ID, a
+transcript where one can be entered) is looked up as it is written. The names of other registers
+(NCBI's, dbNSFP's) do not count.
+
+| Where a name is given | What CoGA does with it |
+| --- | --- |
+| A gene search (small variants, SVs, the Variant Explorer, the monogenic NIPT list and coverage) | Looks for the typed name, the present symbol, the Ensembl gene ID and the former symbols the gene alone had, so it finds a variant whichever symbol its annotation has. A name of several genes searches each of them. The page says above the list what was read, and says so of a name no gene has |
+| A gene to leave out | As for a search, but a name of several genes leaves none of them out, and the page says so |
+| The gene page and the jump box of the chromosome view | Opens the gene, or lists the genes of the name to choose from |
+| A gene panel made or edited by hand | Keeps the present symbol; the version records the name given. A name of several genes is refused: the page asks which gene is meant |
+| A PanelApp import and the Mendeliome | The same, but a name of several genes is kept as given, without coordinates, and listed in the message |
+| A region of interest | Only the present symbol, an identifier or a region sets one, and never the region of another gene that had the symbol in an older gene reference. Any other name is refused with the symbol to enter; a package that names one imports without the region, with a warning |
+
+A saved panel does not change when HGNC renames a gene. Its filter, the gene coverage, the panels
+shown at a gene, the *Carrier couple* page, and the alleles that sign-out and *Newly pathogenic in
+ClinVar* check match each of its genes by the present and the former symbols (`matching_names`), and
+*Newly linked genes* compares the genes, not the names. A present symbol the loaded gene reference does
+not have yet is found there by the gene's Ensembl gene ID or a former symbol.
+
+While the names are not loaded, every name is looked up as it is written, and the page says that a
+former name could not be checked.
+
+### What each gene stores
 
 Each gene stores a status per source:
 
@@ -1339,7 +1382,8 @@ after, and its kind), the reason, who made it and when, and the whole package af
 SHA-256. The import reads the latest.
 
 - **On the page.** **Correct…** on a delivery that is ready or needs attention opens the package
-  as a form, with a reason: the project, the analysis, the pregnancy of a NIPT, each indication's
+  as a form, with a reason: the project, the analysis, the pregnancy of a NIPT and what is stated of
+  it (`pregnancy_facts`), each indication's
   region of interest, inheritance model, egg or sperm donor (`clear_donor`, under XLR), affected parents
   and indexes, each member's sex, parents,
   the member it is related to (`related_to`), role, clinical status, carrier fields and HPO terms,
@@ -1361,7 +1405,7 @@ SHA-256. The import reads the latest.
   person saw), `reason` (plain text, at most 2,000 characters) and either `changes`, each a `path`
   and a `value` (null removes a field; a list is emptied), or `package`, the whole package as
   edited, whose changes CoGA works out field by field under the same rules. A path is
-  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["family", "purpose"]`,
+  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["pregnancy_facts"]`, `["family", "purpose"]`,
   `["family", "indications"]` (the whole list), `["members", <sample ID>]` (a member added, its fields as the value, or
   removed with null), `["members", <sample ID>, <field>]`, `["couples"]` or
   `["datasets", <dataset>]`.
@@ -1370,7 +1414,7 @@ SHA-256. The import reads the latest.
 
 | Fields | Rule |
 | --- | --- |
-| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's purpose, its region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
+| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`) and what is stated of it (`pregnancy_facts`, one change), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's purpose, its region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
 | Those the pipeline used: a member's sex and parents, and the couples | changed, but while a dataset the pipeline computed with them (`pipeline_used_pedigree`) is in the import, the delivery needs attention (`package_pedigree_changed`) and is not approved: leave those datasets out, or put the value back |
 | Every other field: the format, status and run, the assembly, the family ID, every sample ID, the files, the QC, the request (correct it on the family page after the import), the reference, the notes and `extra` | the pipeline's: refused (400) |
 
@@ -2078,7 +2122,8 @@ embryo calls and the NIPT coverage check read the indications' regions, so after
 each indication has the region the manifest names or none:
 
 - An `roi` the import does not find, or an indication without one, leaves the indication without a
-  region. The import warns (`manifest_roi_unresolved`) and names the region it cleared. No embryo
+  region. The import warns (`manifest_roi_unresolved`) and names the region it cleared and, for a
+  gene given by a former name or an alias ([Gene names](#gene-names)), the symbol to enter. No embryo
   is called until the region is set again, on the family page or in a corrected package
   (**Correct…**).
 - The dry run and the delivery's check look the region up the same way and give the same warning
@@ -2258,6 +2303,13 @@ owner's decisions of 2026-11-20 and 2026-11-21):
   given: a sample tagged `nipt_cfdna` or `cnipt_cfdna`, a monogenic NIPT's PED mother, and each
   sample of a `ccnv` dataset. Two plasmas of one woman, linked as the same individual, are one
   person, never one pregnancy.
+- **What is stated of the pregnancy.** An import gives a NIPT the facts of its own package
+  (`pregnancy_facts`, [coga-package.md](coga-package.md#the-pregnancy-of-a-nipt)) once its datasets are
+  in: one that states none leaves them not stated, as the package can be of another blood sample than
+  the one before it, and an import that is undone leaves those of the data put back. Facts an analyst
+  saved on the NIPT page no import replaces: when the package states others, or none, the delivery's
+  check and the import warn (`package_pregnancy_facts_not_taken`). Each change is a clinical audit event
+  (`pregnancy_facts_set`; [clinical-traceability.md](clinical-traceability.md#the-pregnancy-of-a-nipt)).
 
 - **No two analyses share a storage source.** An import is refused before anything is written when
   its package would store data under a source another analysis's package record lists
@@ -3574,9 +3626,10 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `manifest_names_a_ped` | The manifest names a PED (`ped`). The import reads no PED: the members go under `family.add_members`. |
 | `members_missing` | The manifest names no members under `family.add_members`. |
 | `pregnancy_missing` | A `monogenic_nipt` or `conventional_nipt` package names no pregnancy (`pregnancy_id`). Give the laboratory's pregnancy ID in the package, or in **Deliveries** with **Correct…**. |
-| `pregnancy_not_nipt`, `pregnancy_without_analysis` | A package that is no monogenic or conventional NIPT, or names no analysis type, names a pregnancy. Leave `pregnancy_id` out, or correct the analysis type. |
+| `pregnancy_not_nipt`, `pregnancy_without_analysis` | A package that is no monogenic or conventional NIPT, or names no analysis type, names a pregnancy or states facts of one. Leave `pregnancy_id` and `pregnancy_facts` out, or correct the analysis type. |
 | `pregnancy_id_invalid` | The pregnancy ID breaks the rule of a family ID (printable, no whitespace, no `/` or `\`, not `.` or `..`) or is longer than 64 characters. |
 | `package_shared_with_another_analysis` | The family holds another analysis, and the package would store data under a source that analysis's record lists (the message names the source and the analysis), or it is another pregnancy's package and lists a maternal plasma or a fetus of the family's. No choice approves it: the import refuses it before anything is written. Leave the dataset out of the package or name its caller differently (`source_format`); for a plasma or a fetus, give this pregnancy's samples IDs of their own, or correct the package's `pregnancy_id` if it is that pregnancy ([Correcting a delivery](#correcting-a-delivery)). |
+| `package_pregnancy_facts_not_taken` | A warning: an analyst saved the gestational age or the circumstances of this NIPT's pregnancy, and the package states others (`pregnancy_facts`), or none. The import keeps the analyst's. Check on the NIPT page that they are those of this blood sample, and correct them there. |
 | `package_not_in_project_folder` | The package folder lies directly in the watched folder. Move it into the folder of its project (`<watched folder>/<project>/`), or refuse the delivery. |
 | `package_project_folder_differs` | The package lies in the folder of another project than its package file names. Correct the project in **Deliveries**, or move the package into the folder of its project. |
 | `package_members_differ_from_family` | The family exists, and the package changes or lacks one of its members (another sex, other parents). In a family that holds another analysis, only a member that only this analysis's package listed can be lacking. An update changes no member the family holds: correct the package (**Correct…**) to the family's members, or have an administrator approve it with overwrite, which makes the package's members the pedigree of its analysis and keeps the other analyses' members. |

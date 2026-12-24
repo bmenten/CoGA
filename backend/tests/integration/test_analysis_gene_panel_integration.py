@@ -83,7 +83,7 @@ def test_a_diagnostic_panel_is_set_changed_and_cleared_on_the_audit_trail() -> N
                 assert await load_analysis_gene_panel(s, family_uuid=family_uuid, analysis=first) is None
                 set_a = await change(panel_a)
                 assert set_a is not None and set_a.panel_id == panel_a
-                assert (set_a.genes, set_a.gene_symbols) == (("GENEA", "GENEB"), ("GENEA", "GENEB"))
+                assert (dict(set_a.symbols), set_a.set_by) == ({"GENEA": "GENEA", "GENEB": "GENEB"}, user.username)
                 # The same panel again changes nothing.
                 again = await change(panel_a)
                 assert again is not None and again.panel_id == panel_a
@@ -100,7 +100,7 @@ def test_a_diagnostic_panel_is_set_changed_and_cleared_on_the_audit_trail() -> N
                 with pytest.raises(HTTPException) as in_use:
                     await delete_panel_data(s, panel_b, user)
                 assert in_use.value.status_code == 409
-                assert "diagnostic panel of 2 analyses" in str(in_use.value.detail)
+                assert "the diagnostic panel of, 2 analyses" in str(in_use.value.detail)
                 assert await change(None) is None
                 assert await change(None) is None
                 other = await load_analysis_gene_panel(s, family_uuid=family_uuid, analysis=second)

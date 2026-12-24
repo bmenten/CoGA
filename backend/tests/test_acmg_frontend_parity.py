@@ -14,6 +14,9 @@ not a second copy: ``scripts/generate-cnv-criteria.py`` writes them from the ser
 (``cnv_acmg_points``), labels included, and a test here fails when the written file is out of
 date.
 
+The types whose section-3 gene count reads every gene the event spans are the types the server
+reads a copy change of: the dialog's tier is then the tier the evidence snapshot freezes.
+
 The missense Z the dialog's PP2 suggestion reads is frozen by the server with the
 classification: the dialog's sources and their order are the server's.
 
@@ -45,7 +48,7 @@ from backend.app.schemas import (
     CnvAcmgClassificationPayload,
     CnvAcmgCriterion,
 )
-from backend.app.services import acmg_points, cnv_acmg_points
+from backend.app.services import acmg_points, cnv_acmg_points, sv_copy_change
 from backend.app.services.small_variant_review_acmg import (
     MISSENSE_Z_FROM_GENE_PROFILE,
     MISSENSE_Z_FROM_VCF,
@@ -58,6 +61,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_LIB = ROOT / "frontend" / "src" / "lib"
 ACMG_CRITERIA_TS = FRONTEND_LIB / "acmg" / "criteria.ts"
 ACMG_EVALUATE_TS = FRONTEND_LIB / "acmg" / "evaluate.ts"
+CNV_EVALUATE_TS = FRONTEND_LIB / "cnvAcmg" / "evaluate.ts"
 ACMG_IN_SILICO_TS = FRONTEND_LIB / "acmg" / "inSilico.ts"
 ACMG_POPULATION_TS = FRONTEND_LIB / "acmg" / "population.ts"
 CNV_GENERATOR = ROOT / "scripts" / "generate-cnv-criteria.py"
@@ -294,6 +298,18 @@ def test_a_save_keeps_every_point_value_the_dialog_offers(kind: str) -> None:
             )
             blob, _total, _class = _normalize_cnv_acmg_payload(payload)
             assert blob is not None and blob["criteria"][0]["points"] == points, (kind, code, points)
+
+
+def test_the_dialog_counts_every_gene_of_the_types_the_server_reads_a_copy_change_of() -> None:
+    # Section 3 counts the genes an event spans only where it changes their copy number. The server
+    # freezes tier 3A for every other type (``_section_3_tier``), so a type the dialog counted in
+    # full would suggest a tier the snapshot does not hold.
+    source = CNV_EVALUATE_TS.read_text(encoding="utf-8")
+    declared = re.search(r"const COPY_CHANGING_TYPES = new Set\(\[([^\]]*)\]\)", source)
+    assert declared, "COPY_CHANGING_TYPES not found in cnvAcmg/evaluate.ts"
+    assert frozenset(re.findall(r"'(\w+)'", declared.group(1))) == (
+        sv_copy_change.LOSS_KINDS | sv_copy_change.GAIN_KINDS | {sv_copy_change.COPY_NUMBER_SV_TYPE}
+    )
 
 
 # --- the class labels and the classification tags ------------------------------------------------

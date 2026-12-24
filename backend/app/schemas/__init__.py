@@ -113,6 +113,8 @@ from .families import (
 )
 from .genes import (
     GeneOut,
+    GeneNameNoteOut,
+    GeneNamesReleaseOut,
     GeneSearchResultOut,
     GeneTranscriptOut,
     GenePanelMembershipOut,
@@ -150,6 +152,7 @@ from .genes import (
     GenePanelSummaryOut,
     GenePanelCreate,
     GenePanelUpdate,
+    GeneNameChoiceOut,
     GeneSymbolCheckOut,
     GeneSymbolCheckRequest,
     GenePanelCreateResponse,
@@ -246,6 +249,13 @@ from .mito import (
     MitoDNAStructuralVariantCallOut,
     MitoDNAStructuralVariantOut,
     FamilyMitoDNAAnalysisOut,
+)
+from .cnv_dosage import (
+    CnvBenignRegionsOut,
+    CnvConstrainedGeneOut,
+    CnvDosageGeneOut,
+    CnvDosageOut,
+    CnvDosageRegionOut,
 )
 from .variants import (
     ClinvarCogaOut,
@@ -605,6 +615,8 @@ __all__ = [
     "FamilyMemberUpdateOut",
     "FamilyMemberDeleteOut",
     "GeneOut",
+    "GeneNameNoteOut",
+    "GeneNamesReleaseOut",
     "GeneSearchResultOut",
     "GeneTranscriptOut",
     "GenePanelMembershipOut",
@@ -642,6 +654,7 @@ __all__ = [
     "GenePanelSummaryOut",
     "GenePanelCreate",
     "GenePanelUpdate",
+    "GeneNameChoiceOut",
     "GeneSymbolCheckOut",
     "GeneSymbolCheckRequest",
     "GenePanelCreateResponse",
@@ -734,6 +747,11 @@ __all__ = [
     "FamilyMitoDNAAnalysisOut",
     "ClinvarCogaOut",
     "GenotypeOut",
+    "CnvBenignRegionsOut",
+    "CnvConstrainedGeneOut",
+    "CnvDosageGeneOut",
+    "CnvDosageOut",
+    "CnvDosageRegionOut",
     "KnownCnvRegionOut",
     "OneOfTwoAllelesOut",
     "RecessiveGeneOut",

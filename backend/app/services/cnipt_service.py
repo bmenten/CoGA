@@ -28,11 +28,12 @@ from .cnipt_result import (
     ccnv_segment_rows,
     evaluate_cnipt,
     resolve_cnipt_bounds,
+    twin_setting_conflict,
 )
 from .family_analysis_types import pregnancy_of
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .family_package_records import analysis_members, suffixed_source
-from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE, multiple_pregnancy_note, nipt_analysis_of, pregnancy_fetuses
+from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE, analysis_fetuses, multiple_pregnancy_note, nipt_analysis_of
 from .qc_threshold_service import QC_METRICS_BY_KEY, resolve_profile_thresholds
 
 
@@ -90,14 +91,7 @@ def cnipt_pregnancy(context: FamilyMetadataContext, analysis: str) -> CniptPregn
         analysis=analysis,
         plasmas=tuple(row for row in ccnv_plasma_rows(context) if str(row.get("sample_id")) in listed),
         source=suffixed_source(CCNV_SOURCE, pregnancy_of(analysis)),
-        fetuses=pregnancy_fetuses(
-            (
-                (str(row.get("sample_id")), row.get("role"), row.get("sample_metadata"))
-                for row in context.sample_rows
-                if row.get("sample_id")
-            ),
-            listed,
-        ),
+        fetuses=analysis_fetuses(context.family_metadata, context.sample_rows, analysis),
     )
 
 
@@ -130,6 +124,9 @@ async def family_cnipt_results(
         )
         segments = ccnv_segment_rows(rows, _segment_details)
         result = evaluate_cnipt(qc, segments, bounds)
+        conflict = twin_setting_conflict(result["gestation"], len(pregnancy.fetuses))
+        if conflict is not None:
+            result["warnings"].append(conflict)
         result["findings"] = await named_cnipt_findings(
             session, assembly_id=context.assembly_id, findings=result["findings"]
         )

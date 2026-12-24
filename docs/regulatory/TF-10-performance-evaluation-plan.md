@@ -87,23 +87,22 @@ agreement estimates.
 
 ### 3.1 Expanded carrier screening — BeGECS (50 couples)
 - **Unit of analysis:** per-variant carrier calls and the **couple-level at-risk** conclusion (both partners carrying a variant in the same recessive gene / X-linked finding).
-- **Inputs:** validated long-read annotated VCFs over the BeGECS gene set; CoGA carrier-screening workflow. The couple-level conclusion is read from the *Carrier couple* page (REQ-CARR-005).
+- **Inputs:** validated long-read annotated VCFs over the BeGECS gene set, the panel requested for the screening or, without one, *BeGECS v3* (REQ-CARR-001); state the panel and its version per couple. CoGA carrier-screening workflow. The couple-level conclusion is read from the *Carrier couple* page (REQ-CARR-005).
 - **Metrics:** variant-level PPA/NPA/OPA of carrier calls vs comparator; couple-level at-risk concordance (the clinically actionable output); concordance of the reported ACMG class for reportable variants.
 - **Proposed acceptance (confirm):** ≥99% OPA on carrier variant detection; **100% agreement on couple-level at-risk conclusions** (any discordance investigated and resolved); all clinically reportable (P/LP) carrier variants concordant.
 - **Edge cases:** technically difficult genes/regions on long-read; pseudogene/Paraphase-relevant loci; CNV/SV-mediated carrier findings; a couple whose two findings are of different data types; a partner in whom a data type or a locus was not read, which must never read as no finding; FMR1 near 55 repeats.
 
 ### 3.2 PGT (100 embryos)
-- **Units of analysis:** per-embryo **ROI segregation call** (affected/at-risk · carrier · unaffected · uninformative); **direct mutation** genotype; the **aneuploidy** status and the **large (>10 Mb) SV** status as the analyst reads them on CoGA's segment, copy-number and APCAD tracks, with the list of the embryo's gains and losses of more than 10 Mb beside its calls (REQ-PGT-015; CoGA gives no aneuploidy or mosaicism verdict, REQ-PGT-008); the **gain and loss calls** CoGA makes from each embryo's QDNAseq segments (REQ-DATA-017).
+- **Units of analysis:** per-embryo **ROI segregation call** (affected/at-risk · carrier · unaffected · uninformative); the **aneuploidy** status and the **large (>10 Mb) SV** status as the analyst reads them on CoGA's segment, copy-number and APCAD tracks, with the list of the embryo's gains and losses of more than 10 Mb beside its calls (REQ-PGT-015; CoGA gives no aneuploidy or mosaicism verdict, REQ-PGT-008); the **gain and loss calls** CoGA makes from each embryo's QDNAseq segments (REQ-DATA-017).
 - **Inputs:** shallow-WGS per-embryo and family VCFs, phased/imputed markers, segment/CN/APCAD tracks, pedigree (incl. single-parent/donor).
 - **Metrics:**
   - Haplotype segregation: concordance of the per-embryo call with the comparator (and with the born-child/confirmatory outcome where available); rate and handling of **uninformative** calls.
-  - Direct mutation detection: PPA/NPA vs comparator genotype.
-  - Aneuploidy, as the analyst reads it on CoGA's tracks: per-chromosome PPA/NPA/OPA vs comparator, at the claimed limit of that review, **> 35 % mosaicism** (TF-01 §3.3).
-  - Large SV, as the analyst reads it on CoGA's tracks and SV calls: concordance at the claimed **> 10 Mb** threshold; characterize the size/type limit of that review.
-  - Segment calls: per-chromosome PPA/NPA of the gain and loss calls against the comparator, at the bounds QA proposes (provisional log2 ±0.35, 10 kb), mosaic embryos and the sex chromosomes included; QA sets the bounds from the result.
+  - Aneuploidy, as the analyst reads it on CoGA's tracks: per-chromosome PPA/NPA/OPA vs comparator, at the limit of that review, **> 35 % mosaicism** (TF-01 §3.3).
+  - Large SV, as the analyst reads it on CoGA's tracks and SV calls: concordance at the limit of that review, **> 10 Mb**; characterize the size/type limit of that review.
+  - Segment calls: per-chromosome PPA/NPA of the gain and loss calls against the comparator, at the bounds QA proposes (provisional log2 ±0.35, 10 kb), mosaic embryos and the sex chromosomes included; QA and the laboratory director set the bounds from the result. By calculation the provisional bounds call a mosaic gain from about 55 % of the cells and a mosaic loss from about 43 %, both above the 35 % of the analyst's review: the study shows which of the two is to change (CLIN-95).
   - The list of large gains and losses: every aneuploidy and > 10 Mb SV of the comparator that the list lacks, with why (a mosaic below the bounds, a trisomy segmented in pieces of 10 Mb or less, triploidy), and whether the analyst found it on the tracks; the share of mosaic cells from which a gain and a loss are in fact called, against the share the list states.
 - **Proposed acceptance (confirm):** 100% concordance on **informative** embryo segregation calls; no **false "unaffected"** on truly at-risk embryos (the safety-critical error); aneuploidy and >10 Mb SV concordance ≥‹threshold›.
-- **Edge cases:** recombination near the ROI; sparse informative markers; donor/single-parent families (expected "uninformative" for recessive — verify safe behavior; X-linked recessive with and without the donor stated to be without the disease, a donor's son called on his recorded sex); an affected aunt or uncle with one or both grandparents in the phased file (with one, expected not to be counted in resolving a dominant disease haplotype; at an X-linked locus outside the PARs an uncle, and the father's sister, are read from the grandmother alone and counted); an affected parent under a recessive model (recessive: no embryo "unaffected"; X-linked recessive: "uninformative" where the mother's disease haplotype is not found and she is not recorded as not a carrier, for an affected mother's other X, unless a relative who is not a carrier has it, for the mother's other X where hers is read from affected females only, unless she is recorded as not a carrier or the couple's daughter shows it and her father is recorded as unaffected or not a carrier, for a daughter where a son and a daughter are affected and the father's status is not recorded, also with the mother as the one known parent, and for every embryo where an affected relative's sex is not recorded; a father recorded as a carrier read as an affected one); X-linked recessive families in which a relative may show that a homolog carries the disease, each "uninformative" until the record explains it (an affected man or a carrier in the father's family, his own status not recorded: the daughters; an affected daughter of the mother with her other X, or not in the phased file, or a carrier child of the couple with that X, or the mother's mother or sister, affected or a carrier, with that X and not the disease haplotype, with and without their parents in the phased file, or an affected daughter of the father without a recorded mother, beside an affected son: the embryos with that X, unless a relative who is not a carrier has it; only a daughter of the father affected, her own mother not recorded: every embryo); an affected child that fails a marker check on either side under a dominant model (every embryo "uninformative"); a person sampled twice, the status recorded for the sample that is not in the phased file; mosaic embryos; sex chromosomes; embryo data missing at the ROI (expected "uninformative"); X-linked embryos of unrecorded sex (never "carrier" or "unaffected" where a son and a daughter would differ); male embryos at a pseudo-autosomal locus (read on both copies).
+- **Edge cases:** recombination near the ROI; sparse informative markers; donor/single-parent families (expected "uninformative" for recessive — verify safe behavior; X-linked recessive with and without the donor stated to be without the disease, a donor's son called on his recorded sex); an affected aunt or uncle with one or both grandparents in the phased file (with one, expected not to be counted in resolving a dominant disease haplotype; at an X-linked locus outside the PARs an uncle, and the father's sister, are read from the grandmother alone and counted); an affected parent under a recessive model (recessive: no embryo "unaffected"; X-linked recessive: "uninformative" where the mother's disease haplotype is not found and she is not recorded as not a carrier, for an affected mother's other X, unless a relative who is not a carrier has it, for the mother's other X where hers is read from affected females only, unless she is recorded as not a carrier or the couple's daughter shows it and her father is recorded as unaffected or not a carrier, for a daughter where a son and a daughter are affected and the father's status is not recorded, also with the mother as the one known parent, and for every embryo where an affected relative's sex is not recorded; a father recorded as a carrier read as an affected one); X-linked recessive families in which a relative may show that a homolog carries the disease, each "uninformative" until the record explains it (an affected man or a carrier in the father's family, his own status not recorded: the daughters; an affected daughter of the mother with her other X, or not in the phased file, or a carrier child of the couple with that X, or the mother's mother or sister, affected or a carrier, with that X and not the disease haplotype, with and without their parents in the phased file, or an affected daughter of the father without a recorded mother, beside an affected son: the embryos with that X, unless a relative who is not a carrier has it; only a daughter of the father affected, her own mother not recorded: every embryo); an affected child that fails a marker check on either side under a dominant model (every embryo "uninformative"); an affected child or another affected relative, or one who is not a carrier, whose haplotype block has or misses a crossover near the ROI, or a sister of the embryos' parent who has both of that parent's homologs there and one in her block (not used, and named; every embryo "uninformative" unless the other members tell the disease haplotype), in dense and in sparse phased files; a person sampled twice, the status recorded for the sample that is not in the phased file; mosaic embryos; sex chromosomes; embryo data missing at the ROI (expected "uninformative"); X-linked embryos of unrecorded sex (never "carrier" or "unaffected" where a son and a daughter would differ); male embryos at a pseudo-autosomal locus (read on both copies).
 
 ### 3.3 Rare-disorder diagnostics — WGS trios (30 trios)
 - **Unit of analysis:** the **diagnostic conclusion** (causal/candidate variant(s) identified and their ACMG class) and the set of reported variants.
@@ -181,6 +180,43 @@ agreement estimates.
 - **Edge cases:** a fetal fraction near its bound; the grey zone; a finding not concordant with the fetal fraction (sub- or super-fetal, of maternal or mosaic origin); a maternal copy-number change; placental or fetal mosaicism; twins; ccnv's warnings; a sex-chromosome call below its confidence bound or of mixed signals.
 - **🔲 INPUT NEEDED:** design and case selection, validation N (enough screen-positives per claimed target to estimate its sensitivity), and the acceptance criteria per claimed target (sensitivity, specificity, the no-result and inconclusive rates).
 
+### 3.8 Homozygous stretches and parental origin (N to define)
+- **Unit of analysis:** per member, its homozygous stretches and the relationship range CoGA names
+  of its parents; per trio, each chromosome CoGA marks as a possible uniparental disomy or as a
+  deletion of one parent's copy (TF-01 §3.4, §3.6; REQ-QC-012). CoGA calls neither uniparental
+  disomy nor consanguinity, so the study weighs a **pointer**, not a diagnosis.
+- **Inputs:** the stored genotypes of families CoGA already holds, long-read and short-read whole
+  genome, as the Sample QC reads them.
+- **Comparator:** **UPDio** on the same trios for the regions of one parent's alleles, and
+  **AutoMap** on the same samples for the homozygous stretches, each in the version the laboratory
+  runs, recorded with the study; for a case with a confirmed finding, the confirmed result
+  (methylation, microsatellites, array, the clinical conclusion).
+- **Cases:** known positives of each kind — uniparental isodisomy, uniparental heterodisomy, a
+  deletion of one parent's copy over the same region, and a child of related parents — beside
+  negatives of the same sequencing and depth. 🔲 The case set, its N per kind and its source are to
+  be defined with the laboratory director.
+- **Metrics:**
+  - per chromosome, agreement with UPDio on what is marked and on which parent's alleles are seen,
+    and the share of confirmed positives CoGA marks;
+  - per sample, agreement with AutoMap on the stretches (length and overlap) and on their total;
+  - the relationship range named for each child of parents whose relationship is known, and how
+    often the true relationship lies in it;
+  - what a mark costs: the share of readings that mark a chromosome where no finding is confirmed.
+- **The limits are the subject.** The provisional limits of REQ-QC-012 (the window, the homozygous
+  share, the shortest stretch, the gap, the depth, the sites that must tell, the share of
+  autosomes from which a relationship is named and the share that marks a sensitive finding) are
+  fixed in code and confirmed, or changed, on this study's result (open: CLIN-97). Each limit in
+  force is recorded with the study.
+- **Out of scope:** mosaic uniparental disomy (CoGA does not see it), chromosome X, imprinting and
+  methylation, and every application the reading does not cover (imputed genotypes, PGT, NIPT,
+  carrier couples, targeted sequencing).
+- **Acceptance:** 🔲 to be set with the laboratory director, per kind of finding, before the study
+  starts. A missed confirmed uniparental disomy is adjudicated as a safety-critical error (§5): the
+  Sample QC is where such a finding is seen, though the diagnosis never rests on it.
+- **Before clinical use:** the relatedness of the parents is a sensitive finding and needs the
+  laboratory's written policy (open: CLIN-98; [TF-14](TF-14-dpia.md),
+  [TF-15](TF-15-instructions-for-use.md)).
+
 ## 4. Reproducibility, robustness & cross-cutting checks
 - **Reproducibility/repeatability:** the same validated input gives an identical signed report (content-hash equality); a second analyst re-analyses a subset (inter-operator).
 - **Robustness:** behavior on degraded inputs (low coverage, missing tracks, malformed VCF) should fail safe / warn, not silently mis-call.
@@ -257,6 +293,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     symbol, and both where they overlap the gene's positions in the family's assembly. The
     positions are looked up by the ID, so another gene of the same symbol with an ID of its own
     adds none. An ID no loaded assembly knows keeps only the variants annotated with it.
+  - A gene typed in a filter, or listed by a gene panel, under a former HGNC symbol or an alias: read
+    as the one gene that has the name, or as each of several, and searched under every symbol the
+    gene alone has or had. Exercise it on genes renamed between the annotation's release and the
+    loaded names, in both directions; a region of interest takes the present symbol alone.
   - One definition of the small-variant filters for every view of a family's list (the owner's
     decision of 2026-11-06): the ranked list keeps the variants of the plain list, in another
     order; the compound-het and recessive lists and the expanded carrier screen apply their own
@@ -341,8 +381,8 @@ pull request updates this list only when it adds clinical behaviour that no area
     card, one gene with how many of its exons the SV overlaps; an SV over three or more genes,
     or none, is headed by its region and counts its genes (owner's decisions of 16 December
     2026). The card names those ClinGen scores 3 and lists them all, ranked. The table's and
-    the CSV's Gene, the CNV classification's suggestions and the report keep reading the genes
-    the caller names; the card names that gene where its heading does not. The signed record
+    the CSV's Gene and the report keep reading the genes the caller names; the card names that
+    gene where its heading does not. The signed record
     freezes both the genes the caller names and the genes the SV overlaps, in the card's order.
   - An SV's ISCN code (`seq[GRCh38] 16p12.1p11.2(start_end)xN`) and the number of copies it
     reads from the call: the caller's copy number; a segment call's log2 ratio, within 0.2 copy
@@ -355,7 +395,7 @@ pull request updates this list only when it adds clinical behaviour that no area
     ClinGen's recurrent CNV regions either way, its regions of HI score 3 for a loss and TS
     score 3 for a gain, each with the share of it the SV covers; none for an SV that changes no
     copy, and no answer on an assembly without a clinical CNV knowledgebase; a region held twice
-    (recurrent and dosage-curated) named once. The CNV classification does not read them.
+    (recurrent and dosage-curated) named once.
   - The CNV classification: every criterion at the points and range of the published loss and
     gain tables (Riggs et al. 2020, with its 2021 correction), its points held to two decimals,
     so a total is the sum of its criteria; a classification that accepts two rows of which
@@ -369,6 +409,15 @@ pull request updates this list only when it adds clinical behaviour that no area
     suggestion that carries points ticked, so that a new classification opens at 0.00 with its
     suggestions named on top of the dialog (owner's decision of 23 December 2026), nothing
     suggested in section 5 for an inherited SV.
+  - Section 2 of the CNV classification, from ClinGen's dosage curation (owner's decision of 23
+    December 2026), per caller: the laboratory's known recurrent CNVs suggested 2A, with the
+    share of the region covered at the provisional 90 % (CLIN-99); losses at the 5' end, at the
+    3' end, of the last exon and inside a gene of haploinsufficiency score 3, and gains over,
+    into and inside such a gene and over one of triplosensitivity score 3, each suggested its
+    row; benign CNVs wholly inside a region of score 40 suggested the benign row and no
+    pathogenic one so, nor a homozygous loss, a CNV on chrX or chrY or one over a gene or region
+    of score 3; 2H from the pLI alone where nothing of score 3 is hit; an assembly without a
+    knowledgebase and genes not read stated.
   - The known CNV syndromes the SV presets and the default view keep above their population
     frequency and other-families cut-offs: the share of the region asked for (half), and the
     low-penetrance regions it adds to the list.
@@ -455,6 +504,11 @@ pull request updates this list only when it adds clinical behaviour that no area
     the genes of the marked searches or on the mtDNA; one copy in a recessive gene without a possible
     second hit, the one-star variants and those outside the marked searches counted. Before the
     validation, count the variants it names per analysis on the laboratory's own data.
+  - The gene panels requested for an analysis (the owner's decisions of 2026-12-23, REQ-DIAG-018): the
+    page's opening search on the first requested panel; the statement, per panel, of which marked
+    searches read which of its genes, against the filters of those searches; the genes named without
+    coordinates, against the variants a search of the panel misses; and the one panel of a carrier
+    screening in the preset, on the couple page and in the record.
 - **Application logic**
   - Monogenic NIPT:
     - **The model:** one fetal fraction; paternally allowed fetal states; the R NIPT-M v0.7.3
@@ -510,6 +564,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     claims it, the others shown *outside the validated claim*; the analyst's assessment beside the
     result, asked for at sign-out of each target that is not low risk; the ccnv tracks drawn with the
     lines where a fetal trisomy and monosomy lie at the fetal fraction.
+  - Whether the pregnancy of a monogenic or a conventional NIPT lies within the validated population
+    (TF-01 §3.1, §3.7): said to be within it only when every fact is stated and none is outside, each
+    fact that is not stated named; shown with the result and frozen, without an effect on either.
   - The Sample QC read from sites across every autosome, so sibling embryos read as siblings,
     and its sex check from chrX outside the pseudo-autosomal regions; each pair compared with
     the relationship the recorded parents give it, to the third degree, and a member linked by
@@ -557,6 +614,23 @@ pull request updates this list only when it adds clinical behaviour that no area
   - Per-sample and per-source rewrites and deletes that keep every other call; calls from two
     callsets or sources both kept.
   - Concurrent review saves refused when stale.
+- **Homozygous stretches and parental origin**
+  - Each member's stretches, their total and their share of the autosomes that could be read, on a
+    joint callset and on one of one file per sample, where a member without a record at a site has
+    a call in the callset and where it has none.
+  - The relationships a share can fit, their expected shares computed from the coefficients, the
+    sensitive-finding mark from the share of second-degree relatives, no relationship named where
+    one chromosome holds half of the length or more, and a stretch that fits a deletion left out.
+  - A child's regions of one parent's alleles: a possible uniparental disomy, a region whose depth
+    fits a deletion instead, with the SV deletions CoGA holds over it, and a heterodisomy that
+    leaves no stretch of its own.
+  - Nothing marked, not read (too few calls, no call of the sample, a trio whose Sample QC failed
+    or could not confirm it, the parents' samples exchanged with each other) and not assessed (an imputed, plasma,
+    carrier-couple or targeted analysis) said apart, each with the fixed sentence.
+  - The sign-out gate: a possible uniparental disomy asks for a reason as an unfinished review, a
+    stretch or a relationship never does, and the audit trail holds the kind, not the region or the child.
+  - The reading frozen in the signed record with its provisional limits, and the Variant summary's
+    counts pointing to it.
 - **Coverage of the panels' genes**
   - Each gene's status per member (assessed, partly, not assessed) from the per-region depth of a
     whole-genome and of a targeted run, at the lab's or the provisional limits, against the depth

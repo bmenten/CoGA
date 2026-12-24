@@ -8,6 +8,17 @@ raw markers, so you can catch the recombinations and artifacts that would make a
 How to open and read the track: [user guide](/docs), section *Haplotype segregation (PGT)*. This page
 holds the rules.
 
+**What it is for: PGT for a monogenic disorder.** An embryo's call is derived from the family's
+haplotypes and pedigree. CoGA does not test an embryo for the family's variant itself: *Unaffected*
+means that the embryo did not inherit a disease haplotype, not that the variant was looked for. Where an
+embryo's alignment was imported, you can look at its reads at the variant: open the **IGV viewer** and go
+to its position. An embryo is sequenced at a low depth: few reads, or none with the variant, do not show
+that it is free of it. Outside CoGA's intended purpose are:
+
+- a request for aneuploidy screening, or for a translocation or another structural rearrangement,
+  without a monogenic disorder;
+- a disorder of the mitochondrial DNA. CoGA gives no result for one in an embryo.
+
 ---
 
 ## Everything coloured is derived
@@ -300,8 +311,9 @@ A disease haplotype is found on a side only where this leads to exactly one, or 
 two. With none on any side the model is **uninformative**: no risk lane is drawn and every embryo reads
 *Uninformative*. With one on one side, some embryos may still (see [A side the statuses leave
 open](#a-side-the-statuses-leave-open)). The model is uninformative too where a child the haplotype is
-read from fails one of the embryos' marker checks at the ROI: its block there may name the wrong homolog
-(see [Markers of a member the disease haplotype is read
+read from fails one of the embryos' marker checks at the ROI: its block there may name the wrong homolog. So
+it is where that child or another relative is not used, as its markers do not bear out its block, and nobody
+else tells the disease haplotype (see [Markers of a member the disease haplotype is read
 from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
 The last row of the **Embryo results** table names the disease haplotype of each indication (P1, P2, M1
@@ -686,8 +698,10 @@ the chromosomes: **genome view** opens the embryo's tracks, on which you judge t
 
 Under the table stand the limits the calls were made with: the bounds the import used, each with its QC
 profile, and from about which share of the cells they call a mosaic gain or loss. CoGA calculates that
-share from the bounds; noise in the data can move it. Triploidy or a balanced rearrangement cannot be
-recognised from these calls.
+share from the bounds; noise in the data can move it. At the provisional bounds (log2 ±0.35) it is about
+55% for a gain and 43% for a loss. A lower mosaic is not listed, and the tracks' standard colours do not
+mark it: look for a segment beside 0. The validation is to set these bounds. Triploidy or a balanced
+rearrangement cannot be recognised from these calls.
 
 Every such call is listed, whatever its tag and however many families carry it. **Sign out report**
 freezes the list with its limits, and the live report shows the **Embryo results** as this page does.
@@ -811,9 +825,27 @@ one homolog the affected members share, so a wrong block on either side can hide
 Where a child fails any of them, no disease haplotype is resolved and no embryo is called at that indication:
 every embryo reads *Uninformative* with **⚠ reference markers**, the page says which member and why above the
 table, and the haplotype tracks draw no risk lane there. A parent's own blocks follow its phase and are not
-checked this way. Another relative, such as an affected grandparent, has no phasing QC and is not checked
-either. Read that member's phased markers at the ROI. **Sign out report** freezes the member, its QC at the ROI
-and the checks it failed.
+checked this way. Read that member's phased markers at the ROI. **Sign out report** freezes the member, its QC
+at the ROI and the checks it failed.
+
+Such a child and every other relative the haplotype is read from, such as an affected grandparent, aunt or uncle,
+or one recorded as not a carrier, must also bear out their own block (the owner's decision of 2026-12-23). A child
+is read by its markers in the ROI marker review. Any other relative is read against the embryos' parent on its
+side: where that parent is heterozygous, a homozygous relative shows which of the parent's homologs they share, and
+one who is hardly ever homozygous has both. CoGA does not use the child or relative where
+
+- its block changes, or is grey, in the ROI or within 250 kb of it (but not where the phased file merely starts or
+  ends there);
+- a flank of the ROI has fewer than 6 markers for the haplotype it has at the ROI, as when the parent on that side
+  is not in the phased file, or the ROI lies near a chromosome's end;
+- more than 10% of a flank's markers (those within 250 kb of the ROI, or the nearest 20) are off its block.
+
+A note above the table names the relative and the reason, and **Sign out report** freezes both. The disease
+haplotype is then the one the other members tell without that relative. Where they tell none, every embryo reads
+*Uninformative* with **⚠ reference markers**. Under X-linked recessive inheritance the mother's other X then stays
+open, as a relative with the disease may have it there, unless one who is not a carrier has that X: an embryo with
+it reads *Uninformative*, though the others tell the disease haplotype. The mother's own parents are checked too
+where they tell which of her X's came from her father. These limits are provisional, like the embryos'.
 
 ---
 

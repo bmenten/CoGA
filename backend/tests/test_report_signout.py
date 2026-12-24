@@ -81,6 +81,7 @@ from backend.app.services.sample_integrity_qc import (
 )
 from backend.tests._query_results import MappingRows
 from backend.tests._signed_record_fixture import (
+    PREGNANCY,
     a_patients_family,
     the_labs_request,
     SIGNOUT_FIELDS,
@@ -92,6 +93,7 @@ from backend.tests._signed_record_fixture import (
     complete_body,
     complete_snapshot,
     drift_entry,
+    structural_drift_entry,
     json_of,
     mendelian_check,
     module,
@@ -146,6 +148,7 @@ def _record_sections(monkeypatch):
         session,
         *,
         context,
+        qc_report,
         reported_ids,
         structural_ids,
         pathogenic_small,
@@ -2726,6 +2729,20 @@ def test_a_newer_dosage_file_that_names_the_same_genes_is_no_change_of_a_convent
     assert fingerprint({"dosage_releases": newer, "dosage_unread": 1}) != signed
 
 
+def test_a_newer_release_that_says_the_same_of_a_drifted_cnv_is_no_change() -> None:
+    def fingerprint(release: str, established: int = 1) -> str | None:
+        dosage = {
+            "genes": [{"symbol": "GENE_A"}] * established,
+            "knowledgebase": {"loaded_at": release},
+            "dosage_releases": [{"release": release, "checksum": None}],
+        }
+        return check.section_fingerprint("structural_drift", {"drifted": [{"evidence_to": {"dosage": dosage}}]})
+
+    signed = fingerprint("2026-12-01")
+    assert fingerprint("2026-12-22") == signed
+    assert fingerprint("2026-12-22", established=2) != signed
+
+
 def test_a_change_of_the_familys_data_is_no_change_of_an_analysiss_marked_searches() -> None:
     def fingerprint(**changed: Any) -> str | None:
         mark = {"name": "De novo", "variants": 3, "variants_changed": False, "pedigree_changed": False, **changed}
@@ -3634,6 +3651,37 @@ def test_acknowledged_findings_without_a_review_are_frozen_and_audited(monkeypat
     assert ", unfinished reviews acknowledged" in captured["summary"]
 
 
+def test_a_possible_uniparental_disomy_is_on_the_trail_by_its_kind_alone(monkeypatch) -> None:
+    """A sensitive finding: the trail says that one was acknowledged, the record alone which
+    chromosome of which child (TF-14)."""
+    upd = {
+        "kind": "uniparental_disomy",
+        "key": "15:1-101991189",
+        "gene": None,
+        "reasons": ["to_confirm"],
+        "status": None,
+        "samples": [{"sample": "PROBAND", "status": None, "near_boundary": False}],
+        "known_pathogenic": [],
+    }
+    _patch_unreviewed(monkeypatch, [*_UNREVIEWED, upd])
+    captured = _capture_audit(monkeypatch)
+    out = asyncio.run(
+        _through_the_dialogs(
+            _Session(),
+            family_id="FAM1",
+            user=_user(),
+            acknowledge_unreviewed_findings=True,
+            unreviewed_findings_acknowledgement_reason=_UNREVIEWED_REASON,
+        )
+    )
+
+    assert out["snapshot"]["unreviewed_findings"][-1] == upd
+    assert captured["after"]["unreviewed_findings"] == [
+        *_UNREVIEWED, {"kind": "uniparental_disomy", "reasons": ["to_confirm"]}
+    ]
+    assert "15:1-101991189" not in str(captured)
+
+
 def test_without_findings_to_review_an_acknowledgement_records_nothing(monkeypatch) -> None:
     _patch_unreviewed(monkeypatch, [])
     captured = _capture_audit(monkeypatch)
@@ -3731,7 +3779,8 @@ _SV_EVIDENCE = {
         "remote_start": None,
         "gene_symbols": ["TCF4", "TXNL1"],
         "gene_count": 2,
-        "pli": 0.99,
+        "gene_count_tier": "3A",
+        "dosage": structural_drift_entry()["evidence_from"]["dosage"],
         "inheritance": "de_novo",
         "parents": [],
         "annotation_hash": "a" * 64,
@@ -3971,6 +4020,7 @@ def _with_sections(monkeypatch, **overrides) -> None:
         session,
         *,
         context,
+        qc_report,
         reported_ids,
         structural_ids,
         pathogenic_small,
@@ -4450,6 +4500,7 @@ _PGT_ANALYSIS = {
             "disease_haplotype_resolved": True,
             "disease_haplotypes": [{"origin": "paternal", "homolog": "1", "kind": "dominant"}],
             "gated_members": [],
+            "unused_relatives": [],
             "phase_corrections": [],
             "embryos": [
                 {
@@ -4898,6 +4949,36 @@ def test_a_cnipt_familys_results_are_bound_into_the_content_hash_and_compared(mo
     )
     assert out["matches"] is False
     assert "cnipt" in out["changed_sections"]
+
+
+def test_a_pregnancy_is_bound_into_the_record_and_a_fact_changed_later_is_named(monkeypatch) -> None:
+    _patch_check(monkeypatch, reviews=[_REVIEW])
+    _with_sections(monkeypatch, pregnancy=PREGNANCY)
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
+    assert signed["pregnancy"] == PREGNANCY
+
+    def compared() -> tuple[bool, list[str]]:
+        out = asyncio.run(
+            check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        )
+        return out["matches"], out["changed_sections"]
+
+    assert compared() == (True, [])
+    _with_sections(
+        monkeypatch, pregnancy={**PREGNANCY, "facts": {"gestational_age": "11+2", "circumstances": ["vanishing_twin"]}}
+    )
+    assert compared() == (False, ["pregnancy"])
+
+
+def test_a_pregnancy_outside_the_population_or_not_stated_holds_no_sign_out(monkeypatch) -> None:
+    # Only shown (the owner's decision of 2026-12-23): no gate, no reason.
+    for population in ("outside", "unknown"):
+        _patch_common(monkeypatch, drifted_count=0)
+        _with_sections(monkeypatch, pregnancy={**PREGNANCY, "population": population})
+        captured = _capture_audit(monkeypatch)
+        out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
+        assert out["snapshot"]["pregnancy"]["population"] == population
+        assert captured["after"]["cnipt_concerns"] == []
 
 
 # --- The repeat calls' near-boundary warnings and QA's counting-units records ---------------
@@ -5406,6 +5487,7 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
         session,
         *,
         context,
+        qc_report,
         reported_ids,
         structural_ids,
         pathogenic_small,

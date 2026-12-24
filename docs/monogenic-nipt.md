@@ -54,6 +54,11 @@ NIPT an analysis of its own (the owner's decision of 2026-11-21).
   in one fetus or in more than one, which does not apply to a monozygotic twin; the parents'
   carrier status is read as in a singleton pregnancy. CoGA is not told the zygosity, so the note is
   shown for every multiple pregnancy (the owner's decision of 2026-11-21).
+- What is stated of the pregnancy (the gestational age at sampling, the special circumstances) and its
+  number of fetuses say whether it lies within the validated population (TF-01 §3.1: a singleton
+  pregnancy of more than 12 weeks). One line on top of the NIPT page and its report says so
+  (`PregnancyLine.tsx`); it changes no result and holds back no sign-out. The rule and where the facts
+  come from: [clinical-traceability.md](clinical-traceability.md#the-pregnancy-of-a-nipt).
 
 ## Input
 
@@ -436,11 +441,12 @@ The fetal fraction is always CoGA's own estimate; it takes no external value.
 ## The diagnostic gene panel
 
 Each monogenic NIPT analysis (one per pregnancy) has a diagnostic gene panel (REQ-NIPT-019), stored in
-`family_analysis_gene_panels` (one row per family and analysis key; `nipt_service.nipt_analysis_key`,
-the analysis type for a Family Builder family that names no pregnancy). `analysis_gene_panel.py`
+`family_analysis_gene_panels` (at most one row per NIPT analysis key, which the service keeps to;
+`nipt_service.nipt_analysis_key`, the analysis type for a Family Builder family that names no
+pregnancy). `analysis_gene_panel.py`
 reads it (`load_analysis_gene_panel`: the panel's `panel_use_audit.panel_identity`, its genes as
 stored and each gene's symbol) and writes it (`set_analysis_gene_panel`): under the family's
-audit-chain lock it upserts or deletes the row and records a `diagnostic_panel_set` clinical audit
+audit-chain lock it replaces or deletes the row and records a `diagnostic_panel_set` clinical audit
 event with the panel before and after (`AnalysisGenePanel.frozen`: identity plus `genes_digest`);
 setting the panel the analysis already has records nothing. `GET`/`PUT
 /families/{id}/nipt/diagnostic-panel` (`families_nipt.py`) serve it; the family checkpoint refuses a

@@ -22,7 +22,9 @@ import type { ApiRepeatInheritanceReading, QcStatus } from '../../lib/apiTypes';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import type {
   CoupleScreenOut,
+  FamilyHomozygosityOut,
   PgtAnalysisOut,
+  PregnancyOut,
   ReportSnapshot,
   SnapshotAmendment,
   SnapshotClinicalCnvRelease,
@@ -52,6 +54,7 @@ import type {
   SnapshotRepeatExpansions,
   SnapshotRepeatLocus,
   SnapshotRepeatReview,
+  SnapshotRequestedPanels,
   SnapshotSampleQc,
   SnapshotSecondHits,
   SnapshotSequencingQc,
@@ -83,9 +86,10 @@ import {
 export type SignedRecordSection<T> = { state: 'unavailable'; reason: string } | { state: 'recorded'; value: T };
 
 /**
- * A section of one application (the carrier couple, the PGT embryo calls, the NIPT results, the check
- * for ClinVar pathogenic variants of a rare-disease analysis): `absent` from the record
- * of a family of any other application, which holds it as null.
+ * A section of one or two applications (the carrier couple, the PGT embryo calls, the NIPT results, the
+ * check for ClinVar pathogenic variants of a rare-disease analysis, the gene panels requested for it or
+ * for a carrier screen): `absent` from the record of a family of any other application, which holds it
+ * as null.
  */
 export type SignedApplicationSection<T> = SignedRecordSection<T> | { state: 'absent' };
 
@@ -372,6 +376,8 @@ export interface SignedReport {
   /** The class 4 and 5 variants without the Report tag. */
   unreportedPathogenic: SignedRecordSection<SnapshotUnreportedPathogenic>;
   markedSearches: SignedRecordSection<SnapshotMarkedSearches>;
+  /** The gene panels requested for the analysis; `absent` from the record of a NIPT and a PGT. */
+  requestedPanels: SignedApplicationSection<SnapshotRequestedPanels>;
   /** The check for ClinVar pathogenic variants; `absent` from the record of a carrier screen, a NIPT and
    * a PGT. */
   knownPathogenic: SignedApplicationSection<SnapshotKnownPathogenic>;
@@ -384,6 +390,8 @@ export interface SignedReport {
   repeatExpansions: SignedRecordSection<SnapshotRepeatExpansions>;
   paraphase: SignedRecordSection<SnapshotParaphase>;
   mitochondrial: SignedRecordSection<SnapshotMitochondrial>;
+  /** Each member's long homozygous stretches and each child's regions of one parent's alleles. */
+  homozygosity: SignedRecordSection<FamilyHomozygosityOut>;
   /** What each coverage track of the family's samples held. */
   coverageTracks: SignedRecordSection<SnapshotCoverageTracks>;
   /** How deep each member was read over the genes of the panels the analysis applied. */
@@ -396,6 +404,9 @@ export interface SignedReport {
   packageIntake: SignedRecordSection<SnapshotPackageIntake>;
   /** What the partners of a carrier screen carry together; `absent` from a record of any other family. */
   carrierCouple: SignedApplicationSection<CoupleScreenOut>;
+  /** What is stated of a NIPT's pregnancy, and whether it lies within the validated population;
+   * `absent` from the record of any other analysis. */
+  pregnancy: SignedApplicationSection<PregnancyOut>;
   /** A PGT family's embryo calls at each indication; `absent` from a record of any other family. */
   pgtAnalysis: SignedApplicationSection<PgtAnalysisOut>;
   /** The signer confirmed the indications the PGT embryo calls were made for as exactly those of
@@ -445,6 +456,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   secondHits: recordSection(snapshot.second_hits),
   unreportedPathogenic: recordSection(snapshot.unreported_pathogenic),
   markedSearches: recordSection(snapshot.marked_searches),
+  requestedPanels: applicationSection(snapshot.requested_panels),
   knownPathogenic: applicationSection(snapshot.known_pathogenic),
   genePanels: recordSection(snapshot.gene_panels),
   referenceData: {
@@ -455,12 +467,14 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   repeatExpansions: recordSection(snapshot.repeat_expansions),
   paraphase: recordSection(snapshot.paraphase),
   mitochondrial: recordSection(snapshot.mitochondrial),
+  homozygosity: recordSection(snapshot.homozygosity),
   coverageTracks: recordSection(snapshot.coverage_tracks),
   geneCoverage: recordSection(snapshot.gene_coverage),
   members: recordSection(snapshot.members),
   clinicalQuestion: recordSection(snapshot.clinical_question),
   packageIntake: recordSection(snapshot.package_intake),
   carrierCouple: applicationSection(snapshot.carrier_couple),
+  pregnancy: applicationSection(snapshot.pregnancy),
   pgtAnalysis: applicationSection(snapshot.pgt_analysis),
   indicationsConfirmed: snapshot.indications_confirmed,
   nipt: applicationSection(snapshot.nipt),

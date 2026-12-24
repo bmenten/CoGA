@@ -4,20 +4,32 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, NamedTuple, Sequence
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import require_uuid
+from ..schemas import GeneNameNoteOut
 from .access_control import unique_strings
 from .ensembl_gene_ids import ensembl_gene_id
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
+from .gene_names import SearchGenes, matching_names, read_search_genes
 from .variant_ranking_cache import panel_members_digest
 from .clickhouse_variant_records import PanelFilterConstraints, Region
 from .variant_query_common import _split_gene_terms
 from .variant_record_builders import _dedupe_regions
+
+
+class GeneLocus(NamedTuple):
+    """A locus of a gene in an assembly's gene reference, with the names the reference has it under."""
+
+    region: Region
+    symbol: str
+    # A transcript's accession, where the reference has a row per transcript.
+    gene_id: str
+    ensembl_gene_id: str | None
 
 
 async def _fetch_gene_regions(
@@ -27,28 +39,62 @@ async def _fetch_gene_regions(
     assembly_id: str | None,
 ) -> list[Region]:
     loci = await _fetch_gene_loci_for_terms(session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id)
-    return [region for region, _symbol in loci]
+    return [locus.region for locus in loci]
 
 
-async def _fetch_structural_gene_filter(
+class StructuralGeneFilter(NamedTuple):
+    """The gene filter of an SV search as a panel of the genes it names, and what to say of the
+    names above the search's results."""
+
+    constraints: PanelFilterConstraints
+    notes: list[GeneNameNoteOut]
+
+
+async def read_structural_gene_filter(
     session: AsyncSession,
     *,
     gene_query: str,
     assembly_id: str | None,
-) -> PanelFilterConstraints:
-    """The SV gene filter as a panel of the genes its terms name: their symbols and their loci
-    in the assembly's gene reference (``_fetch_gene_loci_for_terms``). The SV search applies it
-    by the panel rule (``_StructuralPanelMatch``): an SV that overlaps one of the loci or whose
-    annotation names one of the symbols. A term is never compared with the annotation itself,
-    so an Ensembl gene ID or a transcript accession finds the SVs its gene's symbol finds;
-    a term the reference does not know finds no gene."""
-    loci = await _fetch_gene_loci_for_terms(
-        session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id
+) -> StructuralGeneFilter:
+    """The SV gene filter as a panel of the genes its names mean (``gene_names``): their symbols
+    and their loci in the assembly's gene reference (``_fetch_gene_loci_for_terms``). The SV search
+    applies it by the panel rule (``_StructuralPanelMatch``): an SV that overlaps one of the loci or
+    whose annotation names one of the genes, by any name the gene is searched by. An Ensembl gene ID
+    or a transcript accession finds the SVs its gene's symbol finds; a name no gene has only an SV
+    annotated with it, as in the small-variant search."""
+    names = await read_search_genes(session, gene=gene_query, accessions=True)
+    terms = [term for read in names.included for term in read.search_terms]
+    loci = await _fetch_gene_loci_for_terms(session, terms=terms, assembly_id=assembly_id)
+    return StructuralGeneFilter(
+        constraints=PanelFilterConstraints(
+            genes=tuple(unique_strings([*(locus.symbol for locus in loci), *terms], strip=True)),
+            regions=_dedupe_regions([locus.region for locus in loci]),
+        ),
+        notes=[
+            *names.notes,
+            *not_located_note(names, loci, "only an SV whose annotation names the gene is found."),
+        ],
     )
-    return PanelFilterConstraints(
-        genes=tuple(unique_strings([symbol for _region, symbol in loci], strip=True)),
-        regions=_dedupe_regions([region for region, _symbol in loci]),
-    )
+
+
+def not_located_note(names: SearchGenes, loci: Sequence[GeneLocus], consequence: str) -> list[GeneNameNoteOut]:
+    """The line on the genes of ``names`` that the assembly's gene reference holds no locus of, with
+    what follows for the reader; none when each has one."""
+    located = {
+        name.upper() for locus in loci for name in (locus.symbol, locus.gene_id, locus.ensembl_gene_id) if name
+    }
+    missing = [
+        name
+        for read in names.included
+        if read.is_gene
+        for name, held_under in read.names_by_gene
+        if located.isdisjoint(ensembl_gene_id(held) or held.upper() for held in held_under)
+    ]
+    if not missing:
+        return []
+    return [
+        GeneNameNoteOut(text=f"No position in this assembly for {', '.join(missing)}: {consequence}", warning=True)
+    ]
 
 
 async def _fetch_gene_loci_for_terms(
@@ -57,8 +103,8 @@ async def _fetch_gene_loci_for_terms(
     terms: Sequence[str],
     assembly_id: str | None,
     stand_in_symbols: Sequence[str] = (),
-) -> list[tuple[Region, str | None]]:
-    """The loci of the genes the terms name, each with its gene's symbol: by symbol, by
+) -> list[GeneLocus]:
+    """The loci of the genes the terms name: by symbol, by
     transcript accession, or, for a term that is an Ensembl gene ID (``ensembl_gene_id``), by
     that ID.
 
@@ -99,7 +145,7 @@ async def _fetch_gene_loci_for_terms(
     result = await session.execute(
         text(
             f"""
-            SELECT chr, start, "end", hgnc_symbol
+            SELECT chr, start, "end", hgnc_symbol, gene_id, extra ->> 'ensembl_gene_id' AS ensembl_gene_id
             FROM genes
             WHERE {' AND '.join(clauses)}
             """
@@ -107,7 +153,12 @@ async def _fetch_gene_loci_for_terms(
         params,
     )
     return [
-        (Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"])), row.get("hgnc_symbol"))
+        GeneLocus(
+            Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"])),
+            row["hgnc_symbol"],
+            row["gene_id"],
+            row["ensembl_gene_id"],
+        )
         for row in result.mappings().all()
     ]
 
@@ -120,10 +171,11 @@ async def _fetch_gene_loci_for_terms(
 # more than computing a small sub-panel's ranking.
 #
 # A kept resolution is used only while its token, read on every use, is unchanged: the
-# panel's version, a SHA-256 of its gene rows and of its region rows in the assembly, and
-# the gene-reference imports recorded for the assembly (_PANEL_RESOLUTION_TOKEN_SQL). Any
-# change of the panel's rows, by an edit or otherwise, and every gene-reference load (each
-# import records itself in the transaction that writes its rows) reads the panel again. A
+# panel's version, a SHA-256 of its gene rows and of its region rows in the assembly, the
+# gene-reference imports recorded for the assembly and the load of the gene names
+# (_PANEL_RESOLUTION_TOKEN_SQL). Any change of the panel's rows, by an edit or otherwise, every
+# gene-reference load (each import records itself in the transaction that writes its rows) and
+# every sync that replaces the gene names reads the panel again. A
 # resolution is kept only when the token read after its rows is the one read before them,
 # so it holds no change committed while it was read. The cache is per process and bounded;
 # each process reads the token from the database, so every process sees a change at once.
@@ -161,7 +213,9 @@ _PANEL_RESOLUTION_TOKEN_SQL = """
             FROM reference_dataset_imports i
             WHERE i.assembly_id = CAST(:assembly_id AS uuid)
               AND i.dataset_type = 'genes'
-        ) AS last_gene_import
+        ) AS last_gene_import,
+        -- A sync replaces the names whole, so any row tells which load they are of.
+        (SELECT n.loaded_at FROM gene_names n LIMIT 1) AS gene_names_loaded_at
     FROM gene_panels gp
     WHERE gp.id = CAST(:panel_id AS uuid)
 """
@@ -173,6 +227,7 @@ _PANEL_RESOLUTION_TOKEN_COLUMNS = (
     "regions_sha256",
     "gene_imports",
     "last_gene_import",
+    "gene_names_loaded_at",
 )
 
 
@@ -220,8 +275,9 @@ async def _fetch_panel_constraints(
     assembly_id: str | None = None,
 ) -> PanelFilterConstraints:
     """The genes and regions a panel filter applies to a family on ``assembly_id``: the
-    panel's genes, its regions stored for that assembly, and each gene's loci in that
-    assembly's gene reference. Without an assembly, its genes alone.
+    panel's genes by every symbol they have or had (``gene_names``), its regions stored for that
+    assembly, and each gene's loci in that assembly's gene reference. Without an assembly, its
+    genes alone.
 
     Kept per panel and assembly while its token is unchanged (see
     ``_PANEL_RESOLUTION_CACHE_SIZE``): the same object then serves every request, so no
@@ -314,14 +370,22 @@ async def _read_panel_constraints(
         ],
         strip=True,
     )
+    # A saved panel keeps each symbol as it was then, and an annotation names a gene by its present
+    # symbol or an earlier one: a gene is matched by every symbol it alone has or had.
+    names_of = await matching_names(session, [gene for gene in genes if not ensembl_gene_id(gene)])
+
+    def every_symbol(names: list[str]) -> list[str]:
+        return unique_strings([*names, *(symbol for name in names for symbol in names_of.get(name.upper(), ()))])
+
+    genes = every_symbol(genes)
     if assembly_id and genes:
         loci = await _fetch_gene_loci_for_terms(
             session,
-            terms=named,
+            terms=every_symbol(named),
             assembly_id=assembly_id,
-            stand_in_symbols=id_symbols,
+            stand_in_symbols=every_symbol(id_symbols),
         )
-        regions.extend(region for region, _symbol in loci)
+        regions.extend(locus.region for locus in loci)
     if genes or regions:
         return PanelFilterConstraints(genes=tuple(genes), regions=_dedupe_regions(regions))
 

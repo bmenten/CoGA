@@ -89,7 +89,8 @@ Both are in Postgres (baseline `backend/db/schema/postgres/02_reference.sql`); c
   - at least 0.9 where a changed gene is dosage sensitive by the curation its SV card ranks it on
     (`sv_gene_ranking.ranked_dosage`): ClinGen's score 3 or 2, or, for haploinsufficiency, a pLI of
     0.9 or more in the gene reference. A gain over part of a gene reads its haploinsufficiency only
-    inside it, over neither its first exon nor its last;
+    when it starts and ends inside the gene (`SvGeneOverlapBase.within_transcript`), as the SNV + SV second
+    hit does;
   - three changed genes add 0.1, 25 add 0.2; no SV scores above 0.9;
   - an SV that lies in a gene but changes none scores 0.2, one outside every gene 0.15, and one on an
     assembly without transcripts by its event alone.

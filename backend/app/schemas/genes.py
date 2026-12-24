@@ -1,9 +1,9 @@
 """Genes, Monarch associations, gene panels, clinical CNVs and DGV."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from .common import (
     ApiDocumentModel,
@@ -31,6 +31,15 @@ class GeneOut(ApiDocumentModel):
     strand: int
 
 
+class GeneNameNoteOut(BaseModel):
+    """One sentence on what a typed gene name was read as (``services/gene_names.py``), as every
+    page, export and message shows it."""
+
+    text: str
+    # The name was not read as a gene, or left none out: shown as a warning, not as a remark.
+    warning: bool
+
+
 class GeneSearchResultOut(BaseModel):
     symbol: str
     gene_id: str
@@ -39,6 +48,10 @@ class GeneSearchResultOut(BaseModel):
     end: int
     transcript_count: int
     assembly_count: int = 1
+    # The name the query found the gene by, where it is not its present symbol, and which kind of
+    # name it is; both None for a gene found by its symbol.
+    matched_name: Optional[str] = None
+    matched_kind: Optional[Literal["former", "alias"]] = None
 
 
 class GeneTranscriptOut(BaseModel):
@@ -237,6 +250,8 @@ class GeneProfileOut(BaseModel):
     gene_annotation_imported_at: Optional[datetime] = None
     species_name: str
     symbol: str
+    # What the name asked for is, where that is not simply the gene's present symbol.
+    name_note: Optional[GeneNameNoteOut] = None
     gene_id: str
     display_name: Optional[str] = None
     summary: Optional[str] = None
@@ -385,6 +400,16 @@ class GeneInfoSourceSummaryOut(BaseModel):
     release_count: int = 0
 
 
+class GeneNamesReleaseOut(BaseModel):
+    """HGNC's names of every human gene, as the last whole sync that could read them stored them."""
+
+    genes: int
+    # The release the file states (its newest change), and the SHA-256 of the file.
+    release_version: Optional[str] = None
+    source_sha256: str
+    loaded_at: datetime
+
+
 class GeneReferenceAdminStatusOut(BaseModel):
     active_job: Optional[GeneInfoRefreshJobOut] = None
     recent_jobs: List[GeneInfoRefreshJobOut] = Field(default_factory=list)
@@ -393,6 +418,8 @@ class GeneReferenceAdminStatusOut(BaseModel):
     human_gene_symbols: int = 0
     human_assemblies: int = 0
     last_completed_at: Optional[datetime] = None
+    # None while no sync could read HGNC's file: no former name or alias is recognised.
+    gene_names: Optional[GeneNamesReleaseOut] = None
 
 
 class ClinicalCnvKbJobOut(ApiDocumentModel):
@@ -536,11 +563,20 @@ class GenePanelsByGeneOut(BaseModel):
     panels_by_gene: Dict[str, List[str]] = Field(default_factory=dict)
 
 
+# The number or the version of a quality-handbook document: one line of text.
+DocumentReference = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+
+
 class GenePanelCreate(BaseModel):
     name: str = Field(min_length=1)
     # HGNC symbols or Ensembl gene IDs (``ensembl_gene_ids``), in any mix.
     genes: List[str] = Field(default_factory=list)
     description: Optional[str] = None
+    # The document of the quality handbook that lays the panel down, and its version.
+    external_id: Optional[DocumentReference] = None
+    external_version: Optional[DocumentReference] = None
 
 
 class GenePanelUpdate(BaseModel):
@@ -549,6 +585,9 @@ class GenePanelUpdate(BaseModel):
     # HGNC symbols or Ensembl gene IDs, as ``GenePanelCreate.genes``.
     genes: List[str] = Field(default_factory=list)
     description: Optional[str] = None
+    # As ``GenePanelCreate``'s; one that is left out stays as it is, null removes it.
+    external_id: Optional[DocumentReference] = None
+    external_version: Optional[DocumentReference] = None
     # The version the edit was made on. When given, the edit is refused (409) if the panel
     # has a newer version: the genes sent replace the panel's whole list, so saving them
     # over a newer version would undo its changes unseen.
@@ -559,16 +598,31 @@ class GeneSymbolCheckRequest(BaseModel):
     genes: List[str] = Field(default_factory=list, max_length=20000)
 
 
+class GeneNameChoiceOut(BaseModel):
+    """A name several genes have: what it is of each (``meaning``) and their present symbols."""
+
+    name: str
+    meaning: str
+    symbols: List[str]
+
+
 class GeneSymbolCheckOut(BaseModel):
     """The names a loaded assembly knows as a gene, by its symbol or its Ensembl gene ID, and
     those none does: a panel gets no coordinates for those, so a filter on it finds no variant
-    in them. Each name once, as the panel would keep it (an Ensembl gene ID in capitals and
-    without its version, any other name trimmed), in the order given."""
+    in them. Each gene once, as the panel would keep it (an Ensembl gene ID in capitals and
+    without its version, a former or other name as the gene's present symbol, any other name
+    trimmed), in the order given."""
 
     found: List[str] = Field(default_factory=list)
     missing: List[str] = Field(default_factory=list)
     # The HGNC symbol the gene reference gives each Ensembl gene ID in ``found``, by the ID.
     symbols: Dict[str, str] = Field(default_factory=dict)
+    # The present symbol the panel keeps for each former or other name of one gene, by the name.
+    saved_as: Dict[str, str]
+    # The names several genes have, which a panel cannot be saved with.
+    to_choose: List[GeneNameChoiceOut]
+    # What the page says of the names, in the sentences of ``gene_names``.
+    name_notes: List[GeneNameNoteOut]
 
 
 class GenePanelCreateResponse(BaseModel):

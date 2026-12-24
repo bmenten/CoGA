@@ -11,6 +11,7 @@ import {
   offScopeProject,
 } from '../../../test/familyPageBanners';
 import { held, settle } from '../../../test/settle';
+import { SIGNED_HOMOZYGOSITY } from '../../../test/signedAnalysisFixture';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -18,7 +19,7 @@ vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const TRIO_FAMILY = {
   family_id: 'FAM1',
-  requests: [],
+  requests: [], requested_panels: [],
   members: [
     { sample_id: 'FATHER', role: 'father', affected: false, sex: 'male' },
     { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
@@ -52,12 +53,23 @@ const NO_ANCESTRY = {
   notices: [],
 };
 
+// The homozygous stretches of a family the reading does not cover: the panel is its own test's.
+const NOT_ASSESSED_HOMOZYGOSITY = {
+  ...SIGNED_HOMOZYGOSITY,
+  status: 'not_assessed',
+  message: 'Not assessed: only the small variants of a whole-genome analysis are read.',
+  callset: null,
+  members: [],
+  trios: [],
+};
+
 const mockApi = (qcData: unknown, family: unknown = TRIO_FAMILY) => {
   apiMock.get.mockImplementation((url: string) => {
     if (url === '/families/FAM1/qc/sample-integrity') return Promise.resolve({ data: qcData });
     if (url === '/families/FAM1') return Promise.resolve({ data: family });
     if (url === '/families/FAM1/ancestry') return Promise.resolve({ data: NO_ANCESTRY });
     if (url === '/families/FAM1/qc/chromosome-depth') return Promise.resolve({ data: { samples: [] } });
+    if (url === '/families/FAM1/qc/homozygosity') return Promise.resolve({ data: NOT_ASSESSED_HOMOZYGOSITY });
     return Promise.resolve({ data: {} });
   });
 };
@@ -214,6 +226,7 @@ describe('FamilySampleQcPage', () => {
       }
       if (url === '/projects/summaries') return Promise.resolve({ data: [offScopeProject('p1')] });
       if (url === '/families/FAM1/qc/chromosome-depth') return Promise.resolve({ data: { samples: [] } });
+      if (url === '/families/FAM1/qc/homozygosity') return Promise.resolve({ data: NOT_ASSESSED_HOMOZYGOSITY });
       return Promise.resolve({ data: {} });
     });
     renderPage();
@@ -609,7 +622,7 @@ describe('FamilySampleQcPage', () => {
       },
       {
         family_id: 'FAM1',
-        requests: [],
+        requests: [], requested_panels: [],
         members: [
           { sample_id: 'FATHER1', role: 'father', affected: false, sex: 'male' },
           { sample_id: 'MOTHER1', role: 'mother', affected: false, sex: 'female' },
@@ -807,7 +820,7 @@ describe('FamilySampleQcPage', () => {
       },
       {
         family_id: 'FAM1',
-        requests: [],
+        requests: [], requested_panels: [],
         members: [
           { sample_id: 'FATHER', role: 'father', affected: false, sex: 'male' },
           { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
@@ -864,6 +877,7 @@ describe('FamilySampleQcPage', () => {
         if (url === '/families/FAM1') return family();
         if (url === '/projects/summaries') return projects();
         if (url === '/families/FAM1/qc/chromosome-depth') return Promise.resolve({ data: { samples: [] } });
+        if (url === '/families/FAM1/qc/homozygosity') return Promise.resolve({ data: NOT_ASSESSED_HOMOZYGOSITY });
         return Promise.resolve({ data: {} });
       });
     };

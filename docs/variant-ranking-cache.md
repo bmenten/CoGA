@@ -1,7 +1,8 @@
 # Prioritised ranking cache
 
 The default small-variant view is the **Phenotype priority** preset on the **Mendeliome**
-panel. Computing that ranking takes several seconds, mostly to score each gene against the
+panel, or on the gene panel requested for the analysis, which is served from the Mendeliome's ranking
+when that holds all its genes and regions (below). Computing that ranking takes several seconds, mostly to score each gene against the
 patient's phenotype with the Monarch knowledge graph. The result depends only on its inputs, so
 CoGA caches the ranked order per family and reuses it until an input changes.
 
@@ -33,7 +34,7 @@ Each row is keyed by `inputs_hash`, a SHA-256 over everything that changes the r
 
 | Input | Where it comes from |
 | --- | --- |
-| The query filters (not the page), including the inheritance mode and expanded carrier screening, and CoGA's ClinVar release the request reads (`clinvar_coga_release`), the one ClinVar the pathogenicity score reads (the shown ALT's classification there; an allele it does not hold has none, and the annotation's ClinVar is not read) | the request |
+| The query filters (not the page), a typed gene as every name of the gene it was read as ([data-import.md](data-import.md#gene-names)), including the inheritance mode and expanded carrier screening, and CoGA's ClinVar release the request reads (`clinvar_coga_release`), the one ClinVar the pathogenicity score reads (the shown ALT's classification there; an allele it does not hold has none, and the annotation's ClinVar is not read) | the request |
 | The gene panel and its version | `gene_panels.version` and `external_version` |
 | The genes and regions the panel filter applied | as the query read them for the family's assembly: `gene_panel_genes`, `gene_panel_regions` and each gene's loci in `genes` (a digest, `panel_members_digest`) |
 | The regions the query kept to or left out, and the genes it left out | as the query resolved them: the intervals, the excluded genes' loci (from `genes`) and names |
@@ -96,8 +97,9 @@ the key's `gene_info.updated_at` covers), matching the gene's symbol in any case
 
 ## Resolving a panel
 
-A panel filter applies the panel's genes, the regions it stores for the family's assembly, and each
-gene's loci in that assembly's gene reference (`_fetch_panel_constraints`). The key digests them.
+A panel filter applies the panel's genes, each by every symbol it alone has or had (`gene_names`), the
+regions it stores for the family's assembly, and each gene's loci in that assembly's gene reference
+(`_fetch_panel_constraints`). The key digests them.
 The check that lets a broader ranking serve a narrower panel (below) reads the broader ranking's
 panel the same way. For the Mendeliome that is 5,300 genes and, since the gene reference holds one
 row per transcript, some 40,000 loci.
@@ -116,6 +118,7 @@ it only while the panel's token is unchanged. The token is read on every use, in
 | The panel's version | every change of its genes or regions through the panel service (an edit, a Mendeliome rebuild, a PanelApp import) |
 | A SHA-256 of the panel's gene rows, and one of its region rows for the assembly | any change of those rows, by any path, version raised or not |
 | The gene-reference imports recorded for the assembly (their number and the latest) | every load of the gene reference: each import records itself in `reference_dataset_imports`, in the transaction that writes its rows |
+| When the gene names were loaded | every gene reference sync that replaces them |
 
 - A resolution is kept only when the token read after its rows equals the one read before them, so
   it holds no change committed while it was read.

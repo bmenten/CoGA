@@ -55,7 +55,7 @@ vi.mock('../../../lib/api', () => ({
           data: {
             id: 'fam1',
             family_id: 'F1',
-            requests: [],
+            requests: [], requested_panels: [],
             members: mockApiState.members,
             relationships: mockApiState.relationships,
             pedigree: null,
@@ -329,7 +329,7 @@ describe('FamilyDetailPage', () => {
       data: {
         id: 'fam1',
         family_id: 'F1',
-        requests: [],
+        requests: [], requested_panels: [],
         members: [{ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' }],
         projects: ['p1'],
         indications: [],
@@ -379,7 +379,7 @@ describe('FamilyDetailPage', () => {
   it('keeps an assignee who is no longer eligible, marked, until it is changed', async () => {
     // Ann was assigned before she became a reader: the family's list no longer holds her.
     mockApiState.assignableUsers = [BOB];
-    vi.mocked(api.put).mockResolvedValue({ data: { id: 'fam1', family_id: 'F1', requests: [], members: [], projects: ['p1'], indications: [] } });
+    vi.mocked(api.put).mockResolvedValue({ data: { id: 'fam1', family_id: 'F1', requests: [], requested_panels: [], members: [], projects: ['p1'], indications: [] } });
     renderFamily();
 
     const assigned = await screen.findByRole('combobox', { name: 'Assigned to' });
@@ -847,6 +847,7 @@ describe('FamilyDetailPage', () => {
           disease_haplotype_resolved: true,
           disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
           gated_members: [],
+          unused_relatives: [],
           phase_corrections: [],
           embryos: called,
           blocks_read: 0,
@@ -1025,6 +1026,35 @@ describe('FamilyDetailPage', () => {
       expect(within(e1).getByRole('button', { name: /does not meet its thresholds/ })).toHaveAccessibleName(
         'The phasing QC at the ROI does not meet its thresholds: 0 informative sites (fewer than 50). Review the ROI markers.',
       );
+    } finally {
+      restore();
+    }
+  });
+
+  it.each([
+    { resolved: true, said: /^⚠ GENE1: Not used for the disease haplotype: AUNT\. AUNT has 3 markers/, chips: 0 },
+    { resolved: false, said: /^⚠ GENE1: No disease haplotype is resolved at the ROI, .*: AUNT has 3 markers/, chips: 1 },
+  ])('names a relative the calls do not rest on (resolved without her: $resolved)', async ({ resolved, said, chips }) => {
+    localStorage.setItem('role', 'viewer');
+    mockApiState.members = [
+      { sample_id: 'MOTHER', role: 'mother', affected: true, sex: 'female' },
+      { sample_id: 'AUNT', role: 'relative', affected: true, sex: 'female' },
+      { sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' },
+    ];
+    const restore = renderWithAnalysis(
+      pgtAnalysis([{ sample: 'E1', call: resolved ? 'unaffected_non_carrier' : 'uninformative' }], {
+        disease_haplotype_resolved: resolved,
+        unused_relatives: [
+          { sample: 'AUNT', side: 'maternal', reason: 'too_few_markers', flank: 'left', markers: 3, discordance: null },
+        ],
+      }),
+    );
+    try {
+      expect(await screen.findByText((_, node) => node?.tagName === 'P' && said.test(node.textContent ?? ''))).toHaveAttribute(
+        'role',
+        'note',
+      );
+      expect(within(await callAt('E1')).queryAllByText('⚠ reference markers')).toHaveLength(chips);
     } finally {
       restore();
     }
@@ -1719,7 +1749,7 @@ describe('FamilyDetailPage', () => {
       family: {
         id: 'fam1',
         family_id: 'F1',
-        requests: [],
+        requests: [], requested_panels: [],
         members,
         relationships,
         structure_version: { version: 2 },
@@ -2116,7 +2146,7 @@ describe('FamilyDetailPage', () => {
         family: {
           id: 'fam1',
           family_id: 'F1',
-          requests: [],
+          requests: [], requested_panels: [],
           members: [
             {
               sample_id: 'S1',
@@ -2229,7 +2259,7 @@ describe('FamilyDetailPage', () => {
       },
     ];
     vi.mocked(api.put).mockResolvedValueOnce({
-      data: { family: { id: 'fam1', family_id: 'F1', requests: [], members: mockApiState.members, projects: ['p1'], indications: [], metadata: {} } },
+      data: { family: { id: 'fam1', family_id: 'F1', requests: [], requested_panels: [], members: mockApiState.members, projects: ['p1'], indications: [], metadata: {} } },
     });
     await renderMembersEditor();
 
@@ -2301,7 +2331,7 @@ describe('FamilyDetailPage', () => {
       },
     ];
     vi.mocked(api.put).mockResolvedValueOnce({
-      data: { family: { id: 'fam1', family_id: 'F1', requests: [], members: mockApiState.members, projects: ['p1'], indications: [], metadata: {} } },
+      data: { family: { id: 'fam1', family_id: 'F1', requests: [], requested_panels: [], members: mockApiState.members, projects: ['p1'], indications: [], metadata: {} } },
     });
     renderPage();
 
@@ -2335,7 +2365,7 @@ describe('FamilyDetailPage', () => {
       data: {
         id: 'fam1',
         family_id: 'F1',
-        requests: [],
+        requests: [], requested_panels: [],
         members: mockApiState.members,
         projects: ['p1'],
         metadata: {},

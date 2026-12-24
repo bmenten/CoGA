@@ -149,7 +149,7 @@ async def test_each_pregnancy_reads_its_own_plasma_and_a_twin_pregnancy_says_so(
         configured={},
         family_metadata=metadata,
         more_rows=[
-            {"sample_id": "CFDNA2", "sample_uuid": "uuid-3", "sample_metadata": {"ccnv": {"qc": qc_payload("CFDNA2"), "qc_file": "CFDNA2_qc.json"}}, "role": "mother"},
+            {"sample_id": "CFDNA2", "sample_uuid": "uuid-3", "sample_metadata": {"ccnv": {"qc": qc_payload("CFDNA2", gestation="singleton"), "qc_file": "CFDNA2_qc.json"}}, "role": "mother"},
             {"sample_id": "TWIN1", "sample_uuid": "uuid-4", "sample_metadata": {}, "role": "fetus"},
             {"sample_id": "TWIN2", "sample_uuid": "uuid-5", "sample_metadata": {}, "role": "fetus"},
         ],
@@ -164,10 +164,15 @@ async def test_each_pregnancy_reads_its_own_plasma_and_a_twin_pregnancy_says_so(
     assert {entry["source"] for entry in asked} == {suffixed_source("ccnv", "ZW2")}
     assert result.fetuses == ["TWIN1", "TWIN2"]
     assert result.multiple_pregnancy_note is not None and "one fetus or in more than one" in result.multiple_pregnancy_note
+    # ccnv read a singleton: said among the plasma's warnings, which the page, the report and the
+    # signed record hold.
+    conflict = "ccnv read a singleton pregnancy, but the package lists 2 fetuses"
+    assert [warning.startswith(conflict) for warning in result.samples[0].warnings].count(True) == 1
 
     first = await cnipt_service.get_family_cnipt_result(None, family_id="CNIPT1", user=None, analysis=CNIPT)  # type: ignore[arg-type]
     assert [sample.sample_id for sample in first.samples] == ["CFDNA1"]
     assert first.multiple_pregnancy_note is None
+    assert not any("twin setting" in warning for warning in first.samples[0].warnings)
 
 
 _SAVED_AT = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)

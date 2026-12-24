@@ -12,6 +12,7 @@ import {
   indicationNotCalledReason,
   markersOffBlockWarning,
   mixedHomologsWarning,
+  noCallReason,
   noMarkersWarning,
   qcGateWarnings,
   qcNotCountedReason,
@@ -19,6 +20,7 @@ import {
   qcVerdictWarning,
   segregationStateLabel,
   sexUnknownWarning,
+  unusedRelativesNote,
   BLOCKS_OUTDATED_WARNING,
 } from '../embryoSegregation';
 
@@ -465,6 +467,49 @@ describe('embryoClassificationsAt', () => {
     );
     const none = withheld([]);
     expect(diseaseHaplotypeWithheldWarning(none, none.indications[0])).toBeNull();
+  });
+
+  describe('a relative who is not used for the disease haplotype', () => {
+    const unused = { sample: 'AUNT', side: 'maternal' as const, flank: null, markers: null, discordance: null };
+    const few = { ...unused, reason: 'too_few_markers' as const, flank: 'left' as const, markers: 3 };
+    const off = { ...unused, reason: 'markers_off_block' as const, flank: 'right' as const, markers: 40, discordance: 0.45 };
+    const served = (over: Partial<PgtIndicationOut>) => {
+      const out = analysis([embryo({ call: 'uninformative', undecided_sides: ['maternal'] })], over);
+      return { out, indication: out.indications[0] };
+    };
+    const unresolved = { disease_haplotype_resolved: false, disease_haplotypes: [] };
+
+    it.each([
+      [few, "AUNT has 3 markers on the mother's side left of the ROI (fewer than 6)"],
+      [
+        off,
+        "AUNT's markers right of the ROI disagree with its haplotype block on the mother's side (45% of 40 markers off the block; above 10%)",
+      ],
+      [
+        { ...unused, reason: 'block_changes' as const },
+        "AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it",
+      ],
+    ])('is named with the reason ($reason) where no disease haplotype is resolved without it', (relative, finding) => {
+      const { out, indication } = served({ ...unresolved, unused_relatives: [relative] });
+      expect(diseaseHaplotypeWithheldWarning(out, indication)).toBe(
+        `No disease haplotype is resolved at the ROI, so no embryo is called: ${finding}. The calls rest on the haplotype blocks of AUNT, which may name the wrong homolog at the ROI. Read their phased markers at the ROI.`,
+      );
+      expect(unusedRelativesNote(out, indication)).toBeNull();
+    });
+
+    it('is noted where the others resolve one without it, with the call it might have told', () => {
+      const { out, indication } = served({ inheritance_model: 'XLR', unused_relatives: [few, off] });
+      const note =
+        "Not used for the disease haplotype: AUNT. AUNT has 3 markers on the mother's side left of the ROI (fewer than 6); " +
+        "AUNT's markers right of the ROI disagree with its haplotype block on the mother's side (45% of 40 markers off the block; above 10%). " +
+        'The haplotype block may name the wrong homolog at the ROI, so the calls rest on the other members alone.';
+      expect(unusedRelativesNote(out, indication)).toBe(note);
+      expect(diseaseHaplotypeWithheldWarning(out, indication)).toBeNull();
+      expect(noCallReason(indication.embryos[0], indication, out)).toMatch(/ Not used for the disease haplotype: AUNT\. /);
+      // An embryo whose own haplotype is missing there is not called for that.
+      const uncovered = { ...indication.embryos[0], roi_not_covered: true };
+      expect(noCallReason(uncovered, indication, out)).not.toContain('AUNT');
+    });
   });
 
   it('reads every embryo as uninformative for outdated blocks, with the reason to give', () => {

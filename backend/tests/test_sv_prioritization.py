@@ -178,17 +178,19 @@ def test_a_gain_reads_triplosensitivity_for_a_gene_it_spans_whole() -> None:
 
 
 @pytest.mark.parametrize(
-    ("exons", "pathogenicity"),
+    ("exons", "ends_inside", "pathogenicity"),
     [
-        ((2, 3), 0.9),  # inside the gene: it can knock it out (ACMG 2I)
-        ((1, 2), 0.5),  # an end outside the gene, before it: a whole copy is left (2J, 2K)
-        ((3, 4), 0.5),  # after it
+        ((2, 3), 2, 0.9),  # inside the gene: it can knock it out (ACMG 2I)
+        ((1, 2), 2, 0.9),  # over its first exon, both ends inside
+        ((1, 2, 3, 4), 2, 0.9),  # from its first exon to its last, both ends inside
+        ((1, 2), 1, 0.5),  # an end outside the gene, before it: a whole copy is left (2J, 2K)
+        ((3, 4), 1, 0.5),  # after it
     ],
 )
-def test_a_gain_over_part_of_a_gene_reads_its_haploinsufficiency_only_inside_it(
-    exons: tuple[int, ...], pathogenicity: float
+def test_a_gain_over_part_of_a_gene_reads_its_haploinsufficiency_only_with_both_ends_inside_it(
+    exons: tuple[int, ...], ends_inside: int, pathogenicity: float
 ) -> None:
-    location = SvGeneLocation("exonic", [gene_overlap("GENEA", exons=exons)])
+    location = SvGeneLocation("exonic", [gene_overlap("GENEA", exons=exons, ends_inside=ends_inside)])
     assert _pathogenicity("DUP", "gain", location, gene_reference("GENEA", 0.99)) == pathogenicity
     assert _pathogenicity("DUP", "gain", location, gene_reference("GENEA", hi=3)) == pathogenicity
     assert _pathogenicity("DUP", "gain", location, gene_reference("GENEA", ts=3)) == 0.5
@@ -402,6 +404,7 @@ async def _ranked(monkeypatch: pytest.MonkeyPatch, phenotype: dict[str, float]) 
         page=1,
         page_size=50,
         selected_samples=["PROBAND"],
+        gene=None,
     )
     return {"page": page, "asked": asked["genes"]}
 

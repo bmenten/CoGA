@@ -91,6 +91,18 @@ def csv_stream(
         yield _format_csv_chunk(columns, batch, cell, include_header=not emitted_header)
 
 
+def with_fixed_column(
+    columns: Sequence[tuple[str, str]],
+    cell: Callable[[_Row, str], str],
+    column: tuple[str, str],
+    value: str,
+) -> tuple[list[tuple[str, str]], Callable[[_Row, str], str]]:
+    """An export's columns and cells with ``column`` after them, which holds ``value`` on every row:
+    what is true of the whole file, so it is still said once the file is saved or forwarded."""
+    fixed, _label = column
+    return [*columns, column], lambda row, field: value if field == fixed else cell(row, field)
+
+
 async def csv_async_stream(
     columns: Sequence[tuple[str, str]],
     pages: AsyncIterable[Sequence[_Row]],

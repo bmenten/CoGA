@@ -61,6 +61,7 @@ export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtInd
   disease_haplotype_resolved: true,
   disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant' }],
   gated_members: [],
+  unused_relatives: [],
   phase_corrections: [],
   embryos,
   blocks_read: 0,

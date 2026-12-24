@@ -10,6 +10,7 @@ import FamilyCniptPage from '../FamilyCniptPage';
 import { boundValue } from '../cniptResult';
 import { segmentalLoss } from '../../../test/cniptFinding';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
 import type { CniptAssessmentOut, CniptSampleResultOut } from '../../../lib/apiSchema.generated';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
@@ -110,13 +111,16 @@ const assessed = (assessment: Partial<CniptAssessmentOut> = {}): CniptSampleResu
   };
 };
 
-const serve = (result: CniptSampleResultOut, family: { read_only?: boolean } = {}) =>
+const serve = (
+  result: CniptSampleResultOut,
+  family: { read_only?: boolean; metadata?: { analyses: string[] } } = {},
+) =>
   apiMock.get.mockImplementation((url: string) => {
     if (url === '/families/F1') {
       return Promise.resolve({
         data: {
           family_id: 'F1',
-          requests: [],
+          requests: [], requested_panels: [],
           members: [{ sample_id: 'CFDNA1', role: 'mother', affected: false, sex: 'female' }],
           projects: [],
           metadata: { analyses: ['conventional_nipt'] },
@@ -125,7 +129,10 @@ const serve = (result: CniptSampleResultOut, family: { read_only?: boolean } = {
       });
     }
     if (url === '/families/F1/cnipt') {
-      return Promise.resolve({ data: { family_id: 'F1', samples: [result] } });
+      return Promise.resolve({ data: { family_id: 'F1', analysis: 'conventional_nipt:ZW1', samples: [result] } });
+    }
+    if (url.startsWith('/families/F1/pregnancy?')) {
+      return Promise.resolve({ data: aPregnancy('conventional_nipt:ZW1', NOT_STATED) });
     }
     return Promise.resolve({ data: {} });
   });
@@ -166,6 +173,19 @@ describe('FamilyCniptPage', () => {
     expect(
       within(result).getByText('Every other autosome (18, each low risk; outside the validated claim)'),
     ).toBeInTheDocument();
+  });
+
+  it('says on top whether the pregnancy lies within the validated population, and how ccnv read it', async () => {
+    serve(sample({ gestation: 'twin' }), { metadata: { analyses: ['conventional_nipt:ZW1'] } });
+    renderPage();
+
+    const line = await screen.findByTestId('pregnancy-statement');
+    expect(line).toHaveTextContent(`Pregnancy ZW1. ${NOT_STATED.statement}`);
+    expect(screen.getByRole('button', { name: 'Correct the facts' })).toBeInTheDocument();
+    const plasma = screen.getByRole('region', { name: 'Sample CFDNA1' });
+    expect(within(plasma).getByText('Read by ccnv as').nextElementSibling).toHaveTextContent('a twin pregnancy');
+    // Above the result.
+    expect(line.compareDocumentPosition(plasma) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('shows the plasma’s fetal fractions, sex, resolution and ccnv’s warnings', async () => {

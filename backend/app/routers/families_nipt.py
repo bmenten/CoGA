@@ -9,7 +9,12 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import TRUNCATED_BY_CANDIDATE_LIMIT, csv_stream, export_response_headers
+from ..core.csv_export import (
+    TRUNCATED_BY_CANDIDATE_LIMIT,
+    csv_stream,
+    export_response_headers,
+    with_fixed_column,
+)
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_user
 from ..schemas import (
@@ -61,6 +66,7 @@ from ..services.nipt_analysis import (
     NiptSiteObservation,
 )
 from ..services.family_analysis_types import pregnancy_of
+from ..services.gene_names import GENE_NAMES_COLUMN, gene_names_cell
 from ..services.nipt import multiple_pregnancy_note
 from ..services.nipt_coverage import DEFAULT_MIN_DEPTH
 from ..services.nipt_quality_checks import nipt_quality_checks
@@ -593,6 +599,7 @@ async def get_family_nipt_variants_page(
             for variant_id, reason in sorted(result.not_classified.items())
         ],
         clinvar_coga_release=result.clinvar_coga_release,
+        gene_name_notes=result.gene_name_notes,
     )
 
 
@@ -737,15 +744,20 @@ async def export_family_nipt_variants_csv(
         _nipt_variant_out(item)
         for item in [*result.variants, *(item for gene in result.recessive_genes for item in gene.variants)]
     ]
-    cell = partial(
-        _nipt_export_cell,
-        fetal_fraction=_nipt_fetal_fraction_out(result.fetal_fraction),
-        pregnancy_note=multiple_pregnancy_note(len(result.trio.fetus_sample_ids)),
+    columns, cell = with_fixed_column(
+        NIPT_EXPORT_COLUMNS,
+        partial(
+            _nipt_export_cell,
+            fetal_fraction=_nipt_fetal_fraction_out(result.fetal_fraction),
+            pregnancy_note=multiple_pregnancy_note(len(result.trio.fetus_sample_ids)),
+        ),
+        GENE_NAMES_COLUMN,
+        gene_names_cell(result.gene_name_notes),
     )
     # The file names the pregnancy whose analysis it holds: a family holds one per pregnancy.
     pregnancy = pregnancy_of(result.trio.analysis)
     return StreamingResponse(
-        csv_stream(NIPT_EXPORT_COLUMNS, rows, cell),
+        csv_stream(columns, rows, cell),
         media_type="text/csv",
         headers=export_response_headers(
             f"family-{family_id}-{pregnancy}-nipt-variants" if pregnancy else f"family-{family_id}-nipt-variants",
@@ -856,6 +868,7 @@ async def get_nipt_diagnostic_candidates(
         criteria=NiptDiagnosticCriteriaOut(**criteria.frozen()),
         panel_id=panel_id,
         gene=gene,
+        gene_name_notes=result.gene_name_notes,
         capped=candidates.capped,
         de_novo=[_diagnostic_candidate_out(item) for item in candidates.de_novo],
         paternal=[_diagnostic_candidate_out(item) for item in candidates.paternal],
@@ -926,6 +939,7 @@ async def get_family_nipt_coverage_summary(
         ],
         targets=_target_coverage_out(coverage.targets) if coverage.targets is not None else None,
         coverage_notes=list(coverage.notes),
+        gene_name_notes=coverage.gene_name_notes,
     )
 
 

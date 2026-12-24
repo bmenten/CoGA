@@ -129,6 +129,16 @@ def indexed_sv(
     return IndexedSv(record=StructuralVariantRecord(**{**values, **fields}), population_af=population_af)
 
 
+def _ends_inside(exons: Collection[int], of: int, within: bool | None) -> int:
+    """How many ends of the SV lie inside the gene: both where it lies within the transcript, none
+    where it spans it whole, else one."""
+    if within is None:
+        within = {1, of}.isdisjoint(exons)
+    if within:
+        return 2
+    return 0 if len(exons) == of else 1
+
+
 def in_gene(
     *exons: int, of: int = 5, introns: Collection[int] = (), gene: str = "GENEA", within: bool | None = None
 ) -> SvGeneOverlapBase:
@@ -142,5 +152,6 @@ def in_gene(
         exons=list(exons),
         introns=list(introns),
         whole_transcript=len(exons) == of and not within,
-        within_transcript={1, of}.isdisjoint(exons) if within is None else within,
+        ends_inside=_ends_inside(exons, of, within),
+        covers_five_prime_end=1 in exons and not within,
     )

@@ -1,10 +1,10 @@
 """What the signed analysis record freezes of what the analysis looked at.
 
-Each section of ``signed_record_sections``: the reference-data releases, the delivered package
-and its corrections, and in a PGT family only the PGT analysis the family page shows; a section
-that cannot be read frozen as an explicit marker, which ``snapshot_gaps`` names. The reported
-variants' descriptions are in ``test_signed_record_variants.py``, the repeat calls and the
-Paraphase results in ``test_signed_record_findings.py``.
+Each section of ``signed_record_sections``: the reference-data releases, and in a PGT family only the
+PGT analysis the family page shows; a section that cannot be read frozen as an explicit marker, which
+``snapshot_gaps`` names. The reported variants' descriptions are in ``test_signed_record_variants.py``,
+the repeat calls and the Paraphase results in ``test_signed_record_findings.py``, the delivered package
+and its corrections in ``test_signed_record_package_intake.py``.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas.pregnancy import PregnancyOut
 from backend.app.schemas import (
     FamilyParaphaseTableOut,
     FamilyRepeatExpansionTableOut,
@@ -52,9 +53,11 @@ from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests._query_results import FragmentSession as _Session
 from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
 from backend.tests._signed_record_fixture import (
+    NO_REQUESTED_PANELS,
     NO_SMALL_VARIANTS_TO_CHECK,
     NOTHING_REPORTED,
     SNAPSHOT_BODY,
+    PREGNANCY,
     built,
     cnipt_section,
     couple_section,
@@ -173,6 +176,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
         srs.build_record_sections(
             session,
             context=_context(),
+            qc_report=NOTHING_REPORTED["qc_report"],
             reported_ids=["1-2000-C-T"],
             structural_ids=[],
             pathogenic_small={},
@@ -197,7 +201,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     assert sections["repeat_expansions"]["loci"][0]["locus_id"] == "HD_HTT"
     assert sections["gene_panels"] == {"applied": []}
     # One per section and per part of the reference data (gene reference, clinical CNVs, ClinVar).
-    assert session.savepoints == 17
+    assert session.savepoints == 19
     # The reference data names no gene when no variant could be described.
     assert sections["reference_data"]["gene_reference"]["genes"] == []
 
@@ -289,6 +293,7 @@ def _sections_of(
         srs.build_record_sections(
             session,
             context=context if context is not None else _context(),
+            qc_report=NOTHING_REPORTED["qc_report"],
             reported_ids=reported.get("reported", []),
             structural_ids=[],
             pathogenic_small={},
@@ -317,7 +322,7 @@ def test_a_nipt_family_holds_its_nipt_results_read_for_its_reported_variants(mon
     assert sections["nipt"] == nipt_section()
     assert asked == [{"family": "FAM1", "reported": ["1-1001-A-G"]}]
     # In a savepoint of its own, as every section: one more than for a family without one.
-    assert session.savepoints == 17
+    assert session.savepoints == 18
     # Whether it is a NIPT family is read from its metadata, bound, never spliced in.
     [(sql, params)] = [
         (sql, params) for sql, params in session.executed if "FROM families" in sql and "package_import" not in sql
@@ -472,7 +477,7 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
     assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
     assert sections["nipt"] is None and sections["cnipt"] is None
     # In a savepoint of its own, like every section.
-    assert session.savepoints == 17
+    assert session.savepoints == 18
 
 
 def test_a_family_without_an_embryo_holds_no_pgt_section(monkeypatch) -> None:
@@ -689,11 +694,17 @@ def test_copy_number_that_cannot_be_read_is_named_beside_the_embryo_calls_it_lea
 def test_the_sections_that_belong_to_one_application() -> None:
     assert {section.key: section.application for section in srs.RECORD_SECTIONS if section.application} == {
         "carrier_couple": "couple",
+        "pregnancy": "pregnancy",
         "pgt_analysis": "pgt",
         "nipt": "nipt",
         "cnipt": "cnipt",
         "known_pathogenic": "rare_disease",
+        "requested_panels": "rare_disease, couple",
     }
+
+
+async def _not_read(*_args: Any, **_read: Any) -> Any:
+    raise RuntimeError("SELECT ... WHERE sample = 'SECRET'")
 
 
 _RARE_DISEASE_AND_PREGNANCY = frozenset({"long_read_wgs", "pgt", "monogenic_nipt:ZW1", "conventional_nipt:ZW1"})
@@ -721,13 +732,10 @@ def test_a_rare_disease_analysis_alone_is_checked_for_clinvar_pathogenic_variant
         asked.append(read)
         return built(SnapshotKnownPathogenic, NO_SMALL_VARIANTS_TO_CHECK)
 
-    async def other(_session: Any, _context: Any, **_read: Any) -> Any:
-        raise RuntimeError("not read here")
-
     _stub_other_sections(monkeypatch)
     monkeypatch.setattr(srs, "known_pathogenic_variants", check)
     for section in ("family_pgt_analysis", "nipt_results", "cnipt_results"):
-        monkeypatch.setattr(srs, section, other)
+        monkeypatch.setattr(srs, section, _not_read)
     scope = SignoutScope(analysis=analysis, own={}, held=_RARE_DISEASE_AND_PREGNANCY) if analysis else WHOLE_FAMILY
     reviews = {"small_reviews": [{"variant_id": "1-1-A-G"}], "structural_reviews": [{"variant_id": "DEL-7"}]}
     sections = json_of(asyncio.run(
@@ -741,6 +749,47 @@ def test_a_rare_disease_analysis_alone_is_checked_for_clinvar_pathogenic_variant
     assert sections["known_pathogenic"] == (NO_SMALL_VARIANTS_TO_CHECK if held else None)
     # It is given the marks the record holds, and every review of the analysis.
     assert asked == ([{"searches": SnapshotMarkedSearches(searches=[]), **reviews}] if held else [])
+
+
+@pytest.mark.parametrize(
+    ("analysis", "embryo", "carrier_screen", "held"),
+    [
+        (None, False, False, True),
+        (None, True, False, False),
+        (None, False, True, True),
+        ("long_read_wgs", True, False, True),
+        ("expanded_carrier_screening", False, True, True),
+        ("pgt", True, False, False),
+        ("monogenic_nipt:ZW1", True, False, False),
+        ("conventional_nipt:ZW1", True, False, False),
+    ],
+)
+def test_a_rare_disease_analysis_and_a_carrier_screen_say_which_panels_were_requested(
+    monkeypatch: pytest.MonkeyPatch, analysis: str | None, embryo: bool, carrier_screen: bool, held: bool
+) -> None:
+    _stub_other_sections(monkeypatch)
+    for section in ("family_pgt_analysis", "nipt_results", "cnipt_results", "couple_screen_record"):
+        monkeypatch.setattr(srs, section, _not_read)
+    analyses = _RARE_DISEASE_AND_PREGNANCY | {"expanded_carrier_screening"}
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(
+            _Session(),
+            context=_pgt_context("embryo" if embryo else "proband"),  # type: ignore[arg-type]
+            **{**NOTHING_REPORTED, "carrier_screen": carrier_screen},
+            scope=SignoutScope(analysis=analysis, own={}, held=analyses) if analysis else WHOLE_FAMILY,
+        )
+    ))
+    assert sections["requested_panels"] == (NO_REQUESTED_PANELS if held else None)
+
+
+def test_requested_panels_that_cannot_be_read_are_named_and_not_read_as_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    _stub_other_sections(monkeypatch)
+    monkeypatch.setattr(srs, "requested_panels_read", _not_read)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_pgt_context("proband"), **NOTHING_REPORTED)  # type: ignore[arg-type]
+    ))
+    assert sections["requested_panels"] == {"unavailable": srs.REQUESTED_PANELS.unavailable}
+    assert {gap["section"] for gap in srs.record_section_gaps(_record(**sections))} == {"requested_panels"}
 
 
 def test_a_check_for_clinvar_pathogenic_variants_that_fails_is_named_and_not_read_as_none(monkeypatch) -> None:
@@ -802,9 +851,13 @@ def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch)
     async def nipt(_session, _context, *, reported_ids, shared_nipt=None):
         return built(SnapshotNipt, nipt_section())
 
+    async def pregnancy(_session, _context, analysis):
+        return built(PregnancyOut, {**PREGNANCY, "analysis": analysis})
+
     monkeypatch.setattr(srs, "cnipt_results", results)
     monkeypatch.setattr(srs, "nipt_results", nipt)
-    held = frozenset({"conventional_nipt", "monogenic_nipt"})
+    monkeypatch.setattr(srs, "analysis_pregnancy", pregnancy)
+    held = frozenset({"conventional_nipt:ZW1", "monogenic_nipt:ZW2", "short_read_wgs"})
     session = _Session({"FROM families": [{"metadata": {"analyses": sorted(held)}}]})
 
     def _sections(analysis: str) -> dict[str, Any]:
@@ -817,125 +870,27 @@ def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch)
             )
         ))
 
-    conventional, monogenic = _sections("conventional_nipt"), _sections("monogenic_nipt")
+    conventional, monogenic = _sections("conventional_nipt:ZW1"), _sections("monogenic_nipt:ZW2")
     assert conventional["cnipt"] == cnipt_section() and conventional["nipt"] is None
     assert monogenic["nipt"] == nipt_section() and monogenic["cnipt"] is None
+    # Each its own pregnancy; another analysis's record is of none.
+    assert conventional["pregnancy"]["analysis"] == "conventional_nipt:ZW1"
+    assert monogenic["pregnancy"]["analysis"] == "monogenic_nipt:ZW2"
+    assert _sections("short_read_wgs")["pregnancy"] is None
 
 
-# --- The delivered package and its corrections --------------------------------------
+def test_a_pregnancy_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkeypatch) -> None:
+    async def pregnancy(_session, _context, _analysis):
+        raise RuntimeError("SELECT ... WHERE analysis = 'monogenic_nipt:SECRET'")
 
-
-def test_the_record_names_the_delivered_package_and_every_correction_made_at_intake() -> None:
-    delivery = {
-        "id": "d1",
-        "run_id": "RUN1",
-        "marker_sha256": "a" * 64,
-        "package_fingerprint": "b" * 64,
-        "revision": 2,
-        "package_sha256": "c" * 64,
-        "corrections": [
-            {
-                "revision": 2,
-                "changes": [{"path": ["members", "PROBAND", "sex"], "kind": "pipeline_used", "before": "male", "after": "female"}],
-                "reason": "The request form gives another sex.",
-                "by": "superuser",
-                "at": "2026-11-10T12:00:00+00:00",
-            },
-            {
-                "revision": 1,
-                "changes": [
-                    {"path": ["members", "PROBAND", "clinical_status"], "kind": "laboratory", "before": None, "after": "affected"},
-                    "not a change",
-                ],
-                "reason": "From the request form.",
-                "by": "superuser",
-                "at": "2026-11-10T11:00:00+00:00",
-            },
-            "not a correction",
-        ],
-    }
-    # A family imported for two analyses, each from a delivery of its own, and a record of a third
-    # imported from no delivery.
-    records = {
-        "monogenic_nipt": {"delivery": delivery},
-        "conventional_nipt": {"delivery": {"id": "d0", "corrections": []}},
-        "unspecified": {"folder_path": "/imports/F1"},
-    }
-    session = _Session({"package_imports": [{"package_imports": records}]})
-
-    intake = json_of(asyncio.run(srs.package_intake(session, _context())))  # type: ignore[arg-type]
-
-    conventional = {
-        "analysis_type": "conventional_nipt",
-        "id": "d0",
-        "run_id": None,
-        "package_file_sha256": None,
-        "package_fingerprint": None,
-        "revision": None,
-        "package_sha256": None,
-        "corrections": [],
-    }
-    assert intake == {
-        "deliveries": [conventional, {
-            "analysis_type": "monogenic_nipt",
-            "id": "d1",
-            "run_id": "RUN1",
-            "package_file_sha256": "a" * 64,
-            "package_fingerprint": "b" * 64,
-            "revision": 2,
-            "package_sha256": "c" * 64,
-            "corrections": [
-                {
-                    "revision": 1,
-                    "reason": "From the request form.",
-                    "by": "superuser",
-                    "at": "2026-11-10T11:00:00+00:00",
-                    "changes": [
-                        {"path": "members.PROBAND.clinical_status", "kind": "laboratory", "before": None, "after": "affected"}
-                    ],
-                },
-                {
-                    "revision": 2,
-                    "reason": "The request form gives another sex.",
-                    "by": "superuser",
-                    "at": "2026-11-10T12:00:00+00:00",
-                    "changes": [
-                        {"path": "members.PROBAND.sex", "kind": "pipeline_used", "before": "male", "after": "female"}
-                    ],
-                },
-            ],
-        }]
-    }
-    assert session.executed[0][1] == {"family_uuid": _context().family_uuid}
-
-
-def test_a_sign_out_of_one_analysis_holds_its_own_delivery_and_one_of_no_analysis() -> None:
-    records = {
-        "monogenic_nipt": {"delivery": {"id": "d1", "corrections": []}},
-        "conventional_nipt": {"delivery": {"id": "d0", "corrections": []}},
-        # A package that named no analysis: every analysis's.
-        "unspecified": {"delivery": {"id": "d2", "corrections": []}},
-    }
-    scope = SignoutScope(
-        analysis="conventional_nipt", own={}, held=frozenset({"conventional_nipt", "monogenic_nipt"})
-    )
-    session = _Session({"package_imports": [{"package_imports": records}]})
-    intake = json_of(asyncio.run(srs.package_intake(session, _context(), scope)))  # type: ignore[arg-type]
-    assert [(entry["analysis_type"], entry["id"]) for entry in intake["deliveries"]] == [
-        ("conventional_nipt", "d0"),
-        ("unspecified", "d2"),
-    ]
-
-
-@pytest.mark.parametrize(
-    "rows",
-    [
-        [],
-        [{"package_imports": None}],
-        [{"package_imports": "null"}],
-        [{"package_imports": {"unspecified": {"delivery": None}}}],
-    ],
-)
-def test_a_family_not_imported_from_a_delivery_holds_none(rows: list[dict[str, Any]]) -> None:
-    intake = json_of(asyncio.run(srs.package_intake(_Session({"package_imports": rows}), _context())))  # type: ignore[arg-type]
-    assert intake == {"deliveries": []}
+    monkeypatch.setattr(srs, "analysis_pregnancy", pregnancy)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(
+            _Session(), context=_context(), **NOTHING_REPORTED, scope=SignoutScope(analysis="monogenic_nipt:ZW1")
+        )
+    ))
+    reason = "What is stated of the pregnancy could not be read."
+    assert sections["pregnancy"] == {"unavailable": reason}
+    gap = {"section": "pregnancy", "item": "Pregnancy and validated population", "reason": reason}
+    assert gap in srs.record_section_gaps(_record(**sections))
+    assert "SECRET" not in str(sections)

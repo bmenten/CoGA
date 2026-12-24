@@ -5,12 +5,15 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { usePanels } from '../../lib/panels';
+import { panelsRequestedToRead } from '../../lib/requestedPanels';
 import { getErrorMessage } from '../../lib/errorMessage';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
 import FilterCollapseToggle from './FilterCollapseToggle';
+import RequestedPanelButtons from './RequestedPanelButtons';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 import AnnotationProvenanceSummary from './AnnotationProvenanceSummary';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
@@ -84,15 +87,21 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     error: panelsError,
     refetch: refetchPanels,
   } = usePanels();
-  // The generated Mendeliome panel scopes the standard default SV search.
   const mendeliomePanelId = useMemo(
     () => panels.find((panel) => panel.source === 'mendeliome')?.id,
     [panels],
+  );
+  // The default search reads the first panel requested for the analysis, else the generated
+  // Mendeliome panel.
+  const requestedPanels = useMemo(
+    () => panelsRequestedToRead(familyData, 'structural_variants', location.search),
+    [familyData, location.search],
   );
 
   const {
     activeFilterChips,
     activeFilterCount,
+    applyPanel,
     applyPreset,
     applySavedPreset,
     draftFilters,
@@ -122,6 +131,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     family: familyData,
     locationSearch: location.search,
     navigate,
+    openingPanelId: requestedPanels[0]?.panel_id ?? mendeliomePanelId,
     mendeliomePanelId,
     panelsLoaded: !panelsLoading,
   });
@@ -353,7 +363,12 @@ const FamilyStructuralVariantsPage: React.FC = () => {
         }
         footer={
           <>
-
+        <RequestedPanelButtons
+          requested={requestedPanels}
+          mendeliomePanelId={mendeliomePanelId}
+          applied={filters.panel_id}
+          onApply={applyPanel}
+        />
         <FilterCollapseToggle
           collapsed={filtersCollapsed}
           controls={filterPanelId}
@@ -401,6 +416,8 @@ const FamilyStructuralVariantsPage: React.FC = () => {
           consequence="Panels cannot be chosen, and the default Mendeliome scope is not applied."
         />
       ) : null}
+
+      <GeneNameNotes notes={data?.gene_name_notes} />
 
       {data?.known_cnvs_unavailable ? (
         <p className="status-note status-note--warning" role="alert">

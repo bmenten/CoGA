@@ -5,6 +5,7 @@ import FamilyNiptReportPage from '../FamilyNiptReportPage';
 import FamilyReportPage from '../FamilyReportPage';
 import { SIGN_OUT_ROLE_HINT } from '../../../lib/familyAccess';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { NO_REQUESTED_PANELS } from '../../../test/requestedPanel';
 
 // What the live report and the live NIPT report request and print for a fixed synthetic record,
 // and what their sign-out posts: the two pages share the sign-out wiring, and this pins the
@@ -101,7 +102,7 @@ const serve = (familyId: string, { family, latest = null, changed }: Serve, rest
   apiMock.get.mockReset();
   apiMock.get.mockImplementation((url: string) => {
     if (url === `/families/${familyId}`) {
-      return Promise.resolve({ data: { family_id: familyId, requests: [], projects: [], ...family } });
+      return Promise.resolve({ data: { family_id: familyId, requests: [], requested_panels: [], projects: [], ...family } });
     }
     if (url === `/families/${familyId}/report/sign-outs`) {
       return Promise.resolve({
@@ -162,6 +163,7 @@ describe('live report', () => {
       '/families/F1/hpo': [{ sample_id: 'PROBAND', hpo_id: 'HP:1', label: 'Synthetic term', status: 'present' }],
       '/families/F1/reviewed-variant-changes': [],
       '/families/F1/marked-searches': [],
+      '/families/F1/requested-panels': NO_REQUESTED_PANELS,
     });
   const open = async () => {
     renderFamilyRoute('/families/:familyId/report', '/families/F1/report?view=live', <FamilyReportPage />);

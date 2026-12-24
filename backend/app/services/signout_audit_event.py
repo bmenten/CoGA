@@ -20,6 +20,14 @@ from .signout_gates import (
 )
 
 
+def _on_the_trail(finding: Mapping[str, Any]) -> dict[str, Any]:
+    """An unfinished finding as the trail names it. A possible uniparental disomy is a sensitive
+    finding: the trail says that one was acknowledged, and the record alone which."""
+    if finding["kind"] != "uniparental_disomy":
+        return dict(finding)
+    return {"kind": finding["kind"], "reasons": finding["reasons"]}
+
+
 def sign_out_event(
     body: ReportSnapshotBody,
     snapshot: Mapping[str, Any],
@@ -106,7 +114,7 @@ def sign_out_event(
         "acknowledged_package_source_change": snapshot["acknowledged_package_source_change"],
         "package_source_change_acknowledgement_reason": snapshot["package_source_change_acknowledgement_reason"],
         # The findings whose review is not finished, as the gate listed them, and its override.
-        "unreviewed_findings": snapshot["unreviewed_findings"],
+        "unreviewed_findings": [_on_the_trail(finding) for finding in snapshot["unreviewed_findings"]],
         "acknowledged_unreviewed_findings": snapshot["acknowledged_unreviewed_findings"],
         "unreviewed_findings_acknowledgement_reason": snapshot["unreviewed_findings_acknowledgement_reason"],
         # The fingerprint of the concerns each acknowledgement covered, which its dialog

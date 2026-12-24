@@ -5,6 +5,7 @@ import { apiPath } from '../../lib/apiPath';
 import type { ImportDeliveryOut, ImportDeliveryRevisedOut } from '../../lib/apiSchema.generated';
 import { getErrorMessage } from '../../lib/errorMessage';
 import ModalDialog from '../../components/ModalDialog';
+import PregnancyFactsFields from '../../components/PregnancyFactsFields';
 import QueryFailure from '../../components/QueryFailure';
 import { analysisTypeLabel } from './analysisTypes';
 import {
@@ -15,6 +16,7 @@ import {
   type ClearDonor,
 } from '../../lib/familyIndication';
 import { FAMILY_PURPOSE_LABELS, FAMILY_PURPOSES, type FamilyPurpose } from '../../lib/familyPurpose';
+import { isGestationalAge } from '../../lib/pregnancyFacts';
 import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 import { History, PackageJson, ProposedFiles, Select, usePackage } from './DeliveryPackageFiles';
 import {
@@ -30,6 +32,7 @@ import {
   newIndication,
   newMember,
   packageJson,
+  packagePregnancyFacts,
   parsePackage,
   strangersIn,
   toForm,
@@ -120,7 +123,8 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
     reason.trim().length > 0 &&
     (jsonText !== null
       ? jsonChanged && edited !== null && 'package' in edited
-      : changes.length > 0);
+      : changes.length > 0 &&
+        isGestationalAge(current?.pregnancy_facts.gestational_age ?? null));
 
   return (
     <ModalDialog
@@ -236,22 +240,34 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                 }
               />
             </div>
-            {/* A monogenic or a conventional NIPT names the pregnancy it is of; no other does. */}
+            {/* A monogenic or a conventional NIPT names the pregnancy it is of, and may state facts of
+                it; no other does. */}
             {current.analysis_type === 'monogenic_nipt' ||
             current.analysis_type === 'conventional_nipt' ||
-            current.pregnancy_id ? (
-              <label className="field-label">
-                Pregnancy
-                <input
-                  value={current.pregnancy_id}
-                  placeholder="The laboratory's ID of the pregnancy"
-                  onChange={(event) =>
+            current.pregnancy_id ||
+            packagePregnancyFacts(current.pregnancy_facts) ? (
+              <>
+                <label className="field-label">
+                  Pregnancy
+                  <input
+                    value={current.pregnancy_id}
+                    placeholder="The laboratory's ID of the pregnancy"
+                    onChange={(event) =>
+                      update((draft) => {
+                        draft.pregnancy_id = event.target.value;
+                      })
+                    }
+                  />
+                </label>
+                <PregnancyFactsFields
+                  facts={current.pregnancy_facts}
+                  onChange={(facts) =>
                     update((draft) => {
-                      draft.pregnancy_id = event.target.value;
+                      draft.pregnancy_facts = facts;
                     })
                   }
                 />
-              </label>
+              </>
             ) : null}
             <div className="field-label">
               Purpose
