@@ -1,4 +1,12 @@
-import type { PgtEmbryoOut, PgtIndicationOut, PgtMemberOut, ServedPgtAnalysisOut } from '../lib/apiSchema.generated';
+import type {
+  PgtCopyNumberChangeOut,
+  PgtEmbryoCopyNumberOut,
+  PgtEmbryoOut,
+  PgtIndicationOut,
+  PgtMemberOut,
+  PgtSegmentCallerOut,
+  ServedPgtAnalysisOut,
+} from '../lib/apiSchema.generated';
 
 /**
  * A PGT analysis as `GET /families/{id}/pgt-analysis` serves it, built from synthetic values.
@@ -61,9 +69,47 @@ export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtInd
   ...overrides,
 });
 
+/** What QDNAseq's segments were called with (`segment_calls.py`), every chromosome read, unless overridden. */
+export const pgtSegmentCaller = (overrides: Partial<PgtSegmentCallerOut> = {}): PgtSegmentCallerOut => ({
+  source: 'qdnaseq',
+  gain_log2: 0.35,
+  loss_log2: -0.35,
+  min_length_kb: 10,
+  bound_profiles: {
+    'segment_calls.gain_log2': 'provisional',
+    'segment_calls.loss_log2': 'provisional',
+    'segment_calls.min_length_kb': 'provisional',
+  },
+  gain_mosaic_percent: 55,
+  loss_mosaic_percent: 43,
+  karyotype: 'XX',
+  unread_chromosomes: [],
+  ...overrides,
+});
+
+/** A trisomy 21 both callers call. */
+export const TRISOMY_21: PgtCopyNumberChangeOut = {
+  chr: '21',
+  change: 'gain',
+  calls: [
+    { source: 'qdnaseq', start: 5_010_000, end: 46_710_000, log2_ratio: 0.58, expected_log2: 0, iscn: 'seq[GRCh38] (21)x3' },
+    { source: 'wisecondorx', start: 5_020_000, end: 46_700_000, log2_ratio: 0.45, expected_log2: 0, iscn: 'seq[GRCh38] (21)x2~3' },
+  ],
+};
+
+/** One embryo's gains and losses: read by QDNAseq, none called, unless overridden. */
+export const pgtEmbryoCopyNumber = (overrides: Partial<PgtEmbryoCopyNumberOut> = {}): PgtEmbryoCopyNumberOut => ({
+  sample: 'E1',
+  callers: [pgtSegmentCaller()],
+  changes: [],
+  shorter_calls: 0,
+  ...overrides,
+});
+
 /**
  * An analysis of the one indication `pgtIndication(embryos, indication)`: each embryo's combined
- * call is its call there. Read from the blocks of version `v1`, every relative read.
+ * call is its call there, and no large gain or loss was called. Read from the blocks of version `v1`,
+ * every relative read.
  */
 export const pgtAnalysis = (
   embryos: PgtEmbryoOut[],
@@ -77,6 +123,10 @@ export const pgtAnalysis = (
     call: embryo.call ?? null,
     indications: embryo.call ? [1] : [],
   })),
+  copy_number: {
+    longer_than: 10_000_000,
+    embryos: embryos.map(({ sample }) => pgtEmbryoCopyNumber({ sample })),
+  },
   pipeline_reading: null,
   inputs: { haplotype_sources: [], blocks_outdated: false },
   rules: {

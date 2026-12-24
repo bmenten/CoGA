@@ -485,6 +485,8 @@ class ReportSignoutCheckOut(BaseModel):
     # The positions of the indications whose part of the PGT embryo calls changed (or that only
     # one of the two records holds), when ``pgt_analysis`` is among the changed sections.
     changed_indications: List[int] = Field(default_factory=list)
+    # Whether the embryos' gains and losses beside those calls (``PgtAnalysisOut.copy_number``) did.
+    changed_copy_number: bool = False
     not_captured: List[ReportSnapshotGapOut] = Field(default_factory=list)
     checked_at: datetime
 

@@ -19,8 +19,9 @@ resolved, and no embryo is called (``gated_members``). The gates hold the embryo
 without an embryo has none to hold, and its markers are not read. Each other member is read against
 the disease haplotype too (``PgtMemberOut.risk_state``). It then reads each embryo's calls
 at the indications together, the worst winning (``combined_call``), and names the haplotype files
-each member's blocks were built from. Beside the calls stands the PGT pipeline's own reading of the
-affected parent's haplotypes, where its package held one: evidence no call reads.
+each member's blocks were built from. No call reads what stands beside the calls: each embryo's large
+gains and losses (``pgt_copy_number``; an embryo unaffected at each indication can have a trisomy), and
+the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one.
 
 The family page shows these calls (``GET /families/{family_id}/pgt-analysis``), the haplotype tracks
 draw the disease haplotypes and the members' states from the same answer, and a sign-out
@@ -70,6 +71,7 @@ from .family_metadata_context import FamilyMetadataContext
 from .haplotype_pedigree import build_pedigree, member_places
 from .haplotype_view_service import haplotype_blocks_state
 from .hash_chain import canonical_hash, canonical_json
+from .pgt_copy_number import embryo_copy_number
 from .pgt_disease_haplotype import (
     DiseaseModel,
     infer_disease_haplotypes,
@@ -385,8 +387,8 @@ async def _embryo_qc(
 
 
 async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
-    """Each of the family's indications analysed at its ROI, in their order, and each embryo's
-    calls at them read together."""
+    """Each of the family's indications analysed at its ROI, in their order, each embryo's calls at
+    them read together, and each embryo's large gains and losses."""
     source_rows = await haplotype_source_rows(session, context)
     inputs = PgtInputsOut(
         haplotype_sources=_haplotype_sources(source_rows), blocks_outdated=blocks_outdated(context, source_rows)
@@ -403,6 +405,7 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
     return PgtAnalysisOut(
         indications=indications,
         combined=_combined_calls(embryo_rows, indications),
+        copy_number=await embryo_copy_number(session, context, [str(row.get("sample_id")) for row in embryo_rows]),
         pipeline_reading=PgtPipelineReadingOut.model_validate(reading) if reading else None,
         inputs=inputs,
         rules=RULES,

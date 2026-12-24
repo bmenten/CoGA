@@ -27,7 +27,7 @@ from backend.app.schemas import (
     PhasedMarkerSample,
     PhasedSampleQc,
 )
-from backend.app.schemas.pgt import PgtIndicationOut
+from backend.app.schemas.pgt import PgtCopyNumberOut, PgtEmbryoCopyNumberOut, PgtIndicationOut
 from backend.app.schemas.tracks import HaplotypeSegment
 from backend.app.services import pgt_analysis, phased_marker_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
@@ -152,10 +152,19 @@ def _patch_reads(monkeypatch, *, haplotypes: HaplotypeResponse | None = None, ma
 
     monkeypatch.setattr(pgt_analysis, "get_family_haplotypes_response", _haplotype_read)
     monkeypatch.setattr(pgt_analysis, "get_family_phased_markers_response", _marker_read)
+    monkeypatch.setattr(pgt_analysis, "embryo_copy_number", _copy_number)
     # The blocks were built for the family's pedigree as it is: test_outdated_haplotype_blocks.py
     # covers blocks built for another.
     monkeypatch.setattr(pgt_analysis, "blocks_outdated", lambda context, rows: False)
     return asked
+
+
+async def _copy_number(_session, _context, embryos) -> PgtCopyNumberOut:
+    """Nothing called in any embryo: test_pgt_copy_number.py covers the lists."""
+    return PgtCopyNumberOut(
+        longer_than=10_000_000,
+        embryos=[PgtEmbryoCopyNumberOut(sample=embryo, callers=[], changes=[], shorter_calls=0) for embryo in embryos],
+    )
 
 
 def _session(
@@ -165,6 +174,18 @@ def _session(
     return AnsweringSession(
         {**indication_answers(roi, model=model, members=members), "FROM sample_interval_track_sources": SOURCES}
     )
+
+
+def test_the_embryos_large_gains_and_losses_stand_beside_their_calls(monkeypatch) -> None:
+    # In the order of the calls, also in a family without an indication; no call reads them.
+    _patch_reads(monkeypatch)
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+    without = asyncio.run(pgt_analysis.family_pgt_analysis(AnsweringSession({}), _context()))
+    assert without.indications == []
+    for analysis in (out, without):
+        assert isinstance(analysis.copy_number, PgtCopyNumberOut)
+        assert [embryo.sample for embryo in analysis.copy_number.embryos] == ["E_CLEAR", "E_RISK"]
+        assert [embryo.sample for embryo in analysis.combined] == ["E_CLEAR", "E_RISK"]
 
 
 def _only(out: PgtAnalysisOut) -> PgtIndicationOut:

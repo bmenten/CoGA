@@ -1155,7 +1155,26 @@ analysis at each of the family's indications, the object the family page reads i
 - `combined`, per embryo, its calls at the indications read together, the worst winning
   (`pgt_analysis.combined_call`): affected / at risk at one, else uninformative or not called at one,
   else carrier at one, else unaffected at all; with the positions of the indications whose call it
-  is. None when no indication called the embryo;
+  is. None when no indication called the embryo. It reads the indications only, no copy number;
+- `copy_number` (REQ-PGT-015), per embryo its gains and losses longer than 10 Mb (`longer_than`), read
+  from the family's stored calls of its QDNAseq and WisecondorX segments (`services/pgt_copy_number.py`),
+  whatever their tags and however many families carry them:
+  - `callers`: per caller whose segments the embryo has, the bounds its calls were made with, each with
+    its QC profile; from about which percentage of the cells they call a gain, or a loss, of one copy
+    (`gain_mosaic_percent`, `loss_mosaic_percent`: 100·|2·2^bound − 2|, null above 100); the sex read
+    from chrY (QDNAseq); and the chromosomes no call could be made on. An embryo without a caller has no
+    copy-number data;
+  - `changes`: each gain or loss, with every caller's own call of it (place, log2 ratio, the level it was
+    read against, ISCN code). Two callers' calls that cover 80% of the longer are one change;
+  - `shorter_calls`: how many other gains and losses were called, among which the pieces of a trisomy
+    the caller cut up.
+
+  It gives no verdict: an embryo without a change is one in which none was called, not one with normal
+  chromosomes, and both views say so. A log2 ratio does not tell triploidy or a balanced rearrangement.
+  Where it could not be read, or where the stored calls are not as many as the import made (the
+  family's structural variants were deleted since, say), it holds that sentence instead of a list, the
+  embryo calls stand, and the record names it in `not_captured`. The live report is then marked
+  incomplete, with a retry, but the sign-out is not held back;
 - `pipeline_reading`: the PGT pipeline's own reading of the affected parent's haplotypes, where the
   package held one: the parent, how many sites each haplotype shares with the index's affected and
   normal ones, and the pipeline's sentence. It is evidence beside the calls, read from the same phased
@@ -1173,7 +1192,8 @@ import reads a child of unknown sex and unknown or unaffected status as an embry
 usually gives the fetus, and the NIPT trio takes that embryo for the fetus; but the fetus has no
 sequencing column, so no blocks and no call. The blocks an embryo call reads are the narrowest input
 that makes the section a PGT analysis: a NIPT family with them keeps it, as the family page calls
-such an embryo.
+such an embryo. The live report shows the same **Embryo results** as the family page, read only, by the
+same rule (`useReportEmbryoResults.ts`), so the supervisor reads what the sign-out freezes.
 
 The backend makes the embryo calls from the stored haplotype blocks
 (`services/pgt_embryo_calls.py`, against the disease haplotype `services/pgt_disease_haplotype.py` finds);
@@ -2004,7 +2024,7 @@ submitted and evaluates none.
 | --- | --- |
 | `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code`, its `outcome` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out; and `submissions`, each analysis handed over for sign-out and not signed since |
 | `GET /families/{family_id}/report/sign-outs/{version}` | one signed version, with its `analysis_type`, `report_code`, `verified` (its content hash recomputed on read) and `not_captured` (what its record could not capture) |
-| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `not_captured` |
+| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `changed_copy_number` (whether the embryos' gains and losses beside them did), `not_captured` |
 | `GET /families/{family_id}/report/sign-out-preview?analysis_type=…` | each gate a sign-out of that analysis would have its signer acknowledge now (`concerns`) |
 | `POST /families/{family_id}/report/submission` | nothing (204): the analysis waits for sign-out |
 | `POST /families/{family_id}/report/submission/return` | nothing (204): the analysis is sent back with `reason` |
@@ -2209,6 +2229,8 @@ results). It shows:
   indication states of a donor, the disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
   checked against, the PGT pipeline's own reading of the parent's haplotypes, and the haplotype file
+  read; then each embryo's calls read together (*Combined (indications only)*) and its gains and losses
+  of more than 10 Mb with the limits they were called with (*Copy number*), or that these could not be
   read;
 - in a monogenic NIPT family, its NIPT results (*NIPT results*): the fetal fraction and the quality
   checks with their verdicts; the coverage; without a per-target table, the coverage check's notes
@@ -2297,7 +2319,7 @@ the two frozen records alone; no live data enter it.
   classified it and when. A part whose words read the same, or that has none (the frozen evidence),
   is still named as changed.
 - Every other section of the report's content that differs, compared and named as the sign-out check
-  does; of the PGT embryo results also the indications.
+  does; of the PGT embryo results also the indications and whether the copy number does.
 - What else a sign-out adds is not compared: its signer and time, its acknowledgements, the build
   and the amendment.
 - When the stored earlier record fails its content hash, the list says it cannot be relied on.

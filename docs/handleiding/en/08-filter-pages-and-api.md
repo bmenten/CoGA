@@ -703,7 +703,14 @@ The *ROI marker review* flags a Mendelian error by the same rule. The haplotype 
     - The parental sides on which the statuses leave a homologue open are given with the embryo (`undecided_sides`), and the warning says why there is no call.
 - If, in X-linked recessive inheritance, the embryo's sex is not recorded, CoGA calls it both as a son and as a daughter. If the two differ, it assumes no sex: *Affected / at risk* if either of them is, otherwise *Uninformative*. Record the sex and import the phased genotypes again to know which of the two applies.
 
-**The combined call** (*Combined*) reads an embryo's calls at the indications together, and the worst wins: *Affected / at risk* at one indication, else *Uninformative* or not called at one, else *Carrier* at one, else *Unaffected* at all (`pgt_analysis.combined_call`, the owner's decision of 2026-12-17). Beside it stand the indications whose call it is, for *Unaffected* how many of the indications called it so (*2 of 2*). An embryo not called at one indication thus never reads as clear.
+**The combined call** (*Combined*) reads an embryo's calls at the indications together, and the worst wins: *Affected / at risk* at one indication, else *Uninformative* or not called at one, else *Carrier* at one, else *Unaffected* at all (`pgt_analysis.combined_call`, the owner's decision of 2026-12-17). Beside it stand the indications whose call it is, for *Unaffected* how many of the indications called it so (*2 of 2*). An embryo not called at one indication thus never reads as clear. The column says that it reads the indications only (*Combined (indications only)*): an embryo that is *Unaffected* at every indication can still have a trisomy.
+
+**Each embryo's copy number** (*Copy number*, `TF-09a` REQ-PGT-015). Beside the calls stand each embryo's gains and losses of more than 10 Mb (`pgt_copy_number.py`): the stored calls of its QDNAseq and WisecondorX segments (part A), on chromosomes 1 to 22, X and Y, whatever tag they carry and in however many families they occur. No embryo call reads them, and CoGA gives no verdict on the chromosomes.
+
+- Each gain or loss stands there with its ISCN code and the callers that made it. Two callers' calls that share 80 % of the longer are one change. The shorter calls stand there as a number (*3 shorter calls*), with a link to the SV page: a trisomy that a caller cut into pieces is among them.
+- *None of more than 10 Mb called* does not mean that the chromosomes are normal. Under the table stand the bounds the calls were made with, as the import stored them, with their profile, and from about which share of the cells they call a gain or a loss. CoGA calculates that share from the bounds: at the provisional log2 ±0.35 it is 55 % for a gain and 43 % for a loss. Triploidy or a balanced rearrangement cannot be recognised from these calls.
+- An embryo without segments reads *No copy-number data*, and a chromosome on which a caller could make no call is named (*chr22 not read by QDNAseq*). If the calls could not be read, or are not as many as the import made, it says *Could not be read*, never an empty list. The live report then counts as incomplete, and **Retry** reads them again.
+- **genome view** opens the embryo's tracks: on those the analyst assesses the chromosomes (chapter 9).
 
 **Warnings** report:
 
@@ -795,5 +802,6 @@ Every request runs through the family's access checkpoint, like the other endpoi
 | `backend/app/services/sv_iscn.py` | An SV's ISCN code and its number of copies |
 | `backend/app/services/sv_known_cnv_regions.py` | The known CNV regions an SV's loss or gain affects, and which share of each |
 | `backend/app/services/pgt_disease_haplotype.py` · `pgt_embryo_calls.py` · `pgt_analysis.py` · `pgt_embryo_qc.py` | Embryo call, the QC verdict beside it and the gate for mixed homologues (shown, and frozen at sign-out) |
+| `backend/app/services/pgt_copy_number.py` · `frontend/src/pages/families/EmbryoCopyNumber.tsx` | Each embryo's gains and losses of more than 10 Mb, beside its calls |
 | `frontend/src/lib/usePgtAnalysis.ts` · `haplotypeIndicationRisk.ts` · `embryoSegregation.ts` | Risk in the haplotype tracks; the call on the family page |
 | `backend/app/services/family_variant_statistics.py` · `frontend/src/pages/families/FamilyVariantSummaryPage.tsx` · `VariantSummary*.tsx` | The variant summary: the small-variant statistics and a tab per kind of data |

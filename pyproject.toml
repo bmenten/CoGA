@@ -257,6 +257,7 @@ files = [
     "backend/app/services/ped_parser.py",
     "backend/app/services/pedigree_relationships.py",
     "backend/app/services/pgt_analysis.py",
+    "backend/app/services/pgt_copy_number.py",
     "backend/app/services/pgt_disease_haplotype.py",
     "backend/app/services/pgt_embryo_calls.py",
     "backend/app/services/pgt_embryo_qc.py",

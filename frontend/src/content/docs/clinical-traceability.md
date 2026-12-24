@@ -331,8 +331,12 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - where a check of its markers holds an embryo's call back, the parent's side: markers that mix both
     homologs, are off its block or are missing. And the members the disease haplotype is read from that
     fail such a check;
-  - for each embryo, its calls read together, the worst winning (*Combined*), with the indications
-    whose call it is;
+  - for each embryo, its calls read together, the worst winning (*Combined (indications only)*), with
+    the indications whose call it is;
+  - for each embryo, its gains and losses of more than 10 Mb (*Copy number*), with each caller's call,
+    the number of the shorter calls, the limits they were called with and the chromosomes that were not
+    read; or that it has no copy-number data, or that the calls could not be read. An embryo in which
+    none was called is not said to have normal chromosomes;
   - the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one.
     It is a second reading of the same genotypes, and no call reads it;
   - the haplotype file the calls were read from;
@@ -816,7 +820,8 @@ It shows what the record holds (section 4):
   links;
 - in a PGT family, the embryo calls (*PGT embryo results*): under each indication (*Indication 1:
   GENE1*) the calls there, with the haplotypes named as the track names them (P1, P2, M1, M2), then
-  each embryo's calls read together (*Combined*). CoGA checks the QC against thresholds, and the
+  each embryo's calls read together (*Combined (indications only)*) and its large gains and losses
+  (*Copy number*). CoGA checks the QC against thresholds, and the
   verdict shows too (*⚠ The phasing QC at the ROI did not meet its thresholds …*), with the
   thresholds in force. A call that did not meet them stands as called: the warning is not a gate;
 - the gene panels applied, the repeat expansions, the Paraphase results and the reference-data
@@ -907,9 +912,9 @@ signed version 2: …*. The audit trail lists the same parts.
   not be loaded*, with **Retry**.
 - The sign-out record cannot be loaded: the live report says it is not known whether the case is
   signed. Until that record is known, sign-out is not offered.
-- Any other part failed (a gene description, the HPO terms, the drift check, the audit trail, the
-  annotation versions, the CoGA version): it is marked where it belongs, and a printout starts with
-  *Incomplete — … could not be loaded*.
+- Any other part failed (a gene description, the HPO terms, the drift check, a PGT family's embryo
+  results or their copy number, the audit trail, the annotation versions, the CoGA version): it is
+  marked where it belongs, and a printout starts with *Incomplete — … could not be loaded*.
 - A list of reported variants holds more than the report reads (10,000 of each kind): it is marked
   *Incomplete* too, on screen and in print.
 

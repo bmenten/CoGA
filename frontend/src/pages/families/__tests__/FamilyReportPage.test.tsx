@@ -11,6 +11,7 @@ import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { NOTHING_SIGNED_OUT, servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { listedSearch } from '../../../test/markedSearch';
+import { pgtAnalysis, pgtEmbryo } from '../../../test/pgtAnalysis';
 import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 import {
   SIGNED_ANALYSIS,
@@ -260,6 +261,52 @@ describe('FamilyReportPage', () => {
     expect(await within(section).findByRole('listitem')).toHaveTextContent(
       'Impact: HIGHReturned 132 variants in 87 genes; CoGA does not know which were looked at.',
     );
+  });
+
+  describe('the embryo results of a PGT family', () => {
+    const mockPgtFamily = (analysis: () => Promise<unknown>) => {
+      mockApi();
+      const answer = apiMock.get.getMockImplementation()!;
+      apiMock.get.mockImplementation((url: string) => {
+        if (url === '/families/F1/pgt-analysis') return analysis();
+        if (url !== '/families/F1') return answer(url);
+        return Promise.resolve({
+          data: {
+            family_id: 'F1',
+            requests: [],
+            members: [{ sample_id: 'E1', role: 'embryo', affected: false, sex: 'female' }],
+            indications: [],
+            projects: [],
+            can_sign_out: true,
+            metadata: { analyses: ['pgt'] },
+          },
+        });
+      });
+    };
+
+    it('stand on the live report, where the family is signed out, with their gains and losses', async () => {
+      mockPgtFamily(() => Promise.resolve({ data: pgtAnalysis([pgtEmbryo({ sample: 'E1' })]) }));
+      renderPage();
+
+      const table = await screen.findByRole('table', { name: 'Embryo results' });
+      const [atGene, combined, copyNumber] = within(within(table).getByRole('row', { name: /^E1/ })).getAllByRole('cell');
+      expect(atGene).toHaveTextContent('Unaffected');
+      expect(combined).toHaveTextContent('Unaffected');
+      expect(copyNumber).toHaveTextContent('None of more than 10 Mb called');
+      // Read only: nothing to save, choose or tick.
+      expect(within(table).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(within(table).queryByRole('combobox')).not.toBeInTheDocument();
+    });
+
+    it('make the report incomplete when they could not be loaded', async () => {
+      mockPgtFamily(() => Promise.reject(new Error('offline')));
+      renderPage();
+
+      expect(await screen.findByText(/Could not load the embryo calls — this is not an empty result/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/^Incomplete — the embryo results could not be loaded, so this printout does not show the whole report\./),
+      ).toBeInTheDocument();
+    });
   });
 
   it('names the running build and the device label in the report footer', async () => {
@@ -2950,13 +2997,16 @@ describe('FamilyReportPage', () => {
       );
       expect(pgt).toHaveTextContent('6 blocks read over the ROI and its flanks, digest abcdef012345.');
       // Each embryo's calls at the indications read together, and whose call it is.
-      expect(within(pgt).getByRole('heading', { name: 'Combined' })).toBeInTheDocument();
+      expect(within(pgt).getByRole('heading', { name: 'Combined (indications only)' })).toBeInTheDocument();
       expect(pgt).toHaveTextContent('E1 (female): Affected / at risk (GENE1).');
       expect(pgt).toHaveTextContent('E2 (und): Uninformative (GENE1).');
       expect(pgt).toHaveTextContent('E3 (female): Unaffected (1 of 1).');
       expect(pgt).toHaveTextContent(
         'Read from the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER).',
       );
+      // Its large gains and losses, which no call reads.
+      expect(within(pgt).getByRole('heading', { name: 'Copy number: gains and losses of more than 10 Mb' })).toBeInTheDocument();
+      expect(pgt).toHaveTextContent('E1: Gain: QDNAseq seq[GRCh38] (21)x3, chr21:5,010,000-46,710,000, 41.70 Mb');
       // On the printout: the section is part of the record, not of the page around it.
       expect(pgt.closest('.no-print')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Print signed version 2' }));

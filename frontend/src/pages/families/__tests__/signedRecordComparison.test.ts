@@ -197,6 +197,18 @@ describe('signedVersionChanges', () => {
     expect(sections).toBe('request number, gene panels applied and PGT embryo results (at indication 2)');
   });
 
+  it('names the embryos’ gains and losses that differ, beside an indication whose results do', () => {
+    const signed = { pgt_analysis: SIGNED_PGT_ANALYSIS };
+    const copy_number = { unavailable: 'Not read.' };
+    expect(changes(signed, { pgt_analysis: { ...SIGNED_PGT_ANALYSIS, copy_number } }).sections).toBe(
+      'PGT embryo results (copy number)',
+    );
+    const indications = [{ ...SIGNED_PGT_INDICATION, label: 'Disorder C' }];
+    expect(changes(signed, { pgt_analysis: { ...SIGNED_PGT_ANALYSIS, indications, copy_number } }).sections).toBe(
+      'PGT embryo results (at indication 1; copy number)',
+    );
+  });
+
   it('leaves out who found a package folder’s change and when', () => {
     const [change] = COMPLETE_SNAPSHOT.package_source_changes;
     const found = { ...change, detected_at: '2026-12-01T10:00:00+00:00', found_at_sign_out: true };

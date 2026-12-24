@@ -110,8 +110,8 @@ logger = logging.getLogger(__name__)
 
 # The section the check reads at every view, never kept: the package folders, which it walks.
 PACKAGE_SOURCE_SECTION = "package_source_changes"
-# The PGT embryo calls: each indication's part of them is compared on its own too, so the check
-# names the indications whose results changed.
+# The PGT embryo calls: each indication's part of them, and the embryos' gains and losses beside them,
+# are compared on their own too, so the check names what changed.
 PGT_SECTION = "pgt_analysis"
 _KEPT_SECTIONS = tuple(section for section in REPORT_CONTENT_SECTIONS if section != PACKAGE_SOURCE_SECTION)
 
@@ -188,13 +188,22 @@ def changed_indications(signed: Mapping[int, str], current: Mapping[int, str]) -
     return sorted(position for position in signed.keys() | current.keys() if signed.get(position) != current.get(position))
 
 
+def copy_number_fingerprint(record: ReportSnapshotBody) -> str | None:
+    """The fingerprint of the embryos' large gains and losses in the record's PGT embryo calls: None in
+    a record without them."""
+    pgt = record.pgt_analysis
+    return canonical_hash(pgt.copy_number.model_dump(mode="json")) if isinstance(pgt, PgtAnalysisOut) else None
+
+
 @dataclass(frozen=True, slots=True)
 class _RecordPrints:
     """What the check compares of a record: the fingerprint of each section
-    (``section_fingerprint``) and of each indication's PGT results (``indication_fingerprints``)."""
+    (``section_fingerprint``), of each indication's PGT results (``indication_fingerprints``) and of
+    the embryos' gains and losses (``copy_number_fingerprint``)."""
 
     sections: Mapping[str, str | None]
     indications: Mapping[int, str]
+    copy_number: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -288,9 +297,9 @@ async def _record_fingerprints(
     not_to_keep: list[bool],
 ) -> _RecordPrints:
     """The fingerprint of each section of the record a sign-out of ``analysis`` would freeze now
-    (``section_fingerprint``) but the package folders', and of each indication's PGT results, on a
-    session of its own: the requests that ask for it meanwhile share the build, which goes on when
-    the request that began it ends."""
+    (``section_fingerprint``) but the package folders', and of the parts of its PGT results
+    (``_RecordPrints``), on a session of its own: the requests that ask for it meanwhile share the
+    build, which goes on when the request that began it ends."""
     async with get_postgres_sessionmaker()() as session:
         record = await build_report_snapshot(
             session,
@@ -310,6 +319,7 @@ async def _record_fingerprints(
     return _RecordPrints(
         sections={section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS},
         indications=indication_fingerprints(record),
+        copy_number=copy_number_fingerprint(record),
     )
 
 
@@ -375,10 +385,10 @@ async def compare_report_with_latest_signout(
     record a sign-out would freeze now (kept by this worker while its inputs are unchanged: the
     module's docstring) with the frozen one, section by section and each section whole: a section
     that differs, or that only one of the two holds, is changed, and in the PGT embryo calls each
-    indication whose part of them differs is named. A section of one application that
-    neither holds (``pgt_analysis`` of a family without an embryo, or of a monogenic NIPT family
-    whose embryo, its fetus, has no haplotype blocks; ``nipt`` of a family that is no monogenic
-    NIPT family) is not compared. Both records are of the analysis's own data (``signout_scope``),
+    indication whose part of them differs is named, and the embryos' gains and losses when they do.
+    A section of one application that neither holds (``pgt_analysis`` of a family without an
+    embryo, or of a monogenic NIPT family whose embryo, its fetus, has no haplotype blocks;
+    ``nipt`` of a family that is no monogenic NIPT family) is not compared. Both records are of the analysis's own data (``signout_scope``),
     its annotation manifest included, so a change to another analysis's leaves its check matching.
     """
     context = await build_family_metadata_context(
@@ -398,6 +408,7 @@ async def compare_report_with_latest_signout(
             "matches": None,
             "changed_sections": [],
             "changed_indications": [],
+            "changed_copy_number": False,
             "not_captured": [],
             "checked_at": checked_at,
         }
@@ -431,6 +442,7 @@ async def compare_report_with_latest_signout(
         "changed_indications": (
             changed_indications(indication_fingerprints(signed), prints.indications) if PGT_SECTION in changed else []
         ),
+        "changed_copy_number": PGT_SECTION in changed and copy_number_fingerprint(signed) != prints.copy_number,
         "not_captured": snapshot_gaps(signed),
         "checked_at": checked_at,
     }

@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import EmbryoResultsCard from '../EmbryoResultsCard';
@@ -40,7 +41,9 @@ const FAMILY = {
 const renderCard = () =>
   render(
     <QueryClientProvider client={createTestQueryClient()}>
-      <EmbryoResultsCard family={FAMILY} />
+      <MemoryRouter>
+        <EmbryoResultsCard family={FAMILY} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 
