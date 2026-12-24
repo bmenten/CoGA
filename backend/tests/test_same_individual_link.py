@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 
 from backend.app.services import import_delivery_revisions as revisions
-from backend.app.services.coga_package import read_coga_package
 from backend.app.services.coga_package_manifest import package_manifest
+from backend.app.services.coga_package_reader import read_coga_package
 from backend.app.services.family_package_common import PackageManifest
 from backend.app.services.family_package_manifest import (
     _manifest_relationship_issues,

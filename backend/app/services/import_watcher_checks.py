@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..core.coga_logging import describe_error
 from ..core.config import settings
-from .coga_package import PackageRead
+from .coga_package_reader import PackageRead
 from .family_package_fingerprint import PackageListing
 from .import_watcher_assess import _assess
 from .import_watcher_folders import _fingerprint

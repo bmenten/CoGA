@@ -22,14 +22,11 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import coga_package as package_module
-from backend.app.services.coga_package import (
-    PACKAGE_FILE_NAME,
-    PackageFile,
-    check_package_files,
-    read_package_file,
-    read_unlisted_files,
-)
+from backend.app.services import coga_package_files, coga_package_reader
+from backend.app.services.coga_package import PACKAGE_FILE_NAME, PackageFile
+from backend.app.services.coga_package_files import check_package_files, read_unlisted_files
+from backend.app.services.coga_package_reader import read_package_file
+from backend.app.services.family_package_fingerprint import PackageFolderTooLarge
 
 
 def _entry(folder: Path, path: str, *, md5: bool = False) -> dict[str, Any]:
@@ -145,7 +142,7 @@ def test_a_folder_without_a_package_file_is_told(package: Path) -> None:
 
 def test_a_package_file_too_large_is_not_read(package: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _write(package, _package_file(package))
-    monkeypatch.setattr(package_module, "PACKAGE_MAX_BYTES", 10)
+    monkeypatch.setattr(coga_package_reader, "PACKAGE_MAX_BYTES", 10)
 
     assert _codes(read_package_file(package).issues) == ["package_too_large"]
 
@@ -156,7 +153,7 @@ def test_a_package_file_that_cannot_be_read_is_told(package: Path, monkeypatch: 
     def refuse(*_args: Any, **_kwargs: Any) -> int:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(package_module.os, "open", refuse)
+    monkeypatch.setattr(coga_package_reader.os, "open", refuse)
 
     assert _codes(read_package_file(package).issues) == ["package_unreadable"]
 
@@ -271,7 +268,7 @@ def test_a_listed_file_that_cannot_be_read_is_told(package: Path, monkeypatch: p
     def refuse(*_args: Any, **_kwargs: Any) -> Any:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(package_module, "_checksums", refuse)
+    monkeypatch.setattr(coga_package_files, "_checksums", refuse)
 
     check = check_package_files(package, _files(entries), checksums=True)
 
@@ -291,9 +288,9 @@ def test_a_subfolder_that_cannot_be_listed_hides_no_issue(package: Path) -> None
 
 
 def test_a_folder_too_large_to_be_a_package_is_refused(package: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(package_module, "PACKAGE_FINGERPRINT_MAX_ENTRIES", 1)
+    monkeypatch.setattr(coga_package_files, "PACKAGE_FINGERPRINT_MAX_ENTRIES", 1)
 
-    with pytest.raises(package_module.PackageFolderTooLarge):
+    with pytest.raises(PackageFolderTooLarge):
         check_package_files(package, [], checksums=False)
 
 
@@ -329,7 +326,7 @@ def test_an_unlisted_file_that_cannot_be_read_or_whose_path_the_format_refuses_i
     def refuse(*_args: Any, **_kwargs: Any) -> Any:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(package_module, "_checksums", refuse)
+    monkeypatch.setattr(coga_package_files, "_checksums", refuse)
 
     read = read_unlisted_files(package, ["family.ped", "bad name\\x.cram"])
 

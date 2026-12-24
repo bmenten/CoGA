@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .clinical_audit_service import record_clinical_event
-from .coga_package import PackageIssue
+from .coga_package_issues import PackageIssue
 from .stored_values import list_or_empty
 
 # The clinical audit chain of the deliveries, and who writes it.
