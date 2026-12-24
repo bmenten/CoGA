@@ -588,7 +588,11 @@ def _serve_the_stored_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
         # What Postgres records of the blocks: test_outdated_haplotype_blocks.py covers it.
         return []
 
+    async def digest(*args: Any, **kwargs: Any) -> str:
+        return "4:11"
+
     monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", rows)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", digest)
     monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage", same)
     monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage_genomewide", same)
     monkeypatch.setattr(haplotype_view_service, "haplotype_source_rows", no_sources)

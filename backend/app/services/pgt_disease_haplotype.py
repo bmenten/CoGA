@@ -3,8 +3,6 @@ parents carry the disease, and on which side the record leaves it open.
 
 Pure rules, no I/O, on the members' haplotype blocks, their recorded statuses and their places in the
 pedigree (``haplotype_pedigree.member_places``). ``pgt_embryo_calls`` calls each member against them.
-The haplotype tracks read the same rules in the browser (``frontend/src/lib/diseaseHaplotype.ts``), and
-both answer the parity cases it names.
 
 The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
 

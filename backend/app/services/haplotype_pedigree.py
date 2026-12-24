@@ -492,7 +492,7 @@ def shared_ancestry(pedigree: Pedigree, sides: Mapping[str, ParentSide]) -> Shar
 
 
 class MemberPlace(TypedDict):
-    """A member's place in the pedigree of the embryos, as the calls and the tracks read it."""
+    """A member's place in the pedigree of the embryos, as the PGT rules read it."""
 
     parent_side: ParentSide | None
     parent_role: ParentRole | None

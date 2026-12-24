@@ -9,19 +9,13 @@ mother's M0 and M1.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Collection, Mapping
 from typing import Any
 
 import pytest
 
 from backend.app.schemas.pgt import PgtIndicationOut
-from backend.app.services import haplotype_view_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
-from backend.app.services.haplotype_view_service import (
-    get_family_haplotypes_batch_response,
-    get_family_haplotypes_response,
-)
 from backend.tests._pgt_haplotype_pipeline import analysed_indication, pgt_context, phased_genotypes, stored_blocks
 
 MB = 1_000_000
@@ -212,25 +206,8 @@ def test_an_affected_grandmother_who_is_not_read_holds_back_the_daughters_only_a
     assert _calls(indication) == dict(zip(embryos, [UNAFFECTED, AT_RISK, *daughters], strict=True))
 
 
-def test_the_analysis_and_the_haplotype_views_name_the_same_parents(monkeypatch) -> None:
-    # The browser's haplotype tracks read the parents' statuses for the samples the views name.
-    sides = {"FATHER": "paternal", "MOTHER": "maternal"}
-    indication = _indication(monkeypatch, "AR", AUTOSOMES, affected=["MOTHER", "SON"])
-    assert {member.sample: member.parent_side for member in indication.members if member.parent_side} == sides
-
-    async def no_rows(*_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
-        return []
-
-    async def none_stored(*_args: Any, **_kwargs: Any) -> None:
-        return None
-
-    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", no_rows)
-    monkeypatch.setattr(haplotype_view_service, "haplotype_source_rows", no_rows)
-    monkeypatch.setattr(haplotype_view_service, "_fetch_precomputed_lineage", none_stored)
-    context = _context(AUTOSOMES, affected=["MOTHER", "SON"], grandmother_of="MOTHER")
-    region = asyncio.run(get_family_haplotypes_response(None, context=context, chr="1"))
-    genome = asyncio.run(get_family_haplotypes_batch_response(None, context=context, chromosomes=["1"]))
-    for response in (region, genome):
-        assert {sample.sample for sample in response.samples} == {*AUTOSOMES, "GRANDMOTHER"}
-        assert {sample.sample for sample in response.samples if sample.mothers_family} == {"MOTHER", "GRANDMOTHER"}
-        assert {sample.sample: sample.parent_side for sample in response.samples if sample.parent_side} == sides
+def test_the_analysis_names_the_embryos_parents(monkeypatch) -> None:
+    # The mother's mother, a mother by her role, is not one of them.
+    indication = _indication(monkeypatch, "AR", AUTOSOMES, affected=["MOTHER", "SON"], grandmother_of="MOTHER")
+    sides = {member.sample: member.parent_side for member in indication.members}
+    assert sides == {**dict.fromkeys([*AUTOSOMES, "GRANDMOTHER"]), "FATHER": "paternal", "MOTHER": "maternal"}

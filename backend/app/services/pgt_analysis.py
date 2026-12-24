@@ -15,12 +15,15 @@ trisomy, which its blocks cannot show), those near the ROI name another homolog 
 the side has no marker at all. It adds a digest of the blocks read. The members the disease
 haplotype is read from, and under an X-linked recessive model those whose X shows that the mother's
 other one, or the father's, is clear, are held to the same gates at the ROI: where one fails, no disease haplotype is
-resolved, and no embryo is called (``gated_members``). It then reads each embryo's calls
+resolved, and no embryo is called (``gated_members``). The gates hold the embryos' calls: a family
+without an embryo has none to hold, and its markers are not read. Each other member is read against
+the disease haplotype too (``PgtMemberOut.risk_state``). It then reads each embryo's calls
 at the indications together, the worst winning (``combined_call``), and names the haplotype files
 each member's blocks were built from. Beside the calls stands the PGT pipeline's own reading of the
 affected parent's haplotypes, where its package held one: evidence no call reads.
 
-The family page shows these calls (``GET /families/{family_id}/pgt-analysis``), and a sign-out
+The family page shows these calls (``GET /families/{family_id}/pgt-analysis``), the haplotype tracks
+draw the disease haplotypes and the members' states from the same answer, and a sign-out
 of a PGT family freezes the same object into the signed record (``signed_record_sections``),
 so the record holds the calls the analyst saw, made by one implementation from stored data.
 Deterministic: every list is sorted, and nothing reads the clock.
@@ -56,6 +59,7 @@ from ..schemas.pgt import (
     PgtIndicationOut,
     PgtPipelineReadingOut,
     PgtRiskState,
+    ServedPgtAnalysisOut,
 )
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
@@ -64,6 +68,7 @@ from .haplotype_block_storage import PIPELINE_READING_KEY
 from .family_indications import read_family_indications
 from .family_metadata_context import FamilyMetadataContext
 from .haplotype_pedigree import build_pedigree, member_places
+from .haplotype_view_service import haplotype_blocks_state
 from .hash_chain import canonical_hash, canonical_json
 from .pgt_disease_haplotype import (
     DiseaseModel,
@@ -77,6 +82,7 @@ from .pgt_embryo_calls import (
     ROI_RECOMBINATION_FLANK,
     ROI_WINDOW_FLANK,
     EmbryoCall,
+    assess_member,
     call_embryos,
     is_embryo,
     phase_corrections_near,
@@ -403,6 +409,19 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
     )
 
 
+async def served_pgt_analysis(session: AsyncSession, context: FamilyMetadataContext) -> ServedPgtAnalysisOut:
+    """``family_pgt_analysis`` with the state of the haplotype blocks it read, for the pages: they show
+    it beside tracks they asked for apart, and keep it."""
+    blocks = await haplotype_blocks_state(context)
+    analysis = await family_pgt_analysis(session, context)
+    return ServedPgtAnalysisOut(
+        **dict(analysis),
+        blocks_version=blocks.version,
+        # Without blocks no relative waits to be read.
+        relatives_unread=blocks.relatives_unread and bool(analysis.inputs.haplotype_sources),
+    )
+
+
 async def _indication_analysis(
     session: AsyncSession,
     context: FamilyMetadataContext,
@@ -453,7 +472,7 @@ async def _indication_analysis(
         samples=samples, members=members, inheritance_model=indication.inheritance_model, region=region
     )
     blocks = segment_map(samples)
-    qc_by_sample, truncated = await _embryo_qc(context, roi, window, blocks)
+    qc_by_sample, truncated = await _embryo_qc(context, roi, window, blocks) if embryo_rows else ({}, False)
     # On chrX outside the PARs the father has one X, which no marker tells from another.
     father_one_x = hemizygous_interval(context.assembly_name, region.chr, region.start, region.end) == "X"
     analysis.gated_members = _gated_members(
@@ -485,6 +504,11 @@ async def _indication_analysis(
         for row in embryo_rows
     ]
     analysis.markers_truncated = truncated
+    by_sample = {str(row.get("sample_id")): row for row in rows}
+    for member in analysis.members:
+        row = by_sample[member.sample]
+        if not is_embryo(row):
+            member.risk_state = assess_member(model=model, samples=samples, member=row, region=region).state
     return analysis
 
 

@@ -57,8 +57,8 @@ const GenomeOverviewPage: React.FC = () => {
 
   const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
-  // The members as the family records them; the haplotype tracks read each indication's own
-  // statuses for its disorder (`useViewerIndications`), as the embryo calls do.
+  // The members as the family records them: the haplotype tracks take each one's state at an
+  // indication from the PGT analysis (`useViewerIndications`).
   const orderedMembers = useMemo(() => sortFamilyMembersProbandFirst(data?.members || []), [data?.members]);
 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -390,7 +390,7 @@ const GenomeOverviewPage: React.FC = () => {
     return Array.from(tracks);
   }, [availability, orderedMembers]);
 
-  const indications = useViewerIndications(familyId || '', data, assemblyId);
+  const indications = useViewerIndications(data, assemblyId, availableTracks.includes('haplotypes'));
   const genomeRois = useMemo(
     () =>
       viewerRois(indications, (roi) => {

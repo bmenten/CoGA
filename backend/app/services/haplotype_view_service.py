@@ -13,7 +13,7 @@ import json
 import logging
 from collections.abc import Iterator
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -37,7 +37,6 @@ from .haplotype_lineage_service import (
     relative_link_matches,
     relative_links,
 )
-from .haplotype_pedigree import build_pedigree, member_places
 from .haplotype_phase_correction import corrected_genotype_rows
 from .pgt_haplotype_blocks import normalize_sex
 from .sex_chromosomes import hemizygous_interval, x_stretches
@@ -196,22 +195,22 @@ def _build_haplotype_response(
     sample_ids: list[str],
     segments: dict[str, list[dict[str, Any]]],
     sources: list[dict[str, Any]],
+    blocks_version: str | None,
     chr: str,
     start: int | None = None,
     end: int | None = None,
 ) -> HaplotypeResponse:
-    places = member_places(build_pedigree(context.sample_rows, context.relationship_rows))
     with_blocks = {str(row["sample"]) for row in sources}
     return HaplotypeResponse(
         chr=chr,
         start=start,
         end=end,
         blocks_outdated=blocks_outdated(context, sources),
+        blocks_version=blocks_version,
         samples=[
             HaplotypeSample.model_validate(
                 {
                     "sample": sample,
-                    **places[sample],
                     "has_blocks": sample in with_blocks,
                     "segments": segments.get(sample_uuid, []),
                 }
@@ -254,6 +253,7 @@ async def get_family_haplotypes_response(
         sample_ids=sample_ids,
         segments=segments,
         sources=await haplotype_source_rows(session, context),
+        blocks_version=(await haplotype_blocks_state(context)).version,
         chr=chr,
         start=start,
         end=end,
@@ -290,6 +290,7 @@ async def get_family_haplotypes_batch_response(
         sample_ids=sample_ids,
         segments=segments,
         sources=await haplotype_source_rows(session, context),
+        blocks_version=(await haplotype_blocks_state(context)).version,
         chr="genome",
     )
 
@@ -336,6 +337,37 @@ def _lineage_hash(context: FamilyMetadataContext, *, blocks: str | None = None) 
         )
     payload = json.dumps(fingerprint, sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+class HaplotypeBlocksState(NamedTuple):
+    """Which haplotype blocks an answer is read from.
+
+    ``version`` differs between two answers whose blocks may: another import's, those of a family
+    changed since, or blocks a running import has deleted or written again, which Postgres's record of
+    the import does not tell before its commit. None without an assembly: no blocks. ``relatives_unread``:
+    a relative of unknown degree is grey for want of a lineage precompute of these blocks and of the
+    family as it is, which an edit starts after its answer."""
+
+    version: str | None
+    relatives_unread: bool
+
+
+async def haplotype_blocks_state(context: FamilyMetadataContext) -> HaplotypeBlocksState:
+    """The state of the family's haplotype blocks now. A track reads it after its blocks and the PGT
+    analysis before its own, so that a write in between leaves the two answers of different versions."""
+    if not context.assembly_name:
+        return HaplotypeBlocksState(version=None, relatives_unread=False)
+    version = _lineage_hash(
+        context,
+        blocks=await interval_track_rows_digest(
+            context.assembly_name, family_uuid=context.family_uuid, track_type="haplotype"
+        ),
+    )
+    if relative_links(context.relationship_rows) and version != await get_interval_track_lineage_hash(
+        context.assembly_name, family_uuid=context.family_uuid, track_type=LINEAGE_TRACK_TYPE
+    ):
+        return HaplotypeBlocksState(version=f"{version}:relatives-unread", relatives_unread=True)
+    return HaplotypeBlocksState(version=version, relatives_unread=False)
 
 
 def _relative_loci(context: FamilyMetadataContext, chrom: str) -> dict[str, tuple[tuple[int, int], ...]]:

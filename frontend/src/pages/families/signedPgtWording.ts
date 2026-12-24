@@ -34,9 +34,8 @@ import {
   segregationStateLabel,
   sexUnknownWarning,
 } from '../../lib/embryoSegregation';
-import { CLEAR_DONOR_LABELS } from '../../lib/familyIndication';
+import { CLEAR_DONOR_LABELS, type ClearDonor } from '../../lib/familyIndication';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
-import type { ClearDonor } from '../../lib/diseaseHaplotype';
 import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 
 /** A homolog as the haplotype track's legend names it: P1/P2 the father's, M1/M2 the mother's. */
@@ -243,14 +242,17 @@ export const describePgtInputs = (analysis: PgtAnalysisOut): string => {
 export const describeRoiSpan = (roi: Pick<PgtRegionOfInterestOut, 'chrom' | 'start' | 'end'>): string =>
   `${roi.chrom}:${roi.start.toLocaleString()}–${roi.end.toLocaleString()}`;
 
+/** A member with its statuses for an indication, without what the analysis read of it. */
+export type StatedMember = Omit<PgtMemberOut, 'risk_state'>;
+
 // What is not recorded of a parent counts for the calls too, so it is said.
-const describeAffectedStatus = (member: PgtMemberOut): string | null => {
+const describeAffectedStatus = (member: StatedMember): string | null => {
   if (member.affected) return 'affected';
   if (!member.parent_side) return null;
   return member.clinical_status === 'unaffected' ? 'unaffected' : 'affected status not recorded';
 };
 
-const describeCarrierStatus = (member: PgtMemberOut): string | null => {
+const describeCarrierStatus = (member: StatedMember): string | null => {
   if (member.carrier_status === 'carrier') return `${member.carrier_type ? `${member.carrier_type} ` : ''}carrier`;
   if (member.carrier_status === 'not_carrier') return 'not a carrier';
   return member.parent_side && !member.affected ? 'carrier status not recorded' : null;
@@ -261,7 +263,7 @@ export const describeClearDonor = (clearDonor: ClearDonor): string =>
   `${CLEAR_DONOR_LABELS[clearDonor]}, as stated on the indication.`;
 
 /** The members' statuses the disease haplotype was inferred from: "FATHER (the embryos’ father, affected)". */
-export const describePgtMembers = (members: PgtMemberOut[]): string | null =>
+export const describePgtMembers = (members: StatedMember[]): string | null =>
   members.length
     ? members
         .map((member) => {

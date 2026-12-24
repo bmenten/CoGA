@@ -12,8 +12,8 @@ import {
   INHERITANCE_MODELS,
   MAX_INDICATIONS,
   takesClearDonor,
+  type ClearDonor,
 } from '../../lib/familyIndication';
-import type { ClearDonor } from '../../lib/diseaseHaplotype';
 import { FAMILY_PURPOSE_LABELS, FAMILY_PURPOSES, type FamilyPurpose } from '../../lib/familyPurpose';
 import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 import { History, PackageJson, ProposedFiles, Select, usePackage } from './DeliveryPackageFiles';

@@ -1,23 +1,26 @@
-import type { TrackIndication } from '../lib/haplotypeIndicationRisk';
-import type { HaplotypeMemberLike } from '../lib/haplotypeBlocks';
+import type { IndicationReading, TrackIndication } from '../lib/haplotypeIndicationRisk';
+
+/** What the PGT analysis read at an indication: no disease haplotype, no member's state, no embryo left
+ * uncalled, nothing withheld, from the blocks of version `v1`, unless overridden. */
+export const indicationReading = (overrides: Partial<IndicationReading> = {}): IndicationReading => ({
+  diseaseHaplotypes: [],
+  states: new Map(),
+  uncalled: new Map(),
+  withheld: null,
+  blocksVersion: 'v1',
+  ...overrides,
+});
 
 /**
- * One of the family's indications as the haplotype tracks read it: indication 1, dominant, with
- * no region of interest, no donor's status, no members' statuses, no embryo left uncalled and its
- * disease haplotype not withheld, unless overridden. A member given without a `person_id` is a person
- * of its own. Synthetic values.
+ * One of the family's indications as the haplotype tracks show it: indication 1, dominant, with no
+ * region of interest and nothing found by the PGT analysis (`indicationReading`), unless overridden.
+ * Synthetic values.
  */
-export const trackIndication = ({
-  members = [],
-  ...overrides
-}: Partial<Omit<TrackIndication, 'members'>> & { members?: HaplotypeMemberLike[] } = {}): TrackIndication => ({
+export const trackIndication = (overrides: Partial<TrackIndication> = {}): TrackIndication => ({
   position: 1,
   label: 'Disorder A',
   inheritanceModel: 'AD',
-  clearDonor: null,
   region: null,
-  members: members.map((member) => ({ ...member, person_id: member.person_id ?? member.sample_id })),
-  uncalled: new Map(),
-  diseaseHaplotypeWithheld: null,
+  reading: indicationReading(),
   ...overrides,
 });

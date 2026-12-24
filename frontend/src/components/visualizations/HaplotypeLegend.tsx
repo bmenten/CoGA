@@ -1,9 +1,9 @@
 import React from 'react';
-import { normalizeHaplotypeInheritance } from '../../lib/diseaseHaplotype';
+import { tracedByHaplotypes, type InheritanceModel } from '../../lib/familyIndication';
 
 interface HaplotypeLegendProps {
   /** The models of the indications whose risk the tracks draw. */
-  inheritanceModels: readonly (string | null)[];
+  inheritanceModels: readonly (InheritanceModel | null)[];
 }
 
 interface LegendEntry {
@@ -27,11 +27,10 @@ const HOMOLOG_ENTRIES: LegendEntry[] = [
   { label: 'Untransmitted', color: 'var(--color-haplotype-unknown)' },
 ];
 
-const riskEntriesForModel = (inheritanceModel: string | null): LegendEntry[] => {
-  const mode = normalizeHaplotypeInheritance(inheritanceModel);
-  // Without a model the haplotypes trace, the tracks draw no risk (riskLocus).
-  if (mode === 'unknown') return [];
-  if (mode === 'recessive') {
+const riskEntriesForModel = (inheritanceModel: InheritanceModel | null): LegendEntry[] => {
+  // Without a model the haplotypes trace, the tracks draw no risk.
+  if (!tracedByHaplotypes(inheritanceModel)) return [];
+  if (inheritanceModel === 'AR') {
     return [{ label: 'Carrier', color: 'var(--color-haplotype-carrier)', risk: true, dashed: true }];
   }
   // dominant / x-linked
@@ -58,7 +57,7 @@ const swatchStyle = (entry: LegendEntry): React.CSSProperties => {
 };
 
 // Each risk colour once, however many indications draw it.
-const riskEntries = (inheritanceModels: readonly (string | null)[]): LegendEntry[] => {
+const riskEntries = (inheritanceModels: readonly (InheritanceModel | null)[]): LegendEntry[] => {
   const entries = new Map<string, LegendEntry>();
   inheritanceModels.flatMap(riskEntriesForModel).forEach((entry) => entries.set(entry.label, entry));
   return [...entries.values()];

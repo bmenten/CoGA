@@ -29,7 +29,7 @@ import pytest
 
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
-from backend.tests.e2e._pgt_package import SIGN_OUT_BODY, write_pgt_package
+from backend.tests.e2e._pgt_package import SIGN_OUT_BODY, as_signed, write_pgt_package
 
 pytestmark = pytest.mark.integration
 
@@ -166,7 +166,7 @@ def test_the_signed_record_holds_the_outdated_flag_and_the_uninformative_calls(o
     detail = _ok(outdated, "detail")
 
     assert detail["verified"] is True
-    assert detail["snapshot"]["pgt_analysis"] == _ok(outdated, "after_sex")
+    assert detail["snapshot"]["pgt_analysis"] == as_signed(_ok(outdated, "after_sex"))
     assert detail["snapshot"]["pgt_analysis"]["inputs"]["blocks_outdated"] is True
     check = _ok(outdated, "check")
     assert check["matches"] is True and check["changed_sections"] == [], check

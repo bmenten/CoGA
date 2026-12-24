@@ -1019,8 +1019,10 @@ analysis at each of the family's indications, the object the family page reads i
     relative of the embryos' other parent too
     (`open_sides`: one of its own parents is not recorded, or the embryos have one parent recorded and it is
     that one's child), whether the embryos' parents are related (`parents_related`),
-    and affected and carrier status for the indication, from which the disease haplotype is inferred (a
-    member the indication does not list is unknown, never read from `family_members`), and the
+    affected and carrier status for the indication, from which the disease haplotype is inferred (a
+    member the indication does not list is unknown, never read from `family_members`), and, for a member
+    who is no embryo, its state at the ROI against the disease haplotypes, as the haplotype tracks show it
+    (`risk_state`; the signed version does not show it), and the
     disease haplotype(s) found at the ROI (side, homolog, kind) or that none was;
   - the members the calls rest on whose markers at the ROI, on a side they are read on for them, fail a gate
     below (`gated_members`, each with its phasing QC and the gates it fails):
@@ -1080,13 +1082,12 @@ such an embryo.
 
 The backend makes the embryo calls from the stored haplotype blocks
 (`services/pgt_embryo_calls.py`, against the disease haplotype `services/pgt_disease_haplotype.py` finds);
-the family page shows the calls the backend serves, and sign-out freezes the same object. So the record
-holds the calls the analyst saw, made by one implementation from stored data. The haplotype tracks also draw the risk lane and each member's risk state in the
-browser, at each indication (`frontend/src/lib/haplotypeRisk.ts`, `frontend/src/lib/diseaseHaplotype.ts`,
-`frontend/src/lib/haplotypeIndicationRisk.ts`). Both implementations answer the cases of
-`frontend/src/lib/__tests__/fixtures/pgtEmbryoCallCases.json` alike, which
-`test_pgt_embryo_calls.py`, `diseaseHaplotype.test.ts` and `haplotypeIndicationRisk.test.ts` run. The live family report does not
-show the embryo calls; its signed version does.
+the family page shows the calls the backend serves, the haplotype tracks draw the disease haplotypes and
+show each member's state from the same answer (`frontend/src/lib/haplotypeIndicationRisk.ts`), and sign-out
+freezes the same analysis, without the two fields that tell the pages which blocks it read and whether a
+relative is still to be read (`ServedPgtAnalysisOut`). So the record holds the calls the analyst saw, made by
+one implementation from stored data. The cases of `backend/tests/fixtures/pgt_embryo_call_cases.json` pin the rules
+(`test_pgt_embryo_calls.py`). The live family report does not show the embryo calls; its signed version does.
 
 **`nipt`** (a monogenic NIPT family only; `services/signed_record_nipt.py`; REQ-NIPT-001, -004,
 -006, -010 to -013, -015). The NIPT analysis as the NIPT page computes it at sign-out, by the
@@ -2411,10 +2412,6 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 
 **PGT**
 
-- The embryo calls are frozen as the backend makes them at sign-out. The haplotype tracks of the
-  genome overview and the chromosome view show each member's risk state from the browser's
-  implementation of the same rules, which the parity cases pin but do not prove equal on every
-  input.
 - Three QC measures gate an embryo call; the others only warn. The QC is counted over the ROI and
   1 Mb on each side, each flank apart (left and right of the ROI); the ROI's own sites count on
   neither.

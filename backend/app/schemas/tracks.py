@@ -46,24 +46,6 @@ class HaplotypeSegment(BaseModel):
 
 class HaplotypeSample(BaseModel):
     sample: str
-    # Paternal for the father of the family's children (a PGT family's embryos), maternal for their
-    # mother, each sample of theirs: the lanes name that parent's homologs after the side. None for
-    # everyone else: a grandparent's role is father or mother too.
-    parent_side: Optional[Literal["paternal", "maternal"]]
-    # Whether a parent-child link names it as the father or as the mother of a member, whatever its own
-    # role: it tells the sex of a parent whose sex is not recorded. None where no link does.
-    parent_role: Optional[Literal["father", "mother"]]
-    # Every sample of its recorded parents.
-    parents: list[str]
-    # Whether the pedigree says this member can have no homolog of that father: that mother, and
-    # who is joined to her but through her children with him.
-    mothers_family: bool
-    # The side of the parent of those children this member is not recorded as a relative of, though it
-    # may be one: a parent of its own the record leaves open may be that one, or of that one's family.
-    open_sides: list[Literal["paternal", "maternal"]]
-    # Of their father and mother: that the record relates the two, and on which chromosomes a homolog
-    # may have come down to both. None where it does not, and for everyone else.
-    parents_related: Optional[Literal["any", "autosomes"]]
     # Whether haplotype blocks of the sample are stored, on any chromosome.
     has_blocks: bool
     segments: List[HaplotypeSegment] = Field(default_factory=list)
@@ -74,8 +56,12 @@ class HaplotypeResponse(BaseModel):
     start: Optional[int] = None
     end: Optional[int] = None
     # The stored blocks were built for another pedigree or other sexes than the family's:
-    # the tracks then read no risk state from them.
+    # the tracks then show no risk state on them.
     blocks_outdated: bool = False
+    # Which blocks these are, as the PGT analysis names those it read
+    # (``ServedPgtAnalysisOut.blocks_version``): the tracks show its risk states on no other blocks,
+    # whose homologs may bear other labels. None: the family has no assembly, so no blocks.
+    blocks_version: Optional[str] = None
     samples: List[HaplotypeSample] = Field(default_factory=list)
 
 

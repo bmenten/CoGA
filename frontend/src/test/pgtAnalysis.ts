@@ -1,4 +1,4 @@
-import type { PgtAnalysisOut, PgtEmbryoOut, PgtIndicationOut } from '../lib/apiSchema.generated';
+import type { PgtEmbryoOut, PgtIndicationOut, PgtMemberOut, ServedPgtAnalysisOut } from '../lib/apiSchema.generated';
 
 /**
  * A PGT analysis as `GET /families/{id}/pgt-analysis` serves it, built from synthetic values.
@@ -24,6 +24,23 @@ export const pgtEmbryo = (overrides: Partial<PgtEmbryoOut>): PgtEmbryoOut => ({
   ...overrides,
 });
 
+/** One member of the family: a person of its own with nothing recorded and no state, unless overridden. */
+export const pgtMember = (overrides: Partial<PgtMemberOut> & Pick<PgtMemberOut, 'sample'>): PgtMemberOut => ({
+  person_id: overrides.sample,
+  role: null,
+  parent_side: null,
+  parents: [],
+  open_sides: [],
+  parents_related: null,
+  sex: null,
+  affected: false,
+  clinical_status: null,
+  carrier_status: null,
+  carrier_type: null,
+  risk_state: null,
+  ...overrides,
+});
+
 /** Indication 1: dominant, at a chr7 ROI whose disease haplotype is resolved (paternal 1). */
 export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtIndicationOut> = {}): PgtIndicationOut => ({
   position: 1,
@@ -46,13 +63,13 @@ export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtInd
 
 /**
  * An analysis of the one indication `pgtIndication(embryos, indication)`: each embryo's combined
- * call is its call there.
+ * call is its call there. Read from the blocks of version `v1`, every relative read.
  */
 export const pgtAnalysis = (
   embryos: PgtEmbryoOut[],
   indication: Partial<PgtIndicationOut> = {},
-  overrides: Partial<PgtAnalysisOut> = {},
-): PgtAnalysisOut => ({
+  overrides: Partial<ServedPgtAnalysisOut> = {},
+): ServedPgtAnalysisOut => ({
   indications: [pgtIndication(embryos, indication)],
   combined: embryos.map((embryo) => ({
     sample: embryo.sample,
@@ -74,5 +91,7 @@ export const pgtAnalysis = (
       min_discordance_markers: 20,
     },
   },
+  blocks_version: 'v1',
+  relatives_unread: false,
   ...overrides,
 });

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import EmbryoResultsCard from '../EmbryoResultsCard';
 import { PgtAnalysisSection } from '../SignedPgtSection';
 import type { SignedReport } from '../signedReportRecord';
-import type { PgtIndicationOut } from '../../../lib/apiSchema.generated';
+import type { PgtAnalysisOut, PgtIndicationOut } from '../../../lib/apiSchema.generated';
 import type { ApiFamilyRecord } from '../../../lib/apiTypes';
 import { DONOR_SON_WARNING } from '../../../lib/embryoSegregation';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
@@ -23,7 +23,7 @@ const EMBRYOS = [
   pgtEmbryo({ sample: 'EMB_SON', sex: 'male', qc_verdict: { status: 'warning', sides: [], findings: [] } }),
   pgtEmbryo({ sample: 'EMB_DAUGHTER', call: 'carrier', qc_verdict: { status: 'pass', sides: ['paternal'], findings: [] } }),
 ];
-const analysisWith = (clear_donor: PgtIndicationOut['clear_donor']) =>
+const analysisWith = (clear_donor: PgtIndicationOut['clear_donor']): PgtAnalysisOut =>
   pgtAnalysis(EMBRYOS, { inheritance_model: 'XLR', clear_donor });
 
 const [INDICATION] = indicationsAt({ chr: 'X', start: 1_000, end: 2_000, label: 'GENE1', query: 'GENE1' }, 'XLR');

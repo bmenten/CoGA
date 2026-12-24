@@ -17,6 +17,7 @@ import {
   uncalledWarnings,
   readIndicationRisks,
   worstIndicationState,
+  type HaplotypeBlocks,
   type TrackIndication,
 } from '../../lib/haplotypeIndicationRisk';
 import VizLoadingOverlay from './VizLoadingOverlay';
@@ -37,11 +38,11 @@ type Sample = Omit<HaplotypeSample, 'segments'> & { segments: Segment[] };
 
 interface GenomeHaplotypes {
   samples: Sample[];
-  // A source's blocks are outdated: no risk state is read from them.
-  outdated: boolean;
+  // Each source's blocks: which they are, and whether they are outdated.
+  blocks: HaplotypeBlocks[];
 }
 
-const NO_HAPLOTYPES: GenomeHaplotypes = { samples: [], outdated: false };
+const NO_HAPLOTYPES: GenomeHaplotypes = { samples: [], blocks: [] };
 
 interface Props {
   /** The family the track belongs to: its query is kept under the family's, so a re-import clears it. */
@@ -53,8 +54,8 @@ interface Props {
   layout: (GenomeLayout & { chroms: string[] }) | null;
   width?: number;
   height?: number;
-  /** The family's indications: the risk is read at each one's ROI on the chromosomes drawn,
-   * under its model and with its members' statuses (`readIndicationRisks`). */
+  /** The family's indications: the risk the PGT analysis read at each one's ROI on the
+   * chromosomes drawn (`readIndicationRisks`). */
   indications: readonly TrackIndication[];
   chroms?: string[];
 }
@@ -81,9 +82,8 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
     queryKey: familyTrackKey(familyId, 'genome-haplotypes', urls.join(','), chroms.join(',')),
     queryFn: async ({ signal }) => {
       if (!layout) return NO_HAPLOTYPES;
-      // Every source must load: a disease-haplotype model and a risk state built from the
-      // sources that did load would rest on partial data. Any failure fails the query, which
-      // is never cached as data.
+      // Every source must load: a track of the sources that did would show partial data as a whole.
+      // Any failure fails the query, which is never cached as data.
       const responses = await Promise.all(
         urls.map((u) => fetchTrackJson<HaplotypeResponse>(u, { signal })),
       );
@@ -97,28 +97,21 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
           samples.set(s.sample, { ...s, segments: [...(samples.get(s.sample)?.segments ?? []), ...drawn] });
         });
       });
-      // Blocks built for another pedigree or other sexes than the family's.
-      return { samples: Array.from(samples.values()), outdated: responses.some((j) => j?.blocks_outdated === true) };
+      return { samples: Array.from(samples.values()), blocks: responses.flatMap((response) => response ?? []) };
     },
     enabled: !!layout && urls.length > 0,
     staleTime: Infinity,
   });
 
-  const { samples, outdated: blocksOutdated } = haplotypes;
+  const { samples, blocks } = haplotypes;
+  // Built for another pedigree or other sexes than the family's.
+  const blocksOutdated = blocks.some(({ blocks_outdated }) => blocks_outdated);
   const segments = useMemo(() => samples.find(({ sample }) => sample === sampleId)?.segments ?? [], [samples, sampleId]);
   const currentMember: HaplotypeMemberLike = useMemo(() => ({ sample_id: sampleId, role, sex }), [role, sampleId, sex]);
-  // The risk at each indication whose ROI is on a chromosome drawn: a disease haplotype is
-  // inferred at a locus, under a model; without both there is none to assess.
+  // The risk at each indication whose ROI is on a chromosome drawn.
   const risks = useMemo(
-    () =>
-      readIndicationRisks({
-        indications,
-        chroms,
-        samples,
-        member: currentMember,
-        blocksOutdated,
-      }),
-    [blocksOutdated, chroms, currentMember, indications, samples],
+    () => readIndicationRisks({ indications, chroms, sampleId, blocks }),
+    [blocks, chroms, indications, sampleId],
   );
 
   useEffect(() => {

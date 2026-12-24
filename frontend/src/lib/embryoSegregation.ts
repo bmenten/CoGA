@@ -50,27 +50,25 @@ import type {
   PgtIndicationOut,
   PgtMemberOut,
 } from './apiSchema.generated';
-
-type PgtParentSide = 'paternal' | 'maternal';
+import { normalizeSex } from './haplotypeBlocks';
+import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
+import { CLEAR_DONOR_LABELS, tracedByHaplotypes, type ClearDonor } from './familyIndication';
+import { isAffectedMember } from './familyMembers';
+import { joinWithAnd } from './format';
 import {
   affectedOfSex,
   byPerson,
   dominantInformative,
-  everyHomologDiseased,
   hasTheDisease,
-  isDominant,
   isRecordedClear,
   isRelativeOfUnknownSex,
-  normalizeHaplotypeInheritance,
-  ruleMembers,
-  type ClearDonor,
-} from './diseaseHaplotype';
-import { normalizeSex } from './haplotypeBlocks';
-import type { HaplotypeRiskAssessment, HaplotypeRiskState } from './haplotypeRisk';
-import type { HaplotypePhaseCorrection } from './haplotypePhaseCorrections';
-import { CLEAR_DONOR_LABELS } from './familyIndication';
-import { isAffectedMember } from './familyMembers';
-import { joinWithAnd } from './format';
+} from './recordedStatuses';
+
+type PgtParentSide = 'paternal' | 'maternal';
+
+/** A member's state at an indication's region of interest: an embryo's call, or what the analysis reads
+ * of a parent or another relative there. */
+export type HaplotypeRiskState = NonNullable<PgtEmbryoOut['call']>;
 
 export interface EmbryoClassification {
   sampleId: string;
@@ -85,7 +83,7 @@ export interface EmbryoClassification {
   noCallReason: string | null;
   /** X-linked recessive with the sex not recorded: the call a son and a daughter would each get,
    * when they differ. The state is then Affected / at risk, or uninformative. */
-  sexDependent: HaplotypeRiskAssessment['sexDependent'];
+  sexDependent: { ifMale: HaplotypeRiskState; ifFemale: HaplotypeRiskState } | null;
   /** The call rests on the statement of the embryo's egg donor and its recorded sex alone. */
   restsOnDonor: boolean;
   /** The parents' phase corrections inside or close to the ROI (see the module comment). */
@@ -152,6 +150,12 @@ const parent = (side: PgtParentSide): string => (side === 'paternal' ? "the fath
 export const BLOCKS_OUTDATED_WARNING =
   "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.";
 
+/** Beside calls made while a relative of unknown degree is not read yet on the family's haplotype blocks
+ * (`ServedPgtAnalysisOut.relatives_unread`), and why the tracks show none then. A save of an indication
+ * has the relatives read again. */
+export const RELATIVES_UNREAD_WARNING =
+  'The family or its haplotypes changed, and a relative of unknown degree is not read again yet: the calls may still change. If this note stays, save an indication again.';
+
 /**
  * Why the haplotype blocks read at the ROI give an uninformative embryo no call, whatever its QC
  * there, in the words the family page and the signed record share; null where they give one and
@@ -177,7 +181,7 @@ export const noCallReason = (
   const members = byPerson(indication.members);
   if (!indication.disease_haplotype_resolved) {
     const unknownSex = members.filter((member) => isAffectedMember(member) && isRelativeOfUnknownSex(member));
-    if (unknownSex.length && normalizeHaplotypeInheritance(indication.inheritance_model) === 'x_linked_recessive') {
+    if (unknownSex.length && indication.inheritance_model === 'XLR') {
       return `The sex of an affected member is not recorded (${unknownSex.map(({ sample }) => sample).join(', ')}). An affected son and an affected daughter tell different things of an X-linked disease haplotype, so no call can be made. Record the sex and import the phased genotypes again.`;
     }
     return (
@@ -236,7 +240,7 @@ const undecidedSideReason = (
     members,
   }: Pick<PgtIndicationOut, 'disease_haplotypes' | 'inheritance_model' | 'clear_donor' | 'members'>,
 ): string => {
-  if (isDominant(normalizeHaplotypeInheritance(inheritanceModel))) {
+  if (inheritanceModel === 'AD' || inheritanceModel === 'XLD') {
     const [open, other] = side === 'paternal' ? ['father', 'mother'] : ['mother', 'father'];
     const recorded = members.some((member) => member.parent_side === side && hasTheDisease(member));
     const remedy = recorded ? '' : ` Record that the ${open} is not a carrier, if so.`;
@@ -246,9 +250,9 @@ const undecidedSideReason = (
     const other = side === 'paternal' ? 'maternal' : 'paternal';
     return `A disease haplotype was resolved at the ROI on ${parent(other)} side only, and a recessive call needs both parents', so no call can be made.`;
   }
-  const affected = members.some((member) => member.parent_side === side && isAffectedMember(member));
+  const parents = members.filter((member) => member.parent_side === side);
   if (diseaseHaplotypes.some(({ origin }) => origin === side)) {
-    return affected
+    return parents.some(isAffectedMember)
       ? "This embryo has the mother's other haplotype at the ROI, and she is recorded as affected: it may carry the disease too, or she may be a carrier with symptoms, so no call can be made. What may settle it: that a relative with this haplotype is not a carrier."
       : "This embryo has the mother's other haplotype at the ROI. It may carry the disease too, as an affected female or a carrier may have the disease on either of her X's, so no call can be made. What may settle it, where it is missing: the phased genotypes of each affected relative, the sex of each carrier, both parents of each affected female or carrier and their statuses, that the mother is unaffected or not a carrier, or that a relative with this haplotype is not a carrier.";
   }
@@ -257,19 +261,23 @@ const undecidedSideReason = (
     side === 'paternal' && normalizeSex(sex) === 'unknown'
       ? 'so no call can be made for a female embryo.'
       : 'so no call can be made.';
-  if (everyHomologDiseased(members, 'x_linked_recessive', side)) {
+  // The one X of a father recorded as affected or as a carrier; an affected mother may be a carrier of
+  // one of hers, with symptoms.
+  const fatherHasIt = members.some((member) => member.parent_side === 'paternal' && hasTheDisease(member));
+  if (side === 'paternal' && fatherHasIt) {
     return `A father recorded for the embryos is affected or a carrier, and his X could not be told at the ROI from the haplotypes read there, ${noCall}`;
   }
   // Without an affected male the affected females tell the disease haplotypes, on both sides.
   const femalesTell = !affectedOfSex(members, 'male').length;
-  if (!isRecordedClear(ruleMembers(members, clearDonor), 'x_linked_recessive', side)) {
-    if (!members.some((member) => member.parent_side === side)) {
+  // The donor stated to be without the disease stands for the parent the embryos have none recorded of.
+  const donorIsClear = !parents.length && clearDonor === (side === 'paternal' ? 'sperm' : 'egg');
+  if (!donorIsClear && !isRecordedClear(members, side)) {
+    if (!parents.length) {
       if (side === 'paternal') {
         const orStated = femalesTell ? '.' : ', or state on the indication that the sperm donor is unaffected.';
         return `The embryos have no father recorded, and an affected member or a carrier may be him or have his X, ${noCall} Record him${orStated}`;
       }
-      const daughters = femalesTell && !everyHomologDiseased(members, 'x_linked_recessive', 'paternal');
-      return `The embryos have no mother recorded, and nothing rules out that she carries the disease, ${noCall} Record her, or state on the indication that the egg donor is not a carrier.${daughters ? daughterRemedies(side, members) : ''}`;
+      return `The embryos have no mother recorded, and nothing rules out that she carries the disease, ${noCall} Record her, or state on the indication that the egg donor is not a carrier.${femalesTell && !fatherHasIt ? daughterRemedies(side, members) : ''}`;
     }
     if (side === 'paternal' && members.some((member) => member.parents_related === 'any')) {
       return `The pedigree relates the embryos' parents, and the recorded statuses do not say whether the father is affected: he may have the mother's disease haplotype, ${noCall} Record his status.`;
@@ -329,7 +337,7 @@ export const indicationNotCalledReason = (
 ): string | null => {
   if (!indication.region_of_interest) return 'no region of interest';
   if (!indication.inheritance_model) return 'no inheritance model';
-  if (normalizeHaplotypeInheritance(indication.inheritance_model) === 'unknown') {
+  if (!tracedByHaplotypes(indication.inheritance_model)) {
     return `an inheritance model the haplotypes do not trace (${indication.inheritance_model})`;
   }
   return null;

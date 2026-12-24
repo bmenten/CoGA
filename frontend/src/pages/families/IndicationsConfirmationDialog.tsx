@@ -1,15 +1,15 @@
 import React from 'react';
 import ModalDialog from '../../components/ModalDialog';
 import type { PgtIndicationOut } from '../../lib/apiSchema.generated';
-import { describeClearDonor, describePgtMembers, describeRoiSpan } from './signedPgtWording';
+import { describeClearDonor, describePgtMembers, describeRoiSpan, type StatedMember } from './signedPgtWording';
 import SignOutFailure from './SignOutFailure';
 
-/** An indication as the sign-out's confirmation lists it: what its embryo calls were made for
- * (`signout_indications.py`). */
+/** An indication as the sign-out's confirmation lists it: what its embryo calls were made for, not what
+ * the analysis found (`signout_indications.py`). */
 export type ConfirmedIndication = Pick<
   PgtIndicationOut,
-  'position' | 'label' | 'region_of_interest' | 'inheritance_model' | 'clear_donor' | 'members'
->;
+  'position' | 'label' | 'region_of_interest' | 'inheritance_model' | 'clear_donor'
+> & { members: StatedMember[] };
 
 export const INDICATIONS_CHANGED =
   'Nothing was signed out: the indications changed after this dialog listed them. They are listed again as they are now. Read them, and confirm again.';

@@ -1,5 +1,5 @@
 import { cssVar } from './colors';
-import type { DiseaseHaplotypeKind } from './diseaseHaplotype';
+import type { PgtDiseaseHaplotypeOut } from './apiSchema.generated';
 import {
   getHaplotypeLaneSignature,
   type HaplotypeLane,
@@ -7,6 +7,9 @@ import {
   type HaplotypeSegmentLike,
 } from './haplotypeBlocks';
 import { isDeletedHaplotype } from './phasedMarkers';
+
+/** The kind of risk a disease haplotype carries, as the PGT analysis names it: how its lane is marked. */
+export type DiseaseHaplotypeKind = PgtDiseaseHaplotypeOut['kind'];
 
 /**
  * Mark the lane of a haplotype that carries the disease allele (the risk haplotype): the lane

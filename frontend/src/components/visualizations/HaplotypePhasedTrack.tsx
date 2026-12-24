@@ -9,11 +9,11 @@ import {
   haplotypeLaneColor,
   haplotypeRiskPattern,
   readHaplotypePalette,
+  type DiseaseHaplotypeKind,
 } from '../../lib/haplotypeCanvas';
 import { usePhasedMarkers } from '../../lib/usePhasedMarkers';
 import { BLOCKS_OUTDATED_WARNING } from '../../lib/embryoSegregation';
 import { describePhaseCorrection, type HaplotypePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
-import type { DiseaseHaplotypeKind } from '../../lib/diseaseHaplotype';
 import {
   getRenderableHaplotypeLanes,
   normalizeSex,
@@ -141,8 +141,8 @@ interface Props {
   height: number;
   role: string;
   sex?: string | null;
-  /** The family's indications: the risk is read at each one's ROI on this chromosome, under its
-   * model and with its members' statuses (`readIndicationRisks`). */
+  /** The family's indications: the risk the PGT analysis read at each one's ROI on this
+   * chromosome (`readIndicationRisks`). */
   indications: readonly TrackIndication[];
   /** The family's members, whose roles and sexes colour the tooltip's lanes. */
   familyMembers?: HaplotypeMemberLike[];
@@ -241,18 +241,10 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     () => haplotypeData?.samples.find((entry) => entry.sample === sampleId)?.segments || [],
     [haplotypeData?.samples, sampleId],
   );
-  // The risk at each indication whose ROI is on this chromosome: a disease haplotype is inferred
-  // at a locus, under a model; without both there is none to assess.
+  // The risk at each indication whose ROI is on this chromosome.
   const risks = useMemo(
-    () =>
-      readIndicationRisks({
-        indications,
-        chroms: [chrom],
-        samples: haplotypeData?.samples || [],
-        member: currentMember,
-        blocksOutdated,
-      }),
-    [blocksOutdated, chrom, currentMember, haplotypeData?.samples, indications],
+    () => readIndicationRisks({ indications, chroms: [chrom], sampleId, blocks: haplotypeData ? [haplotypeData] : [] }),
+    [chrom, haplotypeData, indications, sampleId],
   );
   const markers = useMemo(
     (): PhasedMarker[] =>
