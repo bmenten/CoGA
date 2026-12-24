@@ -206,6 +206,27 @@ class SvSecondHitFilterOut(BaseModel):
     left_out: int
 
 
+class RecessiveGeneOut(BaseModel):
+    """A gene known for recessive disease alone, with the curations that say so ("GenCC Definitive")
+    and those that describe a dominant disease too, with limited evidence ("GenCC Limited")."""
+
+    gene: str
+    recessive: List[str]
+    limited_dominant: List[str]
+
+
+class OneOfTwoAllelesOut(BaseModel):
+    """One copy of a small variant in genes known for recessive disease alone
+    (``one_of_two_alleles``), and what the search says of a second hit."""
+
+    genes: List[RecessiveGeneOut]
+    # Whether the search looked for a compound-het pair with a second small variant: it did not, it
+    # found none, or it stopped at its limit of candidates and can have missed one.
+    second_small_variant: Literal["not_sought", "none_found", "search_cut_short"]
+    # The family's SVs could not be read: no ``VariantOut.sv_second_hit`` then says nothing.
+    svs_not_read: bool
+
+
 class SvGeneOverlapBase(BaseModel):
     """One gene a structural variant overlaps, read on one of its transcripts
     (``sv_gene_location``)."""
@@ -469,6 +490,8 @@ class VariantOut(ApiDocumentModel):
     internal_cohort: Optional[VariantInternalCohortOut] = None
     priority: Optional[VariantPriorityOut] = None
     sv_second_hit: Optional[SvSecondHitOut] = None
+    # Small variants on the family's list and in its export; None for any other variant.
+    one_of_two_alleles: Optional[OneOfTwoAllelesOut] = None
     # Structural variants only: how many other families in CoGA carry the SV, served with the
     # family's SV list and its export, not its genome track. None for a small variant.
     sv_recurrence: Optional[SvRecurrenceOut] = None

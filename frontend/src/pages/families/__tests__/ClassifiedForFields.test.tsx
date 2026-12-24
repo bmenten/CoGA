@@ -39,6 +39,7 @@ const LINKS: GeneDiseaseLinksOut = {
     { label: 'Unnumbered disorder', omim_id: null, href: null },
   ],
   inheritance: [],
+  limited_dominant: [],
   dosage: null,
   dosage_release: null,
   acmg_secondary_finding: { listed: 'no', source: null } as unknown as GeneDiseaseLinksOut['acmg_secondary_finding'],

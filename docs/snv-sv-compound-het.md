@@ -104,3 +104,27 @@ The first of these that answers decides:
 SNV + SNV pairs go through the same `segregation_phase` after read phasing, in
 `_compound_het_pair_verdict` (`small_variant_inheritance_pairs.py`), which also sets `phase_evidence`
 (`read` or `segregation`); a pair traced to one parent is dropped.
+
+## One of two alleles
+
+`one_of_two_alleles.py` gives a small variant the label *One of two alleles (recessive disease)*
+(`VariantOut.one_of_two_alleles`): one copy in genes known for recessive disease alone.
+`get_family_small_variants_page` calls it once, on the finished page of every list and export, never for a
+genome track. A cached ranking holds nothing of it, so a new gene reference shows at once.
+
+- **Which variants.** The single results of the page (`VariantPage.variants`). A variant of a compound-het
+  gene (`variant_groups`) has its second hit beside it, so any pair takes the label off. So does a pair
+  the list does not group: one the ranking found (`compound_het` in `priority.segregation_modes`), or one
+  an analyst reviewed (`review.compound_het`).
+- **One copy.** Each call of an affected person that holds the variant has the variant beside a reference
+  allele (`0/1`; not `1/1`, `1/2`, `./1` or a haploid `1`), on an autosome.
+- **The genes.** `gene_inheritance_fit.recessive_only` holds for every gene the variant is annotated with.
+  The same module tells the lists of new genes (`new_gene_candidates.py`) and of alleles ClinVar newly holds
+  pathogenic (`clinvar_new_pathogenic.py`) what a gene's curated modes ask of a variant.
+- **What it says.** The curations of each gene, those of a dominant disease with limited evidence, whether
+  the search looked for a pair (`second_small_variant`: a mode that pairs does, and so does a ranking, among
+  the variants it ranks), and whether the SVs could not be read. The words are in
+  `frontend/src/lib/oneOfTwoAlleles.ts`, shared with the repeat page.
+
+A carrier screening, a NIPT, a PGT (by its analysis type; without an analysis, by an embryo among the
+members) and a family without an affected member have no label.

@@ -11,6 +11,7 @@ from ..schemas import VariantOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
+from .one_of_two_alleles import attach_one_of_two_alleles
 from .sv_parent_evidence import with_parent_calls
 from .sv_second_hit_partners import resolve_sv_hit_genes
 from .variant_list_sort import ListSort, SmallVariantSortColumn
@@ -217,6 +218,8 @@ async def get_family_small_variants_page(
     ):
         result = await search()
     result.sv_second_hit_filter = sv_second_hit_filter
+    if not track_mode:
+        await attach_one_of_two_alleles(session, context=context, filters=filters, page=result)
     return result
 
 

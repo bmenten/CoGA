@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type {
   GeneAcmgSecondaryFindingOut,
   GeneDosageSensitivityOut,
@@ -266,17 +266,20 @@ export const InheritanceModes = ({ inheritance }: { inheritance: GeneInheritance
  *
  * "None curated" is said only for a gene with a disease link, where a missing mode is worth
  * knowing; a gene without any of these shows nothing. While the lookup loads or after it failed,
- * the disease line above says so.
+ * the disease line above says so. What the gene's curations mean for the variant itself
+ * (`children`) closes the line, whether the lookup answered or not.
  */
 export const GeneCurationLine = ({
   links,
   penetrance = null,
-}: Pick<GeneDiseaseState, 'links'> & { penetrance?: GenePenetranceGeneOut | null }) => {
+  children = null,
+}: Pick<GeneDiseaseState, 'links'> & { penetrance?: GenePenetranceGeneOut | null; children?: ReactNode }) => {
   const hasDisease = links ? summarizeGeneDiseases(links).basis !== null : false;
   const inheritance = links?.inheritance ?? [];
   const dosage = links?.dosage ?? null;
   const acmgSf = links?.acmg_secondary_finding ?? null;
-  if (!inheritance.length && !hasDisease && !dosage && !(acmgSf && acmgSfShown(acmgSf)) && !penetrance) return null;
+  if (!inheritance.length && !hasDisease && !dosage && !(acmgSf && acmgSfShown(acmgSf)) && !penetrance && !children)
+    return null;
   return (
     <div className="variant-card-gene-curation">
       {inheritance.length || hasDisease ? (
@@ -292,6 +295,7 @@ export const GeneCurationLine = ({
       {dosage ? <DosageCuration dosage={dosage} /> : null}
       {acmgSf ? <AcmgSecondaryFinding entry={acmgSf} /> : null}
       {penetrance ? <IncompletePenetrance entry={penetrance} /> : null}
+      {children}
     </div>
   );
 };

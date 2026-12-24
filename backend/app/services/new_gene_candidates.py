@@ -10,7 +10,7 @@ compared with that one.
 In those genes each analysis is searched by the family search itself, with the cut-offs of the
 *Phenotype priority* preset (``_preset_filters``), in the pedigree as it is now. A variant is a
 candidate when it also fits a mode of inheritance its gene is curated with
-(``_VARIANT_MODES``), as the family's ranking reads the modes (``_segregation_modes_by_variant``):
+(``gene_inheritance_fit``), as the family's ranking reads the modes (``_segregation_modes_by_variant``):
 one copy no unaffected member carries for a dominant gene, both copies or a compound-het pair for
 a recessive one. A gene without a curated mode is met by either. One an unaffected member carries
 too (dominant with incomplete penetrance) is no candidate, and neither is one whose effect lies in
@@ -30,7 +30,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Final
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,7 +43,6 @@ from ..schemas import (
     NewGeneOut,
     SignedVariantCarrierOut,
 )
-from ..schemas.genes import InheritanceMode
 from .access_control import CurrentUser
 from .analysis_reviews import read_scoped_reviews
 from .clickhouse_family_annotations import _filter_transcript_matches, _matched_annotation_hashes
@@ -58,41 +57,20 @@ from .clickhouse_variant_records import (
 )
 from .clickhouse_variant_rows import _annotation_payload_hash
 from .clinvar_coga import clinvar_coga_read
-from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_type_of, family_analysis_types
+from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_types_read
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .family_purpose import uncounted_families
 from .family_variant_filters import PERSON_SAMPLE_FILTER_SCOPE, SmallVariantQueryFilters
+from .gene_inheritance_fit import variant_modes_that_fit
 from .gene_metadata_service import list_gene_disease_links
 from .genotypes import genotype_has_alt
 from .panel_panelapp_mendeliome import MENDELIOME_SOURCE
 from .signed_analyses import SignedAnalysis, latest_signed_analyses, require_visible_project
-from .variant_prioritization import (
-    MODE_COMPOUND_HET,
-    MODE_DE_NOVO,
-    MODE_DOMINANT,
-    MODE_HOM_RECESSIVE,
-    MODE_X_LINKED,
-)
 from .variant_query_common import _select_primary_annotation
 
 # The signed analyses one request searches.
 ANALYSES_AT_ONCE = 20
 _NOT_RARE_DISEASE = frozenset({*PREGNANCY_ANALYSIS_TYPES, "pgt"})
-
-_ONE_COPY = frozenset({MODE_DE_NOVO, MODE_DOMINANT})
-_BOTH_COPIES = frozenset({MODE_HOM_RECESSIVE, MODE_COMPOUND_HET})
-_ANY_MODE = _ONE_COPY | _BOTH_COPIES | {MODE_X_LINKED}
-# The modes a variant fits in its family that a gene's curated mode of inheritance is met by.
-_VARIANT_MODES: Final[Mapping[InheritanceMode, frozenset[str]]] = {
-    "AD": _ONE_COPY,
-    "AR": _BOTH_COPIES,
-    "SD": _ONE_COPY | _BOTH_COPIES,
-    "XLD": _ANY_MODE,
-    "XLR": _ANY_MODE,
-    "XL": _ANY_MODE,
-    "MT": _ONE_COPY,
-    "YL": _ONE_COPY,
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,8 +124,7 @@ def _mendeliome_at(versions: Sequence[_Mendeliome], moment: datetime) -> _Mendel
 
 
 def _rare_disease(signed: SignedAnalysis) -> bool:
-    types = {analysis_type_of(signed.analysis)} if signed.analysis else family_analysis_types(signed.family_metadata)
-    return _NOT_RARE_DISEASE.isdisjoint(types)
+    return _NOT_RARE_DISEASE.isdisjoint(analysis_types_read(signed.analysis, signed.family_metadata))
 
 
 def _preset_filters(context: FamilyMetadataContext, genes: Collection[str]) -> SmallVariantQueryFilters:
@@ -234,8 +211,7 @@ async def _candidates(
             continue
         effects = _effects_in(record, _matched_annotation_hashes(matches, record), genes)
         for symbol, annotation in effects.items():
-            curated = genes[symbol.upper()].inheritance
-            fits = _ANY_MODE if not curated else frozenset().union(*(_VARIANT_MODES[mode] for mode in curated))
+            fits = variant_modes_that_fit(genes[symbol.upper()].inheritance)
             fitting = [mode for mode in modes[record.variant_id] if mode in fits]
             if not fitting:
                 continue

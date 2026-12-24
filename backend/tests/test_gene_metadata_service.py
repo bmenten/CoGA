@@ -685,6 +685,43 @@ def test_disease_links_name_the_modes_of_inheritance_of_the_genes_counted_curati
     assert links[1].inheritance == []
 
 
+def test_disease_links_name_the_curations_of_a_dominant_disease_with_limited_evidence() -> None:
+    session = _DiseaseLinkSession(
+        monarch_rows=[],
+        reference_rows=[
+            {
+                "symbol_key": "GENE1",
+                "assembly_name": "GRCh38",
+                "omim_diseases": [],
+                "gencc_assertions": [
+                    {"moi_title": "Autosomal recessive", "classification_title": "Definitive"},
+                    {"moi_title": "Autosomal dominant", "classification_title": "Limited"},
+                    {"moi_title": "Semidominant", "classification_title": "Limited"},
+                ],
+                "clingen_validity_assertions": [{"moi": "AD", "classification": "Limited"}],
+            },
+            {
+                "symbol_key": "GENE2",
+                "assembly_name": "GRCh38",
+                "omim_diseases": [],
+                "gencc_assertions": [
+                    {"moi_title": "Autosomal recessive", "classification_title": "Limited"},
+                    {"moi_title": "Autosomal dominant", "classification_title": "Refuted Evidence"},
+                    {"moi_title": "Autosomal dominant", "classification_title": "Strong"},
+                ],
+            },
+        ],
+    )
+
+    links = _disease_links(session, ["GENE1", "GENE2"])
+
+    # Limited evidence gives no mode, and is named apart, each source once.
+    assert [entry.mode for entry in links[0].inheritance] == ["AR"]
+    assert links[0].limited_dominant == ["ClinGen Limited", "GenCC Limited"]
+    # A recessive disease with limited evidence, a refuted dominant one and a well-founded one are not it.
+    assert links[1].limited_dominant == []
+
+
 def test_inheritance_modes_read_clingen_codes_and_gencc_words() -> None:
     mode = gene_metadata_service._inheritance_mode
     assert [mode(value) for value in ("AD", "ar", "XLD", "XLR", "MT", "UD", "Other", None, "")] == [

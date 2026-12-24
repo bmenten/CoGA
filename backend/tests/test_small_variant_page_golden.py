@@ -307,6 +307,10 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
     async def hydrate(*args, **kwargs):
         record("_hydrate_small_variant_outs", *args, variants=[str(v.id) for v in kwargs.get("variants", [])])
 
+    async def label(*args, **kwargs):
+        labelled = {"variants": [str(v.id) for v in kwargs["page"].variants]}
+        record("attach_one_of_two_alleles", *args, **{**kwargs, "page": labelled})
+
     for name, fake in {
         "_family_has_small_variants": family_has_small_variants,
         "read_second_hit_svs": second_hit_svs,
@@ -319,6 +323,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
         "_fetch_small_variant_rows": fetch_rows,
         "_fetch_small_variant_gene_total": gene_total,
         "_hydrate_small_variant_outs": hydrate,
+        "attach_one_of_two_alleles": label,
     }.items():
         patch_family_variant_name(monkeypatch, name, fake)
 
@@ -368,5 +373,8 @@ def test_the_scenarios_reach_every_path() -> None:
     assert "_fetch_gene_regions" not in called["recessive_with_gene"]
     assert "_fetch_gene_regions" in called["every_scope_filter"]
     assert "read_second_hit_svs" in called["sv_second_hit"]
+    # A track shows no label of a variant; every list that was searched is given it.
+    assert "attach_one_of_two_alleles" in called["native_page"] & called["prioritized"] & called["compound_het"]
+    assert not any("attach_one_of_two_alleles" in calls for name, calls in called.items() if name.startswith("track_"))
     assert expected["intervals_unparseable"]["refused"]["status"] == 422
     assert "_fetch_small_variant_rows" not in called["intervals_unparseable"]

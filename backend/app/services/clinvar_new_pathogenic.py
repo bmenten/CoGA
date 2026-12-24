@@ -50,6 +50,7 @@ from .clickhouse_variant_ids import _small_table_name, record_alleles
 from .clinvar_coga import ClinvarCogaRead, clinvar_coga_read, clinvar_coga_value, locus_allele_keys, locus_of_variant_id
 from .clinvar_release_store import ClinvarStoredAllele, clinvar_allele_where_condition, clinvar_alleles
 from .clinvar_review_status import clinvar_stars
+from .gene_inheritance_fit import recessive_only
 from .gene_metadata_service import list_gene_disease_links
 from .genotypes import genotype_alleles
 from .panel_use_audit import panel_version_genes
@@ -238,7 +239,7 @@ async def _panel_genes(
 async def _recessive_genes(session: AsyncSession, genes: Collection[str]) -> frozenset[str]:
     """Those of ``genes`` whose curated diseases (GenCC, ClinGen) are all autosomal recessive."""
     links = await list_gene_disease_links(session, symbols=sorted(genes))
-    return frozenset(link.symbol for link in links if {entry.mode for entry in link.inheritance} == {"AR"})
+    return frozenset(link.symbol for link in links if recessive_only([entry.mode for entry in link.inheritance]))
 
 
 async def _reviewed_genes(assembly: str, project: str, reviewed: Mapping[str, Collection[str]]) -> dict[str, set[str]]:

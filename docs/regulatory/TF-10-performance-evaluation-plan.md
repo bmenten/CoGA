@@ -290,6 +290,11 @@ pull request updates this list only when it adds clinical behaviour that no area
     common SV, a weakly called SV, a loss seen by depth alone, a duplication of the whole gene, and
     two SVs in one gene. The limits (4 supporting reads, 1 % and 3 other families; the owner's
     decisions of 23 December 2026) on solved cases.
+  - The label *One of two alleles (recessive disease)* on a single copy of a small variant in genes
+    curated for autosomal recessive disease alone. On solved recessive and dominant cases: how many
+    causal variants have it, by why (the second variant is deep in an intron, an SV or a repeat, lies in
+    a poorly read exon or was filtered out, or the gene's dominant disease is not curated), and whether
+    *Look for a second variant* lists the second one. The label filters and ranks nothing.
   - An SV's inheritance in a child (de novo, maternal, paternal, both parents) read from the
     parents' calls: the SV inheritance filter, ranking, report sentence and the CNV classification's
     de novo suggestion read it. NeedlR's calls, a no-call with no supporting read as not found, never

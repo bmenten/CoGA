@@ -378,6 +378,8 @@ _FAMILY_EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("filter_transcript.sift", "Filter-matched SIFT"),
     ("filter_transcript.polyphen", "Filter-matched PolyPhen"),
     ("kept_by_spliceai", "Kept by SpliceAI"),
+    # One copy in a gene known for recessive disease alone: the card's label, in its words.
+    ("one_of_two_alleles", "One of two alleles (recessive disease)"),
     # The members of the analysis read whose samples hold no call in the callsets the file is
     # read from (family_members_without_calls), the same on every row: an inheritance filter
     # read their missing calls as no ALT allele, so the file says so wherever it is sent.
@@ -429,6 +431,12 @@ def _family_export_cell(variant: VariantOut, field: str, members_without_calls: 
         return "; ".join(variant.review.tags) if variant.review else ""
     if field == "kept_by_spliceai":
         return "yes" if variant.kept_by_spliceai else ""
+    if field == "one_of_two_alleles":
+        label = variant.one_of_two_alleles
+        if label is None:
+            return ""
+        limited = any(gene.limited_dominant for gene in label.genes)
+        return "yes; dominant disease with limited evidence" if limited else "yes"
     if field == "genotypes":
         return "; ".join(f"{gt.sample}={gt.gt}" for gt in variant.genotypes)
     value = getattr(variant, field, None)

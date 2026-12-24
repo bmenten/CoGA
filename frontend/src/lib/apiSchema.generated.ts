@@ -2044,14 +2044,17 @@ export interface GeneCoverageSampleOut {
  * ``symbol`` is the symbol as asked. Monarch's links come causal first, then by name, as on
  * the gene profile; OMIM's in the order the gene reference holds them. ``inheritance``,
  * ``dosage`` and ``acmg_secondary_finding`` come from the same gene reference as OMIM's
- * diseases. ``dosage_release`` is the release of ClinGen's own dosage file the gene was looked
- * up in, None where no sync read it for the gene: a missing ``dosage`` then says nothing.
+ * diseases. ``limited_dominant`` names the curations that describe a dominant disease with limited
+ * evidence ("GenCC Limited"), which gives no mode. ``dosage_release`` is the release of ClinGen's
+ * own dosage file the gene was looked up in, None where no sync read it for the gene: a missing
+ * ``dosage`` then says nothing.
  */
 export interface GeneDiseaseLinksOut {
   symbol: string;
   monarch: GeneDiseaseMonarchOut[];
   omim: GeneDiseaseOmimOut[];
   inheritance: GeneInheritanceOut[];
+  limited_dominant: string[];
   dosage: GeneDosageSensitivityOut | null;
   dosage_release: GeneSourceReleaseOut | null;
   acmg_secondary_finding: GeneAcmgSecondaryFindingOut;
@@ -4000,6 +4003,7 @@ export interface NiptVariantOut {
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;
+  one_of_two_alleles: OneOfTwoAllelesOut | null;
   sv_recurrence: SvRecurrenceOut | null;
   sv_parents: SvParentOut[];
   nipt: NiptClassificationOut;
@@ -4042,6 +4046,16 @@ export interface NiptVariantStatisticsOut {
   chromosome_mark_min_sites: number;
   father_genotypes: Record<string, number>;
   artifacts: NiptArtifactCountsOut;
+}
+
+/**
+ * One copy of a small variant in genes known for recessive disease alone
+ * (``one_of_two_alleles``), and what the search says of a second hit.
+ */
+export interface OneOfTwoAllelesOut {
+  genes: RecessiveGeneOut[];
+  second_small_variant: "not_sought" | "none_found" | "search_cut_short";
+  svs_not_read: boolean;
 }
 
 /**
@@ -4823,6 +4837,16 @@ export interface ReadinessOut {
   status: "ok" | "degraded";
   postgres: "ok" | "down";
   clickhouse: "ok" | "down";
+}
+
+/**
+ * A gene known for recessive disease alone, with the curations that say so ("GenCC Definitive")
+ * and those that describe a dominant disease too, with limited evidence ("GenCC Limited").
+ */
+export interface RecessiveGeneOut {
+  gene: string;
+  recessive: string[];
+  limited_dominant: string[];
 }
 
 export interface ReferenceAutoImportRequest {
@@ -7930,6 +7954,7 @@ export interface VariantOut {
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;
+  one_of_two_alleles: OneOfTwoAllelesOut | null;
   sv_recurrence: SvRecurrenceOut | null;
   sv_parents: SvParentOut[];
 }

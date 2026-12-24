@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,8 @@ from backend.app.routers.variant_explorer import _export_cell as _explorer_expor
 from backend.app.schemas import (
     GenotypeOut,
     GlobalVariantRowOut,
+    OneOfTwoAllelesOut,
+    RecessiveGeneOut,
     SmallVariantFilterTranscriptOut,
     SmallVariantReviewOut,
     VariantOut,
@@ -182,6 +185,7 @@ def test_family_export_names_the_transcript_the_filters_held_on() -> None:
         "Filter-matched PolyPhen": "probably_damaging(0.95)",
         # The SpliceAI score alone kept it, against its consequence or its in-silico scores.
         "Kept by SpliceAI": "yes",
+        "One of two alleles (recessive disease)": "",
     }
 
 
@@ -191,6 +195,25 @@ def test_family_export_writes_the_variants_clinvar_and_its_stars() -> None:
     held = _variant().model_copy(update={"clinvar": "Likely_pathogenic", "clinvar_stars": 2})
     assert [_family_export_cell(held, field) for field in ("clinvar", "clinvar_stars")] == ["Likely_pathogenic", "2"]
     assert [_family_export_cell(_variant(), field) for field in ("clinvar", "clinvar_stars")] == ["", ""]
+
+
+@pytest.mark.parametrize(
+    ("limited_dominant", "cell"), [([], "yes"), (["GenCC Limited"], "yes; dominant disease with limited evidence")]
+)
+def test_family_export_says_which_variant_is_one_of_two_alleles(limited_dominant: list[str], cell: str) -> None:
+    gene = RecessiveGeneOut(gene="GENE1", recessive=["GenCC Definitive"], limited_dominant=limited_dominant)
+    label = OneOfTwoAllelesOut(genes=[gene], second_small_variant="none_found", svs_not_read=False)
+    labelled = _variant().model_copy(update={"one_of_two_alleles": label})
+    assert _family_export_cell(labelled, "one_of_two_alleles") == cell
+    assert _family_export_cell(_variant(), "one_of_two_alleles") == ""
+
+
+def test_the_export_uses_the_words_the_pages_show_for_one_of_two_alleles() -> None:
+    words = re.search(
+        r"ONE_OF_TWO_ALLELES = '([^']+)'",
+        (Path(__file__).parents[2] / "frontend/src/lib/oneOfTwoAlleles.ts").read_text(encoding="utf-8"),
+    )
+    assert words and words.group(1) == dict(_FAMILY_EXPORT_COLUMNS)["one_of_two_alleles"]
 
 
 def test_family_export_names_the_members_without_calls_on_every_row_last() -> None:
