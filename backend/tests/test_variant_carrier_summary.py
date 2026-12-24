@@ -658,7 +658,9 @@ def test_a_summaries_refresh_takes_the_family_out_before_it_moves_the_data_versi
     assert any("family_data_version" in statement for statement in writes[1:])
 
 
-def test_a_restore_takes_the_family_out_before_its_delete(writes: list[str]) -> None:
+def test_a_restore_takes_the_family_out_before_its_delete(
+    writes: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     from backend.app.services import clickhouse_family_snapshot as snapshot
 
     restore = snapshot.FamilyClickHouseSnapshot(
@@ -674,12 +676,10 @@ def test_a_restore_takes_the_family_out_before_its_delete(writes: list[str]) -> 
     async def no_refresh(*_args: Any) -> None:
         return None
 
-    import backend.app.services.clickhouse_family_snapshot as module
-
-    pytest.MonkeyPatch().setattr(module, "_missing_backup_tables", nothing_missing)
-    pytest.MonkeyPatch().setattr(module, "refresh_family_small_variant_summaries", no_refresh)
-    pytest.MonkeyPatch().setattr(module, "bump_family_structural_variant_data_version", no_refresh)
-    pytest.MonkeyPatch().setattr(module, "bump_family_interval_data_version", no_refresh)
+    monkeypatch.setattr(snapshot, "_missing_backup_tables", nothing_missing)
+    monkeypatch.setattr(snapshot, "refresh_family_small_variant_summaries", no_refresh)
+    monkeypatch.setattr(snapshot, "bump_family_structural_variant_data_version", no_refresh)
+    monkeypatch.setattr(snapshot, "bump_family_interval_data_version", no_refresh)
     asyncio.run(snapshot.restore_family_clickhouse_state(restore))
     _first_write_after_detach(writes)
 

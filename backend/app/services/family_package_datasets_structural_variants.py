@@ -115,7 +115,7 @@ async def _import_sv_needlr_dataset(job: DatasetImportJob) -> FamilyImportDatase
         session,
         family_context.family_uuid,
         [STRUCTURAL_VARIANTS],
-        samples=[sample.sample_uuid for sample in sample_contexts.values()],
+        samples={sample.sample_uuid: sample.sample_id for sample in sample_contexts.values()},
     )
     await replace_family_structural_variants(
         family_context.assembly_name,
@@ -557,7 +557,7 @@ async def _import_cnv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
         session,
         family_context.family_uuid,
         [STRUCTURAL_VARIANTS],
-        samples=[sample.sample_uuid for sample in sample_contexts.values()],
+        samples={sample.sample_uuid: sample.sample_id for sample in sample_contexts.values()},
     )
     # Replace only this source: a family can carry NeedlR SVs and HiFiCNV calls at once. One
     # event in two samples' VCFs is one SV with both calls, merged into one record: stored as

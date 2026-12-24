@@ -191,7 +191,7 @@ async def _replace_segment_calls(job: DatasetImportJob, *, source: str, segments
     }
     # Held until the import's commit, from before the read of the segments the calls are made of.
     await lock_family_variant_writes(
-        session, family_context.family_uuid, [STRUCTURAL_VARIANTS], samples=list(sample_names)
+        session, family_context.family_uuid, [STRUCTURAL_VARIANTS], samples=sample_names
     )
     rows_by_sample: dict[str, list[dict[str, Any]]] = {}
     for row in await fetch_interval_track_rows(
@@ -428,7 +428,7 @@ async def _import_ccnv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumm
         session,
         family_context.family_uuid,
         [STRUCTURAL_VARIANTS],
-        samples=[sample.context.sample_uuid for sample in prepared],
+        samples={sample.context.sample_uuid: sample.context.sample_id for sample in prepared},
     )
     # Only ccnv's calls are replaced: a family can hold other callers' SVs beside them. A
     # sample whose calls VCF holds no call (no gain or loss) leaves none.

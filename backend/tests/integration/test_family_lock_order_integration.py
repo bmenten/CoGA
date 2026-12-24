@@ -7,9 +7,10 @@ second runs until it waits for a lock, then the first goes on. Taken in one orde
 then the second: neither is ended by Postgres as a deadlock's victim, both changes are stored and
 the family's clinical audit chain verifies.
 
-The last test is about what an administrator's replacement of the annotation manifest records as
+One test is about what an administrator's replacement of the annotation manifest records as
 before while a failed import is put back: the manifest the restore put back, not the one the
-import had written.
+import had written. The last ones are about a member renamed beside an upload that read its ID:
+whichever holds the family's variant-write locks first, no call is stored under an ID no member has.
 
 Synthetic data only. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job
 sets it.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from importlib import import_module
 from io import BytesIO
 from pathlib import Path
@@ -47,6 +49,13 @@ SNIFFLES_VCF = (
     "##source=Sniffles2_2.6.0\n"
     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{sample}\n"
     "chr1\t1000\tS.DEL.1\tN\t<DEL>\t60\tPASS\tSVTYPE=DEL;SVLEN=-500;END=1500\tGT:GQ:DR:DV\t0/1:60:15:15\n"
+)
+
+CLAIR3_VCF = (
+    "##fileformat=VCFv4.2\n"
+    "##source=Clair3\n"
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{sample}\n"
+    "chr1\t2000\t.\tA\tG\t60\tPASS\t.\tGT:GQ:DP:AD\t0/1:60:30:15,15\n"
 )
 
 
@@ -177,7 +186,7 @@ async def _edit_both_parents(family: _Family) -> None:
         )
 
 
-async def _rename_mother(family: _Family) -> None:
+async def _rename(family: _Family, *, name: str = "MOTHER") -> None:
     from backend.app.schemas import FamilyMemberUpdate
     from backend.app.services.family_member_management_service import update_family_member_for_admin
 
@@ -185,13 +194,13 @@ async def _rename_mother(family: _Family) -> None:
         await update_family_member_for_admin(
             session,
             family_id=family.label,
-            sample_id=family.id_of("MOTHER"),
-            update=FamilyMemberUpdate(sample_id=family.id_of("MOTHER2")),
+            sample_id=family.id_of(name),
+            update=FamilyMemberUpdate(sample_id=family.id_of(f"{name}2")),
             user=family.user,
         )
 
 
-async def _rename_mother_in_the_members_editor(family: _Family, *, clear: bool = False) -> None:
+async def _rename_in_the_members_editor(family: _Family, *, name: str = "MOTHER", clear: bool = False) -> None:
     from backend.app.schemas import FamilyStructureUpdate
     from backend.app.services.family_member_management_service import update_family_structure_with_renames_for_admin
 
@@ -202,15 +211,15 @@ async def _rename_mother_in_the_members_editor(family: _Family, *, clear: bool =
             update=FamilyStructureUpdate.model_validate(
                 {
                     "clear_existing_genomic_data": clear,
-                    "members": [{"sample_id": family.id_of("MOTHER"), "new_sample_id": family.id_of("MOTHER2")}],
+                    "members": [{"sample_id": family.id_of(name), "new_sample_id": family.id_of(f"{name}2")}],
                 }
             ),
             user=family.user,
         )
 
 
-async def _rename_mother_and_clear(family: _Family) -> None:
-    await _rename_mother_in_the_members_editor(family, clear=True)
+async def _rename_and_clear(family: _Family) -> None:
+    await _rename_in_the_members_editor(family, clear=True)
 
 
 async def _delete_father(family: _Family) -> None:
@@ -317,6 +326,28 @@ async def _upload_structural_variants(family: _Family) -> None:
             file=UploadFile(BytesIO(SNIFFLES_VCF.format(sample=sample).encode()), filename="proband.sniffles.vcf"),
             overwrite=False,
             format_hint="sniffles",
+            uploaded_by=family.user,
+        )
+
+
+async def _upload_small_variants(family: _Family) -> None:
+    from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
+    from backend.app.services.variant_upload_service import upload_family_small_variant_file
+
+    await ensure_clickhouse_variant_tables("GRCh38")
+    sample = family.id_of("PROBAND")
+    async with family.sm() as session:
+        await upload_family_small_variant_file(
+            session,
+            context=proband_context(family.uuid, family.label, str(uuid4()), sample=sample),
+            sample_contexts={
+                sample: trgt_sample_context(
+                    family.samples["PROBAND"], sample, family.uuid, family.label, "female"
+                )
+            },
+            file=UploadFile(BytesIO(CLAIR3_VCF.format(sample=sample).encode()), filename="proband.clair3.vcf"),
+            overwrite=False,
+            format_hint="clair3",
             uploaded_by=family.user,
         )
 
@@ -460,6 +491,12 @@ async def _nothing(family: _Family) -> None:
     return None
 
 
+async def _refused(writer: Callable[[_Family], Awaitable[None]], status: int, family: _Family) -> None:
+    with pytest.raises(HTTPException) as refused:
+        await writer(family)
+    assert refused.value.status_code == status
+
+
 # --- the race ---
 
 
@@ -498,9 +535,12 @@ async def _race(
     first: Callable[[_Family], Awaitable[None]],
     stop: _Stop,
     second: Callable[[_Family], Awaitable[None]],
+    *,
+    second_waits: bool = True,
 ) -> None:
-    """Run ``first`` to ``stop``, ``second`` until it waits for a lock, then both to their ends,
-    which must be the ends of two writers that ran one after the other."""
+    """Run ``first`` to ``stop``, ``second`` until it waits for a lock (to its end, when it does
+    not wait for one), then both to their ends, which must be the ends of two writers that ran one
+    after the other."""
     module_name, name = stop.where.rsplit(".", 1)
     module = import_module(f"backend.app.{module_name}")
     real = getattr(module, name)
@@ -531,7 +571,10 @@ async def _race(
                 raise AssertionError(f"the first writer never came to {stop.where}")
             second_writer: asyncio.Task[None] = asyncio.ensure_future(second(family))  # type: ignore[arg-type]
             writers.append(second_writer)
-            await _waits_for_a_lock(family.sm, second_writer)
+            if second_waits:
+                await _waits_for_a_lock(family.sm, second_writer)
+            else:
+                await second_writer
             go_on.set()
             ends = await asyncio.gather(*writers, return_exceptions=True)
     finally:
@@ -642,15 +685,15 @@ _CASES: dict[str, tuple[Any, _Stop, Any, Any, tuple[str, Any]]] = {
             (_RENAMED, 1),
         )
         for name, rename in (
-            ("renamed", _rename_mother),
-            ("renamed_in_the_members_editor", _rename_mother_in_the_members_editor),
+            ("renamed", _rename),
+            ("renamed_in_the_members_editor", _rename_in_the_members_editor),
         )
     },
     # The variant-write locks and the pedigree lock.
     "sample_deleted_and_member_renamed_with_a_clear": (
         _delete_father,
         _Stop("services.admin_service.lock_family_variant_writes", after=True),
-        _rename_mother_and_clear,
+        _rename_and_clear,
         _nothing,
         (_RENAMED, 1),
     ),
@@ -777,5 +820,89 @@ def test_a_manifest_replaced_during_a_restore_records_what_the_restore_put_back(
             "WHERE family_id = CAST(:f AS uuid) AND action = 'annotation_manifest'"
         )
         assert recorded == "110"
+
+    run_closing_stores(_run, init_schema=True)
+
+
+_UPLOADS = {
+    "svs": (_upload_structural_variants, "services.structural_variant_upload.lock_family_variant_writes"),
+    "small_variants": (_upload_small_variants, "services.variant_upload_service.lock_family_variant_writes"),
+}
+_PROBAND_RENAMES = {
+    "in_a_member_edit": partial(_rename, name="PROBAND"),
+    "in_the_members_editor": partial(_rename_in_the_members_editor, name="PROBAND"),
+}
+
+
+async def _samples_with_calls(family: _Family) -> set[str]:
+    """The sample IDs the family's stored calls name, small variants and SVs."""
+    from backend.app.services.clickhouse_variant_storage import (
+        family_small_variant_call_samples,
+        fetch_family_structural_variant_rows,
+    )
+
+    small = await family_small_variant_call_samples("GRCh38", family.uuid, source="clair3")
+    structural = await fetch_family_structural_variant_rows("GRCh38", family.uuid)
+    return set(small) | {call.sample for row in structural for call in row.record.calls}
+
+
+@pytest.mark.parametrize("rename", _PROBAND_RENAMES)
+@pytest.mark.parametrize("upload", _UPLOADS)
+@pytest.mark.parametrize("first", ["upload", "rename"])
+def test_a_rename_beside_an_upload_leaves_no_call_under_an_id_no_member_has(
+    first: str, upload: str, rename: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.app.core.postgres import get_postgres_sessionmaker
+
+    write, its_lock = _UPLOADS[upload]
+    rename_proband = _PROBAND_RENAMES[rename]
+
+    async def _run() -> None:
+        family = await _family(get_postgres_sessionmaker())
+        if first == "upload":
+            # The upload has read the member's ID and stored no call yet: the rename would find none.
+            await _race(
+                monkeypatch, family, write, _Stop(its_lock, after=True),
+                partial(_refused, rename_proband, 409), second_waits=False,
+            )
+            member, with_calls = "PROBAND", {family.id_of("PROBAND")}
+        else:
+            # The upload reads the member's ID before the rename commits, then waits for its locks.
+            await _race(
+                monkeypatch, family, rename_proband,
+                _Stop("services.family_member_management_service._rename_member", after=True),
+                partial(_refused, write, 404),
+            )
+            member, with_calls = "PROBAND2", set()
+        assert await family.scalar(
+            "SELECT sample_id FROM samples WHERE id = CAST(:s AS uuid)", s=family.samples["PROBAND"]
+        ) == family.id_of(member)
+        assert await _samples_with_calls(family) == with_calls
+
+    run_closing_stores(_run, init_schema=True)
+
+
+def test_a_member_edit_that_keeps_the_id_is_made_while_the_family_is_written() -> None:
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.schemas import FamilyMemberUpdate
+    from backend.app.services.family_member_management_service import update_family_member_for_admin
+    from backend.app.services.family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
+
+    async def _run() -> None:
+        family = await _family(get_postgres_sessionmaker())
+        proband = family.id_of("PROBAND")
+        async with family.sm() as importing, family.sm() as session:
+            await lock_family_variant_writes(importing, family.uuid, VARIANT_TYPES)
+            async with asyncio.timeout(30):
+                await update_family_member_for_admin(
+                    session,
+                    family_id=family.label,
+                    sample_id=proband,
+                    update=FamilyMemberUpdate(sample_id=proband.lower(), clinical_status="affected"),
+                    user=family.user,
+                )
+        assert await family.scalar(
+            "SELECT sample_id FROM samples WHERE id = CAST(:s AS uuid)", s=family.samples["PROBAND"]
+        ) == proband
 
     run_closing_stores(_run, init_schema=True)

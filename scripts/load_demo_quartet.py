@@ -458,7 +458,10 @@ async def import_repeat_expansions(
         # what it brings recorded for the family in the transaction that commits the calls,
         # so a failed overwrite's restore that stopped part-way names them.
         await lock_family_variant_writes(
-            session, sample_context.family_uuid, VARIANT_TYPES, samples=[sample_context.sample_uuid]
+            session,
+            sample_context.family_uuid,
+            VARIANT_TYPES,
+            samples={sample_context.sample_uuid: sample_context.sample_id},
         )
         async with local_upload(path) as upload:
             text_value = await decode_repeat_upload_text(upload)
@@ -497,7 +500,10 @@ async def import_bed_tracks(
             # As the single-file upload loads it (routers/bed.py): under the family's
             # variant-write locks, what it brings recorded for the family.
             await lock_family_variant_writes(
-                session, sample_context.family_uuid, VARIANT_TYPES, samples=[sample_context.sample_uuid]
+                session,
+                sample_context.family_uuid,
+                VARIANT_TYPES,
+                samples={sample_context.sample_uuid: sample_context.sample_id},
             )
             async with local_upload(path) as upload:
                 sample_results[bed_type] = await upload_bed_data(
