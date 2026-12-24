@@ -34,6 +34,7 @@ import pytest
 from clickhouse_connect.driver.binding import bind_query
 
 from backend.app.services import family_service
+from backend.app.services.clickhouse_family_panels import StructuralGeneFilter
 from backend.app.services.clickhouse_family_variants import (
     export_family_structural_variants,
     get_family_structural_variants_page,
@@ -150,15 +151,13 @@ def _serve(
         assert panel_id == _PANEL_ID and assembly_id == "assembly-uuid"
         return panel
 
-    async def gene_filter(_session: Any, *, gene_query: str, assembly_id: str | None) -> PanelFilterConstraints:
-        return {
-            "OTHERGENE": PanelFilterConstraints(genes=("OTHERGENE",), regions=(Region(chr="3", start=6_900_000, end=7_200_000),)),
-            "SVPANB": PanelFilterConstraints(genes=("SVPANB",), regions=(_SVPANB_LOCUS,)),
-        }[gene_query]
+    async def gene_filter(_session: Any, *, gene_query: str, assembly_id: str | None) -> StructuralGeneFilter:
+        locus = {"OTHERGENE": Region(chr="3", start=6_900_000, end=7_200_000), "SVPANB": _SVPANB_LOCUS}[gene_query]
+        return StructuralGeneFilter(PanelFilterConstraints(genes=(gene_query,), regions=(locus,)), notes=[])
 
     patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", resolve)
     monkeypatch.setattr(family_service, "_fetch_panel_constraints", resolve, raising=False)
-    patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", gene_filter)
+    patch_family_variant_name(monkeypatch, "read_structural_gene_filter", gene_filter)
     return sent
 
 

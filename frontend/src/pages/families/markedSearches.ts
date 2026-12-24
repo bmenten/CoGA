@@ -8,6 +8,7 @@
 import type { SnapshotMarkedSearch, SnapshotSearchParameter } from '../../lib/apiSchema.generated';
 import type { PedigreeRelationshipLike } from '../../lib/acmg';
 import { countOf } from '../../lib/countOf';
+import { joinWithAnd } from '../../lib/format';
 import { withAnalysisParam } from '../../lib/familyAnalyses';
 import { raw, routePath } from '../../lib/routePath';
 import { parseCommaSeparatedValues } from '../../lib/sampleFilterState';
@@ -138,6 +139,30 @@ export const markedSearchCount = ({
   return `${countOf(variants, 'variant')}${genes === null ? '' : ` in ${countOf(genes, 'gene')}`}`;
 };
 
+type MarkedGeneName = SnapshotMarkedSearch['inputs']['gene_names'][number];
+
+const presentSymbols = ({ genes }: MarkedGeneName): string => joinWithAnd(genes.map(({ symbol }) => symbol));
+
+/** Whether a typed name was read as a gene of another symbol, or as several genes. */
+const readAsAnother = ({ name, genes }: MarkedGeneName): boolean =>
+  genes.some(({ symbol }) => symbol.toUpperCase() !== name.toUpperCase());
+
+// An excluded name of several genes leaves out none of them (backend `services/gene_names.py`).
+const leftOutNone = ({ filter, genes }: MarkedGeneName): boolean => filter === 'exclude_gene' && genes.length > 1;
+
+/** The typed gene names the search did not read as a gene, each with why. */
+const geneNameLimits = (names: MarkedGeneName[]): string[] => {
+  const of = (state: MarkedGeneName['state']) => names.filter((entry) => entry.state === state).map(({ name }) => name);
+  const [unknown, unchecked] = [of('unknown'), of('not_loaded')];
+  return [
+    ...names.filter(leftOutNone).map((entry) => `${entry.name} is a name of ${presentSymbols(entry)}: none was left out.`),
+    ...(unknown.length ? [`No gene has the name ${joinWithAnd(unknown)}.`] : []),
+    ...(unchecked.length
+      ? [`The gene names were not loaded, so former names could not be checked for ${joinWithAnd(unchecked)}.`]
+      : []),
+  ];
+};
+
 /** What the search read beside the family's variants, at its releases then. */
 export const markedSearchReadings = (search: MarkedSearch): string => {
   const { kind, inputs } = search;
@@ -146,8 +171,10 @@ export const markedSearchReadings = (search: MarkedSearch): string => {
   const countsFamilies = (['max_callset_families', 'max_other_families', 'require_sv_second_hit'] as const).some(
     (name) => valuesOf(search, name).length,
   );
+  const renamed = inputs.gene_names.filter((entry) => readAsAnother(entry) && !leftOutNone(entry));
   return [
     inputs.assembly,
+    renamed.length ? joinWithAnd(renamed.map((entry) => `${entry.name} read as ${presentSymbols(entry)}`)) : null,
     kind === 'structural_variants' ? null : `ClinVar ${inputs.clinvar_release ?? 'not loaded in CoGA'}`,
     inputs.clinical_cnvs ? `Known CNV syndromes ${describeCnvKnowledgebase(inputs.clinical_cnvs)}` : null,
     phenotype
@@ -162,7 +189,8 @@ export const markedSearchReadings = (search: MarkedSearch): string => {
     .join(' · ');
 };
 
-/** What limits the reading of the count: the members without calls, the known CNVs not kept. */
+/** What limits the reading of the count: the gene names not read, the members without calls, the known CNVs
+ * not kept. */
 export const markedSearchLimits = (search: MarkedSearch & Pick<SnapshotMarkedSearch, 'known_cnvs_unavailable'>): string[] => {
   const inheritanceApplied = valuesOf(search, 'inheritance').some(inheritanceLeavesVariantsOut);
   const withoutCalls =
@@ -170,6 +198,7 @@ export const markedSearchLimits = (search: MarkedSearch & Pick<SnapshotMarkedSea
       ? membersWithoutCallsNote(search.inputs.without_calls, { analysis: null, inheritanceApplied })
       : null;
   return [
+    ...geneNameLimits(search.inputs.gene_names),
     ...(withoutCalls ? [withoutCalls.text] : []),
     ...(search.known_cnvs_unavailable
       ? ['The known CNV syndromes could not be kept: CoGA held no known CNV regions for this assembly.']

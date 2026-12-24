@@ -5,7 +5,7 @@ and ``test_nipt_pair_service.py`` (one VCF per parent).
 (the cohort the fetal fraction is read from, without a gene filter, and the filtered variant
 list, with one), the family's data version, the assay's artifact list, the QC gate's bound
 (provisional: QA has set none), CoGA's ClinVar release (``wire_clinvar_release``: none) and the
-other cfDNA samples of the assay; the review and
+other cfDNA samples of the assay, and each gene name as the gene reference's own; the review and
 internal-cohort hydration of the listed rows is a database concern exercised elsewhere, and
 is a no-op here. Synthetic families only.
 
@@ -35,6 +35,7 @@ from backend.app.services.nipt_qc_gate import NiptGateBound, resolve_nipt_gate_b
 from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import SmallVariantRecord
 from backend.tests._clinvar_release_fakes import wire_clinvar_alleles
+from backend.tests._gene_name_fakes import serve_gene_names
 
 _NIPT_MODULES = (nipt_loading, nipt_coverage_service, nipt_service)
 
@@ -170,6 +171,7 @@ def wire_nipt_reads(
     father carries it), and ``other_samples`` is how many of the cfDNA samples have a call.
     Returns the variant ids of each recurrence count, as made. The family's records are
     ``cohort`` and those of ``filtered`` it does not hold: a search reads some of them."""
+    serve_gene_names(monkeypatch)
     in_cohort = {record.variant_id for record in cohort}
     family_records = [*cohort, *(record for record in filtered if record.variant_id not in in_cohort)]
 

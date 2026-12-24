@@ -402,6 +402,7 @@ async def _ranked(monkeypatch: pytest.MonkeyPatch, phenotype: dict[str, float]) 
         page=1,
         page_size=50,
         selected_samples=["PROBAND"],
+        gene=None,
     )
     return {"page": page, "asked": asked["genes"]}
 

@@ -549,6 +549,15 @@ describe('FamilyStructuralVariantsPage', () => {
       );
     });
 
+    it('says what a typed gene name was read as', async () => {
+      renderWithSearch({
+        gene_name_notes: [{ text: 'GBA is a former name of GBA1: the search reads GBA1.', warning: false }],
+      });
+      expect(await screen.findByRole('note', { name: 'Gene names read' })).toHaveTextContent(
+        'GBA is a former name of GBA1: the search reads GBA1.',
+      );
+    });
+
     it('shows no notice for a complete search', async () => {
       renderWithSearch({});
       await waitFor(() => expect(screen.getByText(factText('Showing 1'))).toBeInTheDocument());

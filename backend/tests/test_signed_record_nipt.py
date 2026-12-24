@@ -59,6 +59,7 @@ from backend.tests._signed_record_fixture import (
     reported_variant,
 )
 from backend.tests._clinvar_release_fakes import READ
+from backend.tests._gene_name_fakes import serve_gene_names
 from backend.tests._nipt_service_fakes import (
     patch_nipt_attr,
     as_loaded,
@@ -376,6 +377,7 @@ def _wire(
         assert exclude_family_uuid == FAMILY_UUID
         return 12
 
+    serve_gene_names(monkeypatch)
     patch_nipt_attr(monkeypatch, "get_family_record", fake_family_record)
     patch_nipt_attr(monkeypatch, "build_family_metadata_context", fake_context)
     patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", fake_fetch)

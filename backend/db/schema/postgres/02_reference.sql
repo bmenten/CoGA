@@ -97,6 +97,29 @@ CREATE INDEX idx_gene_info_updated_at ON gene_info USING btree (updated_at);
 CREATE INDEX idx_gene_info_upper_symbol ON gene_info USING btree (upper(hgnc_symbol));
 
 -- ---------------------------------------------------------------------------
+-- gene_names
+-- ---------------------------------------------------------------------------
+-- HGNC's own names of every human gene, in capitals, a row per name and gene: its present symbol
+-- (`current`), the symbols it had before (`former`) and its aliases. `services/gene_names.py`
+-- holds the one rule that reads a name through it. A whole gene reference sync replaces the table
+-- from one file in one transaction, so all its rows are of one release and one moment.
+CREATE TABLE gene_names (
+    name text NOT NULL,
+    hgnc_id text NOT NULL,
+    symbol text NOT NULL,
+    kind text NOT NULL,
+    ensembl_gene_id text,
+    release_version text,
+    source_sha256 text NOT NULL,
+    loaded_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT gene_names_pkey PRIMARY KEY (name, hgnc_id),
+    CONSTRAINT gene_names_kind_check CHECK ((kind = ANY (ARRAY['current'::text, 'former'::text, 'alias'::text])))
+);
+
+CREATE INDEX idx_gene_names_hgnc_id ON gene_names USING btree (hgnc_id);
+CREATE INDEX idx_gene_names_prefix ON gene_names USING btree (name text_pattern_ops);
+
+-- ---------------------------------------------------------------------------
 -- gene_info_refresh_jobs
 -- ---------------------------------------------------------------------------
 -- A refresh an administrator asks for keeps them by the account's id (requested_by_id):

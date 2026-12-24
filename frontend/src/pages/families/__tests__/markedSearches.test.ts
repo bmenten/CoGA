@@ -168,6 +168,36 @@ describe('what a marked search returned and read', () => {
     );
   });
 
+  it('says which genes a former or other name was read as, and which names were read as none', () => {
+    const typed = (
+      filter: 'gene' | 'exclude_gene',
+      name: string,
+      genes: string[],
+      state: 'read' | 'as_written' | 'unknown' | 'not_loaded' = 'read',
+    ) => ({ filter, name, state, genes: genes.map((symbol, index) => ({ symbol, hgnc_id: `HGNC:${index + 1}` })) });
+    const search = (...names: ReturnType<typeof typed>[]) =>
+      markedSearch({ inputs: { ...inputs, gene_names: names } });
+
+    // A present symbol, in any capitals, needs no words.
+    expect(markedSearchReadings(search(typed('gene', 'brca1', ['BRCA1'])))).toBe('GRCh38 · ClinVar 2026-12-01');
+    const names = search(
+      typed('gene', 'GBA', ['GBA1']),
+      typed('gene', 'MLL2', ['KMT2D', 'KMT2B']),
+      typed('exclude_gene', 'TAZ', ['TAFAZZIN', 'WWTR1']),
+      typed('gene', 'FOO1', [], 'unknown'),
+    );
+    expect(markedSearchReadings(names)).toBe(
+      'GRCh38 · GBA read as GBA1 and MLL2 read as KMT2D and KMT2B · ClinVar 2026-12-01',
+    );
+    expect(markedSearchLimits(names)).toEqual([
+      'TAZ is a name of TAFAZZIN and WWTR1: none was left out.',
+      'No gene has the name FOO1.',
+    ]);
+    expect(markedSearchLimits(search(typed('gene', 'GBA', [], 'not_loaded')))).toEqual([
+      'The gene names were not loaded, so former names could not be checked for GBA.',
+    ]);
+  });
+
   it('says which members had no call only for a search that read genotypes', () => {
     const withoutCalls = {
       ...inputs,

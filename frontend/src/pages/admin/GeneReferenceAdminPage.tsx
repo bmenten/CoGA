@@ -148,6 +148,15 @@ const GeneReferenceAdminPage: React.FC = () => {
             <strong>{data.human_assemblies}</strong>
           </div>
           <div className="gene-profile-stat">
+            <span className="gene-profile-stat-label">Gene names (HGNC)</span>
+            <strong>{data.gene_names ? `${formatCount(data.gene_names.genes)} genes` : 'Not loaded'}</strong>
+            <span className="dashboard-link-note">
+              {data.gene_names
+                ? `Release ${data.gene_names.release_version ?? 'not stated'}, loaded ${formatTimestamp(data.gene_names.loaded_at)}`
+                : 'Searches cannot check former names. Refresh all human genes to load them.'}
+            </span>
+          </div>
+          <div className="gene-profile-stat">
             <span className="gene-profile-stat-label">Latest job</span>
             <strong>{activeJob ? activeJob.status : lastCompleted?.status || 'idle'}</strong>
           </div>

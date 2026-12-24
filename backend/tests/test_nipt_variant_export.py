@@ -29,7 +29,7 @@ from backend.app.dependencies import get_current_user
 from backend.app.main import app
 from backend.app.routers import families_nipt as nipt_router
 from backend.app.routers.families_small_variants import _FAMILY_EXPORT_COLUMNS
-from backend.app.schemas import GenotypeOut, SmallVariantReviewOut, VariantOut
+from backend.app.schemas import GeneNameNoteOut, GenotypeOut, SmallVariantReviewOut, VariantOut
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.clinvar_coga import attach_clinvar_coga
 from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
@@ -286,7 +286,7 @@ def test_the_file_holds_the_small_variant_columns_then_the_nipt_classification(c
     assert left_out.isdisjoint(header)
     small = [label for _field, label in _FAMILY_EXPORT_COLUMNS if label not in left_out]
     assert header[: len(small)] == small
-    assert header == [label for _field, label in nipt_router.NIPT_EXPORT_COLUMNS]
+    assert header == [*(label for _field, label in nipt_router.NIPT_EXPORT_COLUMNS), "Gene names read"]
     assert len(header) == len(set(header))
 
     first, second = _rows(response)
@@ -331,12 +331,23 @@ def test_the_file_holds_the_small_variant_columns_then_the_nipt_classification(c
         "Recurrence unexplained low-VAF": "2",
         "Recurrence unexplained median VAF": "",
         "Recurrence protection": "clinvar",
+        "Gene names read": "",
     }
     # Outside the de novo view a variant has no triage; the fetal fraction is on every row,
     # and a value a spreadsheet would read as a formula is written as text.
     assert [second[key] for key in ("De novo priority", "De novo score", "De novo window", "De novo reasons")] == [""] * 4
     assert second["Fetal fraction"] == "0.112"
     assert second["Gene"] == "'=HYPERLINK(1)"
+
+
+def test_the_list_and_its_file_say_what_a_gene_name_was_read_as(client) -> None:
+    test_client, _calls = client
+    note = GeneNameNoteOut(text="OLDA is a former name of GENEA: the search reads GENEA.", warning=False)
+    test_client.result["next"].gene_name_notes = [note]  # type: ignore[attr-defined]
+
+    assert test_client.get(_LIST, params={"gene": "OLDA"}).json()["gene_name_notes"] == [note.model_dump()]
+    rows = _rows(test_client.get(_EXPORT, params={"gene": "OLDA"}))
+    assert [row["Gene names read"] for row in rows] == [note.text] * 2
 
 
 def test_the_list_of_a_twin_pregnancy_carries_its_note_on_every_row(client) -> None:

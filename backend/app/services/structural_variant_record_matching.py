@@ -95,7 +95,7 @@ class _RegionLookup:
 
 
 class _StructuralPanelMatch:
-    """A gene panel, or the gene filter's genes (``_fetch_structural_gene_filter``), as the
+    """A gene panel, or the gene filter's genes (``read_structural_gene_filter``), as the
     structural-variant record filter applies it (``_structural_record_matches``), prepared
     once per search: an SV whose annotation names
     one of the panel's genes (its entry's gene symbols, in any capitals), or that overlaps

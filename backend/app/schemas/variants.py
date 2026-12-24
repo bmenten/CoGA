@@ -9,7 +9,7 @@ from .common import (
     ApiDocumentModel,
     CopyChange,
 )
-from .genes import GeneAcmgSecondaryFindingOut, GeneDosageSensitivityOut, GeneInheritanceOut
+from .genes import GeneAcmgSecondaryFindingOut, GeneDosageSensitivityOut, GeneInheritanceOut, GeneNameNoteOut
 from .hpo import (
     PhenotypeTermRefOut,
 )
@@ -740,6 +740,9 @@ class VariantPage(BaseModel):
     # The ClinVar release CoGA loaded that the page's small variants' ClinVar is from (None: the
     # assembly has none, so no variant has a ClinVar classification).
     clinvar_coga_release: Optional[date] = None
+    # What the search read the typed gene names as, where that is not the gene as typed
+    # (``services/gene_names.py``): a page without a result says so as well.
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
 
 
 class SmallVariantUploadResult(BaseModel):

@@ -1253,6 +1253,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "filters": [
                     {"name": "panel_id", "values": ["panel-1"]},
                     {"name": "review_tag", "values": ["to_check"]},
+                    {"name": "exclude_gene", "values": ["GENEOLD"]},
                     {"name": "prioritize", "values": ["true"]},
                 ],
                 "inputs": {
@@ -1269,6 +1270,14 @@ SNAPSHOT_BODY: dict[str, Any] = {
                         "confidence_levels": ["3"],
                         "source_updated_at": "2026-01-10T00:00:00+00:00",
                     },
+                    "gene_names": [
+                        {
+                            "filter": "exclude_gene",
+                            "name": "GENEOLD",
+                            "state": "read",
+                            "genes": [{"symbol": "GENENEW", "hgnc_id": "HGNC:1"}],
+                        }
+                    ],
                     "clinvar_release": "2026-11-01",
                     "clinical_cnvs": None,
                     "phenotype": {
@@ -1299,6 +1308,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "inputs": {
                     "assembly": "GRCh38",
                     "panel": None,
+                    "gene_names": [],
                     "clinvar_release": None,
                     "clinical_cnvs": {
                         "source": "clingen",

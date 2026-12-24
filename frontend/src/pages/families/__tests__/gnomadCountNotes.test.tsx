@@ -27,6 +27,7 @@ const page = (variants: SmallVariant[], fields: Partial<SmallVariantPage> = {}):
   total: variants.length,
   total_is_estimated: false,
   count_limit: null,
+  gene_name_notes: [],
   ...fields,
 });
 

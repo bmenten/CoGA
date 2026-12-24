@@ -102,6 +102,26 @@ class SnapshotSearchParameter(SnapshotModel):
     values: List[str]
 
 
+class SnapshotSearchGene(SnapshotModel):
+    """A gene as HGNC named it when the search read it."""
+
+    symbol: str
+    hgnc_id: str
+
+
+class SnapshotSearchGeneName(SnapshotModel):
+    """A name of the search's ``gene`` or ``exclude_gene`` filter, as typed, and what it was read as
+    (``services/gene_names.py``)."""
+
+    filter: Literal["gene", "exclude_gene"]
+    name: str
+    # ``read``: as ``genes``. ``as_written``: a name of the gene reference that HGNC does not hold.
+    # ``unknown``: no gene had the name. ``not_loaded``: the names were not loaded, so nobody checked.
+    state: Literal["read", "as_written", "unknown", "not_loaded"]
+    # The genes it meant; of several, a search kept them all and left none of them out.
+    genes: List[SnapshotSearchGene]
+
+
 class SnapshotSearchTerm(SnapshotModel):
     hpo_id: str
     label: Optional[str]
@@ -122,6 +142,8 @@ class SnapshotSearchInputs(SnapshotModel):
     assembly: str
     # The panel it was limited to, at its version then: its genes are that version's.
     panel: Optional[SnapshotGenePanel]
+    # Each name of its gene filters, as typed, with the genes it was read as.
+    gene_names: List[SnapshotSearchGeneName]
     # The ClinVar release CoGA read a small-variant search with; null when none was loaded.
     clinvar_release: Optional[str]
     # The knowledgebase whose known CNV syndromes the search kept, or counted as a second hit.

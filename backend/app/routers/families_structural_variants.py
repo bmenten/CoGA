@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import csv_stream, export_response_headers
+from ..core.csv_export import csv_stream, export_response_headers, with_fixed_column
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_user
 from ..schemas import (
@@ -27,6 +27,7 @@ from ..services.clickhouse_family_variants import (
 from ..services.clickhouse_family_shared import MAX_VARIANT_PAGE_SIZE
 from ..services.family_variant_filters import StructuralVariantQueryFilters
 from ..services.family_metadata_context import build_family_metadata_context
+from ..services.gene_names import GENE_NAMES_COLUMN, gene_names_cell
 from ..services.access_control import CurrentUser, changes_only_own_data
 from ..services.panel_use_audit import record_family_panel_use
 from ..services.structural_variant_review_pg import (
@@ -365,8 +366,11 @@ async def export_family_structural_variants_csv(
         if prioritize
         else _FAMILY_SV_EXPORT_COLUMNS
     )
+    file_columns, cell = with_fixed_column(
+        columns, _family_sv_export_cell, GENE_NAMES_COLUMN, gene_names_cell(export.gene_name_notes)
+    )
     return StreamingResponse(
-        csv_stream(columns, export.rows, _family_sv_export_cell),
+        csv_stream(file_columns, export.rows, cell),
         media_type="text/csv",
         headers=export_response_headers(
             f"family-{family_id}-structural-variants",

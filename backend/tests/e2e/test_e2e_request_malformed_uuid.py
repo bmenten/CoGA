@@ -570,7 +570,8 @@ def test_the_records_are_found_by_their_ids(snap: dict[str, Any]) -> None:
     for key in READS:
         if key == "gene_profile":
             # The project is found and may be read; no gene is loaded, so none is found.
-            assert _status(r[key]["canonical"]) == (404, {"detail": "Gene not found"})
+            status, answer = _status(r[key]["canonical"])
+            assert (status, answer["detail"].startswith("Gene not found")) == (404, True), answer
         else:
             assert r[key]["canonical"]["status"] == 200, (key, r[key]["canonical"])
     assert snap["ids"]["artifact"] in [row["id"] for row in r["artifacts"]["canonical"]["json"]]

@@ -527,6 +527,32 @@ describe('FamilySmallVariantsPage', () => {
     expect(note).not.toHaveClass('status-note--warning');
   });
 
+  // The empty list of a name no gene has must not read as a gene without variants.
+  it('says above an empty list what a typed gene name was read as', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
+      if (url.startsWith('/families/F1/small-variants?')) {
+        return Promise.resolve({
+          data: {
+            variants: [],
+            total: 0,
+            gene_name_notes: [
+              { text: 'GBA is a former name of GBA1: the search reads GBA1.', warning: false },
+              { text: 'FOO1: no gene has this name, so it is searched as typed only.', warning: true },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    renderPage('/families/F1/small-variants?gene=GBA,FOO1');
+
+    const note = await screen.findByRole('note', { name: 'Gene names read' });
+    expect(note).toHaveTextContent('GBA is a former name of GBA1: the search reads GBA1.');
+    expect(note).toHaveTextContent('FOO1: no gene has this name, so it is searched as typed only.');
+  });
+
   describe('the filter "Also hit by an SV"', () => {
     const openWith = (search: () => Promise<unknown>) => {
       apiMock.get.mockImplementation((url: string) => {

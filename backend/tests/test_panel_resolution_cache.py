@@ -141,7 +141,10 @@ class _Tables:
             self.reads.append(LOCI)
             terms = set(params["terms"])
             rows = [
-                {"chr": c, "start": s, "end": e}
+                {
+                    "chr": c, "start": s, "end": e, "hgnc_symbol": symbol, "gene_id": transcript,
+                    "ensembl_gene_id": None,
+                }
                 for symbol, transcript, c, s, e in self.genes.get(params.get("assembly_id"), [])
                 if symbol.upper() in terms or transcript.upper() in terms
             ]

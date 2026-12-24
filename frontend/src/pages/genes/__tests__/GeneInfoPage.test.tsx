@@ -646,6 +646,63 @@ describe('GeneInfoPage', () => {
     expect(await screen.findByRole('heading', { name: 'BRCA1' })).toBeInTheDocument();
   });
 
+  const suggested = (symbol: string, matched_name: string, matched_kind: 'former' | 'alias') => ({
+    symbol,
+    gene_id: symbol,
+    chr: '12',
+    start: 1000,
+    end: 2000,
+    transcript_count: 1,
+    assembly_count: 2,
+    matched_name,
+    matched_kind,
+  });
+
+  it('opens a gene by its former name and says which gene was read', async () => {
+    const text = 'RNF53 is a former name of BRCA1.';
+    renderGeneFrom('RNF53', (profile) => {
+      Object.assign(profile, { symbol: 'BRCA1', name_note: { text, warning: false } });
+    });
+    expect(await screen.findByRole('heading', { name: 'BRCA1' })).toBeInTheDocument();
+    expect(screen.getByRole('note', { name: 'Gene names read' })).toHaveTextContent(text);
+  });
+
+  it('suggests a gene by a former name, and lists the genes of a name that several have', async () => {
+    const get = api.get as unknown as Mock;
+    const working = get.getMockImplementation()!;
+    get.mockImplementation((url: string, config?: { params?: Record<string, unknown> }) => {
+      if (url === '/genes/search') {
+        return Promise.resolve({
+          data: [suggested('KMT2D', 'MLL2', 'former'), suggested('KMT2B', 'MLL2', 'alias'), suggested('GENEZ', 'MLL22', 'alias')],
+        });
+      }
+      if (url === '/genes/profile' && config?.params?.symbol === 'MLL2') {
+        return Promise.reject(
+          Object.assign(new Error('HTTP 404'), {
+            response: {
+              status: 404,
+              data: { detail: 'MLL2 is a former name of KMT2D and another name of KMT2B. Open the one meant.' },
+            },
+          }),
+        );
+      }
+      if (url === '/genes/profile') {
+        expect(config?.params?.symbol).toBe('KMT2D');
+        return working(url, { params: { symbol: 'BRCA1' } });
+      }
+      return working(url, config);
+    });
+    const { container } = renderPage('/genes?gene=MLL2');
+
+    expect(await screen.findByText(/Open the one meant/)).toBeInTheDocument();
+    expect(container.querySelector('#gene-suggestion-list option')).toHaveTextContent('KMT2D, former name MLL2');
+    // Only the genes of the name itself, not of one that merely starts with it.
+    expect(screen.getByRole('button', { name: 'KMT2B, other name MLL2' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /GENEZ/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'KMT2D, former name MLL2' }));
+    expect(await screen.findByRole('heading', { name: 'BRCA1' })).toBeInTheDocument();
+  });
+
   // The T2T locus is found under the name the UCSC import gives T2T-CHM13, `hs1` (UCSC's name
   // for it, where its description gives no other), and no other telomere-to-telomere genome is
   // taken for it.

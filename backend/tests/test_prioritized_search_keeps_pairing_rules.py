@@ -56,6 +56,7 @@ from backend.app.services.variant_prioritization import (
 )
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
 from backend.tests._second_hit_fakes import in_gene, indexed_sv, not_found, sv_call
+from backend.tests._gene_name_fakes import serve_gene_names
 from backend.tests._gene_total_fakes import gene_total_from
 from backend.tests._family_variant_patching import patch_family_variant_name
 
@@ -246,6 +247,7 @@ class _World:
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     state = _World()
+    serve_gene_names(monkeypatch)
 
     async def _panel_version(_session, panel_id):
         return "1:" if panel_id in state.panels else None

@@ -6,6 +6,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from .genes import GeneNameNoteOut
 from .variants import ClinvarCogaOut
 
 
@@ -72,6 +73,8 @@ class GlobalVariantPageOut(BaseModel):
     pending_families: int = 0
     # CoGA's ClinVar release the page read: the same for every row, and for its filters.
     clinvar_coga_release: Optional[date] = None
+    # What the gene filter read the typed names as (``services/gene_names.py``), as VariantPage.
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
     variants: List[GlobalVariantRowOut] = Field(default_factory=list)
 
 
@@ -132,6 +135,7 @@ class ExplorerGenePageOut(BaseModel):
     sort: str = "variants"
     order: str = "desc"
     offset: int = 0
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
     genes: List[ExplorerGeneRowOut] = Field(default_factory=list)
 
 
@@ -163,6 +167,7 @@ class ExplorerTranscriptPageOut(BaseModel):
     sort: str = "variants"
     order: str = "desc"
     offset: int = 0
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
     rows: List[ExplorerTranscriptRowOut] = Field(default_factory=list)
 
 
@@ -183,4 +188,5 @@ class ExplorerFrequencyOut(BaseModel):
     pending_families: int = 0
     carrier_classes: List[str] = Field(default_factory=list)
     gnomad_af_classes: List[str] = Field(default_factory=list)
+    gene_name_notes: List[GeneNameNoteOut] = Field(default_factory=list)
     cells: List[ExplorerFrequencyCellOut] = Field(default_factory=list)

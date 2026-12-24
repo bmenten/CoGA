@@ -68,6 +68,7 @@ import {
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 import SmallVariantFilterForm from './SmallVariantFilterForm';
 import FilterCollapseToggle from './FilterCollapseToggle';
@@ -733,6 +734,7 @@ const FamilyNiptPage: React.FC = () => {
             </ul>
           </div>
         ) : null}
+        <GeneNameNotes notes={variantsFailed ? undefined : variantPage?.gene_name_notes} />
         {/* A failed search is said as such: it read "No variants match the current
             search". */}
         {variantsFailed ? (

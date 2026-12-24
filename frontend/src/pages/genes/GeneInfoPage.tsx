@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import PageState from '../../components/PageState';
 import { getErrorMessage } from '../../lib/errorMessage';
 import api from '../../lib/api';
 import { useFamilyReference } from '../../lib/reference';
 import { formatDateTime } from '../../lib/format';
-import type { GeneSearchResultOut } from '../../lib/apiSchema.generated';
+import { genesNamed, suggestedGeneLabel, useGeneSuggestions } from '../../lib/geneNames';
 import { raw, routePath } from '../../lib/routePath';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import PubmedLinks from '../../components/PubmedLinks';
@@ -67,16 +68,7 @@ const GeneInfoPage: React.FC = () => {
     ? familyReference.projectId || undefined
     : projectIdParam || undefined;
 
-  const { data: suggestions = [] } = useQuery<GeneSearchResultOut[]>({
-    queryKey: ['gene-search', draftGene],
-    enabled: draftGene.trim().length >= 2,
-    queryFn: async () => {
-      const response = await api.get('/genes/search', {
-        params: { q: draftGene.trim() },
-      });
-      return response.data as GeneSearchResultOut[];
-    },
-  });
+  const suggestions = useGeneSuggestions(draftGene);
 
   const {
     data: profile,
@@ -100,12 +92,13 @@ const GeneInfoPage: React.FC = () => {
     },
   });
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  // A name of several genes opens none of them: the page lists them instead.
+  const genesOfFailedName = genesNamed(geneParam, useGeneSuggestions(geneParam, profileFailed));
+
+  const openGene = (gene: string) => {
     const next = new URLSearchParams(searchParams);
-    const normalizedGene = draftGene.trim();
-    if (normalizedGene) {
-      next.set('gene', normalizedGene);
+    if (gene) {
+      next.set('gene', gene);
     } else {
       next.delete('gene');
     }
@@ -113,12 +106,13 @@ const GeneInfoPage: React.FC = () => {
     setSearchParams(next);
   };
 
-  const activeSuggestion = useMemo(
-    () =>
-      suggestions.find(
-        (entry) => entry.symbol.toLowerCase() === draftGene.trim().toLowerCase(),
-      ),
-    [draftGene, suggestions],
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    openGene(draftGene.trim());
+  };
+
+  const activeSuggestion = suggestions.find(
+    ({ symbol }) => symbol.toLowerCase() === draftGene.trim().toLowerCase(),
   );
 
   const familyLinks = useMemo(() => {
@@ -208,7 +202,7 @@ const GeneInfoPage: React.FC = () => {
                   key={`${suggestion.symbol}-${suggestion.gene_id}`}
                   value={suggestion.symbol}
                 >
-                  {`${suggestion.symbol} • ${suggestion.assembly_count} assemblies`}
+                  {`${suggestedGeneLabel(suggestion)} • ${suggestion.assembly_count} assemblies`}
                 </option>
               ))}
             </datalist>
@@ -243,9 +237,21 @@ const GeneInfoPage: React.FC = () => {
           title={`${geneParam.trim()} could not be loaded`}
           message={getErrorMessage(profileError, 'The gene profile could not be retrieved.')}
           action={
-            <button type="button" className="button-secondary" onClick={() => void refetchProfile()}>
-              Retry
-            </button>
+            <>
+              {genesOfFailedName.map((gene) => (
+                <button
+                  key={gene.symbol}
+                  type="button"
+                  className="button-link"
+                  onClick={() => openGene(gene.symbol)}
+                >
+                  {suggestedGeneLabel(gene)}
+                </button>
+              ))}
+              <button type="button" className="button-secondary" onClick={() => void refetchProfile()}>
+                Retry
+              </button>
+            </>
           }
         />
       ) : !profile ? (
@@ -256,6 +262,7 @@ const GeneInfoPage: React.FC = () => {
         />
       ) : (
         <>
+          <GeneNameNotes notes={profile.name_note ? [profile.name_note] : undefined} />
           <section className="gene-compact-section gene-compact-section--overview">
             <div className="gene-compact-title-row">
               <div className="gene-compact-title-block">

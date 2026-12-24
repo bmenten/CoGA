@@ -371,14 +371,14 @@ async def _exercise_proband_only(base: Path, family_id: str) -> dict[str, Any]:
             exported = await ac.get(
                 f"{api}/small-variants/export", params={"analysis": analysis, "inheritance": "de_novo_dominant"}
             )
-            table = list(csv.reader(io.StringIO(exported.text)))
+            table = csv.DictReader(io.StringIO(exported.text))
             out[analysis] = {
                 "status": (listed.status_code, dominant.status_code, exported.status_code),
                 "members_without_calls": listed.json().get("members_without_calls"),
                 "de_novo_dominant": sorted(row["id"] for row in dominant.json().get("variants", [])),
                 "dominant_members_without_calls": dominant.json().get("members_without_calls"),
-                "export_header": table[0] if table else [],
-                "export_last_column": [row[-1] for row in table[1:]],
+                "export_header": table.fieldnames,
+                "exported_without_calls": [row["Members without calls"] for row in table],
             }
     return out
 
@@ -598,8 +598,7 @@ def test_the_de_novo_dominant_filter_still_reads_missing_parental_calls_as_refer
 def test_the_export_names_the_members_without_calls_on_every_row(proband_only) -> None:
     _proband, mother, father = proband_only["trio"]
     long_read = proband_only["long_read_wgs"]
-    assert long_read["export_header"][-1] == "Members without calls"
-    assert long_read["export_last_column"] == [f"{father}; {mother}"] * 2
-    # The short-read export's column is empty: its filter kept no row, and its header still ends so.
-    assert proband_only["short_read_wgs"]["export_header"][-1] == "Members without calls"
-    assert proband_only["short_read_wgs"]["export_last_column"] == []
+    assert long_read["exported_without_calls"] == [f"{father}; {mother}"] * 2
+    # The short-read export's column is empty: its filter kept no row, and its header still names it.
+    assert "Members without calls" in proband_only["short_read_wgs"]["export_header"]
+    assert proband_only["short_read_wgs"]["exported_without_calls"] == []

@@ -398,6 +398,8 @@ def parse_hgnc_complete_set_rows(
                 "status_payload": {"record_count": 0},
             },
         )
+        # In HGNC's own capitals (C9orf72), as an annotation writes it.
+        record["symbol"] = _row_value(row, "symbol")
         record["profile"] = {key: value for key, value in profile.items() if value}
         record["aliases"] = aliases
         record["previous_symbols"] = previous_symbols

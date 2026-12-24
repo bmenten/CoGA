@@ -90,6 +90,7 @@ from .nipt_observations import (
     restored_site_depths,
     triage_annotation,
 )
+from .gene_names import read_search_genes
 from .nipt_query_filters import build_nipt_query_filters
 from .nipt_views import (
     _CARRIER_ROW_VIEWS,
@@ -315,7 +316,11 @@ async def get_family_nipt_variants(
     # The location filters, as the family search applies them: the interval list, the
     # excluded intervals and the excluded genes. Read before the cohort work, so an
     # unreadable interval fails fast.
-    filters = build_nipt_query_filters(query_filters or {})
+    query_filters = query_filters or {}
+    genes = await read_search_genes(
+        session, gene=query_filters.get("gene"), exclude_gene=query_filters.get("exclude_gene")
+    )
+    filters = build_nipt_query_filters({**query_filters, "gene": genes.gene, "exclude_gene": genes.exclude_gene})
     include_regions = _parse_interval_regions(filters.intervals)
     exclude_regions = _parse_interval_regions(filters.exclude_intervals, label="Excluded interval")
     exclude_gene_regions = (
@@ -340,7 +345,9 @@ async def get_family_nipt_variants(
     if filters.max_callset_families is not None:
         filters.uncounted_families = await uncounted_families(session)
     if review.matches_nothing:
-        return NiptVariantsResult(fetal_fraction=ff_estimate, total=0, variants=[], trio=trio)
+        return NiptVariantsResult(
+            fetal_fraction=ff_estimate, total=0, variants=[], trio=trio, gene_name_notes=genes.notes
+        )
 
     panel_constraints = PanelFilterConstraints()
     if filters.panel_id:
@@ -395,6 +402,7 @@ async def get_family_nipt_variants(
         variant_total=sum(len(gene.variants) for gene in kept.recessive_genes) if recessive else None,
         not_classified=kept.not_classified,
         clinvar_coga_release=family.inputs.clinvar_coga.release,
+        gene_name_notes=genes.notes,
     )
 
 
@@ -682,6 +690,7 @@ async def get_family_nipt_diagnostic_candidates(
             session, context=context, panel_id=panel_id, user=user, search="nipt_diagnostic_candidates"
         )
     family = await _kept_family_analysis(session, context, trio, assay_key, qc)
+    genes = await read_search_genes(session, gene=gene)
     candidates, filters = await _scoped_diagnostic_candidates(
         session,
         context,
@@ -690,11 +699,14 @@ async def get_family_nipt_diagnostic_candidates(
         qc,
         family=family,
         panel_id=panel_id,
-        gene=gene,
+        gene=genes.gene,
     )
     await _serve_variant_outs(session, context, filters, candidates.all_items(), family.inputs.clinvar_coga)
     return NiptDiagnosticCandidatesResult(
-        candidates=candidates, trio=trio, fetal_fraction=family.summary.analysis.fetal_fraction
+        candidates=candidates,
+        trio=trio,
+        fetal_fraction=family.summary.analysis.fetal_fraction,
+        gene_name_notes=genes.notes,
     )
 
 
