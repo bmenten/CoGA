@@ -180,6 +180,43 @@ agreement estimates.
 - **Edge cases:** a fetal fraction near its bound; the grey zone; a finding not concordant with the fetal fraction (sub- or super-fetal, of maternal or mosaic origin); a maternal copy-number change; placental or fetal mosaicism; twins; ccnv's warnings; a sex-chromosome call below its confidence bound or of mixed signals.
 - **🔲 INPUT NEEDED:** design and case selection, validation N (enough screen-positives per claimed target to estimate its sensitivity), and the acceptance criteria per claimed target (sensitivity, specificity, the no-result and inconclusive rates).
 
+### 3.8 Homozygous stretches and parental origin (N to define)
+- **Unit of analysis:** per member, its homozygous stretches and the relationship range CoGA names
+  of its parents; per trio, each chromosome CoGA marks as a possible uniparental disomy or as a
+  deletion of one parent's copy (TF-01 §3.4, §3.6; REQ-QC-012). CoGA calls neither uniparental
+  disomy nor consanguinity, so the study weighs a **pointer**, not a diagnosis.
+- **Inputs:** the stored genotypes of families CoGA already holds, long-read and short-read whole
+  genome, as the Sample QC reads them.
+- **Comparator:** **UPDio** on the same trios for the regions of one parent's alleles, and
+  **AutoMap** on the same samples for the homozygous stretches, each in the version the laboratory
+  runs, recorded with the study; for a case with a confirmed finding, the confirmed result
+  (methylation, microsatellites, array, the clinical conclusion).
+- **Cases:** known positives of each kind — uniparental isodisomy, uniparental heterodisomy, a
+  deletion of one parent's copy over the same region, and a child of related parents — beside
+  negatives of the same sequencing and depth. 🔲 The case set, its N per kind and its source are to
+  be defined with the laboratory director.
+- **Metrics:**
+  - per chromosome, agreement with UPDio on what is marked and on which parent's alleles are seen,
+    and the share of confirmed positives CoGA marks;
+  - per sample, agreement with AutoMap on the stretches (length and overlap) and on their total;
+  - the relationship range named for each child of parents whose relationship is known, and how
+    often the true relationship lies in it;
+  - what a mark costs: the share of readings that mark a chromosome where no finding is confirmed.
+- **The limits are the subject.** The provisional limits of REQ-QC-012 (the window, the homozygous
+  share, the shortest stretch, the gap, the depth, the sites that must tell, the share of
+  autosomes from which a relationship is named and the share that marks a sensitive finding) are
+  fixed in code and confirmed, or changed, on this study's result (open: CLIN-97). Each limit in
+  force is recorded with the study.
+- **Out of scope:** mosaic uniparental disomy (CoGA does not see it), chromosome X, imprinting and
+  methylation, and every application the reading does not cover (imputed genotypes, PGT, NIPT,
+  carrier couples, targeted sequencing).
+- **Acceptance:** 🔲 to be set with the laboratory director, per kind of finding, before the study
+  starts. A missed confirmed uniparental disomy is adjudicated as a safety-critical error (§5): the
+  Sample QC is where such a finding is seen, though the diagnosis never rests on it.
+- **Before clinical use:** the relatedness of the parents is a sensitive finding and needs the
+  laboratory's written policy (open: CLIN-98; [TF-14](TF-14-dpia.md),
+  [TF-15](TF-15-instructions-for-use.md)).
+
 ## 4. Reproducibility, robustness & cross-cutting checks
 - **Reproducibility/repeatability:** the same validated input gives an identical signed report (content-hash equality); a second analyst re-analyses a subset (inter-operator).
 - **Robustness:** behavior on degraded inputs (low coverage, missing tracks, malformed VCF) should fail safe / warn, not silently mis-call.
@@ -559,6 +596,23 @@ pull request updates this list only when it adds clinical behaviour that no area
   - Per-sample and per-source rewrites and deletes that keep every other call; calls from two
     callsets or sources both kept.
   - Concurrent review saves refused when stale.
+- **Homozygous stretches and parental origin**
+  - Each member's stretches, their total and their share of the autosomes that could be read, on a
+    joint callset and on one of one file per sample, where a member without a record at a site has
+    a call in the callset and where it has none.
+  - The relationships a share can fit, their expected shares computed from the coefficients, the
+    sensitive-finding mark from the share of second-degree relatives, no relationship named where
+    one chromosome holds half of the length or more, and a stretch that fits a deletion left out.
+  - A child's regions of one parent's alleles: a possible uniparental disomy, a region whose depth
+    fits a deletion instead, with the SV deletions CoGA holds over it, and a heterodisomy that
+    leaves no stretch of its own.
+  - Nothing marked, not read (too few calls, no call of the sample, a trio whose Sample QC failed
+    or could not confirm it, the parents' samples exchanged with each other) and not assessed (an imputed, plasma,
+    carrier-couple or targeted analysis) said apart, each with the fixed sentence.
+  - The sign-out gate: a possible uniparental disomy asks for a reason as an unfinished review, a
+    stretch or a relationship never does, and the audit trail holds the kind, not the region or the child.
+  - The reading frozen in the signed record with its provisional limits, and the Variant summary's
+    counts pointing to it.
 - **Coverage of the panels' genes**
   - Each gene's status per member (assessed, partly, not assessed) from the per-region depth of a
     whole-genome and of a targeted run, at the lab's or the provisional limits, against the depth

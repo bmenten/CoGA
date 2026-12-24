@@ -111,6 +111,19 @@ in the Performance Evaluation (TF-10/TF-11).
 - **Input:** Annotated VCFs and all associated tracks from the validated long-read genome workflow; HPO terms; pedigree.
 - **Output:** Pedigree-aware candidate filtering and prioritization, semi-automatic ACMG/AMP classification, multi-data-type variant review, gene/HPO/panel context, a reproducible analysis a supervisor signs out (closed and frozen), to which the clinical report in the EPD refers.
 - **Population:** Patients (and families) with suspected rare Mendelian disease referred to CMGG. **Both proband-only and family (trio) analysis are in scope.**
+- **Homozygous stretches and parental origin (a pointer, never a conclusion).** From the stored
+  genotypes CoGA works out each member's long homozygous stretches, what their share of the
+  autosomes says of the relatedness of that member's parents, and the regions where a child of two
+  sampled parents shows one parent's alleles alone, which can be uniparental disomy or a deletion of
+  the other parent's copy (the owner's decision of 2026-12-23; REQ-QC-012). It is shown in the
+  Sample QC and frozen in the signed record. CoGA concludes neither uniparental disomy nor
+  consanguinity: it marks what the genotypes show, names the alternatives, and says what it cannot
+  show — mosaic uniparental disomy is not seen, and an empty result excludes neither finding. A
+  marked region is confirmed by another method, and sign-out asks for a reason where one stands. Its
+  limits are provisional until the study of known cases ([TF-10 §3.8](TF-10-performance-evaluation-plan.md),
+  against UPDio and AutoMap) confirms them. The relatedness of the parents is a sensitive finding
+  and needs the laboratory's written policy before clinical use
+  ([TF-14](TF-14-dpia.md), [TF-15](TF-15-instructions-for-use.md)).
 - **Nature of result:** Diagnostic decision support; final classification and reporting by the clinical laboratory.
 
 ### 3.5 Combined mitochondrial-disease testing (ONT long-read adaptive sampling)
@@ -128,6 +141,7 @@ in the Performance Evaluation (TF-10/TF-11).
 - **Input:** The family's joint small-variant callset from the validated short-read workflow (GATK HaplotypeCaller per sample, joint-genotyped with GenotypeGVCFs), VEP-annotated; each sample's alignment (CRAM/BAM) for review in the genome browser; HPO terms; pedigree. Reference: [data-import.md](../data-import.md).
 - **Output:** As §3.4, for SNV/indel: pedigree-aware candidate filtering and prioritization, semi-automatic ACMG/AMP classification, gene/HPO/panel context, and a reproducible analysis a supervisor signs out (closed and frozen), to which the clinical report in the EPD refers.
 - **Scope of the data:** SNV/indel only. Structural variants, repeat expansions, Paraphase and mtDNA heteroplasmy are not part of this application's input.
+- **Homozygous stretches and parental origin:** as §3.4, a pointer and never a conclusion.
 - **Population:** Patients (and families) with suspected rare Mendelian disease referred to CMGG, proband-only and family analysis (🔲 to confirm, §5).
 - **Nature of result:** Diagnostic decision support; final classification and reporting by the clinical laboratory.
 
@@ -159,6 +173,12 @@ statements and risk controls):
    - **Contamination is estimated, not judged.** For a sample with directly called nuclear genotypes the Sample QC shows the share of its DNA estimated to be someone else's (REQ-QC-011). No cut-off is validated, so no check reads the estimate: it raises no warning and blocks no sign-out. A read of it that fails adds a note and changes no verdict. Read errors count in it too. A low estimate does not rule contamination out: much foreign DNA reads low, and so does a sample of few reads a site (the sites that show it are then called heterozygous or with an unsure genotype, and do not count), and a parent's or a child's DNA reads about half its share; the sentence shown with the estimate says so. A sample with fewer than 500 usable sites is said not to be estimated. Imputed genotypes, a monogenic NIPT's callset and a maternal plasma get none. An excess of Mendelian errors, heterozygous calls on a male's X outside the pseudo-autosomal regions and, for NIPT, an excess of de novo sites are signs consistent with it, among other causes; a pass does not rule it out. Where a mitochondrial contamination estimate is imported with a sample, the mtDNA page judges it against the laboratory's limits (REQ-QC-006).
    - **The review is mandatory** for the family/trio- and lineage-based applications (3.1, 3.3, 3.4), and especially for combined mtDNA/nuclear testing (3.5). There the analyst also compares the samples' mtDNA haplogroups, since a maternal-lineage mismatch is a further swap signal; CoGA shows each sample's haplogroup but does not compare them.
    - **Sign-out is blocked** when a Sample QC check fails, or cannot confirm a declared relationship or a sample's identity, unless the analyst records a reason (REQ-TRACE-012). For a monogenic NIPT family the gate acts on the sign-out of its analysis, from the NIPT page or the report page. A NIPT quality check that failed blocks it too: no fetal-fraction estimate, too few expected fetal reads or a QC gate on the provisional bound, fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete, or NIPT results the record could not read, under the same acknowledgement ([TF-02 §6](TF-02-device-description.md)).
+   - **Homozygous stretches are a pointer.** For an analysis of a whole genome the Sample QC also
+     shows each member's long homozygous stretches, the relationship range of that member's parents
+     they can fit, and the regions where a child shows one parent's alleles alone (§3.4, §3.6;
+     REQ-QC-012). No check reads it and no verdict changes. It stops no sign-out, except that a
+     region that fits uniparental disomy asks for a reason, as an unfinished review does. It is read for no
+     other application.
    - **Conventional NIPT (3.7).** The Sample QC runs no check: the copy-number output holds no genotypes, and the fetal sex is known only from the analysis itself. The sign-out of a conventional NIPT is blocked, under the same acknowledgement, by a plasma without a result and by a result that rests on provisional bounds.
 8. **The clinical report is signed in the EPD, outside the device.** CoGA's sign-out is the analytical sign-off, given by a supervisor: it closes the analysis and freezes it into a signed version. Its outcome (a finding, only uncertain findings, no reportable finding or inconclusive) is analytical and chosen by the signer; CoGA proposes none, and *No reportable finding* does not exclude a disease. The clinical report is drafted and medically signed in the hospital's electronic patient record (EPD) and refers 1:1 to the signed version it rests on. CoGA does not see the EPD report and does not check it against that version ([TF-02 §3](TF-02-device-description.md)).
 

@@ -769,7 +769,7 @@ _GRADING: dict[str, _Grading] = {
 # Two parents of one child the pedigree expects unrelated: their reading is about consanguinity.
 _UNRELATED_COPARENTS = _Grading(
     passes=frozenset({"unrelated"}),
-    passed="Parents are unrelated — no consanguinity ({metrics}).",
+    passed="Parents look unrelated ({metrics}); distant consanguinity can read the same.",
     warns=frozenset({"third-degree", "second-degree"}),
     warned="Parents look {inferred} — possible consanguinity ({metrics}).",
     failed="Parents look {inferred} ({metrics}) — consanguinity or a sample duplication.",
@@ -825,6 +825,36 @@ def identity_pairs(spec: PedigreeSpec, samples: Iterable[str]) -> list[tuple[str
     person = person_of(spec.same_individual)
     linked = [sample for sample in samples if sample in person and sample not in spec.mixtures]
     return [(a, b) for a, b in sample_pairs(linked) if person[a] == person[b]]
+
+
+def sampled_parents(spec: PedigreeSpec, samples: Collection[str]) -> dict[str, dict[str, str]]:
+    """Of each of ``samples`` whose parents the pedigree records, by role the sample its genotypes
+    are read against: the parent's own, or, where that is not among ``samples``, another of the same
+    person's. The parents are the person's, whichever of its samples records them. ``samples`` holds
+    no mixture (``spec.mixtures``: a maternal plasma is no parent's genotypes)."""
+    person = person_of(spec.same_individual)
+    of_person: dict[str, list[str]] = {}
+    for sample in samples:
+        of_person.setdefault(person.get(sample, sample), []).append(sample)
+    recorded: dict[str, dict[str, str]] = {}
+    for child, parents in spec.parents_of.items():
+        held = recorded.setdefault(person.get(child, child), {})
+        for role, parent in parents.items():
+            if parent not in spec.mixtures:
+                held.setdefault(role, parent)
+
+    def read_from(parent: str) -> str | None:
+        return parent if parent in samples else next(iter(of_person.get(person.get(parent, parent), ())), None)
+
+    found = {
+        sample: {
+            role: read
+            for role, parent in recorded.get(person.get(sample, sample), {}).items()
+            if (read := read_from(parent)) is not None
+        }
+        for sample in samples
+    }
+    return {sample: parents for sample, parents in found.items() if parents}
 
 
 def reads_relatedness(profile: QcProfile, spec: PedigreeSpec, samples: Iterable[str]) -> bool:
@@ -1172,7 +1202,6 @@ def evaluate_sample_integrity(
     pedigree = pedigree_relationships(spec.parents_of, spec.relatives, spec.same_individual)
     expected = pedigree.expected
     coparent_pairs = pedigree.coparents - expected.keys()
-    person = person_of(spec.same_individual)
 
     relatedness_checks: list[RelatednessCheck] = []
     # A maternal plasma is a mixture of two genomes: no pair with one is assessed. Two samples of
@@ -1201,36 +1230,8 @@ def evaluate_sample_integrity(
 
     mendelian_checks: list[MendelianCheck] = []
     if profile.run_mendelian:
-        samples_by_person: dict[str, list[str]] = {}
-        for sample in samples:
-            samples_by_person.setdefault(person.get(sample, sample), []).append(sample)
-        parents_by_person: dict[str, dict[str, str]] = {}
-        for child, parents in spec.parents_of.items():
-            child_person = person.get(child, child)
-            target = parents_by_person.setdefault(child_person, {})
-            for role, parent in parents.items():
-                if parent not in spec.mixtures:
-                    target.setdefault(role, parent)
-        for child in genomes:
-            child_parents = parents_by_person.get(person.get(child, child))
-            if not child_parents:
-                continue
-            resolved_parents: dict[str, str] = {}
-            for role, parent in child_parents.items():
-                if parent in autosomal and parent not in spec.mixtures:
-                    resolved_parents[role] = parent
-                    continue
-                alt_sample = next(
-                    (
-                        candidate
-                        for candidate in samples_by_person.get(person.get(parent, parent), ())
-                        if candidate in autosomal and candidate not in spec.mixtures
-                    ),
-                    None,
-                )
-                if alt_sample is not None:
-                    resolved_parents[role] = alt_sample
-            mendelian = _mendelian_check(child, resolved_parents, autosomal)
+        for child, parents in sampled_parents(spec, genomes).items():
+            mendelian = _mendelian_check(child, parents, autosomal)
             if mendelian is not None:
                 mendelian_checks.append(mendelian)
 

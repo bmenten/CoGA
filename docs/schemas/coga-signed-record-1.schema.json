@@ -1255,6 +1255,86 @@
       "title": "CoupleScreenOut",
       "type": "object"
     },
+    "FamilyHomozygosityOut": {
+      "description": "``not_assessed`` for a family the reading does not cover, which ``message`` explains: not the\nsame as a family read without a finding.",
+      "properties": {
+        "status": {
+          "enum": [
+            "assessed",
+            "not_assessed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Message"
+        },
+        "callset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Callset"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/MemberHomozygosityOut"
+          },
+          "title": "Members",
+          "type": "array"
+        },
+        "trios": {
+          "items": {
+            "$ref": "#/$defs/TrioOriginOut"
+          },
+          "title": "Trios",
+          "type": "array"
+        },
+        "expected": {
+          "title": "Expected",
+          "type": "string"
+        },
+        "not_shown": {
+          "title": "Not Shown",
+          "type": "string"
+        },
+        "chromosome_lengths": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Chromosome Lengths",
+          "type": "object"
+        },
+        "limits": {
+          "$ref": "#/$defs/HomozygosityLimitsOut"
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "callset",
+        "members",
+        "trios",
+        "expected",
+        "not_shown",
+        "chromosome_lengths",
+        "limits"
+      ],
+      "title": "FamilyHomozygosityOut",
+      "type": "object"
+    },
     "GeneSourceReleaseOut": {
       "description": "The release of a gene-reference source: the label the source states (None: it states none)\nand the SHA-256 of the file that was read.",
       "properties": {
@@ -1305,6 +1385,120 @@
         "high"
       ],
       "title": "HeteroplasmyIntervalOut",
+      "type": "object"
+    },
+    "HomozygosityLimitsOut": {
+      "description": "The limits the genotypes were read with (``services/homozygosity.py``).",
+      "properties": {
+        "window": {
+          "title": "Window",
+          "type": "integer"
+        },
+        "min_length": {
+          "title": "Min Length",
+          "type": "integer"
+        },
+        "max_gap": {
+          "title": "Max Gap",
+          "type": "integer"
+        },
+        "min_genotype_quality": {
+          "title": "Min Genotype Quality",
+          "type": "integer"
+        },
+        "min_depth": {
+          "title": "Min Depth",
+          "type": "integer"
+        },
+        "min_window_snvs": {
+          "title": "Min Window Snvs",
+          "type": "integer"
+        },
+        "min_homozygous_share": {
+          "title": "Min Homozygous Share",
+          "type": "number"
+        },
+        "min_one_parent_share": {
+          "title": "Min One Parent Share",
+          "type": "number"
+        },
+        "min_one_parent_sites": {
+          "title": "Min One Parent Sites",
+          "type": "integer"
+        },
+        "max_deletion_depth": {
+          "title": "Max Deletion Depth",
+          "type": "number"
+        },
+        "min_named_share": {
+          "title": "Min Named Share",
+          "type": "number"
+        },
+        "max_one_chromosome_share": {
+          "title": "Max One Chromosome Share",
+          "type": "number"
+        },
+        "warning_share": {
+          "title": "Warning Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "window",
+        "min_length",
+        "max_gap",
+        "min_genotype_quality",
+        "min_depth",
+        "min_window_snvs",
+        "min_homozygous_share",
+        "min_one_parent_share",
+        "min_one_parent_sites",
+        "max_deletion_depth",
+        "min_named_share",
+        "max_one_chromosome_share",
+        "warning_share"
+      ],
+      "title": "HomozygosityLimitsOut",
+      "type": "object"
+    },
+    "HomozygousStretchOut": {
+      "properties": {
+        "chromosome": {
+          "title": "Chromosome",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "het_share": {
+          "title": "Het Share",
+          "type": "number"
+        },
+        "depth_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depth Ratio"
+        }
+      },
+      "required": [
+        "chromosome",
+        "start",
+        "end",
+        "het_share",
+        "depth_ratio"
+      ],
+      "title": "HomozygousStretchOut",
       "type": "object"
     },
     "JsonValue": {},
@@ -1388,6 +1582,95 @@
       "title": "KnownCnvRegionOut",
       "type": "object"
     },
+    "MemberHomozygosityOut": {
+      "description": "One sample's homozygous stretches. ``read_length`` is the length of the autosomes that could\nbe read, 0 when the callset holds no call of the sample; ``share`` is ``total_length`` over it.",
+      "properties": {
+        "sample_id": {
+          "title": "Sample Id",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "stretches": {
+          "items": {
+            "$ref": "#/$defs/HomozygousStretchOut"
+          },
+          "title": "Stretches",
+          "type": "array"
+        },
+        "total_length": {
+          "title": "Total Length",
+          "type": "integer"
+        },
+        "read_length": {
+          "title": "Read Length",
+          "type": "integer"
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Share"
+        },
+        "not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Read",
+          "type": "array"
+        },
+        "relationships": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Relationships",
+          "type": "array"
+        },
+        "relatedness": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relatedness"
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Warning"
+        }
+      },
+      "required": [
+        "sample_id",
+        "message",
+        "stretches",
+        "total_length",
+        "read_length",
+        "share",
+        "not_read",
+        "relationships",
+        "relatedness",
+        "warning"
+      ],
+      "title": "MemberHomozygosityOut",
+      "type": "object"
+    },
     "MemberWithoutCallsOut": {
       "description": "A member of the analysis a family's small-variant list reads whose sample holds no call\nin the callsets the list reads (``family_members_without_calls``): a proband-only long-read\ncallset whose package lists the parents. An inheritance filter reads a call it does not find\nas no ALT allele.",
       "properties": {
@@ -1428,6 +1711,83 @@
         "sample_id"
       ],
       "title": "MemberWithoutCallsOut",
+      "type": "object"
+    },
+    "OneParentRegionOut": {
+      "description": "A region where a child shows one parent's alleles alone.",
+      "properties": {
+        "chromosome": {
+          "title": "Chromosome",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "parent": {
+          "enum": [
+            "father",
+            "mother"
+          ],
+          "title": "Parent",
+          "type": "string"
+        },
+        "sites": {
+          "title": "Sites",
+          "type": "integer"
+        },
+        "supporting": {
+          "title": "Supporting",
+          "type": "integer"
+        },
+        "depth_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depth Ratio"
+        },
+        "reading": {
+          "enum": [
+            "possible_upd",
+            "deletion"
+          ],
+          "title": "Reading",
+          "type": "string"
+        },
+        "deletions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Deletions",
+          "type": "array"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chromosome",
+        "start",
+        "end",
+        "parent",
+        "sites",
+        "supporting",
+        "depth_ratio",
+        "reading",
+        "deletions",
+        "message"
+      ],
+      "title": "OneParentRegionOut",
       "type": "object"
     },
     "PgtAnalysisOut": {
@@ -13391,7 +13751,7 @@
     },
     "SnapshotUnreviewedFinding": {
       "additionalProperties": false,
-      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record.",
+      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record. A possible uniparental disomy's key is its region\n(``chromosome:start-end``), and its sample the child.",
       "properties": {
         "kind": {
           "enum": [
@@ -13400,7 +13760,8 @@
             "repeat",
             "paraphase",
             "nipt_candidate",
-            "cnipt_target"
+            "cnipt_target",
+            "uniparental_disomy"
           ],
           "title": "Kind",
           "type": "string"
@@ -13437,7 +13798,8 @@
               "result_changed",
               "to_review",
               "awaiting_validation",
-              "validation_not_confirmed"
+              "validation_not_confirmed",
+              "to_confirm"
             ],
             "type": "string"
           },
@@ -13656,6 +14018,56 @@
         "depth"
       ],
       "title": "SvParentOut",
+      "type": "object"
+    },
+    "TrioOriginOut": {
+      "description": "Whether a child shows both parents' alleles, by the samples read of the three. ``read`` is\nfalse when the samples do not fit the pedigree or could not be checked, which ``message`` says.",
+      "properties": {
+        "child": {
+          "title": "Child",
+          "type": "string"
+        },
+        "father": {
+          "title": "Father",
+          "type": "string"
+        },
+        "mother": {
+          "title": "Mother",
+          "type": "string"
+        },
+        "read": {
+          "title": "Read",
+          "type": "boolean"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/OneParentRegionOut"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Read",
+          "type": "array"
+        }
+      },
+      "required": [
+        "child",
+        "father",
+        "mother",
+        "read",
+        "message",
+        "regions",
+        "not_read"
+      ],
+      "title": "TrioOriginOut",
       "type": "object"
     },
     "UnansweredLociOut": {
@@ -14006,6 +14418,17 @@
       ],
       "title": "Mitochondrial"
     },
+    "homozygosity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/FamilyHomozygosityOut"
+        }
+      ],
+      "title": "Homozygosity"
+    },
     "coverage_tracks": {
       "anyOf": [
         {
@@ -14276,6 +14699,7 @@
     "repeat_expansions",
     "paraphase",
     "mitochondrial",
+    "homozygosity",
     "coverage_tracks",
     "gene_coverage",
     "package_intake",

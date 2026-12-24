@@ -13,6 +13,7 @@ export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
   paraphase: 'Paraphase region',
   nipt_candidate: 'NIPT diagnostic candidate',
   cnipt_target: 'conventional NIPT target',
+  uniparental_disomy: 'region of one parent’s alleles',
 };
 
 /** Why the review of a finding is not finished (`unfinished_reviews.py`), in the words of its line. */
@@ -25,6 +26,7 @@ const UNFINISHED_WORDS: Record<SnapshotUnreviewedFinding['reasons'][number], str
   to_review: 'still tagged Review',
   awaiting_validation: 'sent for validation, without an outcome',
   validation_not_confirmed: 'on the report, although its validation did not confirm it',
+  to_confirm: 'to confirm by another method',
 };
 
 export const FINDING_DRIFT_WORDS: Record<string, string> = {

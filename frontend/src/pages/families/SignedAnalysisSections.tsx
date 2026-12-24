@@ -42,6 +42,7 @@ import { describeSignedQcMetric, qcStatusLabel } from './signedQcWording';
 import { describeCountCorrections, describeCountUnitMargin, describeParentalFits } from './signedRepeatWording';
 import GeneCoverageSection from './SignedGeneCoverageSection';
 import SignedCoupleSection from './SignedCoupleSection';
+import SignedHomozygositySection from './SignedHomozygositySection';
 import SignedMitoSection from './SignedMitoSection';
 import { PgtAnalysisSection } from './SignedPgtSection';
 import SignedRepeatLocus from './SignedRepeatLocus';
@@ -336,6 +337,8 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
     </RecordSectionBlock>
 
     <SignedMitoSection section={record.mitochondrial} version={version} />
+
+    <SignedHomozygositySection section={record.homozygosity} version={version} />
 
     <CoverageTracksSection record={record} version={version} />
 

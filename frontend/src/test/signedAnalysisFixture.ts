@@ -9,6 +9,7 @@
 // fails to type-check.
 
 import type {
+  FamilyHomozygosityOut,
   PgtAnalysisOut,
   PgtIndicationOut,
   ReportSnapshot,
@@ -648,6 +649,96 @@ export const SIGNED_MITOCHONDRIAL: SnapshotMitochondrial = {
   ],
 };
 
+// The homozygous stretches and the parental origin (family_homozygosity): the proband holds its
+// mother's chromosome 15 twice, the father has none of 5 Mb or more, and the mother was not read.
+export const SIGNED_HOMOZYGOSITY: FamilyHomozygosityOut = {
+  status: 'assessed',
+  message: null,
+  callset: 'haplotypecaller',
+  members: [
+    {
+      sample_id: 'PROBAND',
+      message: '1 homozygous stretch of 5 Mb or more: 102.0 Mb, 3.5% of the 2,875.0 Mb read.',
+      stretches: [{ chromosome: '15', start: 1, end: 101991189, het_share: 0.004, depth_ratio: 1.01 }],
+      total_length: 101991189,
+      read_length: 2875000000,
+      share: 0.0355,
+      not_read: [],
+      relationships: [],
+      relatedness:
+        'No relationship of the parents is named, because half of the length or more lies on one chromosome: related parents usually leave stretches on several, uniparental disomy on one.',
+      warning: null,
+    },
+    {
+      sample_id: 'FATHER1',
+      message: 'No homozygous stretch of 5 Mb or more.',
+      stretches: [],
+      total_length: 0,
+      read_length: 2875000000,
+      share: 0,
+      not_read: [],
+      relationships: [],
+      relatedness: 'Too little to name a relationship of the parents, which does not show that they are unrelated.',
+      warning: null,
+    },
+    {
+      sample_id: 'MOTHER',
+      message: 'Not read: the callset holds no call of this sample.',
+      stretches: [],
+      total_length: 0,
+      read_length: 0,
+      share: null,
+      not_read: ['1', '2'],
+      relationships: [],
+      relatedness: null,
+      warning: null,
+    },
+  ],
+  trios: [
+    {
+      child: 'PROBAND',
+      father: 'FATHER1',
+      mother: 'MOTHER',
+      read: true,
+      message: "Both parents' alleles are seen on the other 21 autosomes read.",
+      regions: [
+        {
+          chromosome: '15',
+          start: 1,
+          end: 101991189,
+          parent: 'mother',
+          sites: 1200,
+          supporting: 1190,
+          depth_ratio: 1.01,
+          reading: 'possible_upd',
+          deletions: [],
+          message:
+            'Chromosome 15, 0.0 to 102.0 Mb: at 1,190 of the 1,200 sites that can tell, PROBAND shows only MOTHER’s allele. Confirm it by another method.',
+        },
+      ],
+      not_read: [],
+    },
+  ],
+  expected: 'Expected share of the autosomes: 6.25% for a child of first cousins.',
+  not_shown: 'Not shown: mosaic uniparental disomy, stretches and regions shorter than 5 Mb, chromosome X.',
+  chromosome_lengths: { '15': 101991189 },
+  limits: {
+    window: 100000,
+    min_length: 5000000,
+    max_gap: 10000000,
+    min_genotype_quality: 20,
+    min_depth: 8,
+    min_window_snvs: 10,
+    min_homozygous_share: 0.88,
+    min_one_parent_share: 0.9,
+    min_one_parent_sites: 20,
+    max_deletion_depth: 0.75,
+    min_named_share: 0.015625,
+    max_one_chromosome_share: 0.5,
+    warning_share: 0.125,
+  },
+};
+
 export const SIGNED_ANALYSIS: Pick<
   ReportSnapshot,
   | 'record_format'
@@ -664,6 +755,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'repeat_expansions'
   | 'paraphase'
   | 'mitochondrial'
+  | 'homozygosity'
   | 'coverage_tracks'
   | 'gene_coverage'
   | 'package_intake'
@@ -682,6 +774,7 @@ export const SIGNED_ANALYSIS: Pick<
   repeat_expansions: SIGNED_REPEAT_EXPANSIONS,
   paraphase: SIGNED_PARAPHASE,
   mitochondrial: SIGNED_MITOCHONDRIAL,
+  homozygosity: SIGNED_HOMOZYGOSITY,
   coverage_tracks: SIGNED_COVERAGE_TRACKS,
   gene_coverage: SIGNED_GENE_COVERAGE,
   package_intake: { deliveries: [] },

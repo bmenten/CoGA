@@ -235,7 +235,8 @@ def _partial_genome_note(autosomes: int) -> str:
     )
 
 
-def _build_pedigree_spec(context: FamilyMetadataContext) -> PedigreeSpec:
+def pedigree_spec(context: FamilyMetadataContext) -> PedigreeSpec:
+    """The family's pedigree as the checks read it, from its members and their relationships."""
     recorded_sex = {
         str(row["sample_id"]): str(row.get("sex") or "")
         for row in context.sample_rows
@@ -457,7 +458,7 @@ class _QcPlan:
 
 
 def _qc_plan(context: FamilyMetadataContext, analyses: Sequence[str]) -> _QcPlan:
-    spec = _build_pedigree_spec(context)
+    spec = pedigree_spec(context)
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
     samples = sorted(name for name in context.sample_name_to_uuid if name not in context.scope.left_out_members)
     expected = pedigree_relationships(spec.parents_of, spec.relatives, spec.same_individual).expected

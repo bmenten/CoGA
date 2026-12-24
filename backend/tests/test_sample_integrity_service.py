@@ -357,10 +357,10 @@ def test_contamination_is_estimated_from_direct_calls_alone_and_never_of_a_plasm
     # The plasma is left out of the samples asked for: a mixture by its nature.
     _patch(monkeypatch, swap_child=False)
     monkeypatch.setattr(sample_integrity_service, "fetch_common_site_depths", _depths)
-    build = sample_integrity_service._build_pedigree_spec
+    build = sample_integrity_service.pedigree_spec
     monkeypatch.setattr(
         sample_integrity_service,
-        "_build_pedigree_spec",
+        "pedigree_spec",
         lambda context: replace(build(context), mixtures=frozenset({"MOTHER"})),
     )
     assert [row.sample_id for row in _report().contamination] == ["CHILD", "FATHER"]
@@ -609,7 +609,7 @@ def test_the_pedigree_read_for_the_qc_holds_each_link_of_unknown_degree_once() -
     context.sample_rows.append({"sample_id": "INDEX", "role": "relative", "sex": "female"})
     context.relationship_rows.append({"relationship_type": "relative", "sample_id_a": "MOTHER", "sample_id_b": "INDEX"})
 
-    spec = sample_integrity_service._build_pedigree_spec(context)
+    spec = sample_integrity_service.pedigree_spec(context)
 
     assert spec.relatives == [("INDEX", "MOTHER")]
     assert spec.parents_of == {"CHILD": {"father": "FATHER", "mother": "MOTHER"}}

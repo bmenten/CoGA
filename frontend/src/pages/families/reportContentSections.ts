@@ -52,6 +52,7 @@ const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
   repeat_expansions: 'repeat expansions',
   paraphase: 'Paraphase results',
   mitochondrial: 'mitochondrial DNA',
+  homozygosity: 'homozygous stretches and parental origin',
   coverage_tracks: 'coverage tracks',
   gene_coverage: 'gene coverage',
   package_intake: 'delivered package and its corrections',

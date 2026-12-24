@@ -26,6 +26,7 @@ CoGA's IVDR boundary is _annotated VCF → closed, frozen analysis in CoGA_. The
 | Annotation & tool manifest | `GET /api/families/{family_id}/annotation-manifest` | Tool and database versions extracted from VCF headers and package records. |
 | Sample integrity QC | `GET /api/families/{family_id}/qc/sample-integrity` | Sex, relatedness, Mendelian, and fetal-sex QC checks; in a PGT family also the pipeline's own kinship of a pair (`pipeline_kinship`), which no check judges. |
 | Depth per chromosome | `GET /api/families/{family_id}/qc/chromosome-depth` | Each whole genome's mean depth per chromosome over the median of the sample's autosomes. Shown without a verdict; not in the signed record. |
+| Homozygous stretches and parental origin | `GET /api/families/{family_id}/qc/homozygosity` | Each member's long homozygous stretches with what their share says of its parents (a range of relationships, never one), and each child's regions showing one parent's alleles alone, read as a possible uniparental disomy or as a deletion. A pointer, never a conclusion: no check reads it, and only a possible uniparental disomy gates sign-out. Sensitive: keep it out of logs and lists. Frozen in the signed record (`homozygosity`). |
 
 ## 3. Tamper-Evidence Verification (Administrator)
 

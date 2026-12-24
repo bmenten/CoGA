@@ -173,7 +173,7 @@ expected unrelated, so their reading stays a check for consanguinity.
 
 Every pair the pedigree relates is listed with its reading. A pair it does not relate is listed when
 it does not read unrelated, and always for a couple and for the two parents of a child (*Parents are
-unrelated — no consanguinity*). Two parents the pedigree records as relatives (cousins, say) are
+look unrelated*). Two parents the pedigree records as relatives (cousins, say) are
 compared with that relationship.
 
 A maternal plasma is in no relatedness or Mendelian check: it is a mixture of the mother's DNA and a
@@ -192,8 +192,8 @@ link adds none.
 A pair needs at least **1,000** shared sites; with fewer the result is a **warn**, not a false alarm.
 
 **Parents and consanguinity.** A child's two parents are expected to be unrelated. The matrix always
-shows that pair: it confirms *parents unrelated — no consanguinity*, or flags them when they look
-related. Other expected-unrelated pairs that pass are hidden to keep the matrix readable.
+shows that pair: it says that the *parents look unrelated*, or flags them when they look
+related. Kinship does not tell distant relatives from unrelated people, so a pass is no proof. Other expected-unrelated pairs that pass are hidden to keep the matrix readable.
 
 **A call set made one sample at a time.** The long-read pipeline calls a couple screened for
 carriership one partner at a time, with no joint VCF. Where one partner's file has a record at a site
@@ -417,6 +417,63 @@ because no read maps to a large part of it.
   exclude one.
 - The table can show a sex-chromosome finding nobody asked for (a single X, an extra X or Y). Handle it
   as the lab handles any other incidental finding.
+
+**Homozygous stretches and parental origin.** Under the depth per chromosome, a strip per member
+shows chromosomes 1 to 22 with its long homozygous stretches filled in, read from the SNVs of the
+callset the checks read (`REQ-QC-012`). It is a pointer, never a conclusion.
+
+- **A stretch** is a run, at least 5 Mb of it read, in which at least 88% of the member's SNVs are
+  homozygous.
+  A table under the strip lists each one: its region (which opens in the chromosome view), its size,
+  the share of its SNVs that are heterozygous, and its depth against the member's own genome.
+  Related parents, uniparental isodisomy, a deletion of one copy and chance all leave one.
+- **The parents' relatedness.** The page gives the total length of the stretches and their share of
+  the autosomes that could be read, and names every relationship of the parents that share can fit
+  — never one alone. The shares a child of first cousins, of second-degree relatives (half-siblings,
+  an uncle and a niece, a grandparent and a grandchild) and of first-degree relatives is expected to
+  hold are worked out from those relationships themselves, and shown beside the reading. From the
+  share of second-degree relatives up (about 12.5% of the autosomes), the reading carries the
+  sentence that it is a **sensitive finding**: follow the laboratory's written policy before you
+  discuss or report it. A child of first cousins is named without that sentence. A share too small
+  to name a relationship does not show that the parents are unrelated, and the page says so.
+- **One long stretch on one chromosome** fits uniparental disomy better than related parents. No
+  relationship is named where one chromosome holds half of the stretches' length or more, so it is
+  read from stretches on at least three chromosomes. Where all of the length lies on one
+  chromosome the page says so, also when the share is too small to name a relationship: chance,
+  distant relatives or uniparental disomy can leave that. No relationship is named either when an
+  autosome could not be read.
+- **A stretch whose depth fits a deletion** of one copy is listed but does not count for the parents'
+  relatedness, and the page says how many were left out.
+- **Parental origin.** For each child whose father and mother are both sampled, the page reads the sites where the parents are homozygous for different
+  alleles. A region of at least 5 Mb in which the child shows one parent's alleles alone, at 90% of
+  at least 20 such sites, is marked, with the parent, the sites that could tell and the depth
+  there. Below 0.75 of the member's own genome-wide depth it fits a **deletion** of the other
+  parent's copy and not uniparental disomy; otherwise it is a **possible uniparental disomy**, and a
+  deletion CoGA holds over the same region is named beside it. Such a region asks for a reason at
+  sign-out: no review in CoGA finishes it, and only another method confirms it.
+- **Three different things.** *Nothing marked* (the member was read and shows nothing), *not read*
+  (with the reason: too few calls, no call of the sample, a trio whose samples do not fit the
+  pedigree or could not be checked) and *not assessed* (the reading does not cover this family:
+  imputed genotypes, a maternal plasma, a carrier couple, enriched targets) are said apart, on the
+  page and in the signed record.
+- **Not shown.** Mosaic uniparental disomy, stretches and regions shorter than 5 Mb, chromosome X,
+  and, without both parents, uniparental disomy that leaves no homozygous stretch. An empty result
+  excludes neither uniparental disomy nor related parents. The sentence stands beside every result.
+- The limits above are **provisional**: they are fixed in the code, not in the QC thresholds, frozen
+  with the signed record, and confirmed by the lab director on a study of known cases
+  (`docs/open-issues.md` CLIN-97). The reading changes no Sample QC verdict and no status.
+- A trio is read only when the relatedness check passes for both parents and the Mendelian check did
+  not fail: a wrong or swapped sample looks like uniparental disomy everywhere. Uniparental disomy of
+  a large chromosome can itself fail the relatedness check; the child's stretches are then on that
+  chromosome. Nor is a trio read when a parent's sample has the other parent's sex, or when neither
+  parent's sex could be told: the samples of two parents exchanged with each other pass both checks,
+  and the page would name the wrong parent.
+- **Several analyses.** Where a family holds short-read and long-read WGS, each is read on its own: a
+  list beside the title chooses the analysis, and each is signed out with its own reading.
+- The finding is **sensitive**. It is shown to whoever may read the Sample QC, it is in no log and on
+  no list page, and the audit trail holds no more of it than that one was shown or acknowledged, with
+  the reason as the signer wrote it. The
+  laboratory needs a written policy before it is used clinically.
 
 ---
 

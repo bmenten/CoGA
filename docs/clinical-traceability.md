@@ -790,7 +790,9 @@ check, read it.
   are not (`finding_review_drift`). The `repeat_expansions` and `paraphase` sections still freeze
   every call: a review marks a finding, it removes none.
 - **Unfinished reviews** (`unreviewed_findings`; REQ-TRACE-016): each finding of the analysis whose
-  review was not finished, with why (gate 8).
+  review was not finished, with why (gate 8). A region that fits uniparental disomy is one of them,
+  and the only one the audit trail holds by kind alone: it is a sensitive finding, so the trail says
+  that one was acknowledged, with the reason as written, and the record alone says which.
 - **Drift and QC:** the drift state (`drift` for the small variants, `structural_drift` for the SVs
   and CNVs), the sample-integrity QC result, and the sequencing QC with the cut-offs it was judged
   against (`sequencing_qc`). The sequencing QC is kept per analysis (`analyses`, keyed as the
@@ -1365,6 +1367,37 @@ order (`samples`):
 
 A family without a ccnv output holds no `cnipt` key.
 
+**`homozygosity`** (REQ-QC-012). The long homozygous stretches of each member and the regions
+where a child shows one parent's alleles alone, as the Sample QC page shows them
+(`services/family_homozygosity.py`, read from the genotypes of the callset the Sample QC chose):
+
+- `status`: `assessed`, or `not_assessed` with the sentence that says why (an imputed, plasma,
+  carrier-couple or targeted analysis, or a family without directly called small variants); a family
+  that was read and shows nothing is `assessed` with nothing marked, which is not the same;
+- per member (`members`): each stretch with its place, the share of its SNVs that are heterozygous
+  and its depth over the member's own genome; their total, the length of the autosomes that could be
+  read and the share; the autosomes that were not read; and what the share says of the member's
+  parents (`relatedness`), with the relationships it can fit (`relationships`, never one alone) and,
+  from the share of second-degree relatives up, the sentence that marks it a sensitive finding
+  (`warning`). A stretch whose depth fits a deletion of one copy is listed and does not count for
+  the parents;
+- per trio (`trios`): whether it was read, why not when it was not, and each region where the child
+  shows one parent's alleles alone, with the sites that can tell, the depth, whether that depth fits
+  a deletion of the other parent's copy (`reading`), the deletions CoGA holds over it (`deletions`)
+  and the sentence shown with it. A trio is read only when the Sample QC passed both parents as the
+  child's, its Mendelian check did not fail, and the sex of the parents' samples tells which is the
+  father's: exchanged with each other they pass both checks, and the wrong parent would be named;
+- `expected` (the share a child of related parents is expected to hold, computed from the
+  relationships' coefficients), `not_shown` (what the reading cannot show) and `limits`, the
+  provisional limits it was read with, frozen with it.
+
+Every family's record holds the section. Nothing here is a conclusion: no check reads it, no verdict
+changes, and a region that fits uniparental disomy asks for a reason at sign-out (gate 8), which is
+the only thing it gates. The finding is sensitive: it is visible to whoever reads the Sample QC, the
+audit trail holds that one was acknowledged and not which region of which member, and the laboratory
+needs a written policy before it is used clinically ([TF-14](regulatory/TF-14-dpia.md),
+[TF-15](regulatory/TF-15-instructions-for-use.md), `docs/open-issues.md` CLIN-98).
+
 **`coverage_tracks`** (owner decision of 2026-10-20). Every coverage track of the family's members,
 one per sample and caller (`source`: `web` for a coverage BED, an upload's or a package's;
 `wisecondorx`, `qdnaseq`, `hificnv`, `ccnv`). For each:
@@ -1907,6 +1940,7 @@ review is not finished, for one or more `reasons`:
 | `validation_not_confirmed` | One tagged *Report* and *Validation not confirmed*: the record would hold a finding the validation did not confirm |
 | `clinvar_pathogenic` | In a rare-disease analysis: a small variant `known_pathogenic` names that nobody reviewed. A classification, a tag (*Excluded* too) or a note, of the variant or of its compound-het pair, is a review. One row per variant, with what the check found of each of its alleles; a variant listed for its own tags is reviewed, so it is listed once |
 | `clinvar_not_checked` | The check for ClinVar pathogenic variants failed, or CoGA holds no ClinVar release for the assembly (`key` null): the gate never reads that as none |
+| `to_confirm` | A region of a child that fits uniparental disomy (`homozygosity`): no review in CoGA finishes it, so the signer gives a reason. A region that fits a deletion, a homozygous stretch and the parents' relatedness never ask for one |
 
 *Excluded* finishes a review, so it closes the tags *Review* and *Send for validation*. A small
 variant's tags are those of its own review and of its compound-het pair's.

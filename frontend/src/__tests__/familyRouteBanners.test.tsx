@@ -145,6 +145,11 @@ const PAGE_DATA: Record<string, PageData> = {
         analysis: null, runs: [], notices: [], active_reference_sha256: null,
       },
       '/families/F1/qc/chromosome-depth': { samples: [] },
+      '/families/F1/qc/homozygosity': {
+        status: 'not_assessed',
+        message: 'Not assessed: only the small variants of a whole-genome analysis are read.',
+        callset: null, members: [], trios: [], expected: '', not_shown: '', chromosome_lengths: {}, limits: {},
+      },
       '/families/F1/qc/sample-integrity': {
         family_id: 'F1',
         overall_status: 'pass',

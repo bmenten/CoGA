@@ -20,7 +20,9 @@ import { held, settle } from '../../../test/settle';
 import {
   SUMMARY_FAMILY as FAMILY,
   failWith,
+  sampleStats,
   serveVariantSummary,
+  smallStats,
   sv,
   type SummaryAnswers,
 } from '../../../test/variantSummaryRoutes';
@@ -359,6 +361,7 @@ describe('FamilyVariantSummaryPage', () => {
           },
         },
       },
+      small: smallStats({ samples: [sampleStats('S1', {})] }),
       has: { small: true, structural: false },
     });
     renderPage();
@@ -388,6 +391,11 @@ describe('FamilyVariantSummaryPage', () => {
           params: { analysis: 'short_read_wgs' },
         }
       )
+    );
+    // The Sample QC opens on the same analysis, whose genotypes its homozygous stretches are read from.
+    expect(await screen.findByRole('link', { name: 'homozygous stretches' })).toHaveAttribute(
+      'href',
+      '/families/F1/qc?analysis=short_read_wgs'
     );
     // The statistics are never asked for without naming the analysis.
     const unnamed = mockedGet.mock.calls.filter(

@@ -26,7 +26,10 @@ A finding is listed for one or more of these reasons:
   than it has now;
 * ``to_review``: its review still holds the tag *Review*;
 * ``awaiting_validation``: its review holds *Send for validation* and no outcome of it;
-* ``validation_not_confirmed``: it is on the report, and its validation did not confirm it.
+* ``validation_not_confirmed``: it is on the report, and its validation did not confirm it;
+* ``to_confirm``: a region of a child that fits uniparental disomy (``family_homozygosity``), which
+  only another method confirms: no review in CoGA finishes it, so its signer gives a reason. One
+  that fits a deletion, a homozygous stretch and the parents' relatedness never ask for one.
 
 An excluded finding is finished: neither its *Review* nor its *Send for validation* tag is
 open work. The list is read from the reviews and the sections the record freezes, so it says
@@ -41,6 +44,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any, get_args
 
 from ..schemas.couple_screen import CoupleScreenOut
+from ..schemas.homozygosity import FamilyHomozygosityOut
 from ..schemas.signed_record import Unavailable
 from ..schemas.signed_record_findings import (
     SnapshotParaphase,
@@ -80,6 +84,7 @@ _REASON_WORDS: dict[UnfinishedReason, str] = {
     "to_review": "still tagged Review",
     "awaiting_validation": "sent for validation without an outcome",
     "validation_not_confirmed": "on the report although the validation did not confirm it",
+    "to_confirm": "to confirm by another method",
 }
 
 
@@ -226,6 +231,26 @@ def _unassessed_targets(section: SnapshotCnipt) -> Iterator[SnapshotUnreviewedFi
             )
 
 
+def _possible_upd(section: FamilyHomozygosityOut | Unavailable) -> Iterator[SnapshotUnreviewedFinding]:
+    """Each region that fits uniparental disomy, by its place and the child it is of."""
+    if isinstance(section, Unavailable):
+        yield _finding("uniparental_disomy", None, ["unreadable"])
+        return
+    for trio in section.trios:
+        for region in trio.regions:
+            if region.reading == "possible_upd":
+                yield _finding(
+                    "uniparental_disomy",
+                    f"{region.chromosome}:{region.start}-{region.end}",
+                    ["to_confirm"],
+                    samples=[
+                        SnapshotUnreviewedSample(
+                            sample=trio.child, status="possible_uniparental_disomy", near_boundary=False
+                        )
+                    ],
+                )
+
+
 def _tags(row: Mapping[str, Any]) -> Iterable[str]:
     return row["tags"] or []
 
@@ -264,6 +289,7 @@ def _all_unfinished(reviews: SignoutReviews, sections: RecordSections) -> Iterat
         yield from _unassessed_candidates(sections.nipt, reviewed_small)
     if isinstance(sections.cnipt, SnapshotCnipt):
         yield from _unassessed_targets(sections.cnipt)
+    yield from _possible_upd(sections.homozygosity)
 
 
 def unfinished_reviews(reviews: SignoutReviews, sections: RecordSections) -> list[SnapshotUnreviewedFinding]:
