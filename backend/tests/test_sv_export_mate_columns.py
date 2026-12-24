@@ -82,6 +82,7 @@ _COLUMNS = [
     "Classification text",
     "Tags",
     "Genotypes",
+    "Gene names read",
 ]
 
 # A family NeedlR VCF: a deletion, and a breakend whose mate is on chr5:3000000.

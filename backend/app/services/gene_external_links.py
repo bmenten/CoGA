@@ -16,21 +16,6 @@ def clingen_gene_url(symbol: str, hgnc_id: str | None) -> str:
     """ClinGen's page of the gene: by its HGNC ID, else by its symbol."""
     return f"https://search.clinicalgenome.org/kb/genes/{quote(hgnc_id or symbol)}"
 
-def _gene_symbol_candidates(symbol: str) -> list[str]:
-    cleaned = symbol.strip()
-    if not cleaned:
-        return []
-    candidates = [cleaned, cleaned.upper(), cleaned.capitalize()]
-    unique: list[str] = []
-    seen = set()
-    for candidate in candidates:
-        if candidate in seen:
-            continue
-        seen.add(candidate)
-        unique.append(candidate)
-    return unique
-
-
 def _transcript_id_from_doc(doc: dict[str, Any]) -> str:
     extra = doc.get("extra") or {}
     return str(extra.get("transcript_id") or doc.get("gene_id") or doc.get("hgnc_symbol"))

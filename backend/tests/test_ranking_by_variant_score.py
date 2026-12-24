@@ -400,6 +400,7 @@ async def _sv_page(
         page=1,
         page_size=50,
         selected_samples=["PROBAND"],
+        gene=None,
         rank_by=rank_by,
     )
 

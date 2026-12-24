@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 import {
   CARRIER_CLASS_LABELS,
@@ -155,6 +156,7 @@ export const ExplorerGeneView = ({
   return (
     <div className="space-y-4">
       <PendingFamiliesNotice count={data?.pending_families ?? 0} />
+      <GeneNameNotes notes={data?.gene_name_notes} />
       <p className="analysis-section-title">
         {(data?.total ?? 0).toLocaleString()} gene{data?.total === 1 ? '' : 's'}
         {isFetching ? ' · updating…' : ''}
@@ -286,6 +288,7 @@ export const ExplorerTranscriptView = ({
   return (
     <div className="space-y-4">
       <PendingFamiliesNotice count={data?.pending_families ?? 0} />
+      <GeneNameNotes notes={data?.gene_name_notes} />
       <div className="variant-explorer-results-header">
         <p className="analysis-section-title">
           {(data?.total ?? 0).toLocaleString()} transcript
@@ -454,6 +457,7 @@ export const ExplorerFrequencyView = ({
   return (
     <div className="space-y-4">
       <PendingFamiliesNotice count={data?.pending_families ?? 0} />
+      <GeneNameNotes notes={data?.gene_name_notes} />
       <p className="analysis-section-title">
         Cohort frequency{isFetching ? ' · updating…' : ''}
       </p>

@@ -99,6 +99,12 @@ def test_gene_search_indexes_serve_their_real_queries() -> None:
                     "genes",
                     "idx_genes_assembly_symbol_prefix",
                 ),
+                # autocomplete over the former names and aliases
+                (
+                    "SELECT symbol FROM gene_names WHERE name LIKE 'ZQX%'",
+                    "gene_names",
+                    "idx_gene_names_prefix",
+                ),
                 # panel resolve — upper(hgnc_symbol) IN
                 (
                     "SELECT upper(g.hgnc_symbol) FROM genes g JOIN assemblies a "

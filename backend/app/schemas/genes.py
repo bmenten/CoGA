@@ -31,6 +31,15 @@ class GeneOut(ApiDocumentModel):
     strand: int
 
 
+class GeneNameNoteOut(BaseModel):
+    """One sentence on what a typed gene name was read as (``services/gene_names.py``), as every
+    page, export and message shows it."""
+
+    text: str
+    # The name was not read as a gene, or left none out: shown as a warning, not as a remark.
+    warning: bool
+
+
 class GeneSearchResultOut(BaseModel):
     symbol: str
     gene_id: str
@@ -39,6 +48,10 @@ class GeneSearchResultOut(BaseModel):
     end: int
     transcript_count: int
     assembly_count: int = 1
+    # The name the query found the gene by, where it is not its present symbol, and which kind of
+    # name it is; both None for a gene found by its symbol.
+    matched_name: Optional[str] = None
+    matched_kind: Optional[Literal["former", "alias"]] = None
 
 
 class GeneTranscriptOut(BaseModel):
@@ -237,6 +250,8 @@ class GeneProfileOut(BaseModel):
     gene_annotation_imported_at: Optional[datetime] = None
     species_name: str
     symbol: str
+    # What the name asked for is, where that is not simply the gene's present symbol.
+    name_note: Optional[GeneNameNoteOut] = None
     gene_id: str
     display_name: Optional[str] = None
     summary: Optional[str] = None
@@ -385,6 +400,16 @@ class GeneInfoSourceSummaryOut(BaseModel):
     release_count: int = 0
 
 
+class GeneNamesReleaseOut(BaseModel):
+    """HGNC's names of every human gene, as the last whole sync that could read them stored them."""
+
+    genes: int
+    # The release the file states (its newest change), and the SHA-256 of the file.
+    release_version: Optional[str] = None
+    source_sha256: str
+    loaded_at: datetime
+
+
 class GeneReferenceAdminStatusOut(BaseModel):
     active_job: Optional[GeneInfoRefreshJobOut] = None
     recent_jobs: List[GeneInfoRefreshJobOut] = Field(default_factory=list)
@@ -393,6 +418,8 @@ class GeneReferenceAdminStatusOut(BaseModel):
     human_gene_symbols: int = 0
     human_assemblies: int = 0
     last_completed_at: Optional[datetime] = None
+    # None while no sync could read HGNC's file: no former name or alias is recognised.
+    gene_names: Optional[GeneNamesReleaseOut] = None
 
 
 class ClinicalCnvKbJobOut(ApiDocumentModel):

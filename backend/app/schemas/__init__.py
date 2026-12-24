@@ -113,6 +113,8 @@ from .families import (
 )
 from .genes import (
     GeneOut,
+    GeneNameNoteOut,
+    GeneNamesReleaseOut,
     GeneSearchResultOut,
     GeneTranscriptOut,
     GenePanelMembershipOut,
@@ -605,6 +607,8 @@ __all__ = [
     "FamilyMemberUpdateOut",
     "FamilyMemberDeleteOut",
     "GeneOut",
+    "GeneNameNoteOut",
+    "GeneNamesReleaseOut",
     "GeneSearchResultOut",
     "GeneTranscriptOut",
     "GenePanelMembershipOut",

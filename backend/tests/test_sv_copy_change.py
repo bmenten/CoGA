@@ -235,6 +235,7 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
         page=1,
         page_size=50,
         selected_samples=["SON", "MOTHER"],
+        gene=None,
     )
 
     scores = {str(variant.id): variant.priority.pathogenicity_score for variant in page.variants if variant.priority}

@@ -52,7 +52,7 @@ const show = (variant: SmallVariant, members = membersWith(), trio?: NiptTrio) =
     <QueryClientProvider client={createTestQueryClient()}>
       <MemoryRouter>
         <SmallVariantResults
-          data={{ variants: [variant], total: 1, total_is_estimated: false, count_limit: null, trio }}
+          data={{ variants: [variant], total: 1, total_is_estimated: false, count_limit: null, gene_name_notes: [], trio }}
           familyId="F1"
           listPage="small-variants"
           locationSearch=""

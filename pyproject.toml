@@ -198,6 +198,7 @@ files = [
     "backend/app/services/gene_info_dbnsfp_parser.py",
     "backend/app/services/gene_info_refresh.py",
     "backend/app/services/gene_inheritance_fit.py",
+    "backend/app/services/gene_names.py",
     "backend/app/services/gene_penetrance.py",
     "backend/app/services/gene_penetrance_jobs.py",
     "backend/app/services/gene_penetrance_sources.py",

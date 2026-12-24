@@ -35,6 +35,7 @@ import { apiPath, raw } from '../../lib/apiPath';
 import { assemblyChoiceLabel } from '../../lib/reference';
 import { CsvDownloadButton, CsvExportNotices } from '../../components/ResultsToolbar';
 import { useCsvExport } from '../../lib/useCsvExport';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 
 const EMPTY_PANELS: GenePanel[] = [];
@@ -462,6 +463,7 @@ const GlobalSmallVariantExplorerPage = () => {
       {/* The variant view; hidden while another view is shown. */}
       <section className="surface-card space-y-4" hidden={view !== 'variants'}>
         <PendingFamiliesNotice count={variantPage?.pending_families ?? 0} />
+        <GeneNameNotes notes={variantPage?.gene_name_notes} />
         <div className="variant-explorer-results-header">
           <p className="analysis-section-title">
             {/* A failed search has no count: never "0 variants" above the failure. */}

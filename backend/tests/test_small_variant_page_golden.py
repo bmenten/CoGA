@@ -36,6 +36,7 @@ from backend.app.services.clickhouse_variant_records import (
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.sv_second_hit_partners import SecondHitSv
+from backend.tests._gene_name_fakes import serve_gene_names
 from backend.tests._second_hit_fakes import in_gene, indexed_sv
 from backend.tests._segregation_flags import flag, members_of
 from backend.tests._family_variant_patching import patch_family_variant_name
@@ -326,6 +327,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
         "attach_one_of_two_alleles": label,
     }.items():
         patch_family_variant_name(monkeypatch, name, fake)
+    serve_gene_names(monkeypatch)
 
     request = {"page": 1, "page_size": 100, **scenario["request"]}
     try:

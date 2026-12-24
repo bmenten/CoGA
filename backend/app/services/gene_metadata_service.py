@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterator
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from fastapi import HTTPException
 from sqlalchemy import RowMapping, text
@@ -32,6 +32,14 @@ from ..schemas.genes import InheritanceMode
 from .ensembl_gene_ids import ensembl_gene_id
 from .gene_lookup_sql import gene_name_match_sql
 from .gene_info_jobs_pg import _assembly_priority, _get_human_context
+from .gene_names import (
+    NAMES_NOT_LOADED,
+    NamedGene,
+    ReadGeneName,
+    gene_names_starting_with,
+    opened_gene_note,
+    read_gene_names,
+)
 from .metadata_service import get_accessible_family_mapping
 from .access_control import CurrentUser, RecordNotVisible, user_can_access_metadata_projects
 from .monarch_ingest import (
@@ -39,13 +47,12 @@ from .monarch_ingest import (
     list_monarch_gene_disease,
     summarize_disease_phenotypes,
 )
-from .stored_values import dict_or_empty
+from .stored_values import dict_or_empty, unique_strings
 
 
 from .gene_external_links import (
     _build_external_links,
     _gene_locus,
-    _gene_symbol_candidates,
     _pick_primary_gene_doc,
     _transcript_count_from_docs,
     _transcript_id_from_doc,
@@ -59,10 +66,11 @@ from .gene_external_links import (
 async def _lookup_gene_documents(
     session: AsyncSession,
     *,
-    symbol: str,
+    names: list[str],
     assembly_ids: list[str],
 ) -> list[dict[str, Any]]:
-    candidates = [candidate.lower() for candidate in _gene_symbol_candidates(symbol)]
+    """The rows of the gene reference held under one of ``names``, in any capitals."""
+    candidates = [name.lower() for name in names]
     if not candidates or not assembly_ids:
         return []
     name_match = gene_name_match_sql(alias="g", names="CAST(:candidates AS text[])")
@@ -96,56 +104,115 @@ async def _lookup_gene_documents(
     return [dict(row) for row in result.mappings().all()]
 
 
+# How many genes the suggestions of one query name at most.
+_MAX_SUGGESTIONS = 20
+_SUGGESTED_LOCI_SQL = """
+    SELECT
+        g.hgnc_symbol,
+        g.gene_id,
+        g.chr,
+        g.start,
+        g."end" AS end,
+        g.exons,
+        g.extra,
+        g.assembly_id::text AS assembly_id
+    FROM genes g
+    WHERE g.assembly_id IN :assembly_ids
+      AND {matches}
+    ORDER BY g.hgnc_symbol, g.start, g."end"
+    LIMIT 1200
+"""
+
+
+async def _suggested_loci(
+    session: AsyncSession, assembly_ids: list[str], matches: str, params: dict[str, Any]
+) -> list[dict[str, Any]]:
+    statement = text(_SUGGESTED_LOCI_SQL.format(matches=matches)).bindparams(uuid_list_bindparam("assembly_ids"))
+    rows = await session.execute(statement, {"assembly_ids": uuid_values(assembly_ids), **params})
+    return [dict(row) for row in rows.mappings().all()]
+
+
+def _suggestion(
+    symbol: str, docs: list[dict[str, Any]], *, name: str | None = None, kind: Literal["former", "alias"] | None = None
+) -> GeneSearchResultOut:
+    primary = _pick_primary_gene_doc(docs)
+    return GeneSearchResultOut(
+        symbol=symbol,
+        gene_id=str(primary.get("gene_id")),
+        chr=str(primary.get("chr")),
+        start=int(primary.get("start", 0)),
+        end=int(primary.get("end", 0)),
+        transcript_count=_transcript_count_from_docs(docs),
+        assembly_count=len({doc["assembly_id"] for doc in docs}),
+        matched_name=name,
+        matched_kind=kind,
+    )
+
+
+async def _named_loci(
+    session: AsyncSession, assembly_ids: list[str], genes: list[NamedGene]
+) -> dict[str, list[dict[str, Any]]]:
+    """The gene reference's rows of each of ``genes``, by its symbol, under any name it is held by."""
+    if not genes:
+        return {}
+    docs = await _suggested_loci(
+        session,
+        assembly_ids,
+        "(upper(g.hgnc_symbol) = ANY(CAST(:names AS text[])) "
+        "OR (g.extra ->> 'ensembl_gene_id') = ANY(CAST(:names AS text[])))",
+        {"names": unique_strings(name.upper() for gene in genes for name in gene.search_names)},
+    )
+    held = {
+        gene.symbol: [
+            doc
+            for doc in docs
+            if not {name.upper() for name in gene.search_names}.isdisjoint(
+                (str(doc["hgnc_symbol"]).upper(), dict_or_empty(doc["extra"]).get("ensembl_gene_id"))
+            )
+        ]
+        for gene in genes
+    }
+    return {symbol: rows for symbol, rows in held.items() if rows}
+
+
 async def search_genes(
     session: AsyncSession,
     *,
     query: str,
 ) -> list[GeneSearchResultOut]:
-    term = query.strip()
+    """The genes a loaded assembly places whose present symbol, former symbol or alias starts with
+    ``query``: one named exactly so first, then those found by their symbol. A gene found by another
+    name says which (``gene_names``), and is listed by its present symbol also where the gene
+    reference holds a former one."""
+    term = query.strip().upper()
     if len(term) < 2:
         return []
-    assemblies = (await _get_human_context(session)).assemblies
-    assembly_ids = [assembly["id"] for assembly in assemblies]
-    result = await session.execute(
-        text(
-            """
-            SELECT
-                g.hgnc_symbol,
-                g.gene_id,
-                g.chr,
-                g.start,
-                g."end" AS end,
-                g.exons,
-                g.extra,
-                g.assembly_id::text AS assembly_id
-            FROM genes g
-            WHERE g.assembly_id IN :assembly_ids
-              AND upper(g.hgnc_symbol) LIKE :prefix
-            ORDER BY g.hgnc_symbol, g.start, g."end"
-            LIMIT 1200
-            """
-        ).bindparams(uuid_list_bindparam("assembly_ids")),
-        {"assembly_ids": uuid_values(assembly_ids), "prefix": f"{term.upper()}%"},
-    )
-    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for row in result.mappings().all():
-        grouped[str(row["hgnc_symbol"])].append(dict(row))
+    assembly_ids = [assembly["id"] for assembly in (await _get_human_context(session)).assemblies]
+    by_symbol: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for doc in await _suggested_loci(
+        session, assembly_ids, "upper(g.hgnc_symbol) LIKE :prefix", {"prefix": f"{term}%"}
+    ):
+        by_symbol[str(doc["hgnc_symbol"])].append(doc)
+    suggestions = {symbol.upper(): _suggestion(symbol, docs) for symbol, docs in sorted(by_symbol.items())}
 
-    payload: list[GeneSearchResultOut] = []
-    for symbol, docs in sorted(grouped.items())[:20]:
-        primary = _pick_primary_gene_doc(docs)
-        payload.append(
-            GeneSearchResultOut(
-                symbol=symbol,
-                gene_id=str(primary.get("gene_id")),
-                chr=str(primary.get("chr")),
-                start=int(primary.get("start", 0)),
-                end=int(primary.get("end", 0)),
-                transcript_count=_transcript_count_from_docs(docs),
-                assembly_count=len({doc["assembly_id"] for doc in docs}),
-            )
+    names = await gene_names_starting_with(session, term, limit=_MAX_SUGGESTIONS)
+    loci = await _named_loci(session, assembly_ids, [gene for _, gene in names])
+    for name, gene in names:
+        docs = loci.get(gene.symbol)
+        if not docs or (gene.symbol.upper() in suggestions and (gene.kind == "current" or name != term)):
+            continue
+        for doc in docs:
+            suggestions.pop(str(doc["hgnc_symbol"]).upper(), None)
+        suggestions[gene.symbol.upper()] = (
+            _suggestion(gene.symbol, docs)
+            if gene.kind == "current"
+            else _suggestion(gene.symbol, docs, name=name, kind=gene.kind)
         )
-    return payload
+
+    def order(found: GeneSearchResultOut) -> tuple[bool, bool, str]:
+        return term not in (found.symbol.upper(), found.matched_name), found.matched_name is not None, found.symbol
+
+    return sorted(suggestions.values(), key=order)[:_MAX_SUGGESTIONS]
 
 
 # How many genes one disease-link lookup may ask for: a result page shows at most 100 cards.
@@ -469,6 +536,16 @@ async def list_gene_disease_links(
     ]
 
 
+def _no_gene_page(name: ReadGeneName) -> str:
+    """Why a name opens no gene: no gene has it, it could not be checked, or the gene it means has
+    no position in any loaded assembly."""
+    if name.renamed:
+        return f"{name.meaning}, which has no position in a loaded assembly."
+    if name.state == "not_loaded":
+        return f"Gene not found. {NAMES_NOT_LOADED}"
+    return f"{name.name}: no gene of a loaded assembly has this name."
+
+
 async def build_gene_profile(
     session: AsyncSession,
     *,
@@ -534,13 +611,15 @@ async def build_gene_profile(
     if requested_assembly_id and requested_assembly_id not in human_assembly_ids:
         requested_assembly_id = None
 
-    gene_docs = await _lookup_gene_documents(
-        session,
-        symbol=symbol,
-        assembly_ids=human_assembly_ids,
-    )
-    if not gene_docs:
+    # An older or another name of one gene opens that gene; one of several opens none of them.
+    named = next(iter(await read_gene_names(session, [symbol])), None)
+    if named is None:
         raise HTTPException(status_code=404, detail="Gene not found")
+    if len(named.genes) > 1:
+        raise HTTPException(status_code=404, detail=f"{named.meaning}. Open the one meant.")
+    gene_docs = await _lookup_gene_documents(session, names=named.search_terms, assembly_ids=human_assembly_ids)
+    if not gene_docs:
+        raise HTTPException(status_code=404, detail=_no_gene_page(named))
 
     grouped_docs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for doc in gene_docs:
@@ -563,6 +642,8 @@ async def build_gene_profile(
 
     primary_docs = grouped_docs[primary_assembly["id"]]
     primary = _pick_primary_gene_doc(primary_docs)
+    # The gene's present symbol, where the gene reference still holds it under a former one.
+    gene_symbol = named.genes[0].symbol if named.genes else str(primary["hgnc_symbol"])
 
     cached_result = await session.execute(
         text(
@@ -587,11 +668,11 @@ async def build_gene_profile(
                 updated_at
             FROM gene_info
             WHERE assembly_id = CAST(:assembly_id AS uuid)
-              AND hgnc_symbol = :symbol
+              AND upper(hgnc_symbol) = :symbol
             LIMIT 1
             """
         ),
-        {"assembly_id": primary_assembly["id"], "symbol": primary["hgnc_symbol"]},
+        {"assembly_id": primary_assembly["id"], "symbol": gene_symbol.upper()},
     )
     cached_info = cached_result.mappings().first()
     if cached_info is None:
@@ -618,12 +699,12 @@ async def build_gene_profile(
                     updated_at
                 FROM gene_info
                 WHERE assembly_id IN :assembly_ids
-                  AND hgnc_symbol = :symbol
+                  AND upper(hgnc_symbol) = :symbol
                 ORDER BY updated_at DESC
                 LIMIT 1
                 """
             ).bindparams(uuid_list_bindparam("assembly_ids")),
-            {"assembly_ids": uuid_values(human_assembly_ids), "symbol": primary["hgnc_symbol"]},
+            {"assembly_ids": uuid_values(human_assembly_ids), "symbol": gene_symbol.upper()},
         )
         cached_info = fallback_result.mappings().first()
 
@@ -653,7 +734,7 @@ async def build_gene_profile(
             """
         ),
         {
-            "symbol": str(primary["hgnc_symbol"]).upper(),
+            "symbol": gene_symbol.upper(),
             "ensembl_gene_ids": gene_ensembl_ids,
         },
     )
@@ -716,7 +797,7 @@ async def build_gene_profile(
     }
     extra = dict(cached_mapping.get("extra") or {})
     external_links = _build_external_links(
-        symbol=str(primary["hgnc_symbol"]),
+        symbol=gene_symbol,
         gene_doc=primary,
         assembly_name=str(primary_assembly["assembly_name"]),
         ensembl_gene_id=cached_mapping.get("ensembl_gene_id"),
@@ -726,9 +807,7 @@ async def build_gene_profile(
         extra=extra,
     )
 
-    monarch_rows = await list_monarch_gene_disease(
-        session, symbol=str(primary["hgnc_symbol"])
-    )
+    monarch_rows = await list_monarch_gene_disease(session, symbol=gene_symbol)
     observed_closure: set[str] | None = None
     if family_row is not None:
         observed_closure = await family_observed_phenotype_closure(
@@ -781,7 +860,8 @@ async def build_gene_profile(
         gene_annotation_source=annotation_row.get("source") if annotation_row is not None else None,
         gene_annotation_imported_at=annotation_row.get("performed_at") if annotation_row is not None else None,
         species_name=str(species_row["name"]),
-        symbol=str(primary["hgnc_symbol"]),
+        symbol=gene_symbol,
+        name_note=opened_gene_note(named),
         gene_id=str(primary["gene_id"]),
         display_name=cached_mapping.get("display_name") or primary.get("description"),
         summary=cached_mapping.get("summary") or primary.get("description"),

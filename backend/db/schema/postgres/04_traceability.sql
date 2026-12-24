@@ -1061,10 +1061,10 @@ CREATE TRIGGER families_cohort_change_purpose AFTER UPDATE OF purpose ON familie
 -- reference_changes — the revision of the reference data a signed record reads
 -- ---------------------------------------------------------------------------
 -- The reference rows a signed record reads beside the family's own: the assembly and its
--- chromosomes (cytobands), the gene reference (genes, gene_info), the loaded releases of every
--- reference dataset, ClinVar's included (reference_dataset_imports), the gene panels with their
--- genes and regions, the HPO release (hpo_term), Monarch's gene-disease links, the lists of genes
--- with incomplete penetrance, the repeat catalogue and the QC thresholds. Every statement that
+-- chromosomes (cytobands), the gene reference (genes, gene_info, gene_names), the loaded releases
+-- of every reference dataset, ClinVar's included (reference_dataset_imports), the gene panels with
+-- their genes and regions, the HPO release (hpo_term), Monarch's gene-disease links, the lists of
+-- genes with incomplete penetrance, the repeat catalogue and the QC thresholds. Every statement that
 -- writes one of these tables adds one row per transaction here, by the statement-level triggers
 -- below (a TRUNCATE included), so no writer can leave it out. The revision is the count of the
 -- rows (reference_revision, family_record_revision.py): it moves when such a transaction commits,
@@ -1088,6 +1088,7 @@ CREATE TRIGGER assemblies_reference_change AFTER INSERT OR UPDATE OR DELETE OR T
 CREATE TRIGGER chromosomes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON chromosomes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER genes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON genes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER gene_info_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_info FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_names_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_names FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER reference_dataset_imports_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON reference_dataset_imports FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER gene_panels_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_panels FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
 CREATE TRIGGER gene_panel_genes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_panel_genes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();

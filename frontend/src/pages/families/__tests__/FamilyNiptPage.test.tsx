@@ -326,7 +326,7 @@ describe('FamilyNiptPage', () => {
 
   // The list classifies the first variants of the search, in genomic order, up to a limit.
   // Past it, the list stopped part-way through the genome and read as complete.
-  it('says when the list stops at the classification limit', async () => {
+  it('says when the list stops at the classification limit, and what a typed gene name was read as', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/NIPT001') {
         return Promise.resolve({
@@ -340,6 +340,7 @@ describe('FamilyNiptPage', () => {
             total: 1,
             total_is_estimated: true,
             count_limit: 5000,
+            gene_name_notes: [{ text: 'BRCC1 is another name of BRCA1: the search reads BRCA1.', warning: false }],
             fetal_fraction: FETAL_FRACTION,
             variants: [
               {
@@ -380,6 +381,7 @@ describe('FamilyNiptPage', () => {
           'with a gene panel, a gene or a region.',
       ),
     ).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('note', { name: 'Gene names read' })).toHaveTextContent('the search reads BRCA1');
   });
 
   // The file holds the list the page shows: the NIPT export, with the list's own search.

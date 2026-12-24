@@ -1253,6 +1253,7 @@ export interface ExplorerFrequencyOut {
   pending_families: number;
   carrier_classes: string[];
   gnomad_af_classes: string[];
+  gene_name_notes: GeneNameNoteOut[];
   cells: ExplorerFrequencyCellOut[];
 }
 
@@ -1264,6 +1265,7 @@ export interface ExplorerGenePageOut {
   sort: string;
   order: string;
   offset: number;
+  gene_name_notes: GeneNameNoteOut[];
   genes: ExplorerGeneRowOut[];
 }
 
@@ -1293,6 +1295,7 @@ export interface ExplorerTranscriptPageOut {
   sort: string;
   order: string;
   offset: number;
+  gene_name_notes: GeneNameNoteOut[];
   rows: ExplorerTranscriptRowOut[];
 }
 
@@ -2297,6 +2300,23 @@ export interface GeneMonarchAssociationOut {
   matched_phenotypes: PhenotypeTermRefOut[];
 }
 
+/**
+ * One sentence on what a typed gene name was read as (``services/gene_names.py``), as every
+ * page, export and message shows it.
+ */
+export interface GeneNameNoteOut {
+  text: string;
+  warning: boolean;
+}
+
+/** HGNC's names of every human gene, as the last whole sync that could read them stored them. */
+export interface GeneNamesReleaseOut {
+  genes: number;
+  release_version: string | null;
+  source_sha256: string;
+  loaded_at: string;
+}
+
 export interface GeneOut {
   id: string;
   gene_id: string;
@@ -2494,6 +2514,7 @@ export interface GeneProfileOut {
   gene_annotation_imported_at: string | null;
   species_name: string;
   symbol: string;
+  name_note: GeneNameNoteOut | null;
   gene_id: string;
   display_name: string | null;
   summary: string | null;
@@ -2531,6 +2552,7 @@ export interface GeneReferenceAdminStatusOut {
   human_gene_symbols: number;
   human_assemblies: number;
   last_completed_at: string | null;
+  gene_names: GeneNamesReleaseOut | null;
 }
 
 export interface GeneSearchResultOut {
@@ -2541,6 +2563,8 @@ export interface GeneSearchResultOut {
   end: number;
   transcript_count: number;
   assembly_count: number;
+  matched_name: string | null;
+  matched_kind: "former" | "alias" | null;
 }
 
 /**
@@ -2628,6 +2652,7 @@ export interface GlobalVariantPageOut {
   assembly_name: string | null;
   pending_families: number;
   clinvar_coga_release: string | null;
+  gene_name_notes: GeneNameNoteOut[];
   variants: GlobalVariantRowOut[];
 }
 
@@ -3650,6 +3675,7 @@ export interface NiptCoverageSummaryOut {
   low_coverage_regions: NiptCoverageLowRegionOut[];
   targets: NiptTargetCoverageOut | null;
   coverage_notes: string[];
+  gene_name_notes: GeneNameNoteOut[];
 }
 
 /**
@@ -3695,6 +3721,7 @@ export interface NiptDiagnosticCandidatesOut {
   criteria: NiptDiagnosticCriteriaOut;
   panel_id: string | null;
   gene: string | null;
+  gene_name_notes: GeneNameNoteOut[];
   capped: boolean;
   de_novo: NiptDiagnosticCandidateOut[];
   paternal: NiptDiagnosticCandidateOut[];
@@ -4155,6 +4182,7 @@ export interface NiptVariantPage {
   variant_total: number | null;
   not_classified: NiptNotClassifiedOut[];
   clinvar_coga_release: string | null;
+  gene_name_notes: GeneNameNoteOut[];
 }
 
 /**
@@ -7474,10 +7502,28 @@ export interface SnapshotSampleQc {
   notes: string[];
 }
 
+/** A gene as HGNC named it when the search read it. */
+export interface SnapshotSearchGene {
+  symbol: string;
+  hgnc_id: string;
+}
+
+/**
+ * A name of the search's ``gene`` or ``exclude_gene`` filter, as typed, and what it was read as
+ * (``services/gene_names.py``).
+ */
+export interface SnapshotSearchGeneName {
+  filter: "gene" | "exclude_gene";
+  name: string;
+  state: "read" | "as_written" | "unknown" | "not_loaded";
+  genes: SnapshotSearchGene[];
+}
+
 /** What the search read beside the family's variants; null or empty for what it did not read. */
 export interface SnapshotSearchInputs {
   assembly: string;
   panel: SnapshotGenePanel | null;
+  gene_names: SnapshotSearchGeneName[];
   clinvar_release: string | null;
   clinical_cnvs: SnapshotClinicalCnvRelease | null;
   phenotype: SnapshotSearchPhenotype | null;
@@ -8447,6 +8493,7 @@ export interface VariantPage {
   small_variant_summary: SmallVariantSummaryOut | null;
   members_without_calls: MemberWithoutCallsOut[] | null;
   clinvar_coga_release: string | null;
+  gene_name_notes: GeneNameNoteOut[];
 }
 
 export interface VariantPriorityOut {

@@ -14,6 +14,7 @@ from backend.app.schemas.signed_record import Unavailable
 from backend.app.schemas.signed_record_searches import SnapshotMarkedSearch, SnapshotMarkedSearches
 from backend.app.services import marked_search_genes as rule
 from backend.app.services.marked_searches import search_filters
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._signed_record_fixture import SNAPSHOT_BODY
 
 _MARK = SNAPSHOT_BODY["marked_searches"]["searches"][0]
@@ -22,20 +23,33 @@ _PANEL = "00000000-0000-0000-0000-000000000001"
 _HELD = {(_PANEL, 1): {"SYNA": "SYNA"}, (_PANEL, 2): {"ENSG00000000002": "SYNB"}}
 # A variant of three bases in SYNA on chromosome 1.
 _IN_SYNA: tuple[str, int, int, set[str]] = ("1", 1000, 1002, {"SYNA", "ENSG00000000001"})
+# What a typed name was read as when its search was marked, by the name; any other name is the annotation's own.
+_READ_AS = {"NEWA": ["NEWA"], "ALIASB": ["SYNB"], "SHARED": ["SYNA", "SYNB"]}
 
 
 def _marked(version: int | None = None, *, kind: str = "small_variants", **filters: Any) -> SnapshotMarkedSearch:
     """A mark of a search by ``filters`` (the list's query parameters), limited to the panel at
-    ``version``: its filters as marking the search holds them."""
-    read = {**({"panel_id": _PANEL} if version else {}), **filters}
+    ``version``: its filters, and what its gene names were read as, as marking the search holds them."""
+    entries = search_filters({**({"panel_id": _PANEL} if version else {}), **filters})
     return SnapshotMarkedSearch.model_validate(
         {
             **_MARK,
             "kind": kind,
-            "filters": [entry.model_dump() for entry in search_filters(read)],
+            "filters": [entry.model_dump() for entry in entries],
             "inputs": {
                 **_MARK["inputs"],
                 "panel": {**_MARK["inputs"]["panel"], "panel_id": _PANEL, "version": version} if version else None,
+                "gene_names": [
+                    {
+                        "filter": entry.name,
+                        "name": name,
+                        "state": "read" if name in _READ_AS else "as_written",
+                        "genes": [{"symbol": gene, "hgnc_id": f"HGNC:{gene}"} for gene in _READ_AS.get(name, [])],
+                    }
+                    for entry in entries
+                    if entry.name in ("gene", "exclude_gene")
+                    for name in entry.values
+                ],
             },
         }
     )
@@ -43,7 +57,7 @@ def _marked(version: int | None = None, *, kind: str = "small_variants", **filte
 
 @pytest.fixture
 def queries(monkeypatch: pytest.MonkeyPatch) -> list[set[tuple[str, int]]]:
-    """The panel versions each query asked for."""
+    """The panel versions each query asked for. HGNC's names now: NEWA was SYNA before."""
     asked: list[set[tuple[str, int]]] = []
 
     async def genes(_session: Any, panels: Any) -> Any:
@@ -51,6 +65,15 @@ def queries(monkeypatch: pytest.MonkeyPatch) -> list[set[tuple[str, int]]]:
         return {key: names for key, names in _HELD.items() if key in panels}
 
     monkeypatch.setattr(rule, "panel_version_genes", genes)
+    serve_gene_names(
+        monkeypatch,
+        {
+            "NEWA": [named("NEWA", former=["SYNA"], ensembl_gene_id="ENSG00000000001")],
+            "SYNA": [named("NEWA", "former", former=["SYNA"], ensembl_gene_id="ENSG00000000001")],
+            "SYNB": [named("SYNB")],
+        },
+        rule,
+    )
     return asked
 
 
@@ -69,6 +92,9 @@ def _read(*marks: SnapshotMarkedSearch) -> rule.MarkedGenes:
         pytest.param(_marked(gene="SYNB, syna"), True, id="a gene of the list, in any capitals"),
         pytest.param(_marked(gene="ENSG00000000001"), True, id="a gene listed by its Ensembl ID"),
         pytest.param(_marked(gene="SYNB"), False, id="not a gene of the list"),
+        pytest.param(_marked(gene="NEWA"), True, id="a gene listed by its present name, the annotation by a former one"),
+        pytest.param(_marked(gene="ALIASB"), False, id="another gene, listed by an alias"),
+        pytest.param(_marked(gene="SHARED"), True, id="a name of several genes, the variant's among them"),
         pytest.param(_marked(1, gene="SYNB"), False, id="in the panel, not in the list beside it"),
         pytest.param(_marked(chromosome="chr1"), True, id="on the chromosome"),
         pytest.param(_marked(chromosome="2"), False, id="on another chromosome"),
@@ -79,6 +105,8 @@ def _read(*marks: SnapshotMarkedSearch) -> rule.MarkedGenes:
         pytest.param(_marked(intervals="1:1003-1100;2:900-1100"), False, id="in none of the intervals"),
         pytest.param(_marked(2, intervals="1:900-1100"), False, id="in the interval, not in the panel beside it"),
         pytest.param(_marked(1, exclude_gene="SYNA"), False, id="a gene the search leaves out"),
+        pytest.param(_marked(exclude_gene="NEWA"), False, id="left out by its present name"),
+        pytest.param(_marked(exclude_gene="SHARED"), True, id="a name of several genes leaves none of them out"),
         pytest.param(_marked(1, exclude_gene="SYNB"), True, id="another gene left out"),
         pytest.param(_marked(exclude_intervals="1:1002-1100"), False, id="an interval the search leaves out"),
         pytest.param(_marked(exclude_intervals="1:1003-1100"), True, id="beside the interval left out"),

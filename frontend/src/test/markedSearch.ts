@@ -12,6 +12,7 @@ export const markedSearch = (fields: Partial<SnapshotMarkedSearch> = {}): Snapsh
   inputs: {
     assembly: 'GRCh38',
     panel: null,
+    gene_names: [],
     clinvar_release: '2026-12-01',
     clinical_cnvs: null,
     phenotype: null,

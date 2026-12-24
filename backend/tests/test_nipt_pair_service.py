@@ -36,6 +36,7 @@ from backend.app.services.nipt_analysis import NiptQualityThresholds
 from backend.app.services.nipt_artifact_pg import recurrence_rules
 from backend.app.services.nipt_target_coverage import TargetCoverageRow, TargetDepthLookup
 from backend.tests._clinvar_release_fakes import READ, RELEASE
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._nipt_service_fakes import patch_nipt_attr, nipt_family, wire_clinvar_release, wire_nipt_reads
 
 FATHER = "FATHER1"
@@ -454,6 +455,34 @@ async def test_the_summary_reads_the_paternal_alleles_and_the_target_coverage(mo
     assert analysis.filter_counts["paternal_only"] == 61  # 60 missed + the GENEB paternal allele
     assert summary.target_coverage is not None and summary.target_coverage.targets == 4
     assert summary.sex_chromosomes is not None and summary.sex_chromosomes.profile == "no_chrY_targets"
+
+
+@pytest.mark.asyncio
+async def test_the_coverage_check_reads_a_gene_by_the_name_its_target_table_gives_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _wire(monkeypatch, filtered=[])
+    # The table writes GENEA, a gene now called GENENEW, and GENEB, which was called OLDB.
+    renamed = {"former": ["GENEA"]}
+    serve_gene_names(
+        monkeypatch,
+        {
+            "GENENEW": [named("GENENEW", **renamed)],
+            "OLDB": [named("GENEB", "former", former=["OLDB"])],
+            "OLDX": [named("GENEX", "former", former=["OLDX"])],
+        },
+    )
+    coverage = await get_family_nipt_coverage(
+        session=None, family_id="NIPTFAM1", user=None, gene="GENENEW OLDB OLDX"  # type: ignore[arg-type]
+    )
+
+    assert coverage.targets is not None
+    # A gene without a target once, by its present symbol, and no other name of a gene with one.
+    assert {row.gene: row.targets > 0 for row in coverage.targets.genes} == {"GENEA": True, "GENEB": True, "GENEX": False}
+    assert [note.text for note in coverage.gene_name_notes] == [
+        "OLDB is a former name of GENEB: the search reads GENEB.",
+        "OLDX is a former name of GENEX: the search reads GENEX.",
+    ]
 
 
 @pytest.mark.asyncio

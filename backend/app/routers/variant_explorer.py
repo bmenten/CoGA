@@ -4,19 +4,26 @@ A variant-centric, cross-project aggregation view over small variants. See
 ``app/services/variant_explorer_service.py`` for the aggregation strategy.
 """
 
+from dataclasses import dataclass, replace
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import EXPORT_PENDING_FAMILIES_HEADER, csv_stream, export_response_headers
+from ..core.csv_export import (
+    EXPORT_PENDING_FAMILIES_HEADER,
+    csv_stream,
+    export_response_headers,
+    with_fixed_column,
+)
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_user
 from ..schemas import (
     ExplorerFrequencyOut,
     ExplorerGenePageOut,
     ExplorerTranscriptPageOut,
+    GeneNameNoteOut,
     GlobalVariantPageOut,
     GlobalVariantRowOut,
     SmallVariantTagDefinitionOut,
@@ -24,6 +31,7 @@ from ..schemas import (
     VariantExplorerAssemblyOut,
 )
 from ..services.access_control import CurrentUser, has_superuser_rights
+from ..services.gene_names import GENE_NAMES_COLUMN, gene_names_cell, read_search_genes
 from ..services.small_variant_review_tags import list_small_variant_tag_definitions
 from ..services.variant_explorer_carriers import _accessible_project_rows
 from ..services.variant_explorer_service import (
@@ -196,6 +204,25 @@ async def _build_global_variant_filters(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _ExplorerSearch:
+    """An Explorer request's filters, its genes by every name they are searched by, and what to say
+    of the names typed."""
+
+    filters: GlobalVariantFilters
+    gene_name_notes: list[GeneNameNoteOut]
+
+
+async def _explorer_search(
+    filters: GlobalVariantFilters = Depends(_build_global_variant_filters),
+    session: AsyncSession = Depends(get_postgres_session),
+    _user: CurrentUser = Depends(get_current_user),
+) -> _ExplorerSearch:
+    """The filters of every list, view and export, with the gene names read by the one rule."""
+    genes = await read_search_genes(session, gene=filters.gene)
+    return _ExplorerSearch(filters=replace(filters, gene=genes.gene), gene_name_notes=genes.notes)
+
+
 @router.get("/small-variants", response_model=GlobalVariantPageOut)
 async def list_global_small_variants(
     assembly_id: str | None = None,
@@ -203,20 +230,22 @@ async def list_global_small_variants(
     page_size: int = Query(default=50, ge=1, le=200),
     sort: str = "total_samples",
     order: str = "desc",
-    filters: GlobalVariantFilters = Depends(_build_global_variant_filters),
+    search: _ExplorerSearch = Depends(_explorer_search),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> GlobalVariantPageOut:
-    return await search_global_small_variants(
+    page = await search_global_small_variants(
         session,
         user=user,
-        filters=filters,
+        filters=search.filters,
         assembly_id=assembly_id,
         cursor=cursor,
         page_size=page_size,
         sort=sort,
         order=order,
     )
+    page.gene_name_notes = search.gene_name_notes
+    return page
 
 
 @router.get("/small-variants/genes", response_model=ExplorerGenePageOut)
@@ -226,21 +255,23 @@ async def list_explorer_genes(
     order: str = "desc",
     offset: int = Query(default=0, ge=0),
     page_size: int = Query(default=100, ge=1, le=500),
-    filters: GlobalVariantFilters = Depends(_build_global_variant_filters),
+    search: _ExplorerSearch = Depends(_explorer_search),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> ExplorerGenePageOut:
     """The gene view: one row per gene the filtered variants' annotations name."""
-    return await explorer_gene_view(
+    page = await explorer_gene_view(
         session,
         user=user,
-        filters=filters,
+        filters=search.filters,
         assembly_id=assembly_id,
         sort=sort,
         order=order,
         offset=offset,
         page_size=page_size,
     )
+    page.gene_name_notes = search.gene_name_notes
+    return page
 
 
 @router.get("/small-variants/transcripts", response_model=ExplorerTranscriptPageOut)
@@ -251,16 +282,16 @@ async def list_explorer_transcripts(
     order: str = "desc",
     offset: int = Query(default=0, ge=0),
     page_size: int = Query(default=100, ge=1, le=500),
-    filters: GlobalVariantFilters = Depends(_build_global_variant_filters),
+    search: _ExplorerSearch = Depends(_explorer_search),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> ExplorerTranscriptPageOut:
     """The transcript view: one row per transcript the filtered variants' annotations name
     (``transcripts``: all, mane or canonical)."""
-    return await explorer_transcript_view(
+    page = await explorer_transcript_view(
         session,
         user=user,
-        filters=filters,
+        filters=search.filters,
         assembly_id=assembly_id,
         transcripts=transcripts,
         sort=sort,
@@ -268,18 +299,22 @@ async def list_explorer_transcripts(
         offset=offset,
         page_size=page_size,
     )
+    page.gene_name_notes = search.gene_name_notes
+    return page
 
 
 @router.get("/small-variants/frequency", response_model=ExplorerFrequencyOut)
 async def list_explorer_frequency(
     assembly_id: str | None = None,
-    filters: GlobalVariantFilters = Depends(_build_global_variant_filters),
+    search: _ExplorerSearch = Depends(_explorer_search),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> ExplorerFrequencyOut:
     """The cohort-frequency view: the filtered variants by carrier class and gnomAD
     frequency class."""
-    return await explorer_frequency_view(session, user=user, filters=filters, assembly_id=assembly_id)
+    page = await explorer_frequency_view(session, user=user, filters=search.filters, assembly_id=assembly_id)
+    page.gene_name_notes = search.gene_name_notes
+    return page
 
 
 # CSV column order for the variant export. Mirrors the on-screen table plus the
@@ -327,7 +362,7 @@ async def export_global_small_variants_csv(
     assembly_id: str | None = None,
     sort: str = "total_samples",
     order: str = "desc",
-    filters: GlobalVariantFilters = Depends(_build_global_variant_filters),
+    search: _ExplorerSearch = Depends(_explorer_search),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> StreamingResponse:
@@ -343,7 +378,7 @@ async def export_global_small_variants_csv(
     export = await export_global_small_variants(
         session,
         user=user,
-        filters=filters,
+        filters=search.filters,
         assembly_id=assembly_id,
         sort=sort,
         order=order,
@@ -357,8 +392,11 @@ async def export_global_small_variants_csv(
         reason=export.truncated_reason,
     )
     headers[EXPORT_PENDING_FAMILIES_HEADER] = str(export.pending_families)
+    columns, cell = with_fixed_column(
+        _EXPORT_COLUMNS, _export_cell, GENE_NAMES_COLUMN, gene_names_cell(search.gene_name_notes)
+    )
     return StreamingResponse(
-        csv_stream(_EXPORT_COLUMNS, export.rows, _export_cell),
+        csv_stream(columns, export.rows, cell),
         media_type="text/csv",
         headers=headers,
     )

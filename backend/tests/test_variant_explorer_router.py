@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from backend.app.routers.variant_explorer import (
     _EXPORT_COLUMNS,
     _export_cell,
     _parse_sample_genotype_filters,
 )
-from backend.app.schemas import GlobalVariantRowOut
+from backend.app.schemas import GeneNameNoteOut, GlobalVariantRowOut
+from backend.tests._gene_name_fakes import named, serve_gene_names
 
 
 def test_export_cell_formats_scalars_lists_and_none() -> None:
@@ -68,7 +71,7 @@ def test_the_export_says_how_many_families_its_summary_did_not_hold_as_they_were
 
     monkeypatch.setattr(router, "export_global_small_variants", export)
     response = asyncio.run(
-        router.export_global_small_variants_csv(filters=GlobalVariantFilters(), session=None, user=None)  # type: ignore[arg-type]
+        router.export_global_small_variants_csv(search=router._ExplorerSearch(GlobalVariantFilters(), []), session=None, user=None)  # type: ignore[arg-type]
     )
     assert response.headers["X-CoGA-Export-Pending-Families"] == "3"
 
@@ -84,18 +87,39 @@ def test_the_views_read_the_filters_of_the_variant_view(monkeypatch) -> None:
     def recorder(name: str):
         async def view(_session, **kwargs):
             seen[name] = kwargs
-            return name
+            return SimpleNamespace()
 
         return view
 
     for name in ("explorer_gene_view", "explorer_transcript_view", "explorer_frequency_view"):
         monkeypatch.setattr(router, name, recorder(name))
     filters = GlobalVariantFilters(gene="SYNGENE1", min_total_samples=2, gnomad_af_class="absent")
-    asyncio.run(router.list_explorer_genes(assembly_id="a1", sort="carriers", order="asc", offset=100, page_size=50, filters=filters, session=None, user=None))  # type: ignore[arg-type]
-    asyncio.run(router.list_explorer_transcripts(assembly_id="a1", transcripts="mane", sort="variants", order="desc", offset=0, page_size=100, filters=filters, session=None, user=None))  # type: ignore[arg-type]
-    asyncio.run(router.list_explorer_frequency(assembly_id="a1", filters=filters, session=None, user=None))  # type: ignore[arg-type]
+    search = router._ExplorerSearch(filters, [GeneNameNoteOut(text="A line on the gene.", warning=False)])
+    pages = [
+        asyncio.run(router.list_explorer_genes(assembly_id="a1", sort="carriers", order="asc", offset=100, page_size=50, search=search, session=None, user=None)),  # type: ignore[arg-type]
+        asyncio.run(router.list_explorer_transcripts(assembly_id="a1", transcripts="mane", sort="variants", order="desc", offset=0, page_size=100, search=search, session=None, user=None)),  # type: ignore[arg-type]
+        asyncio.run(router.list_explorer_frequency(assembly_id="a1", search=search, session=None, user=None)),  # type: ignore[arg-type]
+    ]
+    assert [page.gene_name_notes for page in pages] == [search.gene_name_notes] * 3
     assert seen["explorer_gene_view"] == {
         "user": None, "filters": filters, "assembly_id": "a1", "sort": "carriers", "order": "asc", "offset": 100, "page_size": 50,
     }
     assert seen["explorer_transcript_view"]["transcripts"] == "mane"
     assert seen["explorer_frequency_view"] == {"user": None, "filters": filters, "assembly_id": "a1"}
+
+
+def test_every_explorer_view_searches_a_gene_by_all_its_names(monkeypatch) -> None:
+    import asyncio
+
+    from backend.app.routers import variant_explorer as router
+    from backend.app.services.variant_explorer_service import GlobalVariantFilters
+
+    serve_gene_names(monkeypatch, {"OLDB": [named("GENEB", "former", former=["OLDB"])]})
+    typed = GlobalVariantFilters(gene="OLDB", min_total_samples=2)
+    search = asyncio.run(router._explorer_search(filters=typed, session=None, _user=None))  # type: ignore[arg-type]
+    assert search.filters == GlobalVariantFilters(gene="OLDB, GENEB", min_total_samples=2)
+    assert [note.text for note in search.gene_name_notes] == ["OLDB is a former name of GENEB: the search reads GENEB."]
+    # Each view and the export take their filters from there, never as typed.
+    for path in ("", "/genes", "/transcripts", "/frequency", "/export"):
+        [dependant] = [r.dependant for r in router.router.routes if r.path == f"/variant-explorer/small-variants{path}"]
+        assert router._explorer_search in {dependency.call for dependency in dependant.dependencies}, path

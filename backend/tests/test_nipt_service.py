@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi import HTTPException
@@ -27,9 +28,11 @@ from backend.app.services.nipt_service import (
     derive_father_state,
     get_family_nipt_coverage,
     get_family_nipt_variants,
+    indication_target_regions,
     run_family_nipt_analysis,
 )
 from backend.tests._clinvar_release_fakes import READ
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._nipt_service_fakes import patch_nipt_attr, as_loaded, nipt_family, wire_clinvar_release, wire_nipt_reads
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_family_small_items
@@ -1471,13 +1474,14 @@ async def test_the_coverage_over_a_panel_is_recorded_and_reads_its_regions(monke
 
 
 class _FakeGeneSession:
-    """Minimal session whose execute() returns a fixed gene row (for coverage)."""
+    """The assembly's gene reference: BRCA1 alone, whichever term a look-up asks for."""
 
-    def __init__(self, rows):
-        self._rows = rows
-
-    async def execute(self, _statement, _params=None):
-        return MappingRows(self._rows)
+    async def execute(self, _statement, params):
+        row = {
+            "hgnc_symbol": "BRCA1", "gene_id": "NM_007294.4", "ensembl_gene_id": "ENSG00000012048",
+            "chr": "17", "start": 43044295, "end": 43125483,
+        }
+        return MappingRows([row] if "BRCA1" in params["terms"] else [])
 
 
 @pytest.mark.asyncio
@@ -1496,11 +1500,8 @@ async def test_get_family_nipt_coverage_labels_gene_regions(
     patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", fake_fetch_coverage)
     _plasma_coverage_is_a_bed(monkeypatch)
 
-    session = _FakeGeneSession(
-        [{"hgnc_symbol": "BRCA1", "chr": "17", "start": 43044295, "end": 43125483}]
-    )
     coverage = await get_family_nipt_coverage(
-        session,  # type: ignore[arg-type]
+        _FakeGeneSession(),  # type: ignore[arg-type]
         family_id="NIPT001",
         user=None,  # type: ignore[arg-type]
         gene="BRCA1",
@@ -1510,6 +1511,80 @@ async def test_get_family_nipt_coverage_labels_gene_regions(
     assert summary.target_region_count == 1
     assert summary.per_region[0].label == "BRCA1"
     assert summary.overall_median_on_target == 80.0
+
+
+_OLD_NAMES = {
+    "OLDB": [named("BRCA1", "former", former=["OLDB"], ensembl_gene_id="ENSG00000012048")],
+    "TWO": [named("BRCA1", "alias"), named("GENEB", "alias")],
+}
+
+
+@pytest.mark.asyncio
+async def test_the_variant_list_reads_a_former_gene_name_as_its_gene(monkeypatch: pytest.MonkeyPatch) -> None:
+    _wire_variants_mocks(monkeypatch, cohort=_cohort_cat7_records(), filtered=_de_novo_and_cat3_records())
+    serve_gene_names(monkeypatch, _OLD_NAMES)
+    searched: list[Any] = []
+    read = nipt_service.build_nipt_query_filters
+
+    def recorded(values: Any) -> Any:
+        searched.append((values["gene"], values["exclude_gene"]))
+        return read(values)
+
+    monkeypatch.setattr(nipt_service, "build_nipt_query_filters", recorded)
+    result = await get_family_nipt_variants(
+        session=None,  # type: ignore[arg-type]
+        family_id="NIPT001",
+        user=None,  # type: ignore[arg-type]
+        query_filters={"gene": "OLDB", "exclude_gene": "TWO"},
+    )
+
+    # The former name, the present symbol and the Ensembl gene ID; a name of two genes leaves out none.
+    assert searched == [("OLDB, BRCA1, ENSG00000012048", None)]
+    assert [(note.text, note.warning) for note in result.gene_name_notes] == [
+        ("OLDB is a former name of BRCA1: the search reads BRCA1.", False),
+        (
+            "TWO is another name of BRCA1 and GENEB: the search leaves out neither. Type the one to leave out.",
+            True,
+        ),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_coverage_check_reads_a_former_gene_name_and_never_the_region_of_interest_instead(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    family = _nipt_family(
+        FamilyRegionOfInterestOut(query="1:100-200", label="ROI", source="region", chr="1", start=100, end=200)
+    )
+    _wire_variants_mocks(
+        monkeypatch, cohort=[], filtered=[], family=family, sample_name_to_uuid={"cfdna-1": "cfdna-uuid"}
+    )
+
+    async def no_track(*_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return []
+
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", no_track)
+    _plasma_coverage_is_a_bed(monkeypatch)
+    serve_gene_names(monkeypatch, _OLD_NAMES, unknown=["FOO1"])
+
+    async def check(gene: str) -> Any:
+        return await get_family_nipt_coverage(
+            _FakeGeneSession(), family_id="NIPT001", user=None, gene=gene  # type: ignore[arg-type]
+        )
+
+    renamed = await check("OLDB")
+    assert [region.label for region in renamed.regions.per_region] == ["BRCA1"]
+    assert [note.text for note in renamed.gene_name_notes] == [
+        "OLDB is a former name of BRCA1: the search reads BRCA1."
+    ]
+    two = await check("TWO")
+    assert [note.text for note in two.gene_name_notes] == [
+        "TWO is another name of BRCA1 and GENEB: the search reads both. Type one of them to read it alone.",
+        "No position in this assembly for GENEB: coverage is not read there.",
+    ]
+    # The family has a region of interest: it is no answer to a gene nobody can place.
+    assert indication_target_regions(family.indications)
+    assert (await check("FOO1")).regions.per_region == []
 
 
 def test_the_diagnostic_panel_update_needs_its_field() -> None:

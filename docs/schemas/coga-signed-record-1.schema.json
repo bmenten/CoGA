@@ -11828,6 +11828,69 @@
       "title": "SnapshotSampleQc",
       "type": "object"
     },
+    "SnapshotSearchGene": {
+      "additionalProperties": false,
+      "description": "A gene as HGNC named it when the search read it.",
+      "properties": {
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        },
+        "hgnc_id": {
+          "title": "Hgnc Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "hgnc_id"
+      ],
+      "title": "SnapshotSearchGene",
+      "type": "object"
+    },
+    "SnapshotSearchGeneName": {
+      "additionalProperties": false,
+      "description": "A name of the search's ``gene`` or ``exclude_gene`` filter, as typed, and what it was read as\n(``services/gene_names.py``).",
+      "properties": {
+        "filter": {
+          "enum": [
+            "gene",
+            "exclude_gene"
+          ],
+          "title": "Filter",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "read",
+            "as_written",
+            "unknown",
+            "not_loaded"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "genes": {
+          "items": {
+            "$ref": "#/$defs/SnapshotSearchGene"
+          },
+          "title": "Genes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "filter",
+        "name",
+        "state",
+        "genes"
+      ],
+      "title": "SnapshotSearchGeneName",
+      "type": "object"
+    },
     "SnapshotSearchInputs": {
       "additionalProperties": false,
       "description": "What the search read beside the family's variants; null or empty for what it did not read.",
@@ -11845,6 +11908,13 @@
               "type": "null"
             }
           ]
+        },
+        "gene_names": {
+          "items": {
+            "$ref": "#/$defs/SnapshotSearchGeneName"
+          },
+          "title": "Gene Names",
+          "type": "array"
         },
         "clinvar_release": {
           "anyOf": [
@@ -11905,6 +11975,7 @@
       "required": [
         "assembly",
         "panel",
+        "gene_names",
         "clinvar_release",
         "clinical_cnvs",
         "phenotype",

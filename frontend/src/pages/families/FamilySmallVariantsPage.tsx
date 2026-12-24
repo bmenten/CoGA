@@ -9,6 +9,7 @@ import FilterCollapseToggle from './FilterCollapseToggle';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
+import GeneNameNotes from '../../components/GeneNameNotes';
 import QueryFailure from '../../components/QueryFailure';
 import AnnotationProvenanceSummary from './AnnotationProvenanceSummary';
 import SmallVariantFilterForm from './SmallVariantFilterForm';
@@ -490,6 +491,8 @@ const FamilySmallVariantsPage: React.FC = () => {
           consequence="Panels cannot be chosen, and the default Mendeliome scope is not applied."
         />
       ) : null}
+
+      <GeneNameNotes notes={data?.gene_name_notes} />
 
       {withoutCallsNote ? (
         <p

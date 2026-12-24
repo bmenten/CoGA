@@ -18,11 +18,13 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._gene_name_fakes import named, serve_gene_names
 from backend.tests._query_results import MappingRows
 from backend.app.services import gene_metadata_service
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.data_scope import is_primary_chromosome
 from backend.app.services.gene_info_jobs_pg import HumanGeneContext
+from backend.app.services.gene_names import NamedGene
 from backend.app.services.gene_external_links import (
     _build_external_links,
     _first_identifier,
@@ -335,7 +337,17 @@ class _GeneProfileSession:
         raise AssertionError(f"unexpected SQL: {sql}")
 
 
-def _profile(monkeypatch: pytest.MonkeyPatch, *, assembly_id: str | None = None, gene_rows=GENE_ROWS):
+def _profile(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    symbol: str = "brca1",
+    assembly_id: str | None = None,
+    gene_rows=GENE_ROWS,
+    names: dict[str, list[NamedGene]] | None = None,
+    loaded: bool = True,
+):
+    serve_gene_names(monkeypatch, names, gene_metadata_service, unknown=["FOO1"], loaded=loaded)
+
     async def human(_session: Any) -> HumanGeneContext:
         return HUMAN
 
@@ -359,7 +371,7 @@ def _profile(monkeypatch: pytest.MonkeyPatch, *, assembly_id: str | None = None,
     profile = asyncio.run(
         gene_metadata_service.build_gene_profile(
             session,  # type: ignore[arg-type]
-            symbol="brca1",
+            symbol=symbol,
             assembly_id=assembly_id,
             family_id=None,
             project_id=None,
@@ -482,11 +494,50 @@ def test_the_gene_profile_reads_the_gene_reference_of_another_assembly_when_its_
     assert "gene_info of any human assembly" not in session_37.reads
 
 
-def test_a_gene_no_human_assembly_places_is_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(HTTPException) as refused:
-        _profile(monkeypatch, gene_rows=[])
+def test_a_former_name_opens_the_page_of_its_gene_and_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The gene reference still writes BRCA1; the page is that of the present symbol.
+    opened, _session = _profile(monkeypatch, symbol="OLDB", names={"OLDB": [named("BRCAX", "former", former=["BRCA1"])]})
+    assert (opened.symbol, opened.gene_id) == ("BRCAX", "ENST00000357654.9")
+    assert opened.name_note is not None and opened.name_note.text == "OLDB is a former name of BRCAX."
 
-    assert (refused.value.status_code, refused.value.detail) == (404, "Gene not found")
+    own, _session = _profile(monkeypatch, names={"BRCA1": [named("BRCA1"), named("GENEB", "alias")]})
+    assert own.name_note is not None and own.name_note.text == "brca1 is also another name of GENEB."
+    plain, _session = _profile(monkeypatch)
+    assert (plain.symbol, plain.name_note) == ("BRCA1", None)
+
+
+@pytest.mark.parametrize(
+    ("symbol", "names", "loaded", "sentence"),
+    [
+        (
+            "TWO",
+            {"TWO": [named("GENEA", "former"), named("GENEB", "alias")]},
+            True,
+            "TWO is a former name of GENEA and another name of GENEB. Open the one meant.",
+        ),
+        ("FOO1", None, True, "FOO1: no gene of a loaded assembly has this name."),
+        (
+            "OLDX",
+            {"OLDX": [named("GENEX", "former")]},
+            True,
+            "OLDX is a former name of GENEX, which has no position in a loaded assembly.",
+        ),
+        (
+            "FOO1",
+            None,
+            False,
+            "Gene not found. The gene names are not loaded, so a former name could not be checked.",
+        ),
+        (" ", None, True, "Gene not found"),
+    ],
+)
+def test_a_name_that_opens_no_gene_says_why(
+    monkeypatch: pytest.MonkeyPatch, symbol: str, names: Any, loaded: bool, sentence: str
+) -> None:
+    with pytest.raises(HTTPException) as refused:
+        _profile(monkeypatch, symbol=symbol, gene_rows=[], names=names, loaded=loaded)
+
+    assert (refused.value.status_code, refused.value.detail) == (404, sentence)
 
 
 # ---- The gene–disease links of a page of variant cards ------------------------------------------

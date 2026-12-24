@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from sqlalchemy import text
+from collections.abc import Collection, Iterable
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import require_uuid
+from ..schemas import GeneNameNoteOut
 from .access_control import CurrentUser
 from .analysis_gene_panel import (
     AnalysisGenePanel,
@@ -13,7 +15,12 @@ from .analysis_gene_panel import (
     panel_gene_symbols,
     set_analysis_gene_panel,
 )
-from .clickhouse_family_panels import _fetch_panel_constraints
+from .clickhouse_family_panels import (
+    GeneLocus,
+    _fetch_gene_loci_for_terms,
+    _fetch_panel_constraints,
+    not_located_note,
+)
 from .clickhouse_interval_tracks import fetch_interval_track_rows
 from .coverage_read_depth import (
     COVERAGE_TRACK_TYPE,
@@ -24,6 +31,7 @@ from .coverage_read_depth import (
 from .data_scope import normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import analysis_label
+from .gene_names import ReadGeneName, SearchGenes, read_search_genes
 from .nipt_coverage import (
     DEFAULT_MIN_DEPTH,
     CoverageInterval,
@@ -35,45 +43,24 @@ from .nipt_loading import _load_target_rows, _resolve_family_trio_context, _reso
 from .nipt_target_coverage import CRITICAL_MEAN_DEPTH, summarize_target_coverage
 from .nipt_views import NiptCoverageResult, NiptGeneTargets, indication_target_regions, nipt_analysis_key
 from .panel_use_audit import record_family_panel_use
-from .variant_query_common import _split_gene_terms
 
 async def _fetch_labeled_gene_regions(
     session: AsyncSession, *, terms: list[str], assembly_id: str | None
 ) -> list[TargetRegion]:
-    """Resolve gene symbols/ids to regions labelled by the gene symbol."""
-    cleaned = [str(term).strip() for term in terms if str(term).strip()]
-    if not cleaned:
-        return []
-    # One text[] parameter, not one per term (an expanding IN): asyncpg takes at most 32,767
-    # per statement, and a gene list names any number of genes.
-    clauses = ["(upper(hgnc_symbol) = ANY(CAST(:terms AS text[])) OR upper(gene_id) = ANY(CAST(:terms AS text[])))"]
-    params: dict = {"terms": [term.upper() for term in cleaned]}
-    if assembly_id:
-        clauses.append("assembly_id = CAST(:assembly_id AS uuid)")
-        params["assembly_id"] = assembly_id
-    result = await session.execute(
-        text(
-            f"""
-            SELECT hgnc_symbol, chr, start, "end" AS end
-            FROM genes
-            WHERE {' AND '.join(clauses)}
-            """
-        ),
-        params,
-    )
-    regions: list[TargetRegion] = []
-    for row in result.mappings().all():
-        chrom = normalize_chromosome(str(row["chr"]))
-        start, end = int(row["start"]), int(row["end"])
-        regions.append(
-            TargetRegion(
-                label=str(row["hgnc_symbol"] or f"{chrom}:{start}-{end}"),
-                chrom=chrom,
-                start=start,
-                end=end,
-            )
+    """The loci of the genes the terms name, labelled by the gene's symbol."""
+    return _labeled_regions(await _fetch_gene_loci_for_terms(session, terms=terms, assembly_id=assembly_id))
+
+
+def _labeled_regions(loci: Iterable[GeneLocus]) -> list[TargetRegion]:
+    return [
+        TargetRegion(
+            label=locus.symbol,
+            chrom=normalize_chromosome(locus.region.chr),
+            start=locus.region.start,
+            end=locus.region.end,
         )
-    return regions
+        for locus in loci
+    ]
 
 
 async def _resolve_nipt_target_regions(
@@ -81,28 +68,27 @@ async def _resolve_nipt_target_regions(
     *,
     family,
     context: FamilyMetadataContext,
-    gene: str | None,
+    genes: SearchGenes,
     panel_id: str | None,
-) -> list[TargetRegion]:
+) -> tuple[list[TargetRegion], list[GeneNameNoteOut]]:
     """Target = a gene query, a panel, or (fallback) the regions of interest of the family's
-    indications.
+    indications; with the line on the genes asked for that have no position in the assembly. A gene
+    asked for without one is said so, never answered with the regions of interest.
 
     Gene-derived regions (from a gene query or a panel's genes) are labelled by
     their gene symbol; a panel's explicit regions are labelled by coordinates.
     """
     regions: list[TargetRegion] = []
-    gene_terms: list[str] = list(_split_gene_terms(gene)) if gene else []
+    gene_terms = [term for read in genes.included for term in read.search_terms]
     if panel_id:
         panel_genes, panel_regions = await _panel_genes_and_regions(session, context, panel_id)
         gene_terms.extend(panel_genes)
         regions.extend(panel_regions)
-    if gene_terms:
-        regions.extend(
-            await _fetch_labeled_gene_regions(
-                session, terms=gene_terms, assembly_id=context.assembly_id
-            )
-        )
-    return regions or indication_target_regions(family.indications)
+    loci = await _fetch_gene_loci_for_terms(session, terms=gene_terms, assembly_id=context.assembly_id)
+    regions.extend(_labeled_regions(loci))
+    if not regions and not genes.included:
+        regions = indication_target_regions(family.indications)
+    return regions, not_located_note(genes, loci, "coverage is not read there.")
 
 
 async def _panel_genes_and_regions(
@@ -244,15 +230,16 @@ async def get_family_nipt_coverage(
         session, context=context, panel_id=panel_id, user=user, search="nipt_coverage"
     )
     target_rows = await _load_target_rows(context, trio, trio.cfdna_sample_id, with_metadata=True)
+    names = await read_search_genes(session, gene=gene, accessions=True)
     if target_rows:
         # The capture targets themselves: the panel's or the queried genes', else all.
-        genes: list[str] = list(_split_gene_terms(gene)) if gene else []
+        genes = _captured_names(names.included, {row.gene.upper() for row in target_rows})
         if panel_id:
             # By symbol, as the targets are named and the record reads the panel: an Ensembl
             # gene id is never listed as a gene without a target beside its own symbol.
             symbols = await panel_gene_symbols(session, require_uuid(panel_id, "Invalid panel id"))
             genes.extend(symbols or ())
-        filtered = bool(panel_id or (gene and gene.strip()))
+        filtered = bool(panel_id or names.included)
         return NiptCoverageResult(
             regions=NiptCoverageSummary(overall_median_on_target=None, target_region_count=0, min_depth=min_depth),
             targets=summarize_target_coverage(
@@ -261,9 +248,10 @@ async def get_family_nipt_coverage(
                 include_passing=all_genes,
                 fetal_read_depth=thin_below,
             ),
+            gene_name_notes=names.notes,
         )
-    target_regions = await _resolve_nipt_target_regions(
-        session, family=family, context=context, gene=gene, panel_id=panel_id
+    target_regions, not_located = await _resolve_nipt_target_regions(
+        session, family=family, context=context, genes=names, panel_id=panel_id
     )
     coverage, notes = await _load_coverage_intervals(
         session, context, trio.cfdna_sample_id, target_regions
@@ -271,7 +259,18 @@ async def get_family_nipt_coverage(
     return NiptCoverageResult(
         regions=summarize_on_target_coverage(target_regions, coverage, min_depth=min_depth),
         notes=notes,
+        gene_name_notes=[*names.notes, *not_located],
     )
+
+
+def _captured_names(names: Iterable[ReadGeneName], captured: Collection[str]) -> list[str]:
+    """The names the capture targets (``captured``, in capitals) give the genes asked for; a gene
+    without a target by its present symbol, so the check lists it as one."""
+    listed: list[str] = []
+    for read in names:
+        for symbol, held_under in read.names_by_gene:
+            listed += [name for name in {read.name, *held_under} if name.upper() in captured] or [symbol]
+    return listed
 
 
 async def get_family_nipt_diagnostic_panel(

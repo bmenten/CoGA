@@ -740,6 +740,39 @@ describe('ChromosomeViewWorkspace', () => {
     );
   });
 
+  it('jumps to the gene a former name means, and offers the genes of a name that several have', async () => {
+    const onJumpToRegion = vi.fn();
+    const suggested = (symbol: string) => ({
+      symbol, gene_id: symbol, chr: '12', start: 1000, end: 2000, transcript_count: 1, assembly_count: 1,
+      matched_name: 'MLL2', matched_kind: 'former',
+    });
+    (api.get as unknown as Mock).mockImplementation((url: string, config?: { params?: { symbol?: string } }) => {
+      if (url === '/genes/search') return Promise.resolve({ data: [suggested('KMT2D'), suggested('KMT2B')] });
+      if (url !== '/genes/profile') return Promise.resolve({ data: {} });
+      if (config?.params?.symbol === 'MLL2') {
+        return Promise.reject({ response: { status: 404, data: { detail: 'MLL2 is a name of two genes.' } } });
+      }
+      return Promise.resolve({
+        data: {
+          symbol: 'KMT2D', chr: '12', start: 10000, end: 11000,
+          name_note: { text: 'KMT2D is also another name of GENEZ.', warning: false },
+        },
+      });
+    });
+    renderWorkspace({ onJumpToRegion });
+
+    fireEvent.change(screen.getByLabelText('Jump to gene or locus'), { target: { value: 'MLL2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(await screen.findByText(/MLL2 is a name of two genes/)).toHaveClass('status-note--error');
+    expect(onJumpToRegion).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'KMT2D' }));
+    await waitFor(() => expect(onJumpToRegion).toHaveBeenCalledWith('12', { start: 5000, end: 16000 }));
+    expect(screen.getByLabelText('Jump to gene or locus')).toHaveValue('KMT2D');
+    expect(screen.getByRole('note', { name: 'Gene names read' })).toHaveTextContent('KMT2D is also another name of GENEZ.');
+    expect(screen.queryByText(/MLL2 is a name of two genes/)).not.toBeInTheDocument();
+  });
+
   it('parses a direct locus jump without calling the gene profile endpoint', async () => {
     const onJumpToRegion = vi.fn();
     (api.get as unknown as Mock).mockResolvedValue({ data: [] });

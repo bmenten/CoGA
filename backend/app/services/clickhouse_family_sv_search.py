@@ -38,7 +38,7 @@ from .structural_variant_sql_filters import (
 from .variant_query_common import _clickhouse_sample_ids
 from .clickhouse_variant_ids import _structural_table_name
 from .compound_het_phase import FamilyPedigree
-from .clickhouse_family_panels import _fetch_structural_gene_filter, _structural_search_panel
+from .clickhouse_family_panels import _structural_search_panel
 from .clickhouse_family_phenotype import _affected_present_hpo, _PRIORITIZE_CANDIDATE_LIMIT
 from .clickhouse_family_shared import _execute_clickhouse, _SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP
 from .clickhouse_family_sv_annotations import (
@@ -63,7 +63,7 @@ async def _fetch_structural_variant_rows(
     """The family view of its SVs: the visible projects and samples, grouped per SV, in the
     order of the search's sort (``structural_variant_order_by``: by position without one).
 
-    ``gene`` (the gene filter, ``_fetch_structural_gene_filter``) and ``panel`` (a gene
+    ``gene`` (the gene filter, ``read_structural_gene_filter``) and ``panel`` (a gene
     panel) are each applied by the panel rule (``_structural_panel_filter_condition``): the
     SVs whose annotation names one of its genes or that overlap one of its regions. ``rarity``
     holds the keys the rarity filters read before (``SvRarityKeys``), and the annotation filters
@@ -140,11 +140,13 @@ async def _structural_candidates(
     filters: StructuralVariantQueryFilters,
     selected_samples: Sequence[str],
     pedigree: FamilyPedigree,
+    gene: PanelFilterConstraints | None,
     track_mode: bool = False,
     rarity: SvRarityKeys = NO_RARITY_KEYS,
 ) -> _StructuralCandidates | None:
-    """The family's SVs ``filters`` keeps, for the ranked and the unranked search alike; None
-    when none can: an empty gene panel, a gene filter the reference knows no gene of, a review
+    """The family's SVs ``filters`` keeps, its gene filter read as ``gene``
+    (``read_structural_gene_filter``), for the ranked and the unranked search alike; None
+    when none can: an empty gene panel, a gene filter that names no gene, a review
     selection no review meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
 
     The read is narrowed in SQL by the gene filter, the panel, the review selection, the
@@ -160,11 +162,6 @@ async def _structural_candidates(
     panel = await _structural_search_panel(session, filters, context)
     if panel is not None and not panel.genes and not panel.regions:
         return None
-    gene = (
-        await _fetch_structural_gene_filter(session, gene_query=filters.gene, assembly_id=context.assembly_id)
-        if filters.gene
-        else None
-    )
     if gene is not None and not gene.genes and not gene.regions:
         return None
     review_variant_ids = await list_matching_structural_variant_review_ids(
@@ -232,6 +229,7 @@ async def _prioritized_structural_variants_page(
     page: int,
     page_size: int,
     selected_samples: Sequence[str],
+    gene: PanelFilterConstraints | None,
     rank_by: RankBy = RANK_BY_COMBINED_SCORE,
     rarity: SvRarityKeys = NO_RARITY_KEYS,
 ) -> VariantPage:
@@ -253,6 +251,7 @@ async def _prioritized_structural_variants_page(
         filters=filters,
         selected_samples=selected_samples,
         pedigree=pedigree,
+        gene=gene,
         rarity=rarity,
     )
     if candidates is None:

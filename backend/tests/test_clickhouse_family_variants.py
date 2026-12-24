@@ -2835,7 +2835,7 @@ def test_priorities_in_the_variant_score_order_leave_the_cached_ones_as_they_wer
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "case",
-    ["a panel with neither genes nor regions", "a gene the assembly does not know", "a review selection matching nothing"],
+    ["a panel with neither genes nor regions", "a gene filter that names nothing", "a review selection matching nothing"],
 )
 async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
     monkeypatch: pytest.MonkeyPatch, case: str
@@ -2844,9 +2844,6 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         # The panel the search names holds neither genes nor regions; no panel without one.
         return PanelFilterConstraints() if filters.panel_id else None
 
-    async def _no_genes(*_a, **_k):
-        return PanelFilterConstraints()
-
     async def _no_reviews(*_a, **_k):
         return set()
 
@@ -2854,12 +2851,11 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         raise AssertionError("an SV search that can keep nothing reads no SVs")
 
     patch_family_variant_name(monkeypatch, "_structural_search_panel", _panel)
-    patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", _no_genes)
     patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_reviews)
     patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _unread)
     filters = {
         "a panel with neither genes nor regions": {"panel_id": "panel-1"},
-        "a gene the assembly does not know": {"gene": "NOTAGENE"},
+        "a gene filter that names nothing": {"gene": ","},
         "a review selection matching nothing": {"review_tags": ["report"]},
     }[case]
 
@@ -2870,6 +2866,7 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         page=1,
         page_size=50,
         selected_samples=["PROBAND"],
+        gene=PanelFilterConstraints() if case == "a gene filter that names nothing" else None,
     )
 
     assert (page.total, page.variants) == (0, [])
@@ -2940,6 +2937,7 @@ async def test_prioritized_structural_variants_tie_order_is_deterministic(
             page=1,
             page_size=50,
             selected_samples=["PROBAND"],
+            gene=None,
         )
         return [str(variant.id) for variant in page.variants]
 
@@ -3473,6 +3471,7 @@ async def test_prioritized_structural_ranking_that_filters_to_nothing_still_flag
         page=1,
         page_size=50,
         selected_samples=["PROBAND"],
+        gene=None,
     )
     assert page.variants == []
     assert page.ranking_truncated is True

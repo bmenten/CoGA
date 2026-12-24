@@ -67,6 +67,7 @@ const servedStatus = (overrides: Record<string, unknown> = {}) => ({
     human_gene_symbols: 19100,
     human_assemblies: 2,
     last_completed_at: '2026-03-27T10:00:00Z',
+    gene_names: null,
     ...overrides,
   },
 });
@@ -97,6 +98,21 @@ describe('GeneReferenceAdminPage', () => {
     }
     // NCBI is the sync's only per-gene request: it does not call Ensembl.
     expect(lead).not.toHaveTextContent(/ensembl/i);
+  });
+
+  it('says which gene names are loaded, or that former names cannot be checked', async () => {
+    const { unmount } = renderPage();
+    expect(await screen.findByText(/Searches cannot check former names/)).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(api.get).mockResolvedValue(
+      servedStatus({
+        gene_names: { genes: 43000, release_version: '2026-12-01', source_sha256: 'a1', loaded_at: '2026-12-02T08:00:00Z' },
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText(/43,000 genes/)).toBeInTheDocument();
+    expect(screen.getByText(/Release 2026-12-01, loaded/)).toBeInTheDocument();
   });
 
   it('renders status and starts a single-gene refresh job', async () => {
