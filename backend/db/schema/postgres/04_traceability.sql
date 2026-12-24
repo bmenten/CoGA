@@ -400,6 +400,25 @@ CREATE TABLE family_analysis_requests (
 );
 
 -- ---------------------------------------------------------------------------
+-- family_analysis_pregnancies — what is stated of the pregnancy a NIPT is of
+-- ---------------------------------------------------------------------------
+-- The facts the validated population depends on, per NIPT of a family (`analysis`: its key): the
+-- gestational age at sampling in weeks and days, and the circumstances known (an empty list: none).
+-- NULL: not stated. Its package states them; those an analyst saved (`set_by_analyst`) no import
+-- replaces. No date is kept. Who set them and every change are on the family's clinical audit
+-- trail (`pregnancy_facts_set`).
+CREATE TABLE family_analysis_pregnancies (
+    family_id        UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    analysis         TEXT NOT NULL,
+    gestational_age  TEXT CHECK (gestational_age ~ '^[1-4]?[0-9]\+[0-6]$'),
+    circumstances    TEXT[] CHECK (circumstances <@ ARRAY[
+                         'vanishing_twin', 'maternal_transplant', 'recent_transfusion', 'maternal_malignancy', 'egg_donation'
+                     ]),
+    set_by_analyst   BOOLEAN NOT NULL,
+    PRIMARY KEY (family_id, analysis)
+);
+
+-- ---------------------------------------------------------------------------
 -- clinical_audit_events — immutable, hash-chained clinical action log
 -- ---------------------------------------------------------------------------
 -- Phase 2 of clinical-grade traceability (see docs/clinical-traceability.md):
@@ -937,6 +956,10 @@ CREATE TRIGGER family_analysis_requests_record_change_insert AFTER INSERT ON fam
 CREATE TRIGGER family_analysis_requests_record_change_update_new AFTER UPDATE ON family_analysis_requests REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_requests_record_change_update_old AFTER UPDATE ON family_analysis_requests REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_analysis_requests_record_change_delete AFTER DELETE ON family_analysis_requests REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_insert AFTER INSERT ON family_analysis_pregnancies REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_update_new AFTER UPDATE ON family_analysis_pregnancies REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_update_old AFTER UPDATE ON family_analysis_pregnancies REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_pregnancies_record_change_delete AFTER DELETE ON family_analysis_pregnancies REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_insert AFTER INSERT ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_update_new AFTER UPDATE ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER family_package_deliveries_record_change_update_old AFTER UPDATE ON family_package_deliveries REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

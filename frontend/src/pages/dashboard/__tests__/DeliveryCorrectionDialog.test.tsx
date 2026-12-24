@@ -388,6 +388,43 @@ describe('DeliveryCorrectionDialog', () => {
     );
   });
 
+  it('states the facts of a NIPT’s pregnancy, and offers them for no other analysis', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        ...packageOut,
+        package: { ...pkg, analysis_type: 'conventional_nipt', pregnancy_id: 'ZW1' },
+      },
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { delivery, package: packageOut } });
+    renderDialog();
+    const age = await screen.findByRole('textbox', { name: /Gestational age at sampling/ });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reason for the correction' }), {
+      target: { value: 'The request states it.' },
+    });
+    const save = screen.getByRole('button', { name: 'Save the correction' });
+    fireEvent.change(age, { target: { value: '12 weeks' } });
+    expect(save).toBeDisabled();
+    fireEvent.change(age, { target: { value: '12+3' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'None known' }));
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/family-imports/deliveries/id-FAM001/revisions',
+        expect.objectContaining({
+          changes: [{ path: ['pregnancy_facts'], value: { gestational_age: '12+3', circumstances: [] } }],
+        })
+      )
+    );
+    // Stated for another analysis they stay shown until they are cleared: the check refuses them.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis' }), { target: { value: 'pgt' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pregnancy' }), { target: { value: '' } });
+    expect(age).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'None known' }));
+    fireEvent.change(age, { target: { value: '' } });
+    expect(age).not.toBeInTheDocument();
+  });
+
   it('shows whom an indication names that is no member, and removes a name, an indication, and adds one', async () => {
     const withTwo = {
       ...pkg,

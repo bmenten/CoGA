@@ -376,6 +376,7 @@ async def _report_snapshot(
         gene_coverage=sections.gene_coverage,
         package_intake=sections.package_intake,
         carrier_couple=sections.carrier_couple,
+        pregnancy=sections.pregnancy,
         pgt_analysis=sections.pgt_analysis,
         nipt=sections.nipt,
         cnipt=sections.cnipt,

@@ -53,7 +53,7 @@ import {
   describeCoverageTracksLine,
   describeReferenceDataLine,
 } from './SignedAnalysisSections';
-import { CniptResults, NiptResults } from './SignedNiptSections';
+import { CniptResults, NiptResults, SignedPregnancy } from './SignedNiptSections';
 import { SmallVariantCard, StructuralVariantCard } from './SignedVariantCards';
 
 // What the live report shows around each reported variant and the signed record does not
@@ -303,6 +303,8 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           </nav>
         ) : null}
       </FamilyPageHeader>
+
+      {record ? <SignedPregnancy pregnancy={record.pregnancy} /> : null}
 
       <section
         className={`surface-card report-signout report-signed-record${

@@ -81,6 +81,7 @@ from backend.app.services.sample_integrity_qc import (
 )
 from backend.tests._query_results import MappingRows
 from backend.tests._signed_record_fixture import (
+    PREGNANCY,
     a_patients_family,
     the_labs_request,
     SIGNOUT_FIELDS,
@@ -4899,6 +4900,36 @@ def test_a_cnipt_familys_results_are_bound_into_the_content_hash_and_compared(mo
     )
     assert out["matches"] is False
     assert "cnipt" in out["changed_sections"]
+
+
+def test_a_pregnancy_is_bound_into_the_record_and_a_fact_changed_later_is_named(monkeypatch) -> None:
+    _patch_check(monkeypatch, reviews=[_REVIEW])
+    _with_sections(monkeypatch, pregnancy=PREGNANCY)
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
+    assert signed["pregnancy"] == PREGNANCY
+
+    def compared() -> tuple[bool, list[str]]:
+        out = asyncio.run(
+            check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        )
+        return out["matches"], out["changed_sections"]
+
+    assert compared() == (True, [])
+    _with_sections(
+        monkeypatch, pregnancy={**PREGNANCY, "facts": {"gestational_age": "11+2", "circumstances": ["vanishing_twin"]}}
+    )
+    assert compared() == (False, ["pregnancy"])
+
+
+def test_a_pregnancy_outside_the_population_or_not_stated_holds_no_sign_out(monkeypatch) -> None:
+    # Only shown (the owner's decision of 2026-12-23): no gate, no reason.
+    for population in ("outside", "unknown"):
+        _patch_common(monkeypatch, drifted_count=0)
+        _with_sections(monkeypatch, pregnancy={**PREGNANCY, "population": population})
+        captured = _capture_audit(monkeypatch)
+        out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
+        assert out["snapshot"]["pregnancy"]["population"] == population
+        assert captured["after"]["cnipt_concerns"] == []
 
 
 # --- The repeat calls' near-boundary warnings and QA's counting-units records ---------------

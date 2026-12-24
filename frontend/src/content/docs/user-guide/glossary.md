@@ -96,5 +96,7 @@
 - **Trans / cis** — two variants on opposite homologs (trans) or on the same homolog (cis).
 - **TRGT** — tandem-repeat genotyping, used for repeat-expansion calls.
 - **VAF** — variant allele fraction: the share of reads that carry the alternate allele.
+- **Validated population** — the pregnancies a NIPT is validated for. The line on top of each NIPT says
+  whether its pregnancy is within it, outside it, or not known to be within it, as when a fact is not stated.
 - **VUS tier (hot to ice cold)** — a split of the VUS band by ACMG points, one tier per point: hot 5,
   warm 4, tepid 3, cool 2, cold 1, ice cold 0.

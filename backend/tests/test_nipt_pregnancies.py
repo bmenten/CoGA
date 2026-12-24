@@ -14,8 +14,9 @@ import pytest
 
 from backend.app.services import family_package_provenance as registration
 from backend.app.services.analysis_scope import analysis_scope
-from backend.app.services.coga_package import CogaPackage
+from backend.app.services.coga_package import CogaPackage, package_document
 from backend.app.services.coga_package_issues import package_issues
+from backend.app.services.coga_package_manifest import package_manifest
 from backend.app.services.coverage_read_depth import coverage_track_content, coverage_track_label, read_depth_source
 from backend.app.services.family_analysis_types import (
     analysis_key,
@@ -145,6 +146,31 @@ def test_a_complete_nipt_package_names_its_pregnancy_and_no_other_package_does()
         _package(analysis_type="monogenic_nipt", pregnancy_id="ZW 1")
 
 
+def test_only_a_nipt_package_states_facts_of_a_pregnancy_and_the_manifest_carries_them() -> None:
+    stated = {"gestational_age": "12+3", "circumstances": []}
+    package = _package(
+        analysis_type="monogenic_nipt", pregnancy_id="ZW1", pregnancy_facts=stated, members=[], datasets={}
+    )
+    assert package_issues(package) == []
+    # "None known" is kept apart from "not stated", as the delivery keeps the package and as the
+    # import reads it.
+    assert package_document(package)["pregnancy_facts"] == stated
+    assert package_manifest(package)["pregnancy_facts"] == stated
+    partly = _package(
+        analysis_type="monogenic_nipt",
+        pregnancy_id="ZW1",
+        pregnancy_facts={"gestational_age": "12+3"},
+        members=[],
+        datasets={},
+    )
+    assert package_manifest(partly)["pregnancy_facts"] == {"gestational_age": "12+3"}
+
+    refused = package_issues(_package(analysis_type="pgt", pregnancy_facts=stated, family={"family_id": "FAM1"}))
+    assert [(issue.code, issue.location) for issue in refused] == [("package_pregnancy_not_nipt", "pregnancy_facts")]
+    with pytest.raises(ValueError, match="extra"):
+        _package(analysis_type="monogenic_nipt", pregnancy_id="ZW1", pregnancy_facts={"due_date": "2026-11-21"})
+
+
 def test_the_import_refuses_a_nipt_manifest_without_its_pregnancy() -> None:
     def codes(**fields: Any) -> list[str]:
         return [issue.code for issue in manifest_pregnancy_issues(PackageManifest(**fields))]
@@ -155,6 +181,7 @@ def test_the_import_refuses_a_nipt_manifest_without_its_pregnancy() -> None:
     assert codes(pregnancy_id="ZW1") == ["pregnancy_without_analysis"]
     assert codes(analysis_type="monogenic_nipt", pregnancy_id="ZW\t1") == ["pregnancy_id_invalid"]
     assert codes() == []
+    assert codes(analysis_type="pgt", pregnancy_facts={"gestational_age": "12+3"}) == ["pregnancy_not_nipt"]
     manifest = PackageManifest(analysis_type="monogenic_nipt", pregnancy_id="ZW2")
     assert (manifest.analysis_key, manifest.pregnancy) == (MNIPT2, "ZW2")
 

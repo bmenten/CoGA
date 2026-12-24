@@ -24,11 +24,11 @@ Which fields may change:
   They change, with a reason; while a dataset the pipeline computed with them
   (``pipeline_used_pedigree``) is in the import, the delivery needs attention
   (``package_pedigree_changed``, ``import_watcher_assess._pedigree_change_issue``).
-- **The laboratory's**: the ``project``, the ``analysis_type``, the ``pregnancy_id``, a member's ``role``,
-  ``clinical_status``, carrier fields, ``hpo``, ``related_to``, ``same_individual_as``, ``assay``,
-  ``assay_panel`` and ``tissue``, the family's ``purpose`` and ``indications`` (the whole list, one
-  change), and each dataset's entry (in or out of the import, its options, another file the package
-  lists).
+- **The laboratory's**: the ``project``, the ``analysis_type``, the ``pregnancy_id``, the
+  ``pregnancy_facts`` (both facts, one change), a member's ``role``, ``clinical_status``, carrier
+  fields, ``hpo``, ``related_to``, ``same_individual_as``, ``assay``, ``assay_panel`` and
+  ``tissue``, the family's ``purpose`` and ``indications`` (the whole list, one change), and each
+  dataset's entry (in or out of the import, its options, another file the package lists).
 
 A correction is a list of changes, or the whole package as the person edited it
 (``package_changes``: the changes are what differs, field by field, and the same rules hold).
@@ -146,7 +146,9 @@ def change_kind(path: list[str]) -> ChangeKind:
     """The kind of the field ``path`` names (see the module's docstring); a field that is fixed,
     or that the format does not have, is refused (400)."""
     where = ".".join(path)
-    if path in (["project"], ["analysis_type"], ["pregnancy_id"], ["family", "purpose"], ["family", "indications"]):
+    if path in (["project"], ["analysis_type"], ["pregnancy_id"], ["pregnancy_facts"]):
+        return "laboratory"
+    if path in (["family", "purpose"], ["family", "indications"]):
         return "laboratory"
     if len(path) == 2 and path[0] == "datasets":
         return "laboratory"
@@ -280,11 +282,17 @@ def apply_changes(
     return revised, made
 
 
+def _is_unset(name: str, value: Any) -> bool:
+    """Whether the format reads the field ``name`` with ``value`` as one left out. An empty list of a
+    pregnancy's ``circumstances`` is not: it says that none is known."""
+    return value in (None, [], {}) and not (name == "circumstances" and value == [])
+
+
 def _as_read(value: Any) -> Any:
     """``value`` without the fields it leaves unset, at any depth: a field that is null, an empty
     list or an empty object is left out, as the format reads it (an indication's ``indexes: []``)."""
     if isinstance(value, dict):
-        return {key: kept for key, item in value.items() if (kept := _as_read(item)) not in (None, [], {})}
+        return {key: kept for key, item in value.items() if not _is_unset(key, kept := _as_read(item))}
     if isinstance(value, list):
         return [_as_read(item) for item in value]
     return value

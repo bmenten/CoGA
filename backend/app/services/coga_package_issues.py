@@ -67,7 +67,8 @@ def package_issues(package: CogaPackage) -> list[PackageIssue]:
 
 def _pregnancy_issues(package: CogaPackage) -> list[PackageIssue]:
     """A complete monogenic or conventional NIPT package names its pregnancy (``pregnancy_id``),
-    and a package of any other analysis names none."""
+    and a package of any other analysis names none and states nothing of one
+    (``pregnancy_facts``)."""
     if package.analysis_type is None:
         return []
     if is_pregnancy_analysis_type(package.analysis_type):
@@ -80,15 +81,15 @@ def _pregnancy_issues(package: CogaPackage) -> list[PackageIssue]:
                 )
             ]
         return []
-    if package.pregnancy_id is not None:
-        return [
-            PackageIssue(
-                "package_pregnancy_not_nipt",
-                "pregnancy_id: only a monogenic_nipt or conventional_nipt package names a pregnancy",
-                "pregnancy_id",
-            )
-        ]
-    return []
+    return [
+        PackageIssue(
+            "package_pregnancy_not_nipt",
+            f"{name}: only a monogenic_nipt or conventional_nipt package names a pregnancy",
+            name,
+        )
+        for name in ("pregnancy_id", "pregnancy_facts")
+        if getattr(package, name) is not None
+    ]
 
 
 def _pgt_model_issues(package: CogaPackage) -> list[PackageIssue]:

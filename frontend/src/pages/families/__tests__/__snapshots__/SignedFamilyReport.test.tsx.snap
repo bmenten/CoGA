@@ -73,6 +73,19 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         </div>
       </div>
     </section>
+    <p
+      class="status-note status-note--warning"
+      data-testid="pregnancy-statement"
+      role="note"
+    >
+      <strong>
+        Pregnancy 
+        ZW1
+        .
+      </strong>
+       
+      Not known to be within the validated population: gestational age at sampling not stated; 1 fetus; special circumstances not stated.
+    </p>
     <section
       aria-label="Signed version 2"
       class="surface-card report-signout report-signed-record"

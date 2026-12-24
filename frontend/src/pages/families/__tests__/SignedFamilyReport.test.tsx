@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SignedFamilyReport from '../SignedFamilyReport';
@@ -6,6 +6,7 @@ import type { ReportSnapshot, SnapshotKnownPathogenic } from '../../../lib/apiSc
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { markedSearch } from '../../../test/markedSearch';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
 import { COMPLETE_SNAPSHOT, COUPLE } from './fixtures/completeSnapshot';
 import { SIGNED_GENE_PANELS } from '../../../test/signedAnalysisFixture';
 
@@ -105,6 +106,35 @@ describe('SignedFamilyReport', () => {
       'Signed although: Classified but not on the report: GENE2 c.20C>T (Pathogenic - class 5).',
     );
     expect(reason).toBe('Reason for this outcome GENE2 does not explain the phenotype.');
+  });
+
+  it('says on top whether the pregnancy of a signed NIPT lay within the validated population', async () => {
+    // Before the block of the signed version, where the signer and the reader begin.
+    const line = async (pregnancy: ReportSnapshot['pregnancy']) => {
+      const heading = await signedSection({ pregnancy }, 'Conventional NIPT results');
+      expect(heading).toBeInTheDocument();
+      const record = screen.getByRole('region', { name: 'Signed version 2' });
+      return record.previousElementSibling as HTMLElement;
+    };
+    const unknown = await line(aPregnancy('conventional_nipt:ZW1', NOT_STATED));
+    expect(unknown).toHaveTextContent(`Pregnancy ZW1. ${NOT_STATED.statement}`);
+    expect(unknown).toHaveClass('status-note--warning');
+    expect(unknown.closest('.no-print')).toBeNull();
+    // The record is not corrected.
+    expect(screen.queryByRole('button', { name: 'Correct the facts' })).not.toBeInTheDocument();
+    cleanup();
+
+    expect(await line(aPregnancy('conventional_nipt:ZW1'))).not.toHaveClass('status-note--warning');
+    cleanup();
+
+    const reason = 'What is stated of the pregnancy could not be read.';
+    const unread = await line({ unavailable: reason });
+    expect(unread).toHaveTextContent(reason);
+    expect(unread).toHaveClass('status-note--warning');
+    cleanup();
+
+    await line(null);
+    expect(screen.queryByTestId('pregnancy-statement')).not.toBeInTheDocument();
   });
 
   it('lists the panels this analysis applied, and says which came from a search of no one analysis', async () => {

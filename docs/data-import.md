@@ -1339,7 +1339,8 @@ after, and its kind), the reason, who made it and when, and the whole package af
 SHA-256. The import reads the latest.
 
 - **On the page.** **Correct…** on a delivery that is ready or needs attention opens the package
-  as a form, with a reason: the project, the analysis, the pregnancy of a NIPT, each indication's
+  as a form, with a reason: the project, the analysis, the pregnancy of a NIPT and what is stated of
+  it (`pregnancy_facts`), each indication's
   region of interest, inheritance model, egg or sperm donor (`clear_donor`, under XLR), affected parents
   and indexes, each member's sex, parents,
   the member it is related to (`related_to`), role, clinical status, carrier fields and HPO terms,
@@ -1361,7 +1362,7 @@ SHA-256. The import reads the latest.
   person saw), `reason` (plain text, at most 2,000 characters) and either `changes`, each a `path`
   and a `value` (null removes a field; a list is emptied), or `package`, the whole package as
   edited, whose changes CoGA works out field by field under the same rules. A path is
-  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["family", "purpose"]`,
+  `["project"]`, `["analysis_type"]`, `["pregnancy_id"]`, `["pregnancy_facts"]`, `["family", "purpose"]`,
   `["family", "indications"]` (the whole list), `["members", <sample ID>]` (a member added, its fields as the value, or
   removed with null), `["members", <sample ID>, <field>]`, `["couples"]` or
   `["datasets", <dataset>]`.
@@ -1370,7 +1371,7 @@ SHA-256. The import reads the latest.
 
 | Fields | Rule |
 | --- | --- |
-| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's purpose, its region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
+| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`) and what is stated of it (`pregnancy_facts`, one change), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's purpose, its region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
 | Those the pipeline used: a member's sex and parents, and the couples | changed, but while a dataset the pipeline computed with them (`pipeline_used_pedigree`) is in the import, the delivery needs attention (`package_pedigree_changed`) and is not approved: leave those datasets out, or put the value back |
 | Every other field: the format, status and run, the assembly, the family ID, every sample ID, the files, the QC, the request (correct it on the family page after the import), the reference, the notes and `extra` | the pipeline's: refused (400) |
 
@@ -2258,6 +2259,13 @@ owner's decisions of 2026-11-20 and 2026-11-21):
   given: a sample tagged `nipt_cfdna` or `cnipt_cfdna`, a monogenic NIPT's PED mother, and each
   sample of a `ccnv` dataset. Two plasmas of one woman, linked as the same individual, are one
   person, never one pregnancy.
+- **What is stated of the pregnancy.** An import gives a NIPT the facts of its own package
+  (`pregnancy_facts`, [coga-package.md](coga-package.md#the-pregnancy-of-a-nipt)) once its datasets are
+  in: one that states none leaves them not stated, as the package can be of another blood sample than
+  the one before it, and an import that is undone leaves those of the data put back. Facts an analyst
+  saved on the NIPT page no import replaces: when the package states others, or none, the delivery's
+  check and the import warn (`package_pregnancy_facts_not_taken`). Each change is a clinical audit event
+  (`pregnancy_facts_set`; [clinical-traceability.md](clinical-traceability.md#the-pregnancy-of-a-nipt)).
 
 - **No two analyses share a storage source.** An import is refused before anything is written when
   its package would store data under a source another analysis's package record lists
@@ -3574,9 +3582,10 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 | `manifest_names_a_ped` | The manifest names a PED (`ped`). The import reads no PED: the members go under `family.add_members`. |
 | `members_missing` | The manifest names no members under `family.add_members`. |
 | `pregnancy_missing` | A `monogenic_nipt` or `conventional_nipt` package names no pregnancy (`pregnancy_id`). Give the laboratory's pregnancy ID in the package, or in **Deliveries** with **Correct…**. |
-| `pregnancy_not_nipt`, `pregnancy_without_analysis` | A package that is no monogenic or conventional NIPT, or names no analysis type, names a pregnancy. Leave `pregnancy_id` out, or correct the analysis type. |
+| `pregnancy_not_nipt`, `pregnancy_without_analysis` | A package that is no monogenic or conventional NIPT, or names no analysis type, names a pregnancy or states facts of one. Leave `pregnancy_id` and `pregnancy_facts` out, or correct the analysis type. |
 | `pregnancy_id_invalid` | The pregnancy ID breaks the rule of a family ID (printable, no whitespace, no `/` or `\`, not `.` or `..`) or is longer than 64 characters. |
 | `package_shared_with_another_analysis` | The family holds another analysis, and the package would store data under a source that analysis's record lists (the message names the source and the analysis), or it is another pregnancy's package and lists a maternal plasma or a fetus of the family's. No choice approves it: the import refuses it before anything is written. Leave the dataset out of the package or name its caller differently (`source_format`); for a plasma or a fetus, give this pregnancy's samples IDs of their own, or correct the package's `pregnancy_id` if it is that pregnancy ([Correcting a delivery](#correcting-a-delivery)). |
+| `package_pregnancy_facts_not_taken` | A warning: an analyst saved the gestational age or the circumstances of this NIPT's pregnancy, and the package states others (`pregnancy_facts`), or none. The import keeps the analyst's. Check on the NIPT page that they are those of this blood sample, and correct them there. |
 | `package_not_in_project_folder` | The package folder lies directly in the watched folder. Move it into the folder of its project (`<watched folder>/<project>/`), or refuse the delivery. |
 | `package_project_folder_differs` | The package lies in the folder of another project than its package file names. Correct the project in **Deliveries**, or move the package into the folder of its project. |
 | `package_members_differ_from_family` | The family exists, and the package changes or lacks one of its members (another sex, other parents). In a family that holds another analysis, only a member that only this analysis's package listed can be lacking. An update changes no member the family holds: correct the package (**Correct…**) to the family's members, or have an administrator approve it with overwrite, which makes the package's members the pedigree of its analysis and keeps the other analyses' members. |

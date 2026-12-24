@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas.pregnancy import PregnancyOut
 from backend.app.schemas import (
     FamilyParaphaseTableOut,
     FamilyRepeatExpansionTableOut,
@@ -55,6 +56,7 @@ from backend.tests._signed_record_fixture import (
     NO_SMALL_VARIANTS_TO_CHECK,
     NOTHING_REPORTED,
     SNAPSHOT_BODY,
+    PREGNANCY,
     built,
     cnipt_section,
     couple_section,
@@ -689,6 +691,7 @@ def test_copy_number_that_cannot_be_read_is_named_beside_the_embryo_calls_it_lea
 def test_the_sections_that_belong_to_one_application() -> None:
     assert {section.key: section.application for section in srs.RECORD_SECTIONS if section.application} == {
         "carrier_couple": "couple",
+        "pregnancy": "pregnancy",
         "pgt_analysis": "pgt",
         "nipt": "nipt",
         "cnipt": "cnipt",
@@ -802,9 +805,13 @@ def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch)
     async def nipt(_session, _context, *, reported_ids, shared_nipt=None):
         return built(SnapshotNipt, nipt_section())
 
+    async def pregnancy(_session, _context, analysis):
+        return built(PregnancyOut, {**PREGNANCY, "analysis": analysis})
+
     monkeypatch.setattr(srs, "cnipt_results", results)
     monkeypatch.setattr(srs, "nipt_results", nipt)
-    held = frozenset({"conventional_nipt", "monogenic_nipt"})
+    monkeypatch.setattr(srs, "analysis_pregnancy", pregnancy)
+    held = frozenset({"conventional_nipt:ZW1", "monogenic_nipt:ZW2", "short_read_wgs"})
     session = _Session({"FROM families": [{"metadata": {"analyses": sorted(held)}}]})
 
     def _sections(analysis: str) -> dict[str, Any]:
@@ -817,9 +824,30 @@ def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch)
             )
         ))
 
-    conventional, monogenic = _sections("conventional_nipt"), _sections("monogenic_nipt")
+    conventional, monogenic = _sections("conventional_nipt:ZW1"), _sections("monogenic_nipt:ZW2")
     assert conventional["cnipt"] == cnipt_section() and conventional["nipt"] is None
     assert monogenic["nipt"] == nipt_section() and monogenic["cnipt"] is None
+    # Each its own pregnancy; another analysis's record is of none.
+    assert conventional["pregnancy"]["analysis"] == "conventional_nipt:ZW1"
+    assert monogenic["pregnancy"]["analysis"] == "monogenic_nipt:ZW2"
+    assert _sections("short_read_wgs")["pregnancy"] is None
+
+
+def test_a_pregnancy_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkeypatch) -> None:
+    async def pregnancy(_session, _context, _analysis):
+        raise RuntimeError("SELECT ... WHERE analysis = 'monogenic_nipt:SECRET'")
+
+    monkeypatch.setattr(srs, "analysis_pregnancy", pregnancy)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(
+            _Session(), context=_context(), **NOTHING_REPORTED, scope=SignoutScope(analysis="monogenic_nipt:ZW1")
+        )
+    ))
+    reason = "What is stated of the pregnancy could not be read."
+    assert sections["pregnancy"] == {"unavailable": reason}
+    gap = {"section": "pregnancy", "item": "Pregnancy and validated population", "reason": reason}
+    assert gap in srs.record_section_gaps(_record(**sections))
+    assert "SECRET" not in str(sections)
 
 
 # --- The delivered package and its corrections --------------------------------------

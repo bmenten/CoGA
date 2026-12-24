@@ -200,6 +200,17 @@ def pregnancy_fetuses(members: Iterable[_Member], listed: Collection[str]) -> tu
     return tuple(sorted(sample_id for sample_id in fetuses if not listed or sample_id in listed))
 
 
+def analysis_fetuses(
+    metadata: Mapping[str, Any] | None, rows: Iterable[Mapping[str, Any]], analysis: str
+) -> tuple[str, ...]:
+    """The fetuses of the pregnancy the NIPT ``analysis`` is of (``pregnancy_fetuses``), among the
+    family's active samples ``rows`` (``FamilyMetadataContext.sample_rows``)."""
+    return pregnancy_fetuses(
+        ((str(row["sample_id"]), row.get("role"), row.get("sample_metadata")) for row in rows if row.get("sample_id")),
+        analysis_members(metadata, analysis),
+    )
+
+
 def resolve_nipt_trio_from_members(
     members: Iterable[_Member],
     *,

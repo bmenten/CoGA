@@ -917,6 +917,7 @@ erDiagram
     families ||--o{ family_analysis_gene_panels : "family_id (cascade)"
     gene_panels ||--o{ family_analysis_gene_panels : "panel_id (restrict)"
     families ||--o{ family_analysis_requests : "family_id (cascade)"
+    families ||--o{ family_analysis_pregnancies : "family_id (cascade)"
     families ||..o{ family_record_changes : "family_id, by trigger"
     samples ||..o{ cohort_membership_changes : "by trigger, every family"
     genes ||..o{ reference_changes : "by trigger, every reference table"
@@ -954,6 +955,13 @@ erDiagram
         uuid family_id PK, FK
         text analysis PK "empty: the family holds none"
         text request_id
+    }
+    family_analysis_pregnancies {
+        uuid family_id PK, FK
+        text analysis PK "the key of a NIPT"
+        text gestational_age "null: not stated"
+        text_array circumstances "null: not stated, empty: none known"
+        boolean set_by_analyst
     }
     family_record_changes {
         uuid family_id PK "no foreign key"
@@ -1070,6 +1078,7 @@ erDiagram
 | `raw_file_download_tickets` | the single-use tickets of the admin page's raw-file downloads, one per link an admin asked for: its SHA-256 (never the ticket), the admin, the file, when it was minted and when it expires, a minute later. The download deletes its row as it redeems it, so a ticket works once; minting removes the expired rows ([security-posture.md](security-posture.md)) |
 | `family_analysis_gene_panels` | per analysis of a family (`analysis`: its key, `monogenic_nipt:<pregnancy>`), the diagnostic gene panel it is read and reported within (REQ-NIPT-019); one row per family and analysis, the current choice. Every change is a clinical audit event (`diagnostic_panel_set`), and a sign-out freezes the panel's version and gene list. A panel that is an analysis's diagnostic panel cannot be deleted (`RESTRICT`) |
 | `family_analysis_requests` | per analysis of a family (`analysis`: its key, or empty for a family that holds none), the laboratory's request number it answers (REQ-TRACE-026): one word of at most 64 characters, as its package named it or an analyst set it. Every change is a clinical audit event (`request_number_set`), and a sign-out freezes the number |
+| `family_analysis_pregnancies` | per NIPT of a family (`analysis`: its key, `monogenic_nipt:<pregnancy>`), what is stated of its pregnancy (REQ-NIPT-022): the gestational age at sampling in weeks and days (`12+3`) and the circumstances known, of a closed list; null for one that is not stated, an empty list for none known. No date. Its package states them, or an analyst saved them (`set_by_analyst`), and those no import replaces; a NIPT without a row has nothing stated. An import writes them once its datasets are in, so one that is undone leaves those of the data put back. Every change is a clinical audit event (`pregnancy_facts_set`), and a sign-out freezes them. Deleting the family deletes them |
 | `family_record_changes` | the revision of a family's record: one row per family and transaction that changed the family's Postgres rows the signed record reads, added by trigger (below, "The family record's revision") |
 | `cohort_membership_changes` | the revision of every family's samples, members and purpose, which a monogenic NIPT record's recurrence counts read of the other families (their cfDNA samples and fathers, and whether the family counts): one row per transaction that changed a row of `samples` or `family_members`, or a family's `purpose`, in any family, added by statement-level triggers (`cohort_membership_changed`; a statement that changes no row adds none) and a trigger per family whose purpose changed (`family_purpose_changed`; any other change of `families` adds none) and never removed, so its count (`cohort_membership_revision`) never returns to an earlier value |
 | `reference_changes` | the revision of the reference data a signed record reads (the assembly and its chromosomes, the gene reference, the reference datasets' releases, ClinVar's included, the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds): one row per transaction that ran a statement on one of these tables, added by a statement-level trigger on each (`<table>_reference_change`: insert, update, delete or truncate; `reference_changed`) and never removed, so its count (`reference_revision`) never returns to an earlier value. A statement that changes no row adds one too: it only makes a kept sign-out check build its record again. A loader that inserts one row per statement fires the trigger per row: about 2 µs a row, 0.7 s over the 350,000 transcripts of a GENCODE load |
@@ -1085,7 +1094,7 @@ rows of the family that no other version covers: the family row (its metadata: p
 import marks, QC profile), `family_projects`, `family_members`, `family_indications` and
 `family_indication_members`, `individual_hpo`, `samples`,
 `family_relationships`, `family_annotation_manifest`, `family_analysis_gene_panels`,
-`family_analysis_requests`, `family_package_deliveries` and the `import_deliveries` they name (a folder's `source_change`),
+`family_analysis_requests`, `family_analysis_pregnancies`, `family_package_deliveries` and the `import_deliveries` they name (a folder's `source_change`),
 `repeat_expansions`, `sample_paraphase_results`, `sample_gene_depths`, `sample_interval_track_sources` (the coverage
 files), the four review tables (`small_variant_reviews` with its tags, notes, pair reviews and
 ACMG, `structural_variant_reviews`, `repeat_expansion_reviews`, `paraphase_reviews`), the

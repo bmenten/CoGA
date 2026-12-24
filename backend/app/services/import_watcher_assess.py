@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..core.coga_logging import describe_error
 from ..schemas import FamilyPackageManifestBuildRequest, FamilyPackageValidationOut
+from .analysis_pregnancy import PREGNANCY_FACTS_NOT_TAKEN, package_facts_not_taken
 from .coga_package import PACKAGE_FILE_NAME, CogaPackage, package_document
 from .coga_package_files import check_package_files, read_unlisted_files
 from .coga_package_issues import package_issues
@@ -431,6 +432,11 @@ async def assess_content(
                 )
                 if purpose_conflict is not None:
                     issues.append(_issue(PURPOSE_CONFLICT, purpose_conflict))
+                facts_not_taken = await package_facts_not_taken(
+                    session, family_identifier=validation.family_id, manifest=bundle.manifest
+                )
+                if facts_not_taken is not None:
+                    warnings.append(_issue(PREGNANCY_FACTS_NOT_TAKEN, facts_not_taken))
         # What the checks above read of the family in CoGA, as a digest: a change of it (a member's
         # values in the members editor, the region on the family page, another analysis imported)
         # checks the delivery again (``_coga_side_changed``).
@@ -645,9 +651,10 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
     """A digest of what a delivery's check reads of the family ``family_id`` in CoGA: its members
     (sample, sex, role, clinical and carrier values, whether active), its samples, its links
     between members, its indications (each with its region of interest, inheritance model, donor
-    without the disorder and members' statuses), its purpose, its pedigree, and its package records
-    (one per analysis). The SHA-256 of their JSON, which Postgres writes with its keys in one order
-    and each list sorted; None when CoGA holds no such family."""
+    without the disorder and members' statuses), its purpose, its pedigree, its package records
+    (one per analysis) and what is stated of its pregnancies. The SHA-256 of their JSON, which
+    Postgres writes with its keys in one order and each list sorted; None when CoGA holds no such
+    family."""
     if not family_id:
         return None
     row = (
@@ -656,6 +663,14 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
                 """
                 SELECT jsonb_build_object(
                     'family', jsonb_build_array(f.purpose, f.pedigree, f.metadata -> 'package_imports'),
+                    'pregnancies', COALESCE((
+                        SELECT jsonb_agg(
+                            jsonb_build_array(p.analysis, p.gestational_age, p.circumstances, p.set_by_analyst)
+                            ORDER BY p.analysis
+                        )
+                        FROM family_analysis_pregnancies p
+                        WHERE p.family_id = f.id
+                    ), '[]'::jsonb),
                     'indications', COALESCE((
                         SELECT jsonb_agg(
                             jsonb_build_array(

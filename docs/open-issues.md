@@ -53,6 +53,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
 | CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
 | CLIN-95 | P2 | Bring the list of an embryo's gains and losses in line with the analyst's review of mosaicism: set the bounds of the segment calls, or the review's limit, from the TF-10 study | lab director, QA | validation |
+| CLIN-94 | P2 | Settle what the validated populations of the two NIPTs leave open, and what ccnv writes when it suspects a malignancy of the mother | lab director, owner | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm the gene count CoGA suggests and that one of 4F–4H applies | QA, owner | |
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
@@ -76,11 +77,11 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-94, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
 
@@ -335,6 +336,16 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - The variant summary's small-variant statistics are counted on each visit, from the family's rows alone: about 2.4 s, and up to 385 MiB for one query, for a synthetic whole-genome trio (6.3 M rows) on a laptop (`clickhouse-scale-benchmark.md`, "Variant statistics"). Time them on a real whole-genome family.
 - Each backend container runs one uvicorn process (`backend/Dockerfile`). Set the number of API replicas from a measurement, once every service runs on the VM with the test data.
 - The lists after sign-out (`signed_analyses.py`) read the latest signed snapshot of each family, only the paths they use. If it proves slow on the real stack, add an `analysis_type` column to `report_signouts` (a traceability baseline change); the owner decides that only then.
+
+### CLIN-94 · The validated populations of the NIPTs
+
+- **What they leave open** (TF-01 §3.1 and §3.7). CoGA names these as *not said* and never as within the population (REQ-NIPT-022), until the lab director settles them:
+  - the monogenic NIPT names no special circumstance: a vanishing twin, an organ or bone-marrow transplant, a recent transfusion or a malignancy of the mother, and egg donation are neither included nor excluded, although foreign or tumour DNA in the plasma can look like the fetus's;
+  - the conventional NIPT does not name egg donation;
+  - *in the months before sampling*, for a transfusion, gives no number of months, and a transplant no period: the laboratory decides what it states in the package;
+  - *more than 12 weeks* leaves 12 weeks + 0 days outside and takes 12 weeks + 1 day in, as CoGA reads it.
+- **Twins and the sex chromosomes.** The conventional NIPT claims the sex-chromosome aneuploidies for twins too (TF-01 §3.7). The lab director confirms this for a dizygotic twin pregnancy, where one plasma holds the X and Y of two fetuses.
+- **ccnv's suspicion of a malignancy.** ccnv can warn of one (`WARN_CHAOTIC_GENOME_SUSPECTED_MALIGNANCY`). CoGA writes it out, but a finding whose origin ccnv gives as `INDETERMINATE` can still be high risk. Ask the owner of ccnv which origin it gives such a plasma's findings, and its exact words for this warning, a suspected twin and its twin setting; the lab director decides whether the warning must hold a high risk back.
 
 ## P3
 

@@ -47,6 +47,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: models only, every line a field)
     "backend/app/schemas/couple_screen.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
+    # (100.0 measured locally: models only, every line a field)
+    "backend/app/schemas/pregnancy.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_base.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
@@ -267,6 +269,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the marker check of the relatives a PGT disease haplotype is read from)
     "backend/app/services/pgt_relative_markers.py": 97.0,
     "backend/app/services/phased_marker_service.py": 95.0,
+    # (100.0 measured locally)
+    "backend/app/services/pregnancy_population.py": 97.0,
     "backend/app/services/qc_threshold_service.py": 96.0,  # (99.5, 2026-11-03)
     # (97.6 measured locally: the repeat count-unit warning and QA's record)
     "backend/app/services/reference_load_jobs.py": 95.0,  # (100.0 measured locally)
@@ -450,6 +454,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/routers/families_couple_screen.py": 97.0,
     "backend/app/routers/families_submissions.py": 90.0,  # (92.0, measured locally)
     "backend/app/routers/signout_queue.py": 97.0,
+    "backend/app/services/analysis_pregnancy.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/analysis_request.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/annotation_manifest_service.py": 95.0,  # (98.8, 2026-11-03)
     "backend/app/services/clickhouse_family_annotations.py": 90.0,

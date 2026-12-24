@@ -250,6 +250,17 @@ _NIPT_RECESSIVE_GENE = {
     "paternal": [{"variant_id": "7-117559590-A-G", "inherited_probability": 0.5, "category": 5, "note": None}],
 }
 
+PREGNANCY = {
+    "analysis": "monogenic_nipt:ZW1",
+    "fetuses": ["FETUS1"],
+    "facts": {"gestational_age": "13+2", "circumstances": ["vanishing_twin"]},
+    "population": "unknown",
+    "statement": (
+        "Not known to be within the validated population: 13 weeks + 2 days at sampling; 1 fetus; vanishing twin "
+        "(the validated population does not say whether it is included)."
+    ),
+}
+
 _NIPT = {
     "samples": {"father": "FATHER1", "maternal_plasma": "PLASMA1", "fetuses": ["FETUS1"]},
     "analysis": "monogenic_nipt:ZW1",
@@ -435,7 +446,7 @@ _CNIPT_SAMPLE = {
     },
     "fetal_sex": "male",
     "sca": {"call": "XY", "is_aneuploid": False, "confidence": 0.99},
-    "gestation": "12+3",
+    "gestation": "singleton",
     "limits_of_detection": {
         "lod_ff_35mb": 0.04,
         "lod_ff_3mb": 0.08,
@@ -1517,6 +1528,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
         ]
     },
     "carrier_couple": _COUPLE,
+    "pregnancy": PREGNANCY,
     "pgt_analysis": _PGT,
     "nipt": _NIPT,
     "cnipt": {
@@ -1818,6 +1830,7 @@ def record_sections() -> dict[str, Any]:
         },
         "package_intake": {"deliveries": []},
         "carrier_couple": None,
+        "pregnancy": None,
         "pgt_analysis": None,
         "nipt": None,
         "cnipt": None,
@@ -1956,6 +1969,7 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "marked_searches": {"searches": []},
             "carrier_couple": None,
             "known_pathogenic": None,
+            "pregnancy": None,
             "pgt_analysis": None,
             "nipt": None,
             "cnipt": None,

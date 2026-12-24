@@ -56,6 +56,7 @@ const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
   gene_coverage: 'gene coverage',
   package_intake: 'delivered package and its corrections',
   carrier_couple: 'carrier couple',
+  pregnancy: 'pregnancy and validated population',
   pgt_analysis: 'PGT embryo results',
   nipt: 'NIPT results',
   cnipt: 'conventional NIPT results',

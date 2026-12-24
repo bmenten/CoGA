@@ -40,6 +40,18 @@ import {
   NIPT_NOT_CLASSIFIED_REASONS,
 } from './signedNiptWording';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
+import PregnancyStatement from './PregnancyStatement';
+
+/** The line on top of a signed NIPT: whether its pregnancy lay within the validated population, from
+ * the facts stated when the version was signed. Nothing in the record of another analysis. */
+export const SignedPregnancy: React.FC<{ pregnancy: SignedReport['pregnancy'] }> = ({ pregnancy }) =>
+  pregnancy.state === 'recorded' ? (
+    <PregnancyStatement pregnancy={pregnancy.value} />
+  ) : pregnancy.state === 'unavailable' ? (
+    <p className="status-note status-note--warning" role="note" data-testid="pregnancy-statement">
+      {pregnancy.reason}
+    </p>
+  ) : null;
 
 // A NIPT check that could not run reads "Not run", as on the NIPT page.
 const niptStatusLabel = (status: string | null): string =>
@@ -367,7 +379,7 @@ const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) 
         <li>
           Fetal sex: {sample.fetal_sex}; sex chromosomes {sample.sca.call}
           {sample.sca.confidence !== null ? ` (confidence ${percent(sample.sca.confidence, 2)})` : ''}
-          {sample.gestation ? `; pregnancy ${sample.gestation}` : ''}
+          {sample.gestation ? `; read by ccnv as a ${sample.gestation} pregnancy` : ''}
         </li>
         <li>Resolution: {sample.limits_of_detection.statement}</li>
         {Object.keys(sample.read_metrics).length ? (

@@ -23,6 +23,7 @@ import type { FamilyPurpose } from '../../lib/familyPurpose';
 import type {
   CoupleScreenOut,
   PgtAnalysisOut,
+  PregnancyOut,
   ReportSnapshot,
   SnapshotAmendment,
   SnapshotClinicalCnvRelease,
@@ -396,6 +397,9 @@ export interface SignedReport {
   packageIntake: SignedRecordSection<SnapshotPackageIntake>;
   /** What the partners of a carrier screen carry together; `absent` from a record of any other family. */
   carrierCouple: SignedApplicationSection<CoupleScreenOut>;
+  /** What is stated of a NIPT's pregnancy, and whether it lies within the validated population;
+   * `absent` from the record of any other analysis. */
+  pregnancy: SignedApplicationSection<PregnancyOut>;
   /** A PGT family's embryo calls at each indication; `absent` from a record of any other family. */
   pgtAnalysis: SignedApplicationSection<PgtAnalysisOut>;
   /** The signer confirmed the indications the PGT embryo calls were made for as exactly those of
@@ -461,6 +465,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   clinicalQuestion: recordSection(snapshot.clinical_question),
   packageIntake: recordSection(snapshot.package_intake),
   carrierCouple: applicationSection(snapshot.carrier_couple),
+  pregnancy: applicationSection(snapshot.pregnancy),
   pgtAnalysis: applicationSection(snapshot.pgt_analysis),
   indicationsConfirmed: snapshot.indications_confirmed,
   nipt: applicationSection(snapshot.nipt),

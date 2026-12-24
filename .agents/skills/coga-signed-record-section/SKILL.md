@@ -16,7 +16,7 @@ Reference: `docs/clinical-traceability.md` (*Adding a section to the signed reco
 - **No live data in the signed view.** `signedReportRecord.ts` and `SignedFamilyReport.tsx` render strictly from the frozen snapshot. Never fall back to live API queries or add legacy-record shims for older snapshots.
 - **A test or journey that signs out chooses the outcome.** After the gates the sign-out answers `409` with `gate = "outcome"` until the request carries `outcome` (`services/signout_outcome.py`), except for a PGT and a conventional NIPT. Sign out through `sign_out_report_through_the_dialogs` (`backend/tests/_signout_dialogs.py`) or, end to end, `sign_out` (`backend/tests/e2e/_harness.py`): both answer each dialog as a signer would.
 - **Application & analysis scoping:**
-  - If a section applies to only one application, set `application="couple" | "pgt" | "nipt" | "cnipt" | "rare_disease"` on its `RecordSection`. `build_record_sections` builds it only for those families and stores `None` for others.
+  - If a section applies to only one application, set `application="couple" | "pgt" | "nipt" | "cnipt" | "pregnancy" | "rare_disease"` (`"pregnancy"`: either NIPT) on its `RecordSection`. `build_record_sections` builds it only for those families and stores `None` for others.
   - If a family can hold multiple analyses, read `SignoutScope` (passed into `build_record_sections`) so a sign-out of one analysis freezes only that analysis's data.
 
 ## Five-Step Implementation Checklist

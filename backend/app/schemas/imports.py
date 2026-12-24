@@ -379,10 +379,10 @@ class ImportDeliveryApproveOut(BaseModel):
 
 class ImportDeliveryChange(BaseModel):
     """One field of a delivery's package set to a value, or removed (``value`` null). ``path``
-    names it: ``["project"]``, ``["analysis_type"]``, ``["pregnancy_id"]``, ``["family",
-    "indications"]`` (the whole list), ``["members", <sample ID>]`` (a member added, its fields the
-    value, or removed), ``["members", <sample ID>, <field>]``, ``["couples"]``, or ``["datasets",
-    <dataset>]`` (import_delivery_revisions.py says which may change)."""
+    names it: ``["project"]``, ``["analysis_type"]``, ``["pregnancy_id"]``, ``["pregnancy_facts"]``
+    (both), ``["family", "indications"]`` (the whole list), ``["members", <sample ID>]`` (a member
+    added, its fields the value, or removed), ``["members", <sample ID>, <field>]``, ``["couples"]``,
+    or ``["datasets", <dataset>]`` (import_delivery_revisions.py says which may change)."""
 
     path: List[str] = Field(min_length=1, max_length=3)
     value: Any = None

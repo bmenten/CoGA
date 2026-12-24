@@ -29,6 +29,7 @@ from backend.app.services.cnipt_result import (
     CcnvSegment,
     evaluate_cnipt,
     resolve_cnipt_bounds,
+    twin_setting_conflict,
 )
 from backend.tests._ccnv_output import qc_payload
 
@@ -317,6 +318,38 @@ def test_warnings_name_a_twin_pregnancy_and_ccnvs_own_warnings() -> None:
         "ccnv fragmentomics: WARN_HIGH_LEUKOCYTE_DNA",
         "ccnv reads a twin pregnancy: an aneuploidy of one fetus lies at about half the fetal fraction",
     ]
+
+
+def test_what_ccnv_suspects_of_the_pregnancy_is_said_in_words() -> None:
+    suspected = ["suspected_twin_discordance", "WARN_CHAOTIC_GENOME_SUSPECTED_MALIGNANCY"]
+    qc = read_ccnv_qc(json.dumps(qc_payload("CFDNA1", effective_ff=FF, warnings=suspected)).encode(), file="q.json")
+
+    result = evaluate_cnipt(qc, _genome(), resolve_cnipt_bounds({}))
+
+    assert result["warnings"] == [
+        "ccnv: a twin pregnancy of a boy and a girl is suspected (suspected_twin_discordance)",
+        "ccnv: a malignancy of the mother is suspected (WARN_CHAOTIC_GENOME_SUSPECTED_MALIGNANCY)",
+    ]
+    assert result["targets"] == evaluate_cnipt(_qc(), _genome(), resolve_cnipt_bounds({}))["targets"]
+
+
+@pytest.mark.parametrize(
+    ("gestation", "fetuses", "conflict"),
+    [
+        ("singleton", 1, None),
+        ("twin", 2, None),
+        ("singleton", 2, "ccnv read a singleton pregnancy, but the package lists 2 fetuses"),
+        ("twin", 1, "ccnv read a twin pregnancy, but the package lists 1 fetus"),
+        # Neither is known to be wrong while the other is not known.
+        (None, 2, None),
+        ("twin", 0, None),
+    ],
+)
+def test_ccnvs_twin_setting_is_held_against_the_packages_fetuses(
+    gestation: str | None, fetuses: int, conflict: str | None
+) -> None:
+    said = twin_setting_conflict(gestation, fetuses)
+    assert said == (conflict and f"{conflict}: check ccnv's twin setting against the request")
 
 
 def test_the_result_is_the_same_for_the_same_input() -> None:

@@ -15,6 +15,7 @@ from ..schemas import (
     FamilyPackageValidationOut,
 )
 from .access_control import CurrentUser
+from .analysis_pregnancy import PREGNANCY_FACTS_NOT_TAKEN, take_package_pregnancy
 from .clickhouse_family_snapshot import (
     FamilyRestoreRefused,
     discard_family_clickhouse_snapshot,
@@ -594,6 +595,22 @@ async def _import_family_datasets(
                     f"({reviewed.not_compared}). The family's page lists each whose data differs now, or cannot "
                     "be compared."
                 )
+
+        # The family's data is this package's now, and what the package states of a NIPT's pregnancy
+        # with it: an import that is undone never gives the data put back the facts of its package.
+        if not compensated and not restored:
+            facts_not_taken = await take_package_pregnancy(
+                session,
+                family_uuid=family_context.family_uuid,
+                family_identifier=family_context.family_id,
+                manifest=bundle.manifest,
+                user=user,
+            )
+            if facts_not_taken is not None:
+                validation = validation.model_copy(
+                    update={"warnings": [*validation.warnings, _issue(PREGNANCY_FACTS_NOT_TAKEN, facts_not_taken)]}
+                )
+                logs.append(facts_not_taken)
 
         # Put back as it was before the import, so the import's entry goes; an earlier
         # import's entry stays, with the data it describes.

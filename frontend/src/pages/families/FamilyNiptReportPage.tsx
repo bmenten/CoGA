@@ -32,6 +32,7 @@ import type {
 import { apiPath } from '../../lib/apiPath';
 import { describeDiagnosticPanel, niptDiagnosticPanelKey } from './NiptDiagnosticPanel';
 import { useNiptSummary } from './useNiptSummary';
+import { useAnalysisPregnancy } from './useAnalysisPregnancy';
 import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import NiptCandidateReviews from './NiptCandidateReviews';
 import ReviewedVariantChanges from './ReviewedVariantChanges';
@@ -44,10 +45,10 @@ import {
   niptReportAnalysis,
   pregnancyAnalyses,
   pregnancyAnalysisOf,
-  pregnancyOf,
   smallVariantAnalyses,
 } from '../../lib/familyAnalyses';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
+import PregnancyLine from './PregnancyLine';
 import SignoutHandover from './SignoutHandover';
 import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
 import { LIVE_REPORT_SIGN_OFF_STATEMENT } from './liveReportSignedState';
@@ -108,6 +109,7 @@ const FamilyNiptReportPage: React.FC = () => {
   // imported): a family holds one per pregnancy, each reported and signed out on its own.
   const niptAnalysis = pregnancyAnalysisOf(family?.metadata, 'monogenic_nipt', location.search);
   const selectAnalysis = useAnalysisNavigation();
+  const { isError: pregnancyFailed } = useAnalysisPregnancy(familyId, niptAnalysis);
   // Named in a request of a family that holds several (backend nipt.nipt_analysis_of).
   const namedNipt = pregnancyAnalyses(family?.metadata, 'monogenic_nipt').length > 1 ? niptAnalysis : null;
   const analysisParams: Record<string, string> = namedNipt ? { [ANALYSIS_PARAM]: namedNipt } : {};
@@ -364,6 +366,7 @@ const FamilyNiptReportPage: React.FC = () => {
   // could not be loaded it is said in its place and heads every printed page, instead of
   // "no estimate" or "no target regions".
   const failedParts = [
+    pregnancyFailed ? 'what is stated of the pregnancy' : null,
     summaryFailed ? 'the fetal-fraction estimate' : null,
     coverageFailed ? 'the coverage QC' : null,
     // The scope names the panel: a printout that cannot name it is not complete.
@@ -399,10 +402,8 @@ const FamilyNiptReportPage: React.FC = () => {
         <div className="space-y-1">
           <p className="page-kicker">Monogenic NIPT report</p>
           <h1 className="page-state-title">Family {familyId}</h1>
-          {pregnancyOf(niptAnalysis) !== null ? (
-            <p className="report-header-meta">Pregnancy {pregnancyOf(niptAnalysis)}</p>
-          ) : null}
           <p className="report-header-meta">{referenceLabel}</p>
+          <PregnancyLine familyId={familyId} analysis={niptAnalysis} readOnly={Boolean(family?.read_only)} />
           <MultiplePregnancyNote note={summary?.multiple_pregnancy_note} fetuses={summary?.fetuses} />
           {/* In the header, which prints: the sign-out stops on a partly imported family, but
               this live report prints without one, so the printout itself must say so. */}

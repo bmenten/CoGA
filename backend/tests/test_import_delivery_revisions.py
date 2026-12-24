@@ -65,6 +65,7 @@ def _changes(*items: tuple[list[str], Any]) -> list[ImportDeliveryChange]:
     [
         (["project"], "laboratory"),
         (["analysis_type"], "laboratory"),
+        (["pregnancy_facts"], "laboratory"),
         (["family", "purpose"], "laboratory"),
         (["family", "indications"], "laboratory"),
         (["datasets", "apcad"], "laboratory"),
@@ -143,6 +144,20 @@ def test_a_correction_sets_removes_and_empties_and_says_what_it_changed() -> Non
         (["datasets", "apcad"], "laboratory", {"per_sample": {"EMB1": {"file": "apcad/EMB1.csv"}}}, {"enabled": False}),
     ]
     CogaPackage.model_validate(revised)
+
+
+def test_no_known_circumstance_is_a_correction_of_circumstances_not_stated() -> None:
+    not_stated = {**_document(), "pregnancy_facts": {"gestational_age": "12+3"}}
+    none_known = {"gestational_age": "12+3", "circumstances": []}
+
+    revised, made = revisions.apply_changes(not_stated, _changes((["pregnancy_facts"], none_known)))
+
+    assert revised["pregnancy_facts"] == none_known
+    assert [(change.path, change.kind, change.before, change.after) for change in made] == [
+        (["pregnancy_facts"], "laboratory", {"gestational_age": "12+3"}, none_known)
+    ]
+    removed, _made = revisions.apply_changes(revised, _changes((["pregnancy_facts"], None)))
+    assert "pregnancy_facts" not in removed
 
 
 def test_a_correction_of_a_family_without_indications_or_datasets_makes_them() -> None:

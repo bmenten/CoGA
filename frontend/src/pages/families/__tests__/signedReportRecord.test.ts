@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { liveReportSignedNotice, liveReportSignedState } from '../liveReportSignedState';
 import { describeReportSections } from '../reportContentSections';
+import { aPregnancy } from '../../../test/pregnancy';
 import { parseSignedVersionParam, reportViewSearch } from '../reportViews';
 import {
   coverageTrackCaller,
@@ -305,6 +306,7 @@ const SNAPSHOT: ReportSnapshot = {
     }),
   ],
   carrier_couple: null,
+  pregnancy: null,
   pgt_analysis: null,
   nipt: null,
   cnipt: null,
@@ -1675,6 +1677,13 @@ describe('a conventional NIPT family’s results', () => {
 
   it('names the section when the sign-out check finds it changed', () => {
     expect(describeReportSections(changed(['cnipt']))).toBe('conventional NIPT results');
+  });
+
+  it('reads what was stated of the pregnancy, and names it when the sign-out check finds it changed', () => {
+    const pregnancy = aPregnancy('conventional_nipt:ZW1');
+    expect(parseSignedReport({ ...SNAPSHOT, pregnancy }).pregnancy).toEqual({ state: 'recorded', value: pregnancy });
+    expect(parseSignedReport(SNAPSHOT).pregnancy).toEqual({ state: 'absent' });
+    expect(describeReportSections(changed(['pregnancy']))).toBe('pregnancy and validated population');
   });
 });
 

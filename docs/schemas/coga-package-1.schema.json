@@ -583,6 +583,49 @@
       ],
       "title": "PackageQc",
       "type": "object"
+    },
+    "StatedPregnancyFacts": {
+      "additionalProperties": false,
+      "description": "The facts as a package states them: one it leaves out is not stated.",
+      "properties": {
+        "gestational_age": {
+          "anyOf": [
+            {
+              "pattern": "^[1-4]?[0-9]\\+[0-6]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gestational Age"
+        },
+        "circumstances": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "vanishing_twin",
+                  "maternal_transplant",
+                  "recent_transfusion",
+                  "maternal_malignancy",
+                  "egg_donation"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Circumstances"
+        }
+      },
+      "title": "StatedPregnancyFacts",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -671,6 +714,17 @@
       ],
       "default": null,
       "title": "Pregnancy Id"
+    },
+    "pregnancy_facts": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StatedPregnancyFacts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "family": {
       "anyOf": [
@@ -951,6 +1005,9 @@
       "then": {
         "properties": {
           "pregnancy_id": {
+            "type": "null"
+          },
+          "pregnancy_facts": {
             "type": "null"
           }
         }

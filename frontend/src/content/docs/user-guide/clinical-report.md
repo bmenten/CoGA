@@ -86,6 +86,7 @@ version also holds what the analysis looked at:
 
 - what the family is in CoGA for (its purpose);
 - the laboratory's request number of the analysis;
+- of a NIPT, what is stated of its pregnancy and whether that lies within the validated population;
 - the members whose samples the analysis read: each one's role, sex, affected status and tissue, and
   the other samples of the same person;
 - the HPO terms of those members, and the family's indications;

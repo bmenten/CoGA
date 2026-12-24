@@ -103,6 +103,11 @@ _TABLES: dict[str, _Writes] = {
         "UPDATE family_analysis_requests SET request_id = 'R-2' WHERE family_id = :fam",
         "DELETE FROM family_analysis_requests WHERE family_id = :fam",
     ),
+    "family_analysis_pregnancies": _Writes(
+        "INSERT INTO family_analysis_pregnancies (family_id, analysis, set_by_analyst) VALUES (:fam, 'monogenic_nipt:ZW1', FALSE)",
+        "UPDATE family_analysis_pregnancies SET gestational_age = '12+3' WHERE family_id = :fam",
+        "DELETE FROM family_analysis_pregnancies WHERE family_id = :fam",
+    ),
     "family_package_deliveries": _Writes(
         "INSERT INTO family_package_deliveries (family_id, analysis, delivery_id, reference_delivery_id, import_mode) "
         "VALUES (:fam, 'wgs', :delivery, :delivery, 'overwrite')",
