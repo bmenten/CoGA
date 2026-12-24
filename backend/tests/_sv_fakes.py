@@ -385,9 +385,6 @@ class UploadSession:
 
     async def execute(self, statement: Any, params: Any = None) -> _UploadResult:
         sql = " ".join(str(statement).split())
-        if "FROM families f LEFT JOIN samples s" in sql:
-            sample_uuids = list((params or {}).get("sample_uuids") or [])
-            return _UploadResult(sample_uuids or [None])
         if "FROM samples WHERE family_id" in sql:
             return _UploadResult([{"sample_id": sample} for sample in self.samples])
         return _UploadResult()

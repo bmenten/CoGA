@@ -646,7 +646,10 @@ async def delete_sample_data_by_type(
         # so a delete in between would be undone by the restore. The sample must still be
         # stored once it is this delete's turn.
         await lock_family_variant_writes(
-            session, sample_row["family_uuid"], VARIANT_TYPES, samples=[sample_row["sample_uuid"]]
+            session,
+            sample_row["family_uuid"],
+            VARIANT_TYPES,
+            samples={sample_row["sample_uuid"]: sample_row["sample_id"]},
         )
     if data_type in INTERVAL_TRACK_TYPES:
         sample_rows = (await _sample_rows_by_family(session, [sample_row["family_uuid"]]))[sample_row["family_uuid"]]
@@ -686,7 +689,7 @@ async def delete_sample_data_by_type(
             session,
             sample_row["family_uuid"],
             [STRUCTURAL_VARIANTS],
-            samples=[sample_row["sample_uuid"]],
+            samples={sample_row["sample_uuid"]: sample_row["sample_id"]},
         )
         sample_rows = (await _sample_rows_by_family(session, [sample_row["family_uuid"]]))[sample_row["family_uuid"]]
         contexts = await _family_assembly_contexts(
@@ -752,7 +755,7 @@ async def delete_family_data_by_type(
     family_uuid = await _resolve_family_uuid(session, family_id)
     # Until the commit below, so no write that read the family's rows before the delete
     # writes them back after it.
-    await lock_family_variant_writes(session, family_uuid, [SMALL_VARIANTS], samples=())
+    await lock_family_variant_writes(session, family_uuid, [SMALL_VARIANTS], samples={})
     sample_rows = (await _sample_rows_by_family(session, [family_uuid]))[family_uuid]
     contexts = await _family_assembly_contexts(
         session,
@@ -823,7 +826,7 @@ async def _delete_sample_with_data(
         session,
         sample_row["family_uuid"],
         VARIANT_TYPES,
-        samples=[sample_row["sample_uuid"]],
+        samples={sample_row["sample_uuid"]: sample_row["sample_id"]},
     )
     sample_rows = (await _sample_rows_by_family(session, [sample_row["family_uuid"]]))[sample_row["family_uuid"]]
     contexts = await _family_assembly_contexts(
@@ -1022,7 +1025,7 @@ async def _delete_family_with_data(
     family_uuid = await _resolve_family_uuid(session, family_id)
     # Until the family is gone (the commit below): a write that waits for it then finds no
     # family and writes nothing.
-    await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples=())
+    await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples={})
     sample_rows = (await _sample_rows_by_family(session, [family_uuid]))[family_uuid]
     contexts = await _family_assembly_contexts(
         session,

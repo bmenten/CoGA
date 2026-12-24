@@ -351,7 +351,7 @@ async def execute_family_package_import(
             await stack.enter_async_context(
                 hold_family_variant_writes(
                     family_context.family_uuid,
-                    samples=[sample.sample_uuid for sample in sample_contexts.values()],
+                    samples={sample.sample_uuid: sample.sample_id for sample in sample_contexts.values()},
                 )
             )
             # The entry is written again now that this import holds the family's variant
