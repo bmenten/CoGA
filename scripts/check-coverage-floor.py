@@ -42,6 +42,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/routers/admin_clinical.py": 84.0,
     "backend/app/routers/admin_references.py": 80.0,
     "backend/app/routers/families_chromosome_depth.py": 90.0,
+    "backend/app/schemas/causal_variants.py": 97.0,
     # The signed record's contract: models only, every line a field.
     "backend/app/schemas/chromosome_depth.py": 97.0,
     "backend/app/schemas/cnv_dosage.py": 97.0,
@@ -75,6 +76,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/assembly_lengths.py": 97.0,
     "backend/app/services/assembly_scope.py": 97.0,  # (100.0)
     "backend/app/services/auth_rate_limit_pg.py": 89.0,
+    "backend/app/services/causal_variants.py": 97.0,
     # (89.4 measured locally: a conventional NIPT's ccnv output, read strictly)
     "backend/app/services/ccnv_output.py": 86.0,
     "backend/app/services/chromosome_depth.py": 97.0,
@@ -145,6 +147,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (95.2 measured locally: a package's APCAD files stored as the samples' apcad tracks)
     "backend/app/services/family_package_apcad.py": 92.0,
     "backend/app/services/family_package_availability.py": 95.0,  # (98.4, measured locally)
+    "backend/app/services/family_package_causal_variants.py": 97.0,
     # (84.5 measured locally: a conventional NIPT package's ccnv entry, its checks and
     # Discover's draft)
     "backend/app/services/family_package_ccnv.py": 81.0,
@@ -267,6 +270,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the PGT embryo calls the family page
     # shows and a sign-out freezes)
     "backend/app/services/pgt_analysis.py": 97.0,
+    "backend/app/services/pgt_carrier_tests.py": 97.0,
     "backend/app/services/pgt_copy_number.py": 97.0,
     "backend/app/services/pgt_disease_haplotype.py": 97.0,
     "backend/app/services/pgt_embryo_calls.py": 97.0,

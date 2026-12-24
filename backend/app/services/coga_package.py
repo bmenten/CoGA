@@ -35,6 +35,7 @@ from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from ..schemas.causal_variants import MAX_CAUSAL_VARIANTS, CarrierTest, CausalVariant
 from ..schemas.families import RequestNumber
 from ..schemas.pregnancy import StatedPregnancyFacts
 from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, PREGNANCY_ID_MAX_LENGTH, pregnancy_id_problem
@@ -171,6 +172,8 @@ class PackageIndicationStatuses(_Strict):
     clinical_status: ClinicalStatus | None = None
     carrier_status: CarrierStatus | None = None
     carrier_type: CarrierType | None = None
+    # The test the carrier status rests on: which of the indication's causal variants, and its report.
+    carrier_test: CarrierTest | None = None
 
 
 class PackageIndication(_Strict):
@@ -184,6 +187,8 @@ class PackageIndication(_Strict):
     # The embryos' donor stated to be without an XLR disorder: an egg donor who is not a carrier, or
     # a sperm donor who is unaffected.
     clear_donor: ClearDonor | None = None
+    # The causal variant(s) of the disorder, in order: the first is causal variant 1.
+    causal_variants: list[CausalVariant] = Field(default_factory=list, max_length=MAX_CAUSAL_VARIANTS)
     # The parent(s) whose condition the PGT tests for.
     affected_parents: list[Identifier] = Field(default_factory=list)
     # The relative(s) the risk haplotype is read from.

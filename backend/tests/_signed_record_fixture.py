@@ -565,7 +565,27 @@ _PGT = {
             "window": {"chrom": "7", "start": 116480025, "end": 118668665},
             "inheritance_model": "AR",
             "clear_donor": None,
+            "causal_variants": [
+                {"chr": "7", "pos": 117559590, "ref": "ATCT", "alt": "A", "name": "c.1521_1523del", "carried_by": "both"}
+            ],
+            "carrier_tests_of": ["GRANDFATHER1"],
             "members": [
+                {
+                    "sample": "GRANDFATHER1",
+                    "person_id": "GRANDFATHER1",
+                    "role": "relative",
+                    "parent_side": None,
+                    "parents": [],
+                    "open_sides": [],
+                    "parents_related": None,
+                    "sex": "male",
+                    "affected": False,
+                    "clinical_status": "unaffected",
+                    "carrier_status": "not_carrier",
+                    "carrier_type": None,
+                    "carrier_test": {"variants": [1], "report": "R-1001"},
+                    "risk_state": None,
+                },
                 {
                     "sample": "EMB1",
                     "person_id": "EMB1",
@@ -579,6 +599,7 @@ _PGT = {
                     "clinical_status": None,
                     "carrier_status": None,
                     "carrier_type": None,
+                    "carrier_test": None,
                     "risk_state": None,
                 }
             ],
@@ -1145,14 +1166,26 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "roi": {"label": "CFTR", "chrom": "7", "start": 117480025, "end": 117668665},
                 "inheritance_model": "AR",
                 "clear_donor": None,
+                "causal_variants": [
+                    {"chr": "7", "pos": 117559590, "ref": "ATCT", "alt": "A", "name": "c.1521_1523del", "carried_by": "both"}
+                ],
                 "members": [
                     {
                         "sample_id": "PROBAND",
                         "clinical_status": "affected",
                         "carrier_status": "unknown",
                         "carrier_type": None,
+                        "carrier_test": None,
                         "pgt_role": None,
-                    }
+                    },
+                    {
+                        "sample_id": "MOTHER",
+                        "clinical_status": "unaffected",
+                        "carrier_status": "carrier",
+                        "carrier_type": "proven",
+                        "carrier_test": {"variants": [1], "report": "R-1002"},
+                        "pgt_role": None,
+                    },
                 ],
             },
             {
@@ -1161,6 +1194,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "roi": None,
                 "inheritance_model": "XLR",
                 "clear_donor": "egg",
+                "causal_variants": [],
                 "members": [],
             },
         ],

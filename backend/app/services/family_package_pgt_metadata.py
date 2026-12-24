@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..schemas import FamilyImportValidationIssue
+from .causal_variants import carrier_test_refusal
 from .clinical_status import is_affected
 from .family_indications import takes_clear_donor, takes_members_own_statuses
 from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue
@@ -318,6 +319,32 @@ def _indication_derived_statuses(
     return derived, errors, warnings
 
 
+def _carrier_test_errors(
+    manifest: PackageManifest, ped: ParsedPed, position: int, derived: dict[str, dict[str, Any]]
+) -> list[FamilyImportValidationIssue]:
+    """The tests the indication at ``position`` states that it cannot hold (``carrier_test_refusal``):
+    read with the carrier status recorded for the member, or derived."""
+    indication = manifest.indications[position]
+    overrides = _manifest_member_overrides(manifest)
+    errors: list[FamilyImportValidationIssue] = []
+    for member in ped.members:
+        stated = indication.members.get(member.iid)
+        if stated is None or stated.carrier_test is None:
+            continue
+        _clinical, recorded = _recorded_statuses(manifest, member, position=position, overrides=overrides)
+        carrier_status = recorded or derived.get(member.iid, {}).get("carrier_status")
+        refused = carrier_test_refusal(stated.carrier_test, carrier_status, len(indication.causal_variants))
+        if refused is not None:
+            errors.append(
+                _issue(
+                    "manifest_carrier_test",
+                    f"indications[{position}].members gives {member.iid} {refused}",
+                    sample_id=member.iid,
+                )
+            )
+    return errors
+
+
 def _manifest_indication_statuses(
     manifest: PackageManifest, ped: ParsedPed
 ) -> tuple[list[dict[str, dict[str, Any]]], list[FamilyImportValidationIssue], list[FamilyImportValidationIssue]]:
@@ -330,5 +357,6 @@ def _manifest_indication_statuses(
         statuses, indication_errors, indication_warnings = _indication_derived_statuses(manifest, ped, position)
         derived.append(statuses)
         errors.extend(indication_errors)
+        errors.extend(_carrier_test_errors(manifest, ped, position, statuses))
         warnings.extend(indication_warnings)
     return derived, errors, warnings

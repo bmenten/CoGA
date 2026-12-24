@@ -423,6 +423,16 @@ Under XLR, an indication tested for with an egg or sperm donor can state that th
 disorder (`clear_donor`: `egg`, not a carrier, or `sperm`, unaffected). A package that states it under
 another model is refused.
 
+An indication can name the family's **causal variants** (`causal_variants`, at most two): `chr`, `pos`, `ref` and `alt`
+as in a VCF, the HGVS `name`, and `carried_by` (`father`, `mother` or `both`); one without a single position has a `name`
+in words alone. A variant on another chromosome than the region of interest refuses the package; one outside the region
+is a warning. A member's `carrier_test` gives what its carrier status rests on: `variants`, which of them was looked for
+(`[1]`, `[2]` or both), and `report`, the report's number. The import takes both only where the family's indication holds
+none: what a person entered is kept, with a warning where the package differs (`manifest_causal_variants_kept`). It
+removes them, and says so, only where the package gives a region on another chromosome or another carrier status, or no
+longer lists the member (`manifest_causal_variants_removed`). Where it gives another region and they stay, it asks you
+to check that they belong there (`manifest_causal_variants_region`).
+
 Under AR, when the index is the couple's affected child, the other parent is recorded as a proven
 carrier too: both parents of an affected child are obligate carriers. Validation lists each status it
 derived. A status the indication records for the member (its `members`), or, for the package's only
@@ -883,8 +893,8 @@ Paraphase results are replaced.
   run gives the same warning ahead; with no project and no existing family to look it up in, it says
   the region was not checked (`manifest_roi_not_checked`). A family that holds another analysis keeps
   its indications: a package gives them only to a family without a region, and one whose indication
-  states another locus, inheritance model, donor, or member status or role, or an indication the family
-  does not hold, is refused before anything is written (`package_indication_conflict`); so is a package that
+  states another locus, inheritance model, donor, causal variant, or member status, carrier test or role, or an
+  indication the family does not hold, is refused before anything is written (`package_indication_conflict`); so is a package that
   gives the family another purpose (`package_purpose_conflict`): change it on the family page first. A donor an
   indication it keeps states and the package does not is named in a warning (`manifest_clear_donor_kept`):
   check that it holds for this package's embryos. Otherwise an

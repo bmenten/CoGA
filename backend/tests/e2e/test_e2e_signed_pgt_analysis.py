@@ -405,7 +405,11 @@ def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_rec
     assert refusal["gate"] == "pgt_indications_confirmation"
     [listed] = refusal["indications"]
     at = _at(_ok(pgt, "analysis"))
-    confirmed = ("position", "label", "region_of_interest", "inheritance_model", "clear_donor")
+    # The calls rest on the affected father and index alone, so no carrier test is asked for.
+    assert at["carrier_tests_of"] == []
+    confirmed = (
+        "position", "label", "region_of_interest", "inheritance_model", "clear_donor", "causal_variants", "carrier_tests_of"
+    )
     # The members with their statuses, not the state the analysis read of them.
     members = [{key: value for key, value in member.items() if key != "risk_state"} for member in at["members"]]
     assert listed == {**{key: at[key] for key in confirmed}, "members": members}

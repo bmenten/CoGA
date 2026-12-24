@@ -4496,6 +4496,8 @@ _PGT_ANALYSIS = {
             "window": {"chrom": "7", "start": 0, "end": 1_000_020},
             "inheritance_model": "AD",
             "clear_donor": None,
+            "causal_variants": [],
+            "carrier_tests_of": [],
             "members": [],
             "disease_haplotype_resolved": True,
             "disease_haplotypes": [

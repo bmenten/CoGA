@@ -15,7 +15,7 @@ from ..schemas import (
     FamilyRegionOfInterestOut,
 )
 from ..schemas.families import ClearDonor
-from .data_scope import normalize_chromosome
+from .causal_variants import misplaced_variant, variants_outside
 from .family_identifiers import identifier_problem, visible
 from .family_metadata_context import (
     FamilyMetadataContext,
@@ -34,6 +34,7 @@ from .pgt_embryo_calls import is_embryo
 from .roi_gene_lookup import resolve_roi, why_no_region
 from .stored_values import dict_or_empty
 
+from .family_package_causal_variants import same_region, with_the_familys
 from .family_package_common import FamilyPackageBundle, ManifestIndication, _issue
 from .family_package_pgt_metadata import _manifest_indication_statuses
 from .family_package_provenance import _package_members
@@ -59,6 +60,15 @@ MANIFEST_INDICATION_REMOVED = "manifest_indication_removed"
 # state: the calls read the statement for the package's embryos too, and they may have another donor. The
 # warning is in the validation, the dry run and the import's result.
 MANIFEST_CLEAR_DONOR_KEPT = "manifest_clear_donor_kept"
+
+
+# A causal variant the manifest names on another chromosome than its indication's region of interest,
+# or that is on none: the package is refused, as the variant or the region is not the request's.
+CAUSAL_VARIANT_MISPLACED = "package_causal_variant_misplaced"
+
+
+# One on that chromosome, outside the region: the import takes it.
+CAUSAL_VARIANT_OUTSIDE = "package_causal_variant_outside"
 
 
 # A validation or dry run with no assembly to look the manifest's region up in: no project,
@@ -124,6 +134,34 @@ def _roi_queries(bundle: FamilyPackageBundle) -> list[tuple[int, str]]:
         for number, indication in enumerate(bundle.manifest.indications, start=1)
         if (query := (indication.roi or "").strip())
     ]
+
+
+async def causal_variant_issues(
+    session: AsyncSession, *, bundle: FamilyPackageBundle, project_id: str | None, family_id: str | None
+) -> tuple[str | None, list[FamilyImportValidationIssue]]:
+    """Why a package cannot be imported for a causal variant it names (``misplaced_variant``), or None,
+    and a warning for each indication with one outside its region of interest. The region is looked up
+    as the import looks it up; one that does not resolve tells no chromosome."""
+    outside: list[FamilyImportValidationIssue] = []
+    if not any(indication.causal_variants for indication in bundle.manifest.indications):
+        return None, outside
+    assembly_id, assembly_name = await package_assembly(session, project_id=project_id, family_id=family_id)
+    for number, indication in enumerate(bundle.manifest.indications, start=1):
+        query = (indication.roi or "").strip()
+        roi = await resolve_roi(session, assembly_id=assembly_id, query=query) if query else None
+        misplaced = misplaced_variant(indication.causal_variants, roi, assembly_name)
+        if misplaced is not None:
+            return f"The package's indication {number}: {misplaced}. Correct the package's indication (Correct…).", []
+        beside = variants_outside(indication.causal_variants, roi)
+        if beside:
+            outside.append(
+                _issue(
+                    CAUSAL_VARIANT_OUTSIDE,
+                    f"The package's indication {number}: causal variant {' and '.join(map(str, beside))} "
+                    "outside the region of interest. Check the variant and the region.",
+                )
+            )
+    return None, outside
 
 
 async def manifest_indication_issues(
@@ -218,7 +256,7 @@ def _member_differences(
     indication: ManifestIndication, derived: Mapping[str, Mapping[str, Any]], held: FamilyIndicationOut
 ) -> list[str]:
     """What the package's ``indication`` states or derives (``derived``) for a member that the
-    family's indication ``held`` does not hold: its status, its carrier status, its role (the
+    family's indication ``held`` does not hold: its status, its carrier status and test, its role (the
     affected parent, an index). Read as the import would give them (``_indication_members``),
     over no status of the member's own, so that only what the package itself says is compared."""
     named = {*indication.members, *derived, *indication.affected_parents, *indication.indexes}
@@ -237,6 +275,8 @@ def _member_differences(
                 f"{name} {_carrier_text(stated.carrier_status, stated.carrier_type)}, "
                 f"the family's {_carrier_text(own.carrier_status, own.carrier_type)}"
             )
+        if stated.carrier_test is not None and stated.carrier_test != own.carrier_test:
+            differences.append(f"{name} another carrier test than the family's")
         if stated.pgt_role is not None and stated.pgt_role != own.pgt_role:
             differences.append(f"{name} {_role_text(stated.pgt_role)}, the family's {_role_text(own.pgt_role)}")
     return differences
@@ -256,8 +296,7 @@ def _region_differences(roi: Mapping[str, Any] | None, held: FamilyRegionOfInter
     indication's ``held``."""
     if roi is None:
         return []
-    locus = (normalize_chromosome(str(roi["chr"])), int(roi["start"]), int(roi["end"]))
-    if held is not None and locus == (normalize_chromosome(held.chr), held.start, held.end):
+    if held is not None and same_region(roi, held):
         return []
     family = "none" if held is None else _region_text(held)
     return [
@@ -274,7 +313,7 @@ def _indication_differences(
 ) -> list[str]:
     """What the package's ``indication`` states that the family's indication ``held`` does not
     hold: its region of interest (``_region_differences``), its inheritance model, the donor stated
-    to be without its disorder, and its members' statuses and roles (``_member_differences``)."""
+    to be without its disorder, its causal variants, and its members' statuses and roles (``_member_differences``)."""
     model = (
         [f"the inheritance model {indication.inheritance_model}, the family's {held.inheritance_model or 'none'}"]
         if indication.inheritance_model is not None and indication.inheritance_model != held.inheritance_model
@@ -285,7 +324,12 @@ def _indication_differences(
         if indication.clear_donor is not None and indication.clear_donor != held.clear_donor
         else []
     )
-    return [*_region_differences(roi, held.roi), *model, *donor, *_member_differences(indication, derived, held)]
+    variants = (
+        ["other causal variants than the family's"]
+        if indication.causal_variants and indication.causal_variants != held.causal_variants
+        else []
+    )
+    return [*_region_differences(roi, held.roi), *model, *donor, *variants, *_member_differences(indication, derived, held)]
 
 
 async def indication_conflict_message(
@@ -299,8 +343,8 @@ async def indication_conflict_message(
     package that states otherwise is refused before anything is written (the owner's decision of
     2026-12-21), so that the calls never read an indication other than the one its package states.
     Compared is what the package states or derives: a region of interest that resolves, an
-    inheritance model, a donor without the disorder, and each member's status, carrier status and
-    role (``_member_differences``); a region that does not resolve is left to the delivery's check and
+    inheritance model, a donor without the disorder, causal variants, and each member's status, carrier
+    status, carrier test and role (``_member_differences``); a region that does not resolve is left to the delivery's check and
     a dry run (``manifest_indication_issues``), and a member the package names no status for is not
     compared. None when there is no such difference."""
     if not family_id or identifier_problem(family_id) is not None:
@@ -398,6 +442,7 @@ def _indication_members(
                 carrier_status=statuses["carrier_status"],
                 carrier_type=statuses.get("carrier_type"),
                 carrier_evidence=statuses.get("carrier_evidence") or {},
+                carrier_test=stated.carrier_test if stated is not None else None,
                 pgt_role=roles.get(sample_id),
             )
         )
@@ -449,7 +494,9 @@ async def _apply_manifest_indications(
     members with its statuses for it and its role (``_indication_members``). The manifest's only
     indication takes the members' own statuses, and none does beside another
     (``takes_members_own_statuses``); the statuses an indication's model derives
-    (``_manifest_indication_statuses``) go into the indication only, never into the members' own.
+    (``_manifest_indication_statuses``) go into the indication only, never into the members' own. The
+    causal variants and carrier tests the family's indication of that number holds stay in place of the
+    manifest's (``with_the_familys``).
     The indications are the manifest's whole: one whose region does not resolve, or that names
     none, has none, since the PGT calls and the NIPT coverage check read an indication's region
     and the one the family had need not be the one this package is for. The warnings returned
@@ -467,7 +514,7 @@ async def _apply_manifest_indications(
     # a save that read the indications before this changes them is refused, never applied over it.
     await lock_family_pedigree(session, context.family_id)
     before = await read_family_indications(session, context.family_uuid)
-    earlier = {item.position: item.roi for item in before}
+    earlier = {item.position: item for item in before}
     own = await _member_statuses(session, family_uuid=context.family_uuid, bundle=bundle)
     derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
     base = own if takes_members_own_statuses(len(bundle.manifest.indications)) else {sample_id: {} for sample_id in own}
@@ -476,22 +523,29 @@ async def _apply_manifest_indications(
     for number, (indication, statuses) in enumerate(zip(bundle.manifest.indications, derived, strict=True), start=1):
         roi_query = (indication.roi or "").strip() or None
         roi = await resolve_roi(session, assembly_id=context.assembly_id, query=roi_query) if roi_query else None
+        held = earlier.get(number)
         if roi is None and (
             left_out := await _region_left_out(
-                session, context, number=number, roi_query=roi_query, earlier=earlier.get(number)
+                session, context, number=number, roi_query=roi_query, earlier=held.roi if held is not None else None
             )
         ):
             issues.append(left_out)
-        indications.append(
+        kept, not_the_packages = with_the_familys(
             Indication(
                 label=indication.label or indication_label(roi_query, roi),
                 roi_query=roi_query,
                 roi=roi,
                 inheritance_model=indication.inheritance_model,
                 clear_donor=indication.clear_donor,
+                causal_variants=tuple(indication.causal_variants),
                 members=_indication_members(indication, base=base, derived=statuses),
-            )
+            ),
+            held,
+            number=number,
+            assembly_name=context.assembly_name,
         )
+        indications.append(kept)
+        issues.extend(not_the_packages)
     await set_family_indications(
         session,
         family_uuid=context.family_uuid,

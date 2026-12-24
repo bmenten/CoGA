@@ -67,6 +67,7 @@ from .family_package_provenance import (
 from .family_package_roi import (
     _apply_manifest_indications,
     _keeps_family_roi,
+    causal_variant_issues,
     indication_conflict_message,
 )
 from .family_package_flags import (
@@ -155,6 +156,11 @@ async def _ensure_family_from_ped(
     existing = await _fetch_existing_family(session, family_id=family_id)
     created = existing is None
     added_project_link: tuple[str, str] | None = None
+    misplaced, beside_region = await causal_variant_issues(
+        session, bundle=bundle, project_id=resolved_project_id, family_id=family_id
+    )
+    if misplaced is not None:
+        raise ImportRefused(misplaced)
     if existing is None:
         outside = await same_individual_outside_message(session, family_id=family_id, bundle=bundle)
         if outside is not None:
@@ -336,7 +342,7 @@ async def _ensure_family_from_ped(
                 logger.warning("Failed to roll back new family_projects link after registration error")
         raise
     if warnings is not None:
-        warnings.extend(roi_issues)
+        warnings.extend([*beside_region, *roi_issues])
     return context, created
 
 

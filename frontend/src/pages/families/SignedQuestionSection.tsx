@@ -5,6 +5,7 @@ import type {
   SnapshotMemberPhenotype,
   SnapshotPhenotypeTerm,
 } from '../../lib/apiSchema.generated';
+import { describeCarrierTest, describeCausalVariants } from '../../lib/causalVariants';
 import { CLEAR_DONOR_LABELS } from '../../lib/familyIndication';
 import { joinWithAnd } from '../../lib/format';
 import RecordSectionBlock from './SignedRecordSectionBlock';
@@ -30,6 +31,7 @@ const describeStatuses = (member: SnapshotIndicationMember): string | null => {
     member.clinical_status === 'unknown' ? null : member.clinical_status,
     member.carrier_status === 'carrier' ? `${member.carrier_type ? `${member.carrier_type} ` : ''}carrier` : null,
     member.carrier_status === 'not_carrier' ? 'not a carrier' : null,
+    member.carrier_test ? `carrier test: ${describeCarrierTest(member.carrier_test)}` : null,
     member.pgt_role === 'index' ? 'index' : null,
     member.pgt_role === 'affected_parent' ? 'the affected parent' : null,
   ].filter(Boolean);
@@ -37,8 +39,9 @@ const describeStatuses = (member: SnapshotIndicationMember): string | null => {
 };
 
 /**
- * What an indication asks: "CFTR, 7:117,480,025–117,668,665; AR; MOTHER proven carrier". A region
- * that was not found on the family's assembly says so, and a member whose statuses are all
+ * What an indication asks: "CFTR, 7:117,480,025–117,668,665; AR; Causal variant: c.10G>A; MOTHER proven
+ * carrier, carrier test: causal variant 1, report R-1". A region that was not found on the family's assembly
+ * says so, no causal variant recorded is left to the PGT results to say, and a member whose statuses are all
  * unknown is left out.
  */
 export const describeSignedIndication = (indication: SnapshotIndication): string =>
@@ -50,6 +53,7 @@ export const describeSignedIndication = (indication: SnapshotIndication): string
         : 'no region of interest',
     indication.inheritance_model ?? 'no inheritance model',
     ...(indication.clear_donor ? [CLEAR_DONOR_LABELS[indication.clear_donor]] : []),
+    ...(indication.causal_variants.length ? [describeCausalVariants(indication.causal_variants)] : []),
     ...indication.members.map(describeStatuses).filter(Boolean),
   ].join('; ');
 

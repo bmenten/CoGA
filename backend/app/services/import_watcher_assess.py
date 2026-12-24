@@ -55,7 +55,13 @@ from .family_package_provenance import (
     shared_with_another_analysis,
 )
 from .family_package_registration import _existing_package_entity_warnings
-from .family_package_roi import INDICATION_CONFLICT, indication_conflict_message, manifest_indication_issues
+from .family_package_roi import (
+    CAUSAL_VARIANT_MISPLACED,
+    INDICATION_CONFLICT,
+    causal_variant_issues,
+    indication_conflict_message,
+    manifest_indication_issues,
+)
 from .family_purpose import PURPOSE_CONFLICT, purpose_conflict_message
 from .import_watcher_common import (
     DeliveryAssessment,
@@ -419,6 +425,12 @@ async def assess_content(
             )
             if indication_conflict is not None:
                 issues.append(_issue(INDICATION_CONFLICT, indication_conflict))
+            misplaced, beside_region = await causal_variant_issues(
+                session, bundle=bundle, project_id=project_id, family_id=validation.family_id
+            )
+            if misplaced is not None:
+                issues.append(_issue(CAUSAL_VARIANT_MISPLACED, misplaced))
+            warnings.extend(_as_issue(issue) for issue in beside_region)
         if bundle is not None and validation.family_id:
             # Nor does it store data under another analysis's source, or list another pregnancy's
             # plasma or fetus: named here, before an approver approves what the import refuses.
@@ -651,7 +663,7 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
     """A digest of what a delivery's check reads of the family ``family_id`` in CoGA: its members
     (sample, sex, role, clinical and carrier values, whether active), its samples, its links
     between members, its indications (each with its region of interest, inheritance model, donor
-    without the disorder and members' statuses), its purpose, its pedigree, its package records
+    without the disorder, causal variants and members' statuses), its purpose, its pedigree, its package records
     (one per analysis) and what is stated of its pregnancies. The SHA-256 of their JSON, which
     Postgres writes with its keys in one order and each list sorted; None when CoGA holds no such
     family."""
@@ -676,6 +688,7 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
                             jsonb_build_array(
                                 i.position, i.label, i.roi_query, i.roi_label, i.roi_source, i.roi_assembly_id::text,
                                 i.roi_chr, i.roi_start, i.roi_end, i.inheritance_model, i.clear_donor,
+                                i.causal_variants,
                                 COALESCE((
                                     SELECT jsonb_agg(
                                         jsonb_build_array(ms.sample_id, im.clinical_status, im.carrier_status,

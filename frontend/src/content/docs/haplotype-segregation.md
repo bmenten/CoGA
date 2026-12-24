@@ -5,15 +5,14 @@ genetic testing (PGT). It traces the four parental haplotypes through the family
 that carries the disease allele, and derives for each embryo whether it inherited it. It also shows the
 raw markers, so you can catch the recombinations and artifacts that would make a call unsafe.
 
-How to open and read the track: [user guide](/docs), section *Haplotype segregation (PGT)*. This page
-holds the rules.
+How to open and read the track: [user guide](/docs), section *Haplotype segregation (PGT)*. This page holds the rules.
 
-**What it is for: PGT for a monogenic disorder.** An embryo's call is derived from the family's
-haplotypes and pedigree. CoGA does not test an embryo for the family's variant itself: *Unaffected*
-means that the embryo did not inherit a disease haplotype, not that the variant was looked for. Where an
-embryo's alignment was imported, you can look at its reads at the variant: open the **IGV viewer** and go
-to its position. An embryo is sequenced at a low depth: few reads, or none with the variant, do not show
-that it is free of it. Outside CoGA's intended purpose are:
+**What it is for: PGT for a monogenic disorder.** An embryo's call is derived from the family's haplotypes and
+pedigree. CoGA does not test an embryo for the family's variant itself: *Unaffected* means that the embryo did not
+inherit a disease haplotype, not that the variant was looked for. Where an embryo's alignment was imported, you can
+look at its reads at the variant: **Reads** beside its call opens them ([below](#causal-variants-and-carrier-tests)).
+An embryo is sequenced at a low depth: few reads, or none with the variant, do not show that it is free of it. Outside
+CoGA's intended purpose are:
 
 - a request for aneuploidy screening, or for a translocation or another structural rearrangement,
   without a monogenic disorder;
@@ -27,61 +26,54 @@ Nothing on the track is typed in. The founder colours, the relatives' colours, t
 and each embryo's call are **computed** from the phased genotypes and the pedigree. Your inputs are:
 
 - the **pedigree**: roles, parentage and sex;
-- the family's **indications**, one per disorder tested for and at most five, which an administrator
-  sets on the family page, each with its own **Edit** and **Remove** (an import or a PED upload sets
-  them too). The family's only indication starts from the members' own statuses; one added beside
-  another starts with every member unknown, and none then takes the members' own statuses.
-  Indication 1 keeps the statuses it has, which may be the members' own: adding a second lists
-  them, and the save waits until you confirm that they are those of its disorder. A save
-  is made from the indications as the page read them: when another save or an import changed them
-  since, it is refused, and the page asks you to reload it and make the change again. Each change
-  of the indications, by a save, an import or a PED upload, is on the family's audit trail, and an
-  import removes an indication its package does not name, with a warning. A member
-  removed from the family is no longer listed. A label left blank is the region's gene, and a label
+- the family's **indications**, one per disorder tested for and at most five, which an administrator sets on the
+  family page, each with its own **Edit** and **Remove** (an import or a PED upload sets them too). The family's only
+  indication starts from the members' own statuses; one added beside another starts with every member unknown, and
+  none then takes the members' own statuses. Indication 1 keeps the statuses it has, which may be the members' own:
+  adding a second lists them, and the save waits until you confirm that they are those of its disorder. A save is made
+  from the indications as the page read them: when another save or an import changed them since, it is refused, and
+  the page asks you to reload it and make the change again. Each change of the indications, by a save, an import or a
+  PED upload, is on the family's audit trail, and an import removes an indication its package does not name, with a
+  warning. A member removed from the family is no longer listed. A label left blank is the region's gene, and a label
   that is the region's gene follows the region when you change it. Each indication has:
-  - the **affected and carrier status** of the members for the indication's disorder, which can
-    differ from the statuses in the *Family members* table: a member the indication does not list is
-    unknown for it;
-  - the **inheritance model**. CoGA assumes none: without one, or with one the haplotypes do not
-    trace (mitochondrial), no disease haplotype is marked and no embryo is called;
-  - under X-linked recessive inheritance, what is known of an **egg or sperm donor**: nothing stated,
-    *Egg donor: not a carrier* or *Sperm donor: unaffected* (see [A donor without the
-    disease](#a-donor-without-the-disease));
+  - the **affected and carrier status** of the members for the indication's disorder, which can differ from the
+    statuses in the *Family members* table: a member the indication does not list is unknown for it;
+  - the **inheritance model**. CoGA assumes none: without one, or with one the haplotypes do not trace
+    (mitochondrial), no disease haplotype is marked and no embryo is called;
+  - under X-linked recessive inheritance, what is known of an **egg or sperm donor**: nothing stated, *Egg donor: not
+    a carrier* or *Sperm donor: unaffected* (see [A donor without the disease](#a-donor-without-the-disease));
+  - its [**causal variants** and the **carrier tests** of its members](#causal-variants-and-carrier-tests);
 - the **region of interest (ROI)** of the indication: the disease locus. The embryo calls on the family page and the
-  risk lane need an ROI; without one the embryos are not called and no risk lane is drawn. The risk lane
-  is read at the ROI only: no other region stands in for the locus.
+  risk lane need an ROI; without one the embryos are not called and no risk lane is drawn. The risk lane is read at
+  the ROI only: no other region stands in for the locus.
 
 ---
 
 ## The two layers
 
-- **Haplotype blocks** — the cleaned, colour-coded inheritance blocks. Each member shows two lanes, one
-  per homolog; a block changes colour at each recombination. This is the layer you read.
-- **Raw marker dots** — one dot per informative imputed marker, with no smoothing. This is the layer
-  you check: it shows isolated phasing switches, noise at block edges, and the exact marker where a
-  crossover happens. The chromosome view draws them in a window of 5 Mb or less, such as the ROI with
-  1 Mb on each side; over a wider window they would hide the blocks, and the track's head says to zoom
-  in.
+- **Haplotype blocks** — the cleaned, colour-coded inheritance blocks. Each member shows two lanes, one per homolog; a
+  block changes colour at each recombination. This is the layer you read.
+- **Raw marker dots** — one dot per informative imputed marker, with no smoothing. This is the layer you check: it
+  shows isolated phasing switches, noise at block edges, and the exact marker where a crossover happens. The
+  chromosome view draws them in a window of 5 Mb or less, such as the ROI with 1 Mb on each side; over a wider window
+  they would hide the blocks, and the track's head says to zoom in.
 
 Use the dots to confirm that a breakpoint is real before you trust an embryo call.
 
-**How the blocks are read.** At each site where it can be read, an embryo's genotype names the homolog
-it inherited from a parent; genotyping and imputation noise makes some sites name the other one. So the
-blocks are not read site by site: each parent's side is read as the one run of homologs that disagrees
-with the fewest sites, a switch counting as 100 of them. A switch lies at the first site read on the
-other homolog, and a stray site, or a short run of them, neither moves a switch nor makes one. A short
-stretch on the other homolog (up to about 200 sites) stays inside the block around it; near the ROI the
-markers are checked against the block (see [Markers near the ROI off the
-block](#markers-near-the-roi-off-the-block)). A crossover within about 100 sites of a chromosome's end
-(or of the end of a stretch of chrX) has too few sites past it to be read as a switch. Where at least 6
-more of the sites from the end on name the other homolog than the block's, the block leaves that end
-unread (grey): an embryo call that reads it is *Uninformative*, never read on the wrong homolog. A
-crossover closer to the end than that is not seen; an ROI past it has few markers on that flank, which
-**⚠ phasing QC** names when they are fewer than six.
+**How the blocks are read.** At each site where it can be read, an embryo's genotype names the homolog it inherited
+from a parent; genotyping and imputation noise makes some sites name the other one. So the blocks are not read site by
+site: each parent's side is read as the one run of homologs that disagrees with the fewest sites, a switch counting as
+100 of them. A switch lies at the first site read on the other homolog, and a stray site, or a short run of them,
+neither moves a switch nor makes one. A short stretch on the other homolog (up to about 200 sites) stays inside the
+block around it; near the ROI the markers are checked against the block (see [Markers near the ROI off the
+block](#markers-near-the-roi-off-the-block)). A crossover within about 100 sites of a chromosome's end (or of the end
+of a stretch of chrX) has too few sites past it to be read as a switch. Where at least 6 more of the sites from the
+end on name the other homolog than the block's, the block leaves that end unread (grey): an embryo call that reads it
+is *Uninformative*, never read on the wrong homolog. A crossover closer to the end than that is not seen; an ROI past
+it has few markers on that flank, which **⚠ phasing QC** names when they are fewer than six.
 
-With one known parent the embryos' blocks are read as a relative's: they switch only where 50 markers
-over 500 kb name the other homolog, and no end is left unread (see [Known
-limitations](#known-limitations)).
+With one known parent the embryos' blocks are read as a relative's: they switch only where 50 markers over 500 kb name
+the other homolog, and no end is left unread (see [Known limitations](#known-limitations)).
 
 ### Phase switches in a parent
 
@@ -316,7 +308,7 @@ it is where that child or another relative is not used, as its markers do not be
 else tells the disease haplotype (see [Markers of a member the disease haplotype is read
 from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
-The last row of the **Embryo results** table, signed too, names the disease haplotype of each indication (P1, P2,
+The row *Disease haplotype* of the **Embryo results** table, signed too, names that of each indication (P1, P2,
 M1 or M2) with the members it was read from, their status and their haplotypes, or says that none was resolved.
 
 ### Relatives who were tested
@@ -354,6 +346,19 @@ marker checks on that side a line says *Not affected, carrier status unknown* wh
 without the disease, and *Carrier or affected* where it has the disease haplotype. The line is no call, and **Combined**
 does not read it. The tooltip of **⚠ uninformative** says whom to sequence and test to tell the other side.
 
+### Causal variants and carrier tests
+
+An indication names the family's **causal variants**, at most two: place and alleles as in a VCF, the HGVS name and
+the parent who carries it; one without a single position, in words alone. One on another chromosome than the ROI is
+refused, one outside the ROI gives a warning, and none entered reads *not recorded*. **CoGA gives no genotype of an
+embryo at them**, and no call reads them: **Reads** beside an embryo's call opens its reads at one with a position.
+
+The row *Carrier tests* of the **Embryo results** table lists the members whose test the haplotypes rest on: recorded
+as not a carrier or as a proven carrier, and without whose test the haplotypes would not be told, or another's would
+put them in doubt. It lists nobody where the affected relatives tell them whatever the tests say. The calls are shown
+at once. The sign-out waits until the indication holds, for each member listed, the report's number and which variant
+was tested. An import never puts its own over what the indication holds.
+
 ### The PGT pipeline's own reading
 
 The PGT pipeline also works out which haplotype of the affected parent is the affected one. Where its
@@ -372,27 +377,22 @@ Use it to check CoGA's disease haplotype, and mind three things:
 
 ## The embryo call (at the ROI)
 
-For each embryo, CoGA compares the haplotypes it carries at each indication's ROI with that
-indication's disease haplotype(s). The calls appear in the **Embryo results** table on the family
-page: a row per embryo, a column per indication (its label and the model applied) with the embryo's
-call there as a badge, **Combined**, the embryo's calls read together (see [The combined
-call](#the-combined-call)), and its **Copy number** (see [Each embryo's copy
-number](#each-embryos-copy-number)). The live report shows the same table.
-The server works out each indication's calls from the stored haplotype
-blocks over its ROI and 1 Mb on each side, with that indication's model and statuses. The haplotype
-tracks show the same answer: the disease haplotype(s) the server found at each indication's ROI, and each
-member's state there, an embryo's call or what the disease haplotype says of a parent or another relative. A
-track's border shows the worst of a member's states, as **Combined** reads an embryo's calls, and its
-name gives the state at each indication. An indication called nowhere (no ROI, or no model the
-haplotypes trace) counts as uninformative on the border, as in **Combined**. While the PGT analysis
-loads, if it could not be read, or if it read other haplotype blocks than the tracks draw, the tracks show
-no risk state and say why, nor for an embryo the analysis leaves
-uninformative because its QC at the ROI was not counted: they never show a call the family page does
-not give. After a change to the family, the server reads a relative of unknown degree again in the
-background: until it has, the family page says that the calls may still change and asks for them again by
-itself, the tracks show no risk state, and the analysis cannot be signed out; a track drawn in the
-meantime asks you to reload the page.
-**Sign out report**
+For each embryo, CoGA compares the haplotypes it carries at each indication's ROI with that indication's disease
+haplotype(s). The calls appear in the **Embryo results** table on the family page: a row per embryo, a column per
+indication (its label and the model applied) with the embryo's call there as a badge, **Combined**, the embryo's calls
+read together (see [The combined call](#the-combined-call)), and its **Copy number** (see [Each embryo's copy
+number](#each-embryos-copy-number)). The live report shows the same table. The server works out each indication's
+calls from the stored haplotype blocks over its ROI and 1 Mb on each side, with that indication's model and statuses.
+The haplotype tracks show the same answer: the disease haplotype(s) the server found at each indication's ROI, and
+each member's state there, an embryo's call or what the disease haplotype says of a parent or another relative. A
+track's border shows the worst of a member's states, as **Combined** reads an embryo's calls, and its name gives the
+state at each indication. An indication called nowhere (no ROI, or no model the haplotypes trace) counts as
+uninformative on the border, as in **Combined**. While the PGT analysis loads, if it could not be read, or if it read
+other haplotype blocks than the tracks draw, the tracks show no risk state and say why, nor for an embryo the analysis
+leaves uninformative because its QC at the ROI was not counted: they never show a call the family page does not give.
+After a change to the family, the server reads a relative of unknown degree again in the background: until it has, the
+family page says that the calls may still change and asks for them again by itself, the tracks show no risk state, and
+the analysis cannot be signed out; a track drawn in the meantime asks you to reload the page. **Sign out report**
 freezes the same calls into the signed version, each with:
 
 - the haplotypes it carries at the ROI;

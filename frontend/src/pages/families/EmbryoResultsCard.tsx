@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import InfoTip from '../../components/InfoTip';
 import QueryFailure from '../../components/QueryFailure';
+import { NO_GENOTYPE_NOTE, causalVariantLines, describeTestsRestedOn } from '../../lib/causalVariants';
 import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import {
   BLOCKS_OUTDATED_WARNING,
@@ -31,6 +32,7 @@ import { usePgtAnalysis } from '../../lib/usePgtAnalysis';
 import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import EmbryoCopyNumber, { CopyNumberLimits } from './EmbryoCopyNumber';
+import EmbryoReadsLinks from './EmbryoReadsLinks';
 import { describePipelineReading } from './signedPgtWording';
 
 /** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
@@ -177,11 +179,31 @@ const CombinedCall: React.FC<{ combined: PgtCombinedCallOut; indications: PgtInd
     </InfoTip>
   );
 
+/** The carrier tests an indication's calls rest on, a line for each person; one not recorded in full is
+ * marked, as the sign-out waits for it (`signout_indications.py`). */
+const TestsRestedOn: React.FC<{ indication: PgtIndicationOut }> = ({ indication }) =>
+  describeTestsRestedOn(indication).map(({ sample, recorded, text }) => (
+    <div key={sample}>
+      {sample}:{' '}
+      {recorded ? (
+        text
+      ) : (
+        <InfoTip
+          className="segregation-warning"
+          label="The calls rest on this carrier test. Sign-out waits until its report number is recorded and, where the indication names its causal variants, which one was tested: an administrator enters them on the family page, in the indication’s Edit."
+        >
+          ⚠ {text}
+        </InfoTip>
+      )}
+    </div>
+  ));
+
 /**
- * The embryos' results: a row per embryo, a column per indication with its call there and the
- * warnings that come with it, the calls read together (Combined), the worst winning, and its gains
- * and losses of more than 10 Mb, which no call reads. Made by the backend, the answer a sign-out of
- * the family freezes. Shown, read only, on the page of a family with embryos and on its live report.
+ * The embryos' results: a row per embryo, a column per indication with its call there, the
+ * warnings that come with it and a link to its reads at each causal variant with a position, the calls
+ * read together (Combined), the worst winning, and its gains and losses of more than 10 Mb, which no call
+ * reads. Made by the backend, the answer a sign-out of the family freezes. Shown, read only, on the page
+ * of a family with embryos and on its live report.
  */
 const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) => {
   const { analysis, isLoading, isError, refetch } = usePgtAnalysis(family);
@@ -289,6 +311,11 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                           ) : (
                             <NotCalled indication={indication} />
                           )}
+                          <EmbryoReadsLinks
+                            familyId={family.family_id}
+                            sample={combined.sample}
+                            indication={indication}
+                          />
                         </div>
                       </td>
                     );
@@ -302,7 +329,8 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                 </tr>
               ))}
             </tbody>
-            {/* The haplotype each column's calls were made against, and whom it was read from. */}
+            {/* The haplotype each column's calls were made against, and whom it was read from; the carrier
+                tests they rest on; and the causal variants, which no call reads. */}
             {indications.length ? (
               <tfoot>
                 <tr>
@@ -316,6 +344,28 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                     );
                   })}
                   <td colSpan={2} />
+                </tr>
+                {indications.some((indication) => indication.carrier_tests_of.length) ? (
+                  <tr>
+                    <th scope="row">Carrier tests</th>
+                    {indications.map((indication) => (
+                      <td key={indication.position}>
+                        {indication.carrier_tests_of.length ? <TestsRestedOn indication={indication} /> : 'the calls rest on none'}
+                      </td>
+                    ))}
+                    <td colSpan={2} />
+                  </tr>
+                ) : null}
+                <tr>
+                  <th scope="row">Causal variants</th>
+                  {indications.map((indication) => (
+                    <td key={indication.position}>
+                      {causalVariantLines(indication.causal_variants).map((line) => (
+                        <div key={line}>{line}</div>
+                      ))}
+                    </td>
+                  ))}
+                  <td colSpan={2}>{NO_GENOTYPE_NOTE}</td>
                 </tr>
               </tfoot>
             ) : null}

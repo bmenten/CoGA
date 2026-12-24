@@ -204,6 +204,22 @@ describe('signedVersionChanges', () => {
     expect(sections).toBe('request number, gene panels applied and PGT embryo results (at indication 2)');
   });
 
+  it('names an indication whose causal variants or carrier tests differ', () => {
+    const [mother, ...others] = [...SIGNED_PGT_INDICATION.members].reverse();
+    for (const changed of [
+      { causal_variants: [] },
+      { members: [...others, { ...mother, carrier_test: { variants: [1], report: 'R-1' } }] },
+      { carrier_tests_of: ['MOTHER'] },
+    ]) {
+      expect(
+        changes(
+          { pgt_analysis: { ...SIGNED_PGT_ANALYSIS, indications: [SIGNED_PGT_INDICATION] } },
+          { pgt_analysis: { ...SIGNED_PGT_ANALYSIS, indications: [{ ...SIGNED_PGT_INDICATION, ...changed }] } },
+        ).sections,
+      ).toBe('PGT embryo results (at indication 1)');
+    }
+  });
+
   it('names the embryos’ gains and losses that differ, beside an indication whose results do', () => {
     const signed = { pgt_analysis: SIGNED_PGT_ANALYSIS };
     const copy_number = { unavailable: 'Not read.' };

@@ -113,6 +113,127 @@
       "title": "AcmgCriterionSelection",
       "type": "object"
     },
+    "CarrierTest": {
+      "additionalProperties": false,
+      "description": "The test a member's carrier status for an indication rests on: which of the indication's causal\nvariants it looked for, by their number (1, 2), and its report's number. No variant where the\nindication names none.",
+      "properties": {
+        "variants": {
+          "items": {
+            "maximum": 2,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "title": "Variants",
+          "type": "array"
+        },
+        "report": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Report",
+          "type": "string"
+        }
+      },
+      "required": [
+        "report"
+      ],
+      "title": "CarrierTest",
+      "type": "object"
+    },
+    "CausalVariant": {
+      "additionalProperties": false,
+      "description": "One causal variant of an indication: its place and alleles as in a VCF, its name, or both.\n\n``chr``, ``pos``, ``ref`` and ``alt`` are given together and held in their minimal form\n(``minimal_allele_id``), so that two spellings of an allele are one variant. ``name`` is its\nHGVS name; a variant without a single position (a large deletion, a repeat expansion) has a\nname in words alone.",
+      "properties": {
+        "chr": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chr"
+        },
+        "pos": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pos"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "alt": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alt"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "carried_by": {
+          "anyOf": [
+            {
+              "enum": [
+                "father",
+                "mother",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Carried By"
+        }
+      },
+      "title": "CausalVariant",
+      "type": "object"
+    },
     "ClassifiedFor": {
       "description": "The condition a variant's classification is for, and how that condition is inherited.",
       "properties": {
@@ -2807,6 +2928,13 @@
           "default": null,
           "title": "Clear Donor"
         },
+        "causal_variants": {
+          "items": {
+            "$ref": "#/$defs/CausalVariant"
+          },
+          "title": "Causal Variants",
+          "type": "array"
+        },
         "members": {
           "items": {
             "$ref": "#/$defs/PgtMemberOut"
@@ -2845,6 +2973,13 @@
             "$ref": "#/$defs/PgtUnusedRelativeOut"
           },
           "title": "Unused Relatives",
+          "type": "array"
+        },
+        "carrier_tests_of": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Carrier Tests Of",
           "type": "array"
         },
         "phase_corrections": {
@@ -3066,6 +3201,17 @@
           ],
           "default": null,
           "title": "Carrier Type"
+        },
+        "carrier_test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CarrierTest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "risk_state": {
           "anyOf": [
@@ -5688,6 +5834,13 @@
           ],
           "title": "Clear Donor"
         },
+        "causal_variants": {
+          "items": {
+            "$ref": "#/$defs/CausalVariant"
+          },
+          "title": "Causal Variants",
+          "type": "array"
+        },
         "members": {
           "items": {
             "$ref": "#/$defs/SnapshotIndicationMember"
@@ -5702,6 +5855,7 @@
         "roi",
         "inheritance_model",
         "clear_donor",
+        "causal_variants",
         "members"
       ],
       "title": "SnapshotIndication",
@@ -5750,6 +5904,16 @@
           ],
           "title": "Carrier Type"
         },
+        "carrier_test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CarrierTest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "pgt_role": {
           "anyOf": [
             {
@@ -5771,6 +5935,7 @@
         "clinical_status",
         "carrier_status",
         "carrier_type",
+        "carrier_test",
         "pgt_role"
       ],
       "title": "SnapshotIndicationMember",

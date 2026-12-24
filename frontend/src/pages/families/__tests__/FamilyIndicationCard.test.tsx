@@ -30,6 +30,7 @@ const indication = (position: number, label: string, chr: string): ApiFamilyIndi
       carrier_status: 'carrier',
       carrier_type: 'proven',
       carrier_evidence: {},
+      carrier_test: null,
       pgt_role: null,
     },
   ])[0],
@@ -171,6 +172,63 @@ describe('FamilyIndicationCard with several indications', () => {
     expect(screen.queryByLabelText('Egg or sperm donor')).not.toBeInTheDocument();
   });
 
+  // The owner's decision of 2026-12-23: the family's variant stands on the indication, and a carrier status
+  // carries the test it rests on.
+  it('takes an indication’s causal variants and each member’s carrier test', async () => {
+    renderCard([indication(1, 'GENE1', '7')]);
+    expect(screen.getByText('Causal variant: not recorded')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit indication 1' }));
+    const enter = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+    // The father has no carrier status, so there is no test of his to give.
+    expect(screen.getByLabelText('FATHER carrier test report number')).toBeDisabled();
+    expect(screen.getByLabelText('MOTHER tested for causal variant')).toBeDisabled();
+    enter('Causal variant 1 name', 'Deletion of exons 2 and 3');
+    enter('Causal variant 2 chromosome', 'chr7');
+    enter('Causal variant 2 position', '1,500');
+    enter('Causal variant 2 carried by', 'mother');
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Causal variant 2: give the chromosome, position, reference and alternate allele together.',
+    );
+    expect(save).toBeDisabled();
+    enter('Causal variant 2 reference', 'G');
+    enter('Causal variant 2 alternate', 'A');
+    expect(
+      [...screen.getByLabelText<HTMLSelectElement>('MOTHER tested for causal variant').options].map(({ text }) => text),
+    ).toEqual(['—', 'Variant 1', 'Variant 2', 'Variant 1 and 2']);
+    enter('MOTHER tested for causal variant', '2');
+    expect(screen.getByRole('note')).toHaveTextContent('MOTHER: give the report number of the carrier test.');
+    expect(save).toBeDisabled();
+    enter('MOTHER carrier test report number', ' R-1 ');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    fireEvent.click(save);
+
+    expect(await screen.findByText('Indication saved.')).toBeInTheDocument();
+    const [saved] = savedList();
+    expect(saved.causal_variants).toEqual([
+      { chr: null, pos: null, ref: null, alt: null, name: 'Deletion of exons 2 and 3', carried_by: null },
+      { chr: 'chr7', pos: 1_500, ref: 'G', alt: 'A', name: null, carried_by: 'mother' },
+    ]);
+    expect(saved.members).toEqual([
+      expect.objectContaining({ sample_id: 'MOTHER', carrier_test: { variants: [2], report: 'R-1' } }),
+      expect.objectContaining({ sample_id: 'FATHER', carrier_test: null }),
+    ]);
+  });
+
+  it('shows the causal variants on the indication’s line, and warns of one outside the region', () => {
+    const named = { chr: '7', pos: 9_000, ref: 'G', alt: 'A', name: 'c.10G>A', carried_by: 'both' as const };
+    const { unmount } = renderCard([{ ...indication(1, 'GENE1', '7'), causal_variants: [named], causal_variants_outside: [1] }]);
+    expect(screen.getByText(/^Causal variant: c\.10G>A, 7:9,000 G>A, carried by both parents/)).toHaveTextContent(
+      '⚠ Causal variant 1 outside the region of interest: check the variant and the region.',
+    );
+    unmount();
+
+    // A family without embryos is not told that none is recorded.
+    renderCard([indication(1, 'GENE1', '7')], { hasEmbryos: false });
+    expect(screen.queryByText(/Causal variant/)).not.toBeInTheDocument();
+  });
+
   it('starts a new indication beside another with every member unknown, and says why', async () => {
     renderCard([indication(1, 'GENE1', '7')]);
 
@@ -216,7 +274,7 @@ describe('FamilyIndicationCard with several indications', () => {
     // Declined: nothing is saved.
     fireEvent.click(screen.getByRole('button', { name: 'Remove indication 1' }));
     expect(confirm).toHaveBeenLastCalledWith(
-      'Remove indication 1, GENE1? Its region, its inheritance model and its members’ statuses go with it.',
+      'Remove indication 1, GENE1? Its region, its inheritance model, its causal variants and its members’ statuses and carrier tests go with it.',
     );
     expect(apiMock.put).not.toHaveBeenCalled();
 

@@ -111,7 +111,9 @@ def _bundle(roi: str | None, *, indication: dict[str, Any] | None = None, ped: s
 
 
 def _context(assembly_id: str | None = ASSEMBLY) -> Any:
-    return types.SimpleNamespace(family_uuid=FAMILY_UUID, family_id="FAM001", assembly_id=assembly_id)
+    return types.SimpleNamespace(
+        family_uuid=FAMILY_UUID, family_id="FAM001", assembly_id=assembly_id, assembly_name="GRCh38"
+    )
 
 
 # The family's indication before the import, as the family's indications are read, with its
@@ -129,6 +131,7 @@ _EARLIER = {
     "roi_end": 117668665,
     "inheritance_model": "AR",
     "clear_donor": None,
+    "causal_variants": [],
 }
 _READ_INDICATIONS = "FROM family_indications WHERE"
 
@@ -173,6 +176,7 @@ def _indication(**region: Any) -> dict[str, Any]:
         "roi_end": None,
         "inheritance_model": None,
         "clear_donor": None,
+        "causal_variants": "[]",
         **region,
     }
 

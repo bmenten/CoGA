@@ -6,6 +6,7 @@ import {
   unusedRelativesNote,
 } from '../../lib/embryoSegregation';
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
+import { NO_GENOTYPE_NOTE, describeCausalVariants } from '../../lib/causalVariants';
 import { contradictionWarning, describeDiseaseHaplotypes } from '../../lib/pgtRelativeReadings';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
@@ -26,11 +27,13 @@ import {
   describeQcThresholds,
   describeSignedPhaseCorrections,
   describeSignedQcVerdict,
+  describeWhoseTests,
 } from './signedPgtWording';
 import { COPY_NUMBER_LIMITS_NOTE, copyNumberLimits, describeEmbryoCopyNumber, listedLength } from './pgtCopyNumberWording';
 
 /** One indication's calls as the record froze them: its ROI, model and disease haplotype, each
- * embryo's call there with what it rests on, the members' statuses it read and the blocks read. */
+ * embryo's call there with what it rests on, the members' statuses and tests it read, the causal variants,
+ * which no call read, and the blocks read. */
 const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtAnalysisOut; version: number }> = ({
   indication,
   analysis,
@@ -111,8 +114,12 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
       {members ? (
         <p className="report-paragraph">
           The members’ roles and statuses for this indication, as its calls read them: {members}.
+          {indication.carrier_tests_of.length ? ` ${describeWhoseTests(indication.carrier_tests_of)}` : ''}
         </p>
       ) : null}
+      <p className="report-paragraph">
+        {describeCausalVariants(indication.causal_variants)}. {NO_GENOTYPE_NOTE}
+      </p>
       {roi ? <p className="report-paragraph">{describeBlocksRead(indication)}.</p> : null}
     </>
   );
@@ -169,8 +176,8 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
           )}
           {record.indicationsConfirmed ? (
             <p className="report-paragraph">
-              The signer of version {version} confirmed these indications, with their regions, models, stated donors and
-              members’ statuses, as exactly those of the request.
+              The signer of version {version} confirmed these indications, with their regions, models, causal variants,
+              stated donors and members’ statuses and tests, as exactly those of the request.
             </p>
           ) : null}
           {analysis.indications.some((indication) => indication.embryos.some((embryo) => embryo.qc_verdict)) ? (

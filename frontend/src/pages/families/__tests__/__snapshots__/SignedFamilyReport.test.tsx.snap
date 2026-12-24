@@ -505,7 +505,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
             Cystic fibrosis
           </strong>
            — 
-          CFTR, 7:117,480,025–117,668,665; AR; MOTHER proven carrier; PROBAND affected, index
+          CFTR, 7:117,480,025–117,668,665; AR; Causal variant: c.1521_1523del, 7:117,559,590 ATCT&gt;A, carried by both parents; MOTHER proven carrier, carrier test: causal variant 1, report R-1001; PROBAND affected, index
         </li>
         <li>
           <strong>
@@ -1948,6 +1948,13 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         The members’ roles and statuses for this indication, as its calls read them: 
         E1 (embryo), E2 (embryo), E3 (embryo), FATHER (the embryos’ father, affected), INDEX (proband, affected), MOTHER (the embryos’ mother, unaffected, not a carrier)
         .
+      </p>
+      <p
+        class="report-paragraph"
+      >
+        Causal variant: c.10G&gt;A, 7:30,550,000 G&gt;A, carried by the father
+        . 
+        CoGA gives no genotype of an embryo at a causal variant: each call is read from the haplotypes.
       </p>
       <p
         class="report-paragraph"

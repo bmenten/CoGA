@@ -31,6 +31,7 @@ from backend.app.schemas import (
     FamilyIndicationsUpdate,
     FamilyRegionOfInterestOut,
 )
+from backend.app.schemas.causal_variants import CarrierTest, CausalVariant
 from backend.app.schemas.families import indications_version
 from backend.app.services import (
     family_indication_editor,
@@ -221,14 +222,14 @@ async def test_a_write_replaces_the_familys_indications_in_order_with_their_memb
     session = _WritingSession()
     member = family_indications.IndicationMember(
         sample_id="FATHER1", carrier_status="carrier", carrier_type="proven", carrier_evidence={"b": 2, "a": 1},
-        pgt_role="affected_parent",
+        pgt_role="affected_parent", carrier_test=CarrierTest(variants=[1], report="R-1"),
     )
 
     await family_indication_writer._write_indications(
         session,  # type: ignore[arg-type]
         "family-uuid",
         [
-            family_indications.Indication(label="CFTR", roi_query="CFTR", roi=_CFTR, inheritance_model="AR", members=(member,)),
+            family_indications.Indication(label="CFTR", roi_query="CFTR", roi=_CFTR, inheritance_model="AR", causal_variants=(CausalVariant(name="A deletion"),), members=(member,)),
             family_indications.Indication(label="Disorder B", inheritance_model="XLR", clear_donor="egg"),
         ],
     )
@@ -237,16 +238,19 @@ async def test_a_write_replaces_the_familys_indications_in_order_with_their_memb
     assert session.ran("INSERT INTO family_indications") == [
         {"family_uuid": "family-uuid", "position": 1, "label": "CFTR", "roi_query": "CFTR", "roi_label": "CFTR",
          "roi_source": "gene", "roi_assembly_id": "assembly-38", "roi_chr": "7", "roi_start": 117_480_025,
-         "roi_end": 117_668_665, "inheritance_model": "AR", "clear_donor": None},
+         "roi_end": 117_668_665, "inheritance_model": "AR", "clear_donor": None,
+         "causal_variants": '[{"alt":null,"carried_by":null,"chr":null,"name":"A deletion","pos":null,"ref":null}]'},
         {"family_uuid": "family-uuid", "position": 2, "label": "Disorder B", "roi_query": None, "roi_label": None,
          "roi_source": None, "roi_assembly_id": None, "roi_chr": None, "roi_start": None, "roi_end": None,
-         "inheritance_model": "XLR", "clear_donor": "egg"},
+         "inheritance_model": "XLR", "clear_donor": "egg", "causal_variants": "[]"},
     ]
     [members] = session.ran("INSERT INTO family_indication_members")
     # A member is inserted only when the family holds it (the SELECT from family_members).
     assert members == [
         {"indication_id": "ind-2", "family_uuid": "family-uuid", "sample_id": "FATHER1", "clinical_status": "unknown",
-         "carrier_status": "carrier", "carrier_type": "proven", "carrier_evidence": '{"a":1,"b":2}',
+         "carrier_status": "carrier", "carrier_type": "proven",
+         # The test under a key of its own, beside what the status was derived from.
+         "carrier_evidence": '{"a":1,"b":2,"test":{"report":"R-1","variants":[1]}}',
          "pgt_role": "affected_parent"}
     ]
     # The caller owns the transaction.
@@ -271,9 +275,14 @@ async def test_the_indications_are_read_in_order_with_their_members_and_a_region
             "FROM family_indications": [
                 {"id": "i1", "position": 1, "label": "CFTR", "roi_query": "CFTR", "roi_label": None,
                  "roi_source": "gene", "roi_assembly_id": "assembly-38", "roi_chr": "7", "roi_start": 1,
-                 "roi_end": 2, "inheritance_model": "AR", "clear_donor": None},
+                 "roi_end": 2, "inheritance_model": "AR", "clear_donor": None,
+                 "causal_variants": [{"chr": "7", "pos": 2, "ref": "G", "alt": "A", "name": None, "carried_by": "both"},
+                                     {"chr": "7", "pos": 9, "ref": "G", "alt": "A", "name": None, "carried_by": None}]},
             ],
             "FROM family_indication_members": [
+                {"indication_id": "i1", "sample_id": "FATHER1", "clinical_status": "unknown",
+                 "carrier_status": "carrier", "carrier_type": "proven", "pgt_role": None,
+                 "carrier_evidence": {"inheritance_model": "AR", "test": {"variants": [1], "report": "R-1"}}},
                 {"indication_id": "i1", "sample_id": "INDEX1", "clinical_status": "affected",
                  "carrier_status": "unknown", "carrier_type": None, "carrier_evidence": None, "pgt_role": "index"},
             ],
@@ -285,14 +294,22 @@ async def test_the_indications_are_read_in_order_with_their_members_and_a_region
     assert (indication.position, indication.label, indication.inheritance_model) == (1, "CFTR", "AR")
     # A region without its own label is named by its query.
     assert indication.roi is not None and (indication.roi.label, indication.roi.chr) == ("CFTR", "7")
-    assert [(m.sample_id, m.clinical_status, m.pgt_role, m.carrier_evidence) for m in indication.members] == [
-        ("INDEX1", "affected", "index", {})
+    assert indication.causal_variants == [
+        CausalVariant(chr="7", pos=2, ref="G", alt="A", carried_by="both"), CausalVariant(chr="7", pos=9, ref="G", alt="A"),
+    ]
+    # The second lies outside the region (7:1-2).
+    assert indication.causal_variants_outside == [2]
+    assert [
+        (m.sample_id, m.clinical_status, m.pgt_role, m.carrier_evidence, m.carrier_test) for m in indication.members
+    ] == [
+        ("FATHER1", "unknown", None, {"inheritance_model": "AR"}, CarrierTest(variants=[1], report="R-1")),
+        ("INDEX1", "affected", "index", {}, None),
     ]
 
     unresolved = FragmentSession({"FROM family_indications": [{
         "id": "i1", "position": 1, "label": "NOT_A_GENE", "roi_query": "NOT_A_GENE", "roi_label": None,
         "roi_source": None, "roi_assembly_id": None, "roi_chr": None, "roi_start": None, "roi_end": None,
-        "inheritance_model": "XLR", "clear_donor": "sperm",
+        "inheritance_model": "XLR", "clear_donor": "sperm", "causal_variants": [],
     }]})
     [without] = await family_indications.read_family_indications(unresolved, "family-uuid")  # type: ignore[arg-type]
     assert (without.roi_query, without.roi, without.members) == ("NOT_A_GENE", None, [])
@@ -368,6 +385,7 @@ def _save(seen: dict[str, Any], update: dict[str, Any], *, assembly_id: str | No
             family_identifier="FAM1",
             member_ids=["FATHER1", "MOTHER1", "EMB1"],
             assembly_id=assembly_id,
+            assembly_name="GRCh38",
             update=FamilyIndicationsUpdate.model_validate(update),
             actor="admin",
             actor_id="admin-1",
@@ -428,6 +446,33 @@ def test_the_status_an_indication_states_of_a_donor_is_saved_and_audited(monkeyp
     assert [event[side]["indications"][0]["clear_donor"] for side in ("before", "after")] == [None, "egg"]
     # The version a save names follows the statement: a list read before it is refused.
     assert indications_version([before]) != indications_version([after])
+
+
+def test_the_causal_variants_and_a_members_test_are_saved_and_audited(monkeypatch: pytest.MonkeyPatch) -> None:
+    evidence = {"derived_from": "indications[0].affected_parents"}
+    before = _held(carrier_status="carrier", carrier_type="proven", carrier_evidence=evidence)
+    test = {"variants": [2], "report": "R-1"}
+    variants = [
+        {"name": "Deletion of exons 2 and 3", "carried_by": "mother"},
+        {"chr": "chr7", "pos": 117_559_590, "ref": "ATCT", "alt": "A", "name": "c.1521_1523del", "carried_by": "father"},
+    ]
+    after = before.model_copy(update={"causal_variants": [CausalVariant.model_validate(one) for one in variants]})
+    seen = _editor(monkeypatch, held=[before], after=[after])
+
+    _save(seen, {"indications": [{"position": 1, "label": "CFTR", "roi_query": "CFTR", "inheritance_model": "AR",
+        "causal_variants": variants,
+        "members": [
+            {"sample_id": "FATHER1", "carrier_status": "carrier", "carrier_type": "proven", "carrier_test": test},
+        ],
+    }]})
+
+    [(_family_uuid, [written])] = seen["written"]
+    assert list(written.causal_variants) == after.causal_variants
+    # The test leaves what the status was derived from as it was.
+    [father] = written.members
+    assert (father.carrier_test, father.carrier_evidence) == (CarrierTest.model_validate(test), evidence)
+    [event] = seen["events"]
+    assert [len(event[side]["indications"][0]["causal_variants"]) for side in ("before", "after")] == [0, 2]
 
 
 def test_an_empty_list_clears_the_indications(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -524,6 +569,12 @@ def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_loo
          (400, "Only an XLR indication states a donor's status")),
         ({"indications": [{"label": "X", "clear_donor": "sperm"}]}, "assembly-38",
          (400, "Only an XLR indication states a donor's status")),
+        ({"indications": [{"label": "X", "roi_query": "CFTR", "causal_variants": [
+            {"chr": "8", "pos": 1_000, "ref": "G", "alt": "A"},
+        ]}]}, "assembly-38", (400, "Causal variant 1 is not on the chromosome of the region of interest.")),
+        ({"indications": [{"label": "X", "members": [
+            {"sample_id": "EMB1", "carrier_status": "carrier", "carrier_test": {"variants": [1], "report": "R-1"}},
+        ]}]}, "assembly-38", (400, "EMB1 has a test for causal variant 1, which the indication does not name")),
         # Made from another version of the family's indications than it holds: another save or an
         # import changed them since the list was read, and the save would put back what they changed.
         ({"indications": [], "indications_version": indications_version([])}, "assembly-38",
@@ -531,7 +582,7 @@ def test_an_indication_whose_query_the_save_keeps_keeps_its_region_as_it_was_loo
     ],
     ids=[
         "too-many", "unknown-position", "position-twice", "no-assembly", "unresolved", "not-a-member", "twice",
-        "donor-of-another-model", "donor-without-a-model", "another-version",
+        "donor-of-another-model", "donor-without-a-model", "variant-elsewhere", "test-of-no-variant", "another-version",
     ],
 )
 def test_the_editor_refuses_what_it_cannot_save_and_writes_nothing(
@@ -555,7 +606,7 @@ async def test_the_family_page_saves_in_the_assembly_the_family_is_read_in_under
     async def context(_session: Any, **kwargs: Any) -> Any:
         steps.append(("context", kwargs["project_id"]))
         return SimpleNamespace(
-            family_uuid="family-uuid", family_id="FAM1", assembly_id="assembly-38",
+            family_uuid="family-uuid", family_id="FAM1", assembly_id="assembly-38", assembly_name="GRCh38",
             sample_rows=[{"sample_id": "FATHER1"}, {"sample_id": "EMB1"}],
         )
 
@@ -563,7 +614,7 @@ async def test_the_family_page_saves_in_the_assembly_the_family_is_read_in_under
         steps.append(("lock", family_identifier))
 
     async def save(_session: Any, **kwargs: Any) -> None:
-        steps.append(("save", kwargs["assembly_id"], kwargs["member_ids"], kwargs["actor_id"]))
+        steps.append(("save", kwargs["assembly_id"], kwargs["assembly_name"], kwargs["member_ids"], kwargs["actor_id"]))
 
     async def family_record(*_args: Any, **_kwargs: Any) -> str:
         return "the family"
@@ -585,7 +636,7 @@ async def test_the_family_page_saves_in_the_assembly_the_family_is_read_in_under
     assert steps == [
         ("context", "project-1"),
         ("lock", "FAM1"),
-        ("save", "assembly-38", ["FATHER1", "EMB1"], "admin-1"),
+        ("save", "assembly-38", "GRCh38", ["FATHER1", "EMB1"], "admin-1"),
     ]
 
 

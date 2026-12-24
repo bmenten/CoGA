@@ -92,6 +92,21 @@ describe('changesBetween', () => {
     ]);
   });
 
+  it('keeps an indication’s causal variants in their order, and its members’ carrier tests', () => {
+    const indication = {
+      roi: 'CFTR',
+      causal_variants: [{ name: 'Z deletion' }, { chr: '7', pos: 1500, ref: 'G', alt: 'A' }],
+      members: { FATHER1: { carrier_status: 'carrier', carrier_test: { variants: [2], report: 'R-1' } } },
+    };
+    const held: PackageDocument = { ...pkg, family: { family_id: 'FAM001', indications: [indication] } };
+    const form = toForm(held);
+    expect(changesBetween(held, form)).toEqual([]);
+    form.indications[0].inheritance_model = 'AR';
+    expect(changesBetween(held, form)).toEqual([
+      { path: ['family', 'indications'], value: [{ ...indication, inheritance_model: 'AR' }] },
+    ]);
+  });
+
   it("edits any indication and keeps its label, its members' statuses and the other indications", () => {
     const indications = [
       {

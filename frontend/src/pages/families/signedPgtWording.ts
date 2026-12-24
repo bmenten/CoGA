@@ -35,6 +35,7 @@ import {
   segregationStateLabel,
   sexUnknownWarning,
 } from '../../lib/embryoSegregation';
+import { describeCarrierTest } from '../../lib/causalVariants';
 import { CLEAR_DONOR_LABELS, type ClearDonor } from '../../lib/familyIndication';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
@@ -248,7 +249,12 @@ const describeCarrierStatus = (member: StatedMember): string | null => {
 export const describeClearDonor = (clearDonor: ClearDonor): string =>
   `${CLEAR_DONOR_LABELS[clearDonor]}, as stated on the indication.`;
 
-/** The members' statuses the disease haplotype was inferred from: "FATHER (the embryos’ father, affected)". */
+/** Whose carrier tests an indication's calls rest on (`pgt_carrier_tests.py`). */
+export const describeWhoseTests = (samples: string[]): string =>
+  `The calls rest on the carrier test${samples.length === 1 ? '' : 's'} of ${joinWithAnd(samples)}.`;
+
+/** The members' statuses the disease haplotype was inferred from, each with the test a carrier status rests on:
+ * "FATHER (the embryos’ father, affected)", "MGF (father, not a carrier, carrier test: causal variant 1, report R-1)". */
 export const describePgtMembers = (members: StatedMember[]): string | null =>
   members.length
     ? members
@@ -259,6 +265,7 @@ export const describePgtMembers = (members: StatedMember[]): string | null =>
               : member.role,
             describeAffectedStatus(member),
             describeCarrierStatus(member),
+            member.carrier_test && `carrier test: ${describeCarrierTest(member.carrier_test)}`,
           ].filter((part): part is string => Boolean(part));
           return `${member.sample}${status.length ? ` (${status.join(', ')})` : ''}`;
         })

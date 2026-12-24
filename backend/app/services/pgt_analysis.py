@@ -6,8 +6,8 @@ model and its members' statuses for its disorder (never the members' own, nor an
 indication's), the members' roles and sexes, the haplotype blocks over the ROI and 1 Mb on each
 side as ``GET /families/{family_id}/haplotypes`` serves them (lineage-tagged, each block marked
 one-copy in males or not), and the parents' phase corrections. It names the members each disease
-haplotype is read from, or who contradict each other (``contradictions``), calls each embryo with
-``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
+haplotype is read from, or who contradict each other (``contradictions``), and those whose carrier
+tests the calls rest on (``carrier_tests_of``), calls each embryo with ``pgt_embryo_calls`` and adds each embryo's phasing QC at the ROI (the informative sites,
 Mendelian errors and markers the ROI marker review counts over the same window, the markers left
 and right of the ROI apart, REQ-PGT-004), that QC's verdict against the thresholds of
 ``pgt_embryo_qc`` (a warning beside the call, never a gate), and the QC gates that leave an embryo
@@ -79,6 +79,7 @@ from .family_metadata_context import FamilyMetadataContext
 from .haplotype_pedigree import build_pedigree, member_places
 from .haplotype_view_service import haplotype_blocks_state
 from .hash_chain import canonical_hash, canonical_json
+from .pgt_carrier_tests import whose_tests_count
 from .pgt_copy_number import embryo_copy_number
 from .pgt_disease_haplotype import (
     DiseaseModel,
@@ -171,7 +172,7 @@ def indication_lacks(
 
 
 # What an indication says of a member, in place of the member's own statuses.
-_INDICATION_STATUS_FIELDS = {"clinical_status", "carrier_status", "carrier_type", "carrier_evidence"}
+_INDICATION_STATUS_FIELDS = {"clinical_status", "carrier_status", "carrier_type", "carrier_evidence", "carrier_test"}
 
 
 def _with_indication_statuses(
@@ -215,7 +216,18 @@ def _member(row: Mapping[str, Any]) -> PgtMemberOut:
         clinical_status=text_or_none(row.get("clinical_status")),
         carrier_status=text_or_none(row.get("carrier_status")),
         carrier_type=text_or_none(row.get("carrier_type")),
+        carrier_test=row["carrier_test"],
     )
+
+
+def _tested_samples(people: Collection[str], members: Sequence[PgtMemberOut]) -> list[str]:
+    """One sample of each of these people (``whose_tests_count``): the one that holds the test, else the
+    first with a carrier status of its own."""
+    named: dict[str, str] = {}
+    for member in sorted(members, key=lambda one: (one.carrier_test is None, one.sample)):
+        if member.person_id in people and member.carrier_status in ("carrier", "not_carrier"):
+            named.setdefault(member.person_id, member.sample)
+    return sorted(named.values())
 
 
 def _haplotype_sources(rows: Sequence[Mapping[str, Any]]) -> list[PgtHaplotypeSourceOut]:
@@ -472,6 +484,7 @@ async def _indication_analysis(
         region_of_interest=roi,
         inheritance_model=indication.inheritance_model,
         clear_donor=indication.clear_donor if len(members) > len(rows) else None,
+        causal_variants=indication.causal_variants,
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
     )
@@ -531,6 +544,20 @@ async def _indication_analysis(
     calls = call_embryos(model=model, members=rows, samples=read, region=region)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
+    if model.informative and embryo_rows:
+        analysis.carrier_tests_of = _tested_samples(
+            whose_tests_count(
+                members,
+                lambda read_as: infer_from_checked(
+                    samples=samples,
+                    members=read_as,
+                    inheritance_model=indication.inheritance_model,
+                    region=region,
+                    failing=failing,
+                )[0],
+            ),
+            analysis.members,
+        )
     # Of a recessive disorder a haplotype is only held against the block of a grandparent whose status does not count.
     telling = {member["sample_id"] for member in members if model.mode != "recessive" or counts_by_status(member)}
     analysis.disease_haplotypes = [

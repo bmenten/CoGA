@@ -39,7 +39,9 @@
 - **Storage limitation:** the clinical records (the signed analyses, the clinical audit trail,
   the pedigree's versions) are kept and never removed by CoGA. A signed analysis holds the HPO terms
   of the members it read and the family's indications, coded and without the free text typed with
-  them, because the classification rests on them. Their period follows the
+  them, because the classification rests on them. An indication holds the family's causal variants and,
+  of a relative or partner who was tested for them, the number of that report and which variant was
+  tested, and nothing else of the report (REQ-PGT-016). Their period follows the
   clinical-record obligations ‹define with DPO›. The request audit (`audit_log_events`) is kept
   10 years and the UI-event log (`ui_events`) 6 months: the owner's terms, the defaults of
   `AUDIT_LOG_RETENTION_MONTHS` and `UI_EVENT_RETENTION_MONTHS`, which the DPO and QA confirm

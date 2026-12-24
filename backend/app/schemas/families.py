@@ -20,6 +20,7 @@ from .hpo import (
 from .qc import (
     SampleSequencingQcEvaluationOut,
 )
+from .causal_variants import MAX_CAUSAL_VARIANTS, CarrierTest, CausalVariant
 from .signed_record_base import PanelVersionOut
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.sample_tissue import Tissue
@@ -108,7 +109,10 @@ class FamilyIndicationMemberOut(BaseModel):
     clinical_status: ClinicalStatus = "unknown"
     carrier_status: CarrierStatus = "unknown"
     carrier_type: Optional[CarrierType] = None
+    # What an import derived the carrier status from.
     carrier_evidence: Dict[str, Any] = Field(default_factory=dict)
+    # The test the carrier status rests on.
+    carrier_test: Optional[CarrierTest] = None
     pgt_role: Optional[PgtRole] = None
 
 
@@ -116,8 +120,8 @@ class FamilyIndicationOut(BaseModel):
     """What the family is analysed for (``family_indications``): its label, its region of
     interest (``roi_query`` as given; ``roi`` the locus it resolved to on the family's assembly,
     None while it does not resolve), its inheritance model, the donor it states to be without its
-    disease (``ClearDonor``), and each member's statuses for its disorder (a member it does not list
-    is unknown)."""
+    disease (``ClearDonor``), its causal variants (none: not recorded), and each member's statuses for
+    its disorder (a member it does not list is unknown)."""
 
     position: int
     label: str
@@ -125,6 +129,9 @@ class FamilyIndicationOut(BaseModel):
     roi: Optional[FamilyRegionOfInterestOut] = None
     inheritance_model: Optional[InheritanceModel] = None
     clear_donor: Optional[ClearDonor] = None
+    causal_variants: List[CausalVariant] = Field(default_factory=list)
+    # The numbers of those that lie outside ``roi``, which the family page warns of.
+    causal_variants_outside: List[int] = Field(default_factory=list)
     members: List[FamilyIndicationMemberOut] = Field(default_factory=list)
 
 
@@ -137,6 +144,7 @@ class FamilyIndicationMemberUpdate(BaseModel):
     clinical_status: ClinicalStatus = "unknown"
     carrier_status: CarrierStatus = "unknown"
     carrier_type: Optional[CarrierType] = None
+    carrier_test: Optional[CarrierTest] = None
     pgt_role: Optional[PgtRole] = None
 
 
@@ -155,6 +163,7 @@ class FamilyIndicationUpdate(BaseModel):
     inheritance_model: Optional[InheritanceModel] = None
     # For an XLR indication only (``family_indications.takes_clear_donor``).
     clear_donor: Optional[ClearDonor] = None
+    causal_variants: List[CausalVariant] = Field(default_factory=list, max_length=MAX_CAUSAL_VARIANTS)
     members: List[FamilyIndicationMemberUpdate] = Field(default_factory=list)
 
 

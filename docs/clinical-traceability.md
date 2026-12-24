@@ -919,8 +919,9 @@ asked:
 - `indications`: each indication of the family, in its order: its label, the region of interest as
   typed (`roi_query`) and as found on the family's assembly (`roi`, null when it is not found or none
   is set), the inheritance model, what it states of the embryos' donor (`clear_donor`: `egg`, `sperm`
-  or null), and per member the statuses it names (`clinical_status`, `carrier_status` with
-  `carrier_type`, `pgt_role`).
+  or null), its causal variants (`causal_variants`, REQ-PGT-016; empty when none is recorded), and per member
+  the statuses it names (`clinical_status`, `carrier_status` with `carrier_type`, the `carrier_test` it
+  rests on, `pgt_role`).
 
 Every family holds the section, both lists empty when nothing was recorded, and the signed version
 says so. The sign-out check compares it whole: a term or an indication added, changed or removed
@@ -1253,17 +1254,25 @@ analysis at each of the family's indications, the object the family page reads i
   - `clear_donor`: what it states of a donor, as the calls read it (`egg`: the egg donor is not a carrier;
     `sperm`: the sperm donor is unaffected). Null where it states nothing, and where the embryos have a
     parent recorded on that side, whose status counts instead (the owner's decision of 2026-12-22);
+  - its causal variants (`causal_variants`, at most two; REQ-PGT-016): the place and alleles as in a VCF, or a
+    name in words, and the parent who carries it when known. No call reads them, and CoGA gives no genotype of
+    an embryo at one;
   - each member's role, sex, the person it is a sample of (`person_id`), whether it is the embryos'
     father or mother (`parent_side`), the samples of its recorded parents (`parents`), whether it may be a
     relative of the embryos' other parent too
     (`open_sides`: one of its own parents is not recorded, or the embryos have one parent recorded and it is
     that one's child), whether the embryos' parents are related (`parents_related`),
     affected and carrier status for the indication, from which the disease haplotype is inferred (a
-    member the indication does not list is unknown, never read from `family_members`), and, for a member
+    member the indication does not list is unknown, never read from `family_members`), the test a carrier
+    status rests on (`carrier_test`: which of the causal variants, and the report's number), and, for a member
     who is no embryo, its state at the ROI against the disease haplotypes, as the haplotype tracks show it
     (`risk_state`; the signed version does not show it), and the
     disease haplotype(s) found at the ROI (side, homolog, kind) or that none was, each with the members it was
     read from, their status and their homologs there (`read_from`);
+  - the members whose carrier test the disease haplotypes rest on (`carrier_tests_of`,
+    `services/pgt_carrier_tests.py`): a member recorded as not a carrier or as a proven carrier, where some of
+    the tests tell the same as all of them and no longer do without this member's. Empty where the affected
+    relatives tell them whatever is recorded of the others;
   - recessive, the members whose statuses and haplotypes contradict each other on a parent's side
     (`contradictions`, each with its status and homologs): no disease haplotype is told there and no embryo is called;
   - the members the calls rest on whose markers at the ROI, on a side they are read on for them, fail a gate
@@ -1859,10 +1868,17 @@ other passes it unasked (`services/signout_indications.py`).
   interest (none set, or its query not found on the assembly) or no model the haplotypes trace
   (none recorded, or mitochondrial; `pgt_analysis.indication_lacks`), or while the PGT analysis
   could not be built. The analysis is then not the one of the request.
+- Refused by the same gate, once every indication is complete, while a carrier test the calls rest on
+  (`carrier_tests_of`) is not recorded in full: its report's number and, where the indication names its causal
+  variants, which of them it looked for (REQ-PGT-016; the owner's decision of 2026-12-23). The message names the
+  members at each indication, and that an administrator enters the tests on the family page, in the indication's
+  **Edit**. The calls are shown meanwhile, with what is missing beside them. Nothing is asked where the calls
+  rest on affected relatives alone, and a causal variant that is not recorded is said and refuses nothing.
 - Otherwise the signer confirms the indications as exactly those of the request: CoGA cannot know
   whether one is missing. The 409 (`gate: "pgt_indications_confirmation"`) lists each indication
   as the embryo calls read it (`position`, `label`, `region_of_interest`, `inheritance_model`,
-  `clear_donor` and `members` with their statuses for its disorder), with its `concerns_fingerprint`. The sign-out
+  `clear_donor`, `causal_variants`, `members` with their statuses and carrier tests for its disorder, and
+  `carrier_tests_of`), with its `concerns_fingerprint`. The sign-out
   dialog lists them, and its *Confirm and sign out* sends the fingerprint back as
   `indications_confirmation_fingerprint`, as an acknowledgement does (*An acknowledgement covers
   the concerns its dialog showed*, below). The record freezes `indications_confirmed`, and the
@@ -2419,7 +2435,8 @@ results). It shows:
 - in a carrier screen, what the partners carry together (*Carrier couple*), in the layout of its page
   and without links: the panel version, what was not read, the groups and the criteria;
 - in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, what the
-  indication states of a donor, the disease haplotype with the members it was read from, relatives who
+  indication states of a donor, its causal variants, with the sentence that CoGA gives no genotype of an embryo
+  there, each member's statuses and carrier test and whose tests the calls rest on, the disease haplotype with the members it was read from, relatives who
   contradict each other, and per embryo its call, what one side alone tells of it, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
   checked against, the PGT pipeline's own reading of the parent's haplotypes, and the haplotype file

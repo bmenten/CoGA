@@ -645,6 +645,24 @@ both.
     `embryoSegregation.ts` says that the call rests on his recorded sex and the statement
     (`restsOnDonor`, `DONOR_SON_WARNING`).
   - `test_pgt_donor_status.py` goes from the genotypes to the calls; the shared cases hold the rule.
+- **The carrier tests the calls rest on** — `backend/app/services/pgt_carrier_tests.py`
+  (`whose_tests_count`; REQ-PGT-016, the owner's decision of 2026-12-23). A member recorded as not a carrier or
+  as a proven carrier was tested; an obligate carrier follows from the pedigree, and a reported or inferred
+  status is no test. The module reads the members again by the rules above with the tests of some alone, and names
+  everyone of whom this holds: some of the tests give the same `DiseaseModel` as all of them (the same haplotypes and
+  the same sides left open), and no longer do once that person's is taken away. So nobody is named where the affected
+  relatives tell them whatever is recorded of the others, and both are of whom either would do. Named too is the one
+  whose test only takes away the doubt another's brings, such as a grandmother whose record as a carrier keeps the
+  grandfather's from contradicting an affected child. It adds no rule: the calls are those of `infer_from_checked`. It
+  tries every set, so a family with more than `MOST_TESTED` tested people has all of them named.
+  - `PgtIndicationOut.carrier_tests_of` gives them by sample. A sign-out is refused until each one's test is
+    recorded (`services/signout_indications.py`); the calls are made and shown without it.
+  - The indication's causal variants (`family_indications.causal_variants`,
+    `backend/app/schemas/causal_variants.py`) are named beside them, and no rule reads them. **Reads** beside an
+    embryo's call opens that embryo's reads at one (`EmbryoReadsLinks.tsx`, the read viewer's `sample`); CoGA
+    gives no genotype of an embryo there, imputed or read.
+  - `test_pgt_carrier_tests.py` holds whose tests count, over the families of
+    `test_pgt_carrier_relatives.py`.
 - **Phase switches in a parent** — `backend/app/services/haplotype_phase_correction.py`
   (`find_phase_switches`: the densest clusters of the couple's children switching on one parent's
   side, one switch per child; `find_phase_swaps`: the short swaps the children's blocks read through

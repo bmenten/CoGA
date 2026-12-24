@@ -4,8 +4,8 @@ disease allele, and calls each embryo from it.
 
 CoGA does PGT for a **monogenic disorder**. It does not test an embryo for the family's variant itself:
 *Unaffected* means that the embryo did not inherit a disease haplotype, not that the variant was looked
-for. Where an embryo's alignment was imported, you can look at its reads at the variant: open the
-**IGV viewer** and go to its position. An embryo is sequenced at a low depth: few reads, or none with
+for. Where an embryo's alignment was imported, you can look at its reads at the variant: **Reads** beside
+its call opens them (below). An embryo is sequenced at a low depth: few reads, or none with
 the variant, do not show that it is free of it. Outside CoGA's intended purpose are aneuploidy
 screening, a translocation or another structural rearrangement as the request itself, and a disorder of
 the mitochondrial DNA.
@@ -32,6 +32,8 @@ the mitochondrial DNA.
 - An **inheritance model** and a **region of interest** at the disease locus. CoGA assumes no model:
   without an ROI, or without a model the haplotypes trace (mitochondrial), there are no embryo calls
   and no risk lane.
+- The family's **causal variants** on the indication, when they are known, and of each member who was tested the
+  report (below). The calls do not wait for them; the sign-out waits for the tests the calls rest on.
 
 ### Reading the track
 
@@ -103,10 +105,36 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   embryo then reads *Affected / at risk* or *Uninformative*, and the warning gives the call for a son and
   for a daughter. Record the sex and import the phased genotypes again to know which applies.
 
-The table's last row names the disease haplotype at each indication, with the members it was read from, their
-status and their haplotypes: *M1 (recessive, the mother's side): MGF is not a carrier and has M2*. Below it stands the PGT pipeline's
-own reading of the affected parent's haplotypes, where its package held one. It is a second reading of
+Under the embryos, the row *Disease haplotype* names it at each indication, with the members it was read from, their
+status and their haplotypes: *M1 (recessive, the mother's side): MGF is not a carrier and has M2*. Below the table stands
+the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one. It is a second reading of
 the same genotypes, not independent proof, and no call reads it.
+
+### Causal variants and carrier tests
+
+An administrator enters both in the indication's **Edit** on the family page:
+
+- **Causal variants**, at most two: the chromosome, position, reference and alternate allele as in a VCF, the HGVS name
+  and the parent who carries it, when known. Name a variant without a single position, such as a large deletion or a
+  repeat expansion, in words alone. A variant on another chromosome than the region of interest is refused; one
+  outside the region gets **⚠**: check both.
+- **Tested for** and **Report number** of each member with a carrier status: which of the variants was looked for, and
+  the number of the report. A healthy child can have been tested for both.
+
+The **Embryo results** table then shows:
+
+- **Reads** (or **Reads 1** and **Reads 2**) beside an embryo's call: that embryo's reads at the variant, in the read
+  viewer. **CoGA gives no genotype of an embryo at a causal variant**, and no call reads one: what you see in the reads
+  is yours to judge. A variant named in words has no link.
+- *Carrier tests*: the members whose test the calls rest on, each with the variant tested and the report. **⚠** marks
+  what is not recorded yet. The calls stand, but the analysis cannot be signed out until it is entered. Where the
+  affected relatives tell the haplotypes whatever the tests say, no test is asked for.
+- *Causal variants*, or *not recorded*. Nothing waits for these.
+
+An import takes the variants and tests of a package only where the indication holds none: it never puts its own over
+what you entered. It removes what you entered only where the package gives a region on another chromosome or another
+carrier status, or no longer lists the member. A warning says what it did not take, what it removed, and to check the
+rest where the package gives another region.
 
 **Combined** reads the indications only. Beside it, **Copy number** lists each embryo's gains and losses
 of more than 10 Mb, called from its QDNAseq and WisecondorX segments, each by its ISCN code: an embryo that

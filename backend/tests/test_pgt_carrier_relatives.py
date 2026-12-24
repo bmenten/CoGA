@@ -46,7 +46,7 @@ def _genotypes(homologs: Homologs) -> Genotypes:
     return phased_genotypes(homologs, start=4_000, end=30 * MB, step=10_000)
 
 
-def _analysis(
+def analysis(
     monkeypatch: pytest.MonkeyPatch,
     homologs: Homologs,
     carriers: dict[str, str],
@@ -89,8 +89,8 @@ def _haplotypes(indication: PgtIndicationOut) -> dict[tuple[str, str], list[tupl
 
 def test_the_grandparents_tell_the_haplotypes_an_affected_child_tells(monkeypatch) -> None:
     # A solved family: the child has the disease on F0 and GM0. Then the same family without the child.
-    solved = _analysis(monkeypatch, {**COUPLE, "CHILD": ("F0", "GM0"), **EMBRYOS}, {}, affected=("CHILD",))
-    hidden = _analysis(
+    solved = analysis(monkeypatch, {**COUPLE, "CHILD": ("F0", "GM0"), **EMBRYOS}, {}, affected=("CHILD",))
+    hidden = analysis(
         monkeypatch, {**GRANDFATHERS, **COUPLE, **EMBRYOS}, {**COUPLE_CARRIERS, **NEITHER_GRANDFATHER}
     )
 
@@ -106,7 +106,7 @@ def test_the_grandparents_tell_the_haplotypes_an_affected_child_tells(monkeypatc
 
 
 def test_a_grandparent_who_counts_by_status_alone_is_named_without_a_haplotype(monkeypatch) -> None:
-    indication = _analysis(
+    indication = analysis(
         monkeypatch, {"MGM": ("GM0", "GM1"), **COUPLE, **EMBRYOS},
         {**COUPLE_CARRIERS, "MGM": "carrier", "MGF": "not_carrier"}, not_in_the_file=("MGF",),
     )
@@ -117,7 +117,7 @@ def test_a_grandparent_who_counts_by_status_alone_is_named_without_a_haplotype(m
 
 
 def test_with_one_side_told_each_embryo_stays_uninformative_and_has_that_side_s_line(monkeypatch) -> None:
-    indication = _analysis(
+    indication = analysis(
         monkeypatch, {"MGF": GRANDFATHERS["MGF"], **COUPLE, **EMBRYOS}, {**COUPLE_CARRIERS, "MGF": "not_carrier"}
     )
 
@@ -134,7 +134,7 @@ def test_with_one_side_told_each_embryo_stays_uninformative_and_has_that_side_s_
 def test_a_family_with_one_known_parent_has_that_side_s_line(monkeypatch) -> None:
     # The other half of each embryo is a donor's, in the file under no parent.
     homologs = {"MGF": GRANDFATHERS["MGF"], "MOTHER": COUPLE["MOTHER"], **EMBRYOS}
-    indication = _analysis(monkeypatch, homologs, {"MOTHER": "carrier", "MGF": "not_carrier"})
+    indication = analysis(monkeypatch, homologs, {"MOTHER": "carrier", "MGF": "not_carrier"})
 
     assert _calls(indication) == NOT_CALLED
     assert set(_haplotypes(indication)) == {("maternal", "1")}
@@ -151,7 +151,7 @@ def test_an_embryo_whose_markers_fail_on_the_side_told_has_no_line(monkeypatch) 
     for number, (pos, _names, calls) in enumerate(genotypes):
         if number % 2 and abs(pos - ROI["roi_start"]) < 2 * MB:
             calls[place] = f"{calls[place].split('|')[0]}|{calls[hers].split('|')[1]}"
-    indication = _analysis(
+    indication = analysis(
         monkeypatch, homologs, {**COUPLE_CARRIERS, "MGF": "not_carrier"}, genotypes=genotypes
     )
 
@@ -165,7 +165,7 @@ def test_an_embryo_whose_markers_fail_on_the_side_told_has_no_line(monkeypatch) 
 
 def test_relatives_who_disagree_are_named_and_no_embryo_is_called(monkeypatch) -> None:
     # The grandfather has GF0 and the aunt GM0, and neither is recorded as a carrier.
-    indication = _analysis(
+    indication = analysis(
         monkeypatch, {**GRANDFATHERS, "MGM": ("GM0", "GM1"), **COUPLE, "AUNT": ("GF1", "GM0"), **EMBRYOS},
         {**COUPLE_CARRIERS, **NEITHER_GRANDFATHER, "AUNT": "not_carrier"},
     )
@@ -195,7 +195,7 @@ def test_a_relative_who_contradicts_by_status_alone_is_named_too(monkeypatch) ->
     # The mother is a carrier and neither of her parents is: her father, who was not sequenced, counts too. The
     # father's affected brother, who was not either, says nothing of her side.
     homologs = {"PGF": GRANDFATHERS["PGF"], "MGM": ("GM0", "GM1"), **COUPLE, **EMBRYOS}
-    parents = _analysis(
+    parents = analysis(
         monkeypatch, homologs, {**COUPLE_CARRIERS, **NEITHER_GRANDFATHER, "MGM": "not_carrier"},
         affected=("PUNCLE",), not_in_the_file=("MGF", "PUNCLE"),
     )
@@ -204,7 +204,7 @@ def test_a_relative_who_contradicts_by_status_alone_is_named_too(monkeypatch) ->
     ]
 
     # An affected sister who was not sequenced has a haplotype of the father's, who is not a carrier.
-    sister = _analysis(
+    sister = analysis(
         monkeypatch, {**GRANDFATHERS, **COUPLE, **EMBRYOS}, {**COUPLE_CARRIERS, **NEITHER_GRANDFATHER},
         affected=("AUNT",), not_in_the_file=("AUNT",),
     )
@@ -213,7 +213,7 @@ def test_a_relative_who_contradicts_by_status_alone_is_named_too(monkeypatch) ->
     ]
 
     # An affected mother has one from each of her parents.
-    mother = _analysis(
+    mother = analysis(
         monkeypatch, {"PGF": GRANDFATHERS["PGF"], **COUPLE, **EMBRYOS}, {"FATHER": "carrier", **NEITHER_GRANDFATHER},
         affected=("MOTHER",), not_in_the_file=("MGF",),
     )
@@ -229,7 +229,7 @@ def test_a_grandparent_whose_status_does_not_count_tells_nothing_and_may_contrad
     recorded = {"MGM": grandmother} if grandmother else {}
 
     def analysed(child: str) -> PgtIndicationOut:
-        return _analysis(
+        return analysis(
             monkeypatch, {"MGM": ("GM0", "GM1"), **COUPLE, "CHILD": ("F0", child), **EMBRYOS},
             {**COUPLE_CARRIERS, "MGF": "not_carrier", **recorded}, affected=("CHILD",), not_in_the_file=("MGF",),
             reported=("MGM",),
@@ -258,7 +258,7 @@ def _misread_grandfather(homologs: Homologs) -> Genotypes:
 
 def test_a_grandparent_whose_markers_do_not_bear_out_the_block_is_not_used(monkeypatch) -> None:
     homologs = {**GRANDFATHERS, **COUPLE, **EMBRYOS}
-    indication = _analysis(
+    indication = analysis(
         monkeypatch, homologs, {**COUPLE_CARRIERS, **NEITHER_GRANDFATHER}, genotypes=_misread_grandfather(homologs)
     )
 
@@ -277,7 +277,7 @@ def test_a_contradiction_stands_though_a_relative_in_it_is_not_used(monkeypatch)
         early if early[0] < ROI["roi_start"] - 300_000 else late
         for early, late in zip(_genotypes(homologs), _genotypes({**homologs, "MGF": GRANDFATHERS["MGF"]}))
     ]
-    indication = _analysis(
+    indication = analysis(
         monkeypatch, homologs, {**COUPLE_CARRIERS, "MGF": "not_carrier"}, affected=("CHILD",), genotypes=genotypes
     )
 
@@ -291,14 +291,14 @@ def test_a_healthy_child_is_held_to_the_embryos_marker_gates(monkeypatch) -> Non
     # Not a carrier, with F1 and GF0: it tells both sides alone. Its markers mix both of the mother's homologs.
     homologs = {**COUPLE, "CHILD": ("F1", "GF0"), **EMBRYOS}
     carriers = {**COUPLE_CARRIERS, "CHILD": "not_carrier"}
-    assert _calls(_analysis(monkeypatch, homologs, carriers)) == CALLS
+    assert _calls(analysis(monkeypatch, homologs, carriers)) == CALLS
 
     genotypes = _genotypes(homologs)
     child, mother = (genotypes[0][1].index(name) for name in ("CHILD", "MOTHER"))
     for number, (pos, _names, calls) in enumerate(genotypes):
         if number % 2 and abs(pos - ROI["roi_start"]) < 2 * MB:
             calls[child] = f"{calls[child].split('|')[0]}|{calls[mother].split('|')[1]}"
-    indication = _analysis(monkeypatch, homologs, carriers, genotypes=genotypes)
+    indication = analysis(monkeypatch, homologs, carriers, genotypes=genotypes)
 
     assert [member.sample for member in indication.gated_members] == ["CHILD"]
     assert (indication.disease_haplotypes, _calls(indication), _lines(indication)) == ([], NOT_CALLED, {})

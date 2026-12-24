@@ -2,10 +2,13 @@ import type { ApiFamilyMember } from '../../lib/apiTypes';
 import {
   CLEAR_DONOR_LABELS,
   INHERITANCE_MODELS,
+  indicationDraftProblem,
   takesClearDonor,
   type IndicationDraft,
   type IndicationMemberStatuses,
 } from '../../lib/familyIndication';
+import CarrierTestFields from './CarrierTestFields';
+import CausalVariantFields from './CausalVariantFields';
 
 const PGT_ROLE_LABELS: Record<NonNullable<IndicationMemberStatuses['pgt_role']>, string> = {
   affected_parent: 'Affected parent',
@@ -18,8 +21,8 @@ export const CLEAR_DONOR_NOTE =
 /**
  * The form of one indication (`FamilyIndicationCard`): its label, region of interest and
  * inheritance model side by side, each named above its field, with the embryos' donor under a model
- * that takes one, then each member's statuses for its disorder and role in its PGT analysis. A label
- * left blank is the region's gene once saved.
+ * that takes one, its causal variants, then each member's statuses for its disorder, the carrier test
+ * they rest on and role in its PGT analysis. A label left blank is the region's gene once saved.
  */
 export default function IndicationEditForm({
   draft,
@@ -45,6 +48,7 @@ export default function IndicationEditForm({
     onChange({ ...draft, members: { ...draft.members, [sampleId]: { ...draft.members[sampleId], ...change } } });
   // A donor is the embryos'; one a package stated for a family without them is shown until it is cleared.
   const takesDonor = (hasEmbryos || draft.clearDonor !== '') && takesClearDonor(draft.inheritanceModel);
+  const problem = indicationDraftProblem(draft);
 
   return (
     <>
@@ -109,6 +113,11 @@ export default function IndicationEditForm({
         )}
       </div>
       {takesDonor && <p className="status-note">{CLEAR_DONOR_NOTE}</p>}
+      <CausalVariantFields
+        variants={draft.causalVariants}
+        busy={busy}
+        onChange={(causalVariants) => onChange({ ...draft, causalVariants })}
+      />
       <span className="field-label">{"Each member's statuses for this indication's disorder"}</span>
       <div className="data-table-shell data-table-shell--fit">
         <table>
@@ -118,6 +127,8 @@ export default function IndicationEditForm({
               <th>Clinical status</th>
               <th>Carrier status</th>
               <th>Carrier type</th>
+              <th>Tested for</th>
+              <th>Report number</th>
               <th>PGT role</th>
             </tr>
           </thead>
@@ -179,6 +190,13 @@ export default function IndicationEditForm({
                       <option value="inferred">Inferred</option>
                     </select>
                   </td>
+                  <CarrierTestFields
+                    sampleId={sampleId}
+                    member={member}
+                    variants={draft.causalVariants}
+                    busy={busy}
+                    onChange={(carrierTest) => setMember(sampleId, { carrier_test: carrierTest })}
+                  />
                   <td>
                     <select
                       value={member.pgt_role ?? ''}
@@ -204,8 +222,13 @@ export default function IndicationEditForm({
           </tbody>
         </table>
       </div>
+      {problem && (
+        <p className="status-note" role="note">
+          {problem}
+        </p>
+      )}
       <div className="family-roi-edit">
-        <button type="button" onClick={onSave} disabled={busy || !canSave}>
+        <button type="button" onClick={onSave} disabled={busy || !canSave || problem !== null}>
           Save
         </button>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={busy}>

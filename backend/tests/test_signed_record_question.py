@@ -14,6 +14,8 @@ import copy
 import types
 from typing import Any
 
+import pytest
+
 from backend.app.services import signed_record_question as srq
 from backend.app.services.family_people import FamilyPeople
 from backend.tests._query_results import FragmentSession
@@ -31,6 +33,9 @@ def _term(sample_id: str, hpo_id: str, label: str, status: str = "present") -> d
         "evidence": "Letter of the paediatrician",
         "note": "Seen again in May",
     }
+
+
+_DELETION = {"chr": "7", "pos": 117559590, "ref": "ATCT", "alt": "A", "name": "c.1521_1523del", "carried_by": "both"}
 
 
 def _status(sample_id: str, **statuses: Any) -> dict[str, Any]:
@@ -105,6 +110,7 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
         "roi_end": 117668665,
         "inheritance_model": "AR",
         "clear_donor": None,
+        "causal_variants": [_DELETION],
     }
     haemophilia = {
         **row,
@@ -115,6 +121,7 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
         **dict.fromkeys(("roi_label", "roi_source", "roi_assembly_id", "roi_chr", "roi_start", "roi_end")),
         "inheritance_model": "XLR",
         "clear_donor": "sperm",
+        "causal_variants": [],
     }
     unresolved = {
         **row,
@@ -124,13 +131,18 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
         "roi_query": "NOGENE",
         **dict.fromkeys(("roi_label", "roi_source", "roi_assembly_id", "roi_chr", "roi_start", "roi_end")),
         "inheritance_model": None,
+        "causal_variants": [],
     }
     question = _question(
         {
             "FROM family_indications": [row, haemophilia, unresolved],
             "FROM family_indication_members": [
                 _status("BROTHER", clinical_status="affected"),
-                _status("MOTHER", carrier_status="carrier", carrier_type="proven"),
+                _status(
+                    "MOTHER", carrier_status="carrier", carrier_type="proven",
+                    # What the status was derived from stays in CoGA; the test is frozen.
+                    carrier_evidence={"derived_from": "indications[0].indexes", "test": {"variants": [1], "report": "R-7"}},
+                ),
                 _status("PROBAND", clinical_status="affected", pgt_role="index"),
             ],
         }
@@ -144,12 +156,14 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
             "roi": {"label": "CFTR", "chrom": "7", "start": 117480025, "end": 117668665},
             "inheritance_model": "AR",
             "clear_donor": None,
+            "causal_variants": [_DELETION],
             "members": [
                 {
                     "sample_id": "PROBAND",
                     "clinical_status": "affected",
                     "carrier_status": "unknown",
                     "carrier_type": None,
+                    "carrier_test": None,
                     "pgt_role": "index",
                 },
                 {
@@ -157,6 +171,7 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
                     "clinical_status": "unknown",
                     "carrier_status": "carrier",
                     "carrier_type": "proven",
+                    "carrier_test": {"variants": [1], "report": "R-7"},
                     "pgt_role": None,
                 },
             ],
@@ -168,6 +183,7 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
             "roi": None,
             "inheritance_model": "XLR",
             "clear_donor": "sperm",
+            "causal_variants": [],
             "members": [],
         },
         {
@@ -176,6 +192,7 @@ def test_each_indication_is_frozen_with_its_region_model_and_the_statuses_of_the
             "roi": None,
             "inheritance_model": None,
             "clear_donor": None,
+            "causal_variants": [],
             "members": [],
         },
     ]
@@ -189,3 +206,20 @@ def test_a_term_recorded_after_sign_out_is_a_change_of_the_record(monkeypatch) -
     )
     out = check_against(monkeypatch, family_id="FAM1", signed=signed, current=now)
     assert (out["matches"], out["changed_sections"]) == (False, ["clinical_question"])
+
+
+@pytest.mark.parametrize("changed", ["causal_variants", "carrier_test"])
+def test_a_causal_variant_or_a_carrier_test_changed_after_sign_out_is_a_change_of_the_record(
+    monkeypatch: pytest.MonkeyPatch, changed: str
+) -> None:
+    signed = complete_body()
+    now = copy.deepcopy(signed)
+    [asked, *_] = now["clinical_question"]["indications"]
+    [read, *_] = now["pgt_analysis"]["indications"]
+    if changed == "causal_variants":
+        asked["causal_variants"] = read["causal_variants"] = []
+    else:
+        asked["members"][0]["carrier_test"] = read["members"][0]["carrier_test"] = {"variants": [1], "report": "R-CORRECTED"}
+    out = check_against(monkeypatch, family_id="FAM1", signed=signed, current=now)
+    assert (out["matches"], out["changed_sections"]) == (False, ["clinical_question", "pgt_analysis"])
+    assert out["changed_indications"] == [read["position"]]

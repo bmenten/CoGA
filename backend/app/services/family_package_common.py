@@ -26,6 +26,7 @@ from ..schemas import (
     FamilyImportValidationIssue,
     FamilyPackageValidationOut,
 )
+from ..schemas.causal_variants import MAX_CAUSAL_VARIANTS, CarrierTest, CausalVariant
 from ..schemas.families import CarrierStatus, CarrierType, ClearDonor, ClinicalStatus, FamilyPurpose, InheritanceModel, RequestNumber
 from ..schemas.pregnancy import StatedPregnancyFacts
 from .bounded_download import require_bgzf_path_end
@@ -179,13 +180,15 @@ class ManifestIndicationStatuses(BaseModel):
     clinical_status: ClinicalStatus | None = None
     carrier_status: CarrierStatus | None = None
     carrier_type: CarrierType | None = None
+    carrier_test: CarrierTest | None = None
 
 
 class ManifestIndication(BaseModel):
     """One indication the manifest names, the package file's (``coga_package.PackageIndication``):
     its label, its region of interest (a gene or a region), its inheritance model, the donor stated
-    to be without its disorder, the parent(s) whose condition the PGT tests for, the relative(s) the
-    risk haplotype is read from, and the statuses each member has for its disorder. The import makes
+    to be without its disorder, its causal variants, the parent(s) whose condition the PGT tests for, the
+    relative(s) the risk haplotype is read from, and the statuses each member has for its disorder, with
+    the test its carrier status rests on. The import makes
     the manifest's indications the family's (``family_package_roi._apply_manifest_indications``)."""
 
     model_config = ConfigDict(extra="forbid")
@@ -194,6 +197,7 @@ class ManifestIndication(BaseModel):
     roi: str | None = None
     inheritance_model: InheritanceModel | None = None
     clear_donor: ClearDonor | None = None
+    causal_variants: list[CausalVariant] = Field(default_factory=list, max_length=MAX_CAUSAL_VARIANTS)
     affected_parents: list[str] = Field(default_factory=list)
     indexes: list[str] = Field(default_factory=list)
     members: dict[str, ManifestIndicationStatuses] = Field(default_factory=dict)

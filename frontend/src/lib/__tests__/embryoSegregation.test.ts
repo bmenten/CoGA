@@ -186,6 +186,7 @@ describe('embryoClassificationsAt', () => {
                   sex: null,
                   affected: parent.clinical_status === 'affected',
                   carrier_type: null,
+                  carrier_test: null,
                   parent_side,
                   parents: [],
                   open_sides: [],
@@ -253,7 +254,7 @@ describe('embryoClassificationsAt', () => {
     type Member = PgtIndicationOut['members'][number];
     const member = (sample: string, stated: Partial<Member>): Member => ({
       sample, person_id: sample, role: 'relative', parent_side: null, parents: [], open_sides: [], parents_related: null,
-      sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, risk_state: null, ...stated,
+      sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: null, ...stated,
     });
     const affected = { affected: true, clinical_status: 'affected' };
     const father = member('FATHER', { parent_side: 'paternal', sex: 'male', clinical_status: 'unaffected' });
@@ -377,7 +378,7 @@ describe('embryoClassificationsAt', () => {
     type Member = PgtIndicationOut['members'][number];
     const member = (sample: string, stated: Partial<Member>): Member => ({
       sample, person_id: sample, role: 'relative', parent_side: null, parents: [], open_sides: [], parents_related: null,
-      sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, risk_state: null, ...stated,
+      sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: null, ...stated,
     });
     const reason = (
       indication: Partial<PgtIndicationOut>,
@@ -441,7 +442,7 @@ describe('embryoClassificationsAt', () => {
     const child = {
       sample: 'CHILD', person_id: 'CHILD', role: 'sibling', parent_side: null, parents: [], open_sides: [], parents_related: null,
       sex: 'unknown', affected: true,
-      clinical_status: 'affected', carrier_status: null, carrier_type: null, risk_state: null,
+      clinical_status: 'affected', carrier_status: null, carrier_type: null, carrier_test: null, risk_state: null,
     };
     const reason = (inheritance_model: 'AR' | 'XLR', sex: string) =>
       classify(

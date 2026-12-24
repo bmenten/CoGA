@@ -191,17 +191,35 @@ A family has at most five indications. Each gives, all optional except the model
   carrier, or `sperm`, the sperm donor is unaffected. The embryo calls read it for the parent the
   embryos have no record of. A package that states it under another model is refused
   (`manifest_clear_donor_model`);
+- `causal_variants`: the family's causal variants, at most two. Each has its `chr`, `pos`, `ref` and `alt`
+  together, as in a VCF, a `name` (its HGVS name), and `carried_by`, the embryos' parent who carries it when
+  known (`father`, `mother` or `both`). A variant without a single position, such as a large deletion or a
+  repeat expansion, has a `name` in words alone. CoGA holds the alleles in their minimal form. A variant on
+  another chromosome than the region of interest is refused (`package_causal_variant_misplaced`); one on that
+  chromosome outside the region is a warning (`package_causal_variant_outside`). Leave them out while they are
+  not known: CoGA then says that none is recorded, and refuses nothing for it;
 - `affected_parents`: the parents whose condition the test is for, and `indexes`: the relatives
   the risk haplotype is read from (PGT);
 - `members`: a member's `clinical_status`, `carrier_status` and `carrier_type` for the
-  indication. A member listed with none of them is left out: the package states nothing of it.
+  indication, and the `carrier_test` a carrier status rests on: `variants`, which of the indication's
+  causal variants the test looked for, by their number (`[1]`, `[2]` or both; none where the indication names
+  none), and `report`, the number of its report. A test without a carrier status, or for a variant the
+  indication does not name, is refused (`manifest_carrier_test`). A member listed with none of them is left
+  out: the package states nothing of it.
 
 The import makes them the family's indications. A package's only indication starts from the
 members' own statuses; beside another, none does, since a member's own statuses need not be those
 of any one disorder. Each takes the statuses it states, and fills what is still unknown with those
 its model derives for its affected parents and indexes (none under `AR` for an index recorded with a
 carrier status), for that indication alone: the members' own
-statuses stay as the package gives them ([data-import.md](data-import.md#the-manifest)).
+statuses stay as the package gives them ([data-import.md](data-import.md#the-manifest)). The causal
+variants and carrier tests are taken only where the family's indication holds none: what a person entered
+is kept, and a warning says what was not taken
+([data-import.md](data-import.md#causal-variants-and-carrier-tests)).
+
+No embryo call reads a causal variant, and CoGA gives no genotype of an embryo at one. A sign-out asks for the
+carrier tests its embryo calls rest on: a package that states them saves the laboratory entering them
+([clinical-traceability.md](clinical-traceability.md)).
 
 ### Datasets
 

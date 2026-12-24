@@ -2,8 +2,9 @@
 
 The terms of each member the analysis read, as the family's phenotype page holds them: the
 ranking by phenotype, PP4 and PS2 read them. And what the family is analysed for: each
-indication's region of interest and inheritance model, with the statuses for its disorder of the
-members the analysis read, which the embryo calls read.
+indication's region of interest, inheritance model and causal variants, with the statuses for its
+disorder of the members the analysis read, which the embryo calls read, and the test each carrier status
+rests on.
 
 A term's onset, evidence and note are the analyst's free text: they stay in CoGA, and the record
 holds none of them (``docs/regulatory/TF-14``).
@@ -52,12 +53,14 @@ def _indication(indication: FamilyIndicationOut, read_order: Mapping[str, int]) 
         roi=SnapshotIndicationRegion(label=roi.label, chrom=roi.chr, start=roi.start, end=roi.end) if roi else None,
         inheritance_model=indication.inheritance_model,
         clear_donor=indication.clear_donor,
+        causal_variants=indication.causal_variants,
         members=[
             SnapshotIndicationMember(
                 sample_id=member.sample_id,
                 clinical_status=member.clinical_status,
                 carrier_status=member.carrier_status,
                 carrier_type=member.carrier_type,
+                carrier_test=member.carrier_test,
                 pgt_role=member.pgt_role,
             )
             for member in sorted(

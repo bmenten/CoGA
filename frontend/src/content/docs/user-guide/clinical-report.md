@@ -126,8 +126,11 @@ stops for eight things:
    unknown degree is not read yet, an embryo's result may still change, so the report cannot be signed
    out: CoGA starts reading when it refuses, so try again in a moment. An indication without
    a region of interest or without an inheritance model the haplotypes trace, or a family without an
-   indication, cannot be signed out: complete it on the family page first. Otherwise the dialog lists
-   each indication with its region, model, what it states of a donor where the calls read it, and its members' statuses, and you
+   indication, cannot be signed out: complete it on the family page first. Nor can one whose calls rest on a
+   carrier test that is not recorded: the message names the members, and an administrator enters the report number,
+   and which causal variant was tested, in the indication's **Edit**. Otherwise the dialog lists
+   each indication with its region, model, causal variants, what it states of a donor where the calls read it, and its
+   members' statuses and carrier tests, and you
    confirm that these are exactly the indications of the request: CoGA cannot know whether one is missing. **Confirm and sign
    out** goes on; the signed version records that you confirmed them.
 4. **Evidence drift** of a small variant, a structural variant or a CNV, including a reported variant

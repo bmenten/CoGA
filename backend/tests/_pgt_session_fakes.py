@@ -8,7 +8,7 @@ records what ran; ``indication_answers`` gives the answers of an indication. Use
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from typing import Any
 
@@ -30,10 +30,12 @@ def indication_answers(
     roles: Mapping[str, str] | None = None,
     position: int = 1,
     clear_donor: str | None = None,
+    causal_variants: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, list[dict[str, Any]]]:
     """The answers of one indication of a family, at ``position``: its region (``roi_query``,
     ``roi_label``, ``roi_source``, ``roi_chr``, ``roi_start``, ``roi_end``; None for none), its
-    inheritance ``model``, the donor it states to be without its disease (``clear_donor``), and
+    inheritance ``model``, the donor it states to be without its disease (``clear_donor``), its
+    ``causal_variants``, and
     ``members`` (rows with ``sample_id`` and their statuses, as a context's sample rows) with each
     one's PGT role in ``roles``. Two indications' answers are joined fragment by fragment."""
     region = dict(roi or {})
@@ -53,6 +55,7 @@ def indication_answers(
                 "roi_end": region.get("roi_end"),
                 "inheritance_model": model,
                 "clear_donor": clear_donor,
+                "causal_variants": list(causal_variants),
             }
         ],
         INDICATION_MEMBERS_SQL: [

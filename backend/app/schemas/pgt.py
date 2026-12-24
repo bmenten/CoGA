@@ -16,6 +16,7 @@ from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
+from .causal_variants import CarrierTest, CausalVariant
 from .common import CopyChange
 from .families import ClearDonor, InheritanceModel
 from .signed_record_base import Unavailable
@@ -75,6 +76,8 @@ class PgtMemberOut(BaseModel):
     clinical_status: Optional[str] = None
     carrier_status: Optional[str] = None
     carrier_type: Optional[str] = None
+    # The test its carrier status rests on, as the indication holds it.
+    carrier_test: Optional[CarrierTest] = None
     # Its state at the ROI against the indication's disease haplotypes, read as an embryo's call is:
     # what the haplotype tracks show of a parent or another relative. None for an embryo, whose call
     # stands in ``PgtIndicationOut.embryos``, and where no disease haplotype was looked for (no ROI,
@@ -345,6 +348,9 @@ class PgtIndicationOut(BaseModel):
     # The embryos' donor the indication states to be without its disease, as the calls read it: none
     # where the parent on that side is recorded.
     clear_donor: Optional[ClearDonor] = None
+    # The indication's causal variants (none: not recorded). No call reads them, and CoGA states no
+    # genotype of an embryo at one.
+    causal_variants: List[CausalVariant] = Field(default_factory=list)
     # The members with their statuses for this indication's disorder, as its calls read them.
     members: List[PgtMemberOut] = Field(default_factory=list)
     # Whether a disease haplotype was resolved at the ROI; without one every call is
@@ -359,6 +365,9 @@ class PgtIndicationOut(BaseModel):
     # The couple's children and the other relatives not used for the disease haplotype, and why, but for a child in
     # ``gated_members``. It is resolved only as the other members tell it without them.
     unused_relatives: List[PgtUnusedRelativeOut] = Field(default_factory=list)
+    # Whose carrier tests the calls rest on, one sample of each person (``pgt_carrier_tests``): a sign-out
+    # asks which causal variant each was tested for, and the report's number.
+    carrier_tests_of: List[str] = Field(default_factory=list)
     phase_corrections: List[PgtPhaseCorrectionOut] = Field(default_factory=list)
     embryos: List[PgtEmbryoOut] = Field(default_factory=list)
     # The blocks read over the window, every member's, and a SHA-256 digest of them as read

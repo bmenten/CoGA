@@ -306,6 +306,12 @@
   font-size: var(--fs-xs);
 }
 
+/* An indication's causal variants on a line of their own under it. */
+.family-causal-variants {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
 /* Several indications: the title on its line, then one line per indication. */
 .family-indication-list {
   flex-direction: column;
@@ -543,6 +549,11 @@ a.family-review-summary-chip:hover {
   vertical-align: middle;
   font-size: var(--fs-xs);
   line-height: 1.25;
+}
+
+/* A causal variant's alleles can be long. */
+.embryo-results-table tfoot td {
+  overflow-wrap: anywhere;
 }
 
 .embryo-results-model,

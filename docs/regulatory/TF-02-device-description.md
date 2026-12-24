@@ -149,7 +149,8 @@ and 2026-11-21).
   calls together, the worst winning; the family page and the haplotype tracks show the calls it
   serves. The record
   freezes them with each embryo's phasing QC at the ROI and that QC's verdict against
-  provisional thresholds.
+  provisional thresholds, the family's causal variants, which no call reads, and the carrier tests
+  the calls rest on (REQ-PGT-016).
 - **A monogenic NIPT family's** analysis is signed out from the NIPT report or the report page (of a
   family that holds other analyses too, from the NIPT report).
   Its record also holds the NIPT results as the backend computes them: the fetal-fraction

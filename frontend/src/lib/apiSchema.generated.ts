@@ -414,6 +414,16 @@ export interface CarrierPartnerOut {
 }
 
 /**
+ * The test a member's carrier status for an indication rests on: which of the indication's causal
+ * variants it looked for, by their number (1, 2), and its report's number. No variant where the
+ * indication names none.
+ */
+export interface CarrierTest {
+  variants?: number[];
+  report: string;
+}
+
+/**
  * Where the browser signs a user in through the organisation's CAS server, and signs out
  * of it: none of it is secret. ``renew_login_url`` asks for the credentials also while the
  * user's session at the CAS server is open: the sign-in after an idle lock.
@@ -432,6 +442,23 @@ export interface CasSignInOut {
 export interface CasTicketIn {
   ticket: string;
   renew?: boolean;
+}
+
+/**
+ * One causal variant of an indication: its place and alleles as in a VCF, its name, or both.
+ *
+ * ``chr``, ``pos``, ``ref`` and ``alt`` are given together and held in their minimal form
+ * (``minimal_allele_id``), so that two spellings of an allele are one variant. ``name`` is its
+ * HGVS name; a variant without a single position (a large deletion, a repeat expansion) has a
+ * name in words alone.
+ */
+export interface CausalVariant {
+  chr?: string | null;
+  pos?: number | null;
+  ref?: string | null;
+  alt?: string | null;
+  name?: string | null;
+  carried_by?: "father" | "mother" | "both" | null;
 }
 
 /**
@@ -1568,6 +1595,7 @@ export interface FamilyIndicationMemberOut {
   carrier_status: "unknown" | "not_carrier" | "carrier";
   carrier_type: "obligate" | "proven" | "reported" | "inferred" | null;
   carrier_evidence: Record<string, unknown>;
+  carrier_test: CarrierTest | null;
   pgt_role: "affected_parent" | "index" | null;
 }
 
@@ -1577,6 +1605,7 @@ export interface FamilyIndicationMemberUpdate {
   clinical_status?: "unknown" | "unaffected" | "affected";
   carrier_status?: "unknown" | "not_carrier" | "carrier";
   carrier_type?: "obligate" | "proven" | "reported" | "inferred" | null;
+  carrier_test?: CarrierTest | null;
   pgt_role?: "affected_parent" | "index" | null;
 }
 
@@ -1584,8 +1613,8 @@ export interface FamilyIndicationMemberUpdate {
  * What the family is analysed for (``family_indications``): its label, its region of
  * interest (``roi_query`` as given; ``roi`` the locus it resolved to on the family's assembly,
  * None while it does not resolve), its inheritance model, the donor it states to be without its
- * disease (``ClearDonor``), and each member's statuses for its disorder (a member it does not list
- * is unknown).
+ * disease (``ClearDonor``), its causal variants (none: not recorded), and each member's statuses for
+ * its disorder (a member it does not list is unknown).
  */
 export interface FamilyIndicationOut {
   position: number;
@@ -1594,6 +1623,8 @@ export interface FamilyIndicationOut {
   roi: FamilyRegionOfInterestOut | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor: "egg" | "sperm" | null;
+  causal_variants: CausalVariant[];
+  causal_variants_outside: number[];
   members: FamilyIndicationMemberOut[];
 }
 
@@ -1607,6 +1638,7 @@ export interface FamilyIndicationUpdate {
   roi_query?: string | null;
   inheritance_model?: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor?: "egg" | "sperm" | null;
+  causal_variants?: CausalVariant[];
   members?: FamilyIndicationMemberUpdate[];
 }
 
@@ -4694,12 +4726,14 @@ export interface PgtIndicationOut {
   window: PgtWindowOut | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor: "egg" | "sperm" | null;
+  causal_variants: CausalVariant[];
   members: PgtMemberOut[];
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
   contradictions: PgtContradictionOut[];
   gated_members: PgtGatedMemberOut[];
   unused_relatives: PgtUnusedRelativeOut[];
+  carrier_tests_of: string[];
   phase_corrections: PgtPhaseCorrectionOut[];
   embryos: PgtEmbryoOut[];
   blocks_read: number;
@@ -4738,6 +4772,7 @@ export interface PgtMemberOut {
   clinical_status: string | null;
   carrier_status: string | null;
   carrier_type: string | null;
+  carrier_test: CarrierTest | null;
   risk_state: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
 }
 
@@ -6683,6 +6718,7 @@ export interface SnapshotIndication {
   roi: SnapshotIndicationRegion | null;
   inheritance_model: "AD" | "AR" | "XLD" | "XLR" | "mitochondrial" | null;
   clear_donor: "egg" | "sperm" | null;
+  causal_variants: CausalVariant[];
   members: SnapshotIndicationMember[];
 }
 
@@ -6692,6 +6728,7 @@ export interface SnapshotIndicationMember {
   clinical_status: "unknown" | "unaffected" | "affected";
   carrier_status: "unknown" | "not_carrier" | "carrier";
   carrier_type: "obligate" | "proven" | "reported" | "inferred" | null;
+  carrier_test: CarrierTest | null;
   pgt_role: "affected_parent" | "index" | null;
 }
 
