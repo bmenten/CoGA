@@ -192,7 +192,7 @@ def test_the_sv_panel_join_keeps_what_each_region_or_gene_keeps() -> None:
             patch.setattr(queries, "_structural_region_bounds", bounds)
             clauses, params = _structural_variant_where_clauses(context, filters, panel=panel)
         # The calls are what a search reads besides the rows' place; these rows have none.
-        clauses = [clause for clause in clauses if not clause.startswith("hasAny(e.calls.sampleId")]
+        clauses = [clause for clause in clauses if "e.calls.sampleId" not in clause]
         where = " AND ".join(clauses)
         assert f"FROM {entries} AS fe" in where
         return where.replace(f"FROM {entries} AS fe", f"FROM {rows} AS fe"), params
@@ -204,7 +204,7 @@ def test_the_sv_panel_join_keeps_what_each_region_or_gene_keeps() -> None:
         merged, merged_params = search_where(filters, _small_region_bounds)
         # The reference: each region tested on its own, row by row, or the gene names.
         clauses, params = _structural_variant_where_clauses(context, filters)
-        clauses = [clause for clause in clauses if not clause.startswith("hasAny(e.calls.sampleId")]
+        clauses = [clause for clause in clauses if "e.calls.sampleId" not in clause]
         with pytest.MonkeyPatch.context() as each:
             each.setattr(queries, "_structural_region_bounds", each_region_bounds)
             per_region = _structural_region_filter_condition(_regions(), prefix="each_region", params=params)

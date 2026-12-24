@@ -12,6 +12,7 @@ from backend.app.services import classification_drift_service as cds
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services import small_variant_review_acmg as acmg
 from backend.app.schemas import ClinvarCogaOut
+from backend.app.services.clickhouse_small_variants import get_small_variant_family_record
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
 from backend.app.services.family_people import FamilyPeople
 from backend.app.services.small_variant_review_acmg import build_evidence_snapshot
@@ -151,7 +152,7 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
         "2-200-C-T": _record("SAME", None, version="v1"),
     }
 
-    async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _current(context, variant_id):
         return current_by_variant[variant_id]
 
     monkeypatch.setattr(cds, "build_family_metadata_context", _context)
@@ -178,11 +179,8 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
             sample_rows=[], relationship_rows=[], people=FamilyPeople(),
         )
 
-    async def _never(**_kwargs):
-        raise AssertionError("no variant can be read without an assembly")
-
     monkeypatch.setattr(cds, "build_family_metadata_context", _no_assembly)
-    monkeypatch.setattr(cds, "get_small_variant_family_record", _never)
+    monkeypatch.setattr(cds, "get_small_variant_family_record", get_small_variant_family_record)
     out = asyncio.run(cds.evaluate_classification_drift(_Session(), family_id="FAM1", user=None))
     assert (out["checked"], out["drifted_count"]) == (2, 2)
     assert {entry["status"] for entry in out["drifted"]} == {"variant_missing"}
@@ -234,9 +232,9 @@ def test_the_drift_of_an_analysis_checks_the_classifications_it_reads(monkeypatc
             self.params.append(params)
             return MappingRows(rows)
 
-    async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _current(context, variant_id):
         # The evidence now is read from the analysis's own callsets: the other analysis's left out.
-        seen.setdefault("left_out_sources", set()).add(frozenset(left_out_sources))
+        seen.setdefault("left_out_sources", set()).add(context.scope.left_out_sources("small_variants"))
         return _record("NOW")
 
     async def _structural(session, context, reviews):
@@ -597,7 +595,7 @@ def test_evaluate_classification_drift_names_the_moved_value(monkeypatch) -> Non
         "2-200-C-T": _annotated("h9", _MANE),
     }
 
-    async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _current(context, variant_id):
         return current_by_variant[variant_id]
 
     async def _structural(session, context, reviews):
@@ -986,7 +984,7 @@ def test_evaluate_classification_drift_reads_the_genes_missense_z_in_one_query(m
         "3-300-G-A": _annotated("h3", stop_gained),
     }
 
-    async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _current(context, variant_id):
         return current_by_variant[variant_id]
 
     async def _structural(session, context, reviews):
@@ -1046,7 +1044,7 @@ def test_a_snapshot_that_is_not_a_json_object_reads_as_unknown_not_skipped(monke
     reviews = [_review("1-100-A-G", ["h1"]), _review("2-200-C-T", "h2"), _review("3-300-G-A", 7)]
     current_by_variant = {"1-100-A-G": _annotated("h1", _MANE), "2-200-C-T": None, "3-300-G-A": _record("h3")}
 
-    async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _current(context, variant_id):
         return current_by_variant[variant_id]
 
     async def _structural(session, context, reviews):

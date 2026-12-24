@@ -314,6 +314,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     rule to variants that all pass the same filters, so both variants of a pair pass. A ranked,
     pairing or carrier search reads at most 5,000 candidate variants, and the page says when
     more pass the filters. The phase-set filter reads the calls of the family's members alone.
+  - A small variant or SV that only a sample taken out of the family carries is left out of the
+    family's lists and their counts (the owner's decision of 2026-12-24), and a classification of
+    one is listed as evidence drift at sign-out. One that a member carries, or that nobody carries,
+    stays. Exercise it on a family VCF of which one sample was taken out after the import.
   - *Pass variants only* keeps a variant when every member's call that carries the ALT allele
     passed its caller's filters (`PASS`, `.` or none): by the call's own FILTER in a callset of
     one file per sample, so a parent's reference call (DeepVariant's `RefCall`) and a sample

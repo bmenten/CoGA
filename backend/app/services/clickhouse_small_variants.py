@@ -1,14 +1,20 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from ..core.clickhouse import clickhouse_dataset_key, execute_clickhouse
 from ..core.config import settings
 from .analysis_scope import left_out_source_clauses
-from .variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES, _collect_annotations, _decode_json_payload
+from .family_metadata_context import FamilyMetadataContext
 from .genotypes import HET, classify_genotype
+from .variant_query_common import (
+    IMPUTED_SMALL_VARIANT_SOURCES,
+    _collect_annotations,
+    _decode_json_payload,
+    _shown_member_clauses,
+)
 
 
 def _table_name(assembly_name: str, suffix: str) -> str:
@@ -88,22 +94,28 @@ def _rows_to_variant_record(rows: list[tuple[Any, ...]]) -> SmallVariantFamilyRe
 
 
 async def get_small_variant_family_record(
-    *,
-    assembly_name: str,
-    family_guid: str,
-    variant_id: str,
-    left_out_sources: Collection[str] = (),
+    context: FamilyMetadataContext, variant_id: str
 ) -> SmallVariantFamilyRecord | None:
-    """The family's row of the variant (``left_out_sources``: the callsets of the family's other
-    analyses, whose rows are not read: ``AnalysisScope.left_out_sources``)."""
-    entries_table = _table_name(assembly_name, "entries")
+    """The variant as the family's data holds it for the analysis ``context`` is read for (the
+    callsets of the family's other analyses are not read: ``AnalysisScope.left_out_sources``), by
+    the rule of its variant list: None for one that only a sample the family does not show
+    carries (``_shown_member_clauses``)."""
+    if not context.assembly_name:
+        return None
+    entries_table = _table_name(context.assembly_name, "entries")
     params: dict[str, Any] = {
-        "family_guid": family_guid,
+        "family_guid": context.family_uuid,
         "variant_id": variant_id,
         "imputed_sources": tuple(IMPUTED_SMALL_VARIANT_SOURCES),
     }
-    left_out_clause = "".join(f"AND {clause}" for clause in left_out_source_clauses(left_out_sources, params))
-    details_table = _table_name(assembly_name, "variants/details")
+    where_clauses = [
+        "e.family_guid = %(family_guid)s",
+        "e.variantId = %(variant_id)s",
+        "e.sign = 1",
+        *left_out_source_clauses(context.scope.left_out_sources("small_variants"), params),
+        *_shown_member_clauses(context, params),
+    ]
+    details_table = _table_name(context.assembly_name, "variants/details")
     # A variant has a row per callset (the clair3 call and the GLIMPSE2 imputation of it).
     # Reviews and the drift check read one: the direct call, as the diagnostic list shows,
     # and among several direct callsets the one whose name sorts first, so it is always
@@ -139,10 +151,7 @@ async def get_small_variant_family_record(
           ON d.key = e.key
          AND d.annotation_version = e.annotation_version
          AND d.annotationSetHash = e.annotationSetHash
-        WHERE e.family_guid = %(family_guid)s
-          AND e.variantId = %(variant_id)s
-          AND e.sign = 1
-          {left_out_clause}
+        WHERE {' AND '.join(where_clauses)}
         ORDER BY lowerUTF8(e.source) IN %(imputed_sources)s, e.source
         LIMIT 1
     """

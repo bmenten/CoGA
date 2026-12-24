@@ -17,7 +17,7 @@ from .variant_query_common import (
     _chromosome_match_key,
     _chromosome_options,
     _clickhouse_chromosome_match_expr,
-    _visible_clickhouse_sample_ids,
+    _shown_member_clauses,
 )
 from .small_variant_inheritance_conditions import _small_native_inheritance_clauses
 from .small_variant_annotation_filters import (
@@ -75,12 +75,7 @@ def _small_variant_where_clauses(
         where_clauses.append("e.project_guid IN %(project_ids)s")
         params["project_ids"] = tuple(context.project_ids)
     where_clauses.extend(_small_analysis_scope_clauses(context, params=params))
-    visible_sample_ids = _visible_clickhouse_sample_ids(context)
-    if visible_sample_ids:
-        where_clauses.append("hasAny(e.calls.sampleId, %(visible_sample_ids)s)")
-        params["visible_sample_ids"] = visible_sample_ids
-    else:
-        where_clauses.append("0")
+    where_clauses.extend(_shown_member_clauses(context, params))
     sample_filter_clauses, sample_filter_params = _small_native_sample_filter_clauses(context, filters)
     where_clauses.extend(sample_filter_clauses)
     params.update(sample_filter_params)
@@ -110,13 +105,13 @@ def _small_variant_where_clauses(
     # alone, as the record a search reads holds their calls alone: a member the family does
     # not show (a sample taken out of it, or not yet added) neither keeps nor holds back a
     # variant (the owner's decision of 2026-11-06). Without a member the search keeps nothing.
-    if visible_sample_ids and filters.phase_set is not None:
+    if context.sample_name_to_uuid and filters.phase_set is not None:
         where_clauses.append(
             "arrayExists((sample_id, ps) -> sample_id IN %(visible_sample_ids)s AND ps = %(phase_set)s, "
             "e.calls.sampleId, e.calls.ps)"
         )
         params["phase_set"] = filters.phase_set
-    if visible_sample_ids and filters.pass_only:
+    if context.sample_name_to_uuid and filters.pass_only:
         where_clauses.append(_small_pass_only_condition(params))
     where_clauses.extend(
         _small_row_filter_clauses(context, filters, params=params, exclude_imputed=exclude_imputed)

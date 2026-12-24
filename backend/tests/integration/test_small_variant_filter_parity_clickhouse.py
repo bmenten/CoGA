@@ -1217,7 +1217,8 @@ HIDDEN_CALL_FAILED = "11-95101020-A-G"
 HIDDEN_CALL_OWN_FILTER = "11-95101030-T-C"
 CARRIER_BY_THE_SITES_FILTER = "11-95101035-G-A"
 REFERENCE_BY_THE_SITES_FILTER = "11-95101036-G-A"
-NO_MEMBER_CARRIES = "11-95101037-G-A"
+NOBODY_CARRIES = "11-95101037-G-A"
+HIDDEN_ALONE_CARRIES = "11-95101038-G-A"
 OUT_OF_RANGE = "11-95101040-C-A"
 GENE_ID_KEY = "11-95101050-G-T"
 GENE_SYMBOL_KEY = "11-95101060-A-C"
@@ -1320,12 +1321,18 @@ _DIVERGENCES: dict[str, _Variant] = {
         calls=_own_filters(_trio("0/1"), proband=("PASS",), mother=(), father=()),
         filters=("PASS", "LowQual"),
     ),
-    # A family VCF's site FILTER counts whoever carries the ALT allele.
-    NO_MEMBER_CARRIES: _Variant(
+    # A family VCF's site FILTER counts whoever carries the ALT allele, nobody here.
+    NOBODY_CARRIES: _Variant(
+        csq=[],
+        annotations=(_annotation("SYNH", "ENST_SYNH_1", canonical=True),),
+        calls={**_trio("0/0"), _HIDDEN: _Call("0/0")},
+        filters=("LowQual",),
+    ),
+    # Carried by the hidden member alone: no view lists it (the owner's decision of 2026-12-24).
+    HIDDEN_ALONE_CARRIES: _Variant(
         csq=[],
         annotations=(_annotation("SYNH", "ENST_SYNH_1", canonical=True),),
         calls={**_trio("0/0"), _HIDDEN: _Call("0/1")},
-        filters=("LowQual",),
     ),
     # Values no 32-bit column holds: stored as unknown, which passes a ceiling.
     OUT_OF_RANGE: _Variant(
@@ -1457,7 +1464,7 @@ def _divergence(
 
 
 DIVERGENCE_CASES: dict[str, _Case] = {
-    "no filter": _divergence(_DIVERGENCES),
+    "no filter": _divergence(set(_DIVERGENCES) - {HIDDEN_ALONE_CARRIES}),
     # Only the family's own calls are read (the owner's decision of 2026-11-06).
     "phase set a hidden member holds": _divergence({PS_VISIBLE}, phase_set=7777),
     "pass only, a hidden member's call failed": _divergence(

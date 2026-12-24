@@ -30,6 +30,7 @@ modules see the usual state. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -195,6 +196,19 @@ async def _load_glimpse2(project_id: str) -> dict:
         )
 
 
+async def _family_record(variant_id: str) -> Any:
+    """The family's record of the variant, as a review save and the drift check read it."""
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.clickhouse_small_variants import get_small_variant_family_record
+    from backend.app.services.family_metadata_context import build_family_metadata_context
+    from backend.tests.e2e import _harness
+
+    async with get_postgres_sessionmaker()() as session:
+        admin, _project_id, _assembly_id = await _harness.ensure_e2e_project(session)
+        context = await build_family_metadata_context(session, family_identifier=FAMILY, user=admin)
+    return await get_small_variant_family_record(context, variant_id)
+
+
 async def _remove_added_rows(family_uuid: str) -> None:
     """Remove what this module adds: the GLIMPSE2 callset and its haplotype blocks, the
     Sniffles and Spectre rows (the source-scoped SV delete removes their details and lookup
@@ -236,7 +250,6 @@ async def _exercise(root: Path) -> dict:
     from httpx import ASGITransport, AsyncClient
 
     from backend.app.main import app
-    from backend.app.services.clickhouse_small_variants import get_small_variant_family_record
     from backend.app.services.clickhouse_variant_storage import optimize_clickhouse_variant_tables
     from backend.tests.e2e import _harness
 
@@ -284,9 +297,7 @@ async def _exercise(root: Path) -> dict:
         out["sv_page"] = capture(
             await ac.get(f"/api/families/{FAMILY}/structural-variants", params={"page_size": 100})
         )
-        record = await get_small_variant_family_record(
-            assembly_name=_harness.ASSEMBLY, family_guid=family_uuid, variant_id=_CH_LEFT
-        )
+        record = await _family_record(_CH_LEFT)
         out["record_calls"] = dict(record.sample_calls) if record else None
         # A compound-het review is refused unless both variants are heterozygous in an
         # affected member, read through the per-variant record: the imputed row has the

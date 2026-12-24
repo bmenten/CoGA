@@ -431,7 +431,7 @@ def _clear(monkeypatch, existing: dict, payload: SmallVariantReviewUpdate):
     audits: list[dict] = []
     writes: list[str] = []
 
-    async def _variant(**kwargs):
+    async def _variant(_context, _variant_id):
         return types.SimpleNamespace(variant_key=1, gene_symbols=[], chrom="1", pos=100, ref="A", alt="G")
 
     async def _fetch(session_, *, family_uuid, variant_id, scope):

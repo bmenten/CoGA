@@ -314,7 +314,7 @@ Annotations change: a new ClinVar or gnomAD release can shift the evidence under
 | --- | --- |
 | `current` | Unchanged (the hashes and every frozen value are equal) |
 | `drifted` | The evidence changed since the classification |
-| `variant_missing` | The variant is no longer in the data |
+| `variant_missing` | The variant is no longer in the data, or only a member taken out of the family carries it |
 | `unknown` | Nothing has visibly shifted, but one of the two hashes is missing, or the frozen evidence cannot be read; the link cannot be checked |
 
 If a hash is missing, the check does **not** report `current` but `unknown`; at sign-out `unknown` counts as drift. A stored snapshot that is not a JSON object (the writer never stores one) is compared as a snapshot that froze nothing. It therefore also reports `unknown` (or `variant_missing`). A drift must be re-reviewed, or acknowledged with a reason, before a report can be signed out (chapter 11). Whoever saves the classification again freezes the evidence as it currently is.

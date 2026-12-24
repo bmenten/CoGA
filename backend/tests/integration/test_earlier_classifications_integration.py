@@ -39,7 +39,7 @@ def test_a_variant_is_served_with_the_other_reviews_the_reader_may_open(monkeypa
 
     tag = uuid4().hex[:12]
 
-    async def _variant_record(**_asked: Any) -> SimpleNamespace:
+    async def _variant_record(_context: Any, _variant_id: str) -> SimpleNamespace:
         return SimpleNamespace(variant_key=1, gene_symbols=[])
 
     monkeypatch.setattr(reviews, "get_small_variant_family_record", _variant_record)

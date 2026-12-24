@@ -2676,6 +2676,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong><em>Frequency</em></strong> heeft een schuifregelaar per populatie, met de stappen van seqr (0 tot 1). AF in de kop zet alle populaties tegelijk; ernaast staan AC (het allelaantal in gnomAD) en H/H (homo- en hemizygoten in gnomAD). De kolom <em>CoGA callset</em> zet de terugkeer in de callset.</li>
 <li><strong><em>Call quality</em></strong> zet de minimale genotypekwaliteit, allelbalans (de allelfractie van de call), diepte en alt-reads, voor alle leden of per lid. Met <em>Affected only</em>, aan zolang geen niet-aangedaan lid een minimum heeft, gelden ze alleen voor de aangedane leden: de referentiecall van een ouder hoeft niet te voldoen aan een allelbalans die hij niet kan hebben.</li>
 </ul>
+<p><strong>Alleen wat de leden dragen.</strong> Een lid dat uit de familie is gehaald, houdt zijn calls in de opgeslagen rijen, tenzij de wijziging van de familie zijn data wist. De lijsten van small variants en van SV's, hun tellingen en exports laten een variant weg die alleen zo'n sample draagt (<code>_shown_member_clauses</code> in <code>variant_query_common.py</code>; beslissing van de eigenaar van 2026-12-24). Een variant die niemand draagt, bijvoorbeeld 0/0 bij elk sample, blijft staan. Op de pagina van de small variants telt het totaal <em>All variants</em> elke opgeslagen variant en dus ook de weggelaten varianten. Een samplefilter met de naam van een weggehaald lid leest dat lid als een sample zonder call.</p>
 <p><strong><em>Pass variants only</em></strong> (onder <em>Filter value</em>, parameter <code>pass_only</code>) houdt een variant over als elke call met het ALT-allel de FILTER van zijn caller doorstond (PASS, <code>.</code> of geen filter), los van <em>Affected only</em> (beslissing van de eigenaar van 2026-11-03). Alleen de calls van de getoonde leden tellen: een sample dat uit de familie ging of er nog niet in zit, houdt niets tegen en bepaalt niet welke FILTER telt. Zo ook voor de <em>phase set</em> (<code>ps</code>): alleen die van een getoond lid telt (beslissing van de eigenaar van 2026-11-06). Welke FILTER telt, hangt af van de callset:</p>
 <ul>
 <li><strong>Eén bestand per sample:</strong> elke call heeft zijn eigen FILTER (<code>calls.filters</code>, met <code>.</code> waar het bestand er geen geeft), en alleen die van de calls met het ALT-allel telt. De RefCall- of NoCall-record van een ouder, die de import als zijn 0/0- of ./.-call bewaart, houdt een de-novovariant dus niet tegen.</li>
@@ -4099,7 +4100,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>variant_missing</code></td>
-<td>De variant zit niet meer in de data</td>
+<td>De variant zit niet meer in de data, of alleen een lid dat uit de familie is gehaald draagt hem</td>
 </tr>
 <tr>
 <td><code>unknown</code></td>
@@ -5619,7 +5620,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>tellen geïmputeerde en gefaseerde calls (bron <code>glimpse2</code> of <code>shapeit</code>) niet mee, tenzij de gebruiker <em>Include imputed variants (GLIMPSE2 / SHAPEIT)</em> aanvinkt. Dat geldt voor de tellers, de voorwaarden per sample en het dragervenster;</li>
 <li>tellen alleen de calls van de samples die hun familie toont (hieronder).</li>
 </ul>
-<p><strong>Alleen de samples die hun familie toont.</strong> Een rij van <code>entries</code> bevat een call van elk sample van de VCF waaruit ze geïmporteerd is. Wordt een lid uit de familie gehaald (<code>remove_members</code> bij een wijziging van de familiestructuur, zonder de data te wissen), dan blijven zijn calls in die rijen staan. De familiepagina toont het lid niet meer: ze leest alleen de calls van de actieve leden (<code>_visible_clickhouse_sample_ids</code>). De Explorer leest elke rij op dezelfde manier (beslissing van de eigenaar van 6 november 2026):</p>
+<p><strong>Alleen de samples die hun familie toont.</strong> Een rij van <code>entries</code> bevat een call van elk sample van de VCF waaruit ze geïmporteerd is. Wordt een lid uit de familie gehaald (<code>remove_members</code> bij een wijziging van de familiestructuur, zonder de data te wissen), dan blijven zijn calls in die rijen staan. De familiepagina toont het lid niet meer: ze leest alleen de calls van de actieve leden (<code>_visible_clickhouse_sample_ids</code>) en toont geen variant die alleen een weggehaald lid draagt (hoofdstuk 8). De Explorer leest elke rij op dezelfde manier (beslissing van de eigenaar van 6 november 2026):</p>
 <ul>
 <li>De bijdrage van een familie aan de samenvatting telt alleen de calls van haar actieve leden; verandert de lijst, dan berekent de worker de bijdrage opnieuw.</li>
 <li>Het dragervenster en de genotypefilter per sample lezen in Postgres de actieve leden van elke patiëntenfamilie van de toegankelijke projecten (<code>_shown_members</code> in <code>variant_explorer_service.py</code>). Daaruit maken ze de paren (familie, sample), elk sample onder zijn naam en zijn UUID (<code>_shown_calls</code>): een call telt alleen als zijn paar erbij hoort.</li>
@@ -8502,6 +8503,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong><em>Frequency</em></strong> has a slider per population, with seqr's steps (0 to 1). AF in the header sets all populations at once; next to it are AC (the allele count in gnomAD) and H/H (homozygotes and hemizygotes in gnomAD). The column <em>CoGA callset</em> sets the recurrence in the callset.</li>
 <li><strong><em>Call quality</em></strong> sets the minimum genotype quality, allele balance (the call's allele fraction), depth and alt reads, for all members or per member. With <em>Affected only</em>, which is on as long as no unaffected member has a minimum, they apply only to the affected members: a parent's reference call need not meet an allele balance it cannot have.</li>
 </ul>
+<p><strong>Only what the members carry.</strong> A member taken out of the family keeps their calls in the stored rows, unless the change of the family clears their data. The lists of small variants and of SVs, their counts and exports leave out a variant that only such a sample carries (<code>_shown_member_clauses</code> in <code>variant_query_common.py</code>; the owner's decision of 2026-12-24). A variant that nobody carries, for example a 0/0 in every sample, stays. On the small-variant page the total <em>All variants</em> counts every stored variant and so includes the ones left out. A sample filter with the name of a removed member reads them as a sample without a call.</p>
 <p><strong><em>Pass variants only</em></strong> (under <em>Filter value</em>, parameter <code>pass_only</code>) keeps a variant if every call with the ALT allele passed its caller's FILTER (PASS, <code>.</code> or no filter), independently of <em>Affected only</em> (the owner's decision of 2026-11-03). Only the calls of the shown members count: a sample that left the family or is not in it yet holds nothing back and does not decide which FILTER counts. The same goes for the <em>phase set</em> (<code>ps</code>): only that of a shown member counts (the owner's decision of 2026-11-06). Which FILTER counts depends on the callset:</p>
 <ul>
 <li><strong>One file per sample:</strong> every call has its own FILTER (<code>calls.filters</code>, with <code>.</code> where the file gives none), and only that of the calls with the ALT allele counts. A parent's RefCall or NoCall record, which the import stores as their 0/0 or ./. call, therefore does not hold back a de novo variant.</li>
@@ -9925,7 +9927,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>variant_missing</code></td>
-<td>The variant is no longer in the data</td>
+<td>The variant is no longer in the data, or only a member taken out of the family carries it</td>
 </tr>
 <tr>
 <td><code>unknown</code></td>
@@ -11445,7 +11447,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>imputed and phased calls (source <code>glimpse2</code> or <code>shapeit</code>) do not count, unless the user ticks <em>Include imputed variants (GLIMPSE2 / SHAPEIT)</em>. That applies to the counters, the per-sample conditions and the carrier window;</li>
 <li>only the calls of the samples their family shows count (below).</li>
 </ul>
-<p><strong>Only the samples their family shows.</strong> A row of <code>entries</code> holds a call of every sample of the VCF it was imported from. If a member is removed from the family (<code>remove_members</code> on a change of the family structure, without erasing the data), their calls stay in those rows. The family page no longer shows the member: it reads only the calls of the active members (<code>_visible_clickhouse_sample_ids</code>). The Explorer reads every row the same way (the owner's decision of 6 November 2026):</p>
+<p><strong>Only the samples their family shows.</strong> A row of <code>entries</code> holds a call of every sample of the VCF it was imported from. If a member is removed from the family (<code>remove_members</code> on a change of the family structure, without erasing the data), their calls stay in those rows. The family page no longer shows the member: it reads only the calls of the active members (<code>_visible_clickhouse_sample_ids</code>) and lists no variant that only a removed member carries (chapter 8). The Explorer reads every row the same way (the owner's decision of 6 November 2026):</p>
 <ul>
 <li>A family's contribution to the summary counts only the calls of its active members; if the list changes, the worker recomputes the contribution.</li>
 <li>The carrier window and the per-sample genotype filter read in Postgres the active members of each patient family of the accessible projects (<code>_shown_members</code> in <code>variant_explorer_service.py</code>). From those they make the pairs (family, sample), each sample under its name and its UUID (<code>_shown_calls</code>): a call counts only if its pair is among them.</li>

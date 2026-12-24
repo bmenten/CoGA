@@ -153,7 +153,7 @@ def test_the_family_region_join_keeps_exactly_what_the_per_row_test_keeps() -> N
         filters = SmallVariantQueryFilters(page=1, page_size=100, **locus)
         clauses, params = _small_variant_where_clauses(context, filters)
         # The calls are what a search reads besides the rows' place; these rows have none.
-        clauses = [clause for clause in clauses if not clause.startswith("hasAny(e.calls.sampleId")]
+        clauses = [clause for clause in clauses if "e.calls.sampleId" not in clause]
         per_row = _small_region_filter_condition(_regions(), prefix="panel_region", params=params)
         region_params = dict(params)
         joined = _small_family_region_condition(context, filters)(

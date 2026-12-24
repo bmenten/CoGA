@@ -35,7 +35,7 @@ _NOTE = "Segregates with the phenotype in the family"
 
 
 def _stub_variant_records(monkeypatch, svr) -> None:
-    async def _variant_record(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _variant_record(_context, variant_id):
         chrom, pos, ref, alt = variant_id.split("-")
         return SimpleNamespace(
             variant_key=int(pos),
